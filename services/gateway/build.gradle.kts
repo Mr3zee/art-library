@@ -22,6 +22,7 @@ dependencies {
     implementation(libs.opentelemetry.ktor)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(libs.grpc.netty.shaded)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(projects.shared.client)
     testImplementation(libs.logback.classic)

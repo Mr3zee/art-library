@@ -1,4 +1,4 @@
-import type { AddressCardView, HiddenBookView, InviteLinkView } from 'art-library-client'
+import type { AddressCardView, InviteLinkView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
@@ -7,13 +7,14 @@ import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useNight } from '../useNight.ts'
-import { countLines, EMPTY_CARD, findByLetter, followCards, isAtRight, lastSpread, layOutPages, LINE, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
+import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
 import { BLANK, buildFaces, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
 import { BOOK, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
 import { CallingCard } from './CallingCard.tsx'
 import { EmptyCard } from './EmptyCard.tsx'
 import { FriendCard, type Farewell } from './FriendCard.tsx'
 import { focusOfInvite, nameOnCard, sortNameOf, speakCard, stateOf, writtenState } from './friendTexts.ts'
+import { HiddenPage } from './HiddenPage.tsx'
 import { PocketPage } from './PocketPage.tsx'
 import { transformTo } from './quad.ts'
 import { SharingCard, type SharingPart } from './SharingCard.tsx'
@@ -65,12 +66,12 @@ type Loose =
 /** The cards of the open book in their places. */
 interface Contents {
   cards: readonly AddressCardView[]
-  hidden: readonly HiddenBookView[]
-  /** The tabs from the opening of the book, after a card came into it. */
+  hidden: readonly HiddenPart[]
+  /** The tabs from the opening of the book, after a card or a list came into it. */
   tabs?: readonly Tab[]
 }
 
-/** The pages before a new card came. They are visible until the leaf covers them. */
+/** The pages before a new card or a new list came. They are visible until the leaf covers them. */
 interface OldPages {
   laid: AddressPages
   /** The address on the first empty card. */
@@ -122,6 +123,8 @@ const stylesOf = (plan: BookPlan) => ({
   '--name': `${String(WORDS.name)}px`,
   '--name-row': `${String(WORDS.nameRow)}px`,
   '--line': `${String(LINE.hidden - 2)}px`,
+  '--room-line': `${String(LINE.room)}px`,
+  '--note-line': `${String(LINE.note)}px`,
   '--address': `${String(WORDS.address)}px`,
   '--state': `${String(WORDS.state)}px`,
   '--row': `${String(WORDS.line)}px`,
@@ -172,9 +175,9 @@ export function BookPages(props: BookPagesProps) {
 function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPagesProps & { plan: BookPlan; isSplit: boolean }) {
   const { friends, friendsModel, invites, invitesModel, sharing, sharingModel, isOpen, arriving } = book
   const { hasTwoPages } = plan
-  // The places on the pages stay while the book is open: a torn card leaves its slits empty. Only a card that the reader sent gives new places, and a leaf
-  // turns to them.
-  const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards.filter(({ id }) => id !== arriving), hidden: sharing.hiddenBooks }))
+  // The places on the pages stay while the book is open: a torn card leaves its slits empty. Only a card that the reader sent and a room that
+  // came late give new places, and a leaf turns to them.
+  const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards.filter(({ id }) => id !== arriving), hidden: listRooms(sharing.hidden) }))
   const isEmpty = start.cards.length === 0
   const laid = useMemo(() => layOut(start, friends.blocks, plan, isSplit), [start, friends.blocks, plan, isSplit])
   const { pages } = laid
@@ -192,8 +195,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const last = lastSpread(pages.length, hasTwoPages)
   const spread = Math.min(last, spreadOfPage(page, hasTwoPages))
   /** The leaf that turns now comes from this pair of pages. */
-  const [turn, setTurn] = useState<{ from: number; to: number; old: OldPages | null } | null>(null)
-  const { from, to } = turn ?? { from: spread, to: spread }
+  const [turn, setTurn] = useState<{ from: number; to: number; old: OldPages | null; isForward: boolean } | null>(null)
+  const { from, to, isForward } = turn ?? { from: spread, to: spread, isForward: true }
+  const [low, high] = isForward ? [from, to] : [to, from]
   const old = turn?.old ?? null
   const [taken, setTaken] = useState<Taken | null>(null)
   const [loose, setLoose] = useState<Loose | null>(null)
@@ -217,19 +221,19 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const shownPages = [leftPage, pagesOfSpread(spread, hasTwoPages).right]
 
   // The next turn begins when the leaf lies.
-  if (turn === null && spread !== (engine ? to : spread)) setTurn({ from: to, to: spread, old: null })
+  if (turn === null && spread !== (engine ? to : spread)) setTurn({ from: to, to: spread, old: null, isForward: spread >= to })
   const settled = useRef(spread)
   const body = engine?.objects.addressBook
   useLayoutEffect(() => {
     body?.setPlan(plan)
   }, [body, plan])
-  const turned = useMemo(() => ({ low: old && to >= from ? old.laid : laid, high: old && to < from ? old.laid : laid }), [old, laid, from, to])
+  const turned = useMemo(() => ({ low: old && isForward ? old.laid : laid, high: old && !isForward ? old.laid : laid }), [old, laid, isForward])
   useLayoutEffect(() => {
-    body?.setPages(buildFaces(facesOf(turned, from, to, plan, missing)), to / Math.max(1, last))
-  }, [body, turned, from, to, plan, missing, last])
+    body?.setPages(buildFaces(facesOf(turned, low, high, plan, missing)), to / Math.max(1, last))
+  }, [body, turned, low, high, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return
-    body.turnLeaf(turn.to >= turn.from, turn.to / Math.max(1, last), () => {
+    body.turnLeaf(turn.isForward, turn.to / Math.max(1, last), () => {
       settled.current = turn.to
       setTurn(null)
     })
@@ -239,11 +243,32 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   useEffect(() => {
     body?.hurry(turn !== null && turn.to !== spread)
   }, [body, turn, spread])
-  const goTo = (next: number) => {
+  /** The rooms that came after the book opened. Their lists come onto the pages behind a leaf that turns, so no word and no card jumps. */
+  const arrived = arrivedRooms(start.hidden, sharing.hidden)
+  const waiting = shownPages.find((index) => {
+    const leaf = index === null ? undefined : pages[index]
+    return leaf?.kind === 'hidden' && leaf.parts.some(({ wing, items }) => items === null && arrived.includes(wing))
+  }) ?? null
+  /** @param aim the page to turn to, in the pages of now */
+  const turnToRooms = (aim: number, isForward: boolean) => {
+    const next: Contents = { ...start, hidden: fillRooms(start.hidden, sharing.hidden, new Set(waiting === null ? [] : arrived)), tabs: laid.tabs }
+    const at = followPage(aim, pages, layOut(next, friends.blocks, plan, isSplit).pages)
+    setStart(next)
+    setPage(at)
+    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: null }, isForward })
+  }
+  /** @param aim the page that the reader wants. Without it, it is the next page in the direction of the turn. */
+  const goTo = (next: number, aim?: number) => {
     const target = Math.max(0, Math.min(last, next))
     if (target === spread) return
+    const isForward = target > spread
+    if (arrived.length > 0 && turn === null) {
+      const { left, right } = pagesOfSpread(target, hasTwoPages)
+      turnToRooms(aim ?? (isForward ? (left ?? right) : Math.min(right, pages.length - 1)), isForward)
+      return
+    }
     setPage(hasTwoPages ? 2 * target : target)
-    if (engine && turn === null) setTurn({ from: spread, to: target, old: null })
+    if (engine && turn === null) setTurn({ from: spread, to: target, old: null, isForward })
   }
 
   const elements = useRef<Partial<Record<Side, HTMLDivElement | null>>>({})
@@ -340,7 +365,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     setPage(at)
     setRubbed(new Set())
     wantsFocus.current = sent.id
-    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: address } })
+    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: address }, isForward: spreadOfPage(at, hasTwoPages) >= spread })
     announce(t('friends.new.sent.spoken', { address }))
   }
   /** The card of a new friend comes from a letter. The leaf turns to its page first, as for a sent card. */
@@ -354,12 +379,19 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     setStart(next)
     setPage(at)
     wantsFocus.current = arriving
-    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: null } })
+    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: null }, isForward: spreadOfPage(at, hasTwoPages) >= spread })
   }
   const isPlaceOpen = arriving !== null && hasPlace && turn === null
   const isAnswered = isSending && hasOpened && isOpen && !isTaken && turn === null && friends.draft.phase !== 'SENDING'
+  /** The reader looks at the place of a room that is there now. */
+  const isListReady = waiting !== null && hasOpened && isOpen && !isTaken && !isCardOut && !isSending && turn === null
   const latest = useLatest({
     makePlace,
+    showList: () => {
+      if (waiting === null) return
+      wantsFocus.current = ''
+      turnToRooms(waiting, true)
+    },
     tellPlace: () => {
       if (arriving !== null) onSlot?.(slotOf(arriving))
     },
@@ -378,6 +410,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     if (isAnswered) latest.onAnswer()
   }, [isAnswered, latest])
   useEffect(() => {
+    if (isListReady) latest.showList()
+  }, [isListReady, latest])
+  useEffect(() => {
     if (needsPlace) latest.makePlace()
   }, [needsPlace, latest])
   useEffect(() => {
@@ -389,7 +424,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     const at = pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === found))
     setLastFound(found)
     wantsFocus.current = found
-    goTo(spreadOfPage(at, hasTwoPages))
+    goTo(spreadOfPage(at, hasTwoPages), at)
     return true
   }
   useImperativeHandle(ref, () => ({
@@ -490,33 +525,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
       case 'rooms':
         return <SharingPage book={book} plan={plan} part="rooms" announce={announce} />
       case 'hidden':
-        return (
-          <div className="book-list">
-            <h2>{t('friends.hidden.title')}</h2>
-            <p>{t('friends.hidden.text')}</p>
-            <ul>
-              {leaf.books.map(({ itemId, title, authors }) => {
-                const isHidden = sharing.hiddenBooks.some((book) => book.itemId === itemId)
-                const shown = title ?? t('friends.hidden.unknown')
-                return (
-                  <li key={itemId} data-struck={!isHidden}>
-                    <span dir="auto"><b>{shown}</b>{authors.length > 0 && <i>{authors.join(', ')}</i>}</span>
-                    <button
-                      type="button"
-                      className="paper-word"
-                      aria-label={t(isHidden ? 'friends.hidden.show.spoken' : 'friends.hidden.hide.spoken', { title: shown })}
-                      onClick={() => {
-                        sharingModel.setHidden(itemId, !isHidden)
-                      }}
-                    >
-                      {t(isHidden ? 'friends.hidden.show' : 'friends.hidden.hide')}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )
+        return <HiddenPage parts={leaf.parts} sharing={sharing} model={sharingModel} />
       case 'cards':
         return (
           <>
@@ -552,7 +561,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     }
   }
 
-  const { page: pageOf, hasTab } = sidesOf(from, to, hasTwoPages, old !== null)
+  const { page: pageOf, hasTab } = sidesOf(low, high, hasTwoPages, old !== null)
   const tabMm = TAB.out / BOOK.width
   const sideOf = (side: Side) => {
     const index = pageOf[side]
@@ -597,7 +606,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
               style={{ top: place.top * height, height: place.height * height, width: tabMm * width, [isLeftHand ? 'right' : 'left']: width }}
               onClick={() => {
                 wantsFocus.current = ''
-                goTo(spreadOfPage(tab.page, hasTwoPages))
+                goTo(spreadOfPage(tab.page, hasTwoPages), tab.page)
               }}
             >
               {tab.letter}

@@ -5,13 +5,24 @@ import io.ktor.util.AttributeKey
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.handler.codec.http.LastHttpContent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 private class Body(private val context: ChannelHandlerContext) {
     @Volatile
     var isComplete: Boolean = false
 
-    fun closeConnection() {
-        context.channel().close()
+    /** Returns after the end of the connection, also when the call is canceled. So nothing that Ktor writes later goes to the browser. */
+    suspend fun closeConnection(sendsWritten: Boolean) = withContext(NonCancellable) {
+        val channel = context.channel()
+        if (sendsWritten) channel.flush()
+        val closed = CompletableDeferred<Unit>()
+        channel.close().addListener { closed.complete(Unit) }
+        // A server that stops can forget the listener.
+        withTimeoutOrNull(5.seconds) { closed.await() }
     }
 }
 
@@ -26,9 +37,12 @@ internal val ApplicationCall.isBodyIncomplete: Boolean get() = attributes.getOrN
 /**
  * Closes the connection also when a write waits for the browser. Ktor closes the connection of a failed response only after
  * this write.
+ *
+ * @param sendsWritten true: the browser gets what Ktor wrote until now. Only for an answer with a length, because this can also be the end of
+ * the answer, and an answer without a length then looks complete.
  */
-internal fun ApplicationCall.closeConnection() {
-    attributes.getOrNull(bodyKey)?.closeConnection()
+internal suspend fun ApplicationCall.closeConnection(sendsWritten: Boolean = false) {
+    attributes.getOrNull(bodyKey)?.closeConnection(sendsWritten)
 }
 
 /**

@@ -216,9 +216,31 @@ The rack, the book, all pages, the removal, the blocks, and the card "What frien
 | The leaves bend. | They are flat. | See D-FR1-1. |
 | The words of the removal: "Kim can't visit you any more. Kim isn't told why." | "Kim can't visit you any more, and you can't visit Kim. Kim isn't told." | P-109. The end of the friendship counts for both. |
 
-- The list of the hidden books has its own page after the card "What friends see", and only when there are hidden books. A press shows a book to
-  friends again, and the line stays until the next opening, so a second press hides it again.
+- The page "Only for you" has the hidden items of all rooms (P-189). See [The page "Only for you"](#the-page-only-for-you).
 - Typing a letter goes to the next friend with it. The arrow keys turn the pages, and Home and End go to the first and to the last page.
+
+### The page "Only for you"
+
+It comes after the card "What friends see", and only when there are hidden items.
+
+| Part | How it is built |
+|---|---|
+| Lists | One list for each room of the reader, in the order of the rooms, with the name of the room. The items have the order of the library. |
+| Line of an item | Its title. Below it, the authors of a book, the directors and the year of a film, "Series" with the years of its seasons, or the studio and the year of a game |
+| Item without people | The word for its kind is in their place, for example "Film, 1999". |
+| "Show again" | Friends see the item again. The line stays with a line through its title until the next opening, so a second press hides the item again. |
+| Refused change | The line goes back, and the slip says why, with "Try again". |
+| Many items | The lists go on at the next pages. The name of the room is there again. Only the open pages are in the HTML. |
+| Room that is closed for friends | Its list stays. Its items are still hidden when the reader opens the room for friends again. |
+| Room without a hidden item | It has no list. |
+| Room whose library isn't loaded | It loads when the address book opens. Until then, its place says "This list isn't written yet." |
+| Room that doesn't load | The place says why, with "Try again". The other lists work. |
+| Item in the crate | It isn't in the list. Friends never see the crate. |
+
+- **A room that comes late** needs more pages, and the pages behind the lists get other numbers. So its list comes only behind a leaf that turns: at once when the
+  reader looks at its place, and else with the next page that the reader turns. No word and no card jumps.
+- When the reader looked at the place of a room without a hidden item, the place says "You hide nothing in this room."
+- `hiddenItems` in `HiddenItems.kt` chooses the facts of each kind. The page has no code for one kind: the games need nothing new here.
 
 ### Empty card and invite links
 
@@ -335,7 +357,7 @@ The plate is a small printed card of cream paper with an engraved frame. Its pic
 | Press, Enter, or Space | The plate rises, turns over around its vertical middle line, and lies down. It turns on its way when the reader presses again. |
 | Refused change | It turns back with the same motion. The slip says why, with "Try again". |
 | Private note, ribbon card, and a book that goes back | They wait until the plate lies on its page. A book that goes back makes the plate turn faster. |
-| Address book | The page "Only for you" follows without a reload, because both have the same library in the memory. |
+| Address book | The page "Only for you" follows without a reload, because both have the same library in the memory. The label of a film does the same. |
 | Reader with a screen reader | The name of the button has the print and what a press does. After the turn, the room says the new print. |
 
 | Design | Built | Why |

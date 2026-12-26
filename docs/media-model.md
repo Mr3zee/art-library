@@ -456,7 +456,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 | `CardCatalogViewModel` (738 lines) | Split: general search and entry by hand, and a part for books with the ISBN and the list |
 | `ReadOnlyBookcaseViewModel`, `ReadOnlyBookViewModel`, `VisitViewModel` | General, with the same faces and parts |
 | `CopyViewModel`, `CopyStore`, `WishlistCopy` | General. Each kind has its own function that finds the public record. |
-| `SharingViewModel` | General. It gets one switch for each open wing. |
+| `SharingViewModel` | General. It has one switch for each open wing, and the hidden items of each own room (P-189). |
 | – | `ExportStore` and `ExportViewModel`, built in M10: the option, the progress, and the file. The store belongs to the session, so the file goes away with it. |
 | Friends, invites, letters, settings, reader's card | No change |
 | `BookLook`, `Isbn`, `BookTitles`, the spine code in `web` | Stay for books only |
@@ -603,7 +603,7 @@ source except for the keys, title, and people, everything of `sync`, keys of the
 - **CSV:** UTF-8 with a byte order mark, lines end with CR LF, quotes by RFC 4180. A cell that starts with `=`, `+`, `-`, `@`, a tab, or a line break gets a `'`
   before it, so that no spreadsheet runs it. The JSON has the exact text.
 - **Limits:** one export of an account in a minute and one at a time, two for the instance, 4 GiB of pictures, 30 minutes.
-- **A failure in the middle** breaks the connection. The gateway closes it before Ktor sees the exception, because Ktor sometimes ends an answer without a length as if it was complete. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
+- **A failure in the middle** breaks the connection. The gateway closes it before Ktor sees the exception (`BodiesInParts.kt`), because Ktor sometimes ends an answer without a length as if it was complete. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
 - **Changes during the export:** each room is read in one transaction. `csv/history.csv` reads it a second time, so it can have a line that is newer than the JSON.
 
 **Measured** with 2,000 books, 2,000 films, 400 series with 10 seasons, 2,000 games, and 500 pictures of 1 MiB: the file has 500 MiB and needs 3 seconds
@@ -1010,6 +1010,19 @@ three questions.
 - When does the file go away? With `putAway`, and with each end of the session, also when another account signs in.
 - Can the file of another account arrive? No. `WatchedGateway` checks the account of the cookie before the call.
 - Where is the file? In the memory of the page. Nothing writes it to the storage of the browser.
+
+### Reading guide for the security review of the page "Only for you"
+
+The page changes nothing that a friend gets. The view model now reads the libraries of all own rooms, and not only the one of the books.
+
+| # | File | Question |
+|---|---|---|
+| 1 | `shared/client`, `friends/SharingViewModel.kt`: `openRooms`, `readHidden` | Do the lists come only from the rooms of the account of now? `readHidden` reads the stores each time, and a room without a library has no list. |
+| 2 | The same file: `setHidden` | Can it change only an item of an own room? It looks for the ID in the own libraries, and an unknown ID sends nothing. |
+| 3 | The same file: `setHidden`, `fail` | Does a refused change show the state of the server? The view model keeps no state of its own. The preview belongs to `LibraryStore`, and it ends with the answer. |
+| 4 | `friends/HiddenItems.kt`, complete | Which facts are on a line? The title, the people, and the years. No note, no rating, and no date of the reader. |
+| 5 | `session/SessionStore.kt`: `clearLibraries` | Not changed. Does the end of a session clear the rooms and all libraries? |
+| 6 | `HiddenItemsTest`: `showsNothingOfAnotherReader`, `aRefusedChangeGoesBackForEachKind`, `aRoomThatIsClosedForFriendsKeepsItsList`, `anItemInTheCrateHasNoLine` | The tests have the names of the rules. |
 
 ### Limits and time
 
