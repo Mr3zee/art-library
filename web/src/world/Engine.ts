@@ -33,7 +33,7 @@ import type { Room, Shape } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
 import { StandingRoom } from './StandingRoom.ts'
-import { stepTo, waysOf, type Side, type Ways } from './ways.ts'
+import { SIDES, stepTo, waysOf, type Side, type Ways } from './ways.ts'
 import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
@@ -961,6 +961,12 @@ export class Engine {
   /** The next room is complete, so the reader can go there at once. */
   isRoomReady(id: string): boolean {
     return this.ahead?.isReady === true && this.ahead.id === id
+  }
+
+  /** The next room is on its way, and nothing moves yet. When it is complete, the lamp of its sign goes on without another input. */
+  get isLampOfSignDue(): boolean {
+    const { ahead } = this
+    return ahead !== null && SIDES.some((side) => this.ways[side] === ahead.id && this.objects.waySign.isClosed(side))
   }
 
   /**
