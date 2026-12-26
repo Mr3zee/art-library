@@ -149,8 +149,8 @@ for (const room of ['books', 'films'] as const) {
       own.dispose()
       return { near, count }
     })
-    // The two spare holders on the wall, and the one in front of the reader.
-    expect(holders.near).toEqual([holders.count, holders.count, holders.count])
+    // The two spare holders on the wall are one drawing while nobody lifts one. The other one is in front of the reader.
+    expect(holders.near).toEqual([2 * holders.count, holders.count])
   })
 }
 

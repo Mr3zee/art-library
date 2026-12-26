@@ -4,7 +4,8 @@ import type { BookOnTrap } from '../src/world/books/ItemField.ts'
 import type { FloorPart } from '../src/world/objects/trapdoor.ts'
 import './fakeBrowser.ts'
 
-const { cutHoles, GAP_MM, trapBoards, Trapdoor, trapHoles, TRAP_BOARDS } = await import('../src/world/objects/trapdoor.ts')
+const { cellsOf } = await import('../src/world/objects/floorBoard.ts')
+const { GAP_MM, trapBoards, Trapdoor, trapHoles, TRAP_BOARDS } = await import('../src/world/objects/trapdoor.ts')
 
 const FRAME = 1 / 60
 const room = { crate: { x: 100 } }
@@ -27,12 +28,38 @@ void test('each board is inside of a hole of the floor, also when it hangs behin
 void test('a board of the floor keeps its area without the holes', () => {
   const plank = { left: 0, right: 200, back: -150, front: 90 }
   const holes = trapHoles(room)
-  const parts = cutHoles(plank, holes)
+  const parts = cellsOf(plank, holes)
   const [wide, deep] = holes
   assert.ok(wide && deep)
   const both = area({ left: deep.left, right: deep.right, back: wide.back, front: wide.front })
   assert.ok(Math.abs(parts.reduce((sum, part) => sum + area(part), 0) - (area(plank) - area(wide) - area(deep) + both)) < 1e-6)
-  assert.deepEqual(cutHoles({ left: 300, right: 400, back: 0, front: 90 }, holes), [{ left: 300, right: 400, back: 0, front: 90 }])
+  assert.deepEqual(cellsOf({ left: 300, right: 400, back: 0, front: 90 }, holes), [{ left: 300, right: 400, back: 0, front: 90, ends: { left: true, right: true, back: true, front: true } }])
+})
+
+void test('a part of a cut board has a round edge only where the wood ends', () => {
+  const board = { left: 0, right: 200, back: -150, front: 90 }
+  const holes = trapHoles(room)
+  const parts = cellsOf(board, holes)
+  const touches = (one: number, two: number) => Math.abs(one - two) < 1e-6
+  for (const part of parts) {
+    const beside = parts.some((other) => touches(other.right, part.left) && touches(other.back, part.back))
+    assert.equal(part.ends.left, !beside)
+    if (touches(part.back, board.back)) assert.ok(part.ends.back)
+  }
+})
+
+void test('the empty boards come up slowly at first, hit their frame, and come back a little one time or more', () => {
+  const trap = new Trapdoor(boards)
+  settle(trap, onAll(GAP_MM), true)
+  const depths: number[] = []
+  while (trap.step(FRAME, [], false)) depths.push(trap.boards[0]?.depth ?? 0)
+  const [first = 0, second = 0] = depths
+  assert.ok(GAP_MM - first < first - second, 'The first step is as long as the next one.')
+  const hit = depths.findIndex((depth, index) => index > 0 && depth > (depths[index - 1] ?? 0))
+  assert.ok(hit > 0, 'The boards stop dead.')
+  const highest = Math.max(...depths.slice(hit))
+  assert.ok(highest > 0.5 && highest < 4, String(highest))
+  assert.ok(trap.isShut)
 })
 
 void test('the first pull lowers all boards by the way of the books, and none opens', () => {

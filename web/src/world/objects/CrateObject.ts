@@ -1,5 +1,5 @@
 import type { BookView, CrateBookView } from 'art-library-client'
-import { Box3, BufferAttribute, CatmullRomCurve3, CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, BufferAttribute, CatmullRomCurve3, Group, Mesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { createPose, type Pose } from '../books/pose.ts'
@@ -17,6 +17,7 @@ import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
 import type { Engine } from '../Engine.ts'
+import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
@@ -25,9 +26,14 @@ const TAG = { width: 62, height: 25, x: -34 }
 /** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */
 const TAG_OUT_MM = 14
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
-const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 15 }
-/** The lower end of the wire in the eyelet of the ring. */
-const WIRE_FOOT = 2
+const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 30 }
+/** The eye around the wire of the ring, and the cord that begins on it. */
+const EYE = { radius: 2.95, wire: 0.55 }
+const CORD = { foot: 4, radius: 0.7 }
+/** The ring hangs this far in front of the crate. Its eye needs the space. */
+const RING_OUT_MM = 3.5
+/** The hole in the front of the crate where the cord goes in. */
+const HOLE_MM = 2.6
 /** The ring stays here after the first pull, and here after the second one. */
 const PULLED = { first: 20, last: 29 } as const
 /** A hand must pull the ring this far. A shorter pull lets it go back. */
@@ -80,8 +86,8 @@ export class CrateObject implements Body {
   private readonly ringSwing = new Spring(0, 0.003, tokens['motion.swing'])
   private readonly ringGroup = new Group()
   private readonly ringMesh: Mesh
-  /** The points at the upper end of its wire. */
-  private readonly wireEnd: readonly number[]
+  /** The points of its cord, and the part of the way of the ring by which each one is above its usual place. */
+  private readonly cordPoints: readonly { index: number; y: number; share: number }[]
   private wireLength = 0
   private shownState = ''
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
@@ -147,23 +153,26 @@ export class CrateObject implements Body {
     // The nail that holds the tag.
     nails.add(new SphereGeometry(1.9, 18, 10), at(TAG.x, height - 14 + 4.6, DEPTH + 2.6))
     // The cord of the ring comes out of a brass eyelet.
-    nails.add(new TorusGeometry(2.6, 1, 10, 22), at(RING.x, RING.y + RING.radius + RING.cord, DEPTH + 1.4))
+    nails.add(new TorusGeometry(HOLE_MM, 1, 8, 24), at(RING.x, RING.y + RING.cord, DEPTH + 0.8))
     const ring = new SolidBuilder()
-    ring.add(new TorusGeometry(RING.radius, RING.wire, 14, 44), at(0, -RING.radius, 0))
-    ring.add(new TorusGeometry(2.4, 0.9, 8, 18), at(0, 1.8, 0))
+    ring.add(new TorusGeometry(RING.radius, RING.wire, 12, 48), at(0, -RING.radius, 0))
+    ring.add(new TorusGeometry(EYE.radius, EYE.wire, 8, 24), at(0, 0, 0).makeRotationY(Math.PI / 2))
     // The wire gets longer with the way of the ring. It is a part of the ring, so both are one draw call.
-    ring.add(new CylinderGeometry(0.7, 0.7, RING.cord, 8), at(0, WIRE_FOOT + RING.cord / 2, 0))
+    const { cord } = RING
+    ring.add(tube([[0, CORD.foot, 0], [0, cord * 0.4, 0], [0, cord * 0.7, 0], [0, cord - 3.4, 0], [0, cord - 1.2, -0.7], [0, cord - 0.4, -2.6], [0, cord - 0.4, -RING_OUT_MM - 3]], CORD.radius, 5, 8), at(0, 0, 0))
     this.ringMesh = new Mesh(ring.build(), materials.brass)
     this.ringMesh.userData[SOLID] = true
     const points = this.ringMesh.geometry.getAttribute('position')
-    this.wireEnd = Array.from({ length: points.count }, (_, index) => index).filter((index) => points.getY(index) > WIRE_FOOT + RING.cord - 0.1)
+    // The cord comes out of the hole while the ring goes down: its upper end stays there, and its other points go down with a part of the way.
+    this.cordPoints = Array.from({ length: points.count }, (_, index) => ({ index, y: points.getY(index), share: Math.min(1, (points.getY(index) - CORD.foot) / (cord - 4 - CORD.foot)) })).filter(({ y, share }) => y > EYE.radius + EYE.wire && share > 0)
     this.ringGroup.add(this.ringMesh)
     const twine = new SolidBuilder()
     // A loop of twine goes from the nail through the eyelet of the tag.
-    const loop = [[0, 5.2], [1.5, 4], [1.9, 1], [1.3, -3], [0.4, -8], [-0.6, -8], [-1.4, -3], [-1.8, 1], [-1.3, 4]].map(([x = 0, y = 0]) => new Vector3(x, y, 0.9))
+    const loop = [[0, 5.2], [1.5, 4], [1.9, 1], [1.3, -2.6], [0.4, -6.8], [-0.5, -6.8], [-1.4, -2.6], [-1.8, 1], [-1.3, 4]].map(([x = 0, y = 0]) => new Vector3(x, y, 0.9))
     twine.add(new TubeGeometry(new CatmullRomCurve3(loop, true), 40, 0.72, 7, true), at(0, 0, 0))
-    twine.add(new SphereGeometry(1.5, 14, 10), at(0.2, -4.6, 1.3))
-    twine.add(new TorusGeometry(1.9, 0.6, 8, 24), at(0, -8.2, 0.5), 0.7)
+    twine.add(new SphereGeometry(1.4, 18, 12), at(0.2, -3.6, 1.3))
+    // The eyelet is at the edge of the tag, above the first line of the words.
+    twine.add(new TorusGeometry(1.4, 0.45, 10, 28), at(0, -6.9, 0.5), 0.7)
     this.tag.add(new Mesh(twine.build(), materials.twine))
     this.card.position.y = -5 - TAG.height / 2
     this.tag.add(this.card)
@@ -345,14 +354,16 @@ export class CrateObject implements Body {
   }
 
   private placeRing() {
-    this.ringGroup.position.set(RING.x, RING.y - this.ring.value, DEPTH + RING.wire + 0.6)
+    // The ring swings around the hole of its cord.
+    this.ringGroup.position.set(RING.x, RING.y + RING.cord, DEPTH + RING_OUT_MM)
+    this.ringMesh.position.y = -RING.cord - this.ring.value
     if (this.wireLength !== this.ring.value) {
       this.wireLength = this.ring.value
       const points = this.ringMesh.geometry.getAttribute('position')
-      for (const index of this.wireEnd) points.setY(index, WIRE_FOOT + RING.cord + this.ring.value)
+      for (const { index, y, share } of this.cordPoints) points.setY(index, y + share * this.ring.value)
       points.needsUpdate = true
     }
-    this.ringGroup.rotation.z = this.ringSwing.value * 0.25
+    this.ringGroup.rotation.z = this.ringSwing.value * 0.12
   }
 
   /** The boards follow the books, see `ItemField.trap`. */

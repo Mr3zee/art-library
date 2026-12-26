@@ -4,6 +4,8 @@ const COOL_SECONDS = 0.11
 const LIGHT_POWER = 6
 /** Less light than this isn't visible beside the light of the night. */
 const DARK = 0.004
+/** The heat of the wire with `DARK`. */
+const COLD = DARK ** (1 / LIGHT_POWER)
 
 /**
  * The wire in the bulb. The current heats it in about a fifth of a second. Without the current, it cools by its own
@@ -23,6 +25,11 @@ export class Filament {
   /** The light of the wire, from 0 to 1. */
   get light(): number {
     return Math.max(0, (this.heat ** LIGHT_POWER - DARK) / (1 - DARK))
+  }
+
+  /** The glow that the eye sees in the wire itself, from 0 to 1. It is still orange and red when it lights nothing anymore. */
+  get ember(): number {
+    return Math.max(0, (this.heat - COLD) / (1 - COLD)) ** 2.4
   }
 
   jump() {

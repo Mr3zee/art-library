@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, MathUtils, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { FEATHER_KINDS, SOLID_UV } from '../materials/featherMaterial.ts'
@@ -93,6 +93,10 @@ function createPlume(index: number, length: number, tier: number, wider: number)
   const color = dark.lerp(base, random(4) * 0.75)
   const shade = 0.62 + random(12) * 0.38
   const across = new Vector3(-Math.sin(turn), 0, Math.cos(turn))
+  // No two plumes look the same: half of them show the picture mirrored, each one begins at another height of it, and each one bends to a side.
+  const mirror = random(13) < 0.5 ? -1 : 1
+  const from = random(14) * 0.24
+  const bend = (random(15) - 0.5) * 0.7
   const center = out.clone().multiplyScalar(length * 0.025)
   const vertices: Vertex[] = []
   let depth = 0
@@ -100,7 +104,7 @@ function createPlume(index: number, length: number, tier: number, wider: number)
     const along = step / STEPS
     const angle = spread * Math.max(-0.2, 1 - (droop * 1.25 * along * reach) / length) + curl * along ** 3
     const way = out.clone().multiplyScalar(Math.sin(angle)).add(new Vector3(0, -Math.cos(angle), 0))
-    if (step > 0) center.addScaledVector(way, reach / STEPS)
+    if (step > 0) center.addScaledVector(way, reach / STEPS).addScaledVector(across, (bend * along ** 1.5 * reach) / STEPS)
     if (step === Math.round(STEPS * 0.6)) depth = center.z
     // The vane turns around its shaft.
     const side = across.clone().applyAxisAngle(way, roll * (0.4 + 0.6 * along))
@@ -113,7 +117,7 @@ function createPlume(index: number, length: number, tier: number, wider: number)
       const open = 0.16 + 0.8 * Math.max(smooth(0.1, 0.95, along), 0.34 * tier) * (0.7 + 0.3 * smooth(0.1, 0.36, Math.hypot(place.x, place.z) / length))
       const tone = color.clone().lerp(light, smooth(0.5, 1, along) * (0.1 + random(11) * 0.5)).multiplyScalar(open * shade)
       const below = Math.max(0, -place.y)
-      vertices.push({ place, normal, uv: [(kind + (edge + 1) / 2) / FEATHER_KINDS, along], color: tone, soft: (below ** 2 / length) * (0.7 + random(10) * 0.6) })
+      vertices.push({ place, normal, uv: [(kind + (edge * mirror + 1) / 2) / FEATHER_KINDS, MathUtils.lerp(from, 1, along)], color: tone, soft: (below ** 2 / length) * (0.7 + random(10) * 0.6) })
     }
   }
   return { vertices, rowSize: 3, depth }
