@@ -42,7 +42,7 @@ export const PAPERS: readonly WorldElement[] = [
     } }],
   },
   {
-    ...FLAT, id: 'paper-private-note', name: 'Private note', zone: 'Papers of a book', files: ['world/papers/PrivateNote.tsx', 'world/books/FoldedNote.ts', 'world/books/noteShape.ts'], url: '/', parts: ['pulled.note'], papers: ['.note-layer'],
+    ...FLAT, id: 'paper-private-note', name: 'Private note', zone: 'Papers of a book', files: ['world/papers/PrivateNote.tsx', 'world/books/FoldedNote.ts', 'world/books/noteShape.ts'], url: '/', parts: ['pulled.note'], papers: ['.note-sheet'],
     states: [{ name: 'Unfolded and empty', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), keyed(...'Lent to a friend in May.'.split(''))) }],
     motions: [
       { name: 'Comes out and unfolds', how: 'Press the corner of the note in the pocket.', before: openBook('Neuromancer'), play: clicked('.note-corner') },
@@ -56,7 +56,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-format', name: 'Format stamp on the title page', zone: 'Papers of a book', files: ['world/papers/FormatStamp.tsx'], url: '/', parts: ['pulled'], papers: ['.page-format'], context: 'The page of the book is its paper.',
-    states: [{ name: 'Printed', go: openBook('Hyperion') }, { name: 'The other stamps', go: inTurn(openBook('Hyperion'), clicked('.page-format button:not([hidden])')) }], motions: [],
+    states: [{ name: 'Printed', near: [0.72, 0.64], go: openBook('Hyperion') }, { name: 'The other stamps', near: [0.72, 0.64], go: inTurn(openBook('Hyperion'), clicked('.page-format button:not([hidden])')) }], motions: [],
   },
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],

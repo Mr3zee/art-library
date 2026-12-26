@@ -15,6 +15,11 @@ const beforeLift: Drive = async (page) => {
     while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock?.()
   })
 }
+/** The page is behind the shutter until the shutter is gone. */
+const afterShutter = (selector: string): Drive => async (page) => {
+  await page.locator(selector).waitFor()
+  await page.locator('#first').waitFor({ state: 'detached' })
+}
 const files = ['world/first/shutter.ts', 'world/first/progress.ts'] as const
 
 /** What the reader sees before the room, or in place of it. */
@@ -37,14 +42,14 @@ export const FIRST: readonly WorldElement[] = [
       WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name: number) {
         return name === this.RENDERER ? 'SwiftShader' : getParameter.call(this, name)
       }
-    }), go: (page) => page.locator('.no-card').waitFor() }], motions: [],
+    }), go: afterShutter('.no-card') }], motions: [],
   },
   {
     ...PAGE, id: 'mirror', name: 'Lists of the library without the 3D room', files: ['world/Mirror.tsx'], url: '/', papers: ['.mirror'],
     states: [{ name: 'Without WebGL', onlyDay: DAY, prepare: (page) => page.addInitScript(() => {
       const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, kind: string, options?: unknown) => unknown
       Object.assign(HTMLCanvasElement.prototype, { getContext(this: HTMLCanvasElement, kind: string, options?: unknown) { return kind.startsWith('webgl') ? null : getContext.call(this, kind, options) } })
-    }), go: (page) => page.locator('.mirror').waitFor() }], motions: [],
+    }), go: afterShutter('.mirror-visible') }], motions: [],
   },
 ]
 

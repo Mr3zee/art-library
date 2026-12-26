@@ -4,6 +4,8 @@ import type { WorldElement } from '../types.ts'
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
 const BOOK_ID = 'item-30'
+/** The books in the crate of the demo. */
+const CRATED = ['item-37', 'item-68', 'item-81', 'item-34']
 
 /** The things of the room of the books. */
 export const BOOK_ROOM: readonly WorldElement[] = [
@@ -85,7 +87,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-duster', name: 'Feather duster on its hook', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/DusterObject.ts', 'world/objects/featherHead.ts', 'world/objects/dusterActions.ts'], url: '/', parts: ['objects.duster'], ground: 'wall',
-    states: [{ name: 'On the hook', near: [0.5, 0.7] }, { name: 'In the hand, with the paper tags', ground: 'air', near: [0.5, 0.25], go: async (page) => {
+    states: [{ name: 'On the hook', near: [0.5, 0.7] }, { name: 'In the hand, with the paper tags', ground: 'air', near: [0.15, 0.8], go: async (page) => {
       await press(page, 'duster')
       const at = await objectOf(page, await label(page, 'Classics'))
       await page.mouse.move(at.x, at.y - 150, { steps: 8 })
@@ -129,10 +131,11 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-crate', name: 'Wooden crate on the floor', room: 'books', zone: 'Floor', files: ['world/objects/CrateObject.ts', 'world/objects/trapdoor.ts', 'world/objects/crateForm.ts'], url: '/', parts: ['objects.crate'], ground: 'floor',
-    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'Full', url: '/?crate=full', items: [], near: [0.5, 0.4] }, { name: 'With an open floor', url: '/?crate=4', ground: 'air', go: pressed('crate-ring') }],
+    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'Full', url: '/?crate=full', items: [...CRATED, 'item-65', 'item-80', 'item-26'], near: [0.4, 0.2] }, { name: 'With an open floor', url: '/?crate=4', items: CRATED, ground: 'air', go: pressed('crate-ring') }],
     motions: [
-      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?crate=4', ground: 'air', play: (page) => press(page, 'crate-ring') },
-      { name: 'The floor shuts', how: 'Press "Close the floor" on the strip of paper.', url: '/?crate=4', ground: 'air', before: pressed('crate-ring'), play: (page) => word('Close the floor', '.crate-strip')(page) },
+      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?crate=4', items: CRATED, ground: 'air', play: (page) => press(page, 'crate-ring') },
+      { name: 'The floor shuts', how: 'Press "Close the floor" on the strip of paper.', url: '/?crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => word('Close the floor', '.crate-strip')(page) },
+      { name: 'The books fall', how: 'Pull the ring a second time.', url: '/?crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
     ],
   },
   {

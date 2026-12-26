@@ -6,6 +6,8 @@ const NO_WORDS = { items: [], papers: [] } as const
 const FILM = 'Kettle Drum Harbor'
 const FILM_ID = 'item-102'
 const SEEN = "The Lamplighter's Ninth Ledger"
+/** The cans in the crate of the demo. */
+const CRATED = ['item-112', 'item-141', 'item-111', 'item-140']
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 
@@ -74,8 +76,11 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',
-    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'With an open floor', url: '/?room=films&crate=4', ground: 'air', go: pressed('crate-ring') }],
-    motions: [{ name: 'The floor opens', how: 'Pull the ring one time.', url: '/?room=films&crate=4', ground: 'air', play: (page) => press(page, 'crate-ring') }],
+    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'With five cans', url: '/?room=films&crate=full', items: [...CRATED, 'item-128'], near: [0.4, 0.2] }, { name: 'With an open floor', url: '/?room=films&crate=4', items: CRATED, ground: 'air', go: pressed('crate-ring') }],
+    motions: [
+      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?room=films&crate=4', items: CRATED, ground: 'air', play: (page) => press(page, 'crate-ring') },
+      { name: 'The cans fall', how: 'Pull the ring a second time.', url: '/?room=films&crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
+    ],
   },
   {
     ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
@@ -132,11 +137,11 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     id: 'can-leader', name: 'Film leader with the countdown strip', room: 'films', zone: 'Open can', files: ['world/films/leaderGeometry.ts', 'world/films/leaderPath.ts', 'world/films/leaderPicture.ts', 'world/films/filmScript.ts'], url: ROOM, context: 'The reel stands behind it, because the leader comes out of it.',
-    parts: ['pulled.leader', 'pulled.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.5, 0.75], go: openCan(FILM) }, { name: 'Watched', near: [0.5, 0.75], turn: null, go: openCan(SEEN) }],
+    parts: ['pulled.leader', 'pulled.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
     motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.leader', 'pulled.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
   },
   {
-    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card'], ground: 'air', turn: null,
+    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card', '.plate-layer', '.note-layer'], ground: 'air', turn: null,
     states: [
       { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', near: [0.3, 0.2], go: openCan(FILM) },
       { name: 'A new line', near: [0.4, 0.4], go: inTurn(openCan(FILM), word('Write a line', '.film-page')) },

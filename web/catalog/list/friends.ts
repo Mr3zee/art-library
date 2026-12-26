@@ -35,14 +35,14 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts'], url: HOME, parts: BOOK, papers: ['.address-book'],
-    states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', url: '/?friends=0', go: openAddressBook }],
+    states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', near: [0.7, 0.3], url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', near: [0.7, 0.2], url: '/?friends=0', go: openAddressBook }],
     motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.4, 0.4], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: (page) => page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click() }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: (page) => page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click() }],
   },
   {
-    ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.5, 0.6], go: inTurn(openAddressBook, keyed('Home')) }], motions: [],
+    ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: inTurn(openAddressBook, keyed('Home')) }], motions: [],
   },
   {
     ...FLAT, id: 'friends-calling-card', name: 'Calling card', files: ['world/friends/CallingCard.tsx', 'world/friends/CardInHand.tsx'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
@@ -50,7 +50,7 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'friends-card', name: 'Card of a friend', files: ['world/friends/FriendCard.tsx', 'world/friends/CardInHand.tsx', 'world/friends/TornCard3D.ts', 'world/friends/tearLine.ts'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
-    states: [{ name: 'A friend', near: [0.4, 0.3], go: KIM }, { name: 'The question before the end', go: inTurn(KIM, word('Remove', '.friend-card')) }, { name: 'A sent request in pencil', go: cardOf('a', 'ada@b.example') }, { name: 'A new lock', go: cardOf('n', 'noor@newlock.example') }],
+    states: [{ name: 'A friend', near: [0.4, 0.3], go: KIM }, { name: 'The question before the end', near: [0.4, 0.4], go: inTurn(KIM, word('Remove', '.friend-card')) }, { name: 'A sent request in pencil', near: [0.4, 0.2], go: cardOf('a', 'ada@b.example') }, { name: 'A new lock', go: cardOf('n', 'noor@newlock.example') }],
     motions: [{ name: 'Comes out of its slits', how: 'Press the card.', before: inTurn(openAddressBook, keyed('k')), play: (page) => page.locator('.address-book .book-card').filter({ hasText: 'kim@b.example' }).click() }, { name: 'Torn', how: 'Press "Remove", and then "Tear the card".', before: inTurn(KIM, word('Remove', '.friend-card')), play: word('Tear the card', '.friend-card') }],
   },
   {
@@ -65,16 +65,13 @@ export const FRIENDS: readonly WorldElement[] = [
     ...FLAT, id: 'friends-clasp-slip', name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
   },
   {
-    ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card'], turn: [24, 10], isWide: true,
-    states: [{ name: 'Its edge in the room of a friend', near: [0.5, 0.3], go: visitMila }],
+    ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
+    states: [{ name: 'In front of the room', near: [0.1, 0.35], onlyDay: 'The door covers the lamp.', go: nobodyAnswers }, { name: 'Its edge in the room of a friend', near: [0.5, 0.3], go: visitMila }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', play: (page) => goTo(page, 'mila') }],
   },
   {
     ...FLAT, id: 'visit-door-note', name: 'Card and note on the door', files: ['world/visit/DoorPapers.tsx', 'world/visit/fitText.ts'], url: HOME, zone: 'Visit', parts: ['extras.door.note', 'extras.door.card', 'extras.door.holder'], papers: ['.door-note', '.door-card'],
-    states: [{ name: 'Nobody answers', near: [0.4, 0.6], onlyDay: 'The door covers the lamp.', go: async (page) => {
-      await goTo(page, 'lee')
-      await page.locator('.door-note [role="alert"]').waitFor()
-    } }], motions: [],
+    states: [{ name: 'Nobody answers', near: [0.4, 0.6], onlyDay: 'The door covers the lamp.', go: nobodyAnswers }], motions: [],
   },
   {
     ...FLAT, id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card'], papers: [], ground: 'floor', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
@@ -88,4 +85,9 @@ async function visitMila(page: Parameters<Drive>[0]) {
     const door = window.room.engine.extras.get('door')
     return door !== undefined && 'progress' in door && door.progress === 1
   })
+}
+
+async function nobodyAnswers(page: Parameters<Drive>[0]) {
+  await goTo(page, 'lee')
+  await page.locator('.door-note [role="alert"]').waitFor()
 }

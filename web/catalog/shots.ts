@@ -277,10 +277,13 @@ async function play(page: Page, motion: Motion, onFrames: (count: number) => Pro
   await motion.play(page, step)
   if (motion.frames !== undefined) await step(Math.max(0, motion.frames - count))
   else {
-    for (let still = 0; still < STILL_FRAMES; ) {
-      if (count > LONGEST_FRAMES) throw new Error(`${motion.name}: the motion doesn't end after ${String(count)} frames.`)
+    // An element that waits for an answer, such as the door to a friend, comes some frames after the action.
+    let wasThere = false
+    for (let still = 0; still < STILL_FRAMES || !wasThere; ) {
+      if (count > LONGEST_FRAMES) throw new Error(wasThere ? `${motion.name}: the motion doesn't end after ${String(count)} frames.` : `${motion.name}: the element isn't there.`)
       await step(1)
       still = (await page.evaluate(() => window.room.isMoving || !window.room.isSettled)) ? 0 : still + 1
+      wasThere ||= await page.evaluate(() => window.stand.rect !== null)
     }
   }
   return count
