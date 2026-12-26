@@ -25,17 +25,18 @@ const { width, height, board, over } = BOOK
 
 /** The curve of a page at the fold: 1 in the fold and 0 where the page is flat. @param s millimeters from the fold */
 export const curveAt = (s: number) => (s >= GUTTER ? 0 : 1 - Math.sqrt(1 - (1 - s / GUTTER) ** 2))
-/** How deep a page goes into the fold. @param pages the thickness of the pages below it */
-export const foldDepth = (pages: number, opened: number) => opened * Math.min(2.4, pages * 0.75)
+/**
+ * How deep both pages go into the fold, where they meet. At the first and at the last pages, the paper goes over the joint of a board, and it
+ * stays in front of the cloth there.
+ */
+export const foldDepth = (left: number, right: number, opened: number) => opened * Math.min(2.4, Math.min(left, right) + BOOK.board - 0.9)
 /** Less light comes into the fold. The light on the pages in the hand is even, so their color has it. */
 export const pageTint = (s: number, opened: number) => 0.97 - opened * (0.4 * Math.exp(-s / 1.2) + 0.1 * Math.exp(-s / 8))
 
-/** A board in its cloth. Its outer side is at `z` when `isBack`, or else at `z + board`. */
-function buildBoard(z: number, isBack: boolean, seed: number): BufferGeometry {
+/** A board in its cloth. */
+function buildBoard(z: number, seed: number): BufferGeometry {
   const cloth = new SolidBuilder()
   cloth.block({ x: JOINT.width - 0.4, y: -over, z, width: width + over - JOINT.width + 0.4, height: height + 2 * over, depth: board, bevel: 0.55, grain: 'y', seed, crown: 0.05 })
-  // The paper on the inner side goes over the joint.
-  cloth.block({ x: 0, y: 0, z: isBack ? board - 0.2 : z, width: JOINT.width, height, depth: 0.2, bevel: 0.05, grain: 'y', seed })
   const geometry = cloth.build()
   const uv = geometry.getAttribute('uv')
   for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * THREADS, uv.getY(index) * THREADS)
@@ -43,7 +44,7 @@ function buildBoard(z: number, isBack: boolean, seed: number): BufferGeometry {
 }
 
 /** Both boards: the back one lies on z = 0, and the inner side of the front one is z = 0 in the cover. */
-export const buildBoards = () => ({ back: buildBoard(0, true, 11), front: buildBoard(0, false, 12) })
+export const buildBoards = () => ({ back: buildBoard(0, 11), front: buildBoard(0, 12) })
 
 /** The cloth from board to board: the two joints and the round spine. */
 export class Spine {
@@ -141,15 +142,16 @@ export class PageStack {
   private readonly form: LiveForm
   private pages = 1
   private opened = 0
+  private depth = 0
 
   /** @param isLeft the pages lie on the cover: z = 0 is the page that the reader sees, and the pages go to +z. At the right, they start at z = 0 on the back board. */
   constructor(isLeft: boolean) {
     /** @param up the height in the pages. The lowest ones are at the board. */
     const place = (s: number, up: number) => {
-      const { pages, opened } = this
+      const { pages, depth } = this
       const deep = pages - Math.min(pages, up)
-      const drop = foldDepth(pages, opened) * curveAt(s)
-      const below = drop + deep * (1 - drop / pages)
+      const drop = depth * curveAt(s)
+      const below = drop + deep * Math.max(0, 1 - drop / pages)
       return isLeft ? below : pages - below
     }
     const edgeOf = (up: number) => {
@@ -187,10 +189,13 @@ export class PageStack {
     return this.form.geometry
   }
 
-  /** @param light how much light comes to a page beside the leaf that turns, by the distance from the fold */
-  set(pages: number, opened: number, light: ((s: number) => number) | null) {
-    if (this.pages !== pages || this.opened !== opened) {
-      Object.assign(this, { pages, opened })
+  /**
+   * @param depth see `foldDepth`
+   * @param light how much light comes to a page beside the leaf that turns, by the distance from the fold
+   */
+  set(pages: number, opened: number, depth: number, light: ((s: number) => number) | null) {
+    if (this.pages !== pages || this.opened !== opened || this.depth !== depth) {
+      Object.assign(this, { pages, opened, depth })
       this.form.update()
     }
     this.form.dim(light)

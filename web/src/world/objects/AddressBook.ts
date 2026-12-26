@@ -356,12 +356,13 @@ export class AddressBook implements Body {
     group.position.set(x, y, z)
     group.scale.set(size, size, deep)
     const angle = OPEN_ANGLE * opened
+    const depth = foldDepth(left, right, opened)
     this.stacks.right.position.z = BOOK.board
     leaf?.mesh.position.setZ(plane + LEAF_MM)
-    leaf?.place(this.turn.value, mix(foldDepth(right, opened), foldDepth(left, opened), this.turn.value))
+    leaf?.place(this.turn.value, depth)
     const light = this.lightOn(angle)
-    pages.right.set(right, opened, light.right)
-    pages.left.set(Math.max(0.01, left), opened, light.left)
+    pages.right.set(right, opened, depth, light.right)
+    pages.left.set(Math.max(0.01, left), opened, depth, light.left)
     this.faces.right?.form.dim(light.right)
     this.faces.left?.form.dim(light.left)
     this.board.position.z = this.clasp.position.z = left
