@@ -10,7 +10,7 @@ const UNPIN = 1.3
 const TAG_Z = HOOK.tip.z + HOOK.tip.radius + 1.6
 const HELD = { up: 12, z: TAG_Z + 2.1 + KEY.thickHalf } as const
 /** The fingers hold the string beside the bow of the key. The two things hang from there and lean away from each other. */
-const FAN = { x: HANG.x + 5, key: -0.07, tag: 0.3 } as const
+const FAN = { x: HANG.x + 11, key: -0.06, tag: 0.17 } as const
 
 /** The place of a thing in the frame of the board, and how far it leans, in radians. A positive one moves its lower end to the right. */
 export interface Hold {
