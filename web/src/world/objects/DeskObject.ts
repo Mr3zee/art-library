@@ -7,7 +7,7 @@ import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
-import { buildBellFoot, buildButton, buildDome, SEAM_BEHIND } from './bellForm.ts'
+import { addSmallBell, SEAM_BEHIND } from './bellForm.ts'
 import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, INKWELL_FORM, LID, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
 import { createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
@@ -183,8 +183,7 @@ export class DeskObject implements Body {
     const dark = new SolidBuilder()
     const metal = new SolidBuilder()
     const place = at(BELL.x, FELT, BELL.z).multiply(new Matrix4().makeScale(BELL.size, BELL.size, BELL.size))
-    dark.add(buildBellFoot().build(), place, 1)
-    for (const part of [buildDome(), buildButton()]) metal.add(part.build(), place, 1)
+    addSmallBell(dark, metal, place)
     this.cap.position.z = BELL.z
 
     // The slide with three notches, and its plate.

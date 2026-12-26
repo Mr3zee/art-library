@@ -5,7 +5,7 @@ import { Box3, Group, MeshStandardMaterial, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
 const { turned } = await import('../src/world/objects/turned.ts')
-const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
+const { BELL, buildBellFoot, buildButton, buildDome, SMALL_ROUND } = await import('../src/world/objects/bellForm.ts')
 const { addDesk, addThroat, APRON, FRONT, INKWELL_FORM, LID, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
 const { CARD, DeskCards } = await import('../src/world/objects/DeskCards.ts')
 const { capPose, feltCap } = await import('../src/world/objects/feltCap.ts')
@@ -35,6 +35,7 @@ void test('the bell, the inkwell, and the lid have no corners', () => {
   for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 40, 1)]] as const) {
     assert.ok(cornerOf(geometry) < ROUND_MM, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
   }
+  for (const small of [buildBellFoot(SMALL_ROUND.foot), buildDome(SMALL_ROUND.dome), buildButton(SMALL_ROUND.button)]) assert.ok(cornerOf(small.build()) * 0.77 < ROUND_MM)
 })
 
 void test('a bell is one thing: the post goes through the dome, and the button stops on the nut', () => {

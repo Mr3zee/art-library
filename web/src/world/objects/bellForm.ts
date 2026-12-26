@@ -1,4 +1,5 @@
-import { Matrix4 } from 'three'
+import { Matrix4, type BufferGeometry } from 'three'
+import { hash } from '../../design/noise.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -32,23 +33,39 @@ function domeProfile(): (readonly [number, number])[] {
   return [[radius - wall - 3, rim + 5], [radius - wall - 0.8, rim + 1.6], [radius - wall, rim + 0.2], [radius - 0.2, rim - 0.1], [radius + 0.5, rim + 0.35], [radius + 0.5, rim + 0.95], [radius - 0.1, rim + 1.5], ...curve.map(([r, y]) => [Math.max(0, r), y] as const)]
 }
 
+/** The parts around each piece. A smaller bell looks round with fewer ones. */
+export const ROUND = { foot: 56, dome: 60, button: 28 } as const
+/** For the bell in the drawer, which has 0.77 of the size. */
+export const SMALL_ROUND = { foot: 48, dome: 48, button: 22 } as const
+
 /** The foot with the works of the bell. They fill the dome, so nobody looks through the gap below it. */
-export function buildBellFoot(): SolidBuilder {
-  const foot = new SolidBuilder()
-  foot.add(turned(FOOT, 56, 1), SEAM_BEHIND)
-  return foot
+const footParts = (segments: number) => [turned(FOOT, segments, 1)]
+/** The dome, and the nut that holds it on the post. */
+const domeParts = (segments: number) => [turned(domeProfile(), segments, 1), turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 24, 1)]
+const buttonParts = (segments: number) => [turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], segments, 1)]
+
+function buildParts(parts: readonly BufferGeometry[]): SolidBuilder {
+  const builder = new SolidBuilder()
+  for (const part of parts) builder.add(part, SEAM_BEHIND)
+  return builder
+}
+export const buildBellFoot = (segments: number = ROUND.foot): SolidBuilder => buildParts(footParts(segments))
+export const buildDome = (segments: number = ROUND.dome): SolidBuilder => buildParts(domeParts(segments))
+export const buildButton = (segments: number = ROUND.button): SolidBuilder => buildParts(buttonParts(segments))
+
+/** Adds a small bell that doesn't move to other things. */
+export function addSmallBell(dark: SolidBuilder, metal: SolidBuilder, place: Matrix4) {
+  const pose = place.clone().multiply(SEAM_BEHIND)
+  const add = (target: SolidBuilder, parts: readonly BufferGeometry[]) => {
+    for (const part of parts) target.add(fineBrush(part), pose)
+  }
+  add(dark, footParts(SMALL_ROUND.foot))
+  add(metal, [...domeParts(SMALL_ROUND.dome), ...buttonParts(SMALL_ROUND.button)])
 }
 
-export function buildDome(): SolidBuilder {
-  const dome = new SolidBuilder()
-  dome.add(turned(domeProfile(), 60, 1), SEAM_BEHIND)
-  // The nut holds the dome on the post.
-  dome.add(turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 24, 1), SEAM_BEHIND)
-  return dome
-}
-
-export function buildButton(): SolidBuilder {
-  const button = new SolidBuilder()
-  button.add(turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], 28, 1), SEAM_BEHIND)
-  return button
+/** The lines of the brushed metal on a small piece are finer. */
+function fineBrush(geometry: BufferGeometry): BufferGeometry {
+  const uv = geometry.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * 0.1 + hash(0, 2, 5), uv.getY(index) * 0.2 + hash(0, 3, 5))
+  return geometry
 }

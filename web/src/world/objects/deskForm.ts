@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, type Matrix4 } from 'three'
+import { BufferAttribute, BufferGeometry, Matrix4, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
+import { hash } from '../../design/noise.ts'
 import { DESK } from '../deskPlan.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
-import { addScrew, at, facing } from './parts.ts'
+import { at } from './parts.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 
 /** The desk goes on beyond a very wide window, also while the reader is at the keeper's side at its left. */
@@ -47,12 +48,29 @@ export const postsOf = (): number[] => {
   return Array.from({ length: count }, (_, index) => first - POST.pitch * (Math.ceil((first - ENDS.left) / POST.pitch) - 1) + index * POST.pitch).filter((x) => x < ENDS.right)
 }
 
+const STILL = new Matrix4()
+/**
+ * A board of the desk top with the grain of a block of `SolidBuilder`. It has only its upper side: the other boards, the bars, and the brass hide
+ * the other sides. The corners of its lower side show the collision check how thick it is.
+ */
+function addStave(wood: SolidBuilder, from: number, to: number, back: number, front: number, seed: number) {
+  const [middleX, middleZ] = [(from + to) / 2, (back + front) / 2]
+  const corners = [0, -TOP].flatMap((y) => ([[from, front], [to, front], [to, back], [from, back]] as const).map(([x, z]) => [x, y, z] as const))
+  const stave = new BufferGeometry()
+  stave.setAttribute('position', new BufferAttribute(new Float32Array(corners.flat()), 3))
+  stave.setAttribute('normal', new BufferAttribute(new Float32Array(corners.flatMap(() => [0, 1, 0])), 3))
+  // `add` makes a picture 10 times longer and 5 times wider.
+  stave.setAttribute('uv', new BufferAttribute(new Float32Array(corners.flatMap(([x, , z]) => [((x - middleX) / GRAIN_TILE.length) * 10, ((z - middleZ) / GRAIN_TILE.width) * 5])), 2))
+  stave.setIndex([0, 1, 2, 0, 2, 3])
+  wood.add(stave, STILL, 0.93 + hash(seed, 1, 5) * 0.14, seed)
+}
+
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {
   let seed = 811
   const { left, right } = ENDS
   const stave = (from: number, to: number, back: number, front: number) => {
-    wood.block({ x: from, y: -TOP, z: back, width: to - from, height: TOP, depth: front - back, bevel: 0, grain: 'x', seed: seed++ })
+    addStave(wood, from, to, back, front, seed++)
   }
   const rows = [[DESK.back, -150], [-150, -108], [-108, -62], [-62, -20], [20, 70], [70, 122], [122, 176]] as const
   rows.forEach(([back, front], row) => {
@@ -131,9 +149,8 @@ export function addThroat(brass: SolidBuilder) {
 
 /** A screw that looks up. */
 export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number, radius = 1.3, turn = x) {
-  const screw = new SolidBuilder()
-  addScrew(screw, 0, 0, 0, radius, turn)
-  brass.add(screw.build(), at(x, y, z).multiply(facing(0, 0, 0).invert()), 1)
+  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 0.95)
+  brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 0.12)
 }
 
 /**
