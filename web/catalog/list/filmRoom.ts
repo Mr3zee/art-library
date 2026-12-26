@@ -1,0 +1,164 @@
+import { drag, failing, hovered, hoveredItem, inTurn, item, keyed, openCan, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
+import type { WorldElement } from '../types.ts'
+
+const ROOM = '/?room=films'
+const NO_WORDS = { items: [], papers: [] } as const
+const FILM = 'Kettle Drum Harbor'
+const FILM_ID = 'item-102'
+const SEEN = "The Lamplighter's Ninth Ledger"
+/** The cans in the crate of the demo. */
+const CRATED = ['item-112', 'item-141', 'item-111', 'item-140']
+/** The papers of an open can. */
+const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
+
+/** The things of the room of the films, and its cans. */
+export const FILM_ROOM: readonly WorldElement[] = [
+  {
+    ...NO_WORDS, id: 'films-cabinet', name: 'Walnut cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/furniture.ts', 'world/rooms/films/layout.ts', 'world/rooms/films/paints.ts'], url: ROOM,
+    context: 'The boards stand in it, because they are its back.', parts: ['piece:bookcase', 'piece:bookcase boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
+    states: [{ name: 'With a name' }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall',
+    states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'Under the pointer', go: hovered('lever') }],
+    motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
+  },
+  {
+    ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers'], ground: 'air',
+    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[3]'] }, { name: 'The orange one is open', parts: ['objects.drawers[7]'], go: pressed('drawer-7') }, { name: 'The complete row', near: [0.3, 0.5] }],
+    motions: [{ name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
+  },
+  {
+    ...NO_WORDS, id: 'films-trolley', name: 'Trolley of the wishlist', room: 'films', zone: 'Trolley', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:cart', 'piece:cart boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.2, 0.1] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign'], ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-lamp', name: 'Orange dome lamp', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/LampObject.ts'], url: ROOM, parts: ['objects.lamp'], ground: 'air',
+    states: [{ name: 'Lit or out', near: [0.5, 0.75] }],
+    motions: [{ name: 'Put out', how: 'Pull the cord of the lit lamp.', play: (page) => press(page, 'lamp') }, { name: 'Lit again', how: 'Pull the cord of the lamp that is out.', before: pressed('lamp'), play: (page) => press(page, 'lamp') }],
+  },
+  {
+    ...NO_WORDS, id: 'films-speaker', name: 'Speaker for the sounds', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/SpeakerObject.ts'], url: ROOM, parts: ['objects.bell'], ground: 'floor',
+    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('bell') }], motions: [{ name: 'Switched', how: 'Press the speaker.', play: (page) => press(page, 'bell') }],
+  },
+  {
+    ...NO_WORDS, id: 'films-phone', name: 'Telephone that calls the front desk', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/PhoneObject.ts'], url: ROOM, parts: ['objects.deskBell'], ground: 'wall',
+    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('desk-call') }], motions: [{ name: 'Calls', how: 'Press the telephone.', play: (page) => press(page, 'desk-call') }],
+  },
+  {
+    ...NO_WORDS, id: 'films-duster', name: 'Feather duster with a painted handle', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/DusterObject.ts'], url: ROOM, parts: ['objects.duster'], ground: 'wall', states: [{ name: 'On the hook', near: [0.5, 0.7] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-note', name: 'Note on a pin in the wall of the films', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.note'], ground: 'wall',
+    states: [{ name: 'With a problem', near: [0.4, 0.3], go: async (page) => {
+      await failing(page)
+      await item(page, SEEN).focus()
+      await keyed('Space', 'ArrowRight', 'Space')(page)
+    } }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-spare-label', name: 'Spare orange tapes on the wall', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: ROOM, parts: ['objects.spareLabel'], ground: 'wall', states: [{ name: 'On the nail' }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-old-labels', name: 'Ring with old tapes', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts'], url: ROOM, parts: ['objects.oldLabels'], ground: 'wall',
+    states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',
+    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'With five cans', url: '/?room=films&crate=full', items: [...CRATED, 'item-128'], near: [0.4, 0.2] }, { name: 'With an open floor', url: '/?room=films&crate=4', items: CRATED, ground: 'air', go: pressed('crate-ring') }],
+    motions: [
+      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?room=films&crate=4', items: CRATED, ground: 'air', play: (page) => press(page, 'crate-ring') },
+      { name: 'The cans fall', how: 'Pull the ring a second time.', url: '/?room=films&crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:wall'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.8] }], motions: [],
+  },
+  {
+    ...NO_WORDS, id: 'films-floor', name: 'Floor of the film room', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:floor'], ground: 'none', isWide: true, turn: [-20, 40], states: [{ name: 'At rest', near: [0.3, 0.97] }], motions: [],
+  },
+  {
+    id: 'can-standing', name: 'Film can that stands', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/canForm.ts', 'world/films/canStyle.ts', 'world/films/canShader.ts', 'world/films/paintBand.ts', 'world/films/films.ts'], url: ROOM, parts: [], items: [FILM_ID], papers: [], ground: 'floor',
+    states: [{ name: 'At rest', near: [0.5, 0.4] }, { name: 'Under the pointer', go: hoveredItem(FILM) }, { name: 'With the keyboard', go: (page) => item(page, FILM).focus() }],
+    motions: [
+      { name: 'Lies down', how: 'Press R on the can.', items: ['item-112'], before: (page) => item(page, 'Goodnight, Velvet Tractor').focus(), play: (page) => page.keyboard.press('r') },
+      { name: 'Dropped into the crate', how: 'Drag the can to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, FILM), await overCrate(page), 50) } },
+    ],
+  },
+  {
+    id: 'can-thicknesses', name: 'Three thicknesses of a can, and the can of a series', room: 'films', zone: 'Cans', files: ['world/films/canForm.ts', 'world/films/canPlan.ts', 'world/films/copies.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
+    items: ['item-129', 'item-130', 'item-131', 'item-132'], states: [{ name: 'On the trolley, without the trolley', near: [0.4, 0.4] }], motions: [],
+  },
+  {
+    id: 'can-row', name: 'Row of cans with rating stickers', room: 'films', zone: 'Cans', files: ['world/films/paintBand.ts', 'world/films/filmText.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
+    items: ['item-93', 'item-94', 'item-95', 'item-96', 'item-97', 'item-98'], states: [{ name: 'At rest', near: [0.2, 0.4] }], motions: [],
+  },
+  {
+    id: 'can-lying', name: 'Cans that lie in a stack', room: 'films', zone: 'Cans', files: ['world/books/positions.ts', 'world/films/films.ts'], url: '/?room=films&turned=1&books=300', parts: [], papers: [], ground: 'floor',
+    items: ['item-968', 'item-969', 'item-970', 'item-975'], states: [{ name: 'At rest' }], motions: [],
+  },
+  {
+    id: 'can-front', name: 'Can with its lid to the front', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/filmSheets.ts', 'world/films/filmLabel.ts'], url: '/?room=films&turned=1&books=300', parts: [], papers: [], ground: 'floor',
+    items: ['item-964'], states: [{ name: 'With its label', near: [0.5, 0.4] }], motions: [],
+  },
+  {
+    id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
+    states: [
+      { name: 'A film with two reads', turn: [24, 16], near: [0.3, 0.4], go: openCan(SEEN) },
+      { name: 'In the crate, only to read', turn: null, url: '/?room=films&crate=4', go: inTurn((page) => page.locator('[data-object^="crate-book "]').first().press('Enter'), word('Open it', '.crate-strip')) },
+    ],
+    motions: [
+      { name: 'Comes out and opens', how: 'Press the can.', items: [FILM_ID], play: async (page) => {
+        const { x, y } = await pointOf(page, FILM)
+        await page.mouse.click(x, y)
+      } },
+      { name: 'Shuts and goes back', how: 'Press Escape, or the room beside the can.', items: [FILM_ID], before: openCan(FILM), play: (page) => page.keyboard.press('Escape') },
+    ],
+  },
+  {
+    id: 'can-lid', name: 'Lid of the open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/canGeometry.ts'], url: ROOM, parts: ['pulled.lidHolder'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', go: openCan(SEEN) }], motions: [],
+  },
+  {
+    id: 'can-reel', name: 'Reel in the open can', room: 'films', zone: 'Open can', files: ['world/films/reelGeometry.ts'], url: ROOM, parts: ['pulled.reel'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', near: [0.5, 0.35], go: openCan(SEEN) }], motions: [],
+  },
+  {
+    id: 'can-leader', name: 'Film leader with the countdown strip', room: 'films', zone: 'Open can', files: ['world/films/leaderGeometry.ts', 'world/films/leaderPath.ts', 'world/films/leaderPicture.ts', 'world/films/filmScript.ts'], url: ROOM, context: 'The reel stands behind it, because the leader comes out of it.',
+    parts: ['pulled.leader', 'pulled.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
+    motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.leader', 'pulled.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
+  },
+  {
+    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card', '.plate-layer .bookplate', '.note-corner'], ground: 'air', turn: null,
+    states: [
+      { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', near: [0.3, 0.2], go: openCan(FILM) },
+      { name: 'A new line', near: [0.4, 0.4], go: inTurn(openCan(FILM), word('Write a line', '.film-page')) },
+    ], motions: [],
+  },
+  {
+    id: 'film-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Papers', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card'], ground: 'air', turn: null,
+    states: [{ name: 'With three seasons', near: [0.4, 0.4], go: inTurn(pressed('drawer-7'), word('Series', '.catalog-card, .catalog-guide'), word('Seasons…'), word('+ Season'), word('+ Season'), word('+ Season')) }], motions: [],
+  },
+  {
+    id: 'can-friends-label', name: 'Label for friends on the inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmPicture.tsx', 'world/papers/Bookplate.tsx', 'world/books/Bookplate3D.ts'], url: ROOM, parts: ['pulled.plate'], items: [], papers: ['.plate-layer .bookplate'], ground: 'air', turn: null,
+    states: [{ name: 'Friends see this film', go: openCan(FILM) }, { name: 'Only for me', go: inTurn(openCan(FILM), (page) => page.locator('.bookplate').click()) }],
+    motions: [{ name: 'Turns over', how: 'Press the label.', before: openCan(FILM), play: (page) => page.locator('.bookplate').click() }],
+  },
+  {
+    id: 'film-catalog', name: 'Catalog cards of the films', room: 'films', zone: 'Papers', files: ['world/films/FilmCatalog.tsx', 'world/papers/GuideCards.tsx', 'world/papers/ResultCards.tsx', 'world/papers/FindSide.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card', '.catalog-results', '.catalog-guide'], ground: 'air', turn: null,
+    states: [{ name: 'Find in a drawer', near: [0.4, 0.3], go: pressed('drawer-3') }, { name: 'A card for a new film', near: [0.4, 0.3], go: pressed('drawer-7') }],
+    motions: [{ name: 'The card comes out of the drawer', how: 'Press the orange drawer.', parts: ['paper:.catalog-card', 'paper:.catalog-guide', 'objects.drawers'], play: (page) => press(page, 'drawer-7') }],
+  },
+]

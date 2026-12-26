@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { readAudit } from './audit.ts'
+import { ELEMENTS } from './elements.ts'
+import { ROOMS } from './types.ts'
+
+const SOURCES = new URL('../src/', import.meta.url)
+const WORLD = new URL('world/', SOURCES)
+/** The folders with the things, the items, and the papers of the world. */
+const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'rooms/books', 'rooms/films']
+
+/** These have a class or words, but the reader never sees them as a thing of their own. */
+const NO_ELEMENT: Readonly<Record<string, string>> = {
+  'world/books/LinesAhead.ts': 'It prepares pictures before the reader needs them.',
+  'world/books/InkPicture.ts': 'It draws the words on the pages, and the open book has them.',
+  'world/books/noItems.ts': 'It is the empty hand.',
+  'world/papers/Papers.ts': 'It moves the papers. Each paper is an element.',
+  'world/papers/PaperLayer.tsx': 'It is the empty sheet of each paper.',
+}
+
+/** A module that adds something to the world: an object of a room, a 3D class, or a component with words on a paper. */
+const isPart = (file: string, text: string) => /\bdefineObject\(/.test(text) || /^(export )?class \w+/m.test(text) || (file.endsWith('.tsx') && /className=/.test(text))
+
+const parts = FOLDERS.flatMap((folder) => readdirSync(new URL(`${folder}/`, WORLD)).map((name) => `world/${folder}/${name}`))
+  .filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))
+  .filter((file) => isPart(file, readFileSync(new URL(file, SOURCES), 'utf8')))
+const named = new Set(ELEMENTS.flatMap(({ files }) => files))
+
+void test('each part of the world has an entry in the catalog', () => {
+  assert.ok(parts.length > 50)
+  const missing = parts.filter((file) => !named.has(file) && !(file in NO_ELEMENT))
+  assert.deepEqual(missing, [], 'Add an element to web/catalog/list/, or say in this test why the reader never sees it alone.')
+})
+
+void test('each role of a room has an element that shows it', () => {
+  const roles = [...readFileSync(new URL('objects/roles.ts', WORLD), 'utf8').matchAll(/^ {2}(\w+)\??: Public</gm)].map(([, role]) => role)
+  assert.ok(roles.length > 15)
+  const shown = new Set(ELEMENTS.flatMap(({ parts, states, motions }) => [parts, ...states.map((each) => each.parts ?? []), ...motions.map((each) => each.parts ?? [])]).flat().map((path) => /^objects\.\w+/.exec(path)?.[0]))
+  assert.deepEqual(roles.filter((role) => !shown.has(`objects.${String(role)}`)), [])
+})
+
+void test('the files of each element exist', () => {
+  const lost = ELEMENTS.flatMap(({ id, files }) => (files.length === 0 ? [`${id} has no file`] : files.filter((file) => !existsSync(new URL(file, SOURCES))).map((file) => `${id}: ${file}`)))
+  assert.deepEqual(lost, [])
+})
+
+void test('a reason for a file without an element is still necessary', () => {
+  assert.deepEqual(Object.keys(NO_ELEMENT).filter((file) => !parts.includes(file) || named.has(file)), [])
+})
+
+void test('each element has its own ID, a room, and a state', () => {
+  const ids = ELEMENTS.map(({ id }) => id)
+  assert.deepEqual(ids.filter((id, index) => ids.indexOf(id) !== index || !/^[a-z]+(-[a-z]+)*$/.test(id)), [])
+  for (const { id, room, states, motions } of ELEMENTS) {
+    assert.ok(ROOMS.includes(room), id)
+    assert.ok(states.length > 0, `${id} has no state`)
+    for (const names of [states, motions].map((all) => all.map(({ name }) => name))) assert.equal(new Set(names).size, names.length, `${id} has two states or motions with one name`)
+  }
+})
+
+void test('the audit has one row for each element, with the same name', () => {
+  assert.deepEqual([...readAudit().values()].map(({ id, name }) => `${id}: ${name}`), ELEMENTS.map(({ id, name }) => `${id}: ${name}`))
+})
