@@ -5,10 +5,10 @@ import type { Engine, RoomExtra } from '../Engine.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
+import { BOARD } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
-import { KEEPER_SIDE, keyShare, nearestStop } from './keeperPlan.ts'
+import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
-import { TAG } from './KeyTagPaper.ts'
 
 /** What the app wants at the keeper's side. */
 export interface KeeperState {
@@ -19,8 +19,8 @@ export interface KeeperState {
   tag: KeyTag
 }
 
-/** The key goes down as soon as it is so near to its place, in parts of the walk. */
-const NEAR = 0.03
+/** The hand hangs the key on the hook when it is so near to it, in parts of the walk. The ring has 2 mm around the hook. */
+const NEAR = 0.0015
 /** The desk moves when the hand holds the key this high. */
 const HIGH = 0.6
 /** A shorter move of the hand on the board isn't a drag, in millimeters. */
@@ -195,8 +195,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get keySpot(): Hotspot {
-    const { x, z } = this.key.group.position
-    return this.spot(x - TAG.width / 2 - 4, -2, z - 4, TAG.width + 8, TAG.height + 5, 12, 26)
+    return this.spot(this.key.boardX - BOARD.width / 2 - 4, -2, KEY_PLACE.z - 20, BOARD.width + 8, BOARD.height + 4, 30, 26)
   }
 
   /** The complete desk top with its front, for the hand that moves it. */
@@ -205,9 +204,9 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   probe() {
-    const { way, lift, metal, group } = this.key
+    const { way, lift, metal, boardX } = this.key
     const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
-    return { stops: this.stops, way: way.value, lift: lift.value, x: group.position.x, metal: { min: box.min.toArray(), max: box.max.toArray() } }
+    return { stops: this.stops, way: way.value, lift: lift.value, x: boardX, metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {

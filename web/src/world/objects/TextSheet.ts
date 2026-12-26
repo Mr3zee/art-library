@@ -21,6 +21,8 @@ export interface PaperText {
   foot?: number
   /** A colored line along the edge of the paper. */
   edge?: 'color.ink.stamp' | undefined
+  /** The two upper corners of the paper are cut off by this length, as on a luggage tag. */
+  cut?: number
   /** Small words in pencil below the text, on lines of their own. */
   below?: { text: string; size: number; lines: number }
 }
@@ -107,7 +109,7 @@ export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' |
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
@@ -115,7 +117,17 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     const inset = EDGE.inset + EDGE.width / 2
     context.strokeStyle = tokens[edge]
     context.lineWidth = EDGE.width
-    context.strokeRect(inset, inset, width - 2 * inset, height - 2 * inset)
+    // The line keeps its distance to a cut corner.
+    const corner = cut > 0 ? cut + inset * (Math.SQRT2 - 1) * Math.SQRT2 : 0
+    context.beginPath()
+    context.moveTo(corner + (corner > 0 ? 0 : inset), inset)
+    context.lineTo(width - (corner || inset), inset)
+    context.lineTo(width - inset, corner || inset)
+    context.lineTo(width - inset, height - inset)
+    context.lineTo(inset, height - inset)
+    context.lineTo(inset, corner || inset)
+    context.closePath()
+    context.stroke()
   }
   context.fillStyle = tape?.ink ?? tokens[color]
   context.textAlign = 'center'

@@ -88,19 +88,20 @@ const watchDesk = (page: Page) =>
 interface Sample { walk: number; keeper: KeeperProbe | null; reader: number; blank: number; words: string }
 const stopDesk = (page: Page) => page.evaluate(() => (Reflect.get(window, 'stopDesk') as () => unknown)()) as Promise<Sample[]>
 
-/** A server for one account. The test changes its role, or ends its session. */
+/** A server for one account. The test changes its role, ends its session, or holds the answers to the calls below `/admin` back. */
 async function serve(page: Page, role = 'ADMINISTRATOR') {
-  const server = { role, hasSession: true, requests: [] as string[] }
+  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve() }
   const account = () => ({ id: 'a1', userName: 'ann', displayName: 'Ann Lee', role: server.role })
   const library = (wing: string) => ({ wing, shelves: [{ id: 's1', name: 'Shelf', itemIds: [] }], cart: [], items: [], customStatuses: [], editions: [], revision: 1, accountId: 'a1' })
   const answer = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
   const refuse = (route: Route, status: number, code: string) => answer(route, status, { code, message: 'No.' })
-  await page.route('**/api/**', (route) => {
+  await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^.*\/api\/v1\//, '')
     server.requests.push(path)
     if (path === 'instance') return answer(route, 200, { name: 'Home', registrationMode: 'INVITE', hasAccounts: true })
     if (!server.hasSession) return refuse(route, 401, 'UNAUTHORIZED')
+    if (path.startsWith('admin/')) await server.admin
     if (path.startsWith('admin/')) return server.role === 'ADMINISTRATOR' ? refuse(route, 503, 'UNAVAILABLE') : refuse(route, 403, 'FORBIDDEN')
     if (path === 'auth/me') return answer(route, 200, account())
     if (path === 'library') return answer(route, 200, library(url.searchParams.get('wing') ?? 'BOOKS'))
@@ -207,7 +208,7 @@ test('a press into the room goes back to the card, and the bell sends the desk a
   expect(await walkOf(page)).toBe(0)
   await callDesk(page)
   await expect(card(page)).toBeInViewport()
-  expect(await keeperOf(page)).toMatchObject({ way: 1, lift: 0, x: 128 })
+  expect(await keeperOf(page)).toMatchObject({ way: 1, lift: 0, x: 139 })
 })
 
 for (const [width, height, count] of [[1150, 650, 1], [820, 600, 2], [390, 844, 3], [3440, 1440, 1]] as const) {
@@ -327,7 +328,7 @@ test('the key comes out of the slot before the card, and it goes back into the s
   await press(page, 'desk-call')
   await rest(page)
   await callDesk(page)
-  expect(await keeperOf(page)).toMatchObject({ way: 1, x: 128 })
+  expect(await keeperOf(page)).toMatchObject({ way: 1, x: 139 })
   server.role = 'MEMBER'
   await comeBack(page)
   await expect(keyButton(page)).toHaveCount(0)
@@ -341,18 +342,26 @@ test('the key comes out of the slot before the card, and it goes back into the s
   expect(await tracesOf(page)).toMatchObject({ elements: 0, meshes: [], probe: null, hasPlace: false })
 })
 
-for (const { name, change } of [
-  { name: 'the answer 403 and a changed role', change: { role: 'MEMBER' } },
-  { name: 'the end of the session', change: { hasSession: false } },
+for (const { name, change, isForbidden } of [
+  { name: 'the answer 403 to a call of the administration', change: { role: 'MEMBER' }, isForbidden: true },
+  { name: 'a changed role', change: { role: 'MEMBER' }, isForbidden: false },
+  { name: 'the end of the session', change: { hasSession: false }, isForbidden: false },
 ]) {
   test(`${name} at the keeper’s side leads back to the card without the key`, async ({ page }) => {
     const server = await serve(page)
     await waitForKey(page)
     await callDesk(page)
+    let release = () => {}
+    if (isForbidden) server.admin = new Promise((resolve) => { release = resolve })
+    server.requests.length = 0
     await goToKeeper(page)
+    // The room asks the administration at the keeper's side.
+    expect(server.requests.filter((path) => path.startsWith('admin/'))).not.toEqual([])
     await watchDesk(page)
     Object.assign(server, change)
-    await comeBack(page)
+    // Without `comeBack`, only the answer 403 can tell the page that the role is gone.
+    if (isForbidden) release()
+    else await comeBack(page)
     await page.waitForFunction(() => window.desk.keeper === null)
     await rest(page)
     const samples = await stopDesk(page)

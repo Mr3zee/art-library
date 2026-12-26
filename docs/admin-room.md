@@ -1,7 +1,7 @@
 # The administration in the room
 
-Status: [step 1](#7-build-steps) and the server part of step 7 are built: the view models and the rules of the server. No object of the room is
-built. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
+Status: [steps 1 and 2](#7-build-steps) and the server part of step 7 are built: the view models, the rules of the server, and the way in with the brass key. The
+keeper's side has no other object yet. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
 replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
 
 - Sections 1 and 2 are for the stakeholder.
@@ -12,7 +12,7 @@ The IDs in parentheses point to the [decision log](DECISIONS.md).
 ## 1. The idea in one page
 
 Your card at the front desk already has the stamp "Keeps the keys". Now the keys are there too. When an administrator is at the desk, a **brass key**
-stands beside the card, with its paper tag. You press the key, and you walk along the desk to its left end. This is the **keeper's side**. Five objects stand there:
+hangs beside the card, with its paper tag. You press the key, and you walk along the desk to its left end. This is the **keeper's side**. Five objects stand there:
 
 1. **The ledger "Readers".** Each reader has one paper strip in the ledger. You pull a strip out to act on it. You turn it over to its gray side
    "Off", and the reader can't sign in. You tear it, and the account is gone.
@@ -120,11 +120,14 @@ the part of the same board from about 600 mm to 1,200 mm left of the slot.
 
 ### The brass key
 
-- It is on the desk top right of the card, nearer to the reader. An old key of 60 mm hangs on a string in front of its paper tag: "Keeper's side". The tag is folded and
-  stands as a small tent, because the reader sees the desk top almost from the side: a key that lies flat is only a line.
+- It is on the desk top right of the card, nearer to the reader. An old key of 60 mm hangs on a brass hook, with its bow up. The hook is on the **key board**: a small wooden
+  frame of 90 × 82 mm with green felt. A strut holds it, as a picture on a desk. A key that lies flat is only a line, because the reader sees the desk top almost from the side.
+- Its paper tag hangs beside it, on a knotted string over a pin: "Keeper's side". The tag stays on the board, so its words never turn away.
+- A second board with the same tag stands at the keeper's side. So the hand takes the key from one hook and hangs it on the other. From the card, nobody sees the second board.
 - It is there when the account has the role `ADMINISTRATOR`. It arrives with the card after the sign-in, on the same way out of the slot, so it doesn't appear abruptly (P-038).
-  The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
-- A press lifts the key and turns it by a quarter, as in a lock, and the walk starts. The hand puts it down at the right end of the keeper's side, and it leads back.
+  The board goes through the slot flat, with the key on it, and its strut opens above the desk. The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
+- A press lifts the ring of the key over the tip of the hook and turns the key by a quarter, as in a lock, and the walk starts. The hand hangs it up at the right end of the
+  keeper's side, and it leads back.
 - When something needs attention, the tag has a red edge and another word. The room has no sign for it in the library view, except the letter about the key.
 
 | Tag | Cause |
@@ -147,7 +150,7 @@ All sizes are proposals. The builder checks them in the room.
 | Key cabinet | 140 × 190, 60 deep | Right, at the back |
 | Ledger, closed | 200 × 260 × 24 | Middle, at the front, on a low sloped stand, because the reader sees the board from the front |
 | Rack with blank envelopes, sealing wax, and stamp | 120 × 60 | Right, at the front |
-| Brass key | 60 | Right end, at the front |
+| Key board with the brass key | 90 × 82 | Right end, at the front |
 
 Each object is a place to start from. A press brings the ledger, an envelope, or a printed strip in front of the reader, as a book comes from its shelf. The signal box and the
 key cabinet stay where they are, and the reader comes nearer: the desk moves toward the reader until the object fills the window without 28 px at each side.
@@ -425,7 +428,7 @@ web/src/world/keeper/                    the only folder with objects of the adm
   index.ts                               the only import from outside; loads the rest for an administrator
   useKeeper.ts                           the role, the facts for the tag, the keys of the keyboard
   keeperRoom.ts                          all that loads with `import()`
-  KeeperSide.ts, BrassKey.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
+  KeeperSide.ts, BrassKey.ts, KeyBoard.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
   papers/                                the words
   words.ts                               all texts of the keeper's side in one place
 ```
@@ -489,7 +492,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | Step | Content | API and server | Tests | After | Size |
 |---|---|---|---|---|---|
 | 1. View models. **Done**, see [Review of step 1](#6-the-structure-of-the-code-for-the-security-review). | `AdministrationStore` and the view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
-| 2. The way in | The brass key, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
+| 2. The way in. **Done.** | The brass key with its two boards, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
 | 4. The envelope and the card "New password" | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
@@ -498,7 +501,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 - Steps 1 and 2 start at the same time. After them, 3, 5, 6, and 7 are independent, because each one has its own files.
 - After step 4, an instance at home has all that it needs (P-120): it has no domain, so steps 5 and 6 show only their locked state.
-- Until its step, an object isn't on the board. An object without a function is worse than an empty place, so the board is empty after step 2, except for the key.
+- Until its step, an object isn't on the board. An object without a function is worse than an empty place, so the desk is empty there after step 2, except for the key board.
 - The guides `run-an-instance.md` and `backup.md` have `curl` commands for the mode, the self-test, and the backup. Steps 5 and 6 replace them in the same commit.
 
 ## 8. What is missing

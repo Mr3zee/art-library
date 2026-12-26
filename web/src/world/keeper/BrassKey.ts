@@ -1,34 +1,26 @@
-import { Group, MathUtils, Mesh, PlaneGeometry, Vector3 } from 'three'
+import { Euler, Group, MathUtils, Mesh, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { smooth } from '../objects/DeskCards.ts'
-import { flatShade } from '../objects/DeskObject.ts'
 import { SOLID } from '../solids.ts'
 import { Spring } from '../springs.ts'
-import { HANG, holdKey } from './holdKey.ts'
-import { buildEyelet, buildKey, buildLoop, buildStrand, KEY } from './keyForm.ts'
+import { BOARD, HANG } from './boardForm.ts'
+import { holdKey } from './holdKey.ts'
+import { createBoardForms, KeyBoard, LEAN } from './KeyBoard.ts'
+import { buildKey } from './keyForm.ts'
 import { KEY_PLACE } from './keeperPlan.ts'
-import { KeyTagPaper, TAG } from './KeyTagPaper.ts'
+import { KeyTagPaper } from './KeyTagPaper.ts'
 
-/** The tag leans back, and its other leaf holds it. In radians. */
-const LEAN = 0.24
-/** The places in the card slot: below the desk top, and complete above it. The flat tag and the key fit between the two boards. */
-const SLOT = { x: 62, z: -2.4, hidden: -(TAG.height + 8), out: 3 }
-/** The lower edge of the tag stands on the desk top. */
-const STAND = 0.3
-/** The hand holds the key so high above the desk top. */
-const LIFT = 26
+/** The places in the card slot: below the desk top, and complete above it. The flat board with its key fits between the two edges. */
+const SLOT = { x: 52, z: -1.35, hidden: -(BOARD.height + 8), out: 3 }
 const ARC = 16
-const STRING = 0.42
-const EYELET = { x: 30.4, y: 19.9 }
 const STILL = 0.0006
-/** The soft shadows on the tag, behind the shaft, the bit, and the bow: the middle, from the axis of the key, and the size. */
-const ON_TAG = [[-4, 8.2 - HANG.y, 60, 11], [-19, 4.6 - HANG.y, 19, 13], [21.5, 8 - HANG.y, 27, 26]] as const
 
 /**
- * The brass key with its paper tag. It comes out of the card slot and goes back into it, so it never appears. At its
- * place, the hand lifts it, turns it by a quarter as in a lock, and puts it down at the other end of the walk.
+ * The brass key and its two boards, one beside the card and one at the keeper's side. The key always hangs on a hook,
+ * or the hand holds it. The first board comes out of the card slot with the key, and it goes back into it. The second one
+ * stands outside of the view then, so nobody sees a thing appear.
  *
  * It only shows its place. `KeeperSide` decides where it goes.
  */
@@ -37,81 +29,58 @@ export class BrassKey {
   readonly tag: KeyTagPaper
   /** 0: deep in the slot. 1: on the desk top. */
   readonly way = new Spring(0, STILL, { duration: tokens['motion.way'] / 1600, bounce: 0 })
-  /** 1: in the hand above the desk top, and turned. */
-  readonly lift = new Spring(0, STILL, { duration: tokens['motion.settle'].duration, bounce: 0 })
+  /** 0: on a hook. 1: in the hand, and turned. */
+  readonly lift = new Spring(0, STILL, { duration: tokens['motion.settle'].duration * 1.6, bounce: 0 })
   readonly metal = new Group()
-  private readonly strands: readonly [Mesh, Mesh]
-  private readonly shades: readonly [Mesh, Mesh]
-  /** The shadow of the key on its tag. It gets small behind the key, so the key always covers its end. */
-  private readonly behind = new Group()
-  private readonly body = new Group()
+  private readonly atCard: KeyBoard
+  private readonly atKeeper: KeyBoard
 
   constructor(materials: SharedMaterials) {
     this.tag = new KeyTagPaper(materials)
-    const loop = new Mesh(buildLoop(STRING), materials.deskTwine)
-    this.metal.add(new Mesh(buildKey(), materials.deskBrass), loop)
-    this.strands = [new Mesh(buildStrand(STRING), materials.deskTwine), new Mesh(buildStrand(STRING), materials.deskTwine)]
-    const eyelet = new Mesh(buildEyelet(), materials.deskBrass)
-    eyelet.position.set(EYELET.x, EYELET.y, 0.2)
-    for (const [x, y, width, height] of ON_TAG) {
-      const shade = new Mesh(new PlaneGeometry(width, height), materials.footShade)
-      shade.position.set(x, y, 0.12)
-      this.behind.add(shade)
-    }
-    this.behind.position.y = HANG.y
-    this.body.add(this.tag.group, this.behind, eyelet, this.metal, ...this.strands)
-    // The shadow on the desk top: a soft one of the tag, and a dark one below the key.
-    this.shades = [flatShade(materials.footShade, 5, 0.25, -9, TAG.width + 26, 46), flatShade(materials.footShade, 2, 0.3, 2, TAG.width + 6, 13)]
-    for (const part of [...this.metal.children, ...this.tag.leaves]) part.userData[SOLID] = true
-    this.group.add(this.body, ...this.shades)
+    const forms = createBoardForms(materials)
+    this.atCard = new KeyBoard(forms, this.tag.group, materials)
+    this.atKeeper = new KeyBoard(forms, this.tag.group.clone(), materials)
+    this.atKeeper.group.position.set(KEY_PLACE.atKeeper, 0, KEY_PLACE.z)
+    const key = new Mesh(buildKey(), materials.keyBrass)
+    key.userData[SOLID] = true
+    this.metal.add(key)
+    this.group.add(this.atCard.group, this.atKeeper.group, this.metal)
     this.apply(0)
   }
+
+  /** The middle of the board that the key belongs to now. */
+  get boardX(): number {
+    return (this.isAtKeeper ? this.atKeeper : this.atCard).group.position.x
+  }
+  private isAtKeeper = false
 
   /** @param share the part of the walk along the desk, from 0 beside the card to 1 at the keeper's side */
   apply(share: number) {
     const way = this.way.value
     const lift = this.lift.value
+    this.group.visible = way > 0
+    this.isAtKeeper = share > 0.5
     const rise = smooth(0, 0.42, way)
     const fly = smooth(0.38, 0.94, way)
     const open = smooth(0.5, 0.94, way)
-    this.group.visible = way > 0
-    this.group.position.set(
-      MathUtils.lerp(MathUtils.lerp(SLOT.x, KEY_PLACE.atCard, fly), KEY_PLACE.atKeeper, share),
-      0,
-      MathUtils.lerp(SLOT.z, KEY_PLACE.z, fly),
-    )
-    const height = MathUtils.lerp(MathUtils.lerp(SLOT.hidden, SLOT.out, rise), STAND, fly) + ARC * 4 * fly * (1 - fly) + LIFT * lift
-    this.body.position.y = height
-    this.body.rotation.x = -LEAN * open
-    this.tag.open(2 * LEAN * open)
-    const { away, turn } = holdKey(lift)
-    this.metal.position.set(0, HANG.y, away)
-    this.metal.rotation.x = turn
-    this.behind.visible = lift < 0.98
-    this.behind.scale.set(1 - 0.4 * lift, Math.max(0.01, 1 - lift), 1)
-    this.pullString()
-    // The shadow gets small and goes away while the key is in the air.
-    const near = open * Math.max(0, 1 - height / LIFT)
-    for (const shade of this.shades) {
-      shade.visible = near > 0.02
-      shade.scale.setScalar(Math.max(0.01, near))
-    }
+    const { group } = this.atCard
+    group.position.set(MathUtils.lerp(SLOT.x, KEY_PLACE.atCard, fly), 0, MathUtils.lerp(SLOT.z, KEY_PLACE.z, fly))
+    const height = MathUtils.lerp(MathUtils.lerp(SLOT.hidden, SLOT.out, rise), 0, fly) + ARC * 4 * fly * (1 - fly)
+    this.atCard.stand(height, open)
+    const { up, z, turn } = holdKey(lift)
+    // A key in the hand is too far from the felt for a shadow, so the empty board has none.
+    const near = 1 - smooth(0.15, 0.7, lift)
+    this.atCard.shadeKey(this.isAtKeeper ? 0 : near)
+    this.atKeeper.shadeKey(this.isAtKeeper ? near : 0)
+    // On the hook, the key leans with the board. In the hand, it is upright.
+    const lean = -LEAN * open * (1 - smooth(0.3, 0.9, lift))
+    const place = new Vector3(0, HANG.y + up, z).applyEuler(new Euler(-LEAN * open, 0, 0))
+    const x = MathUtils.lerp(group.position.x, KEY_PLACE.atKeeper, share)
+    this.metal.position.set(x + HANG.x, height + place.y, group.position.z + place.z)
+    this.metal.rotation.set(lean, turn, 0)
   }
 
-  /** The two strands go from the bow of the key to the eyelet. */
-  private pullString() {
-    const { metal, strands } = this
-    strands.forEach((strand, index) => {
-      const from = new Vector3(KEY.end + (index - 0.5) * 0.9, metal.position.y + 0.3, metal.position.z + 1.6)
-      const to = new Vector3(EYELET.x + (index - 0.5) * 0.9, EYELET.y - 0.6, 0.6)
-      const way = to.clone().sub(from)
-      strand.position.copy(from)
-      strand.scale.set(1, way.length(), 1)
-      strand.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), way.normalize())
-    })
-  }
-
-  /** The hand takes the key, or puts it down. */
+  /** The hand takes the key, or hangs it on a hook. */
   setLifted(isLifted: boolean) {
     if (this.lift.target === Number(isLifted)) return
     playSound(isLifted ? 'ratchet' : 'label', { weight: 0.2 })

@@ -129,7 +129,7 @@ The bell stands on top of the bookcase. Ring it, and the front desk comes to you
 
 Your card stands in the slot of the desk. You sign in with it, see [Your first visit](first-visit.md). Later, it has your account:
 
-![The reader's card with the name, the user name, the password, and an invite for one new reader. A brass key stands beside it.](reader-card.webp "The card of the administrator. It has the stamp Keeps the keys, and the brass key is beside it.")
+![The reader's card with the name, the user name, the password, and an invite for one new reader. A brass key hangs on a small board beside it.](reader-card.webp "The card of the administrator. It has the stamp Keeps the keys, and the brass key is beside it.")
 
 - Press **your name** or the **password** to write a new one. Then push the card into the slot.
 - Pull the card up out of the slot to sign out.
@@ -137,7 +137,7 @@ Your card stands in the slot of the desk. You sign in with it, see [Your first v
 
 ## The brass key {objects: Brass key with a paper tag on the front desk}
 
-Only the administrator of the library has this key. It stands beside the card and leads along the desk to the keeper's side, see [Accounts](../run/accounts.md#the-keepers-side-of-the-desk). Your desk has no key? Then somebody else takes care of the library.
+Only the administrator of the library has this key. It hangs beside the card and leads along the desk to the keeper's side, see [Accounts](../run/accounts.md#the-keepers-side-of-the-desk). Your desk has no key? Then somebody else takes care of the library.
 
 ## The card for a new reader {objects: Blank card "New reader" behind the reader's card}
 

@@ -6,8 +6,8 @@ import type { DeskPlan } from '../deskPlan.ts'
  */
 export const KEEPER_SIDE = { left: -1200, right: -600, middle: -900 } as const
 
-/** The brass key with its tag: its middle on the board beside the card, and at the keeper's side. */
-export const KEY_PLACE = { atCard: 128, atKeeper: -654, z: 118, halfWidth: 34 } as const
+/** The two key boards on the desk: the middle of the one beside the card, and of the one at the keeper's side. */
+export const KEY_PLACE = { atCard: 139, atKeeper: -654, z: 118, halfWidth: 45 } as const
 
 /** The largest object of the keeper's side is at the middle. When a window can't show it from both ends, it has a stop of its own. */
 const LARGEST_HALF = 120

@@ -1,6 +1,8 @@
-import type { LetterView } from 'art-library-client'
+import { createBrassKeyViewModel } from 'art-library-client'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { tokens } from '../../design/design.ts'
+import { gateway } from '../../gateway.ts'
+import { useViewModel } from '../../useViewModel.ts'
 import { planDesk } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { Framing } from '../framing.ts'
@@ -9,7 +11,7 @@ import type { RoomItem } from '../objects/RoomObject.ts'
 import type { DeskControls } from '../useDesk.ts'
 import { keeperStops } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
-import { tagOf, type BrassKeyFacts } from './keyTag.ts'
+import type { KeyTag } from './keyTag.ts'
 
 /** What the room does with the keeper's side. */
 export interface KeeperControls {
@@ -18,15 +20,26 @@ export interface KeeperControls {
   press: (key: string) => boolean
 }
 
-/** The keeper's side of the desk. Without the role `ADMINISTRATOR`, it loads nothing, builds nothing, and has no items. */
-export function useKeeper({ engine, desk, letters, framing }: {
+const createKey = () => createBrassKeyViewModel(gateway)
+
+/**
+ * The keeper's side of the desk. Without the role `ADMINISTRATOR`, it loads nothing, builds nothing, and has no items. The view model
+ * asks the server only with this role, and an answer 403 takes the role away.
+ */
+export function useKeeper({ engine, desk, framing }: {
   /** `null` without the 3D scene */
   engine: Engine | null
   desk: DeskControls
-  letters: readonly LetterView[]
   framing: Framing
 }): KeeperControls {
   const { isKeeper, isAtKeeper, view } = desk
+  const [key, model] = useViewModel(createKey)
+  const tag = key.tag as KeyTag
+  // The tag says what the server knows now, each time when the reader comes to the desk or to the keeper's side.
+  const isAtDesk = view !== 'library'
+  useEffect(() => {
+    if (isKeeper && isAtDesk) model.refresh()
+  }, [model, isKeeper, isAtDesk, isAtKeeper])
   const script = useLateScript(keeperScript)
   const module = script.phase === 'ready' ? script.module : null
   // The key goes back into the slot after the role is gone, so the 3D part leaves later than the items.
@@ -51,7 +64,6 @@ export function useKeeper({ engine, desk, letters, framing }: {
     // Only the size of the window changes the stops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [side, width, height])
-  const tag = tagOf(factsOf(letters))
   useLayoutEffect(() => {
     side?.update({ isKeeper, isAtKeeper, tag })
   }, [side, isKeeper, isAtKeeper, tag])
@@ -67,10 +79,4 @@ export function useKeeper({ engine, desk, letters, framing }: {
       return side?.goBy(key === 'ArrowRight' ? 1 : -1) ?? false
     },
   }
-}
-
-/** The letter about the key of this library has two of the facts. No answer of the server that the room reads has the state of the proxy. */
-function factsOf(letters: readonly LetterView[]): BrassKeyFacts {
-  const letter = letters.find(({ kind }) => kind === 'INSTANCE_KEY')
-  return { isKeyRefused: letter?.isKeyRejected ?? false, isCopyMissing: letter?.isBackupMissing ?? false, proxy: 'UNKNOWN' }
 }

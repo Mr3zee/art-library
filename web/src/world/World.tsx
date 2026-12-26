@@ -446,7 +446,7 @@ export default function World() {
   }
   const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
-  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, letters: letters.view.letters, framing })
+  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, framing })
   const items = [
     ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
     ...describeDoor(door, visit),

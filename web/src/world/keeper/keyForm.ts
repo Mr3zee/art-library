@@ -1,77 +1,92 @@
-import { Matrix4, Shape, SphereGeometry, TorusGeometry, type BufferGeometry } from 'three'
+import { Shape, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
 import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
 
 /**
- * The form of the brass key, in millimeters. The shaft goes along X with its tip at the left, and its axis is the origin,
- * so a turn of the key is a turn around X. The bit hangs down.
+ * The form of the brass key, in millimeters. The key hangs: its axis is Y, the bow is above, and the tip is below. The
+ * origin is the middle of its length. The bit looks to the right.
  */
+const BOW = { ring: 4.2, wire: 1.3, away: 4.9 }
+const LENGTH = 60
 export const KEY = {
-  length: 60,
+  length: LENGTH,
   /** The largest distance of the metal from the axis, in the plane of the bow and across it. */
-  bowHalf: 9.5,
-  thickHalf: 3,
-  /** The string goes around the outer end of the bow. This end is on the axis, so it stays there in a turn. */
-  end: 28.6,
+  bowHalf: 10.1,
+  thickHalf: 2.75,
+  /** The upper ring of the bow hangs on the hook: its middle, and the radius of its hole. */
+  ring: { y: LENGTH / 2 - BOW.ring - BOW.wire, hole: BOW.ring - BOW.wire },
 } as const
 
-const TIP = -KEY.length / 2
-/** Three rings make the bow. */
-const BOW = { x: 20.4, away: 4.3, ring: 3.9, wire: 1.35 }
-const BIT = { left: -25.6, width: 11.4, height: 9, thickness: 2.3 }
+const TIP = -LENGTH / 2
+const JOINT = KEY.ring.y - BOW.away
+/** The bit is between two rings of the shaft. */
+const BIT = { bottom: TIP + 4.6, height: 11.6, web: 1.6, land: 2.9 }
+
+/** The shaft from the tip to the bow, as [radius, height]. */
+const SHAFT = [
+  [0, TIP], [0.6, TIP + 0.1], [1.2, TIP + 0.45], [1.62, TIP + 1.05], [1.65, TIP + 1.6], [1.35, TIP + 2.3], [1.35, TIP + 2.6], [2.35, TIP + 3.1], [2.55, TIP + 3.7], [2.35, TIP + 4.3], [2.05, TIP + 4.6],
+  [2.05, TIP + 16.4], [2.35, TIP + 16.7], [2.55, TIP + 17.3], [2.35, TIP + 17.9], [2, TIP + 18.3], [1.95, 0], [2.1, 3.6],
+  [2.6, 4.1], [2.7, 4.7], [2.4, 5.3], [1.6, 5.7], [1.6, 6], [2.3, 6.4], [2.7, 7.2], [2.7, 7.9], [2.3, 8.7], [1.6, 9.1], [1.6, 9.4], [2.4, 9.8], [2.65, 10.4], [2.4, 11], [1.8, 11.6], [1.6, 13], [1.85, 16], [2, 18.6], [0, 19.4],
+] as const
+/** The turned grooves. Old polish stays in them, so they are darker. */
+const GROOVES = [TIP + 2.45, TIP + 4.8, TIP + 16.2, 5.85, 9.25, 12.2]
+/** The ridges between them. Hands wear these bright. */
+const RIDGES = [TIP + 3.7, TIP + 17.3, 4.7, 7.55, 10.4]
+/** @returns 1 on a line, and 0 far from all of them */
+const nearTo = (lines: readonly number[], y: number) => Math.max(...lines.map((line) => Math.exp(-(((y - line) / 0.42) ** 2))))
 
 export function buildKey(): BufferGeometry {
   const brass = new SolidBuilder()
-  // The profile goes along the shaft, from the tip to the bow.
-  const shaft = [
-    [0, TIP], [1, TIP + 0.15], [1.6, TIP + 0.9], [1.75, TIP + 2], [1.75, TIP + 3.4], [2.15, TIP + 3.9], [2.15, 4.4],
-    [2.5, 4.7], [2.8, 5.4], [2.5, 6.1], [2.1, 6.5], [2.1, 7.1], [2.9, 7.7], [2.9, 8.5], [2.1, 9], [1.8, 9.6], [2.1, 10.2], [2.7, 11], [2.7, 11.7], [2, 12.6], [1.7, 14.4], [1.9, 17.2], [0, 17.6],
-  ] as const
-  // The lathe turns around Y, and the shaft goes along X.
-  brass.add(turned(shaft, 28, 3), new Matrix4().makeRotationZ(-Math.PI / 2))
+  brass.add(turned(SHAFT, 48, 5), at(0, 0, 0), (_, y) => 1 - 0.62 * nearTo(GROOVES, y) + 0.3 * nearTo(RIDGES, y))
   for (const angle of [0, 1.98, -1.98]) {
-    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 12, 40), at(BOW.x + BOW.away * Math.cos(angle), (BOW.away + (angle === 0 ? 0 : 0.2)) * Math.sin(angle), 0))
+    const [x, y] = [BOW.away * Math.sin(angle), BOW.away * Math.cos(angle)]
+    // The polish also stays where the three rings meet.
+    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 20, 72), at(x, JOINT + y, 0), (u, v) => 1 - 0.55 * Math.exp(-((Math.hypot(u + x, v + y) / 2.6) ** 4)))
   }
-  brass.add(new SphereGeometry(2.3, 24, 16).scale(1, 1, 0.75), at(BOW.x - 0.4, 0, 0))
-  brass.add(extrude(bitOutline(), BIT.thickness, 0.35, 3), at(BIT.left, 0, -BIT.thickness / 2))
+  brass.add(new SphereGeometry(2.6, 48, 32).scale(1, 1, 0.95), at(0, JOINT, 0))
+  brass.add(crowned(extrude(bitOutline(0.5), BIT.web, 0.25, 4), 4.4, 0.05), at(0, BIT.bottom, -BIT.web / 2), 0.5)
+  // A milled channel goes along the bit, so the parts beside it are thicker. Their edges are worn bright.
+  for (const [part, middle, crown] of [[root(), 2, 0.2], [bitOutline(5.3), 7.3, 0.13]] as const) brass.add(crowned(extrude(part, BIT.land, 0.5, 6), middle, crown), at(0, BIT.bottom, -BIT.land / 2), (_x, _y, z) => (z > BIT.land - 0.01 ? 1 : 1.35))
   return brass.build()
 }
 
-/** The bit goes down from the axis. The wards of the lock pass through its cuts. */
-function bitOutline(): Shape {
-  const { width, height } = BIT
-  const shape = new Shape()
-  shape.moveTo(0, -1)
+/**
+ * A filed face is never flat: the light turns over it, as over the round shaft. A flat one would have one tone, as cut paper.
+ *
+ * @param middle the X of the highest line of the face. @param crown how much the light turns for one millimeter
+ */
+function crowned(geometry: BufferGeometry, middle: number, crown: number): BufferGeometry {
+  const [position, normal, uv] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
+  const turned = new Vector3()
+  for (let index = 0; index < position.count; index++) {
+    // The scratches of the brass are as large as on the shaft.
+    uv.setXY(index, uv.getX(index) / 8, uv.getY(index) / 8)
+    const side = normal.getZ(index)
+    if (Math.abs(side) < 0.99) continue
+    turned.set((position.getX(index) - middle) * crown, (position.getY(index) - BIT.height / 2) * 0.03, side).normalize()
+    normal.setXYZ(index, turned.x, turned.y, turned.z)
+  }
+  return geometry
+}
+
+/** The part of the bit at the shaft. */
+function root(): Shape {
+  return new Shape().moveTo(0.5, 0.5).lineTo(3.1, 0.5).lineTo(3.1, BIT.height - 0.5).lineTo(0.5, BIT.height - 0.5).closePath()
+}
+
+/** The bit from a distance to the axis to its outer edge. The wards of the lock pass through its cuts. The bevel adds to each side. */
+function bitOutline(from: number): Shape {
+  const { height } = BIT
+  const [low, high, out] = [0.5, height - 0.5, 9.1]
+  const shape = new Shape().moveTo(from, low)
   const cuts = [
-    [0, -5.2], [2.5, -5.2], [2.5, -6.5], [0, -6.5], [0, -height],
-    [3.4, -height], [3.4, -7.9], [4.7, -7.9], [4.7, -height],
-    [7.4, -height], [7.4, -6.2], [8.7, -6.2], [8.7, -height],
-    [width, -height], [width, -4.6], [9.3, -4.6], [9.3, -3.4], [width, -3.4], [width, -1],
+    [6.2, low], [6.2, 2], [7.5, 2], [7.5, low], [out, low],
+    [out, 3.1], [7.2, 3.1], [7.2, 4.4], [out, 4.4],
+    [out, 7.2], [7.2, 7.2], [7.2, 8.5], [out, 8.5], [out, high], [from, high],
   ] as const
   for (const [x, y] of cuts) shape.lineTo(x, y)
   shape.closePath()
   return shape
-}
-
-/** Two turns of the string around the wire of the bow. */
-export function buildLoop(radius: number): BufferGeometry {
-  const string = new SolidBuilder()
-  for (const y of [-0.9, 0.9]) string.add(new TorusGeometry(BOW.wire + radius, radius, 10, 28).rotateX(Math.PI / 2), at(KEY.end, y * radius, 0))
-  return string.build()
-}
-
-/** A strand of the string with the length 1 along Y. The key pulls it to its real length. */
-export function buildStrand(radius: number): BufferGeometry {
-  const string = new SolidBuilder()
-  string.add(turned([[radius, 0], [radius, 1]], 10, 1), at(0, 0, 0))
-  return string.build()
-}
-
-/** A small eyelet of brass in the tag, with its hole. */
-export function buildEyelet(): BufferGeometry {
-  const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(1.7, 0.55, 10, 28).scale(1, 1, 0.8), at(0, 0, 0.2))
-  return brass.build()
 }

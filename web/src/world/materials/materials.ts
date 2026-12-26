@@ -103,6 +103,10 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The card with the name of a friend on the bookcase. */
     nameCard: message(),
     deskLabel: paper(undefined, true),
+    /** The hand polishes the key each day, so its reflections are sharper than the ones of the fittings, and the light on it is narrow. */
+    keyBrass: Object.assign(brass(undefined, true), { roughness: tokens['material.brass.roughness'] * 0.45, normalScale: new Vector2(0.2, 0.2) }),
+    /** The felt behind the brass key: the same color as the lining of the drawer. */
+    keyFelt: createPlainMaterial({ color: tokens['color.pad.tin'], roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.8, 0.8) }, true),
     /** The words on the tag of the brass key. */
     keyTag: paper(undefined, true),
     deskTwine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }, true),

@@ -27,7 +27,7 @@ A code works one time, within 7 days. Everybody who has it can use it, so send i
 
 ## The keeper's side of the desk
 
-A brass key stands beside your reader's card. Only the administrator has it.
+A brass key hangs beside your reader's card, on a small board with a paper tag. Only the administrator has it.
 
 1. Ring the bell "Front desk". The desk comes with your card and the key.
 2. Press the key. You walk along the desk to its left end, the keeper's side.
@@ -42,6 +42,7 @@ The desk is empty there in this version. The tag of the key already helps you: i
 | Keeper's side | Nothing |
 | No copy of the key | [Make a backup](backup.md), and keep a copy of the key outside of the computer. |
 | Key refused | Another library knows a different key of yours. Read the letter in the room. |
+| Look at the proxy | A setting of your proxy is wrong. Compare it with [Reverse proxies](proxies.md). |
 
 ## Accounts in the terminal
 
