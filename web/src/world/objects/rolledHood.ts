@@ -8,7 +8,7 @@ const COVER = [[3.7, -4.1], [6, -4.7], [8.4, -6.1], [10.5, -9.4], [12.5, -15.2],
 const SHOULDER = 0.2
 /** The radius of the brim when the hood is down. */
 const BRIM = 1.5
-const [ALONG, ROLL, AROUND] = [10, 24, 56]
+const [ALONG, ROLL, AROUND] = [20, 20, 56]
 /** One picture of the cloth on the felt, in millimeters. */
 const CLOTH_MM = 44
 
