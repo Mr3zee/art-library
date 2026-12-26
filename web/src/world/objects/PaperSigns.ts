@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, SphereGeometry, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
@@ -26,7 +26,7 @@ export class CartSign implements Body {
   private readonly motor: Motor
   private readonly sides: readonly [front: MeshStandardMaterial, back: MeshStandardMaterial]
   private sheet: TextSheet | null = null
-  private readonly geometries: PlaneGeometry[] = []
+  private readonly geometries: BufferGeometry[] = []
   private readonly papers: Mesh[] = []
   private readonly rest: Vector3
   private readonly tape: LabelLook['tape']

@@ -108,7 +108,8 @@ const vertexPars = (hasColors: boolean) => /* glsl */ `
 
 const vertexUv = (hasColors: boolean) => /* glsl */ `
   vTint = vec3(uIsTinted ? tint : 1.0)${hasColors ? ' * instanceColor' : ''};
-  vec2 onPiece = uv * uRepeat;
+  // The texture coordinates of a picture go from 0 to 1, so a sheet with a picture has the size of its grain in the attribute "spread".
+  vec2 onPiece = (uHasPictures && spread.x > 0.0 ? spread : uv) * uRepeat;
   #ifdef USE_INSTANCING
     // Two pieces of one kind show different parts of the wood.
     onPiece += fract(instanceMatrix[3].xy * vec2(0.0137, 0.0071) + instanceMatrix[3].yx * vec2(0.0031, 0.0297));

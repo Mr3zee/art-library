@@ -13,7 +13,7 @@ import {
   Vector2,
   Vector3,
   type Object3D,
-  type PlaneGeometry,
+  type BufferGeometry,
 } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Area } from '../books/Actor.ts'
@@ -46,7 +46,7 @@ export interface LeverModel {
   /** The parts that lie on other parts. Nobody sees their shadows, so they cost no drawing. */
   flat?: Object3D[]
   /** The number of the shelf is on this paper. */
-  counter: { width: number; height: number; geometry: PlaneGeometry; tape?: PaperText['tape'] }
+  counter: { width: number; height: number; geometry: BufferGeometry; tape?: PaperText['tape'] }
   /** Where the hand finds the lever. */
   box: Box3
   /** @param state `tilt`: from -1 for down to 1 for up. `position`: how far the boards are up, in millimeters. `share`: the place in the library, from 0 to 1 */
@@ -158,7 +158,7 @@ export class LeverObject implements Body {
   /** The furniture that the lever moves. */
   private readonly furniture: Area
   private readonly materials: Materials
-  private readonly number: Mesh<PlaneGeometry>
+  private readonly number: Mesh
   private sheet: TextSheet | null = null
   private count = 0
   private density = 0
