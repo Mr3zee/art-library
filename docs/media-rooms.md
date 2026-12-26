@@ -966,12 +966,12 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 | Value | Measured | Bound |
 |---|---|---|
 | Draw calls at rest | 142, and 10 more with the projector and the sign | 160 |
-| Draw calls in a motion | 178 with an open can, 187 when the lamp goes on without the projector | 215 |
-| Triangles in a motion | 377,686 with an open can, 426,234 when the lamp goes on without the projector | 800,000 |
+| Draw calls in a motion | 181 with an open can, 187 when the lamp goes on without the projector | 215 |
+| Triangles in a motion | 467,602 with an open can, 426,234 when the lamp goes on without the projector | 800,000 |
 | Textures at rest | 42, the same as with empty shelves. After the first line, 43: the stamp keeps its picture. | 48 |
-| Textures with an open can | 46: the poster, the leader, and the words of the card and of the note. With the ink pad or after it, 47. | 48 |
+| Textures with an open can | 47: the poster, the leader, and the words of the card and of the note. With the ink pad or after it, 48. | 48 |
 | Shaders that compile in a motion | 0 | 0 |
-| Bytes in one frame, buffers and textures | 352 kB in the first frame of the first can, then 123 kB. 2.6 MB when the picture of the words goes to the graphics card. | No bound |
+| Bytes in one frame, buffers and textures | 3 MB in the first frame of the first can. Then 1.2 MB while the film moves, and less than 120 kB while it is still. 2.6 MB when the picture of the words goes to the graphics card. | No bound |
 
 What the next steps find:
 
@@ -986,8 +986,8 @@ HTML on the 3D papers, as in an open book.
 | Part | What the reader does with it |
 |---|---|
 | Lid | It lies beside the can with the complete poster. |
-| Reel | Nothing. The leader comes from it. |
-| Leader | Its head has the color of the status, the word, and the rating. A press brings the card with the statuses. On the trolley, it has no dye and no word, and a press says why. |
+| Reel | Nothing. The leader comes from it, and the reel turns with it. |
+| Leader | It is 35 mm film, see [The leader](#the-leader). Its head has the color of the status, the word, and the rating. A press on its flat part brings the card with the statuses. On the trolley, it has no dye and no word, and a press says why. |
 | Print inspection card, printed head | The title, the director, the year, and the minutes. Nobody can change them here. |
 | Label on the head | It says if friends see the film. A press turns it over. |
 | Copy stamps on the card | A press on a pale word stamps a copy that the reader owns, or takes the stamp away. |
@@ -1008,6 +1008,20 @@ HTML on the 3D papers, as in an open book.
 - **Without WebGL,** the card is a plain sheet. The card, the label for friends, the private note, the status, and "Put back" have their own places there, one after the other, and none covers another. A sheet that is too long scrolls.
 - **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
 - **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
+
+#### The leader
+
+| Property | As built |
+|---|---|
+| Size | The film is as wide as 35 mm film next to a can for 300 m of it: a quarter of the radius of the can. In a small window, it is wider, because a finger must hit it. |
+| Holes | Real holes, 1.98 × 2.8 mm with round corners, one each 4.75 mm. The reader sees the thing behind them. Four of them are one frame. |
+| Print | The colored head, the numbers 8 to 3 upright on clear film, two black frames, and then frames with parts of the poster. |
+| Way | The film stands on its edge on the reel. It leaves its last turn, turns its face to the reader below the rim of the flange, goes over the lip of the can in an arch, and goes in a wide bend into the flat strip. |
+| Motion | The film goes along this way, and the reel turns by the length of the film divided by the radius of the wound film. A little too much film comes off at the end, and the reel takes it back. A new status winds the old leader back first. |
+| Material | Glossy film that lets 7% of the light behind it through. It has the shader of all solid things. |
+
+`film35.ts` has the measures, `leaderPath.ts` the way, `leaderGeometry.ts` the film with its holes, and `leaderPicture.ts` the print. The film on the reel is wider than
+the can is deep, so its back edge ends behind the floor of the can, where nobody sees it.
 
 ### The card catalog of the films
 
