@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHeadlessRoom } from './HeadlessRoom.ts'
 
+const { Box3 } = await import('three')
 const { frameRoom } = await import('../src/world/framing.ts')
 const { tokens } = await import('../src/design/design.ts')
 const { CardPile, placePile } = await import('../src/world/papers/CardPile.ts')
@@ -22,6 +23,7 @@ void test('the pile of a list comes and goes in front of its card', async () => 
   const { rect, tilt } = place
   const element = (className: string) => Object.assign(document.createElement('div'), { className }) as HTMLElement
   const sheet = new CardSheet(engine.materials, { width: rect.width / UNIT, height: rect.height / UNIT, tilt })
+  sheet.setThread((place.drawerX - rect.left - rect.width / 2) / UNIT)
   const card = engine.papers.add({ element: element('paper catalog-card'), rect, unit: UNIT, z: DEPTH.list, ...sheet.parts, ...standIn(engine, DRAWER, place), home: () => standIn(engine, DRAWER, place).home(engine) })
   card.open()
   await room.rest()
@@ -30,6 +32,11 @@ void test('the pile of a list comes and goes in front of its card', async () => 
   const cards = placePile(engine, DRAWER, place)
   const made = new CardPile(engine.materials, engine.motor, cards.rect.width / UNIT, cards.rect.height / UNIT, () => undefined)
   const pile = engine.papers.add({ element: element('paper catalog-pile'), unit: UNIT, ...cards, ...made.parts, tilt, home: () => cards.home(engine) })
+  // The check of the collisions leaves out threads, because they bend.
+  engine.root.updateMatrixWorld()
+  const thread = new Box3().setFromObject(card.group.children.at(-1) ?? card.group)
+  assert.ok(thread.max.z > DEPTH.list + 5)
+  assert.ok(cards.home(engine).z > thread.max.z)
   const check = room.watch()
   made.fill(BOOKS, BOOKS, true)
   pile.open()
