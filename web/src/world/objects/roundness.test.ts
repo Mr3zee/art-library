@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CylinderGeometry, LatheGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
-import { CHORD_MM, facetsOf, MOST_TURN } from './roundness.ts'
+import { facetsOf, MOST_TURN } from './roundness.ts'
 import { slab } from './shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { rounded, turned } from './turned.ts'
 
 /** The largest angle between the light at two corners of one triangle. */
-function mostBend(geometry: BufferGeometry, isCounted: (normal: Vector3) => boolean = () => true): number {
+function mostBend(geometry: BufferGeometry): number {
   const normal = geometry.getAttribute('normal')
   const position = geometry.getAttribute('position')
   const index = geometry.getIndex()
@@ -17,7 +17,6 @@ function mostBend(geometry: BufferGeometry, isCounted: (normal: Vector3) => bool
     // At the axis, all directions of the surface meet.
     const corners = [0, 1, 2].map((step) => at(first + step)).filter((corner) => Math.hypot(position.getX(corner), position.getZ(corner)) > 1e-3)
     const normals = corners.map((corner) => new Vector3().fromBufferAttribute(normal, corner))
-    if (!normals.every(isCounted)) continue
     for (const one of normals) for (const two of normals) most = Math.max(most, one.angleTo(two))
   }
   return most
@@ -34,7 +33,7 @@ const KNOB = [[0, 0], [9, 0], [9.5, 2], [6, 5], [7, 9], [4, 12], [0, 13]] as con
 
 void test('a circle has no corner that a person sees near, at any size', () => {
   for (const radius of [2, 5, 9, 20, 75, 180]) {
-    assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) <= CHORD_MM, `${String(radius)} mm`)
+    assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) <= 0.05, `${String(radius)} mm`)
     assert.ok((Math.PI * 2) / facetsOf(radius) <= MOST_TURN + 1e-9, `${String(radius)} mm`)
   }
   assert.ok(facetsOf(0.5) < facetsOf(2) && facetsOf(9) < facetsOf(75))
@@ -79,8 +78,19 @@ void test('a raw cylinder gets the facets of its size in the room, and a bent on
 
 void test('the round corners of a plate have no flat parts in the light, and its faces stay flat', () => {
   const plate = slab({ width: 80, height: 50, depth: 4, round: 12, bevel: 1 })
-  // Only the side: the way from the side to the face is the bevel.
-  assert.ok(mostBend(plate, ({ z }) => Math.abs(z) < 0.3) <= MOST_TURN + 0.02)
+  // three.js gives each triangle its own light. Two triangles of the side that meet at a point must have the same light there.
+  const [place, light] = [plate.getAttribute('position'), plate.getAttribute('normal')]
+  const known = new Map<string, Vector3>()
+  let most = 0
+  for (let at = 0; at < place.count; at++) {
+    const normal = new Vector3().fromBufferAttribute(light, at)
+    if (Math.abs(normal.z) > 0.3) continue
+    const key = [place.getX(at), place.getY(at), place.getZ(at)].map((value) => value.toFixed(3)).join()
+    const other = known.get(key)
+    if (other) most = Math.max(most, normal.angleTo(other))
+    else known.set(key, normal)
+  }
+  assert.ok(known.size > 20 && most < 0.05, String(most))
   const { array } = plate.getAttribute('normal')
   assert.ok(array.some((value, at) => at % 3 === 2 && value > 0.99))
 })
