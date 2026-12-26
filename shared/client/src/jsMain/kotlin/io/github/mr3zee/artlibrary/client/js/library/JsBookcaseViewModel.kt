@@ -19,7 +19,6 @@ import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.MOST_IN_STACK
 import io.github.mr3zee.artlibrary.client.library.Notice
 import io.github.mr3zee.artlibrary.client.library.PlacedBook
-import io.github.mr3zee.artlibrary.client.library.RefusedTurn
 import io.github.mr3zee.artlibrary.client.library.STACK_AIR_MM
 import io.github.mr3zee.artlibrary.client.library.TidyUp
 import io.github.mr3zee.artlibrary.domain.ShelfSort
@@ -79,7 +78,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
         model.putBack()
     }
 
-    /** Turns a book to its next position: standing, lying, face-out, and standing again. See [BookcaseView.refusedTurn]. */
+    /** Turns a book to its next position: standing, lying, face-out, and standing again. A full board makes space as for a dropped book. */
     fun turn(itemId: String) {
         model.turn(itemId)
     }
@@ -128,8 +127,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isRefused the cart doesn't take the held book, because the book has a line on its card: a read or an opinion
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
- * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
- * @property refusedTurn the last turn that had no space, until the next action with a book, or `null`
+ * @property lastPlaced the last book that the user dropped, turned, or added, at the place where it is now, or `null`
  * @property problem the reason why the last turn wasn't saved, or `null`
  * @property canTryAgain `tryAgain` can do this turn again
  * @property dustedShelfId the shelf that the duster is over, or `null`
@@ -149,7 +147,6 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
     val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
-    val refusedTurn: RefusedTurnView? = state.refusedTurn?.let(::RefusedTurnView)
     val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
     val notice: NoticeView? = state.notice?.let(::NoticeView)
@@ -230,23 +227,6 @@ class BookLocationView internal constructor(location: BookLocation) {
     val board: Int = location.board
     val index: Int = location.index
     val number: Int = location.number
-}
-
-/**
- * A book kept its position, because its board has too little free space.
- *
- * @property position `STANDING`, `LYING`, or `FACE_OUT`: the position that the book didn't get
- * @property board the number of the board in the shelf, from 0 at the top
- * @property number is different for each refusal
- */
-@JsExport
-class RefusedTurnView internal constructor(turn: RefusedTurn) {
-    val itemId: String = turn.itemId
-    val shelfId: String = turn.shelfId
-    val board: Int = turn.board
-    val position: String = turn.position.name
-    val missingMm: Int = turn.missingMm
-    val number: Int = turn.number
 }
 
 /**
