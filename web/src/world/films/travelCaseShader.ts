@@ -70,7 +70,8 @@ export const casePars = /* glsl */ `
 /**
  * The color of a travel case, part by part (`CASE_PART`). `bare` is the part without the relief of the leather, and `dent` bends the light.
  *
- * - The metal has fine lines of the brush and cloudy tarnish.
+ * - The metal has fine lines of the brush and cloudy tarnish. At the end, `detail.r` has these lines and no more the grain of the leather, because the
+ *   reflection of the metal reads it, see `metalReflection` in `bookMaterial.ts`.
  * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
  * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It ends with a cut edge on the paper. The frame
  *   is a thin round wire.
@@ -86,7 +87,8 @@ export const caseColor = /* glsl */ `
     vec3 leather = uBand[0] * (0.62 + 0.76 * detail.r);
     vec2 onSurface = abs(vInBook.z) < 2.0 || abs(vInBook.z + vBookSize.z) < 2.0 ? vInBook.xy : vec2(vInBook.z, vInBook.y);
     float tarnish = grainAt(onSurface * 0.45 + vTraits.x * 91.0);
-    vec3 metal = uBand[1] * (0.9 + 0.1 * fineGrain(onSurface * vec2(0.5, 9.0)) + 0.06 * tarnish);
+    float brush = fineGrain(onSurface * vec2(0.5, 9.0));
+    vec3 metal = uBand[1] * (0.9 + 0.1 * brush + 0.06 * tarnish);
     float fibers = 0.96 + 0.05 * fineGrain(onSurface * vec2(2.2, 6.0)) + 0.03 * fineGrain(onSurface * 7.0);
     vec2 perMm = vAtlas.zw / vec2(vBookSize.x - ${glsl(2 * PANEL.side)}, ${glsl(PANEL.from - PANEL.to)});
     vec2 toRight = dFdx(vInBook.xy) * perMm;
@@ -212,4 +214,5 @@ export const caseColor = /* glsl */ `
       float isPoster = image.a * min(1.0, vShares.x);
       diffuseColor.rgb = mix(vColor.rgb * fibers, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPoster);
       print = 1.0;
-    }`
+    }
+    detail.r = 0.4 + 0.2 * brush;`
