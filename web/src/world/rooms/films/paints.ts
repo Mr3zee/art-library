@@ -1,27 +1,52 @@
-import type { Material } from 'three'
+import { Vector2, type Material } from 'three'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
-import type { Materials } from '../../materials/materials.ts'
+import type { Materials, SharedMaterials } from '../../materials/materials.ts'
 import { paintNamed } from '../../materials/paintNamed.ts'
+import { createSolidMaterial } from '../../materials/solidMaterial.ts'
 import type { PaintLook } from '../RoomDescription.ts'
 
 /** The color of the hand: the thing that the reader presses or pulls has it, and nothing else. */
 export const ORANGE = colors.hand
 
+/** Enamel from the oven, or polished bakelite: a sharp light, and a skin that is a little uneven, as the skin of an orange. */
+const lacquer = (color: string, roughness: number) => ({ surfaces: { paper } }: SharedMaterials) =>
+  createSolidMaterial({ color, roughness, normalMap: paper.normal, normalScale: new Vector2(0.07, 0.07) }, { tile: paper.tile })
+
+/** The marks of a wide brush: long fine lines across the front. */
+const STROKES = { width: 130, height: 620 }
+/** Oil paint from a brush on wood. The hand rubs it thin at the edges. */
+const brushed = (color: string, wear: number) => ({ surfaces: { pages } }: SharedMaterials) =>
+  createSolidMaterial({ color, roughness: 0.36, normalMap: pages.normal, normalScale: new Vector2(1.6, 0.3) }, { detail: pages.detail, tile: STROKES, hasRoots: true, wear })
+
 export const PAINTS = {
   chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true },
-  petrol: { color: colors.petrol, metalness: 0, roughness: 0.36 },
+  /** Enamel that is as sharp as the orange one. A duller light would lie on the whole flat plate as a pale cloud. */
+  petrol: lacquer(colors.petrol, 0.2),
   ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },
   /** The pale rail on the wall. */
   rail: { color: colors.rail, metalness: 0, roughness: 0.62 },
-  /** Developed film with an amber tone. */
-  film: { color: colors.film, metalness: 0, roughness: 0.24 },
+  /** Developed film with an amber tone. It is as glossy as the film of the leader, so a lamp is a small light on it and no pale cloud. */
+  film: { color: colors.film, metalness: 0, roughness: 0.13 },
+  /** The edges of many turns of film on a reel, and the strip of the lever. */
+  stock: { color: colors.stock, metalness: 0, roughness: 0.2 },
   black: { color: colors.black, metalness: 0, roughness: 0.42 },
-  orange: { color: ORANGE, metalness: 0, roughness: 0.4 },
-  /** Each drawer has a color of its own on it. */
-  white: { color: colors.white, metalness: 0, roughness: 0.42 },
+  /** Bakelite, enamel, and lacquered wood in the color of the hand. All of them shine in the same way. */
+  orange: lacquer(ORANGE, 0.2),
+  /** Two stripes from a brush on the boards of the crate. */
+  stripe: brushed(ORANGE, 0.7),
+  /** The fronts of the drawers. Each drawer has a color of its own on it. */
+  white: brushed(colors.white, 0.35),
   /** The projector: painted cast metal, and its lamp behind the slots. */
-  sage: { color: colors.sage, metalness: 0, roughness: 0.46 },
-} as const satisfies Record<string, PaintLook>
+  sage: lacquer(colors.sage, 0.34),
+  /** Hammered enamel on the base of the projector. */
+  graphite: ({ surfaces: { leather } }: SharedMaterials) =>
+    createSolidMaterial({ color: colors.graphite, roughness: 0.34, normalMap: leather.normal, normalScale: new Vector2(0.3, 0.3) }, { tile: leather.tile }),
+  /** Glass with the violet coat of a projection lens. */
+  glass: { color: colors.glass, metalness: 0.75, roughness: 0.06 },
+  /** The cloth in front of the loudspeaker. */
+  grille: ({ surfaces: { cloth } }: SharedMaterials) =>
+    createSolidMaterial({ color: colors.grille, roughness: 0.95, normalMap: cloth.normal }, { detail: cloth.detail, tile: cloth.tile }),
+} as const satisfies Record<string, PaintLook | ((shared: SharedMaterials) => Material)>
 
 type Paint = keyof typeof PAINTS
 

@@ -20,7 +20,8 @@ const CARDS: Record<string, { name: string | null; state: RegExp | null }> = {
 }
 
 const book = (page: Page) => page.locator('.address-book')
-const cardOn = (page: Page, address: string) => book(page).locator('.book-card:not([data-empty])').filter({ hasText: address })
+/** The leaf that turns shows copies of its cards. Only a card on a page has its ID. */
+const cardOn = (page: Page, address: string) => book(page).locator('.book-card[data-card]:not([data-empty])').filter({ hasText: address })
 const taken = (page: Page) => page.locator('.friend-card:not([inert])')
 const word = (page: Page, name: string) => taken(page).getByRole('button', { name, exact: true })
 const inRack = (page: Page) => page.evaluate(() => window.room.addressBook)
@@ -411,6 +412,54 @@ for (const key of ['ArrowRight', 'ArrowLeft'] as const) {
     expect(found).toEqual(await walkTo(key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'))
     expect(found.games.length).toBeGreaterThan(20)
     expect(found.cards).toEqual(expect.arrayContaining(Object.keys(CARDS)))
+  })
+}
+
+for (const query of ['friends=40', 'hidden=1&wings=VIDEO,BOOKS,GAMES']) {
+  test(`fast presses turn one leaf each, on every page of the book with ${query}`, async ({ page }) => {
+    test.slow()
+    await openHome(page, query)
+    await openBook(page)
+    const read = async () => (await book(page).locator('.book-side:not([inert])').allInnerTexts()).join('\n')
+    // One slow press after the other shows what each opening says.
+    const openings = [await read()]
+    for (let count = 0; count < 60; count++) {
+      await turnPage(page, 'ArrowRight')
+      const next = await read()
+      if (next === openings.at(-1)) break
+      openings.push(next)
+    }
+    expect(openings.length).toBeGreaterThan(2)
+    await turnPage(page, 'Home')
+    const last = openings.length - 1
+    // The three fast presses begin at each opening, in both directions.
+    for (const [key, step] of [['ArrowRight', 1], ['ArrowLeft', -1]] as const) {
+      for (const start of openings.keys()) {
+        await turnPage(page, step > 0 ? 'Home' : 'End')
+        for (let count = 0; count < start; count++) await turnPage(page, key)
+        // The last page alone doesn't show that a leaf turned, so each leaf on its way is counted by the words on its front.
+        await page.evaluate(() => {
+          const fronts: string[] = []
+          Object.assign(window, { fronts })
+          const look = () => {
+            const words = document.querySelector('.address-book .book-side[data-side="front"]')?.textContent
+            if (typeof words === 'string' && words !== fronts.at(-1)) fronts.push(words)
+          }
+          const observer = new MutationObserver(look)
+          observer.observe(document.querySelector('.address-book') ?? document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+          Object.assign(window, { stopLooking: () => { observer.disconnect() } })
+        })
+        for (let count = 0; count < 3; count++) await page.keyboard.press(key)
+        await rest(page)
+        const reached = Math.min(last, start + 3)
+        const leaves = await page.evaluate(() => {
+          (Reflect.get(window, 'stopLooking') as () => void)()
+          return (Reflect.get(window, 'fronts') as string[]).length
+        })
+        expect(leaves, `${key} from opening ${String(start)}`).toBe(reached - start)
+        expect(await read()).toBe(openings[step > 0 ? reached : last - reached])
+      }
+    }
   })
 }
 

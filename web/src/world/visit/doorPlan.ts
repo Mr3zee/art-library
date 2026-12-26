@@ -6,7 +6,7 @@ import type { Framing } from '../framing.ts'
 export const DOOR = {
   /** The window shows this height of the door, whatever its size is. So the door has the same distance to the camera in each window. */
   height: 440,
-  thickness: 22,
+  thickness: 36,
   /** The panels repeat from the left edge. The first upright is wider, because it has the bolt and the handle. */
   first: 48,
   stile: 34,
