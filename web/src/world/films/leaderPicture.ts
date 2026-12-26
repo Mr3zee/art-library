@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace } from 'three'
+import { CanvasTexture, Color, SRGBColorSpace } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
@@ -47,8 +47,6 @@ export class LeaderPicture {
     this.canvas.height = this.size
     this.texture = new CanvasTexture(this.canvas)
     this.texture.colorSpace = SRGBColorSpace
-    this.texture.minFilter = LinearMipmapLinearFilter
-    this.texture.magFilter = LinearFilter
     this.texture.anisotropy = 8
   }
 

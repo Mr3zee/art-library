@@ -1,5 +1,5 @@
 import type { BookView, RatingView } from 'art-library-client'
-import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, Matrix4, type InstancedMesh, type IUniform, type Material, type Texture } from 'three'
+import { CanvasTexture, Color, Matrix4, type InstancedMesh, type IUniform, type Material, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../design/design.ts'
 import type { ItemParts } from '../books/itemKind.ts'
@@ -65,12 +65,10 @@ export class SeasonCans {
     this.texture?.dispose()
     this.texture = new CanvasTexture(this.canvas)
     this.texture.premultiplyAlpha = true
-    this.texture.minFilter = LinearMipmapLinearFilter
-    this.texture.magFilter = LinearFilter
     this.print.value = this.texture
     this.key = ''
     const paper = new Color(bandColors(series).paper)
-    const { bookSize, traits, atlasRect, shares } = this.attributes
+    const { bookSize, traits, atlasRect } = this.attributes
     for (let index = 0; index < this.count; index++) {
       bookSize.setXYZ(index, thickness, height, depth)
       traits.setXYZW(index, series.variation / 10_000 + index * 0.07, posterOnRim(index, this.count), 0, FREE)
@@ -78,7 +76,7 @@ export class SeasonCans {
       this.mesh.setColorAt(index, paper)
     }
     this.setPicture(hasPicture)
-    for (const each of [bookSize, traits, atlasRect, shares, this.mesh.instanceColor]) if (each) each.needsUpdate = true
+    for (const each of [...Object.values(this.attributes), this.mesh.instanceColor]) if (each) each.needsUpdate = true
     this.paint(series, cans)
     this.hide(null)
   }

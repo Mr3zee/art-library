@@ -84,7 +84,7 @@ export function createWoundFilm(radius: number): BufferGeometry {
   for (let turn = 0; turn <= TURNS; turn++) {
     const share = 0.12 + ((WOUND - 0.12) * turn) / TURNS
     // Tight and loose turns follow each other without a pattern.
-    const loose = Math.sin(turn * 2.4) * 0.5 + Math.sin(turn * 0.61 + 1) * 0.3 + Math.sin(turn * 7.1) * 0.2
+    const loose = Math.sin(turn * 2.4) * 0.6 + Math.sin(turn * 0.61 + 1) * 0.4
     const next = ring(share, 0, (turn % 2 ? ROUND : -ROUND) * (0.6 + 0.4 * loose), 0.7 + 0.3 * loose)
     if (last !== null) join(last, next)
     last = next

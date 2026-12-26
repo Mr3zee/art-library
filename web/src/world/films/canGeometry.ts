@@ -167,7 +167,11 @@ export function createStand(): BufferGeometry {
   const wire = (points: readonly (readonly [number, number, number])[]) => { addWire(brass, points, WIRE.radius, WIRE.bend) }
   for (const side of [from, to]) wire([[-2.2, top - 3, side], [-2.2, rail, side], [USUAL_MM + 2.2, rail, side], [USUAL_MM + 2.2, top, side]])
   const foot = frontFoot(USUAL_MM)
-  for (const [x, floor] of [[FRONT_FOOT_MM, frontFoot(2 * FRONT_FOOT_MM)], [USUAL_MM - FRONT_FOOT_MM, foot]] as const) wire([[x, under, from], [x, floor, from], [x, floor, to], [x, under, to]])
+  // The two loops are at the same distance from the back and from the lid.
+  for (const thick of [2 * FRONT_FOOT_MM, USUAL_MM]) {
+    const [x, floor] = [thick - FRONT_FOOT_MM, frontFoot(thick)]
+    wire([[x, under, from], [x, floor, from], [x, floor, to], [x, under, to]])
+  }
   // The place of each point in parts of the size: the lid, and the foot below it, move with the thickness of the can.
   const shape = new ShapeBuilder()
   const built = brass.build()

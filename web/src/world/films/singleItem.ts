@@ -21,12 +21,10 @@ export function createItems(geometry: BufferGeometry, material: Material, count:
   const attributes = { bookSize: values(3), traits: values(4), atlasRect: values(4), coverRect: values(4), shares: values(2) }
   for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute)
   const mesh = new InstancedMesh(geometry, material, count)
-  for (let index = 0; index < count; index++) {
-    // The picture is a canvas, and its first line is its upper end.
-    attributes.coverRect.setXYZW(index, 0, 1, 1, -1)
-    mesh.setMatrixAt(index, new Matrix4())
-    mesh.setColorAt(index, new Color(1, 1, 1))
-  }
+  // The picture is a canvas, and its first line is its upper end.
+  for (let index = 0; index < count; index++) attributes.coverRect.setXYZW(index, 0, 1, 1, -1)
+  mesh.setMatrixAt(0, new Matrix4())
+  mesh.setColorAt(0, new Color(1, 1, 1))
   mesh.customDepthMaterial = materials.bookShadow
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
@@ -36,7 +34,8 @@ export function createItems(geometry: BufferGeometry, material: Material, count:
 }
 
 export function createSingle(geometry: BufferGeometry, material: Material, parts: ItemParts): Single {
-  const { mesh, attributes: { bookSize, traits, atlasRect, coverRect, shares } } = createItems(geometry, material, 1, parts)
+  const { mesh, attributes } = createItems(geometry, material, 1, parts)
+  const { bookSize, traits, atlasRect, coverRect, shares } = attributes
   return {
     mesh,
     setPicture: (rect) => {
@@ -49,7 +48,7 @@ export function createSingle(geometry: BufferGeometry, material: Material, parts
       atlasRect.set(text ?? [0, 0, 0, 0])
       shares.setXY(0, front, text ? 1 : 0)
       mesh.setColorAt(0, color)
-      for (const each of [bookSize, traits, atlasRect, shares, mesh.instanceColor]) if (each) each.needsUpdate = true
+      for (const each of [...Object.values(attributes), mesh.instanceColor]) if (each) each.needsUpdate = true
     },
   }
 }

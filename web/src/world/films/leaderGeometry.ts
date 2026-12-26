@@ -91,14 +91,12 @@ export class LeaderGeometry extends BufferGeometry {
     const { points, triangles } = this.piece
     const size = points.length
     const cap = PIECES * size
-    const add = (name: string, itemSize: number, usage?: typeof DynamicDrawUsage) => {
+    const add = (name: string, itemSize: number) => {
       const attribute = new BufferAttribute(new Float32Array((cap + 4) * itemSize), itemSize)
-      if (usage) attribute.setUsage(usage)
       this.setAttribute(name, attribute)
       return attribute
     }
-    add('position', 3, DynamicDrawUsage)
-    add('normal', 3, DynamicDrawUsage)
+    for (const name of ['position', 'normal']) add(name, 3).setUsage(DynamicDrawUsage)
     const [uv, tint] = [add('uv', 2), add('tint', 1)]
     for (let piece = 0; piece < PIECES; piece++) {
       points.forEach((point, index) => {
@@ -106,7 +104,7 @@ export class LeaderGeometry extends BufferGeometry {
         tint.setX(piece * size + index, point.tint)
       })
     }
-    for (const index of [0, 1, 2, 3]) {
+    for (let index = 0; index < 4; index++) {
       uv.setXY(cap + index, 0, index % 2)
       tint.setX(cap + index, TINT.edge)
     }

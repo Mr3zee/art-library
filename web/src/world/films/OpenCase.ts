@@ -110,12 +110,12 @@ type SpringName = 'way' | 'wall' | 'out' | 'strip' | 'cover' | 'whole' | 'room' 
 
 /** The end of the strap: cloth with a cut point, which bends to the reader. Its free end is at the left. */
 function createStrapEnd(): BufferGeometry {
-  const { width, height } = STRAP_END
-  const cloth = new BoxGeometry(width, height, 0.9, 16)
+  const cloth = new BoxGeometry(STRAP_END.width, STRAP_END.height, 0.9, 16)
   const place = cloth.getAttribute('position')
   for (let index = 0; index < place.count; index++) {
-    const share = place.getX(index) / width + 0.5
-    place.setXYZ(index, place.getX(index), place.getY(index) * Math.min(1, 0.3 + 4 * share), place.getZ(index) + 5 * Math.max(0, 0.6 - share) ** 2)
+    const fromEnd = place.getX(index) + STRAP_END.width / 2
+    place.setY(index, place.getY(index) * Math.min(1, 0.3 + fromEnd / 6))
+    place.setZ(index, place.getZ(index) + Math.max(0, 16 - fromEnd) ** 2 / 140)
   }
   cloth.computeVertexNormals()
   return cloth
