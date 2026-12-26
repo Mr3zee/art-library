@@ -8,6 +8,9 @@ declare global {
     room: RoomProbe
     /** Only with the fast clock: 1 starts and -1 ends a wait that nobody has to see. */
     setHurry?: (change: 1 | -1) => void
+    /** Only with the fast clock: the time stands still, and `stepClock` gives the page one frame. */
+    holdClock?: (isHolding: boolean) => void
+    stepClock?: () => Promise<void>
   }
 }
 

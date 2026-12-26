@@ -17,3 +17,4 @@ data/
 .claude/settings.local.json
 CLAUDE.local.md
 *.gen.ts
+web/catalog/out/
