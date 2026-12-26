@@ -9,13 +9,10 @@ import { digitOf, FACES, StepCounter, type RatingStamp } from './RatingStamp.ts'
 import type { Rect } from './rect.ts'
 import { PAD, PAD_MM, PAGE_Z } from './StampTool.ts'
 
-/** The pad comes and goes in front of the cover, which can turn at the same time. The edge of a large cover comes up to a depth of 600. */
-const HOME_Z = 900
+/** The pad comes and goes in front of the cover, which can turn at the same time. */
+const HOME_Z = 700
 /** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
 const CONTACT_MM = 1.9
-
-/** The hand lifts the pad off the page before it takes it to the side, because the cover can turn at the same time. */
-const offThePage = (value: number) => ({ across: value, deep: Math.min(1, value ** 4) })
 
 /** The ink pad with the stamp. It lies on the pocket of the card while the reader writes a line. */
 export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine; stamp: RatingStamp; isOpen: boolean; pocket: Rect; unit: number }) {
@@ -31,7 +28,7 @@ export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine
     return {
       ...parts,
       isLevel: true,
-      route: offThePage,
+      leavesAtOnce: true,
       onPlace: (offsetX, offsetY, z) => {
         engine.stamp.follow(offsetX, offsetY, z)
       },

@@ -113,6 +113,11 @@ export class SoftSpring extends Spring {
     super.aim(target)
   }
 
+  /** The full force from now on, without the soft start. */
+  takeAtOnce() {
+    this.time = this.takeSeconds
+  }
+
   protected override readonly goal = (seconds: number): number => {
     this.time = Math.min(this.takeSeconds, this.time + seconds)
     const share = this.time / this.takeSeconds

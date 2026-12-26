@@ -51,6 +51,8 @@ export interface PaperSpec {
   route?: (value: number) => { across: number; deep: number }
   /** Something stands on it, so it doesn't lean back on its way. */
   isLevel?: boolean
+  /** It lies on a thing that moves next, for example on the cover of a book that closes, so it has no soft start on its way home. */
+  leavesAtOnce?: boolean
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
   /** Shows only the upper part of the 3D paper, because the rest is still in its pocket. @param share from 0 to 1 */
@@ -266,6 +268,7 @@ export class Paper {
   close(onGone: () => void) {
     this.onGone = onGone
     this.way.aim(0)
+    if (this.spec.leavesAtOnce) this.way.takeAtOnce()
     this.stage.motor.start(this.step)
   }
 

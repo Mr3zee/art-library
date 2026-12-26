@@ -44,6 +44,15 @@ void test('a soft spring starts from rest, and it comes to its target', () => {
   }
   assert.ok((places[0] ?? 0) > 0.99)
   assert.equal(soft.value, 0)
+  // A thing that must get out of the way moves like a usual spring.
+  const prompt = new SoftSpring(0, 0.001, token, 280)
+  const other = new Spring(0, 0.001, token)
+  prompt.aim(1)
+  prompt.takeAtOnce()
+  other.aim(1)
+  prompt.step(1 / 60)
+  other.step(1 / 60)
+  assert.equal(prompt.value, other.value)
 })
 
 void test('the motor requests frames only while something moves', () => {
