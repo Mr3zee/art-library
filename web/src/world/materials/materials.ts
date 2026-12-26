@@ -85,7 +85,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
 
   const all = {
     /** The wood and the brass of the tools in the hand. */
-    toolWood: Object.assign(wood(), { normalScale: new Vector2(0.3, 0.3), roughness: tokens['material.wood.roughness'] * 0.62 }),
+    toolWood: Object.assign(wood(), { normalScale: new Vector2(0.16, 0.16), roughness: tokens['material.wood.roughness'] * 0.62 }),
     toolBrass: brass(),
     /** The desk is near to the reader, so its relief is softer. */
     deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),

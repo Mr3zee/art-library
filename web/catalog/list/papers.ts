@@ -55,8 +55,8 @@ export const PAPERS: readonly WorldElement[] = [
     ...FLAT, id: 'paper-private-note', name: 'Private note', zone: 'Papers of a book', files: ['world/papers/PrivateNote.tsx', 'world/books/FoldedNote.ts', 'world/books/noteShape.ts'], url: '/', parts: ['pulled.note'], papers: ['.note-sheet'],
     states: [{ name: 'Unfolded and empty', near: [0.6, 0.12], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.2], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), keyed(...'Lent to a friend in May.'.split(''))) }],
     motions: [
-      { name: 'Comes out and unfolds', atNight: true, how: 'Press the corner of the note in the pocket.', before: openBook('Neuromancer'), play: clicked('.note-corner') },
-      { name: 'Folds and goes back', atNight: true, how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
+      { name: 'Comes out and unfolds', atNight: true, how: 'Press the corner of the note in the pocket.', papers: ['.note-sheet', '.note-corner'], before: openBook('Neuromancer'), play: clicked('.note-corner') },
+      { name: 'Folds and goes back', atNight: true, how: 'Press "Fold it back".', papers: ['.note-sheet', '.note-corner'], before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
     ],
   },
   {
