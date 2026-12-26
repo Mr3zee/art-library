@@ -23,6 +23,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -79,6 +80,28 @@ class CoverStreamTest {
             failure()
         }) { response ->
             assertEquals(200, response.statusCode())
+            assertFailsWith<IOException> { response.body().readAllBytes() }
+        }
+    }
+
+    /** Nothing after the length goes to the browser, and nothing comes in place of a missing part. */
+    @Test
+    fun aSmallCoverHasExactlyItsBytes() {
+        for (size in listOf(1, 1_000, 65_536)) {
+            val image = Random.nextBytes(size)
+            withCover({
+                emit(coverHeader(size.toLong()))
+                for (part in image.toList().chunked(20_000)) emit(coverChunk(part.toByteArray()))
+            }) { response ->
+                assertEquals(size.toLong(), response.headers().firstValueAsLong("Content-Length").asLong)
+                assertContentEquals(image, response.body().readAllBytes())
+            }
+        }
+        withCover({
+            emit(coverHeader(1_000))
+            emit(coverChunk(ByteArray(2_000)))
+        }) { response ->
+            assertEquals(1_000, response.headers().firstValueAsLong("Content-Length").asLong)
             assertFailsWith<IOException> { response.body().readAllBytes() }
         }
     }
