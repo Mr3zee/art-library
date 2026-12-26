@@ -135,14 +135,16 @@ export class Envelope3D {
         const x = PLACES[column] ?? 0
         const [from, to] = reach(height * style.flap * pointAt(x, style.tip))
         const { y, z, angle } = lay(from + (to - from) * (row / (count - 1)))
-        Object.assign(spot, { x: (x - 0.5) * width, y: y + Math.sin(angle) * over * out, z: z + Math.cos(angle) * over * out, tint: tint * style.tint * (1 - 0.2 * Math.sin(angle) ** 2) })
+        Object.assign(spot, { x: (x - 0.5) * width, y: y + Math.sin(angle) * over * out, z: z + Math.cos(angle) * over * out, tint: tint * style.tint * (1 - 0.34 * Math.sin(angle) ** 2) })
       },
     })
     return new LiveForm([
-      ...SHADOW.map(([out, light], index) => side(1, (long): [number, number] => [Math.max(0, long - 1), long + (long > 0.4 ? out * height * Math.max(0, 1 - bent.end / 0.5) : 0)], PAPER_TINT.body * light, -0.2 + 0.03 * index, 2)),
+      ...SHADOW.map(([out, light], index) => side(1, (long): [number, number] => [Math.max(0, long - 1), long + (long > 0.4 ? out * height * Math.max(0, 1 - bent.end / 1.1) : 0)], PAPER_TINT.body * light, -0.2 + 0.03 * index, 2)),
       side(1, (long) => [0, long], PAPER_TINT.flap, 0.08),
+      // The cut edge catches the light, so the flap has an outline in each place of its turn.
+      side(1, (long) => [Math.max(0, long - 0.35), long], PAPER_TINT.flap * 1.12, 0.14, 2),
       side(-1, (long) => [0, long], TINT.gum, 0.04),
-      side(-1, (long) => [0, Math.max(0, long - GUM)], TINT.lining, 0.07),
+      side(-1, (long) => [0, Math.max(0, long - GUM)], TINT.lining, 0.18),
     ])
   }
 
