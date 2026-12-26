@@ -5,7 +5,7 @@ description: After this page, you can invite readers, help with a lost password,
 
 ## Who can register
 
-`REGISTRATION_MODE` in `deploy/.env` decides it:
+`REGISTRATION_MODE` in `deploy/.env` decides it at the first start:
 
 | Value | Meaning |
 |---|---|
@@ -15,7 +15,7 @@ description: After this page, you can invite readers, help with a lost password,
 
 The first account of an instance can always register, and it becomes the administrator. There is no way to make a second administrator yet.
 
-After a change, run `docker compose up --detach --wait` again.
+After the first start, your library keeps the value itself, and a change of the file has no effect. [Change it in the terminal](#change-who-can-register), without a restart.
 
 ## Invite a reader
 
@@ -24,6 +24,25 @@ After a change, run `docker compose up --detach --wait` again.
 3. Send the code and the address of your library to the new reader.
 
 A code works one time, within 7 days. Everybody who has it can use it, so send it only to that person. [Your first visit](../use/first-visit.md) explains to them what to do.
+
+## The keeper's side of the desk
+
+A brass key hangs beside your reader's card, on a small board with a paper tag. Only the administrator has it.
+
+1. Ring the bell "Front desk". The desk comes with your card and the key.
+2. Press the key. You walk along the desk to its left end, the keeper's side.
+3. Press the key again to go back to your card. Escape and a press into the room do the same.
+
+In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
+
+The desk is empty there in this version. The tag of the key already helps you: it gets a red edge when something needs attention.
+
+| Tag | What to do |
+|---|---|
+| Keeper's side | Nothing |
+| No copy of the key | [Make a backup](backup.md), and keep a copy of the key outside of the computer. |
+| Key refused | Another library knows a different key of yours. Read the letter in the room. |
+| Look at the proxy | A setting of your proxy is wrong. Compare it with [Reverse proxies](proxies.md). |
 
 ## Accounts in the terminal
 
@@ -54,6 +73,14 @@ id=$(curl --silent --cookie "$cookies" $api/admin/accounts |
   jq --raw-output '.accounts[] | select(.userName == "ben") | .id')
 ```
 
+## Change who can register
+
+```sh
+curl --silent --cookie "$cookies" --request PUT --json '{"registrationMode": "CLOSED"}' $api/admin/registration
+```
+
+Write `INVITE` or `OPEN` in place of `CLOSED` for the other values. The change works at once. All accounts and codes stay, and a code works only with `INVITE`.
+
 ## A lost password
 
 Nobody can read a password, not even you. Make a link for a new one:
@@ -62,7 +89,7 @@ Nobody can read a password, not even you. Make a link for a new one:
 curl --silent --cookie "$cookies" --request POST $api/admin/accounts/$id/password-link
 ```
 
-The answer has the link and its end. It works one time, within a day at most. Everybody with the link can take over the account.
+The answer has the link and its end. It works one time, within 1 hour. Everybody with the link can take over the account.
 
 > [!COMING]
 > The web app has no page for this link yet. Until then, the owner of the account can use its code, the part after `code=`, in a terminal:
@@ -80,6 +107,8 @@ curl --silent --cookie "$cookies" --request PUT --json '{"state": "OFF"}' $api/a
 The person can't sign in any more. No data is lost. Write `ACTIVE` in place of `OFF` to turn the account on again.
 
 ## Delete an account
+
+[Turn the account off](#turn-an-account-off-or-on-again) first. Your library refuses to delete an account that is on.
 
 ```sh
 curl --silent --cookie "$cookies" --request DELETE $api/admin/accounts/$id

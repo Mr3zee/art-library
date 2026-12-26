@@ -24,6 +24,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListUploadedCoversRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListUploadedCoversResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -36,6 +38,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.UploadedCover
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +98,7 @@ internal class CatalogGrpcService(
     }
 
     override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse = withStatus {
-        val stored = covers.upload(message.accountId, message.content.toByteArray(), message.contentType)
+        val stored = covers.upload(message.accountId, message.content.toByteArray(), message.contentType, message.copiedFromFriend)
         UploadCoverResponse { cover = stored.toProto() }
     }
 
@@ -140,6 +143,18 @@ internal class CatalogGrpcService(
     override suspend fun listManualRecords(message: ListManualRecordsRequest): ListManualRecordsResponse = withStatus {
         val ids = accountData.manualRecords(message.accountId)
         ListManualRecordsResponse { recordIds = ids.map { it.toString() } }
+    }
+
+    override suspend fun listUploadedCovers(message: ListUploadedCoversRequest): ListUploadedCoversResponse = withStatus {
+        val uploaded = covers.uploadedBy(message.accountId)
+        ListUploadedCoversResponse {
+            covers = uploaded.map { (coverKey, size) ->
+                UploadedCover {
+                    key = coverKey
+                    bytes = size
+                }
+            }
+        }
     }
 
     override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse = withStatus {

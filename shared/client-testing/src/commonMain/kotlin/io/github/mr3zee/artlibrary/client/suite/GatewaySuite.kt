@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
@@ -35,6 +36,13 @@ suspend fun GatewayApi.registerReader(userName: String, wing: Wing = Wing.BOOKS,
 suspend fun assertError(status: Int, code: ApiErrorCode, call: suspend () -> Unit) {
     val exception = assertFailsWith<GatewayException> { call() }
     assertEquals(status to code, exception.status to exception.error?.code, exception.message)
+}
+
+/** The change of the instance key fails with [reason], which the app shows. */
+suspend fun assertRefused(reason: ApiErrorReason, call: suspend () -> Unit) {
+    val exception = assertFailsWith<GatewayException> { call() }
+    val expected = Triple(409, ApiErrorCode.CONFLICT, reason)
+    assertEquals(expected, Triple(exception.status, exception.error?.code, exception.error?.reason), exception.message)
 }
 
 class TestClock(@Volatile private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")) : Clock {

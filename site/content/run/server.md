@@ -170,10 +170,9 @@ A VPN is the safer way to use your library on the way. If you want a public sign
 ```ini
 WEB_APP_PUBLIC=true
 GATEWAY_PUBLIC_URL=https://library.example
-REGISTRATION_MODE=invite
 ```
 
-Then each account needs a long password that nobody uses elsewhere.
+Let new readers register [only with an invite](accounts.md#who-can-register), which is the default. Then each account needs a long password that nobody uses elsewhere.
 
 ## Behind a tunnel, or with a website on the domain
 

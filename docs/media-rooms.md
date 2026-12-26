@@ -158,6 +158,23 @@ The pictures come from a sketch tool. Before the room is built, the renderer of 
 
 The sketch shows 1 to 5, 7, and 8. The vents are still too soft: their dark slot can't be seen from the front. The product must do this better.
 
+**The proof is built.** The renderer of the product draws the cabinet with its wall and its floor. The code is in `web/src/world/rooms/games/`, and the build of the room uses it without a change. The room itself isn't in the app yet. `web/scale/cabinet.spec.ts` checks the pictures with the lamp on and at night, and `cabinet.test.ts` checks the shape.
+
+[Lamp on](media-sketches/round-5/games-cabinet-lamp.jpg), [night](media-sketches/round-5/games-cabinet-night.jpg), [from the front](media-sketches/round-5/games-cabinet-front.jpg), [corner, vents, lock, and gap](media-sketches/round-5/games-cabinet-close.jpg)
+
+| Property | Best picture | What the tests check |
+|---|---|---|
+| 1 Round folds | Corner | The radius is 1.5 mm, and the light follows a true curve |
+| 2 A thin line of light | Corner | The line on the lid, on the upper edge of a door, and on its side is brighter than the door at each point, from near and from far away |
+| 3 An even door | Front | The brightest point of a door is less than 1.15 times as bright as its darkest one, also from the side |
+| 4 A sharp reflection | Front | The window is brighter than the door, and its edge is less than 8 mm wide |
+| 5 Dark gaps | Gap | The gap is 3 mm, the door is 1 mm behind the frame, and the gap has less than half the light of the door |
+| 6 Vents with thickness | Vents | Each vent has a hood, a round edge of 1.2 mm, and an open slot. The slot is dark from the front |
+| 7 Locks of metal | Lock | The bevel has a highlight, and the slot of the key is dark |
+| 8 Contact | Lamp on | The floor is darker below the cabinet and at a leg, and the wall is darker behind the cabinet |
+
+The clear coat doesn't show the general picture of the surroundings, because that gave the soft glow of soap. It shows a few things with clear edges: the window, the lit foot of the wall behind the reader, and the edges of the ceiling and of the side walls. Only a sheet that bends shows these edges, so a flat door has no glow.
+
 ## Games shelves: the first pass
 
 This part has the reasons for A and the details of the console and of face-out. Its walls and its small cabinets are not valid anymore. In the first pass, two cabinets at 37% of their real size stood below the shelves.

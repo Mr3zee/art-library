@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
@@ -63,12 +64,12 @@ class TestServer(
     maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
     instanceWings: Set<Wing> = BOOKS_ONLY,
+    val database: DatabaseConfig = TestPostgres.createDatabase("library"),
 ) : AutoCloseable {
-    val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
         LibraryConfig(
             GrpcServiceConfig(LOOPBACK, port = 0, database),
-            registrationMode = mode,
+            firstRegistrationMode = mode,
             attemptLimits = limits,
             registrationLimits = registrationLimits,
             passwordLinkLimits = passwordLinkLimits,

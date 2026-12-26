@@ -194,9 +194,14 @@ export class SolidBuilder {
     })
   }
 
-  /** Adds another geometry of three.js. The grain goes along the first texture coordinate. */
-  add(geometry: BufferGeometry, matrix: Matrix4, tint = 1, seed = 0) {
+  /**
+   * Adds another geometry of three.js. The grain goes along the first texture coordinate.
+   *
+   * @param tint the brightness: one number, or a function of the place in the geometry before `matrix`
+   */
+  add(geometry: BufferGeometry, matrix: Matrix4, tint: number | ((x: number, y: number, z: number) => number) = 1, seed = 0) {
     const source = geometry.clone().applyMatrix4(matrix)
+    const own = geometry.getAttribute('position')
     const start = this.positions.length / 3
     const position = source.getAttribute('position')
     const normal = source.getAttribute('normal')
@@ -205,7 +210,7 @@ export class SolidBuilder {
       this.positions.push(position.getX(index), position.getY(index), position.getZ(index))
       this.normals.push(normal.getX(index), normal.getY(index), normal.getZ(index))
       this.uvs.push(uv.getX(index) * 0.1 + hash(seed, 2, 5), uv.getY(index) * 0.2 + hash(seed, 3, 5))
-      this.tints.push(tint)
+      this.tints.push(typeof tint === 'number' ? tint : tint(own.getX(index), own.getY(index), own.getZ(index)))
     }
     const order = source.getIndex()
     for (let index = 0; index < (order?.count ?? position.count); index++) {

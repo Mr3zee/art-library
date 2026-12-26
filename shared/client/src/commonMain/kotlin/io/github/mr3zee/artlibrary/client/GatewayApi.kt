@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.export.ExportApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
@@ -26,6 +27,7 @@ interface GatewayApi {
     val friends: FriendsApi
     val visits: VisitApi
     val sharing: SharingApi
+    val export: ExportApi
     val federation: FederationAdminApi
     val accounts: AccountAdminApi
 

@@ -112,6 +112,7 @@ internal fun Route.visitRoutes(visits: VisitService, catalog: CatalogService, an
                         accountId = call.accountId
                         content = image
                         contentType = ContentType.Image.JPEG.toString()
+                        copiedFromFriend = true
                     },
                 )
             }

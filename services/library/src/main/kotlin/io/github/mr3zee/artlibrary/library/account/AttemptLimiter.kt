@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library.account
 
 import io.github.mr3zee.artlibrary.common.RequestSource
+import io.github.mr3zee.artlibrary.domain.AccountLimits
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -66,7 +67,7 @@ data class AttemptLimits(
         /** A failure is a guess of an invite code or a test of a user name. A success is a new account. */
         val REGISTRATION = AttemptLimits(
             failures = SourceLimit(20, 1.hours),
-            successes = SourceLimit(20, 1.days),
+            successes = SourceLimit(AccountLimits.REGISTRATIONS_EACH_DAY, 1.days),
             remembersSources = false,
         )
 

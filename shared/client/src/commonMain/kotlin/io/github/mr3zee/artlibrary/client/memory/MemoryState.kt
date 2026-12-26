@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.RecordCover
@@ -158,10 +159,12 @@ internal class StoredInvite(val createdBy: MemoryAccount, val expiresAt: Instant
 /** The database of a real instance stores microseconds. */
 internal fun Instant.withoutNanos(): Instant = Instant.fromEpochSeconds(epochSeconds, nanosecondsOfSecond / 1_000 * 1_000)
 
-internal class MemoryState(val registrationMode: RegistrationMode, val clock: Clock) {
+internal class MemoryState(var registrationMode: RegistrationMode, val clock: Clock) {
     /** The accounts by user name. */
     val accounts = mutableMapOf<String, MemoryAccount>()
     val invites = mutableMapOf<String, StoredInvite>()
+
+    fun instance() = InstanceInfo("Demo library", registrationMode, hasAccounts = accounts.isNotEmpty())
 
     /** The names of the deleted accounts. */
     val reservedNames = mutableSetOf<String>()
@@ -188,6 +191,9 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
     /** The stored editions by edition ID. */
     val editions = mutableMapOf<String, StoredEdition>()
     val covers = mutableMapOf<String, RecordCover>()
+
+    /** The keys of the covers that each account uploaded itself, by its ID. A copy of a friend's cover isn't one. */
+    val uploads = mutableMapOf<String, MutableSet<String>>()
 
     /** The films, the series, and the games by their IDs. */
     val records = mutableMapOf<String, StoredRecord>()

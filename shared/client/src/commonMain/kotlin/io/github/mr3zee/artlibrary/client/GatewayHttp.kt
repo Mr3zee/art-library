@@ -11,9 +11,12 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -24,8 +27,11 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.serialization.ContentConvertException
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.readBuffer
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,6 +43,9 @@ private val gatewayJson = Json {
     coerceInputValues = true
 }
 
+/** The largest part of a download. */
+private const val PART_BYTES = 64L * 1024
+
 /** Sends requests to the gateway and turns every failure into a [GatewayException]. */
 internal class GatewayHttp(
     private val baseUrl: String,
@@ -46,6 +55,7 @@ internal class GatewayHttp(
     private val uploadTimeout: Duration = 60.seconds,
     private val visitTimeout: Duration = 35.seconds,
     private val selfTestTimeout: Duration = 35.seconds,
+    private val exportTimeout: Duration = 31.minutes,
 ) : AutoCloseable {
     private val client = if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
 
@@ -102,22 +112,50 @@ internal class GatewayHttp(
         setBody(content)
     }
 
+    /**
+     * Gets a file while it arrives.
+     *
+     * @param receive gets each part, in the order of the file
+     * @return the name of the file, or `null` without a name
+     */
+    suspend inline fun <reified T> download(path: String, body: T, noinline receive: (ByteArray) -> Unit): String? = failures { hasStatus ->
+        client.preparePost("$baseUrl/api/v1/$path") {
+            timeout { requestTimeoutMillis = exportTimeout.inWholeMilliseconds }
+            jsonBody(body)
+        }.execute { response ->
+            hasStatus(response.status.value)
+            if (!response.status.isSuccess()) throw response.toException()
+            val content = response.bodyAsChannel()
+            while (true) {
+                val part = content.readBuffer(PART_BYTES).readByteArray()
+                if (part.isEmpty()) break
+                receive(part)
+            }
+            response.headers[HttpHeaders.ContentDisposition]?.let { ContentDisposition.parse(it).parameter(ContentDisposition.Parameters.FileName) }
+        }
+    }
+
     suspend fun <T> send(
         method: HttpMethod,
         path: String,
         configure: HttpRequestBuilder.() -> Unit,
         isAnswer: (HttpStatusCode) -> Boolean = { it.isSuccess() },
         read: suspend (HttpResponse) -> T,
-    ): T {
+    ): T = failures { hasStatus ->
+        val response = client.request("$baseUrl/api/v1/$path") {
+            this.method = method
+            configure()
+        }
+        hasStatus(response.status.value)
+        if (!isAnswer(response.status)) throw response.toException()
+        read(response)
+    }
+
+    /** Turns each failure of [call] into a [GatewayException]. [call] tells the status when it is there. */
+    private suspend fun <T> failures(call: suspend (hasStatus: (Int) -> Unit) -> T): T {
         var status: Int? = null
         try {
-            val response = client.request("$baseUrl/api/v1/$path") {
-                this.method = method
-                configure()
-            }
-            status = response.status.value
-            if (isAnswer(response.status)) return read(response)
-            throw response.toException()
+            return call { status = it }
         } catch (e: Throwable) {
             // On JavaScript, a network failure is an Error and not an Exception.
             if (e is GatewayException) throw e

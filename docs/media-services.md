@@ -225,7 +225,7 @@ The rules of [import-sync.md](import-sync.md) hold here, unless this note says o
 | MQ7 | Game with played hours | It arrives without a status |
 | MQ8 | Rating without a watch date | A watch without a date (as P-069). The day of the rating is never a watch date. |
 | MQ9 | Poster of a service for a friend | Replaced by MQ19 |
-| MQ10 | Private notes in the export | Yes in the JSON file, with a switch. Never in the CSV files. |
+| MQ10 | Private notes in the export | Yes, with a switch, in the JSON and the CSV files (P-147) |
 | MQ11 | Logos of platforms | Decided: the original logos. MQ13 has the way. |
 | MQ12 | Writing to a service | Decided: never (P-136) |
 
@@ -869,48 +869,24 @@ Without a limit at the service, the client code has no call that writes, and a t
 
 ### Format
 
-One ZIP file for one account, for all media:
+Built in step M10 of [the model](media-model.md#export). That page has each file and field, the rules, and what the import needs. These points differ from the
+first plan:
 
-| File | Content |
-|---|---|
-| `manifest.json` | Name and version of the format, date, numbers, and the switches that the user selected |
-| `library.json` | Everything of the user, see below |
-| `schema.json` | The JSON Schema of this version, so the file explains itself in ten years |
-| `covers/` | Only the pictures that the user uploaded, also spines, wraps, and discs |
-| `csv/books.csv` | Columns of the Goodreads export |
-| `csv/movies.csv` | Columns of the [import format of Letterboxd][lb-import] |
-| `csv/series.csv`, `csv/games.csv` | Own columns. The games use the CSV format of this note. |
-| `README.txt` | What is in the file, and what isn't |
+- Each room has its own JSON file, not one `library.json` for all.
+- The CSV files have their own columns, one file for each kind. They aren't in the format of Goodreads or Letterboxd. A file for Letterboxd loses
+  data: it takes only half stars, so 8.25 becomes 4 stars.
+- The private notes are in the CSV files too, with the same option (P-147).
+- The browser gets the file while the server makes it. No file stays on the server.
 
-`library.json` contains:
-
-| Part | Content |
-|---|---|
-| Items | Medium, title, year, creators that the user typed, platform, format, and all IDs at outside sources |
-| History | Reads, watches, episodes, and playthroughs with the date in its precision, the rating, and the review |
-| State | Status, own statuses, opinion, minutes for each store, crossed-out lines (P-125) |
-| Places | Shelves, their order, the place of each item, the wishlist cart |
-| Privacy | "Hidden from friends" for each item |
-| Private notes | Only with the switch (MQ10) |
-
-It never contains: the password, sessions, friends, keys, tokens of services, entries that still wait in a crate, or borrowed data such as
-descriptions, cast, and posters. The README says this.
-
-### Rules
-
-- The version is a number. A newer instance reads all older versions. A test keeps one file of each version forever.
-- The CSV files lose data: Letterboxd takes only half stars, so 8.25 becomes 4 stars. `library.json` keeps 8.25.
-- Letterboxd accepts files up to 1 MB, so the export starts a second file before this limit.
-- A cell that starts with `=`, `+`, `-`, or `@` is made safe in the CSV files. JSON keeps the exact text.
-- The CSV files never have private notes and hidden marks, because their purpose is another service. Hidden items are in them only when the user says so.
-- The export runs in the background. The file lives 24 hours on the server, and only its account can read it.
+Until the first release, a change of the format needs no code for older files (T-148). After it, a newer instance reads all older versions, and a test keeps one file
+of each version.
 
 ### Existing formats
 
 | Format | Use |
 |---|---|
-| Letterboxd import CSV | Matched. It takes a TMDB ID or an IMDb ID, and other tools read it too. |
-| Goodreads CSV | Matched for books |
+| Letterboxd import CSV | Not matched in version 1. It takes a TMDB ID or an IMDb ID, and other tools read it too. |
+| Goodreads CSV | Not matched in version 1 |
 | Trakt JSON | Not matched. It has no public description as a file format. |
 | JSON of other self-hosted trackers | Not matched. Each tool has its own form, and none is a standard. |
 
@@ -999,7 +975,7 @@ Rules that need a test:
 - No connector has a call that writes.
 - The answer for the copy of an item has no picture (MQ20).
 - A build of the repository contains no file of a platform logo.
-- An export into an empty library gives an equal `library.json` after the next export.
+- An export into an empty library gives equal files of the rooms after the next export, except for the IDs.
 - The same file two times changes nothing.
 
 Before the build, two real files are necessary from the stakeholder or a volunteer: one Letterboxd ZIP and one Trakt ZIP. They confirm the columns, the encoding,
@@ -1049,7 +1025,7 @@ The sizes are relative, as in the [book import](import-sync.md#delivery-plan). T
 | M1 | Permanent and borrowed records, maximum age, refresh task | The model for all media | M |
 | M2 | Adapters for TMDB, TVmaze, and Wikidata, the card with the sources | M1 | L |
 | M3 | Adapter for IGDB, the bridge through Wikidata | M1, answer to MQ2 | M |
-| M4 | Export of an account, version 1 | The model for all media | M |
+| M4 | Export of an account, version 1. **Done** as M10 of `docs/media-model.md`. | The model for all media | M |
 | M5 | ZIP files, parsers for Letterboxd and Trakt | M2, and S4 and S5 of the book import | M |
 | M6 | IMDb files, CSV files from Kinopoisk tools | M5 | S |
 | M7 | Steam connection, dividers for played games | M3, and S6 | M |

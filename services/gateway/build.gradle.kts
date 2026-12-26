@@ -28,3 +28,9 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.opentelemetry.sdk.testing)
 }
+
+tasks.processResources {
+    val properties = mapOf("version" to version.toString())
+    inputs.properties(properties)
+    filesMatching("gateway.properties") { expand(properties) }
+}

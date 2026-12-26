@@ -1850,8 +1850,8 @@ The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits).
 
 ### The door and the visit
 
-The administrator part is a second compartment of the desk drawer: the modes, the lists, the account switches, the
-state of the key, the backup, and the self-test.
+The administrator part is the keeper's side of the front desk: the modes, the lists, the account switches, the state of
+the key, the backup, and the self-test. See [The administration in the room](admin-room.md).
 
 The objects are the door with the mail slot and the address book (P-048):
 
@@ -2243,7 +2243,7 @@ declined.
 |---|---|
 | F11 | `RunSelfTest` needs its implementation. `PublicNetwork.loadOwnDocument` loads the document of the own domain with `EndpointResolver.forSelfTest`. |
 | F11 | `StartKeyRotation` loads the document one time in the call, for at most 5 seconds. For a static document, the service then checks each minute. |
-| F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION`, and the description has the reason in English. |
+| F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION` and the reason `DOCUMENT_NOT_LOADED`. |
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
@@ -2423,7 +2423,7 @@ needs.
 | Web part of F11 | Show `NOT_CHECKED` and `PRIVATE_ADDRESS` never as a success. Use the reason and not the text of an error. Ask before `finishKeyRotation`: when other instances can't load the new document, all contact stops until they can. |
 | Web part of F11 | After the first start with a domain, the mode is `OFF`. Lead the administrator: backup, self-test, mode, self-test again. |
 | Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
-| Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
+| Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and `ApiError.reason` has the cause. See [Reasons of a refusal](architecture.md#reasons-of-a-refusal). |
 | F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
 | F13 | `WEB_APP_PUBLIC` is the opt-in for the public web app. The proxy and `federation` read it. |
 | F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |
@@ -2630,7 +2630,8 @@ The notice is no oracle for P-046:
 
 `POST /friends/{friendId}/items/{itemId}/cover/copy` has no body. The gateway reads the cover with `VisitService.ReadFriendCover`, so the
 friendship, the visibility, the signature, and the limits are the ones of a visit. It takes the large image, or the medium one when the large one has
-more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `RecordCover`. An image that isn't complete never
+more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` with
+`copied_from_friend`, so the export of the visitor leaves the picture out, and returns the new `RecordCover`. An image that isn't complete never
 reaches the catalog.
 
 #### Where the tests are

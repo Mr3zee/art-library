@@ -62,7 +62,7 @@ first load goes up, so nobody takes one for the other.
 | 6 | Does the removal of a friend take effect at once, without the 8 seconds for "take back"? | Yes. The card first shows what happens, and a second pull tears it. | With 8 seconds, the friend can still visit during this time. |
 | 7 | Are the switches for friends on a card in the address book, and not in the drawer of the front desk? | Yes | You need the switches when you add a friend. From the drawer, the first friend request must send you to the desk and back. |
 | 8 | Does the address book also stand there when the administrator turned off the contact with other instances? | Yes. Friends on the same instance still work in this mode. | To hide it, the app must know if the instance has other users. No call returns this to a user, for good reason: the app has no list of users (P-045). |
-| 9 | Is the administration a plain page outside the room, with a small brass key in the desk drawer that opens it? | Yes | Tables with accounts and test results as room objects cost about as much as all objects for friends, for one person who uses them a few times. |
+| 9 | Is the administration a plain page outside the room, with a small brass key in the desk drawer that opens it? | No: it is a part of the front desk (P-108) | Tables with accounts and test results as room objects cost about as much as all objects for friends, for one person who uses them a few times. |
 
 ## 3. Objects
 
@@ -501,34 +501,33 @@ door catches the moonlight on its brass handle, so a visit is visible at night t
 
 ## 4. The administrator
 
-**Recommendation:** one plain page of the web app at `/admin`, and one object in the room that leads to it.
+The administration is a set of objects at the keeper's side of the front desk (P-108). [The administration in the room](admin-room.md) has the design.
 
 | Part | Place | Reason |
 |---|---|---|
-| Small brass key with the tag "Administration" | In the desk drawer, only for an account with the role `ADMINISTRATOR` | The way in is a world object. The gateway checks the role, not the key. |
-| Letter about the key of the instance | In the rack, only for an administrator | A missing backup must be visible without a visit to the page. |
+| Brass key with the tag "Keeper's side" | On the front desk beside the reader's card, only for an account with the role `ADMINISTRATOR` | The way in is a world object. The gateway checks the role, not the key. |
+| Letter about the key of the instance | In the rack, only for an administrator | A missing backup must be visible without a visit to the keeper's side. |
 | Invites for new readers | On the reader's card, as today | It exists already. |
-| Mode, lists, known instances, self-test, key, rotation, accounts | The page `/admin` | Tables with up to thousands of rows, texts to copy, and actions that nobody can take back |
-| `new-identity`, `accept-key`, `cancel-rotation` | Only commands on the server | The web app shows the name of the guide. |
-| New password with a link | The page `/password` | It must work without a session, on a phone, and without WebGL. |
+| Accounts | The ledger and the sealed envelope | See [The ledger "Readers"](admin-room.md#the-ledger-readers). |
+| Mode, lists, known instances, self-test | The signal box | See [The signal box "Other libraries"](admin-room.md#the-signal-box-other-libraries). |
+| Key, backup, rotation | The key cabinet | See [The key cabinet](admin-room.md#the-key-cabinet). |
+| `new-identity`, `accept-key`, `cancel-rotation` | Only commands on the server | The room shows the name of the guide. |
+| New password with a link | A card at the front desk | It must work without a session and without WebGL. |
 | Invite link opened in a browser | The page `/invite` | It only says: "Open your own library and paste this link there." |
 
-The three pages use the wood, the paper, and the fonts of the design as a flat style sheet. They have real tables, labels, and buttons. They are exceptions
-from P-081, so the stakeholder decides (question 9). This also replaces the second compartment of the desk drawer in [Friends and federation](federation.md#the-door-and-the-visit).
+Rules for the objects:
 
-Rules for `/admin`:
-
-- **Order for a new domain:** backup, self-test, mode, self-test again. The page shows the next open step first.
+- **Order for a new domain:** backup, self-test, mode, self-test again.
 - **Self-test:** `NOT_CHECKED` and `PRIVATE_ADDRESS` never look like a success. The mode is next to the report. `outsideCommand` has a copy button.
-- **Warnings at the top:** `backupConfirmed` is false, `ownKeyRejected`, and a problem in `proxy`.
+- **Warnings on the tag of the brass key:** `backupConfirmed` is false, `ownKeyRejected`, and a problem in `proxy`.
 - **Rotation:** `finishKeyRotation` needs a confirmation, because a wrong document stops all contact.
 - **Accounts:** the user name, the state, the end of an open password link, and the switch for other instances. No books, no friends, and no numbers of them
   (P-052, P-079). A deletion needs the typed user name. The own account has no actions.
-- **Password link:** the page shows it one time.
+- **Password link:** the envelope shows it one time.
 
-Rules for `/password`:
+Rules for the card "New password":
 
-- The page reads the code from the part after `#` and removes it from the address bar at once.
+- The app reads the code from the part after `#` and removes it from the address bar at once.
 - Each link without an effect gets the same text: "This link doesn't work any more. Ask your administrator for a new one."
 - The success leads to the front desk. The link starts no session.
 
@@ -581,7 +580,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the way out of the bag | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
 | 8. Bookplate. **Done**, see [Built in step 8](#built-in-step-8). | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
-| 9. Pages outside the room | `/admin`, `/password`, `/invite`, and the key in the desk drawer | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |
+| 9. The administration | The steps of [The administration in the room](admin-room.md#7-build-steps), and the page `/invite` | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |
 
 What can run in parallel:
 
@@ -602,7 +601,7 @@ All HTTP routes for this design exist. The view models of steps 1 to 8 and their
 | Missing | Step | Detail |
 |---|---|---|
 | A letter tells no wrong key of a link | 3 | The client can compare the address with the sent requests. The contract has no field for the key (D-F17-5). |
-| View models for `/admin` and `/password` | 9 | The gateway already answers these paths with the web app. The web app has no routes. |
+| View models of the administration | 9 | Step 1 of [The administration in the room](admin-room.md#7-build-steps) |
 | Pages of accounts | 9 | One answer has all accounts (D-A1-1). It is enough for a self-hosted instance. |
 | The owner sees no limit | Later | An owner with a library above a sharing limit gets no notice (D-024). The card "What friends see" is the place for it. |
 

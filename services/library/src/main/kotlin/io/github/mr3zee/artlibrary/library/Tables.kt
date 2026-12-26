@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.account.AccountRole
+import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -59,6 +60,11 @@ internal object AccountTable : Table("account") {
     val isOff = bool("is_off").databaseGenerated()
     val passwordLinkUsedAt = timestampWithTimeZone("password_link_used_at").nullable()
     val lastPasswordLinkUseAt = timestampWithTimeZone("last_password_link_use_at").nullable()
+}
+
+/** One row, see [io.github.mr3zee.artlibrary.library.account.storeFirstRegistrationMode]. */
+internal object InstanceSettingsTable : Table("instance_settings") {
+    val registrationMode = enumerationByName<RegistrationMode>("registration_mode", 20)
 }
 
 internal object SessionTable : Table("session") {

@@ -93,6 +93,9 @@ internal object CoverDownloads : Table("cover_download") {
 internal object CoverUploads : Table("cover_upload") {
     val accountId = text("account_id")
     val coverKey = text("cover_key").references(Covers.key)
+    val copiedFromFriend = bool("copied_from_friend").databaseGenerated()
+
+    override val primaryKey = PrimaryKey(accountId, coverKey)
 }
 
 internal object DeletedAccounts : Table("deleted_account") {

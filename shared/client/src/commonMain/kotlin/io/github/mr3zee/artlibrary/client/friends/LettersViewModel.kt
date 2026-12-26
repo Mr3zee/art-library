@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.auth.Account
-import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -50,8 +49,8 @@ class LettersViewModel(
 ) : ViewModel<LettersState>(LettersState(), dispatcher) {
     private val friends = session.friends
     private val sharing = session.sharing
+    private val settings = session.administration.settings
     private var owner = friends.state.value.owner
-    private var instanceKey: MailLetter.InstanceKey? = null
 
     /** The time when the app saw a letter without a time. */
     private val firstSeen = mutableMapOf<String, Instant>()
@@ -64,6 +63,8 @@ class LettersViewModel(
     override fun onFirstSubscribe() {
         scope.launch { friends.state.collect { show() } }
         scope.launch { sharing.state.collect { show() } }
+        // The key cabinet changes the same settings, so the letter about the key goes away with its cause.
+        scope.launch { settings.state.collect { show() } }
         scope.launch {
             session.state.collect {
                 val id = account?.id
@@ -110,16 +111,8 @@ class LettersViewModel(
         // This call also updates the account with the letter about its password.
         friends.refresh()
         sharing.refresh()
-        val account = account?.takeIf { it.role == AccountRole.ADMINISTRATOR } ?: return
-        val settings = try {
-            session.api.federation.getSettings()
-        } catch (_: GatewayException) {
-            return
-        }
-        if (account.id != this.account?.id) return
-        val isBackupMissing = settings.key?.backupConfirmed == false
-        instanceKey = if (isBackupMissing || settings.ownKeyRejected) MailLetter.InstanceKey(isBackupMissing, settings.ownKeyRejected) else null
-        show()
+        // Only for an administrator. Without the role, it sends no call.
+        settings.refresh()
     }
 
     /** The user opened the letter. */
@@ -223,7 +216,6 @@ class LettersViewModel(
         val stored = friends.state.value
         if (stored.owner != owner) {
             owner = stored.owner
-            instanceKey = null
             firstSeen.clear()
             mutableState.value = LettersState(stored.loading)
             return
@@ -232,7 +224,7 @@ class LettersViewModel(
             addAll(stored.friends?.mail().orEmpty())
             if (sharing.state.value.settings?.friendsLetter == true) add(MailLetter.FriendsExist)
             account?.passwordLinkUsedAt?.let { add(MailLetter.PasswordLinkUsed(it)) }
-            instanceKey?.let(::add)
+            instanceKeyLetter()?.let(::add)
         }
         val ids = letters.mapTo(mutableSetOf()) { it.id }
         firstSeen.keys.retainAll(ids)
@@ -244,6 +236,12 @@ class LettersViewModel(
             busyIds = busyIds,
             problem = problem,
         )
+    }
+
+    private fun instanceKeyLetter(): MailLetter.InstanceKey? {
+        val settings = settings.state.value.value ?: return null
+        val isBackupMissing = settings.key?.backupConfirmed == false
+        return if (isBackupMissing || settings.ownKeyRejected) MailLetter.InstanceKey(isBackupMissing, settings.ownKeyRejected) else null
     }
 
     companion object {

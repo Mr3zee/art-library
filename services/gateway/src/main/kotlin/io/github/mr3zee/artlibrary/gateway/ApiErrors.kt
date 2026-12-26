@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -33,6 +34,7 @@ internal class ApiException(
     val code: ApiErrorCode,
     message: String,
     cause: Throwable? = null,
+    val reason: ApiErrorReason? = null,
 ) : Exception(message, cause) {
     override val message: String = message
 }
@@ -56,7 +58,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
                 log.warn("{} failed: {}", call.loggedRequest(), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
-            call.respond(e.status, ApiError(e.code, e.message))
+            call.respond(e.status, ApiError(e.code, e.message, e.reason))
         }
         exception<BadRequestException> { call, e ->
             // The JSON reader wraps the exception of a body that is too large.
@@ -95,7 +97,7 @@ internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
 
 /**
  * Logs a failure after the start of the response. Ktor must not see the exception, because it logs the complete path. It
- * closes the connection in any case, because the body of the response isn't complete.
+ * closes the connection, because the body of the response is shorter than its length. A response without a length must call [closeConnection] first.
  */
 internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
     // With an IOException, the browser closed the connection.
@@ -149,6 +151,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.INVALID_COVER -> "The file isn't a valid image."
     ApiErrorCode.COVER_NOT_FOUND -> "The cover doesn't exist. Upload it again."
     ApiErrorCode.PLATFORM_CODE_USED -> "Another platform of yours has this code."
+    ApiErrorCode.EXPORT_TOO_LARGE -> "Your pictures are too large for one copy."
     ApiErrorCode.WINGS_CHANGED -> "Your rooms changed. Try again."
     ApiErrorCode.ALREADY_IN_LIBRARY -> "You have this book already."
     ApiErrorCode.ITEM_HAS_READS -> "This book has a read, a rating, or a review, so it can't move to the cart."

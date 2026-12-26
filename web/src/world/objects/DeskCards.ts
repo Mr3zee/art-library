@@ -56,6 +56,8 @@ export class DeskCards {
   private renewal: (() => void) | null = null
   private isDragged = false
   private exit = 400
+  /** The slot is for another thing, or it isn't in front of the reader. No card comes up then. */
+  isSlotTaken = false
 
   constructor(materials: SharedMaterials) {
     for (const name of CARDS) {
@@ -121,7 +123,7 @@ export class DeskCards {
     this.order.jump(Number(this.wanted.front === 'new'))
   }
 
-  private get isAllGone(): boolean {
+  get isAllGone(): boolean {
     return this.level.value <= LEVEL.gone + 0.004 && this.other.value <= 0.004
   }
 
@@ -145,7 +147,7 @@ export class DeskCards {
     out.aim(wanted.isTaken || (renewal && out.value > 0) ? 1 : 0)
     if (out.value === 0 && !wanted.isTaken) {
       const isUp = wanted.state === 'up' || wanted.state === 'sending'
-      const mustSink = !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
+      const mustSink = this.isSlotTaken || !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
       level.aim(mustSink ? LEVEL.gone : LEVEL[wanted.state])
       other.aim(Number(wanted.hasOther && !mustSink && isUp))
     }
