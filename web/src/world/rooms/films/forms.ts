@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Curve, LatheGeometry, Vector2, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at } from '../../objects/parts.ts'
 import { GRAIN_TILE, type Block, type SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { hash } from '../../../design/noise.ts'
@@ -228,6 +229,35 @@ export function ribbon(line: Curve<Vector3>, parts: number, width: number, thick
   return surface.build()
 }
 
+/** A form of three.js that keeps its parts. The builder gives a round form the facets for a near view, and a far thing doesn't need them. */
+export const plain = (geometry: BufferGeometry): BufferGeometry => {
+  const copy = new BufferGeometry().copy(geometry)
+  geometry.dispose()
+  return copy
+}
+
+/** The largest distance between a facet of a far thing and the real curve, in millimeters. It is less than a half of a pixel in a room with 3 pixels for a millimeter. */
+const FAR_CHORD = 0.15
+export const farFacets = (radius: number) => Math.max(12, Math.ceil(Math.PI / Math.acos(1 - FAR_CHORD / Math.max(1, radius))))
+/** Two parts of a profile with a larger angle between them have an edge. It is a cosine. */
+const FAR_EDGE = 0.45
+
+/** A piece from the lathe for a thing that the reader never sees near: its rings are exactly the points of the profile, and its facets fit its size. */
+export function farTurned(profile: readonly (readonly [number, number])[]): BufferGeometry {
+  const points = profile.map(([radius, high]) => new Vector2(radius, high))
+  const runs: Vector2[][] = [[]]
+  points.forEach((point, index) => {
+    runs.at(-1)?.push(point)
+    const [before, after] = [points[index - 1], points[index + 1]]
+    if (before && after && point.clone().sub(before).normalize().dot(after.clone().sub(point).normalize()) < FAR_EDGE) runs.push([point])
+  })
+  const facets = farFacets(Math.max(...points.map(({ x }) => x)))
+  const parts = runs.map((run) => new LatheGeometry(run, facets))
+  const merged = mergeGeometries(parts)
+  for (const part of parts) part.dispose()
+  return merged
+}
+
 export interface DrilledDisc {
   radius: number
   /** The free middle of the disc. A hub covers it. */
@@ -238,13 +268,15 @@ export interface DrilledDisc {
   holes: { reach: number; radius: number; first: number; step: number; count: number }
   /** The parts of a hole, and of the outline between two holes. */
   parts?: number
+  /** The parts of the outline. */
+  around?: number
 }
 
 /**
  * A round plate with a circle of holes and soft edges. Its middle is the origin, and its back is at z = 0. Each hole has a cell of its own: a part of
  * the ring between two angles. Straight lines go from the edge of the hole to the edge of its cell, so no triangle can cross another hole.
  */
-export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts = 32 }: DrilledDisc): BufferGeometry {
+export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts = 32, around: sides = 72 }: DrilledDisc): BufferGeometry {
   const surface = new Surface()
   const { reach, step, first, count } = holes
   const [outline, half, edge] = [radius - bevel, step / 2, holes.radius + bevel]
@@ -290,7 +322,7 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts =
   const [from, to] = [first + (count - 0.5) * step, first - half + Math.PI * 2]
   if (to - from > 1e-3) faces(arc(from, to, outline), arc(from, to, inner))
   const start = surface.count
-  const around = Array.from({ length: 73 }, (_, part) => (part / 72) * Math.PI * 2)
+  const around = Array.from({ length: sides + 1 }, (_, part) => (part / sides) * Math.PI * 2)
   for (const { back, out, z, front } of rounds.toReversed()) for (const angle of around) {
     surface.push([Math.cos(angle) * (radius - back), Math.sin(angle) * (radius - back), z], [Math.cos(angle) * out, Math.sin(angle) * out, front], z, angle * radius)
   }
@@ -300,11 +332,11 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts =
 
 /** The edges of many turns of film, seen from the side: each turn has its own height and tone. The axis is Y, and the middle is at y = 0. A flat disc closes the back, because a reel hides it. */
 export function woundFilm(from: number, to: number, width: number): BufferGeometry {
-  const turns = Math.round((to - from) / 1.9)
+  const turns = Math.round((to - from) / 2.8)
   const half = width / 2
   const front = Array.from({ length: turns + 1 }, (_, turn) => {
     const radius = from + ((to - from) * turn) / turns
     return [new Vector2(radius - 0.35, half - 0.1 - hash(turn, 3, 9) * 0.5), new Vector2(radius, half - hash(turn, 5, 9) * 0.35)]
   }).flat()
-  return new LatheGeometry([new Vector2(from, -half), new Vector2(to, -half), ...front.toReversed()], 72)
+  return plain(new LatheGeometry([new Vector2(from, -half), new Vector2(to, -half), ...front.toReversed()], farFacets(to)))
 }

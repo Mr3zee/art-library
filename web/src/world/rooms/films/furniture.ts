@@ -113,7 +113,7 @@ function buildCabinet(room: Room, tokens: Tokens) {
     const slat = (last.right - last.left) / count
     for (let index = 0; index < count; index++) {
       const lean = new Matrix4().makeRotationY(((index * 37) % 11) * 0.5)
-      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 12), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
+      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
     }
     brass.plate({ x: last.left + 12, y: (bottom + top) / 2 - 26, z: -3.4, width: 9, height: 52, depth: 5.4, bevel: 1.5, round: 4.4, crown: 0.3 })
   }

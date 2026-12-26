@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, LineCurve3, Vector3, type BufferGeometry } from 'three'
+import { Box3, LineCurve3, Matrix4, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
-import { addSoftBlock, Coil, drilledDisc, hoop, ribbon, softPlate, woundFilm } from './forms.ts'
+import { addSoftBlock, Coil, drilledDisc, farFacets, farTurned, hoop, ribbon, softPlate, woundFilm } from './forms.ts'
 
 /** The smallest cosine between the plane of a triangle and the direction of the light at its corners. */
 function worstFacet(geometry: BufferGeometry): number {
@@ -92,4 +92,27 @@ void test('the wound film has the width of the film between its first and its la
   const { min, max } = boxOf(woundFilm(20, 68, 14))
   near(max.x, 68, 'radius')
   assert.ok(max.y <= 7.001 && min.y >= -7.001 && max.y > 6.6)
+})
+
+void test('a far round piece keeps its facets in the builder, and nobody sees a corner on it', () => {
+  for (const radius of [1.7, 5, 13, 27, 78]) {
+    const facets = farFacets(radius)
+    assert.ok(radius * (1 - Math.cos(Math.PI / facets)) <= 0.15, `${String(radius)} has ${String(facets)} facets`)
+    const form = farTurned([[radius, 0], [radius, 4], [0, 4]])
+    // The side is one ring of facets, and the flat top is another one. The points in the middle make empty triangles.
+    const triangles = (form.getIndex()?.count ?? 0) / 3
+    assert.equal(triangles, facets * 4)
+    const builder = new SolidBuilder()
+    builder.add(form, new Matrix4())
+    assert.equal((builder.build().getIndex()?.count ?? 0) / 3, triangles)
+  }
+})
+
+void test('an edge of a far round piece stays sharp, and a bend is smooth', () => {
+  const normals = (profile: readonly (readonly [number, number])[]) => {
+    const [position, normal] = [farTurned(profile).getAttribute('position'), farTurned(profile).getAttribute('normal')]
+    return new Set(Array.from({ length: position.count }, (_, index) => index).filter((index) => Math.abs(position.getY(index) - 4) < 1e-6 && Math.hypot(position.getX(index), position.getZ(index)) > 9).map((index) => normal.getY(index).toFixed(2)))
+  }
+  assert.deepEqual([...normals([[10, 0], [10, 4], [0, 4]])].sort(), ['0.00', '1.00'])
+  assert.equal(normals([[10, 0], [10, 4], [9, 6]]).size, 1)
 })
