@@ -413,8 +413,8 @@ export class Paper {
       ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value + sink) * rise - half * scale
       : mix(startY, rect.top + half + this.shiftY.value + sink)
     const angle = mix(start.angle, tilt)
-    // Exactly 0 at both ends, because the paper is still only without a turn.
-    const lean = !isLevel && across > 0 && across < 1 ? LEAN * Math.sin(Math.PI * across) : 0
+    // Exactly 0 at both ends, because the paper is still only without a turn. The cards of a drawer stand close together, so they come up straight.
+    const lean = !isLevel && !stands && across > 0 && across < 1 ? LEAN * Math.sin(Math.PI * across) : 0
     const turn = (this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI) + lean
     const flat = Math.max(0.01, mix(start.flat ?? 1, 1))
     const high = Math.cos(turn) * flat

@@ -1685,7 +1685,7 @@ Papers in front of the reader:
   - From the hand of the librarian, below the window (`fromHand` in `slipRect.ts`).
   - Out of a pocket or slits (`ScreenPose.peek`): the first half of the way is a slide, and `SheetCrop` hides the part that is still inside.
   - From its own place in the room, for example a label from its shelf.
-- Each way starts from rest: `SoftSpring` moves its target in the time of `motion.take`. The paper leans back a little on its way. The lean is exactly 0 at both
+- Each way starts from rest: `SoftSpring` moves its target in the time of `motion.take`. The paper leans back a little on its way, but not a card in a drawer beside other cards, and not the ink pad with its stamp. The lean is exactly 0 at both
   ends, because `isStill` starts the next step, for example the letter that comes out of its envelope.
 - The marks for the keyboard are strokes of a pen, for all papers in `world.css`: two lines below a word, one line below a field, and one stroke in the
   margin of a field with many lines. A selected text has the ink of a marker. A transparent `outline` stays for the high contrast mode of the system.
