@@ -97,7 +97,7 @@ internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
 
 /**
  * Logs a failure after the start of the response. Ktor must not see the exception, because it logs the complete path. It
- * closes the connection in any case, because the body of the response isn't complete.
+ * closes the connection, because the body of the response is shorter than its length. A response without a length must call [closeConnection] first.
  */
 internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
     // With an IOException, the browser closed the connection.

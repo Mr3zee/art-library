@@ -69,7 +69,7 @@ class ExportStreamTest {
     fun aFailureBreaksTheConnection() {
         val log = loggedEvents {
             withExport({ error("The disk broke.") }) { send ->
-                repeat(2) {
+                repeat(TIMES) {
                     val response = send()
                     assertEquals(200, response.statusCode())
                     assertFailsWith<IOException> { response.body().readAllBytes() }
@@ -77,13 +77,13 @@ class ExportStreamTest {
             }
         }
         val texts = log.flatMap { event -> listOf(event.formattedMessage) + generateSequence(event.throwableProxy) { it.cause }.map { it.message.orEmpty() } }
-        assertEquals(2, texts.count { "stopped in the middle of the answer" in it }, "$texts")
+        assertEquals(TIMES, texts.count { "stopped in the middle of the answer" in it }, "$texts")
         assertTrue(texts.none { CANARY in it || pictureKey in it }, "$texts")
     }
 
     @Test
-    fun anExportThatTakesTooLongBreaksTheConnection() = withExport({ awaitCancellation() }, limit = 500.milliseconds) { send ->
-        repeat(2) { assertFailsWith<IOException> { send().body().readAllBytes() } }
+    fun anExportThatTakesTooLongBreaksTheConnection() = withExport({ awaitCancellation() }, limit = 100.milliseconds) { send ->
+        repeat(30) { assertFailsWith<IOException> { send().body().readAllBytes() } }
     }
 
     /** Each part arrives in time, but there are too many of them. */
@@ -155,5 +155,10 @@ class ExportStreamTest {
             delay(1.seconds)
         }
         last
+    }
+
+    private companion object {
+        /** The end of a failed answer is a race between two threads, so one answer proves nothing. */
+        const val TIMES = 200
     }
 }

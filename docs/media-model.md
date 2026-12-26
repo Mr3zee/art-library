@@ -603,7 +603,7 @@ source except for the keys, title, and people, everything of `sync`, keys of the
 - **CSV:** UTF-8 with a byte order mark, lines end with CR LF, quotes by RFC 4180. A cell that starts with `=`, `+`, `-`, `@`, a tab, or a line break gets a `'`
   before it, so that no spreadsheet runs it. The JSON has the exact text.
 - **Limits:** one export of an account in a minute and one at a time, two for the instance, 4 GiB of pictures, 30 minutes.
-- **A failure in the middle** breaks the connection. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
+- **A failure in the middle** breaks the connection. The gateway closes it before Ktor sees the exception, because Ktor sometimes ends an answer without a length as if it was complete. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
 - **Changes during the export:** each room is read in one transaction. `csv/history.csv` reads it a second time, so it can have a line that is newer than the JSON.
 
 **Measured** with 2,000 books, 2,000 films, 400 series with 10 seasons, 2,000 games, and 500 pictures of 1 MiB: the file has 500 MiB and needs 3 seconds

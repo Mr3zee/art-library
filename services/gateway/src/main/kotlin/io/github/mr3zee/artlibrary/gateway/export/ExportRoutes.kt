@@ -98,9 +98,10 @@ private suspend fun ApplicationCall.respondZip(write: suspend (ZipAnswer) -> Uni
         respondBytesWriter(ContentType.Application.Zip) {
             try {
                 withContext(Dispatchers.Default) { ZipAnswer(this@respondBytesWriter).complete(write) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // The answer has no length. When Ktor sees the exception first, it sometimes ends the answer like a complete one.
+                closeConnection()
+                if (e is CancellationException) throw e
                 failBrokenAnswer(e)
             }
         }

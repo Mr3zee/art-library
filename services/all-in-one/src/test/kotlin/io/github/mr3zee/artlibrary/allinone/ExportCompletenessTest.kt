@@ -66,6 +66,7 @@ class ExportCompletenessTest {
         "library.password_link" to "secrets",
         "library.account_deletion" to "work of the service",
         "library.reserved_user_name" to "names of other people",
+        "library.instance_settings" to "a decision of the administrator about the instance",
         "library.wing_state.account_id" to "all rows of the export have one owner",
         "library.wing_state.position" to "the order of the list has it",
         "library.wing_state.revision" to "for the synchronization",
