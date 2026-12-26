@@ -1,9 +1,9 @@
 import { Box3, Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { WALL_Z } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
@@ -77,7 +77,7 @@ export class SpareLabel implements Body {
     this.swinging.updateMatrixWorld(true)
     const join = (one: Mesh, other: Mesh) => {
       const parts = [one, other].map((mesh) => mesh.geometry.clone().applyMatrix4(mesh.matrixWorld))
-      const merged = mergeGeometries(parts)
+      const merged = joinGeometries(parts)
       for (const part of parts) part.dispose()
       return merged
     }

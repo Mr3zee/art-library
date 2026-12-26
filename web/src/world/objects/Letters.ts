@@ -1,5 +1,4 @@
 import { Box3, Group, Mesh, Vector3, type BufferGeometry } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -8,6 +7,7 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { backOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
 import { planRack } from './FriendsRack.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm } from './LiveForm.ts'
 import { at } from './parts.ts'
 import { ENVELOPE } from './plans.ts'
@@ -315,7 +315,7 @@ function mergeEnvelopes(meshes: readonly Mesh[]): BufferGeometry {
     mesh.updateMatrix()
     return mesh.geometry.clone().applyMatrix4(mesh.matrix)
   })
-  const merged = mergeGeometries(copies)
+  const merged = joinGeometries(copies)
   let first = 0
   merged.userData['parts'] = copies.flatMap((copy) => {
     const parts = (copy.userData['parts'] as SolidPart[]).map(({ start, end }) => ({ start: start + first, end: end + first }))

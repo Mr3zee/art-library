@@ -100,7 +100,8 @@ test('the catalog records the same frame of a motion each time', async ({ page }
   await expectSame(page, first, second)
 })
 
-test('an animated picture shows each step of the motion, though its frames have only the changes', async ({ page }) => {
+test('an animated picture shows each step of the motion, though its frames have only the changes', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit can show a WebP picture, but it can\'t write one. The catalog takes its pictures with Firefox.')
   const size = { width: 200, height: 120 }
   const steps = [10, 10, 61, 130]
   // A box goes to the right over a ground of stripes, and it waits at its first place.

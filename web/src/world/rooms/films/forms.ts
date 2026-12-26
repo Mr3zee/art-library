@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Curve, LatheGeometry, Vector2, Vector3 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at } from '../../objects/parts.ts'
 import { GRAIN_TILE, type Block, type SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { hash } from '../../../design/noise.ts'
@@ -253,7 +253,7 @@ export function farTurned(profile: readonly (readonly [number, number])[]): Buff
   })
   const facets = farFacets(Math.max(...points.map(({ x }) => x)))
   const parts = runs.map((run) => new LatheGeometry(run, facets))
-  const merged = mergeGeometries(parts)
+  const merged = joinGeometries(parts)
   for (const part of parts) part.dispose()
   return merged
 }

@@ -11,6 +11,7 @@ import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { POSTER } from './canForm.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
@@ -47,6 +48,10 @@ const LONGEST_FRAME = 0.1
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
+
+/** A strip of leather or cloth around its own middle. Its edges have a bevel, and the texture has its real size on it. */
+const createStrip = ({ width, height, depth }: { width: number; height: number; depth: number }, bevel: number) =>
+  new SolidBuilder().block({ x: -width / 2, y: -height / 2, z: -depth / 2, width, height, depth, bevel, grain: height > width ? 'y' : 'x', seed: 5 }).build()
 const QUARTER = Math.PI / 2
 const TIP = { width: 6, height: 11, air: 3.5 } as const
 const MOST_PIXELS = 7
@@ -209,7 +214,7 @@ export class OpenCase implements OpenItem {
     this.face = solidPiece(this.paper, own.strip)
     this.back = solidPiece(this.paper, own.stripBack, false)
     this.face.frustumCulled = this.back.frustumCulled = false
-    const bar = () => solidPiece(new BoxGeometry(BAR.width, BAR.height, BAR.depth), own.leather)
+    const bar = () => solidPiece(createStrip(BAR, 0.8), own.leather)
     const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
     const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
     this.bars = [bar(), bar()]

@@ -10,7 +10,7 @@ import { clearSpine } from '../books/paintSpine.ts'
 import { ratingText } from '../books/text.ts'
 import { createCanMaterial, createTravelCaseMaterial } from '../materials/bookMaterial.ts'
 import { disposeMaterials } from '../materials/furnitureMaterials.ts'
-import { createPlainMaterial, createSolidMaterial } from '../materials/solidMaterial.ts'
+import { createSolidMaterial } from '../materials/solidMaterial.ts'
 import { createItemMaterials, type CanMaterials, type ItemMaterials } from '../materials/itemMaterials.ts'
 import { BAND, canBoxes, frontFoot, LEAN_BACK, lidTape, LYING_BAND, rimBox, STAND, STAND_RISE, TAPE } from './canForm.ts'
 import { createShelfCan, createStand, STAND_TRIANGLES } from './canGeometry.ts'
@@ -193,14 +193,14 @@ export const films: ItemKind = {
       strip: createSolidMaterial({ roughness: design['material.paper.roughness'], normalMap: paper.normal, side: FrontSide }, { detail: paper.detail, tile: paper.tile, isTinted: false, hasPictures: true, night: shared.night }),
       stripBack: createSolidMaterial({ color: colors.strip.fold, roughness: 0.95, side: BackSide }, { isTinted: false }),
       tag: createSolidMaterial({ roughness: design['material.paper.roughness'] }, { isTinted: false, hasPictures: true, night: shared.night }),
-      leather: createPlainMaterial({ color: colors.case.leather, roughness: 0.7, normalMap: leather.normal }),
-      strap: createPlainMaterial({ roughness: 0.95, normalMap: cloth.normal }),
+      leather: createSolidMaterial({ color: colors.case.leather, roughness: 0.7, normalMap: leather.normal, shadowSide: null }, { detail: leather.detail, tile: leather.tile }),
+      strap: createSolidMaterial({ roughness: 0.95, normalMap: cloth.normal, shadowSide: null }, { detail: cloth.detail, tile: cloth.tile }),
       tip: createSolidMaterial({ color: colors.strip.next, roughness: 0.6 }, { isTinted: false, night: shared.night }),
       // Without the detail of the brass, whose spots of tarnish aren't on steel.
       reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.38, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { tile: shared.surfaces.brass.tile }),
       film: createSolidMaterial({ color: colors.acetate, roughness: 0.34 }),
       leader: createFilmMaterial(),
-      clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
+      clip: createSolidMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'], shadowSide: null }, { isTinted: false, isMetal: true }),
     }
     return {
       materials: { ...materials, can: { ...own, poster, seasonPrint, casePrint } },
