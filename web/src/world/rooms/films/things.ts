@@ -69,10 +69,11 @@ const CARDS: DrawerForm = {
     const paper = new SolidBuilder()
     front.add(softPlate({ width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6, bevel: 1.9, round: 3.2, corners: 6, steps: 4 }), at(0.6, 0.6, -FRONT_MM + 1.6))
     const box = { y: 2.4, width: width - 2 * BOX_MM, height: height * 0.72 }
-    const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5, grain: 'z' } as const
-    for (const x of [BOX_MM, width - BOX_MM - 3]) front.block({ ...long, x, y: box.y, width: 3, height: box.height, seed: 43, tint: 0.94 })
-    front.block({ ...long, x: BOX_MM, y: box.y, width: box.width, height: 2, seed: 44, tint: 0.88 })
-    addCards(paper, BOX_MM + 4.4, box.y + 2, box.width - 8.8, box.height - 2)
+    const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5 } as const
+    // The strokes of the brush go across the grain that the builder knows, so along the box.
+    for (const x of [BOX_MM, width - BOX_MM - 3]) front.block({ ...long, grain: 'y', x, y: box.y, width: 3, height: box.height, seed: 43, tint: 0.94 })
+    front.block({ ...long, grain: 'x', x: BOX_MM, y: box.y, width: box.width, height: 2, seed: 44, tint: 0.88 })
+    addCards(paper, BOX_MM + 5, box.y + 2, box.width - 11, box.height - 2)
     const label = { x: (width - DRAWER_LABEL.width) / 2, y: height * 0.56, ...DRAWER_LABEL }
     // The tape lies in a brass holder with a lip around it.
     addHolder(brass, label.x - 1.8, label.y - 1.6, 0.9, label.width + 3.6, label.height + 3.2)

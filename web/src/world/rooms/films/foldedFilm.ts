@@ -186,7 +186,7 @@ export class FilmPrint {
       for (const face of faces) {
         const patch = (left: number, bottom: number, wide: number, tall: number, tint: number) => {
           const [floor, top] = [bottom, bottom + tall].map((value) => Math.max(from, Math.min(to, value))) as [number, number]
-          const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.03))
+          const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.08))
           if (!isBent) {
             mesh.patch((u, v) => place(left + u * wide, floor + v * (top - floor)), 1, isRound ? 4 : 1, tint, face === 1)
             return

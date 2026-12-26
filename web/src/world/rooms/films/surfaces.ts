@@ -1,19 +1,22 @@
 import { tokens } from '../../../design/design.ts'
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 
-/** Wallpaper of about 1970: large rings, tone on tone. Each row of them stands between the ones of the row below and behind them. The print is matt and a little higher than the paper. */
+/** Wallpaper of about 1970: large arches, tone on tone. Each row of them stands behind the row below it and between its arches. The print is matt and a little higher than the paper. */
 const archesSource = /* glsl */ `
     // The radii of the rings, in parts of the largest one.
     const float RINGS[5] = float[5](1.0, 0.811, 0.622, 0.433, 0.244);
     const float TONES[6] = float[6](0.0, -0.06, 0.05, -0.06, 0.05, -0.12);
     vec4 surface(vec2 uv) {
-      // A tile has two rows. One unit is the radius of an arch.
+      // One unit is the radius of an arch. A tile has four rows, and they are half a radius apart: then no arch leaves a small cut piece of itself.
       vec2 at = uv * 2.0;
-      float row = floor(at.y);
-      float x = abs(mod(at.x + mod(row, 2.0) + 1.0, 2.0) - 1.0);
-      // The paper shows whole rings: each row lies on the lower half of the row above it, as the scales of a fish.
-      float reach = length(vec2(x, at.y - row));
-      if (reach > 1.0) reach = length(vec2(1.0 - x, row + 1.0 - at.y));
+      float row = ceil((at.y - 1.0) * 2.0);
+      float reach = 2.0;
+      // The lowest row is in front.
+      for (int each = 0; each < 4 && reach > 1.0; each++) {
+        float x = abs(mod(at.x + mod(row, 2.0) + 1.0, 2.0) - 1.0);
+        reach = length(vec2(x, at.y - row * 0.5));
+        row += 1.0;
+      }
       float tone = TONES[0];
       float edge = 1.0;
       for (int ring = 0; ring < 5; ring++) {

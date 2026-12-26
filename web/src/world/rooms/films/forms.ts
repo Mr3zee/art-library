@@ -145,13 +145,14 @@ export function addSoftBlock(wood: SolidBuilder, { x, y, z, width, height, depth
 }
 
 /**
- * A frame from one bent strip: the grain goes around its corners, and the joint is in the middle of the lower side. The lower left corner of its back is
- * the origin.
+ * A frame from one bent strip: the grain goes around its corners. The two halves are a mirror picture of each
+ * other, as veneer from one cut, so no joint shows. The lower left corner of its back is the origin.
  */
 export function hoop({ width, height, depth, wall, round, bevel, corners = 10 }: { width: number; height: number; depth: number; wall: number; round: number; bevel: number; corners?: number }): BufferGeometry {
   const surface = new Surface()
   const way: { x: number; y: number; outX: number; outY: number }[] = [{ x: width / 2, y: 0, outX: 0, outY: -1 }]
   for (const [corner, [x, y]] of ([[width - round, round], [width - round, height - round], [round, height - round], [round, round]] as const).entries()) {
+    if (corner === 2) way.push({ x: width / 2, y: height, outX: 0, outY: 1 })
     for (let step = 0; step <= corners; step++) {
       const angle = ((corner - 1 + step / corners) * Math.PI) / 2
       const [outX, outY] = [Math.cos(angle), Math.sin(angle)]
@@ -168,15 +169,16 @@ export function hoop({ width, height, depth, wall, round, bevel, corners = 10 }:
     }
   }
   section.push(section[0] as (typeof section)[number])
+  const steps = way.map(({ x, y }, index) => (index === 0 ? 0 : Math.hypot(x - (way[index - 1]?.x ?? x), y - (way[index - 1]?.y ?? y))))
+  const half = steps.reduce((sum, step) => sum + step, 0) / 2
   let along = 0
   way.forEach(({ x, y, outX, outY }, index) => {
-    const before = way[index - 1]
-    if (before) along += Math.hypot(x - before.x, y - before.y)
+    along += steps[index] ?? 0
     let across = 0
     section.forEach(({ inside, z, out, front }, part) => {
       const last = section[part - 1]
       if (last) across += Math.hypot(inside - last.inside, z - last.z)
-      surface.push([x - outX * inside, y - outY * inside, z], [outX * out, outY * out, front], along, across)
+      surface.push([x - outX * inside, y - outY * inside, z], [outX * out, outY * out, front], Math.min(along, 2 * half - along), across)
     })
   })
   surface.grid(0, way.length, section.length)

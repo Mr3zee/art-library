@@ -15,14 +15,14 @@ const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 export const FILM_ROOM: readonly WorldElement[] = [
   {
     ...NO_WORDS, id: 'films-cabinet', name: 'Walnut cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/furniture.ts', 'world/rooms/films/layout.ts', 'world/rooms/films/paints.ts'], url: ROOM,
-    context: 'The boards stand in it, because they are its back.', parts: ['piece:bookcase', 'piece:bookcase boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
+    context: 'The boards stand in it, because they are its back. The drawers close its lower part.', parts: ['piece:bookcase', 'piece:bookcase boards', 'objects.drawers'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
     states: [{ name: 'With a name' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall',
+    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
     states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'Under the pointer', go: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
@@ -38,7 +38,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign'], ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
+    ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', context: 'The two brass clamps hold it on a post of the trolley, which is not here.', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-lamp', name: 'Orange dome lamp', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/LampObject.ts'], url: ROOM, parts: ['objects.lamp'], ground: 'air',
