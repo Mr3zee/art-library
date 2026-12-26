@@ -1674,6 +1674,16 @@ Papers in front of the reader:
 
 - `PaperLayer` connects a 3D paper with the DOM text on it. Both take their place from one rectangle of the window in CSS
   pixels, and each frame of a motion moves both. A paper has a home, for example the place of a label on its shelf.
+- `buildSheet` (`paperSheet.ts`) makes each sheet: a front, a fine cut edge that is bright at the top and dark at the bottom, the sides, and a blank back. A
+  slip is 0.28 mm thick, and a card 0.55 mm (`PAPER_MM`). A picture on a sheet keeps the fibers at their real size, because the geometry has them in `spread`.
+- A paper keeps its real size. It comes nearer, so it gets larger as a thing in front of the camera does. It comes in one of three ways:
+  - From the hand of the librarian, below the window (`fromHand` in `slipRect.ts`).
+  - Out of a pocket or slits (`ScreenPose.peek`): the first half of the way is a slide, and `SheetCrop` hides the part that is still inside.
+  - From its own place in the room, for example a label from its shelf.
+- Each way starts from rest: `SoftSpring` moves its target in the time of `motion.take`. The paper leans back a little on its way. The lean is exactly 0 at both
+  ends, because `isStill` starts the next step, for example the letter that comes out of its envelope.
+- The marks for the keyboard are strokes of a pen, for all papers in `world.css`: two lines below a word, one line below a field, and one stroke in the
+  margin of a field with many lines. A selected text has the ink of a marker. A transparent `outline` stays for the high contrast mode of the system.
 - The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
   of their text, and the elements are transparent. The engine changes both in the frame that it draws (`showText` in
   `PulledBook.ts`).
@@ -1695,6 +1705,7 @@ Papers in front of the reader:
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `CrossedLine` is a crossed-out line of the card and of the note. `lines.ts` finds the same line again after a change, because its ID changes when the user
   crosses it out or writes it again. Only one line of the open book is open at a time (`crossedLines.ts`).
+- `PenStrokes` draws the strokes through a crossed-out line. It measures the rows, so each stroke ends with its words.
 - `RubberTool` rubs a text out. While it moves, the pages show the picture of the text, and `inkPainter.ts` leaves the rubbed part out (`data-rubbed`,
   `rubbing.ts`). The rubber waits at the place of the ink pad, so the pad comes only after the rubber is away. On the note, it waits beside the head of the sheet.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
