@@ -36,8 +36,8 @@ export const positionOf = ({ position = 'standing' }: Pick<Unit, 'position'>): P
 /** The height of the items below this one. */
 export const belowOf = ({ stack }: Pick<Unit, 'stack'>): number => stack?.below ?? 0
 
-export function rulesOf(kind: ItemKind, position: Position): PositionOfKind {
-  const rules = kind.positions[position]
+export function rulesOf(kind: ItemKind, position: Position, size: ItemSize): PositionOfKind {
+  const rules = kind.positionsOf(size)[position]
   if (!rules) throw new Error(`The kind "${kind.name}" has no position "${position}".`)
   return rules
 }
@@ -108,8 +108,8 @@ export function frontOf({ x, y, lean, yaw }: Pick<Pose, 'x' | 'y' | 'lean' | 'ya
 /** The space that an item takes on its board at rest: its width, and its height over the board. */
 export function spaceOf(kind: ItemKind, unit: Omit<Unit, 'x'>): { width: number; height: number } {
   const position = positionOf(unit)
-  const rules = rulesOf(kind, position)
   const size = kind.sizeOf(unit.book)
+  const rules = rulesOf(kind, position, size)
   return { width: rules.widthOf(size), height: rules.rise + (position === 'lying' ? belowOf(unit) + size.thickness : size.height) }
 }
 

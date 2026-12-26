@@ -4,7 +4,9 @@ interface Modules {
 }
 
 const WORLD = /\/src\/world\/World\.tsx$/
-const ROOM = /\/src\/world\/rooms\/\w+\/\w+Room\.ts$/
+const ROOM = /\/src\/world\/rooms\/\w+\/(\w+)Room\.ts$/
+/** The first view loads this room. */
+const FIRST_ROOM = 'book'
 /** The texts and the design have their own scripts, because the page without the 3D scene needs them too. */
 const CODE = /\/src\/(?!texts\/|design\/).*\.tsx?$/
 
@@ -27,16 +29,22 @@ function closureOf(starts: readonly string[], modules: Modules, hasLate: boolean
  * script of the engine, and a room imports the engine. Firefox then holds the `load` event of the page until the engine is there too.
  *
  * The script `things` has the modules that more than one room needs, and the engine doesn't: most of the objects.
+ *
+ * A module that one room shares only with a late script has nothing to do in the first view of the other rooms. So it goes into a script of
+ * this room, for example `filmParts` with the places on the punch strip of a series. The first view of the books needs all of its modules, so the
+ * books have no such script.
  */
 export function sharedParts() {
   let parts: Set<string> | null = null
   let things = new Set<string>()
+  const ofRoom = new Map<string, string>()
   const starts = new Set<string>()
   return {
     plugin: {
       name: 'shared-parts',
       buildStart: () => {
         parts = null
+        ofRoom.clear()
         starts.clear()
       },
       moduleParsed: ({ id }: { id: string }) => {
@@ -48,10 +56,17 @@ export function sharedParts() {
         const engine = closureOf([...starts].filter((each) => WORLD.test(each)), modules, true)
         const rooms = closureOf([...starts].filter((each) => ROOM.test(each)), modules, false)
         parts = new Set([...rooms].filter((each) => engine.has(each) && CODE.test(each)))
-        const each = [...starts].filter((start) => ROOM.test(start)).map((start) => closureOf([start], modules, false))
-        things = new Set([...rooms].filter((module) => CODE.test(module) && !engine.has(module) && each.filter((room) => room.has(module)).length > 1))
+        const each = [...starts].filter((start) => ROOM.test(start)).map((start) => ({ name: ROOM.exec(start)?.[1] ?? '', modules: closureOf([start], modules, false) }))
+        things = new Set([...rooms].filter((module) => CODE.test(module) && !engine.has(module) && each.filter((room) => room.modules.has(module)).length > 1))
+        const first = closureOf([...starts].filter((start) => WORLD.test(start)), modules, false)
+        for (const module of parts) {
+          const owners = each.filter((room) => room.modules.has(module)).map(({ name }) => name)
+          if (owners.length > 1 || owners.includes(FIRST_ROOM) || first.has(module)) continue
+          parts.delete(module)
+          ofRoom.set(module, `${owners.join('')}Parts`)
+        }
       }
-      return parts.has(id) ? 'parts' : things.has(id) ? 'things' : null
+      return parts.has(id) ? 'parts' : things.has(id) ? 'things' : ofRoom.get(id) ?? null
     },
   }
 }

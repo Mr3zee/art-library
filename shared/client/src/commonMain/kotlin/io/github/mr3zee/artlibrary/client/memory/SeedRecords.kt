@@ -152,8 +152,8 @@ private val demoFilms = films.map { row ->
 
 private val demoSeries = series.mapIndexed { index, (title, creator, year, count) ->
     val seasons = (1..count.toInt()).map { Season(it, episodes = 6 + (it * 5 + index) % 17, year = year.toInt() + it - 1) }
-    // Every third series has specials.
-    val specials = listOf(Season(0, "Specials", episodes = 2 + index)).filter { index % 3 == 2 }
+    // Every third series has specials. The one with 40 seasons has none, so it fills two cases.
+    val specials = listOf(Season(0, "Specials", episodes = 2 + index)).filter { index % 3 == 2 && seasons.size < 40 }
     ManualRecord(title, year = year.toInt(), details = RecordDetails.Series(listOf(creator), specials + seasons))
 }
 

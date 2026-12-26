@@ -32,6 +32,7 @@ const line = (page: Page, name: string) => card(page).getByRole('textbox', { nam
 const results = (page: Page) => page.locator('.catalog-results li')
 const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title }).first()
 const filmPage = (page: Page) => page.locator('.film-page')
+const seriesPage = (page: Page) => page.locator('.series-page')
 const season = (page: Page, number: number, field: string) => card(page).getByRole('textbox', { name: `Season ${String(number)}, ${field}`, exact: true })
 
 async function openDrawer(page: Page, drawer = NEW) {
@@ -51,6 +52,21 @@ async function writeFilm(page: Page, title: string) {
   await line(page, 'Original title').fill('Полночный трамвай')
   await line(page, 'Year').fill('1987')
   await line(page, 'Minutes').fill('104')
+}
+
+/** Writes the card of a series with this number of seasons, and waits for the card that asks for its place. */
+async function writeSeries(page: Page, title: string, seasons: number) {
+  await openDrawer(page)
+  await tab(page, 'Series').click()
+  await line(page, 'Title').fill(title)
+  await word(page, 'Seasons…').click()
+  await word(page, 'Many…').click()
+  await line(page, 'Number of seasons').fill(String(seasons))
+  await line(page, 'Episodes in each season').fill('8')
+  await word(page, 'Fill in').click()
+  await word(page, 'Write it down').click()
+  await expect(word(page, TROLLEY)).toBeVisible()
+  await rest(page)
 }
 
 /** Takes the new item out of its drawer. It is at its place afterwards. */
@@ -146,7 +162,7 @@ test('a search in a drawer finds the films of all letters, and says that only a 
   await expect(line(page, 'Title')).toBeFocused()
 })
 
-test('a found film shows where it is: the room brings it to the reader, and a series only gets the focus', async ({ page }) => {
+test('a found card shows where its film or its series is, and the room brings it to the reader', async ({ page }) => {
   await openRoom(page)
   await openDrawer(page, 4)
   await results(page).filter({ hasText: PRINTED }).getByRole('button').click()
@@ -168,9 +184,60 @@ test('a found film shows where it is: the room brings it to the reader, and a se
   await results(page).getByRole('button').first().click()
   await word(page, 'Show it to me').click()
   await expect(cards(page)).toHaveCount(0)
+  await expect(seriesPage(page)).toHaveAttribute('data-ready', 'true')
   await rest(page)
-  await expect(filmPage(page)).toHaveCount(0)
+  await expect(seriesPage(page).locator('.strip-row')).toHaveCount(3)
+  await page.keyboard.press('Escape')
+  await expect(seriesPage(page)).toHaveCount(0)
+  await rest(page)
   await expect(item(page, OWN_SERIES)).toBeFocused()
+})
+
+/** Opens the case of a series, and the card of the complete series behind the head of its strip. */
+async function openSeriesCard(page: Page, title = OWN_SERIES) {
+  await item(page, title).focus()
+  await rest(page)
+  await page.keyboard.press('Enter')
+  await expect(seriesPage(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await seriesPage(page).locator('.strip-head').click()
+  await expect(filmPage(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+}
+
+for (const [target, press] of [
+  ['the word', (page: Page) => filmPage(page).getByRole('button', { name: 'Correct the record' }).click()],
+  ['the printed title', (page: Page) => filmPage(page).getByRole('heading', { name: OWN_SERIES }).click()],
+] as const) {
+  test(`the card of an own series brings its index card: ${target}`, async ({ page }) => {
+    await openRoom(page)
+    await openSeriesCard(page)
+    await press(page)
+    await expect(seriesPage(page)).toHaveCount(0)
+    await expect(card(page).getByRole('heading', { name: 'Correct your series card' })).toBeVisible()
+    await expect(line(page, 'Title')).toHaveValue(OWN_SERIES)
+    await line(page, 'Title').fill('Grandfather Reads the Clouds')
+    await word(page, 'Write it down').click()
+    await expect(cards(page)).toHaveCount(0)
+    await rest(page)
+    await expect(item(page, 'Grandfather Reads the Clouds')).toBeFocused()
+  })
+}
+
+test('the card of a season, and the card of a series from a source, have no correction', async ({ page }) => {
+  await openRoom(page)
+  await openSeriesCard(page)
+  await page.keyboard.press('Escape')
+  await expect(filmPage(page)).toHaveCount(0)
+  await rest(page)
+  await seriesPage(page).locator('.series-can').click()
+  await expect(filmPage(page)).toHaveAttribute('data-ready', 'true')
+  await expect(filmPage(page).getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
+  await seriesPage(page).getByRole('button', { name: 'Put back', exact: true }).press('Enter')
+  await expect(seriesPage(page)).toHaveCount(0)
+  await rest(page)
+  await openSeriesCard(page, 'The Turnip Commission')
+  await expect(filmPage(page).getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
 })
 
 test('a film by hand with all its lines comes out of the orange drawer and stands on the trolley', async ({ page }) => {
@@ -503,11 +570,19 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'it turns back, and it is one of a film', run: async (page) => { await tab(page, 'Film').click(); await writeFilm(page, 'Moving Can') } },
   { name: 'the card with the new film comes', run: async (page) => { await word(page, 'Write it down').click(); await expect(word(page, TROLLEY)).toBeVisible() } },
   { name: 'the new can flies to the trolley', run: async (page) => { await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Can') } },
+  { name: 'a new case folds and goes to the trolley', run: async (page) => { await writeSeries(page, 'Moving Case', 12); await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Case') } },
+  { name: 'a new case goes to a shelf', run: async (page) => { await writeSeries(page, 'Standing Case', 5); await word(page, SHELF).click(); await card(page).locator('.card-shelves button').first().click(); await expect(announced(page)).toContainText('Standing Case') } },
+]
+/** The demo has an own series. */
+const DEMO_MOTIONS: typeof MOTIONS = [
+  ...MOTIONS,
+  { name: 'an own case goes back, and its index card comes', run: async (page) => { await openSeriesCard(page); await filmPage(page).getByRole('button', { name: 'Correct the record' }).click(); await expect(line(page, 'Title')).toHaveValue(OWN_SERIES) } },
+  { name: 'the case gets two cans more', run: async (page) => { await word(page, /seasons?…/i).click(); await word(page, '+ Season').click(); await word(page, '+ Season').click(); await word(page, 'Write it down').click(); await expect(cards(page)).toHaveCount(0) } },
 ]
 
 test('nothing goes through another thing while the drawers of the films move and a new can comes out', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page)
-  for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
+  for (const { name, run } of DEMO_MOTIONS) await expectSolid(page, name, () => run(page))
 })
 
 test('each frame of the drawers of the films and of a new can is a part of the complete picture', { tag: NIGHTLY }, async ({ page }) => {
@@ -523,7 +598,7 @@ test('each frame of the drawers of the films and of a new can is a part of the c
       log.push({ count, most })
     }
   })
-  for (const { name, run } of MOTIONS) {
+  for (const { name, run } of DEMO_MOTIONS) {
     await run(page)
     await rest(page)
     const log = await page.evaluate(() => (Reflect.get(window, 'pictures') as { count: number; most: number }[]).splice(0))

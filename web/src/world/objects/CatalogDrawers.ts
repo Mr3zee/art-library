@@ -51,6 +51,8 @@ export class CatalogDrawers implements Body {
   private readonly places: readonly DrawerPlace[]
   private readonly slides: Spring[]
   private readonly meshes: InstancedMesh[]
+  /** The index cards in the drawers. Nobody sees them while all drawers are closed, so they cost nothing then. */
+  private readonly cards: InstancedMesh | null
   private readonly motor: Motor
   private readonly rects: InstancedBufferAttribute
   private readonly labels: { width: number; height: number }
@@ -82,7 +84,8 @@ export class CatalogDrawers implements Body {
     }
     this.rects = new InstancedBufferAttribute(new Float32Array(this.places.length * 4), 4)
     this.labels = parts?.label ?? { width: 1, height: 1 }
-    this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(parts.paper ? [mesh(parts.paper, materials.indexCard)] : [])] : []
+    this.cards = parts?.paper ? mesh(parts.paper, materials.indexCard) : null
+    this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(this.cards ? [this.cards] : [])] : []
     const { colorOf } = form
     if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
     if (parts) {
@@ -190,6 +193,7 @@ export class CatalogDrawers implements Body {
       this.hotspots[index]?.box.max.setZ(slide.value + 6)
     })
     for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true
+    if (this.cards) this.cards.visible = this.slides.some(({ value }) => value !== 0)
     this.onMove()
     return isMoving
   }
