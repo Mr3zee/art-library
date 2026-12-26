@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
+import { BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -11,6 +11,7 @@ import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { POSTER } from './canForm.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
@@ -44,6 +45,10 @@ const NEARLY = 0.02
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
+
+/** A strip of leather or cloth around its own middle. Its edges have a bevel, and the texture has its real size on it. */
+const createStrip = ({ width, height, depth }: { width: number; height: number; depth: number }, bevel: number) =>
+  new SolidBuilder().block({ x: -width / 2, y: -height / 2, z: -depth / 2, width, height, depth, bevel, grain: height > width ? 'y' : 'x', seed: 5 }).build()
 const QUARTER = Math.PI / 2
 const TIP = { width: 6, height: 11, air: 3.5 } as const
 const MOST_PIXELS = 7
@@ -191,13 +196,13 @@ export class OpenCase implements OpenItem {
     this.face = solidPiece(this.paper, own.strip)
     this.back = solidPiece(this.paper, own.stripBack, false)
     this.face.frustumCulled = this.back.frustumCulled = false
-    const bar = () => solidPiece(new BoxGeometry(BAR.width, BAR.height, BAR.depth), own.leather)
+    const bar = () => solidPiece(createStrip(BAR, 0.8), own.leather)
     const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
     const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
     this.bars = [bar(), bar()]
     this.rods = [rod(), rod()]
     this.tips = [tip(1), tip(-1)]
-    this.strapEnd = solidPiece(new BoxGeometry(STRAP_END.width, STRAP_END.height, 0.9), own.strap)
+    this.strapEnd = solidPiece(createStrip({ ...STRAP_END, depth: 0.9 }, 0.3), own.strap)
     this.table.add(this.face, this.back, ...this.bars, ...this.rods, ...this.tips, this.strapEnd)
     // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
     this.table.rotation.x = Math.PI
