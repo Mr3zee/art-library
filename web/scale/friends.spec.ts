@@ -1239,6 +1239,7 @@ const hasBookScript = (page: Page) => page.evaluate(() => performance.getEntries
 async function holdBookScript(page: Page) {
   let release: () => void = () => undefined
   const isReleased = new Promise<void>((resolve) => { release = resolve })
+  await page.addInitScript(() => { window.holdsLateScript = true })
   await page.route(isBookScript, async (route) => {
     await isReleased
     await route.continue()

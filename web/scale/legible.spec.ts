@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubOut, writeLine } from './card.ts'
-import { failMove, item, labelOf, NIGHTLY, open, openBook, press, rest, test } from './room.ts'
+import { failMove, holdObjects, item, labelOf, NIGHTLY, open, openBook, press, rest, test } from './room.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -205,6 +205,7 @@ test.describe('the messages of the room', () => {
 
   test('a note on the wall and the refusal of the cart are readable with the lamp on and off', { tag: NIGHTLY }, async ({ page }) => {
     await open(page, 0)
+    await holdObjects(page, 'note', 'sign')
     for (const light of ['with the lamp', 'without the lamp']) {
       if (light === 'without the lamp') await turnLampOff(page)
       await page.evaluate(() => {
