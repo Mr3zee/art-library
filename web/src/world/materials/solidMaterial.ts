@@ -156,21 +156,21 @@ const fragmentPars = /* glsl */ `
 
 const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x || vHeight > uRange.y))) discard;'
 
+/**
+ * The tone of a thing without a detail texture is neutral. The normal turns only on the rounded edges: there, hands and cloths polish a metal, and
+ * the tarnish stays on its faces. On wood, hands rub the varnish off.
+ */
 const color = /* glsl */ `
   vec4 sampledDiffuseColor = texture2D(map, vMapUv);
-  // The tone of a thing without a detail texture is neutral.
   vec4 detail = uHasDetail ? texture2D(uDetail, vNormalMapUv) : vec4(0.5, 1.0, 0.0, 0.0);
   diffuseColor.rgb *= sampledDiffuseColor.rgb * (uHasRoots ? sampledDiffuseColor.rgb : vec3(1.0));
   diffuseColor.rgb *= (0.5 + detail.r) * vTint;
-  // The normal turns only on the rounded edges.
   float curve = uHasRoots || uIsMetal ? length(fwidth(vNormal)) / max(0.02, length(fwidth(vViewPosition))) : 0.0;
   if (uIsMetal) {
-    // Hands and cloths polish the edges, and the tarnish stays on the faces.
     worn = smoothstep(0.25, 1.4, curve);
     diffuseColor.rgb *= 1.0 + 0.28 * worn;
   }
   if (uHasRoots) {
-    // Hands rub the varnish off on the edges.
     worn = smoothstep(0.06, 0.4, curve) * uWear * (0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, worn);
   }`
@@ -213,13 +213,13 @@ const glow = /* glsl */ `
 /**
  * The picture of the light around the furniture is soft, so a metal would show one even tone, like soap. A real metal shows each lamp hard and the
  * dark room between them. So a reflection that is brighter than the mean light gets brighter, and a darker one gets darker.
+ * The scratches of the brush break a wide reflection into fine lines.
  */
 const reflection = /* glsl */ `
   #if defined( RE_IndirectSpecular )
     if (uIsMetal) {
       const vec3 SEEN = vec3(0.2126, 0.7152, 0.0722);
       float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
-      // The scratches of the brush break a wide reflection into fine lines.
       share *= 1.0 + (detail.r - 0.5) * 5.0;
       float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight);
       radiance *= clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night));

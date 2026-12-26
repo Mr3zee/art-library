@@ -175,6 +175,8 @@ function pagesSource(tokens: Tokens) {
 /**
  * Oak with the grain along U: broad tones, growth rings that bend to flames, dark pores of all lengths, and bright rays.
  * The texture has the color, because the tones have different hues.
+ * The fibers bend a little with the rings, as they grew. The pores are open tubes. The saw cuts each one at another angle, so some are short dots and
+ * some are long lines. Most of them are in the wood of the spring, right after the dark edge of a ring.
  */
 export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
   const strength = tokens['texture.oak.strength']
@@ -196,11 +198,8 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
       // Late wood has a soft side and a dark edge.
       float late = smoothstep(0.1, 0.9, ring) * (1.0 - smoothstep(0.86, 1.0, ring)) * (0.45 + 0.55 * ringTone);
-      // The fibers bend a little with the rings, as they grew.
       vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06);
       float fibers = noise(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + noise(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
-      // The pores are open tubes. The saw cuts each one at another angle, so some are short dots and some are long lines. Most of them are in the
-      // wood of the spring, right after the dark edge of a ring.
       float spring = 1.0 - smoothstep(0.02, 0.5, ring);
       float tubes = noise(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + noise(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + noise(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
       float pores = smoothstep(0.55, 0.82, tubes) * (0.22 + 0.78 * spring) * ${tokens['texture.oak.pores'].toFixed(3)};

@@ -24,6 +24,9 @@ const FILTER = /* glsl */ `
       high.y * ( low.x * READ( first.x, last.y ) + 7.0 * READ( middle.x, last.y ) + high.x * READ( last.x, last.y ) )
     ) / 144.0;
   }`
+/** The start of the function of three.js that reads a shadow. */
+const GET_SHADOW = 'float getShadow( sampler2DShadow'
+
 /**
  * At a smooth edge, the middle of a pixel can be outside of the triangle. On a side that the reader sees from its edge, the place in the picture
  * of the shadow is then wrong, and the pixel gets the shadow of another place. `centroid` reads the place inside of the triangle.
@@ -42,7 +45,7 @@ export function smoothShadows() {
   if (chunk.includes('softShadow')) return
   const changed = chunk
     .replace(PLACE, INSIDE)
-    .replace('float getShadow( sampler2DShadow', `${FILTER}\n\t\tfloat getShadow( sampler2DShadow`)
+    .replace(GET_SHADOW, `${FILTER}\n${GET_SHADOW}`)
     .replace(/vec2 texelSize = vec2\( 1\.0 \)[^]*?shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, 'shadow = softShadow( shadowMap, shadowMapSize, shadowCoord.xyz );')
   const always = 'inSpotLightMap = true;'
   const lit = lights.replace(/inSpotLightMap = all\([^;]*;/, always)

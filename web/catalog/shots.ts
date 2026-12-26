@@ -4,7 +4,7 @@ import { rest } from '../scale/room.ts'
 import { prepare } from '../scale/silent.ts'
 import type { Bounds, Ground, Rect, Selection, Stand } from './stand.ts'
 import type { Drive, Motion, State, WorldElement } from './types.ts'
-import { animate } from './webp.ts'
+import { animate, type Frame as MotionFrame } from './webp.ts'
 
 declare global {
   interface Window {
@@ -386,13 +386,63 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
   await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, FRAMES_IN_PICTURE, seen.length * FRAMES_IN_PICTURE, shots)
 }
 
+/** A smaller difference of a color comes from the compression, and nobody sees it. */
+const SAME_COLOR = 3
+
+/**
+ * Makes the frames of a motion. Most of a picture doesn't change, so a frame has only the rectangle with the change. It costs no quality, and the
+ * file is much smaller.
+ */
+export async function toFrames(desk: Page, pictures: readonly Buffer[], size: { width: number; height: number }, milliseconds: number): Promise<MotionFrame[]> {
+  const frames: MotionFrame[] = []
+  const memory = await desk.evaluateHandle(({ width, height }) => {
+    const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('No canvas')
+    context.imageSmoothingQuality = 'high'
+    return { context, shown: null as ImageData | null }
+  }, size)
+  for (const file of pictures) {
+    const part = await memory.evaluate(async (memory, { url, quality, limit }) => {
+      const { context, shown } = memory
+      const { width, height } = context.canvas
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      context.drawImage(image, 0, 0, width, height)
+      const now = context.getImageData(0, 0, width, height)
+      let [left, top, right, bottom] = shown ? [width, height, 0, 0] : [0, 0, width, height]
+      for (let at = 0; shown && at < now.data.length; at++) {
+        if (Math.abs((now.data[at] ?? 0) - (shown.data[at] ?? 0)) <= limit) continue
+        const [x, y] = [(at >> 2) % width, Math.floor((at >> 2) / width)]
+        ;[left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)]
+      }
+      if (right <= left) return null
+      // A frame starts at an even pixel.
+      ;[left, top] = [left - (left % 2), top - (top % 2)]
+      const place = { x: left, y: top, width: right - left, height: bottom - top }
+      const piece = Object.assign(document.createElement('canvas'), { width: place.width, height: place.height })
+      piece.getContext('2d')?.drawImage(context.canvas, -left, -top)
+      if (shown) for (let y = top; y < bottom; y++) shown.data.set(now.data.subarray((y * width + left) * 4, (y * width + right) * 4), (y * width + left) * 4)
+      else memory.shown = now
+      const file = piece.toDataURL('image/webp', quality)
+      return { ...place, file: file.slice(file.indexOf(',') + 1) }
+    }, { url: urlOf(file), quality: QUALITY.motion, limit: SAME_COLOR })
+    const last = frames.at(-1)
+    if (part) frames.push({ ...part, file: Buffer.from(part.file, 'base64'), milliseconds })
+    else if (last) last.milliseconds += milliseconds
+  }
+  await memory.dispose()
+  const last = frames.at(-1)
+  if (last) last.milliseconds += PAUSE_MS - milliseconds
+  return frames
+}
+
 /** Joins the pictures of a motion to the animated one, and to the strip. */
 async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots) {
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
-  const frames: { file: Buffer; milliseconds: number }[] = []
-  for (const [index, file] of pictures.entries()) frames.push({ file: await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY.motion), milliseconds: index === pictures.length - 1 ? PAUSE_MS : Math.round((every * 1000) / 60) })
+  const frames = await toFrames(desk, pictures, size, Math.round((every * 1000) / 60))
   const cell = { width: STRIP.width, height: Math.round((STRIP.width * size.height) / size.width) }
   const chosen = Array.from({ length: Math.min(STRIP.count, pictures.length) }, (_, index) => pictures[Math.round((index * (pictures.length - 1)) / Math.max(1, Math.min(STRIP.count, pictures.length) - 1))]).filter((each) => each !== undefined)
   const strip = { width: STRIP.width * STRIP.columns, height: cell.height * Math.ceil(chosen.length / STRIP.columns) }
