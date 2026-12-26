@@ -46,7 +46,7 @@ export const FRIENDS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts', 'world/friends/HiddenPage.tsx'], url: HOME, parts: BOOK, papers: ['.address-book'],
+    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/TurningLeaf.ts', 'world/friends/wordStrips.ts', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts', 'world/friends/HiddenPage.tsx'], url: HOME, parts: BOOK, papers: ['.address-book'],
     states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', near: [0.7, 0.3], url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', near: [0.7, 0.2], url: '/?friends=0', go: openAddressBook }, { name: 'Only for you', near: [0.3, 0.25], url: '/?friends=1&hidden=1&wings=VIDEO,BOOKS,GAMES', go: inTurn(openAddressBook, word('It is right', '.address-book'), keyed('Home'), keyed('ArrowRight')) }],
     motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }, { name: 'Three fast presses turn three leaves', how: 'Press the right arrow three times.', url: '/?friends=200&each=0', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight', 'ArrowRight', 'ArrowRight') }],
   },

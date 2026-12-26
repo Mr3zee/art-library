@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Handled } from './handled.ts'
 
+// The springs ask the browser for the setting of the reader.
+Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false }) } })
+
 /** The values of each frame until the thing is at rest. */
 function framesOf(handled: Handled): number[] {
   const values = [handled.value]
