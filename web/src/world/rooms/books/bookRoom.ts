@@ -2,7 +2,6 @@ import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
 import { onlyItems } from '../../books/emptyShelves.ts'
-import { CRATE_WORDS } from '../../objects/crateWords.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { bell } from '../../objects/BellObject.ts'
 import { drawers } from '../../objects/CatalogDrawers.ts'
@@ -23,6 +22,7 @@ import { waySign } from '../../objects/WaySigns.ts'
 import { createRoom } from '../../room.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
+import { bookWords } from './crateWords.ts'
 import { furniture } from './furniture.ts'
 import { readingChair } from './readingChair.ts'
 import { paint, wallpaper } from './surfaces.ts'
@@ -33,7 +33,7 @@ export const room: RoomDescription = {
   wing: 'BOOKS',
   items: books,
   ...onlyItems(false),
-  crateWords: CRATE_WORDS.books,
+  crateWords: bookWords,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
