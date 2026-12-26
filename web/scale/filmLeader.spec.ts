@@ -177,7 +177,7 @@ for (const time of ['day', 'night'] as const) {
 test('the reel turns by the length of the film that comes off it, in each frame', async ({ page }) => {
   await openCan(page, false)
   const watch = () => page.evaluate(() => {
-    const can = window.room.engine.pulled as unknown as Can & { run: { value: number }; cover: { value: number } }
+    const can = window.room.engine.pulled as unknown as Can & { run: { value: number }; cover: { value: number }; size: { height: number }; can: Mesh }
     const frames: { turn: number; out: number }[] = []
     const { onChange } = can
     can.onChange = () => {
@@ -194,19 +194,22 @@ test('the reel turns by the length of the film that comes off it, in each frame'
       }
       if (can.leader.visible) frames.push({ turn: can.reel.rotation.z, out })
     }
-    Object.assign(window, { stopWatch: () => { can.onChange = onChange; return frames } })
+    // The radius of the wound film in the room.
+    const wound = 0.66 * (can.size.height / 2) * can.can.scale.y
+    Object.assign(window, { stopWatch: () => { can.onChange = onChange; return { frames, wound } } })
   })
-  const stop = () => page.evaluate(() => (window as unknown as { stopWatch: () => { turn: number; out: number }[] }).stopWatch())
+  const stop = () => page.evaluate(() => (window as unknown as { stopWatch: () => { frames: { turn: number; out: number }[]; wound: number } }).stopWatch())
   await watch()
   await page.keyboard.press('Escape')
   await expect.poll(() => page.evaluate(() => window.room.engine.pulled.awayId)).toBe(null)
-  const frames = await stop()
+  const { frames, wound } = await stop()
   expect(frames.length).toBeGreaterThan(8)
   const [first, last] = [frames[0], frames.at(-1)]
   if (!first || !last) throw new Error('There is no frame.')
   // All film goes back onto the reel, and the turn is the same part of its length in each frame.
   expect(last.out).toBeLessThan(first.out * 0.1)
   const radius = (first.out - last.out) / (last.turn - first.turn)
+  expect(Math.abs(radius / wound - 1), 'the length for one turn').toBeLessThan(0.01)
   for (const { turn, out } of frames) expect(Math.abs((first.out - out) - (turn - first.turn) * radius)).toBeLessThan(first.out * 0.01)
 })
 
