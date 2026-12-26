@@ -1,4 +1,4 @@
-import { drag, failing, hovered, hoveredItem, inTurn, item, keyed, openCan, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
+import { clicked, drag, failing, hovered, hoveredItem, inTurn, item, keyed, openCan, openCase, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
 import type { WorldElement } from '../types.ts'
 
 const ROOM = '/?room=films'
@@ -8,6 +8,12 @@ const FILM_ID = 'item-102'
 const SEEN = "The Lamplighter's Ninth Ledger"
 /** The cans in the crate of the demo. */
 const CRATED = ['item-112', 'item-141', 'item-111', 'item-140']
+/** The travel cases on the upper board, with one to five seasons. */
+const CASES = ['item-114', 'item-117', 'item-118', 'item-119', 'item-122']
+const SERIES = 'The Turnip Commission'
+/** Nobody watched an episode of it. */
+const NEW_SERIES = 'Seven Clerks and a Volcano'
+const LONG_SERIES = 'The Bramblewick Almanac Hour'
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 
@@ -100,8 +106,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    id: 'can-thicknesses', name: 'Three thicknesses of a can, and the can of a series', room: 'films', zone: 'Cans', files: ['world/films/canForm.ts', 'world/films/canPlan.ts', 'world/films/copies.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
-    items: ['item-129', 'item-130', 'item-131', 'item-132'], states: [{ name: 'On the trolley, without the trolley', near: [0.4, 0.4] }], motions: [],
+    id: 'can-thicknesses', name: 'Three thicknesses of a can', room: 'films', zone: 'Cans', files: ['world/films/canForm.ts', 'world/films/canPlan.ts', 'world/films/copies.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
+    items: ['item-129', 'item-130', 'item-131'], states: [{ name: 'On the trolley, without the trolley', near: [0.4, 0.4] }], motions: [],
   },
   {
     id: 'can-row', name: 'Row of cans with rating stickers', room: 'films', zone: 'Cans', files: ['world/films/paintBand.ts', 'world/films/filmText.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
@@ -116,7 +122,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     items: ['item-964'], states: [{ name: 'With its label', near: [0.5, 0.4] }], motions: [],
   },
   {
-    id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
+    id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenFilmItem.ts', 'world/films/HandCan.ts', 'world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
     states: [
       { name: 'A film with two reads', turn: [24, 16], near: [0.3, 0.4], go: openCan(SEEN) },
       { name: 'In the crate, only to read', turn: null, url: '/?room=films&crate=4', go: inTurn((page) => page.locator('[data-object^="crate-book "]').first().press('Enter'), word('Open it', '.crate-strip')) },
@@ -130,22 +136,53 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    id: 'can-lid', name: 'Lid of the open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/canGeometry.ts'], url: ROOM, parts: ['pulled.lidHolder'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', go: openCan(SEEN) }], motions: [],
+    id: 'can-lid', name: 'Lid of the open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/canGeometry.ts'], url: ROOM, parts: ['pulled.hand.lidHolder'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', go: openCan(SEEN) }], motions: [],
   },
   {
-    id: 'can-reel', name: 'Reel in the open can', room: 'films', zone: 'Open can', files: ['world/films/reelGeometry.ts'], url: ROOM, parts: ['pulled.reel'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', near: [0.5, 0.35], go: openCan(SEEN) }], motions: [],
+    id: 'can-reel', name: 'Reel in the open can', room: 'films', zone: 'Open can', files: ['world/films/reelGeometry.ts'], url: ROOM, parts: ['pulled.hand.reel'], items: [], papers: [], ground: 'air', states: [{ name: 'Open', near: [0.5, 0.35], go: openCan(SEEN) }], motions: [],
   },
   {
     id: 'can-leader', name: 'Film leader with the countdown strip', room: 'films', zone: 'Open can', files: ['world/films/leaderGeometry.ts', 'world/films/leaderPath.ts', 'world/films/leaderPicture.ts', 'world/films/filmScript.ts'], url: ROOM, context: 'The reel stands behind it, because the leader comes out of it.',
-    parts: ['pulled.leader', 'pulled.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
-    motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.leader', 'pulled.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
+    parts: ['pulled.can.leader', 'pulled.hand.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
+    motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.can.leader', 'pulled.hand.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
   },
   {
-    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card', '.plate-layer .bookplate', '.note-corner'], ground: 'air', turn: null,
+    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.hand.card'], items: [], papers: ['.film-card', '.plate-layer .bookplate', '.note-corner'], ground: 'air', turn: null,
     states: [
       { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', near: [0.3, 0.2], go: openCan(FILM) },
       { name: 'A new line', near: [0.4, 0.4], go: inTurn(openCan(FILM), word('Write a line', '.film-page')) },
     ], motions: [],
+  },
+  {
+    id: 'case-standing', name: 'Travel case of a series', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseGeometry.ts', 'world/films/travelCaseForm.ts', 'world/films/travelCaseShader.ts', 'world/films/paintCase.ts', 'world/films/seriesPrint.ts'], url: ROOM, parts: [], items: CASES, papers: [], ground: 'floor',
+    states: [{ name: 'One to five seasons', near: [0.8, 0.4] }, { name: 'Ten seasons', items: ['item-135'], near: [0.5, 0.4] }, { name: 'Under the pointer', go: hoveredItem(SERIES) }, { name: 'With the keyboard', go: (page) => item(page, SERIES).focus() }],
+    motions: [{ name: 'Turns its front to the room', how: 'Press R on the case.', items: ['item-122'], before: (page) => item(page, SERIES).focus(), play: (page) => page.keyboard.press('r') }],
+  },
+  {
+    id: 'case-folded', name: 'Folded travel case on the trolley', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseForm.ts', 'world/films/paintCase.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
+    items: ['item-132'], states: [{ name: 'On the trolley, without the trolley', near: [0.5, 0.4] }], motions: [],
+  },
+  {
+    id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',
+    states: [{ name: 'Five seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(SERIES) }, { name: 'Twenty seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(LONG_SERIES) }],
+    motions: [
+      { name: 'Comes out and opens', how: 'Press the case.', items: ['item-122'], play: async (page) => {
+        const { x, y } = await pointOf(page, SERIES)
+        await page.mouse.click(x, y)
+      } },
+      { name: 'Shuts and goes back', how: 'Press Escape, or the room beside the case.', items: ['item-122'], before: openCase(SERIES), play: (page) => page.keyboard.press('Escape') },
+      { name: 'Another can comes out', how: 'Press the row of a season on the strip.', before: openCase(SERIES), play: clicked('.strip-rows li:first-child .strip-row') },
+    ],
+  },
+  {
+    id: 'case-strip', name: 'Punch strip of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/SeriesStrip.tsx', 'world/films/SeriesTable.tsx', 'world/films/paintStrip.ts', 'world/films/stripGeometry.ts', 'world/films/stripPlan.ts'], url: ROOM, parts: ['pulled.case.table'], items: [], papers: ['.series-page .strip'], ground: 'air', turn: null,
+    states: [{ name: 'Five seasons', near: [0.6, 0.4], go: openCase(SERIES) }, { name: 'Twenty seasons', near: [0.6, 0.4], go: openCase(LONG_SERIES) }],
+    motions: [{ name: 'The punch makes holes', how: 'Press the ring of an episode.', before: openCase(NEW_SERIES), play: clicked('.strip-rows li:first-child .strip-ring:last-of-type') }],
+  },
+  {
+    id: 'series-card', name: 'Card of a season and of the whole series', room: 'films', zone: 'Travel case', files: ['world/films/SeriesCardPage.tsx', 'world/films/StillSeriesPage.tsx'], url: ROOM, parts: ['pulled.hand.card'], items: [], papers: ['.series-card-page .film-card'], ground: 'air', turn: null,
+    states: [{ name: 'A season', near: [0.4, 0.3], go: inTurn(openCase(SERIES), clicked('.series-can')) }, { name: 'The whole series', near: [0.4, 0.3], go: inTurn(openCase(SERIES), clicked('.strip-head')) }],
+    motions: [{ name: 'The can of a season opens, and its card comes out', how: 'Press the can beside the case.', parts: ['pulled'], papers: ['.series-page', '.series-card-page'], before: openCase(SERIES), play: clicked('.series-can') }],
   },
   {
     id: 'film-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Papers', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card'], ground: 'air', turn: null,
