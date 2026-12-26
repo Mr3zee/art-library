@@ -66,15 +66,15 @@ export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack,
 
   const hadLetters = useRef<ReadonlySet<string> | null>(null)
   const key = ids.join('\n')
-  const isKnown = book.friends.isLoaded
   useEffect(() => {
     const before = hadLetters.current
     const now = new Set(key === '' ? [] : key.split('\n'))
-    if (isKnown) hadLetters.current = now
+    // The letters that waited before the sign-in are no news. They come in several answers.
+    hadLetters.current = view.isComplete ? now : null
     // The number of the letters is no news (P-048).
-    if (hasRack && before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
+    if (hasRack && view.isComplete && before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, isKnown])
+  }, [key, view.isComplete])
 
   useEffect(() => {
     const look = () => { model.setPageVisible(document.visibilityState === 'visible') }
