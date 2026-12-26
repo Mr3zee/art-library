@@ -7,6 +7,7 @@ import { hash } from '../../design/noise.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
+import { EMOJI, stampText } from './stampEmoji.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
 
 /** The colors of a book. A book without data in the catalog is plain. */
@@ -36,8 +37,6 @@ const FONT_PX = 8
 /** The widths of a scaled text can differ by this part: less than a pixel on the longest spine. */
 const SAME_WIDTH = 0.0035
 const SOME_SIZES = [3.3, 4.1, 4.5, 5.3, 6.7, 7.8, 9.1, 12.7]
-/** The widths of an emoji go up to whole pixels at each size, so a scaled one would have another place. */
-const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u20E3]/u
 let isScaling: boolean | null = null
 
 /** The size of the font for a text of this size. Firefox rounds the sizes, so its texts keep their own ones. There, a new size costs little. */
@@ -96,13 +95,14 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.translate(book.thicknessMm / 2, 0)
     context.rotate(Math.PI / 2)
   }
-  for (const { text, size, align, x, y } of lines) {
+  for (const { text, size, align, x, y, width } of lines) {
     const px = setFont(context, layout, text, size)
     context.textAlign = align
     context.save()
     context.translate(x, y)
     context.scale(size / px, size / px)
-    context.fillText(text, 0, 0)
+    if (EMOJI.test(text)) stampText(context, text, px, (width * px) / size)
+    else context.fillText(text, 0, 0)
     context.restore()
   }
   context.restore()
@@ -231,16 +231,23 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
 }
 
 /** The size of the sticker with the rating, the height of its lower edge, and the largest size of its number. */
-export interface Sticker { width: number; height: number; bottom: number; text: number }
+export interface Sticker {
+  width: number
+  height: number
+  bottom: number
+  text: number
+  /** The radius of the corners of a paper sticker with a shadow. Without it, the label is a part of the print. */
+  corner?: number
+}
 
 export function stickerOf({ thicknessMm }: Pick<BookView, 'thicknessMm'>): Sticker {
   const width = Math.min(13, thicknessMm - 0.9)
-  return { width, height: Math.min(13, width * 1.3), bottom: 5.5, text: tokens['size.sticker-text'] }
+  return { width, height: Math.min(13, width * 1.3), bottom: 5.5, text: tokens['size.sticker-text'], corner: Math.min(1.1, width * 0.1) }
 }
 
 /** The paper label at the foot of the spine: the whole part of the rating, and a ring with the quarters (P-083). */
 export function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView, sticker = stickerOf(book)) {
-  const { width, height, bottom } = sticker
+  const { width, height, bottom, corner } = sticker
   // On a thin spine, the strokes are thicker in parts of the sticker. Otherwise nobody sees them on a screen.
   const fill = Math.max(1, width * 0.12)
   const line = Math.max(0.22, width * 0.025)
@@ -249,7 +256,8 @@ export function paintSticker(context: CanvasRenderingContext2D, book: BookView, 
   context.translate(book.thicknessMm / 2, book.heightMm - bottom - height / 2)
   context.rotate(((hash(book.variation, 5, 71) - 0.5) * 2.4 * Math.PI) / 180)
   context.fillStyle = tokens['color.paper.light']
-  context.fillRect(-width / 2, -height / 2, width, height)
+  if (corner === undefined) context.fillRect(-width / 2, -height / 2, width, height)
+  else paintLabel(context, width, height, corner)
   context.strokeStyle = tokens['color.ink.stamp']
   context.lineWidth = line
   context.beginPath()
@@ -269,5 +277,43 @@ export function paintSticker(context: CanvasRenderingContext2D, book: BookView, 
   context.textAlign = 'center'
   context.textBaseline = 'alphabetic'
   context.fillText(text, -ink.x * size, -ink.y * size)
+  context.restore()
+}
+
+/** The paper of a sticker: round corners, a cut edge in the light, a soft shadow on the cloth, and one corner that is a little loose. */
+function paintLabel(context: CanvasRenderingContext2D, width: number, height: number, corner: number) {
+  const paper = new Path2D()
+  paper.roundRect(-width / 2, -height / 2, width, height, corner)
+  const loose = { x: -width / 2, y: height / 2 }
+  // The light comes from the upper right, so the shadow is on the left and below. It is wider below the loose corner.
+  for (const [grow, x, y, alpha] of [[0.5, -0.25, 0.3, 0.12], [0.25, -0.2, 0.25, 0.16], [0, -0.15, 0.2, 0.2]] as const) {
+    context.fillStyle = `rgb(20 12 4 / ${String(alpha)})`
+    context.beginPath()
+    context.roundRect(-width / 2 - grow + x, -height / 2 - grow + y, width + 2 * grow, height + 2 * grow, corner + grow)
+    context.fill()
+    context.beginPath()
+    context.ellipse(loose.x + corner * 1.6, loose.y - corner * 1.2, corner * 2.4 + grow, corner * 1.9 + grow, -0.7, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.fillStyle = tokens['color.paper.light']
+  context.fill(paper)
+  context.save()
+  context.clip(paper)
+  // The loose corner turns to the light, and its fold is a soft line.
+  const reach = corner * 3.2
+  const bend = context.createLinearGradient(loose.x, loose.y, loose.x + reach, loose.y - reach)
+  bend.addColorStop(0, 'rgb(255 255 255 / 0.5)')
+  bend.addColorStop(0.45, 'rgb(255 255 255 / 0.15)')
+  bend.addColorStop(0.55, 'rgb(60 40 20 / 0.12)')
+  bend.addColorStop(0.8, 'rgb(60 40 20 / 0)')
+  context.fillStyle = bend
+  context.fillRect(loose.x, loose.y - reach, reach, reach)
+  // The cut edge: bright where the light comes from, and dark on the other side.
+  context.lineWidth = 0.3
+  context.strokeStyle = 'rgb(70 50 30 / 0.35)'
+  context.stroke(paper)
+  context.translate(-0.15, 0.15)
+  context.strokeStyle = 'rgb(255 252 240 / 0.7)'
+  context.stroke(paper)
   context.restore()
 }

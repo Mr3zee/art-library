@@ -18,13 +18,14 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { HEAD_STIFFNESS, ribbonPlace } from './bookParts.ts'
+import { gutterAt } from './bookForm.ts'
+import { bookParts, frontMarks, headRibbon, marksOnCase, ribbonOut, ribbonPlace } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
-import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
+import { BOARD_MM, createCase, createHeadRibbon, createOpenBlock, createOpenRibbon, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemField } from './ItemField.ts'
-import { setItemReach } from './ItemInstances.ts'
+import { cellOf, setItemReach } from './ItemInstances.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
 import { positionOf } from './positions.ts'
@@ -53,8 +54,9 @@ const MAX_COVER_PX = 1500
 const LOOSE_SHEETS = 3
 /** How deep the card is in its pocket before the book is open, in parts of its height. */
 const CARD_IN_POCKET = 0.17
-/** Only the free end of the ribbon swings, because the ribbon lies along the fold of the open book. */
-const TAIL_STIFFNESS = 9
+/** The place of the ribbon on the open page. */
+const FROM_FOLD_MM = 1.4
+const WHITE = new Color(1, 1, 1)
 const RADIANS = Math.PI / 180
 /** The depth of the private note between the card and the front of the pocket, and on the page. */
 const POCKET_X = -0.5
@@ -101,6 +103,10 @@ export class PulledBook {
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
+  /** The end of the same ribbon on the spine of the closed book. It goes back into the book when the other end comes out. */
+  private head: Mesh | null = null
+  /** The ribbon on the front of a book that showed it. */
+  private frontCloth: Mesh | null = null
   private picture: CoverPicture | null = null
   private readonly text: PageText
   private start: Pose | null = null
@@ -414,9 +420,20 @@ export class PulledBook {
     // The card comes out of its pocket when the cover is open.
     this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.opened))
     if (this.tail) {
-      const length = smooth(0.55, 1, this.opened) * Math.max(0, this.drop.value)
-      this.tail.scale.y = Math.max(0.001, length)
-      this.tail.visible = length > 0.01
+      // The ribbon falls out of the fold: it gets longer, and the bend stays at the lower edge of the pages.
+      const length = smooth(0.55, 1, this.opened) * Math.max(0, this.drop.value) * (book.heightMm + tokens['size.ribbon-drop'])
+      const onPage = book.heightMm - 2 * OVERHANG_MM[bindingOf(book)]
+      const sizes = this.tail.geometry.getAttribute('bookSize')
+      sizes.setXYZ(0, tokens['size.ribbon'], Math.max(0.1, length), Math.min(0.99, onPage / Math.max(1, length)))
+      sizes.needsUpdate = true
+      this.tail.visible = length > 1
+      setDrop(this.head, ribbonLength(book) * (1 - smooth(0, 0.5, this.opened)))
+      if (this.frontCloth) {
+        const [, [, end]] = frontMarks.cloth(book, sizeOf(book))
+        const drop = end - book.heightMm + ribbonLength(book) * (1 - smooth(0, OUT_WAY, this.way.value))
+        setDrop(this.frontCloth, drop)
+        this.frontCloth.position.y = end - drop
+      }
     }
     this.group.updateMatrixWorld()
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
@@ -503,23 +520,23 @@ export class PulledBook {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 1, 1, -1]), 4))
-      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([1, 1]), 2))
+      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([1, 1, ...marksOnCase(book)]), 4))
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
     group.add(coverPart('without-front'))
 
-    const block = single(createPages(), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - fold], [variation, 0, 0, 2])
+    const block = single(createOpenBlock(width - overhang - fold), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - fold], [variation, binding === 'PAPER' ? 1 : 0, 0, 2], WHITE)
     block.position.set(board, overhang, -fold)
     group.add(block)
 
     const top = thickness - board
     const page: Sheet = { left: 0, top: overhang + 0.7, width: pages.width - overhang - 2.2, height: height - 2 * overhang - 1.4 }
-    group.add(this.onPage(createSheet(page, 'left'), page, top - 0.12, fold))
+    group.add(this.onPage(createSheet(page, 'left', true), page, top - 0.12, fold))
     this.loose.forEach((sheet, index) => {
       sheet.clear()
       sheet.position.set(top - 0.1 + index * 0.05, 0, -fold)
       // They show the same text as the page below, so no page is empty while they move.
-      const mesh = this.onPage(createSheet({ ...page, width: page.width - index }, 'left'), page, 0, 0)
+      const mesh = this.onPage(createSheet({ ...page, width: page.width - index }, 'left', true), page, 0, 0)
       mesh.castShadow = true
       sheet.add(mesh)
       group.add(sheet)
@@ -559,23 +576,53 @@ export class PulledBook {
     }
     group.add(this.front)
 
-    const ribbon = ribbonColor(book, new Color())
     this.ribbons = []
-    this.tail = null
+    this.tail = this.head = this.frontCloth = null
+    this.addFrontMarks(book, single)
+    const ribbon = ribbonColor(book, new Color())
     if (ribbon) {
-      const ribbonWidth = Math.min(tokens['size.ribbon'], thickness * 0.5)
-      const head = single(createRibbon(), materials.ribbon, [ribbonWidth, ribbonLength(book), 1], [HEAD_STIFFNESS, 0, 0, 2], ribbon)
-      head.position.set(ribbonPlace(book), height, 0)
-      // It is flat. A curl would go through the page.
-      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 0], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
-      tail.rotation.y = Math.PI / 2
-      tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
+      const { size, threads } = headRibbon(book)
+      const head = single(createHeadRibbon(), materials.ribbon, size, [threads, 0, 0, 2], ribbon)
+      head.position.set(ribbonPlace(book), height, ribbonOut(book))
+      const tail = single(createOpenRibbon(), materials.ribbon, [tokens['size.ribbon'], height, 0.99], [threads, 0, 0, 2], ribbon)
+      // It lies on the slope of the page beside the fold.
+      const [near, far] = [gutterAt(FROM_FOLD_MM), gutterAt(FROM_FOLD_MM + tokens['size.ribbon'])]
+      tail.rotation.y = Math.PI / 2 - Math.atan((near - far) / tokens['size.ribbon'])
+      tail.position.set(top + 0.3 - near, height - overhang, -fold - FROM_FOLD_MM)
       group.add(head, tail)
       this.tail = tail
+      this.head = head
       this.ribbonMeshes = [head, tail]
       this.ribbons = this.ribbonMeshes.map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
     }
     group.visible = true
+  }
+
+  /** The marks on the front of a book that showed it: the sticker stays on the cover, and the ribbon goes back into the pages. */
+  private addFrontMarks(book: BookView, single: Single) {
+    const place = this.field.placeOf(book.itemId)
+    if (!place || positionOf(place) !== 'face-out') return
+    for (const rules of bookParts) {
+      const look = rules.shownOn === 'front' ? rules.of(book, sizeOf(book)) : null
+      if (!look) continue
+      const geometry = rules.createGeometry()
+      const cell = rules.printOf ? this.atlas.find(book) : undefined
+      if (rules.printOf) {
+        const rect = cell?.isPainted ? cellOf({ width: book.thicknessMm, height: book.heightMm }, rules.printOf(book), cell.rect) : [0, 0, 0, 0]
+        geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(4), 4))
+        geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array(rect), 4))
+        geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([cell?.isPainted ? 1 : 0, 0, ...(look.shares ?? [0, 0])]), 4))
+      }
+      const mesh = single(geometry, rules.materialOf(this.materials), look.size, [...look.traits, 2], look.color)
+      mesh.position.set(...look.offset)
+      if (rules.printOf) {
+        mesh.position.sub(this.front.position)
+        this.front.add(mesh)
+      } else {
+        this.group.add(mesh)
+        this.frontCloth = mesh
+      }
+    }
   }
 
   /** Puts a sheet on the block of the pages. */
@@ -641,7 +688,7 @@ export class PulledBook {
     this.group.visible = false
     this.ribbons = []
     this.ribbonMeshes = []
-    this.tail = null
+    this.tail = this.head = this.frontCloth = null
     for (const each of this.owned.splice(0)) each.dispose()
   }
 
@@ -650,6 +697,21 @@ export class PulledBook {
     this.clear()
     this.text.forget()
   }
+}
+
+/** Makes one solid part of the book. */
+type Single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number], traits: readonly number[], tone?: Color) => InstancedMesh
+
+const sizeOf = (book: BookView) => ({ thickness: book.thicknessMm, height: book.heightMm, depth: book.widthMm })
+
+/** Changes how far a ribbon hangs out of the book. */
+function setDrop(ribbon: Mesh | null, drop: number) {
+  if (!ribbon) return
+  const sizes = ribbon.geometry.getAttribute('bookSize')
+  if (sizes.getY(0) === drop) return
+  sizes.setY(0, drop)
+  sizes.needsUpdate = true
+  ribbon.visible = drop > 1
 }
 
 /** CSS pixels for one millimeter of the book in front of the reader. */

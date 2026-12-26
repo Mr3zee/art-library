@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { createCase, createPages, OVERHANG_MM, PART } from './caseGeometry.ts'
+import { BOARD_MM, createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenRibbon, createPages, OVERHANG_MM, PART, SHOULDER_MM, TRIANGLES } from './caseGeometry.ts'
 
 /**
  * Each face must look to the side of its normals. Otherwise its light is wrong. Returns the part of the surface with
@@ -49,8 +49,33 @@ void test('the faces of a book look to the outside', () => {
       assert.ok(wrongShare(geometry, pointsOf(geometry), isInner) < 0.001, `${binding} ${parts}`)
     }
   }
-  const pages = createPages()
-  assert.equal(wrongShare(pages, pointsOf(pages)), 0)
+  for (const pages of [createPages(), createBlock()]) assert.equal(wrongShare(pages, pointsOf(pages)), 0)
+  // The shader bends the free part, so here only its first form counts.
+  for (const [name, ribbon] of Object.entries({ head: createHeadRibbon(), front: createFrontRibbon(), open: createOpenRibbon() })) {
+    assert.equal(wrongShare(ribbon, pointsOf(ribbon)), 0, name)
+  }
+})
+
+void test('the numbers of triangles are the ones of the parts of a book', () => {
+  const geometries = {
+    CLOTH: createCase('CLOTH', 'whole'), PAPER: createCase('PAPER', 'whole'), LEATHER: createCase('LEATHER', 'whole'),
+    block: createBlock(), headRibbon: createHeadRibbon(), frontRibbon: createFrontRibbon(),
+  }
+  const counts = Object.fromEntries(Object.entries(geometries).map(([name, geometry]) => [name, (geometry.getIndex()?.count ?? 0) / 3]))
+  assert.deepEqual(counts, TRIANGLES)
+})
+
+void test('the boards of a bound book are wider than its spine, and the joint between them is not deeper than a board', () => {
+  for (const binding of ['CLOTH', 'LEATHER'] as const) {
+    const geometry = createCase(binding, 'whole')
+    const [point, part] = [pointsOf(geometry), geometry.getAttribute('part')]
+    const middle = Array.from({ length: part.count }, (_, index) => ({ kind: part.getX(index), x: point(index).x, y: point(index).y })).filter(({ y }) => y > 2 && y < 3)
+    const right = (kind: number) => Math.max(...middle.filter((each) => each.kind === kind).map(({ x }) => x))
+    assert.ok(Math.abs(right(PART.spine) - (size[0] - SHOULDER_MM[binding])) < 0.01, binding)
+    assert.equal(right(PART.front), size[0], binding)
+    const joint = Math.min(...middle.filter(({ kind }) => kind === PART.front).map(({ x }) => x))
+    assert.ok(joint > size[0] - BOARD_MM[binding] && joint < size[0] - SHOULDER_MM[binding] - 0.5, binding)
+  }
 })
 
 void test('a book is not larger than its size, except for the raised bands', () => {
