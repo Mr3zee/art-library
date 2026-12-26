@@ -186,6 +186,8 @@
   "crate.tag.no-space": "{wing, select, VIDEO {No space for this can} other {No space for this book}}",
   "crate.things.books": "{count, plural, one {# book} other {# books}}",
   "crate.things.cans": "{count, plural, one {# can} other {# cans}}",
+  "crate.things.cases": "{count, plural, one {# case} other {# cases}}",
+  "crate.things.both": "{cans} and {cases}",
   "crate.tag.will-fall": "{things} will fall",
   "crate.sign": "Give away",
   "crate.spoken": "Crate for {wing, select, VIDEO {cans} other {books}} to give away, {count, plural, =0 {empty} one {{things}} other {{things}}}",

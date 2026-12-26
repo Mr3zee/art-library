@@ -5,6 +5,7 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
+import { thingsOf } from '../objects/crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -26,20 +27,20 @@ interface CrateStripProps {
 }
 
 /** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device. */
-type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } | { kind: 'floor'; count: number } | { kind: 'news'; text: string }
+type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } | { kind: 'floor'; count: number; things: string } | { kind: 'news'; text: string }
 
 const UNIT = tokens['size.slip-grain']
 
 /** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
 export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStripProps) {
-  const { gap, news } = crate
+  const { words, books, gap, news } = crate
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
   const note = useMemo<StripNote | null>(() => {
     if (gap?.isFinal) return null
-    if (gap?.isAll) return { kind: 'floor', count: gap.itemIds.length }
+    if (gap?.isAll) return { kind: 'floor', count: gap.itemIds.length, things: thingsOf(words, gap.itemIds, books) }
     if (raised) return { kind: 'book', crated: raised, isOpenFloor: gap !== null }
     return news === null ? null : { kind: 'news', text: news }
-  }, [gap, raised, news])
+  }, [words, books, gap, raised, news])
   const isOpen = note !== null
   const kept = useKept(note)
   const key = note && (note.kind === 'book' ? `${note.crated.book.itemId} ${String(note.isOpenFloor)}` : note.kind)
@@ -81,7 +82,7 @@ function StripText({ note, words }: { note: StripNote; words: CrateControls['wor
   if (note.kind === 'floor') {
     return (
       <>
-        <p dir="auto">{t('crate.strip.will-fall', { things: words.things(note.count) })}</p>
+        <p dir="auto">{t('crate.strip.will-fall', { things: note.things })}</p>
         <small>{t('crate.strip.gone', { count: note.count })}</small>
       </>
     )

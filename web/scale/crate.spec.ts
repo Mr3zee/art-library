@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 import { announced, expectStill, lift, objectOf, press, rest, someBook, test } from './room.ts'
 import { expectSolid } from './watch.ts'
+import { LEAST_SIZE } from './words.ts'
 
 /** Opens the demo with books in the crate: `full`, or their number. */
-async function openCrate(page: Page, crate: number | 'full', books = 2000) {
-  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}`)
+async function openCrate(page: Page, crate: number | 'full', books = 2000, room = '') {
+  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}${room && `&room=${room}`}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.some(({ mode }) => mode === 'crate'))
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -53,6 +54,39 @@ test('the first pull at the ring only opens a gap, and the second one empties th
   await expect(group(page)).toHaveAttribute('aria-label', 'Crate for books to give away, empty')
   await expect(announced(page)).toHaveText(`${String(before.length)} books fell through the floor.`)
   expect(await countBooks(page)).toBe(books)
+})
+
+test('the crate of the films names its cans and its cases, and the letters on the tag are large enough', async ({ page }) => {
+  await page.setViewportSize({ width: 1150, height: 650 })
+  // The tag prints its texts one time, so the test reads the size of the letters when the browser writes them.
+  await page.addInitScript(() => {
+    const written: { line: string; size: number }[] = []
+    Object.assign(window, { written })
+    const fillText = Reflect.get(CanvasRenderingContext2D.prototype, 'fillText')
+    CanvasRenderingContext2D.prototype.fillText = function (line, ...rest) {
+      written.push({ line, size: Number(/([\d.]+)px/.exec(this.font)?.[1]) })
+      fillText.call(this, line, ...rest)
+    }
+  })
+  await openCrate(page, 3, 0, 'films')
+  await expect(group(page)).toHaveAttribute('aria-label', 'Crate for cans to give away, 2 cans and 1 case')
+  await expectSolid(page, 'the first pull', () => press(page, 'crate-ring'))
+  expect(await stateOf(page)).toMatchObject({ tag: '2 cans and 1 case will fall', isGapOpen: true })
+  await expect(strip(page)).toContainText('2 cans and 1 case will fall.')
+  await expect(ring(page)).toHaveText('Pull again to let 2 cans and 1 case fall. They are gone for good.')
+  const lines = await page.evaluate(() => {
+    const { engine } = window.room
+    const { written } = window as unknown as { written: { line: string; size: number }[] }
+    const { scale } = engine.project(engine.room.crate.x, engine.room.floor + 50, engine.objects.crate.hotspot.box.max.z)
+    // Only the tag has these words, each on a line without the full stop of the strip.
+    return written.filter(({ line }) => /^(\d+ (cans?|cases?)( and| will fall)?|and \d+ cases?|\d+ cases?|will fall)$/.test(line)).map(({ line, size }) => ({ line, size: size * scale }))
+  })
+  expect(lines.length).toBeGreaterThan(20)
+  expect(lines.filter(({ size }) => size < LEAST_SIZE)).toEqual([])
+  await press(page, 'crate-ring')
+  await rest(page)
+  await expect(announced(page)).toHaveText('2 cans and 1 case fell through the floor.')
+  expect(await stateOf(page)).toMatchObject({ tag: 'Give away', isShut: true })
 })
 
 test('two quick clicks at the ring are only the first pull', async ({ page }) => {

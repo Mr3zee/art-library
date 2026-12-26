@@ -8,6 +8,7 @@ import { Spring, type Motor } from '../springs.ts'
 import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
+import { allThings } from './crateMixes.ts'
 import type { CrateWords } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
@@ -22,9 +23,12 @@ import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
 const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
-const TAG = { width: 62, height: 25, x: -34 }
+/** The tag has space for three lines, and "2 cans and" fits on one of them. It ends before the ring, and above the stripes on the crate of the films. */
+const TAG = { width: 88, height: 50, x: -25, top: 19 }
+/** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
+const LETTERS = { name: 16, words: 14 }
 /** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */
-const TAG_OUT_MM = 14
+const TAG_OUT_MM = TAG.height / 2 + 1.5
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
 const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 30 }
 /** The eye around the wire of the ring, and the cord that begins on it. */
@@ -45,15 +49,11 @@ const RAISED_MM = 60
 
 
 const REFUSAL_MILLIS = 2600
-/** More thin books don't fit. */
-const MOST_BOOKS = 26
-const willFall = (words: CrateWords, count: number) => t('crate.tag.will-fall', { things: words.things(Math.min(count, MOST_BOOKS)) })
-/** A text of the tag with so many letters fits on one line. */
-const SHORT = 12
+const willFall = (things: string) => t('crate.tag.will-fall', { things })
 /** All texts of the tag, with the size of the letters. */
 const tagTexts = (words: CrateWords) => [
-  ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, share: 1 })),
-  ...[t('crate.tag.no-space', words.kind), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(words, index + 1))].map((text) => ({ text, share: 0.86 })),
+  ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, size: LETTERS.name })),
+  ...[t('crate.tag.no-space', words.kind), ...allThings(words).map(willFall)].map((text) => ({ text, size: LETTERS.words })),
 ]
 
 /** A wooden crate for the books that the user gives away. Its bottom is a trapdoor with a brass ring. */
@@ -78,6 +78,9 @@ export class CrateObject implements Body {
   private readonly crateWords: CrateWords
   private words = t('crate.tag')
   private shownWords = this.words
+  /** The texts in the picture of the tag. */
+  private texts: readonly string[] = []
+  private density = 1
   readonly trap: Trapdoor
   private readonly boards: Mesh[]
   private readonly closed: Mesh
@@ -91,7 +94,7 @@ export class CrateObject implements Body {
   private wireLength = 0
   private shownState = ''
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
-  private status = { count: 0, isFull: false, falling: 0 }
+  private status = { count: 0, isFull: false, falling: '' }
   private isRefused = false
   /** The boards hung down, and they aren't back yet. */
   private wasOpen = false
@@ -214,7 +217,11 @@ export class CrateObject implements Body {
       this.card.remove(paper)
       paper.geometry.dispose()
     }
-    this.sheet = new TextSheet(tagTexts(this.crateWords).map(({ text, share }) => ({ ...TAG, text, size: tokens['size.tag-text'] * share, font: 'font.typewriter', lines: text.length > SHORT ? 2 : 1 })), density * 1.1)
+    this.density = density
+    const texts = tagTexts(this.crateWords)
+    for (const text of [this.shownWords, this.words]) if (!texts.some((each) => each.text === text)) texts.push({ text, size: LETTERS.words })
+    this.texts = texts.map(({ text }) => text)
+    this.sheet = new TextSheet(texts.map((words) => ({ width: TAG.width, height: TAG.height, ...words, font: 'font.typewriter', lines: 3 })), density * 1.1)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     for (const side of [0, 1]) {
@@ -229,7 +236,7 @@ export class CrateObject implements Body {
   }
 
   private rectOf(text: string) {
-    return this.sheet?.rectOf(Math.max(0, tagTexts(this.crateWords).findIndex((each) => each.text === text))) ?? ([0, 0, 1, 1] as const)
+    return this.sheet?.rectOf(this.texts.indexOf(text)) ?? ([0, 0, 1, 1] as const)
   }
 
   private get side(): 0 | 1 {
@@ -244,7 +251,7 @@ export class CrateObject implements Body {
   /** What the crate says on its tag. */
   private say() {
     const { count, isFull, falling } = this.status
-    const words = this.isRefused ? t('crate.tag.no-space', this.crateWords.kind) : falling > 0 ? willFall(this.crateWords, falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
+    const words = this.isRefused ? t('crate.tag.no-space', this.crateWords.kind) : falling ? willFall(falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
     if (this.words === words) return
     this.words = words
     this.motor.start(this.step)
@@ -259,6 +266,8 @@ export class CrateObject implements Body {
   private turnTag() {
     if (this.words === this.shownWords || !this.turn.isAtRest) return
     if (!this.canTurn()) return
+    // A crate with more things than fit has them pressed together, and their number has no picture yet.
+    if (!this.texts.includes(this.words)) this.print(this.density)
     this.shownWords = this.words
     const hidden = this.papers[1 - this.side]
     const rects = hidden?.geometry.getAttribute('pictureRect')
@@ -292,8 +301,8 @@ export class CrateObject implements Body {
     const key = JSON.stringify([books.map(({ book }) => book.itemId), gap, raisedId, isFull])
     if (key === this.shownState) return
     this.shownState = key
-    const falling = gap?.itemIds.length ?? 0
-    if (falling > 0 && this.status.falling === 0) playSound('gap')
+    const falling = gap ? controls.nameThings(gap.itemIds) : ''
+    if (falling && !this.status.falling) playSound('gap')
     this.status = { count: books.length, isFull, falling }
     this.ringGoal = !gap?.isAll ? 0 : gap.isFinal ? PULLED.last : PULLED.first
     this.say()
@@ -309,7 +318,7 @@ export class CrateObject implements Body {
   /** The place where the tag turns. */
   get tagRegion() {
     const [x, y] = [this.room.crate.x + TAG.x, this.room.floor + tokens['size.crate-height']]
-    return { left: x - TAG.width / 2, right: x + TAG.width / 2, bottom: y - 40, top: y }
+    return { left: x - TAG.width / 2, right: x + TAG.width / 2, bottom: y - TAG.top - TAG.height, top: y }
   }
 
   /** The part of a book that looks out of the crate. */
@@ -439,7 +448,7 @@ export class CrateObject implements Body {
     const isTurning = this.turn.step(seconds)
     const isPulling = [this.ring.step(seconds), this.ringSwing.step(seconds)].includes(true)
     this.group.rotation.z = this.rock.value * 0.05
-    this.tag.rotation.z = this.swing.value * 0.3
+    this.tag.rotation.z = this.swing.value * 0.16
     this.card.rotation.x = this.turn.value
     this.tag.position.z = DEPTH + 2.2 + TAG_OUT_MM * Math.sin(Math.min(Math.PI, Math.max(0, Math.PI - Math.abs(this.turn.target - this.turn.value))))
     this.showSide()
@@ -491,7 +500,7 @@ function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): 
   items.push({
     role: 'button',
     name: 'crate-ring',
-    label: gap?.isAll ? t('crate.ring.again.spoken', { count: gap.itemIds.length, things: words.things(gap.itemIds.length) }) : t('crate.ring.spoken'),
+    label: gap?.isAll ? t('crate.ring.again.spoken', { count: gap.itemIds.length, things: crate.nameThings(gap.itemIds) }) : t('crate.ring.spoken'),
     hotspot: () => body?.ringSpot() ?? null,
     use: pull,
     grab: ({ y }) => {
@@ -514,7 +523,8 @@ function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): 
     },
   })
   const count = books.length
-  return [{ role: 'group', name: 'crate', label: isFull && count > 0 ? t('crate.full.spoken', { ...words.kind, things: words.things(count) }) : t('crate.spoken', { ...words.kind, count, things: words.things(count) }), items }]
+  const things = crate.nameThings(books.map(({ book }) => book.itemId))
+  return [{ role: 'group', name: 'crate', label: isFull && count > 0 ? t('crate.full.spoken', { ...words.kind, things }) : t('crate.spoken', { ...words.kind, count, things }), items }]
 }
 
 /** How far each book of the crate is above or below its usual place. */

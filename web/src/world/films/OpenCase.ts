@@ -49,9 +49,8 @@ const LONGEST_FRAME = 0.1
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
 
-/** A strip of leather or cloth around its own middle. Its edges have a bevel, and the texture has its real size on it. */
-const createStrip = ({ width, height, depth }: { width: number; height: number; depth: number }, bevel: number) =>
-  new SolidBuilder().block({ x: -width / 2, y: -height / 2, z: -depth / 2, width, height, depth, bevel, grain: height > width ? 'y' : 'x', seed: 5 }).build()
+/** The bar around its own middle. Its edges have a bevel, and the texture has its real size on it. */
+const createBar = () => new SolidBuilder().block({ x: -BAR.width / 2, y: -BAR.height / 2, z: -BAR.depth / 2, ...BAR, bevel: 0.8, grain: 'y', seed: 5 }).build()
 const QUARTER = Math.PI / 2
 const TIP = { width: 6, height: 11, air: 3.5 } as const
 const MOST_PIXELS = 7
@@ -214,7 +213,7 @@ export class OpenCase implements OpenItem {
     this.face = solidPiece(this.paper, own.strip)
     this.back = solidPiece(this.paper, own.stripBack, false)
     this.face.frustumCulled = this.back.frustumCulled = false
-    const bar = () => solidPiece(createStrip(BAR, 0.8), own.leather)
+    const bar = () => solidPiece(createBar(), own.leather)
     const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
     const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
     this.bars = [bar(), bar()]
@@ -404,13 +403,11 @@ export class OpenCase implements OpenItem {
   }
 
   private show(shown: SeriesShown) {
-    const { item } = this
-    const isFirst = this.shown === null
-    const before = this.shown
+    const { item, shown: before } = this
     this.punch = before && { from: this.printNow(before).print, seconds: 0 }
     this.shown = shown
     if (!item) return
-    if (isFirst) {
+    if (!before) {
       this.current = shown.out
       this.buildCans(item, shown)
       const plan = this.stripPlan()
@@ -418,7 +415,7 @@ export class OpenCase implements OpenItem {
       this.tip.jump(rowPlace(plan, shown.out).top)
     } else {
       this.cans.paint(item, this.inActive(shown.cans))
-      if (before && shown.print.current !== before.print.current) {
+      if (shown.print.current !== before.print.current) {
         const plan = this.stripPlan()
         this.run.aim(runTo(plan, shown.print.current, this.run.target))
         this.tip.aim(rowPlace(plan, shown.print.current).top)
