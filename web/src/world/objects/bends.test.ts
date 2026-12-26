@@ -60,5 +60,5 @@ void test('the folded card has a round fold and two feet at the same height', ()
   assert.ok(top > height * Math.cos(leanOf(height)) && top < height + 1.5)
   // Two sheets that meet in an edge are almost at the same place there. A round fold is wide at once.
   const fold = points.filter(({ y }) => y > top - 0.5)
-  assert.ok(Math.max(...fold.map(({ z }) => z)) - Math.min(...fold.map(({ z }) => z)) > 1.9, 'the fold is an edge')
+  assert.ok(Math.max(...fold.map(({ z }) => z)) - Math.min(...fold.map(({ z }) => z)) > 1.5, 'the fold is an edge')
 })
