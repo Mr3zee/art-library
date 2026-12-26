@@ -3,11 +3,15 @@ title: Questions and answers
 description: Short answers to the things that readers ask first.
 ---
 
-## The room is slow, or I see only lists
+## The library needs a graphics card
 
-The room needs a graphics card, and your browser doesn't use one. Without any 3D graphics, the library shows your shelves as plain lists, and you can still open the books and write on their cards.
+When your browser draws without the graphics card, this note is in place of the room. Nothing happened to your books. The note says how to switch the graphics card on in your browser. After that, press "Try again".
 
-Look for the setting "Use hardware acceleration" or "Use graphics acceleration" in your browser, switch it on, and start the browser again. If it is on already, try another browser, or update the system.
+The note is still there? See [Troubleshooting](../run/troubleshooting.md#the-library-needs-a-graphics-card).
+
+## I see only lists
+
+Your browser can't draw 3D graphics at all, so the library shows your shelves as plain lists. You can still open the books and write on their cards. Update the browser, or try another one.
 
 ## A book has no cover or the wrong one
 
@@ -39,9 +43,22 @@ The slip gives the reason, for example that your library doesn't answer. What yo
 
 "Try again" does the same thing once more. "Put away" removes the slip. The slip waits for you, so take your time.
 
-## I moved a shelf or a book by mistake
+## How do I take something back?
 
-Drag it back. There is no hurry, because nothing gets lost when you move things.
+The room has no undo, and no way back has a time limit. Each action has its own way back:
+
+| What you did | The way back |
+|---|---|
+| You moved a book or a shelf. | Drag it back. |
+| You turned a book. | [Turn it again](shelves.md#turn-a-book). |
+| You gave a book away. | [Take it out of the crate](room.md#take-a-book-back). |
+| You crossed out a line or a private note. | Press it, and then ["Write it again"](library-card.md#cross-out-a-line). |
+| You removed a shelf that had books. | [Hang its label up again](shelves.md#bring-a-shelf-back). |
+| You cut off a ribbon that you made. | ["Sew it on again"](library-card.md#sew-a-ribbon-on-again). |
+| You tidied up a shelf. | Choose the tag ["As it was"](shelves.md#go-back-to-your-own-order). |
+| You hid a book from your friends. | [Turn its plate over](friends.md#hide-one-book). |
+
+These actions are final: to empty the crate, to rub something out, to throw a label or a ribbon away, and to tear a card or a letter. Each one asks you a second time.
 
 ## Something changed on my other device, and I don't see it here
 

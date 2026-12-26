@@ -1,4 +1,5 @@
-import { Color, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, type BufferGeometry, type Material } from 'three'
+import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, RingGeometry, type Material } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { setItemReach } from '../books/ItemInstances.ts'
 import { createTail } from '../books/caseGeometry.ts'
@@ -7,6 +8,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at, points } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { SOLID } from '../solids.ts'
 import type { Motor } from '../springs.ts'
 
 export interface Strip {
@@ -43,6 +45,8 @@ export class CardRibbons {
   readonly group = new Group()
   private readonly strips: InstancedMesh
   private readonly rolls: InstancedMesh
+  /** The soft shadows of the rolls on the card. */
+  private readonly shades: Mesh
   private readonly sizes = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3)
   private readonly traits = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
   private readonly needle: Mesh
@@ -63,6 +67,7 @@ export class CardRibbons {
     this.strips = this.mesh(strip, materials.ribbon)
     setItemReach(this.strips, this.sizes, this.traits, materials.book)
     this.rolls = this.mesh(createRoll(), materials.roll)
+    this.shades = new Mesh(createShades([]), materials.shade)
     const needle = new SolidBuilder()
     needle.add(new CylinderGeometry(0.42, 0.42, NEEDLE - 3, 10), at(0, 0, 0))
     needle.add(new ConeGeometry(0.42, 3, 10), at(0, NEEDLE / 2, 0))
@@ -76,14 +81,15 @@ export class CardRibbons {
       mesh.visible = false
       return mesh
     })
-    this.group.add(this.strips, this.rolls, this.needle, ...this.stitches)
+    this.group.add(this.strips, this.shades, this.rolls, this.needle, ...this.stitches)
   }
 
   private mesh(geometry: BufferGeometry, material: Material): InstancedMesh {
     const mesh = new InstancedMesh(geometry, material, MOST)
     mesh.count = 0
     mesh.frustumCulled = false
-    mesh.castShadow = true
+    // A card in front of the reader throws no shadow on the wall, so the things on it throw none either.
+    mesh.userData[SOLID] = true
     mesh.receiveShadow = true
     // The color of an instance needs its attribute before the first compile.
     mesh.setColorAt(0, new Color())
@@ -189,6 +195,8 @@ export class CardRibbons {
       this.rolls.setColorAt(index, new Color(color))
     })
     this.update(this.rolls, rolls.length)
+    this.shades.geometry.dispose()
+    this.shades.geometry = createShades(rolls)
   }
 
   private update(mesh: InstancedMesh, count: number) {
@@ -200,12 +208,30 @@ export class CardRibbons {
   dispose() {
     this.motor.stop(this.step)
     this.needle.geometry.dispose()
+    this.shades.geometry.dispose()
     this.stitches[0]?.geometry.dispose()
     for (const mesh of [this.strips, this.rolls]) {
       mesh.geometry.dispose()
       mesh.dispose()
     }
   }
+}
+
+/** A soft ring on the card around each roll, a little lower and to the left, away from the lamp. */
+function createShades(rolls: readonly { x: number; y: number; radius: number }[]): BufferGeometry {
+  const rings = rolls.map(({ x, y, radius }) => {
+    const [inside, outside] = [radius * 0.8, radius * 1.22]
+    const ring = new RingGeometry(inside, outside, 40, 1)
+    const [point, uv] = [ring.getAttribute('position'), ring.getAttribute('uv')]
+    // The shade is soft in the outer 7% of its picture, see `createShadeMaterial`.
+    for (let index = 0; index < point.count; index++) uv.setXY(index, 0.5, Math.hypot(point.getX(index), point.getY(index)) > (inside + outside) / 2 ? 0 : 0.07)
+    return ring.translate(x - radius * 0.05, y - radius * 0.08, 0.1)
+  })
+  const [first] = rings
+  if (!first) return new BufferGeometry()
+  const geometry = mergeGeometries(rings)
+  for (const ring of rings) ring.dispose()
+  return geometry
 }
 
 /** A roll with a radius of 1 that looks to the reader: the windings are ridges, and the middle is open. */

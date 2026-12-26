@@ -40,3 +40,13 @@ export const withCovers: Drive = async (page) => {
   const body = png()
   await page.route('https://covers.openlibrary.org/**', (route) => route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body }))
 }
+
+/** No generated picture of the demo loads, so each front has its drawn title. */
+export const withoutCovers: Drive = (page) => page.addInitScript(() => {
+  const source = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
+  if (!source) return
+  Object.defineProperty(HTMLImageElement.prototype, 'src', {
+    ...source,
+    set(this: HTMLImageElement, url: string) { source.set?.call(this, url.startsWith('data:image/svg') ? 'data:,' : url) },
+  })
+})

@@ -7,7 +7,6 @@ import { hash } from '../../design/noise.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
-import { EMOJI, stampText } from './stampEmoji.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
 
 /** The colors of a book. A book without data in the catalog is plain. */
@@ -37,6 +36,8 @@ const FONT_PX = 8
 /** The widths of a scaled text can differ by this part: less than a pixel on the longest spine. */
 const SAME_WIDTH = 0.0035
 const SOME_SIZES = [3.3, 4.1, 4.5, 5.3, 6.7, 7.8, 9.1, 12.7]
+/** The widths of an emoji go up to whole pixels at each size, so a scaled one would have another place. */
+const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u20E3]/u
 let isScaling: boolean | null = null
 
 /** The size of the font for a text of this size. Firefox rounds the sizes, so its texts keep their own ones. There, a new size costs little. */
@@ -95,14 +96,13 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.translate(book.thicknessMm / 2, 0)
     context.rotate(Math.PI / 2)
   }
-  for (const { text, size, align, x, y, width } of lines) {
+  for (const { text, size, align, x, y } of lines) {
     const px = setFont(context, layout, text, size)
     context.textAlign = align
     context.save()
     context.translate(x, y)
     context.scale(size / px, size / px)
-    if (EMOJI.test(text)) stampText(context, text, px, (width * px) / size)
-    else context.fillText(text, 0, 0)
+    context.fillText(text, 0, 0)
     context.restore()
   }
   context.restore()

@@ -146,6 +146,14 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
   return geometry
 }
 
+/** Gives a paper with a picture the real size of its fibers. Its texture coordinates go from 0 to 1 over the picture, see `vertexUv` in `solidMaterial.ts`. */
+export function addGrain(geometry: BufferGeometry): BufferGeometry {
+  const points = geometry.getAttribute('position')
+  const grain = Float32Array.from({ length: points.count * 2 }, (_, at) => (at % 2 === 0 ? points.getX(at / 2) / GRAIN_TILE.length : points.getY((at - 1) / 2) / GRAIN_TILE.width) + 1)
+  geometry.setAttribute('spread', new BufferAttribute(grain, 2))
+  return geometry
+}
+
 /** A sheet that shows a part of a picture. The middle of its upper edge is the origin. */
 export function createPaper(width: number, height: number, rect: readonly [number, number, number, number], form: Pick<SheetForm, 'thickness' | 'corner' | 'curl' | 'seed'> = {}): BufferGeometry {
   return buildSheet({ width, height, rect, ...form }).translate(-width / 2, -height, 0)

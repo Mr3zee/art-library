@@ -453,7 +453,7 @@ the text above:
 | A change of the library after an early entry | The door closes and opens again. | The same picture as before the entry. No shelf moves in front of the reader. |
 | Card of the friend | It is in the holder when the door comes, and it stays there on the way home. | The hand that moves it belongs to the address book. |
 | Duster in the hand | It hangs on its hook before the door closes. | A visit has no duster. |
-| Name card | One folded sheet with printed letters. It is as wide and as high as its texts need, up to 236 x 88 mm, with letters of 15 mm and more. | The words of a visit have at least 11 px in a window of 820x600. |
+| Name card | One folded sheet with typewriter letters (P-204). It is as wide and as high as its texts need, up to 236 x 88 mm, with letters of 15 mm and more. | The words of a visit have at least 11 px in a window of 820x600. |
 | Edge of the door in a visit | 28 px, and the last place of the camera is 21 px further to the right. | The way home covers nothing of the cart. |
 | Holder after a resize | It is at its new place at once. | The size of the window changes the camera at the same moment. |
 

@@ -1,4 +1,5 @@
 import { BufferAttribute, Matrix4, Path, Shape, ShapeGeometry, SphereGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry, type Curve } from 'three'
+import { addGrain } from '../objects/paperSheet.ts'
 import { at, facing } from '../objects/parts.ts'
 import { extrude, tube } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -105,7 +106,7 @@ export function buildTagFace(): BufferGeometry {
   for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / width + 0.5, position.getY(index) / height + 1)
   geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
   geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: position.count }, () => [0, 0, 1, 1]).flat()), 4))
-  return geometry
+  return addGrain(geometry)
 }
 
 const PLY = 0.27
