@@ -25,7 +25,8 @@ export interface SheetForm {
 const EDGE = { width: 0.32, light: 1.09, dark: 0.62, side: 0.8, back: 0.95 }
 /** The rows inside of a round corner, in parts of its radius. */
 const CORNER_ROWS = [0, 0.06, 0.2, 0.42, 0.7, 1]
-const COLUMNS = [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1]
+/** Only a sheet that bends needs points between its two sides. */
+const COLUMNS = { bent: [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1], flat: [0, 1] }
 
 /**
  * A cut sheet of paper with its left lower corner at the origin: a front with fine edges, the cut sides, and the back.
@@ -42,6 +43,7 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
   const indices: number[] = []
   const edge = Math.min(EDGE.width, width / 8, height / 8)
   const round = Math.max(edge * 1.2, Math.min(corner, width / 3, height / 3))
+  const columns = curl === 0 ? COLUMNS.flat : COLUMNS.bent
   const bend = (x: number) => curl * (2 * x / width - 1) ** 2
   const slope = (x: number) => (-4 * curl * (2 * x / width - 1)) / width
   const own = (seed * 0.37) % 1
@@ -78,12 +80,12 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
     const rows = rowsOf(inset)
     const start = positions.length / 3
     for (const { y, left, right } of rows) {
-      for (const share of COLUMNS) {
+      for (const share of columns) {
         const x = left + (right - left) * share
         push(x, y, z, [side * slope(x), 0, side], tint, side === 1)
       }
     }
-    const wide = COLUMNS.length
+    const wide = columns.length
     for (let row = 0; row + 1 < rows.length; row++) {
       for (let column = 0; column + 1 < wide; column++) {
         const at = start + row * wide + column
@@ -97,7 +99,7 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
     const rows = rowsOf(inset)
     const [low, high] = [rows[0], rows.at(-1)]
     if (!low || !high) return []
-    const along = ({ y, left, right }: { y: number; left: number; right: number }) => COLUMNS.map((share) => ({ x: left + (right - left) * share, y }))
+    const along = ({ y, left, right }: { y: number; left: number; right: number }) => columns.map((share) => ({ x: left + (right - left) * share, y }))
     return [...along(low), ...rows.slice(1, -1).map(({ y, right }) => ({ x: right, y })), ...along(high).reverse(), ...rows.slice(1, -1).reverse().map(({ y, left }) => ({ x: left, y }))]
   }
   face(edge, 0, 1, 1)
