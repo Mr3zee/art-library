@@ -208,7 +208,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     items: oneWith('book that shows its front', ({ position }) => position === 'face-out'), states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: titled('Sapiens'), near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: bound('CLOTH', CLOTH), near: [0.8, 0.15], go: inTurn((page) => item(page, CLOTH).focus(), keyed('r'), keyed('r'), leave) }, { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.3], prepare: withoutCovers, go: inTurn(focusedItem(EMOJI), keyed('r'), keyed('r'), leave) }],
     motions: [
       { name: 'Turns from its side to the front', how: 'Press R on a book that lies.', url: '/', items: titled('Sapiens'), before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r')), play: keyed('r') },
-      { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: titled('Sapiens'), before: showFront, play: keyed('r') },
+      { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: titled('Sapiens'), before: inTurn(showFront, (page) => item(page, 'Sapiens').focus()), play: keyed('r'), ends: ['a book that stands', (items) => items.every(({ position }) => position === 'standing')] },
       { name: 'Comes from its front and opens', how: 'Press the book.', url: '/', items: titled('Sapiens'), parts: ['pulled'], papers: ['.page', '.plate-layer', '.note-layer'], ground: 'air', before: showFront, play: async (page) => {
         const { x, y } = await pointOf(page, 'Sapiens')
         await page.mouse.click(x, y)

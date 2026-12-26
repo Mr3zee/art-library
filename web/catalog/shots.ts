@@ -460,6 +460,7 @@ async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
+  if (pictures.length < 2) throw new Error(`${motion.name}: nothing changes in the picture. The action doesn't reach the element.`)
   const frames = await toFrames(desk, pictures, size, Math.round((every * 1000) / 60))
   const cell = { width: STRIP.width, height: Math.round((STRIP.width * size.height) / size.width) }
   const chosen = Array.from({ length: Math.min(STRIP.count, pictures.length) }, (_, index) => pictures[Math.round((index * (pictures.length - 1)) / Math.max(1, Math.min(STRIP.count, pictures.length) - 1))]).filter((each) => each !== undefined)

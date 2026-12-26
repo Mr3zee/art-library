@@ -14,6 +14,11 @@ const moveShelfFails: Drive = async (page) => {
   await page.mouse.move(to.x, to.y, { steps: 6 })
   await page.mouse.up()
 }
+/** The knob is in the middle, so a press on the middle of the slide changes nothing. */
+const pressSlideEnd: Drive = async (page) => {
+  const { right, y } = await objectOf(page, 'desk-slide')
+  await page.mouse.click(right - 40, y)
+}
 const crossOut: Drive = inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click(), word(/^Cross out/, '.page'))
 const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getByRole('button', { name: /^Crossed out/ }).first().click())
 
@@ -120,7 +125,7 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [
       { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer') },
       { name: 'The cap goes on the bell', how: 'Press the bell in the drawer.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-bell') },
-      { name: 'The knob goes to another notch', how: 'Press the end of the slide.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-slide') },
+      { name: 'The knob goes to another notch', how: 'Press the end of the slide.', before: pressed('desk-call', 'desk-drawer'), play: pressSlideEnd },
     ],
   },
   {
