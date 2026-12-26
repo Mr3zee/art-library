@@ -81,8 +81,8 @@ test('the page of the catalog steps through the frames of a motion', async ({ pa
   const press = (name: string) => motion.getByRole('button', { name, exact: true }).click()
   const words = motion.locator('output')
   await motion.scrollIntoViewIfNeeded()
-  // It plays by itself.
-  await expect(words).toHaveText('Frame 3 of 5')
+  // It plays by itself. The last frame stays the longest, so a check can see it.
+  await expect(words).toHaveText('Frame 5 of 5')
   await press('Pause')
   await motion.getByRole('slider').fill('1')
   await expect(words).toHaveText('Frame 1 of 5')
@@ -109,7 +109,7 @@ test('the page of the catalog steps through the frames of a motion', async ({ pa
   await full.getByRole('button', { name: 'Close' }).click()
   await expect(full).toBeHidden()
   await press('Play')
-  await expect(words).toHaveText('Frame 2 of 5')
+  await expect(words).toHaveText('Frame 5 of 5')
   expect(errors).toEqual([])
 })
 
