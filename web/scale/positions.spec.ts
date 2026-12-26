@@ -146,8 +146,10 @@ for (const room of ROOMS) for (const way of ['key', 'right click', 'second finge
 
 for (const room of ROOMS) test(`a cover keeps its print while the item turns its front away: ${room}`, async ({ page }) => {
   await openRoom(page, room)
-  const { itemId } = (await seek(page, { ...WIDE[room], hasCases: false }))[2] ?? {}
-  if (itemId === undefined) throw new Error('The board is empty.')
+  // A real picture is always on its cover. The drawn title comes with the angle, so it is the one that could go away again.
+  const drawn = await page.evaluate(() => window.room.engine.field.places.flatMap(({ book }) => (book.smallCoverUrl || book.mediumCoverUrl ? [] : [book.itemId])))
+  const { itemId } = (await seek(page, { ...WIDE[room], hasCases: false })).find((each) => drawn.includes(each.itemId)) ?? {}
+  if (itemId === undefined) throw new Error('The board has no item without a picture.')
   await turn(page, itemId, 2)
   expect(await positionOf(page, itemId)).toBe('face-out')
   // It looks at each frame that the room draws, until the item stands and is at rest.
