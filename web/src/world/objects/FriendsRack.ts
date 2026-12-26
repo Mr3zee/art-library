@@ -1,15 +1,19 @@
-import { Box3, Group, Mesh, Vector3 } from 'three'
+import { Box3, Group, Matrix4, Mesh, Vector3 } from 'three'
 import { t } from '../../texts/texts.ts'
 import { BOOK } from '../friends/bookPlan.ts'
 import type { Room } from '../room.ts'
 import { SOLID } from '../solids.ts'
-import { addScrew, WALL_Z } from './parts.ts'
+import { LiveForm, type Patch } from './LiveForm.ts'
+import { addScrew, facing, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { turned } from './turned.ts'
+import { addSolder, addWire } from './wire.ts'
 
 /** The free space between the bell and the rack. The bell shakes. */
 const BESIDE_BELL_MM = 42
 const WIRE = 2
+const ROD = { radius: 1.1, bend: 5, solder: 1.55 }
 const FREE = 1.5
 /** The space for the letters, beside the one for the book. */
 const LETTERS_MM = 90
@@ -24,7 +28,7 @@ const HEIGHT = { front: 11, post: 34, back: 46 }
  * @property lip the lower edge of the sheet, above the bookcase. The next letter waits on it while the rack is full.
  * @property bands the heights of the bands that hold it at the wall
  */
-const CHUTE = { sheet: 1.4, lip: { bottom: 61, height: 3, depth: 3.8 }, top: 560, bands: [84, 230, 376, 522], ear: 9 }
+const CHUTE = { sheet: 1.4, lip: { bottom: 61, height: 3, depth: 3.8 }, top: 560, bands: [84, 230, 376, 522], ear: 9, rib: { height: 0.9, width: 5 } }
 const INNER_BOOK = BOOK.width + 2 * BOOK.over + 2 * FREE
 
 /** The two spaces of the rack in millimeters of the room. */
@@ -58,20 +62,22 @@ export class FriendsRack implements Body {
     const { left, right, book, letters } = planRack(room)
     const { top } = room.bookcase
     const brass = new SolidBuilder()
-    const bar = (x: number, y: number, z: number, width: number, height: number, depth: number) => {
-      brass.block({ x, y, z, width, height, depth, bevel: 0.7, grain: height > width ? 'y' : 'x', seed: 7 })
-    }
     const front = BACK_Z + WIRE + DEPTH
-    const width = right - left
-    bar(left, top, BACK_Z, width, TRAY, DEPTH + 2 * WIRE)
-    bar(left, top + HEIGHT.front - WIRE, front, width, WIRE, WIRE)
-    for (const y of [HEIGHT.front - WIRE, HEIGHT.back - WIRE]) bar(left, top + y, BACK_Z, width, WIRE, WIRE)
-    for (const x of [left, letters.left - WIRE, right - WIRE]) {
-      bar(x, top + TRAY, BACK_Z, WIRE, HEIGHT.back - TRAY - WIRE, WIRE)
-      bar(x, top + TRAY, front, WIRE, HEIGHT.front - TRAY - WIRE, WIRE)
-      bar(x, top + HEIGHT.post - WIRE, BACK_Z + WIRE, WIRE, WIRE, DEPTH)
-      bar(x, top + HEIGHT.front, front, WIRE, HEIGHT.post - HEIGHT.front, WIRE)
-    }
+    const half = WIRE / 2
+    const [foot, z] = [top + TRAY - 0.4, { back: BACK_Z + half, front: front + half }]
+    const posts = [left + half, letters.left - half, right - half]
+    const [first = left, middle = left, last = right] = posts
+    brass.block({ x: left, y: top, z: BACK_Z, width: right - left, height: TRAY, depth: DEPTH + 2 * WIRE, bevel: 0.7, grain: 'x', seed: 7, crown: 0.05 })
+    // One wire goes up at the left, over the back, and down at the right.
+    const arch = top + HEIGHT.back - half
+    addWire(brass, [[first, foot, z.back], [first, arch, z.back], [last, arch, z.back], [last, foot, z.back]], ROD.radius, ROD.bend)
+    addWire(brass, [[middle, foot, z.back], [middle, arch, z.back]], ROD.radius)
+    // Each side is a wire that comes up at the front and bends to the back.
+    const side = top + HEIGHT.post - half
+    for (const x of posts) addWire(brass, [[x, foot, z.front], [x, side, z.front], [x, side, z.back]], ROD.radius, ROD.bend)
+    const rail = top + HEIGHT.front - half
+    for (const depth of [z.back, z.front]) addWire(brass, [[first, rail, depth], [last, rail, depth]], ROD.radius)
+    addSolder(brass, [...posts.flatMap((x): [number, number, number][] => [[x, rail, z.back], [x, rail, z.front], [x, side, z.back]]), [middle, arch, z.back]], ROD.solder)
     if (hasChute) addChute(brass, top, letters)
     const mesh = new Mesh(brass.build(), materials.brass)
     mesh.receiveShadow = true
@@ -93,18 +99,52 @@ export class FriendsRack implements Body {
 
 function addChute(brass: SolidBuilder, top: number, { left, right, front }: { left: number; right: number; front: number }) {
   const { sheet, lip, bands, ear } = CHUTE
-  const height = CHUTE.top - HEIGHT.back
-  for (const x of [left - WIRE, right]) brass.block({ x, y: top + HEIGHT.back, z: BACK_Z, width: WIRE, height, depth: front - BACK_Z, bevel: 0.6, grain: 'y', seed: 8 })
+  const foot = top + HEIGHT.post - WIRE / 2
+  const height = top + CHUTE.top - foot
+  for (const x of [left - WIRE, right]) {
+    brass.block({ x: x + 0.3, y: foot, z: BACK_Z, width: WIRE - 0.6, height, depth: front - BACK_Z - 1, bevel: 0.4, grain: 'y', seed: 8 })
+    // The front edge of the sheet is rolled in, so a letter can't cut itself.
+    addWire(brass, [[x + WIRE / 2, foot, front - 1], [x + WIRE / 2, top + CHUTE.top, front - 1]], 1.25)
+  }
   const behind = BACK_Z - sheet
-  brass.block({ x: left - WIRE, y: top + lip.bottom, z: behind, width: right - left + 2 * WIRE, height: CHUTE.top - lip.bottom, depth: sheet, bevel: 0.4, grain: 'y', seed: 9, crown: 0.22 })
-  brass.block({ x: left, y: top + lip.bottom, z: BACK_Z, width: right - left, height: lip.height, depth: lip.depth, bevel: 1.2, grain: 'x', seed: 10 })
+  const back = pressedSheet(left - WIRE, top + lip.bottom, right - left + 2 * WIRE, CHUTE.top - lip.bottom)
+  brass.add(back, new Matrix4(), (x) => 1 - 0.3 * Math.exp(-Math.min(x - left + WIRE, right + WIRE - x) / 2.5), 9)
+  back.dispose()
+  brass.block({ x: left, y: top + lip.bottom, z: BACK_Z, width: right - left, height: lip.height, depth: lip.depth, bevel: 1.2, grain: 'x', seed: 10, crown: 0.2 })
+  const wide = right - left + 2 * (WIRE + ear)
   for (const y of bands) {
-    brass.block({ x: left - WIRE - ear, y: top + y, z: behind - 1.6, width: right - left + 2 * (WIRE + ear), height: 6, depth: 1.6, bevel: 0.5, grain: 'x', seed: 11 })
+    brass.plate({ x: left - WIRE - ear, y: top + y, z: behind - 1.6, width: wide, height: 8, depth: 1.6, bevel: 0.5, round: 3.9, corners: 6 })
     for (const x of [left - WIRE - ear / 2, right + WIRE + ear / 2]) {
-      addScrew(brass, x, top + y + 3, behind, 1.7, x)
-      brass.block({ x: x - 2, y: top + y + 1, z: WALL_Z, width: 4, height: 4, depth: behind - 1.6 - WALL_Z, bevel: 0.6, grain: 'x', seed: 12 })
+      addScrew(brass, x, top + y + 4, behind, 2.1, x)
+      // A turned foot on the wall carries the band.
+      const long = behind - 1.6 - WALL_Z
+      brass.add(turned([[0, 0], [7, 0], [7, 1.2], [5, 2.4], [3, 5], [2.4, 9], [2.4, long - 6], [3.2, long - 2], [3.2, long], [0, long]], 12), facing(x, top + y + 4, WALL_Z))
     }
   }
+}
+
+/** The back of the chute: a brass sheet with pressed ribs, which make it stiff. A letter slides on them. */
+function pressedSheet(x: number, y: number, width: number, height: number) {
+  const { sheet, rib } = CHUTE
+  const columns = 65
+  const ribs = [0.24, 0.5, 0.76].map((share) => share * width)
+  const front = (across: number) => BACK_Z + rib.height * ribs.reduce((sum, middle) => sum + (Math.abs(across - middle) < rib.width ? 0.5 + 0.5 * Math.cos(((across - middle) / rib.width) * Math.PI) : 0), 0)
+  const face = (depth: number, out: number): Patch => ({
+    columns, rows: 2, out: [0, 0, out],
+    at: (column, row, spot) => {
+      const across = (column / (columns - 1)) * width
+      Object.assign(spot, { x: x + across, y: y + row * height, z: front(across) - depth })
+    },
+  })
+  const end = (up: number, out: number): Patch => ({
+    columns, rows: 2, out: [0, out, 0],
+    at: (column, row, spot) => {
+      const across = (column / (columns - 1)) * width
+      Object.assign(spot, { x: x + across, y: up, z: front(across) - row * sheet })
+    },
+  })
+  // `SolidBuilder.add` makes the pattern of the brass larger.
+  return new LiveForm([face(0, 1), face(sheet, -1), end(y, -1), end(y + height, 1)], 8).geometry
 }
 
 const rack = (hasChute: boolean) => defineObject({

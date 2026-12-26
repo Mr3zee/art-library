@@ -40,7 +40,8 @@ export const room: RoomDescription = {
     lampShade: ORANGE,
     label: { holder: buildTapeHolder, metal: PAINTS.chrome, letters: 12.8, tape: TAPE, spareTape: HAND_TAPE },
     cratePaint: PAINTS.ivory.color,
-    bookCloth: ORANGE,
+    // The orange of the hand is a paint. Cloth takes the dye deeper, so the book is not the loudest thing on the wall.
+    bookCloth: colors.bookCloth,
     paints: PAINTS,
     hand: { color: ORANGE, metalness: 0, roughness: 0.3 },
     light: WARM_LIGHT,

@@ -139,7 +139,7 @@ because the sender canceled it. The paper then sinks out of the view.
 
 | Part | How it is built |
 |---|---|
-| Chute | A sheet of brass with two rails on the back posts of the rack. Four bands with screws and arms hold it at the wall. It has no front. Its upper end is above each window. |
+| Chute | A sheet of brass with three pressed ribs and two sides on the back posts of the rack. Four bands with screws and turned feet hold it at the wall. It has no front. Its upper end is above each window. |
 | Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
 | More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
 | A letter that nobody opened | It stands on one corner |
@@ -376,7 +376,11 @@ The plate is a small printed card of cream paper with an engraved frame. Its pic
 The door is one leaf of oak with two rows of panels and a flat rail between them. It has a brass bolt at its left edge and a holder for a card on the rail.
 
 - It is a thing in the place of the reader. Its distance from the camera is fixed, and it is nearer than each lane of a book.
-- It is longer than each window, and the panels repeat from its left edge. So no window needs another geometry, and a resize creates no texture (T-078).
+- It is longer than each window, and the panels repeat from its left edge. So a resize creates no texture (T-078). Only the part of the rail over the
+  window has the length of the window.
+- The rail has two parts. The first one always holds the door at the edge of the window. The second one hangs on flat arms from the beam above the window:
+  it comes down before the wheels roll on it, and it goes up after them. The wheels wait at the edge until it is there.
+- The light on the door is a part of its shader and throws no shadows. So the brass, the card, the note, and the pin have their own soft ones (`softShade.ts`).
 - The holder slides along the rail to the middle of the window after a resize.
 - The card in the holder has the size of the reader's card at the front desk, at most the window without 28 px. A long address goes on in the next line, and
   `useWholeLines` slides it when it has more lines than the card. It is never cut (T-101).
@@ -387,7 +391,7 @@ today (`isRoomBusy`). So nothing is between the door and the room (P-089).
 
 | Step | What happens | Calls |
 |---|---|---|
-| 1. Close | The door slides in from the right. The card goes into the holder. | `firstPage`, sent at the press on "Visit" |
+| 1. Close | The rail comes down, and the door slides in from the right. The card goes into the holder. | `firstPage`, sent at the press on "Visit" |
 | 2. Wait | The bolt is shut. After 2 seconds without an answer, the card shows "Waiting for an answer" in pencil. | A page can take 35 seconds. |
 | 3. Change | Behind the door, the bookcase gets the books of the friend, and the room gets the other wallpaper. | None |
 | 4. Open | The bolt slides back. The door opens by the loaded share: (`firstItem` + the items of the page) / `itemCount`. An empty library counts as loaded. | `nextPage` until `nextPage` is absent |
@@ -449,7 +453,7 @@ the text above:
 | A change of the library after an early entry | The door closes and opens again. | The same picture as before the entry. No shelf moves in front of the reader. |
 | Card of the friend | It is in the holder when the door comes, and it stays there on the way home. | The hand that moves it belongs to the address book. |
 | Duster in the hand | It hangs on its hook before the door closes. | A visit has no duster. |
-| Name card | It is as wide and as high as its texts need, up to 236 x 88 mm, with letters of 15 mm and more. | The words of a visit have at least 11 px in a window of 820x600. |
+| Name card | One folded sheet with printed letters. It is as wide and as high as its texts need, up to 236 x 88 mm, with letters of 15 mm and more. | The words of a visit have at least 11 px in a window of 820x600. |
 | Edge of the door in a visit | 28 px, and the last place of the camera is 21 px further to the right. | The way home covers nothing of the cart. |
 | Holder after a resize | It is at its new place at once. | The size of the window changes the camera at the same moment. |
 

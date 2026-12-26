@@ -6,6 +6,7 @@ import { t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
+import { styleOf } from '../objects/envelopeForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { outlineOf } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
@@ -235,6 +236,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       motor: engine.motor,
       width: width / UNIT,
       height: height / UNIT,
+      style: styleOf(letter.id),
       seed: letter.id.length + (letter.id.codePointAt(letter.id.length - 1) ?? 0),
       depth: () => depthOf(rect),
       onShow: (outline) => {
