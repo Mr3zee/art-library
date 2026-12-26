@@ -449,11 +449,13 @@ for (const [width, height] of [[1150, 650], [820, 460], [390, 844]] as const) {
       const found = await book(page).locator('.book-side:not([inert]) .book-page[data-kind="hidden"]').evaluateAll((pages) => pages.map((each) => ({
         over: Math.max(each.scrollHeight - each.clientHeight, each.scrollWidth - each.clientWidth),
         cut: [...each.querySelectorAll<HTMLElement>('h2, h3, p, li > span, li button')].filter((word) => word.scrollHeight > word.clientHeight + 1 && word.clientHeight > 0).map((word) => word.textContent),
+        // A letter such as "g" reaches below its line, and the browser doesn't count it.
+        tight: [...each.querySelectorAll('li > span')].filter((words) => words.getBoundingClientRect().bottom - (words.lastElementChild?.getBoundingClientRect().bottom ?? 0) < 1.5).map((words) => words.textContent),
         items: [...each.querySelectorAll('li button')].map((word) => word.getAttribute('aria-label') ?? ''),
       })))
-      for (const { over, cut, items: names } of found) {
+      for (const { over, cut, tight, items: names } of found) {
         expect.soft(over, name).toBeLessThanOrEqual(0)
-        expect.soft(cut, name).toEqual([])
+        expect.soft([...cut, ...tight], name).toEqual([])
         for (const one of names) items.add(one)
       }
       expect.soft((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])

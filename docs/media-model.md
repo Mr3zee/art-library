@@ -1022,7 +1022,7 @@ The page changes nothing that a friend gets. The view model now reads the librar
 | 3 | The same file: `setHidden`, `fail` | Does a refused change show the state of the server? The view model keeps no state of its own. The preview belongs to `LibraryStore`, and it ends with the answer. |
 | 4 | `friends/HiddenItems.kt`, complete | Which facts are on a line? The title, the people, and the years. No note, no rating, and no date of the reader. |
 | 5 | `session/SessionStore.kt`: `clearLibraries` | Not changed. Does the end of a session clear the rooms and all libraries? |
-| 6 | `showsNothingOfAnotherReader` and `aRefusedChangeGoesBackForEachKind` in `HiddenItemsTest` | The tests have the names of the rules. |
+| 6 | `HiddenItemsTest`: `showsNothingOfAnotherReader`, `aRefusedChangeGoesBackForEachKind`, `aRoomThatIsClosedForFriendsKeepsItsList`, `anItemInTheCrateHasNoLine` | The tests have the names of the rules. |
 
 ### Limits and time
 
