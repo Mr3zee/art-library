@@ -15,7 +15,7 @@ export class PageText {
   private readonly rig: CameraRig
   private readonly motor: Motor
   private readonly note: FoldedNote
-  /** Only a book has it. */
+  /** The bookplate of a book, or the label of a film. */
   private readonly plate: Bookplate3D | undefined
   private readonly ink: InkPicture
   /** The elements with the real text. */
@@ -75,7 +75,7 @@ export class PageText {
     // The open note lies over the pages, so only the rubber on it covers it.
     const isNotePicture = !isReading || note.isOnItsWay || (note.isOpen ? this.isNoteCovered : this.isCovered)
     this.showOne(materials.noteInk, note.ink, note.layer, isNotePicture, isReading && !note.isOnItsWay, ratio)
-    // The two prints of the bookplate have the same place.
+    // The two prints of a plate have the same place.
     if (plate) this.showOne(materials.plateInks[0], plate.inks[0], plate.layer, !isReading || this.isCovered || plate.isMoving, isReading && !plate.isMoving, ratio)
   }
 

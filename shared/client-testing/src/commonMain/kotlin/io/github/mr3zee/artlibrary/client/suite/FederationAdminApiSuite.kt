@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
@@ -68,11 +69,11 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
         val gateway = newGateway()
         register("ann", gateway)
         assertEquals(FederationSettings(mode = FederationMode.OFF, proxy = ProxyState.NO_PROBLEM), gateway.federation.getSettings())
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.setMode(FederationMode.OPEN) }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.rotateKey("wrong") }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.finishKeyRotation("wrong") }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.confirmKeyBackup("wrong") }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.runSelfTest() }
+        assertRefused(ApiErrorReason.NO_DOMAIN) { gateway.federation.setMode(FederationMode.OPEN) }
+        assertRefused(ApiErrorReason.NO_DOMAIN) { gateway.federation.rotateKey("wrong") }
+        assertRefused(ApiErrorReason.NO_DOMAIN) { gateway.federation.finishKeyRotation("wrong") }
+        assertRefused(ApiErrorReason.NO_DOMAIN) { gateway.federation.confirmKeyBackup("wrong") }
+        assertRefused(ApiErrorReason.NO_DOMAIN) { gateway.federation.runSelfTest() }
         assertEquals(FederationMode.OFF, gateway.federation.setMode(FederationMode.OFF).mode)
     }
 
@@ -150,21 +151,21 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
         // A real instance finishes the rotation later, when its document has the new key.
         val new = assertNotNull(federation.rotateKey(old.id).key)
         assertTrue(new.rotationWaits || new.id != old.id && !new.backupConfirmed)
-        if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.confirmKeyBackup(old.id) }
+        if (!new.rotationWaits) assertRefused(ApiErrorReason.KEY_CHANGED) { federation.confirmKeyBackup(old.id) }
         assertNotEquals("", new.document)
     }
 
     @Test
     fun rotatesOnlyFromTheCurrentKey() = test {
         val old = assertNotNull(federation.getSettings().key)
-        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey("wrong") }
+        assertRefused(ApiErrorReason.KEY_CHANGED) { federation.rotateKey("wrong") }
         federation.setMode(FederationMode.OFF)
-        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        assertRefused(ApiErrorReason.MODE_OFF) { federation.rotateKey(old.id) }
         assertEquals(old, federation.setMode(FederationMode.OPEN).key)
 
         val new = assertNotNull(federation.rotateKey(old.id).key)
         // A second click makes no second key.
-        if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        if (!new.rotationWaits) assertRefused(ApiErrorReason.KEY_CHANGED) { federation.rotateKey(old.id) }
         assertEquals(new.id to new.nextKeyId, assertNotNull(federation.getSettings().key).let { it.id to it.nextKeyId })
     }
 
@@ -192,7 +193,7 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
     fun finishesNoRotationThatDoesNotWait() = test {
         val key = assertNotNull(federation.getSettings().key)
         assertEquals(null, key.nextKeyId)
-        assertError(409, ApiErrorCode.CONFLICT) { federation.finishKeyRotation("wrong") }
+        assertRefused(ApiErrorReason.NO_ROTATION) { federation.finishKeyRotation("wrong") }
         assertEquals(key, federation.finishKeyRotation(key.id).key)
     }
 

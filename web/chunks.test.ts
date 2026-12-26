@@ -20,7 +20,7 @@ const FIRST: Limits = {
   things: [206.2, 69.2],
   /** The room that the reader sees first. */
   bookRoom: [34, 12.9],
-  client: [1720, 476],
+  client: [1800, 492],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
@@ -36,7 +36,7 @@ const LATE: Limits = {
   /** Only a reader with films loads it. */
   filmRoom: [53.2, 21.3],
   /** The papers of an open film can and of the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
-  filmPapers: [18.4, 6.9],
+  filmPapers: [20.9, 7.7],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [9.8, 4.2],
 }

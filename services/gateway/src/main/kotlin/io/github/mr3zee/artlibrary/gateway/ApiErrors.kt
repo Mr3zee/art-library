@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -33,6 +34,7 @@ internal class ApiException(
     val code: ApiErrorCode,
     message: String,
     cause: Throwable? = null,
+    val reason: ApiErrorReason? = null,
 ) : Exception(message, cause) {
     override val message: String = message
 }
@@ -56,7 +58,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
                 log.warn("{} failed: {}", call.loggedRequest(), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
-            call.respond(e.status, ApiError(e.code, e.message))
+            call.respond(e.status, ApiError(e.code, e.message, e.reason))
         }
         exception<BadRequestException> { call, e ->
             // The JSON reader wraps the exception of a body that is too large.

@@ -225,11 +225,25 @@ database:
 By default, the web app isn't on port 443. With `WEB_APP_PUBLIC=true` in `.env` and a new `docker compose up --detach --wait`, everybody can open
 your sign-in page at `https://books.example.org`. Do this only with these settings:
 
-- `REGISTRATION_MODE=invite` or `closed`
+- The registration mode `INVITE` or `CLOSED`, see [Who can register](#who-can-register)
 - `GATEWAY_PUBLIC_URL=https://books.example.org`, so that invite links have the correct address
 - A long password for each account
 
 A VPN is the safer way to reach the web app from outside.
+
+## Who can register
+
+`REGISTRATION_MODE` in `.env` sets the mode only at the first start of the instance. After that, the database has it, and a change of the variable has no
+effect. The first account can always register.
+
+An administrator changes the mode without a restart. `$cookies` and `$api` come from
+[the first sign-in in the terminal](../site/content/run/accounts.md#accounts-in-the-terminal):
+
+```sh
+curl --silent --cookie "$cookies" --request PUT --json '{"registrationMode": "CLOSED"}' $api/admin/registration
+```
+
+The values are `OPEN`, `INVITE`, and `CLOSED`. The answer has the new mode. The accounts and the open invites stay.
 
 ## Add a CAA record
 

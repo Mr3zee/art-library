@@ -2243,7 +2243,7 @@ declined.
 |---|---|
 | F11 | `RunSelfTest` needs its implementation. `PublicNetwork.loadOwnDocument` loads the document of the own domain with `EndpointResolver.forSelfTest`. |
 | F11 | `StartKeyRotation` loads the document one time in the call, for at most 5 seconds. For a static document, the service then checks each minute. |
-| F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION`, and the description has the reason in English. |
+| F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION` and the reason `DOCUMENT_NOT_LOADED`. |
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
@@ -2423,7 +2423,7 @@ needs.
 | Web part of F11 | Show `NOT_CHECKED` and `PRIVATE_ADDRESS` never as a success. Use the reason and not the text of an error. Ask before `finishKeyRotation`: when other instances can't load the new document, all contact stops until they can. |
 | Web part of F11 | After the first start with a domain, the mode is `OFF`. Lead the administrator: backup, self-test, mode, self-test again. |
 | Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
-| Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
+| Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and `ApiError.reason` has the cause. See [Reasons of a refusal](architecture.md#reasons-of-a-refusal). |
 | F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
 | F13 | `WEB_APP_PUBLIC` is the opt-in for the public web app. The proxy and `federation` read it. |
 | F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |

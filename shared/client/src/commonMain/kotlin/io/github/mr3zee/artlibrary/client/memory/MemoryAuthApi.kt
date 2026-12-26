@@ -18,9 +18,7 @@ import io.github.mr3zee.artlibrary.domain.validateUserName
 import kotlin.time.Duration.Companion.days
 
 internal class MemoryAuthApi(private val state: MemoryState, private val call: MemoryCalls) : AuthApi {
-    override suspend fun instance(): InstanceInfo = call {
-        InstanceInfo("Demo library", state.registrationMode, hasAccounts = state.accounts.isNotEmpty())
-    }
+    override suspend fun instance(): InstanceInfo = call { state.instance() }
 
     override suspend fun register(request: RegisterRequest): Account = call {
         state.failEntry()

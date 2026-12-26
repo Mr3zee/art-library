@@ -39,7 +39,7 @@ First steps:
 1. Open `http://localhost:8480`. The gateway serves the web app and the API on this port.
 2. The front desk shows the first card of the library. Write a user name, your name, and a password on it, and press Enter. This
    account can register in every registration mode, and it becomes the administrator.
-3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`. To write an invite, ring the bell on
+3. All other accounts need an invite from the administrator, unless you change the registration mode. To write an invite, ring the bell on
    the bookcase, and select "Write an invite for one new reader" on your card.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
@@ -164,7 +164,7 @@ The services read environment variables:
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
 | `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
-| `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
+| `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. Only for the first start: after that, an administrator [changes the mode](docs/run-an-instance.md#who-can-register). | `invite` | library, all-in-one |
 | `LIBRARY_OPEN_WINGS`: the rooms that this instance has, with commas between them: `books`, `video` for films and series, and `games`. `books` must be in the list. **Films, series, and games have no room in the web app yet**, so only a developer needs another value. The other services ask `library` for the list. After a change, `federation` can need one minute. | `books` | library, all-in-one |
 | `CRATE_MAX_BOOKS`: the most books that wait in the crate of one account, from 24 to 1,000. It only stops a wrong client, because the app refuses a book much earlier. | `64` | library, all-in-one |
 | `CARD_MAX_CROSSED_OUT_LINES`: the most crossed-out lines and crossed-out private notes that one book keeps, from 1 to 1,000. On a full card, the user must rub one out before the next text can be crossed out. | `50` | library, all-in-one |

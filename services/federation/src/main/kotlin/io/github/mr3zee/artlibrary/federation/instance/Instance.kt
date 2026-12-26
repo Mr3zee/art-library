@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.instance
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.domain.DomainPattern
@@ -136,7 +137,7 @@ internal class Instance private constructor(
     }
 
     fun requireDomain(): String =
-        domain ?: fail(ErrorKind.WRONG_STATE, "This instance has no domain. Set FEDERATION_DOMAIN first.")
+        domain ?: fail(ErrorKind.WRONG_STATE, "This instance has no domain. Set FEDERATION_DOMAIN first.", RefusalReason.NO_DOMAIN)
 
     // The functions below need a transaction.
 

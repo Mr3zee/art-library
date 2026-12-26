@@ -1,3 +1,4 @@
+import type { PlatePlace } from '../books/plateShape.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CARD, CARD_FOOT, type CanPlan } from './canPlan.ts'
 
@@ -19,6 +20,9 @@ export function filmNote({ can, card, unit }: CanPlan): { folded: Rect; open: Re
   const top = Math.min(CARD.height - size.height - 1, Math.max(1, middle.y - size.height / 2))
   return { folded: { ...FOLDED, ...PANEL }, open: { left, top, ...size } }
 }
+
+/** The label for friends in the upper right corner of the card. `film.css` keeps the printed head left of it. */
+export const LABEL_PLACE: PlatePlace = { shape: 'tall', sheet: { left: 94.8, top: 2.4, width: 30.7, height: 31.6 } }
 
 /** The place of the ink pad and of the rubber, right of the folded note. */
 export const FILM_FOOT: Rect = { left: 0, top: CARD.height - CARD_FOOT, width: CARD.width, height: CARD_FOOT }
