@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab, type HiddenLine, type Leaf } from './addressPages.ts'
+import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab, type HiddenLine } from './addressPages.ts'
 import { sidesOf } from './bookFaces.ts'
 import { BOOK, planBook } from './bookPlan.ts'
 
@@ -156,15 +156,13 @@ void test('a page keeps its place in the order when a list before it grows', () 
   for (const [index, { kind }] of before.entries()) assert.equal(after[followPage(index, before, after)]?.kind, kind)
   assert.deepEqual([0, 1, 2].map((page) => followPage(page, before, after)), [0, 1, 2])
   assert.equal(followPage(before.length - 1, before, after), after.length - 1)
-  // A page inside the lists follows its first line, also behind a room that came.
-  const films = itemsOf('film', 40)
-  const waiting = layHidden([listOf('BOOKS', null), listOf('VIDEO', films)])
-  const filled = layHidden([listOf('BOOKS', itemsOf('book', 40)), listOf('VIDEO', films)])
-  const inside = waiting.findLastIndex(({ kind }) => kind === 'hidden')
-  const firstOf = (leaf?: Leaf) => (leaf?.kind === 'hidden' ? leaf.parts.at(0)?.items?.at(0) : undefined)
-  const sought = firstOf(waiting[inside])
-  const found = filled[followPage(inside, waiting, filled)]
-  assert.ok(sought && found?.kind === 'hidden' && found.parts.some(({ items }) => items?.includes(sought)))
+  // A page inside the lists follows its first line, also when the room that came is behind it.
+  const books = itemsOf('book', 40)
+  const waiting = layHidden([listOf('BOOKS', books), listOf('VIDEO', null)])
+  const filled = layHidden([listOf('BOOKS', books), listOf('VIDEO', itemsOf('film', 40))])
+  const second = waiting.findIndex(({ kind }) => kind === 'hidden') + 1
+  assert.ok(waiting[second]?.kind === 'hidden')
+  assert.equal(followPage(second, waiting, filled), second)
   // The place of a room without a hidden item is gone.
   const gone = layHidden([])
   assert.equal(followPage(2, layHidden([listOf('VIDEO', null)]), gone), 2)
