@@ -1,8 +1,12 @@
 import { expect, type Page } from '@playwright/test'
+import { tokens } from '../src/design/design.ts'
 import { crossedLine } from './card.ts'
-import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, slowFrames, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectSolid } from './watch.ts'
+
+/** After this time, the foot of the stamp is on the paper. */
+const STAMP_FALLS_MS = tokens['motion.stamp']
 
 /** Winds own ribbons until the card says that there are enough. */
 async function windRibbons(page: Page, count: number, first = 1) {
@@ -195,38 +199,52 @@ for (const isOn of [true, false]) {
   })
 }
 
-test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  const book = await openBook(page, 'Foundation')
-  await book.getByRole('button', { name: 'Write a line' }).click()
-  await rest(page)
-  const seen = await page.evaluate(async () => {
-    const button = [...document.querySelectorAll<HTMLElement>('.entry .page-rating button')][7]
-    const { ink } = window.room.engine.materials
-    if (!button) return []
-    /** How much ink the left edge of the ring has. */
-    const inkOfRing = () => {
-      const canvas = ink.uInk.value?.image as HTMLCanvasElement | undefined
-      const page = document.querySelector('.page-ink')?.getBoundingClientRect()
-      if (!canvas || !page) return 0
-      const box = button.getBoundingClientRect()
-      const scale = canvas.width / page.width
-      const { data } = canvas.getContext('2d')?.getImageData((box.left + box.width / 2 - (box.height / 2) * 0.86 - page.left - 2) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
-      // The line is thinner than a pixel, so two pixels can share it.
-      return Array.from(data).reduce((sum, value, at) => (at % 4 === 3 ? sum + value : sum), 0) / scale
-    }
-    const seen: { time: number; alpha: number }[] = []
-    const start = performance.now()
-    button.click()
-    while (performance.now() - start < 620) {
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-      seen.push({ time: performance.now() - start, alpha: inkOfRing() })
-    }
-    return seen
-  })
-  // The stamp hits the paper after 260 ms, and it is away from the number after 500 ms.
-  expect(seen.filter(({ time }) => time < 200).every(({ alpha }) => alpha < 60)).toBe(true)
-  expect(seen.filter(({ time }) => time > 500).every(({ alpha }) => alpha > 120)).toBe(true)
+test.describe('with the clock of the screen', () => {
+  test.use({ clock: 'real' })
+  /** With 60 ms, a frame can end the time of the stamp on the paper. With 150 ms, the stamp is slower than the real time, see `LONGEST_FRAME`. */
+  for (const milliseconds of [0, 60, 150]) {
+    test(`the ink is on the picture of the page when the stamp lifts, ${milliseconds === 0 ? 'with fast frames' : `with frames of ${String(milliseconds)} ms`}`, { tag: NIGHTLY }, async ({ page }) => {
+      await open(page, 0)
+      const book = await openBook(page, 'Foundation')
+      await book.getByRole('button', { name: 'Write a line' }).click()
+      await rest(page)
+      if (milliseconds > 0) await slowFrames(page, milliseconds)
+      const seen = await page.evaluate(async () => {
+        const button = [...document.querySelectorAll<HTMLElement>('.entry .page-rating button')][7]
+        const { engine } = window.room
+        const { ink } = engine.materials
+        if (!button) return []
+        /** How much ink the left edge of the ring has. */
+        const inkOfRing = () => {
+          const canvas = ink.uInk.value?.image as HTMLCanvasElement | undefined
+          const page = document.querySelector('.page-ink')?.getBoundingClientRect()
+          if (!canvas || !page) return 0
+          const box = button.getBoundingClientRect()
+          const scale = canvas.width / page.width
+          const { data } = canvas.getContext('2d')?.getImageData((box.left + box.width / 2 - (box.height / 2) * 0.86 - page.left - 2) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
+          // The line is thinner than a pixel, so two pixels can share it.
+          return Array.from(data).reduce((sum, value, at) => (at % 4 === 3 ? sum + value : sum), 0) / scale
+        }
+        /** Each frame that the reader sees: the time of the stamp itself since the press, and the ink on the paper below it. */
+        const seen: { time: number; alpha: number }[] = []
+        const draw = engine.draw.bind(engine)
+        engine.draw = () => {
+          draw()
+          seen.push({ time: (engine.stamp as unknown as { time: number }).time, alpha: inkOfRing() })
+        }
+        button.click()
+        do await new Promise((resolve) => requestAnimationFrame(resolve))
+        while (window.room.isMoving)
+        engine.draw = draw
+        return seen
+      })
+      const [before, after] = [seen.filter(({ time }) => time < STAMP_FALLS_MS), seen.filter(({ time }) => time >= STAMP_FALLS_MS)]
+      expect(before.length).toBeGreaterThan(1)
+      expect(after.length).toBeGreaterThan(2)
+      expect(before.filter(({ alpha }) => alpha >= 60), 'The ink is there before the stamp.').toEqual([])
+      expect(after.filter(({ alpha }) => alpha <= 120), 'The stamp was on the paper, and there is no ink.').toEqual([])
+    })
+  }
 })
 
 test('the names of many own ribbons are complete, and the list scrolls', { tag: NIGHTLY }, async ({ page }) => {
