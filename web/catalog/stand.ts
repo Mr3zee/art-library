@@ -6,6 +6,7 @@ import type { Engine } from '../src/world/Engine.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
 import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
+import type { ShownItem } from './pick.ts'
 
 /** A rectangle of the window in CSS pixels. */
 export interface Rect {
@@ -152,20 +153,48 @@ export class Stand {
     return items.length === 0 ? [] : this.engine.field.visible.filter(({ place, isAway }) => items.includes(place.book.itemId) && !isAway)
   }
 
-  /** The corners of the boxes around the parts of the element, in millimeters of the room. */
+  /** The items that the reader sees now, on the boards and in the crate. The item in the hand counts too, at its place on the board. They come board by board, from the left. */
+  get shownItems(): ShownItem[] {
+    const { engine: { field, room, cart } } = this
+    const openings = { bookcase: room.opening, cart }
+    // A board of the bookcase has a side in its middle, and an item on one half never touches an item on the other one.
+    const halfOf = (x: number) => room.bays.findIndex(({ left, right }) => x >= left - 1 && x <= right) + 1
+    const orderOf = ({ mode, place: { area, board } }: (typeof field.visible)[number]) => (mode === 'crate' ? 2e6 : area === 'cart' ? 1e6 : 0) + board
+    return field.visible
+      .filter(({ isAway, mode, place: { area }, front }) => isAway || mode === 'crate' || (front.top > openings[area].bottom && front.bottom < openings[area].top))
+      .sort((a, b) => orderOf(a) - orderOf(b) || a.front.left - b.front.left)
+      .map(({ place: { book, area, board, x }, mode, position, front, marks }) => ({
+        id: book.itemId, title: book.title, kind: book.kind as ShownItem['kind'], binding: book.binding, board: mode === 'crate' ? 'crate' : `${area} ${String(board + 1)}${area === 'cart' ? '' : `, part ${String(halfOf(x))}`}`, position,
+        left: front.left, right: front.right, bottom: front.bottom, top: front.top, thickness: field.sizeOf(book).thickness,
+        hasRating: marks.rating !== null, hasRibbon: marks.status !== null, seasons: book.case?.seasons ?? 0, isFolded: book.case?.isFolded === true,
+      }))
+  }
+
+  /** The items of the element, as they stand now. */
+  get chosenItems(): ShownItem[] {
+    return this.shownItems.filter(({ id }) => this.selection.items.includes(id))
+  }
+
   private get corners(): Vector3[] {
+    return this.boxes.flat()
+  }
+
+  /** The eight corners of each box around a part of the element, in millimeters of the room. */
+  private get boxes(): Vector3[][] {
     this.scene.updateMatrixWorld()
-    const corners: Vector3[] = []
+    const boxes: Vector3[][] = []
     const box = new Box3()
     const matrix = new Matrix4()
     const add = (own: Box3, world: Matrix4, range?: readonly [bottom: number, top: number]) => {
       if (own.isEmpty()) return
+      const corners: Vector3[] = []
       for (const x of [own.min.x, own.max.x]) for (const y of [own.min.y, own.max.y]) for (const z of [own.min.z, own.max.z]) {
         const corner = new Vector3(x, y, z).applyMatrix4(world)
         // The furniture cuts the boards that are out of its opening.
         if (range) corner.y = Math.min(range[1], Math.max(range[0], corner.y))
         corners.push(corner)
       }
+      boxes.push(corners)
     }
     const books = this.engine.pulled.group
     const hasBook = this.parts.some(({ object }) => object === books)
@@ -190,11 +219,11 @@ export class Stand {
         if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), reach?.range?.value)
       }
     }
-    for (const { matrix: own, size } of this.itemPlaces) corners.push(...boxFrom(own, size).corners)
+    for (const { matrix: own, size } of this.itemPlaces) boxes.push(boxFrom(own, size).corners)
     if (hasBook) {
       for (const { object, low, high } of this.engine.pulled.solids.parts) add(new Box3(new Vector3(...low), new Vector3(...high)), object.matrixWorld)
     }
-    return corners
+    return boxes
   }
 
   /** The papers of the selection that are on the window. */
@@ -202,18 +231,35 @@ export class Stand {
     return this.selection.papers.flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]).filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
   }
 
-  /** The part of the window that the element covers now, or `null` when it isn't there. */
-  get rect(): Rect | null {
+  /** The part of the window that each part of the element covers now. */
+  private get rects(): Rect[] {
     const camera = this.view ?? this.engine.rig.camera
     camera.updateMatrixWorld()
-    const points = this.corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1).map(({ x, y }) => ({ x: ((x + 1) / 2) * window.innerWidth, y: ((1 - y) / 2) * window.innerHeight }))
+    const rects = this.boxes.map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
+      const [xs, ys] = [corners.map(({ x }) => ((x + 1) / 2) * window.innerWidth), corners.map(({ y }) => ((1 - y) / 2) * window.innerHeight)]
+      return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+    })
     for (const element of this.papers) {
       const { left, top, right, bottom } = element.getBoundingClientRect()
-      if (right > left && bottom > top) points.push({ x: left, y: top }, { x: right, y: bottom })
+      if (right > left && bottom > top) rects.push({ left, top, right, bottom })
     }
-    if (points.length === 0) return null
-    const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)]
-    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+    return rects
+  }
+
+  /** The part of the window that the element covers now, or `null` when it isn't there. */
+  get rect(): Rect | null {
+    const { rects } = this
+    if (rects.length === 0) return null
+    return { left: Math.min(...rects.map(({ left }) => left)), top: Math.min(...rects.map(({ top }) => top)), right: Math.max(...rects.map(({ right }) => right)), bottom: Math.max(...rects.map(({ bottom }) => bottom)) }
+  }
+
+  /** How much of a part of the window the boxes around the parts of the element cover, from 0 to 1. The empty space between two parts doesn't count. */
+  fillOf({ left, top, right, bottom }: Rect): number {
+    const { rects } = this
+    const steps = Array.from({ length: 40 }, (_, index) => (index + 0.5) / 40)
+    const covered = steps.flatMap((across) => steps.map((down) => ({ x: left + (right - left) * across, y: top + (bottom - top) * down })))
+      .filter(({ x, y }) => rects.some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom))
+    return covered.length / steps.length ** 2
   }
 
   /** From now on, the picture has the view of this moment, also when the reader walks away. */

@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
 import io.github.mr3zee.artlibrary.client.library
 import java.awt.Color
 import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,7 +24,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 
 /** What an export has about other people, and what other people can get of it. */
@@ -56,21 +56,42 @@ class ExportPrivacyTest {
             assertFalse(PRIVATE_MARKER in text || "olga" in text.lowercase())
         }
 
-        // Bob makes a copy of the book for the own wishlist. It is Bob's then, but the picture is Olga's.
-        val friend = bob.friends.getFriends().friends.single().id
-        val seen = assertNotNull(bob.visits.visit(friend).library).items.single()
-        assertFalse(assertIs<CopyResult.Added>(WishlistCopy(bob.books, bob.library, bob.visits).copy(friend, seen, bob.library.getLibrary())).isCoverMissing)
-        clock.advance(1.minutes)
-        val ofBob = bob.download()
-        assertEquals("Olgabook", ofBob.books().records.single().title)
-        assertNull(ofBob.books().records.single().cover)
-        assertTrue(ofBob.keys.none { it.startsWith("covers/") })
-        assertFalse(PRIVATE_MARKER in ofBob.allText() || friend in ofBob.allText() || item in ofBob.allText())
-
         val ofOlga = olga.download()
         assertEquals("covers/$cover.jpg", ofOlga.books().records.single().cover?.file)
         assertTrue(PRIVATE_MARKER in ofOlga.allText())
         assertFalse("bob" in ofOlga.filterKeys { !it.startsWith("covers/") }.allText().lowercase())
+    }
+
+    /** P-196: Bob copies a book of Olga to the own wishlist. The picture is in Bob's export, like an own upload. Nothing else shows Olga. */
+    @Test
+    fun aCopyHasTheCoverAndNothingElseOfTheFriend() = stackTest {
+        val olga = client().also { it.register("olga") }
+        val bob = client().also { it.register("bob") }
+        val coverOfOlga = olga.books.uploadCover(stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png"), "image/png").key
+        val book = olga.books.createManual(ManualBookRequest("Lighthouse", coverKey = coverOfOlga)).id
+        val shelf = ItemPlace.OnShelf(olga.library.getLibrary().shelves.first().id)
+        val item = olga.library.addItem(book, ItemTarget(shelf, 0)).itemId
+        olga.library.setPrivateNotes(item, PrivateNotesRequest(PRIVATE_MARKER))
+        olga.confirmWhatFriendsSee()
+        bob.friends.sendRequest("olga")
+        olga.friends.acceptLetter(olga.friends.getFriends().letters.single().id)
+        val friend = bob.friends.getFriends().friends.single().id
+        val seen = assertNotNull(bob.visits.visit(friend).library).items.single()
+        val copy = assertIs<CopyResult.Added>(WishlistCopy(bob.books, bob.library, bob.visits).copy(friend, seen, bob.library.getLibrary()))
+        assertFalse(copy.isCoverMissing)
+
+        val files = bob.download()
+        val record = files.books().records.single()
+        assertEquals("Lighthouse", record.title)
+        val picture = assertNotNull(record.cover)
+        assertEquals(listOf(picture.file), files.keys.filter { it.startsWith("covers/") })
+        val image = ImageIO.read(files.getValue(picture.file).inputStream())
+        assertEquals(picture.width to picture.height, image.width to image.height)
+
+        val text = files.keys.joinToString("\n") + files.allText()
+        for (ofOlga in listOf(PRIVATE_MARKER, friend, seen.id, item, book, coverOfOlga)) assertFalse(ofOlga in text, ofOlga)
+        val withoutPictures = files.keys.joinToString("\n") + files.filterKeys { !it.startsWith("covers/") }.allText()
+        assertFalse("olga" in withoutPictures.lowercase())
     }
 
     /** The other library finds a book of a source with its key. */

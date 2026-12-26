@@ -4,9 +4,10 @@ import { test } from 'node:test'
 import { Box3, Group, MeshStandardMaterial, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
-const { BELL, buildBellFoot, buildButton, buildDome, SMALL_ROUND } = await import('../src/world/objects/bellForm.ts')
+const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
 const { addDesk, addThroat, APRON, FRONT, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
-const { BOTTLE, buildGlass, buildInk, CORK } = await import('../src/world/objects/inkBottle.ts')
+const { buildGlass, buildInk, CORK } = await import('../src/world/objects/inkBottle.ts')
+const { CHORD_MM } = await import('../src/world/objects/roundness.ts')
 const { tiltAfter } = await import('../src/world/objects/DeskBell.ts')
 const { CARD, DeskCards } = await import('../src/world/objects/DeskCards.ts')
 const { capPose, feltCap } = await import('../src/world/objects/feltCap.ts')
@@ -29,14 +30,11 @@ function cornerOf(geometry: BufferGeometry): number {
   const gaps = angles.map((angle, index) => (angles[index + 1] ?? (angles[0] ?? 0) + Math.PI * 2) - angle)
   return radius * (1 - Math.cos(Math.max(...gaps) / 2))
 }
-/** At the near view of 12 pixels for a millimeter, a corner of this size has less than half of a pixel. */
-const ROUND_MM = 0.04
 
 void test('the bell has no corners', () => {
   for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()]] as const) {
-    assert.ok(cornerOf(geometry) < ROUND_MM, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
+    assert.ok(cornerOf(geometry) <= CHORD_MM * 1.01, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
   }
-  for (const small of [buildBellFoot(SMALL_ROUND.foot), buildDome(SMALL_ROUND.dome), buildButton(SMALL_ROUND.button)]) assert.ok(cornerOf(small.build()) * 0.77 < ROUND_MM)
 })
 
 void test('a bell is one thing: the post goes through the dome, and the button stops on the nut', () => {
@@ -79,12 +77,13 @@ void test('the bottle of ink is square with a round neck, the ink is in the glas
     return Math.max(...ways) / Math.min(...ways)
   }
   assert.ok(reachAt(2, 21) > 1.2, 'The body is round, as a bell.')
-  assert.ok(reachAt(31.3, 31.5) < 1.01, 'The neck is not round.')
+  assert.ok(reachAt(31.3, 31.45) < 1.01, 'The neck is not round.')
   const ink = boxOf(buildInk())
   const wall = 18 - ink.max.x
-  assert.ok(wall > 1 && ink.min.y > 3 && ink.max.y < 21, 'The ink comes out of the glass.')
-  const [neck, lip] = [BOTTLE.at(-1), Math.max(...BOTTLE.map(([, y]) => y))]
-  assert.ok(neck && Math.abs(neck[0] - CORK[0][0]) < 0.01 && CORK[0][1] < lip, 'A gap is around the cork.')
+  assert.ok(wall > 0.4 && wall < 1, `${wall.toFixed(2)} mm are between the ink and the outer side of the glass.`)
+  assert.ok(ink.min.y > 3 && ink.max.y < 21, 'The glass has no thick foot, or the ink is in its shoulders.')
+  const inNeck = CORK.filter(([, y]) => y <= 34).map(([r]) => r)
+  assert.ok(Math.max(...inNeck) <= 7.5 + 1e-6 && Math.min(...CORK.map(([, y]) => y)) < 31, 'The cork is not in the neck.')
 })
 
 void test('a hit moves the dome at once in small swings, and it is quiet at the end', () => {

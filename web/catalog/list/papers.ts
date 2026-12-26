@@ -1,4 +1,5 @@
 import { clicked, failing, filled, hovered, inTurn, keyed, labelOf, objectOf, openBook, openLabel, pointOf, press, pressed, removeShelf, word } from '../drives.ts'
+import { neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const FLAT = { items: [], ground: 'air', turn: null, room: 'books' } as const
@@ -12,6 +13,11 @@ const moveShelfFails: Drive = async (page) => {
   await page.mouse.down()
   await page.mouse.move(to.x, to.y, { steps: 6 })
   await page.mouse.up()
+}
+/** The knob is in the middle, so a press on the middle of the slide changes nothing. */
+const pressSlideEnd: Drive = async (page) => {
+  const { right, y } = await objectOf(page, 'desk-slide')
+  await page.mouse.click(right - 40, y)
 }
 const crossOut: Drive = inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click(), word(/^Cross out/, '.page'))
 const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getByRole('button', { name: /^Crossed out/ }).first().click())
@@ -61,9 +67,9 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
     states: [
-      { name: 'Read', near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: ['item-8', 'item-11', 'item-14', 'item-15', 'item-16', 'item-23'], ground: 'floor', turn: [30, 20], near: [0.5, 0.12] },
+      { name: 'Read', near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'floor', turn: [30, 20], near: [0.5, 0.12] },
     ],
-    motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: ['item-14'], papers: ['.page', '.plate-layer', '.note-layer'], play: async (page) => {
+    motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: titled('Foundation'), papers: ['.page', '.plate-layer', '.note-layer'], play: async (page) => {
       const { x, y } = await pointOf(page, 'Foundation')
       await page.mouse.click(x, y)
     } }],
@@ -119,7 +125,7 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [
       { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer') },
       { name: 'The cap goes on the bell', how: 'Press the bell in the drawer.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-bell') },
-      { name: 'The knob goes to another notch', how: 'Press the end of the slide.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-slide') },
+      { name: 'The knob goes to another notch', how: 'Press the end of the slide.', before: pressed('desk-call', 'desk-drawer'), play: pressSlideEnd },
     ],
   },
   {

@@ -93,7 +93,9 @@ internal class MemoryVisitApi(
             }
         }
         val cover = items.find { it.id == itemId }?.record?.cover ?: noCover()
-        val key = "cover-copy-${cover.largeUrl.hashCode().toUInt().toString(16)}"
+        val key = "cover-${cover.largeUrl.hashCode().toUInt().toString(16)}"
+        // The demo has some covers only as an address on the internet, and the export must not load them.
+        if (cover.largeUrl.startsWith("data:")) state.uploads.getOrPut(state.session().account.id, ::mutableSetOf) += key
         state.covers.getOrPut(key) {
             RecordCover(key, cover.largeUrl, cover.width, cover.height, cover.dominantColors, cover.smallUrl, cover.mediumUrl)
         }

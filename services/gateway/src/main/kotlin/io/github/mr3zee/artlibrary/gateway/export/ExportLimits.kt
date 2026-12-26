@@ -24,25 +24,34 @@ internal class ExportLimits(
     private val maxCoverBytes: Long = MAX_COVER_BYTES,
     private val time: TimeSource = TimeSource.Monotonic,
 ) {
-    private val running = mutableSetOf<String>()
+    private val running = mutableSetOf<Place>()
 
     /** The last start of each account. A start that is older than [pause] goes away with the next export. */
     private val starts = mutableMapOf<String, TimeMark>()
 
-    /** Runs [export], or throws the reason why it can't run now. */
-    suspend fun <T> withPlace(accountId: String, export: suspend () -> T): T {
-        start(accountId)
+    /** The place of one running export. */
+    inner class Place(val accountId: String) {
+        /**
+         * Gives the place back. Call it when the work is done, and before the browser can see the end of the answer. Otherwise the next export of a fast browser
+         * finds the place still taken. A second call does nothing.
+         */
+        fun free() = end(this)
+    }
+
+    /** Runs [export], or throws the reason why it can't run now. The place is free at the end of [export] at the latest, see [Place.free]. */
+    suspend fun <T> withPlace(accountId: String, export: suspend (Place) -> T): T {
+        val place = start(accountId)
         try {
-            return export()
+            return export(place)
         } finally {
-            end(accountId)
+            place.free()
         }
     }
 
     @Synchronized
-    private fun start(accountId: String) {
+    private fun start(accountId: String): Place {
         starts.values.removeAll { it.elapsedNow() >= pause }
-        if (accountId in running || accountId in starts) {
+        if (running.any { it.accountId == accountId } || accountId in starts) {
             throw ApiException(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS, "You asked for a copy a moment ago. Wait a minute.")
         }
         if (running.size >= maxRunning) {
@@ -50,13 +59,13 @@ internal class ExportLimits(
                 HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE, "The library makes copies for other readers now. Try again later.",
             )
         }
-        running += accountId
         starts[accountId] = time.markNow()
+        return Place(accountId).also { running += it }
     }
 
     @Synchronized
-    private fun end(accountId: String) {
-        running -= accountId
+    private fun end(place: Place) {
+        running -= place
     }
 
     fun checkSize(coverBytes: Long) {

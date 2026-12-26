@@ -29,6 +29,9 @@ const HANG = BELL.dome.top
  */
 const HIT = { tilt: 0.09, swings: 6, seconds: (tokens['motion.shake'] / 1000) * 1.4 } as const
 
+/** The finger needs so long to push the button down, in seconds. */
+const STROKE = (tokens['motion.shake'] / 1000) * 0.16
+
 /** The tilt of the dome so long after the hit. It is 0 at the start and at the end, and it gets smaller all the time. */
 export function tiltAfter(seconds: number): number {
   const way = seconds / HIT.seconds
@@ -44,8 +47,8 @@ export class DeskBell implements Body {
   private readonly press = new Spring(0, 0.01, tokens['motion.pull'])
   /** The time since the hit, or `null` for a quiet dome. */
   private sinceHit: number | null = null
-  /** The button is on its way down after a press, and the hit comes at its end. */
-  private isStriking = false
+  /** The button is on its way down after a press, and the hit comes at its end. `null` when nobody presses it. */
+  private stroke: { from: number; seconds: number } | null = null
   private readonly ebonite: Material = createEbonite(false)
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
@@ -127,8 +130,7 @@ export class DeskBell implements Body {
 
   ring() {
     if (prefersReducedMotion()) return
-    this.press.push(-160)
-    this.isStriking = true
+    this.stroke = { from: Math.min(0, this.press.value), seconds: 0 }
     this.motor.start(this.step)
   }
 
@@ -137,11 +139,17 @@ export class DeskBell implements Body {
       this.sinceHit += seconds
       if (this.sinceHit >= HIT.seconds) this.sinceHit = null
     }
-    const isPressed = this.press.step(seconds)
-    if (this.isStriking && (this.press.value <= -BELL.travel || !isPressed)) {
-      this.isStriking = false
-      this.sinceHit = 0
+    const { stroke } = this
+    if (stroke) {
+      stroke.seconds += seconds
+      const way = Math.min(1, stroke.seconds / STROKE)
+      this.press.hold(stroke.from + (-BELL.travel - stroke.from) * way * way * (3 - 2 * way), 0)
+      if (way === 1) {
+        this.stroke = null
+        this.sinceHit = 0
+      }
     }
+    const isPressed = stroke !== null || this.press.step(seconds)
     // The button stops on the nut.
     this.button.position.y = Math.max(-BELL.travel, Math.min(0, this.press.value))
     this.dome.rotation.z = this.sinceHit === null ? 0 : tiltAfter(this.sinceHit)

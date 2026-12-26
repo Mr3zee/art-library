@@ -131,7 +131,8 @@ const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
     }
     #pragma unroll_loop_end
     vec3 totalDiffuse = diffuseColor.rgb * (vSoft + beams * RECIPROCAL_PI);
-    vec3 totalSpecular = vShine;
+    // The duster gets darker near the lamp, see TOO_NEAR_MM in DusterObject, and so does its shine.
+    vec3 totalSpecular = vShine * diffuse;
     `
   shader.fragmentShader = (pixels.slice(0, start) + light + pixels.slice(end)).replace('#include <common>', `#include <common>\n${kept}`)
 }

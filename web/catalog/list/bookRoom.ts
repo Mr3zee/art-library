@@ -1,18 +1,32 @@
-import { chooseShelf, drag, failing, focused, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
-import { withCovers } from '../inventedCover.ts'
-import type { Drive, WorldElement } from '../types.ts'
+import { chooseShelf, drag, failing, focused, focusedItem, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, leave, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
+import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
+import { withCovers, withoutCovers } from '../inventedCover.ts'
+import type { WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
-const BOOK_ID = 'item-30'
-/** The books of a full board. The first one turns, and the last ones go to the next board. */
-const PUSHED = ['item-59', 'item-95', 'item-98', 'item-107']
-const STACK = ['item-12', 'item-13', 'item-14', 'item-17']
-/** The books in the crate of the demo. */
-const CRATED = ['item-37', 'item-68', 'item-81', 'item-34']
-
-/** The keyboard isn't at the book any more, so the book has no line of light. */
-const leave: Drive = (page) => page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+/** All books of the first board with many books. The reader sees the board below it too. */
+const FULL_BOARD: Pick = (items) => {
+  const full = items.map(({ board }) => items.filter((each) => each.board === board)).find((row) => row.length > 10)
+  if (!full) throw new Error('The reader sees no board with more than 10 books.')
+  return full
+}
+const ON_TWO_BOARDS = ['books on two boards', (items: readonly ShownItem[]) => new Set(items.map(({ board }) => board)).size === 2] as const
+const IN_CRATE = ['the book in the crate', (items: readonly ShownItem[]) => items.every(({ board }) => board === 'crate')] as const
+/** The library with 300 books has one. */
+const EMOJI = oneWith('book with emoji in its title', ({ title }) => /\p{Extended_Pictographic}/u.test(title))
+const STACK = stackOf('BOOK', 4)
+/** The book that stands at the left of the stack, and then the stack. */
+const BESIDE_STACK: Pick = (items) => {
+  const stack = STACK(items)
+  const beside = items[items.findIndex((each) => stack.includes(each)) - 1]
+  if (beside?.position !== 'standing' || beside.board !== stack[0]?.board) throw new Error('No book stands at the left of the stack.')
+  return [beside, ...stack]
+}
+const inStack: Pick = (items) => STACK(items).slice(1, 2)
+/** @param binding as the client names it */
+const bound = (binding: string, title: string) => oneWith(`book "${title}" with the binding ${binding}`, (each) => each.title === title && each.binding === binding)
+const CLOTH = 'The Fellowship of the Ring'
 
 /** A book of the first board of the view shows its front. */
 const showFront = inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), keyed('r'), leave)
@@ -143,11 +157,11 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-crate', name: 'Wooden crate on the floor', room: 'books', zone: 'Floor', files: ['world/objects/CrateObject.ts', 'world/objects/trapdoor.ts', 'world/objects/crateForm.ts'], url: '/', parts: ['objects.crate'], ground: 'floor',
-    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'Full', url: '/?crate=full', items: [...CRATED, 'item-65', 'item-80', 'item-26'], near: [0.4, 0.2] }, { name: 'With an open floor', url: '/?crate=4', items: CRATED, ground: 'air', go: pressed('crate-ring') }],
+    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'Full', url: '/?crate=full', items: inCrate(7), near: [0.4, 0.2] }, { name: 'With an open floor', url: '/?crate=4', items: inCrate(4), ground: 'air', go: pressed('crate-ring') }],
     motions: [
-      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?crate=4', items: CRATED, ground: 'air', play: (page) => press(page, 'crate-ring') },
-      { name: 'The floor shuts', how: 'Press "Close the floor" on the strip of paper.', url: '/?crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => word('Close the floor', '.crate-strip')(page) },
-      { name: 'The books fall', how: 'Pull the ring a second time.', url: '/?crate=4', items: CRATED, ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
+      { name: 'The floor opens', how: 'Pull the ring one time.', url: '/?crate=4', items: inCrate(4), ground: 'air', play: (page) => press(page, 'crate-ring') },
+      { name: 'The floor shuts', how: 'Press "Close the floor" on the strip of paper.', url: '/?crate=4', items: inCrate(4), ground: 'air', before: pressed('crate-ring'), play: (page) => word('Close the floor', '.crate-strip')(page) },
+      { name: 'The books fall', how: 'Pull the ring a second time.', url: '/?crate=4', items: inCrate(4), ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
     ],
   },
   {
@@ -163,38 +177,39 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
   },
   {
-    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
+    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: bound('PAPER', BOOK), papers: [], ground: 'floor',
     states: [
-      { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: ['item-27'], near: [0.5, 0.2] }, { name: 'Leather', items: ['item-8'], near: [0.4, 0.2] },
+      { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: bound('CLOTH', CLOTH), near: [0.5, 0.2] }, { name: 'Leather', items: bound('LEATHER', 'Dune'), near: [0.4, 0.2] },
+      { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.35] },
       { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() },
     ],
     motions: [
-      { name: 'Turns on its board', how: 'Press R on a book with space around it.', items: ['item-75'], before: (page) => item(page, 'Sapiens').focus(), play: keyed('r') },
-      { name: 'Pushes the last books to the next board', how: 'Press R on a book of a full board.', url: '/?books=300', items: PUSHED, before: (page) => page.locator('.mirror [data-item="item-59"]').focus(), play: keyed('r') },
-      { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } },
+      { name: 'Turns on its board', how: 'Press R on a book with space around it.', items: titled('Sapiens'), before: (page) => item(page, 'Sapiens').focus(), play: keyed('r') },
+      { name: 'Pushes the last books to the next board', how: 'Press R on a book of a full board.', url: '/?books=300', items: FULL_BOARD, before: focusedItem(FULL_BOARD), play: keyed('r'), ends: ON_TWO_BOARDS },
+      { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) }, ends: IN_CRATE },
       { name: 'Refused by the cart', how: 'Drag a book of the library to the cart.', parts: ['piece:cart', 'piece:cart boards', 'objects.sign'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
     ],
   },
   {
     id: 'book-row', name: 'Row of books with rating stickers', room: 'books', zone: 'Books', files: ['world/books/ItemField.ts', 'world/books/spineColors.ts', 'world/ratingRing.ts', 'world/StandingRoom.ts'], url: '/', parts: [], papers: [], ground: 'floor',
-    items: ['item-23', 'item-26', 'item-27', 'item-30', 'item-31'], states: [{ name: 'At rest', near: [0.3, 0.8] }, { name: 'The heads of the spines', near: [0.55, 0.15] }], motions: [],
+    items: neighbors(5, 'books from the guide of the hitchhiker on, at least three with a rating', (row) => row[0]?.title.startsWith("The Hitchhiker's Guide") === true && row.filter(({ hasRating }) => hasRating).length >= 3), states: [{ name: 'At rest', near: [0.3, 0.8] }, { name: 'The heads of the spines', near: [0.55, 0.15] }], motions: [],
   },
   {
     id: 'book-lying', name: 'Books that lie in a stack', room: 'books', zone: 'Books', files: ['world/books/positions.ts', 'world/books/pose.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
     items: STACK, states: [{ name: 'At rest', near: [0.15, 0.5] }, { name: 'The feet of the books', near: [0.88, 0.5] }],
     motions: [
-      { name: 'A book joins a book that lies', how: 'Press R on the book beside it.', url: '/', items: ['item-75', 'item-76'], before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), (page) => item(page, 'Guns, Germs, and Steel').focus()), play: keyed('r') },
-      { name: 'The stack goes to the next board', how: 'Press R on the book beside the stack, on a full board.', items: ['item-11', ...STACK], before: (page) => page.locator('.mirror [data-item="item-11"]').focus(), play: keyed('r') },
-      { name: 'A book leaves the stack', how: 'Press R on a book in the stack.', before: (page) => page.locator('.mirror [data-item="item-13"]').focus(), play: keyed('r') },
+      { name: 'A book joins a book that lies', how: 'Press R on the book beside it.', url: '/', items: titled('Sapiens', 'Guns, Germs, and Steel'), before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), (page) => item(page, 'Guns, Germs, and Steel').focus()), play: keyed('r'), ends: ['a stack of two books', (items) => stackOf('BOOK', 2)(items).length === 2] },
+      { name: 'The stack goes to the next board', how: 'Press R on the book beside the stack, on a full board.', items: BESIDE_STACK, before: focusedItem(BESIDE_STACK), play: keyed('r'), ends: ON_TWO_BOARDS },
+      { name: 'A book leaves the stack', how: 'Press R on a book in the stack.', before: focusedItem(inStack), play: keyed('r'), ends: ['a stack of all books but one', (items) => stackOf('BOOK', 3)(items).length === items.length - 1] },
     ],
   },
   {
     id: 'book-front', name: 'Book with its cover to the front', room: 'books', zone: 'Books', files: ['world/books/CoverShelf.ts', 'world/books/frontMarks.ts', 'world/books/drawTitle.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
-    items: ['item-4'], states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: ['item-75'], near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: ['item-27'], near: [0.8, 0.15], go: inTurn((page) => item(page, 'The Fellowship of the Ring').focus(), keyed('r'), keyed('r'), leave) }],
+    items: oneWith('book that shows its front', ({ position }) => position === 'face-out'), states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: titled('Sapiens'), near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: bound('CLOTH', CLOTH), near: [0.8, 0.15], go: inTurn((page) => item(page, CLOTH).focus(), keyed('r'), keyed('r'), leave) }, { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.3], prepare: withoutCovers, go: inTurn(focusedItem(EMOJI), keyed('r'), keyed('r'), leave) }],
     motions: [
-      { name: 'Turns from its side to the front', how: 'Press R on a book that lies.', url: '/', items: ['item-75'], before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r')), play: keyed('r') },
-      { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: ['item-75'], before: showFront, play: keyed('r') },
-      { name: 'Comes from its front and opens', how: 'Press the book.', url: '/', items: ['item-75'], parts: ['pulled'], papers: ['.page', '.plate-layer', '.note-layer'], ground: 'air', before: showFront, play: async (page) => {
+      { name: 'Turns from its side to the front', how: 'Press R on a book that lies.', url: '/', items: titled('Sapiens'), before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r')), play: keyed('r') },
+      { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: titled('Sapiens'), before: inTurn(showFront, (page) => item(page, 'Sapiens').focus()), play: keyed('r'), ends: ['a book that stands', (items) => items.every(({ position }) => position === 'standing')] },
+      { name: 'Comes from its front and opens', how: 'Press the book.', url: '/', items: titled('Sapiens'), parts: ['pulled'], papers: ['.page', '.plate-layer', '.note-layer'], ground: 'air', before: showFront, play: async (page) => {
         const { x, y } = await pointOf(page, 'Sapiens')
         await page.mouse.click(x, y)
       } },
@@ -205,11 +220,11 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     url: '/', parts: ['pulled'], items: [], papers: ['.page', '.plate-layer', '.note-layer'], ground: 'air',
     states: [{ name: 'With two reads', turn: [28, 14], near: [0.25, 0.3], go: openBook('Dune') }, { name: 'In the crate, only to read', turn: null, url: '/?crate=4', go: inTurn((page) => page.locator('[data-object^="crate-book "]').first().press('Enter'), word('Open it', '.crate-strip')) }],
     motions: [
-      { name: 'Comes out and opens', how: 'Press the book.', items: [BOOK_ID], play: async (page) => {
+      { name: 'Comes out and opens', how: 'Press the book.', items: titled(BOOK), play: async (page) => {
         const { x, y } = await pointOf(page, BOOK)
         await page.mouse.click(x, y)
       } },
-      { name: 'Shuts and goes back', how: 'Press Escape, or the room beside the book.', items: [BOOK_ID], before: openBook(BOOK), play: (page) => page.keyboard.press('Escape') },
+      { name: 'Shuts and goes back', how: 'Press Escape, or the room beside the book.', items: titled(BOOK), before: openBook(BOOK), play: (page) => page.keyboard.press('Escape') },
     ],
   },
 ]

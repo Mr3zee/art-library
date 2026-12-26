@@ -2,8 +2,9 @@ import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { fastClock, SCREEN_FRAME } from '../scale/clock.ts'
 import { rest } from '../scale/room.ts'
 import { prepare } from '../scale/silent.ts'
-import type { Bounds, Ground, Rect, Selection, Stand } from './stand.ts'
-import type { Drive, Motion, State, WorldElement } from './types.ts'
+import { idsOf } from './drives.ts'
+import type { Bounds, Ground, Rect, Stand } from './stand.ts'
+import type { Chosen, Drive, Motion, State, WorldElement } from './types.ts'
 import { animate, type Frame as MotionFrame } from './webp.ts'
 
 declare global {
@@ -24,6 +25,8 @@ const FILL = 0.8
 /** The near picture shows the element so many times larger than the product does. */
 const NEAR = 4
 const NEAR_HEIGHT = 500
+/** With less of the element in the near picture, it shows only the wall. */
+const LEAST_NEAR = 0.05
 /** The view from the side, in degrees. */
 const TURN = [34, 20] as const
 /** The page gets its frames so many times faster than a screen, while nobody records. */
@@ -117,8 +120,19 @@ async function setLamp(page: Page, isOn: boolean): Promise<boolean> {
 }
 
 /** Chooses the element with the parts of a state or of a motion. */
-export const select = (page: Page, element: WorldElement, shown: Partial<Selection>) =>
-  page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items: shown.items ?? element.items, papers: shown.papers ?? element.papers })
+export async function select(page: Page, element: WorldElement, shown: Partial<Chosen>) {
+  const chosen = shown.items ?? element.items
+  const items = typeof chosen === 'function' ? await idsOf(page, chosen) : []
+  await page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items, papers: shown.papers ?? element.papers })
+}
+
+/** Fails when the motion didn't do what its name says. */
+async function checkEnd(page: Page, { name, ends }: Motion) {
+  if (!ends) return
+  const [what, isTrue] = ends
+  const items = await page.evaluate(() => window.stand.chosenItems)
+  if (items.length === 0 || !isTrue(items)) throw new Error(`${name}: it must end with ${what}. The items at the end: ${items.map(({ title, position, board }) => `"${title}" (${position}, ${board})`).join(', ') || 'none'}.`)
+}
 
 export const rectOf = (page: Page) => page.evaluate(() => window.stand.rect)
 
@@ -273,7 +287,10 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       if (front.zoom >= NEAR) continue
       const [x, y] = state.near ?? [0.5, 0.5]
       const near = { width: WIDTH, height: NEAR_HEIGHT, zoom: NEAR, left: rect.left + (rect.right - rect.left) * x - WIDTH / NEAR / 2, top: rect.top + (rect.bottom - rect.top) * y - NEAR_HEIGHT / NEAR / 2 }
-      await save('near', await crop(page, isInWindow ? stayInWindow(near) : near, DENSITY, hasPapers, QUALITY.still), WIDTH, NEAR_HEIGHT, NEAR)
+      const close = isInWindow ? stayInWindow(near) : near
+      const share = await page.evaluate((part) => window.stand.fillOf(part), { left: close.left, top: close.top, right: close.left + close.width / close.zoom, bottom: close.top + close.height / close.zoom })
+      if (share < LEAST_NEAR) throw new Error(`${state.name}: the element fills only ${(share * 100).toFixed(0)}% of the near picture. Give the state another place in "near".`)
+      await save('near', await crop(page, close, DENSITY, hasPapers, QUALITY.still), WIDTH, NEAR_HEIGHT, NEAR)
     }
   } finally {
     await page.context().close()
@@ -339,6 +356,7 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
       if (!rect) return
       Object.assign(all, { left: Math.min(all.left, rect.left), top: Math.min(all.top, rect.top), right: Math.max(all.right, rect.right), bottom: Math.max(all.bottom, rect.bottom) })
     }, FRAMES_IN_PICTURE)
+    await checkEnd(first, motion)
     bounds ??= await first.evaluate(() => window.stand.bounds)
   } finally {
     await first.context().close()
@@ -443,6 +461,7 @@ async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
+  if (pictures.length < 2) throw new Error(`${motion.name}: nothing changes in the picture. The action doesn't reach the element.`)
   const frames = await toFrames(desk, pictures, size, Math.round((every * 1000) / 60))
   const cell = { width: STRIP.width, height: Math.round((STRIP.width * size.height) / size.width) }
   const chosen = Array.from({ length: Math.min(STRIP.count, pictures.length) }, (_, index) => pictures[Math.round((index * (pictures.length - 1)) / Math.max(1, Math.min(STRIP.count, pictures.length) - 1))]).filter((each) => each !== undefined)

@@ -9,8 +9,8 @@ import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { addSmallBell, SEAM_BEHIND } from './bellForm.ts'
 import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
-import { buildGlass, buildInk, CORK } from './inkBottle.ts'
-import { createEbonite, createGlass, createInk } from './deskPaints.ts'
+import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
+import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
 import { buildFeltSheet, capPose, feltCap } from './feltCap.ts'
@@ -99,7 +99,7 @@ export class DeskObject implements Body {
   private readonly drawerShade: Mesh
   /** The shadow of the desk top on the front of the drawer. It stays behind when the drawer comes out. */
   private drawerShadow = new Mesh()
-  private readonly paints: Record<'ebonite' | 'ink' | 'glass', Material> = { ebonite: createEbonite(true), ink: createInk(), glass: createGlass() }
+  private readonly paints: Record<'ebonite' | 'ink' | 'cork' | 'glass', Material> = { ebonite: createEbonite(true), ink: createInk(), cork: createCork(), glass: createGlass() }
   /** What the closed drawer hides. */
   private readonly inside = new Group()
   private readonly materials: SharedMaterials
@@ -122,7 +122,6 @@ export class DeskObject implements Body {
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
     addDesk(wood)
-    wood.add(turned(CORK, 32, 1), INKWELL.clone().multiply(SEAM_BEHIND), 1.15)
     addThroat(brass)
     const { furniture } = this
     furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
@@ -133,7 +132,7 @@ export class DeskObject implements Body {
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
     // The shadows of the inkwell and of the pen fall away from the light.
-    furniture.add(flatShade(materials.footShade, -140, 0.2, 18, 92, 66, 0.4), flatShade(materials.footShade, -154, 0.25, 32, 50, 52))
+    furniture.add(flatShade(materials.footShade, -140, 0.2, 18, 92, 66, 0.4), flatShade(materials.shade, INK_PLACE.x + 0.6, 0.25, INK_PLACE.z - 0.6, 42, 42, INK_PLACE.turn), flatShade(materials.shade, INK_PLACE.x, 0.3, INK_PLACE.z, 38.5, 38.5, INK_PLACE.turn))
     furniture.add(flatShade(materials.footShade, 180, 0.2, 52, 138, 26, 0.5), flatShade(materials.footShade, 177, 0.25, 57, 122, 13, 0.5))
     this.drawerShade = new Mesh(new PlaneGeometry(DRAWER.width + 30, 420).translate(0, -210, 0), materials.shade)
     this.drawerShade.position.set(4, DRAWER.top + 2, FRONT + 5)
@@ -153,14 +152,14 @@ export class DeskObject implements Body {
 
   /** A bottle of ink at the left of the card, and a pen at the right. */
   private buildPen(materials: SharedMaterials): Mesh[] {
-    const { ebonite, ink, glass } = this.paints
+    const { ebonite, ink, cork, glass } = this.paints
     const brass = new SolidBuilder()
     const pen = penPose()
-    brass.add(turned(FERRULE, 24, 1), pen)
+    brass.add(turned(FERRULE), pen)
     addNib(brass, pen)
     const holder = new SolidBuilder()
-    holder.add(turned(PEN, 24, 1), pen)
-    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(buildInk().applyMatrix4(INKWELL), ink), new Mesh(buildGlass().applyMatrix4(INKWELL), glass)]
+    holder.add(turned(PEN), pen)
+    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(buildInk().applyMatrix4(INKWELL), ink), new Mesh(buildCork().applyMatrix4(INKWELL), cork), new Mesh(buildGlass().applyMatrix4(INKWELL), glass)]
   }
 
   private buildDrawer(materials: SharedMaterials) {
@@ -199,7 +198,7 @@ export class DeskObject implements Body {
     metal.add(plate.build(), this.platePose)
     for (const x of [from + 1, from + long - 1]) addScrewOn(metal, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
-    knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]], 36, 1), SEAM_BEHIND)
+    knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]]), SEAM_BEHIND)
     this.knob.add(new Mesh(knob.build(), materials.deskBrass))
     this.knob.position.set(NOTCHES[1], rail + 0.6, z - 2.6)
 
@@ -514,7 +513,8 @@ function penPose(): Matrix4 {
 }
 
 /** The bottle of ink stands at the left of the card, and the reader sees two of its sides. */
-const INKWELL = at(-156, 0, 34).multiply(new Matrix4().makeRotationY(0.42))
+const INK_PLACE = { x: -156, z: 34, turn: 0.42 } as const
+const INKWELL = at(INK_PLACE.x, 0, INK_PLACE.z).multiply(new Matrix4().makeRotationY(INK_PLACE.turn))
 
 /** The face of the engraved plate with its round corners. It covers all of the plate, so the picture of the words has no visible border. Its middle is the origin. */
 function plateFace(width: number, height: number, round: number): BufferGeometry {

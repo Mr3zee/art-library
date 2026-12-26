@@ -1,6 +1,5 @@
 import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
@@ -17,6 +16,7 @@ import { createSharedMaterials, type Materials } from './materials/materials.ts'
 import { graphicsDone, PatientCompiler } from './materials/patience.ts'
 import { NO_END } from './materials/solidMaterial.ts'
 import { DeskObject } from './objects/DeskObject.ts'
+import { joinGeometries } from './objects/joinGeometries.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
@@ -1722,7 +1722,7 @@ function createVeil(room: Room): BufferGeometry {
   const wide = 6000
   const wall = new PlaneGeometry(wide, 4000).translate(room.width / 2, room.floor + 0.8 + 2000, VEIL_Z)
   const ground = new PlaneGeometry(wide, 1400).rotateX(-Math.PI / 2).translate(room.width / 2, room.floor + 0.8, VEIL_Z + 700)
-  const merged = mergeGeometries([wall, ground])
+  const merged = joinGeometries([wall, ground])
   wall.dispose()
   ground.dispose()
   return merged

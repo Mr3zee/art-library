@@ -51,7 +51,7 @@ export interface TentPlan {
  * The card is as large as its texts. The address is always complete, so only an address that is too long even for the largest card has smaller letters.
  *
  * @param hasStatus the card has a line for the number of the loaded books
- * @param measure the width of a printed text with letters of the size 1
+ * @param measure the width of a typed text with letters of the size 1
  */
 export function planTent(name: string, address: string, hasStatus: boolean, measure: (text: string) => number): TentPlan {
   const { inset, line } = TENT

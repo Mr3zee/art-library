@@ -170,7 +170,7 @@ function addTufts(leather: SolidBuilder, place: Matrix4) {
       if ((column + row) % 2 !== 0) continue
       const [x, y] = [(column * TUFT.x) / 2, (row * TUFT.y) / 2 - TUFT.low]
       if (Math.abs(x) > width / 2 - 17 || Math.abs(y) > height / 2 - 15 || puffAt(x, y) < 11) continue
-      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]], 12, 1), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
+      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]]), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
     }
   }
 }
@@ -211,7 +211,7 @@ function backSeam(): Point[] {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 10, 1), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 12), chain(place, facing(x, y, z))) }
 
   add(soften(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
   // The back leans to the wall.
@@ -223,7 +223,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3)), at(x, low, -75))
+    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75))
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   const seat = chain(at(0, low + 62 + SEAT.height / 2, 14), turnX(0.02))
@@ -234,8 +234,8 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   for (let index = 0; index <= 30; index++) nail(-90 + index * 6, low + 9, 84.2)
 
   for (const [x, z] of [[-width / 2 + 24, 66], [width / 2 - 24, 66], [-width / 2 + 34, -66], [width / 2 - 34, -66]] as const) {
-    wood.addTurned(turned([[0, 13], [6, 13], [8, 18], [6.4, 22], [11, 30], [13, 39], [11, 48], [0, 48]], 24, 1), chain(place, at(x, 0, z)), Math.round(x + 200))
-    brass.add(turned([[0, 9], [7.4, 9], [7.8, 14], [0, 14]], 24, 1), chain(place, at(x, 0, z)))
+    wood.addTurned(turned([[0, 13], [6, 13], [8, 18], [6.4, 22], [11, 30], [13, 39], [11, 48], [0, 48]]), chain(place, at(x, 0, z)), Math.round(x + 200))
+    brass.add(turned([[0, 9], [7.4, 9], [7.8, 14], [0, 14]]), chain(place, at(x, 0, z)))
     brass.add(new CylinderGeometry(6.4, 6.4, 6, 24), chain(place, facing(x, 6.4, z)))
   }
 }
@@ -243,8 +243,8 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
 /** A round table on one turned pillar with three feet. */
 function addTable(wood: SolidBuilder, place: Matrix4) {
   const { height, radius } = TABLE
-  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 72, 4), place, 3, 1.05)
-  wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]], 32, 2), place, 8, 0.98)
+  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]]), place, 3, 1.05)
+  wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]]), place, 8, 0.98)
   const foot = new Shape()
   foot.moveTo(6, 30)
   foot.bezierCurveTo(26, 34, 32, 14, 50, 0)

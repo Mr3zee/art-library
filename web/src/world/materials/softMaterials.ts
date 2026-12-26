@@ -5,7 +5,8 @@ const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = pr
 /** The dark air where two things touch: soft at all edges. `isRound` is for the foot of a wheel. */
 export function createShadeMaterial(color: ColorRepresentation, strength: number, isRound = false): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uColor: { value: new Color(color) }, uStrength: { value: strength } },
+    // One shader for both forms: the graphics card compiles it once.
+    uniforms: { uColor: { value: new Color(color) }, uStrength: { value: strength }, uIsRound: { value: isRound } },
     transparent: true,
     depthWrite: false,
     vertexShader,
@@ -13,11 +14,15 @@ export function createShadeMaterial(color: ColorRepresentation, strength: number
       varying vec2 vUv;
       uniform vec3 uColor;
       uniform float uStrength;
+      uniform bool uIsRound;
       void main() {
-        ${
-          isRound
-            ? 'float share = 1.0 - smoothstep(0.0, 1.0, length(vUv - 0.5) * 2.0); share *= share;'
-            : 'vec2 edge = min(vUv, 1.0 - vUv); float share = smoothstep(0.0, 0.09, edge.x) * smoothstep(0.0, 0.07, edge.y);'
+        float share;
+        if (uIsRound) {
+          share = 1.0 - smoothstep(0.0, 1.0, length(vUv - 0.5) * 2.0);
+          share *= share;
+        } else {
+          vec2 edge = min(vUv, 1.0 - vUv);
+          share = smoothstep(0.0, 0.09, edge.x) * smoothstep(0.0, 0.07, edge.y);
         }
         gl_FragColor = vec4(uColor, share * uStrength);
       }`,

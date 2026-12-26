@@ -1,7 +1,7 @@
 import { PlaneGeometry, type BufferGeometry } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import type { Materials } from '../../materials/materials.ts'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { WALL_Z } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { FLOOR_MM } from '../../objects/trapdoor.ts'
@@ -88,8 +88,8 @@ export function cabinetShades({ left, floor, front }: CabinetPlace, materials: P
   const behind = new PlaneGeometry(width + 90, height + 10).translate(left + width / 2, floor + height / 2, WALL_Z + 0.6)
   const feet = [LID.out + LEG_MM / 2, width - LID.out - LEG_MM / 2].flatMap((x) => [-LID.out - LEG_MM / 2, -depth + LID.out + LEG_MM / 2].map((z) => lay(new PlaneGeometry(76, 70), x - 3, 0.55, z + 2)))
   const pieces = [
-    { ...FLAT, geometry: mergeGeometries(below), material: paintOf(materials, 'floorShade') },
-    { ...FLAT, geometry: mergeGeometries(feet), material: paintOf(materials, 'footShade') },
+    { ...FLAT, geometry: joinGeometries(below), material: paintOf(materials, 'floorShade') },
+    { ...FLAT, geometry: joinGeometries(feet), material: paintOf(materials, 'footShade') },
     { ...FLAT, geometry: behind, material: paintOf(materials, 'wallShade') },
   ]
   for (const geometry of [...below, ...feet]) geometry.dispose()

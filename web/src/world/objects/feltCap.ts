@@ -1,5 +1,6 @@
 import { LatheGeometry, MathUtils, type BufferGeometry } from 'three'
 import { points } from './parts.ts'
+import { facetsOf } from './roundness.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
 /** The folds of the soft cloth, in parts of the radius. They go only outward, so the bell doesn't come through them. */
@@ -38,7 +39,7 @@ export function capPose(cover: number, size: number) {
 
 /** A cap of soft felt with a rolled brim, as people knit one for a pot. Its folds and its loose tip show that it is cloth and not metal. */
 export function feltCap(): BufferGeometry {
-  const geometry = new LatheGeometry(points(OUTLINE.map(([r, y]) => [r, y])), 60)
+  const geometry = new LatheGeometry(points(OUTLINE.map(([r, y]) => [r, y])), facetsOf(24.8))
   const position = geometry.getAttribute('position')
   for (let index = 0; index < position.count; index++) {
     const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)]
