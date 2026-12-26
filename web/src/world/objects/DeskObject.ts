@@ -154,7 +154,7 @@ export class DeskObject implements Body {
     const { ebonite, ink, glass } = this.paints
     const brass = new SolidBuilder()
     const pen = penPose()
-    brass.add(turned(LID, 48, 1), INKWELL.clone().multiply(SEAM_BEHIND))
+    brass.add(turned(LID, 40, 1), INKWELL.clone().multiply(SEAM_BEHIND))
     brass.add(turned(FERRULE, 24, 1), pen)
     addNib(brass, pen)
     const clear = new SolidBuilder()
@@ -521,7 +521,7 @@ function penPose(): Matrix4 {
 const INKWELL = at(-156, 0, 34)
 
 /** A round piece at its place, for a material without a brightness for each piece. */
-const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 56, 2).applyMatrix4(pose)
+const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 48, 1).applyMatrix4(pose)
 
 /** The face of the engraved plate with its round corners. It covers all of the plate, so the picture of the words has no visible border. Its middle is the origin. */
 function plateFace(width: number, height: number, round: number): BufferGeometry {

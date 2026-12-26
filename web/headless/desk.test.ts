@@ -31,7 +31,7 @@ function cornerOf(geometry: BufferGeometry): number {
 const ROUND_MM = 0.04
 
 void test('the bell, the inkwell, and the lid have no corners', () => {
-  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 48, 1)]] as const) {
+  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 40, 1)]] as const) {
     assert.ok(cornerOf(geometry) < ROUND_MM, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
   }
 })

@@ -19,7 +19,7 @@ export const BELL = {
 export const SEAM_BEHIND = new Matrix4().makeRotationY(Math.PI)
 
 const FOOT = [[0, 0], [21.8, 0], [22.3, 0], [22.8, 0.12], [23.5, 0.6], [23.8, 1.4], [23.3, 2.5], [21.6, 3.3], [18.4, 3.9], [16.4, 4.2], [16, 4.8], [15.6, 9], [14.6, 10], [0, 10]] as const
-const STEPS = 11
+const STEPS = 9
 
 /** A dome that is a little higher than a half of a ball, with a rolled rim. It goes from the inside over the rim to the top. */
 function domeProfile(): (readonly [number, number])[] {
@@ -41,14 +41,14 @@ export function buildBellFoot(): SolidBuilder {
 
 export function buildDome(): SolidBuilder {
   const dome = new SolidBuilder()
-  dome.add(turned(domeProfile(), 72, 1), SEAM_BEHIND)
+  dome.add(turned(domeProfile(), 60, 1), SEAM_BEHIND)
   // The nut holds the dome on the post.
-  dome.add(turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 32, 1), SEAM_BEHIND)
+  dome.add(turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 24, 1), SEAM_BEHIND)
   return dome
 }
 
 export function buildButton(): SolidBuilder {
   const button = new SolidBuilder()
-  button.add(turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], 36, 2), SEAM_BEHIND)
+  button.add(turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], 28, 1), SEAM_BEHIND)
   return button
 }
