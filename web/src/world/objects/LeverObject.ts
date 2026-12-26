@@ -6,6 +6,7 @@ import {
   Group,
   InstancedMesh,
   Mesh,
+  PlaneGeometry,
   Path,
   Shape,
   TorusGeometry,
@@ -88,7 +89,9 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   const long = way - SCALE.below - SCALE.from
   plate.block({ x: SCALE.x, y: SCALE.from - 3, z: -3, width: 4.4, height: long + 6, depth: 2, bevel: 0.8, grain: 'y', seed: 4 })
   for (let mark = 0; mark <= 20; mark++) {
-    plate.block({ x: SCALE.x, y: SCALE.from - 0.35 + (mark * long) / 20, z: -1.4, width: mark % 5 === 0 ? 4.4 : 2.4, height: 0.7, depth: 0.8, bevel: 0.1, grain: 'x', seed: 5, tint: 0.3 })
+    const wide = mark % 5 === 0 ? 4.4 : 2.4
+    // A mark is a cut in the front of the bar.
+    plate.add(new PlaneGeometry(wide, 0.7), at(SCALE.x + wide / 2, SCALE.from + (mark * long) / 20, -0.96), 0.3)
   }
   // The bar and its numbers lie on two brackets, behind the chain.
   const tags = [way - SCALE.below + 4.5, SCALE.from - 4.5 - END_TAG.height].map((y) => {
@@ -103,8 +106,8 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   for (const [y, front] of [[high, 8.4], [0, 9.4]] as const) plate.add(new CylinderGeometry(1.7, 1.7, front + 4, 24), facing(AXLE_X, y, (front - 4) / 2))
   plate.add(turned([[0, 0], [2.7, 0], [2.7, 0.9], [2.1, 1.7], [0, 2]], 28, 2), facing(AXLE_X, high, 7.7))
   const wheel = new SolidBuilder()
-  wheel.add(turned([[0, -3.7], [6.1, -3.7], [6.4, -3.4], [6.3, -3], [4.5, -2.7], [4.2, -1.4], [4.2, 1.4], [4.5, 2.7], [6.3, 3], [6.4, 3.4], [6.1, 3.7], [0, 3.7]], 48, 1), facing(0, 0, 0))
-  for (let spoke = 0; spoke < 5; spoke++) wheel.add(new CylinderGeometry(0.95, 0.95, 0.1, 20), facing(Math.cos(spoke * 1.2566) * 4.2, Math.sin(spoke * 1.2566) * 4.2, 3.72), 0.2)
+  wheel.add(turned([[0, -3.7], [6.1, -3.7], [6.4, -3.4], [6.3, -3], [4.5, -2.7], [4.2, -1.4], [4.2, 1.4], [4.5, 2.7], [6.3, 3], [6.4, 3.4], [6.1, 3.7], [0, 3.7]], 36, 1), facing(0, 0, 0))
+  for (let spoke = 0; spoke < 5; spoke++) wheel.add(new CylinderGeometry(0.95, 0.95, 0.1, 12), facing(Math.cos(spoke * 1.2566) * 4.2, Math.sin(spoke * 1.2566) * 4.2, 3.72), 0.2)
   const pulley = new Mesh(wheel.build(), materials.brass)
   pulley.position.set(AXLE_X, high, CHAIN.z)
 

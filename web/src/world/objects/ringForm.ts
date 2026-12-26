@@ -45,7 +45,7 @@ export function buildHanger(reach: number, drop: number, onNail: number, atHolde
     const [x, y] = [sign * Math.sin(angle) * STRING_TOP, Math.cos(angle) * STRING_TOP]
     return [1, 0.75, 0.5, 0.25, 0.08, 0].map((share) => [x + (sign * reach - x) * share, y + (-drop - y) * share, onNail + (atHolder - onNail) * share] as const)
   }
-  return tube([...side(-1), [0, STRING_TOP, onNail], ...side(1).reverse()], STRING_MM, 4, 7)
+  return tube([...side(-1), [0, STRING_TOP, onNail], ...side(1).reverse()], STRING_MM, 3, 6)
 }
 
 /** The two strings of a label. */

@@ -13,7 +13,7 @@ const CHAIR = { width: 262, low: 46, turn: 0.2 }
 const PLACES = { chair: { x: -40, z: -92 }, table: { x: 154, z: -70 } }
 const TABLE = { height: 196, radius: 57 }
 /** The distances of the buttons in the back, how far the pattern is below its middle, and the parts of the leather between two buttons. */
-export const TUFT = { x: 47, y: 42, low: 4.2, parts: 14 }
+export const TUFT = { x: 47, y: 42, low: 4.2, parts: 12 }
 
 /** A chain of steps from the thing to the room. The last one comes first. */
 const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
@@ -170,7 +170,7 @@ function addTufts(leather: SolidBuilder, place: Matrix4) {
       if ((column + row) % 2 !== 0) continue
       const [x, y] = [(column * TUFT.x) / 2, (row * TUFT.y) / 2 - TUFT.low]
       if (Math.abs(x) > width / 2 - 17 || Math.abs(y) > height / 2 - 15 || puffAt(x, y) < 11) continue
-      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]], 14, 1), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
+      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]], 12, 1), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
     }
   }
 }
@@ -211,12 +211,12 @@ function backSeam(): Point[] {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 12, 1), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 10, 1), chain(place, facing(x, y, z))) }
 
   add(soften(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
   // The back leans to the wall.
   const back = chain(at(0, low + 92, -52), turnX(-0.13))
-  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 4 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
+  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 3 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
   addTufts(leather, chain(place, back, at(0, 84, 5)))
   add(cord(backSeam(), (x, y) => [x, y, BACK.front - 3], 2.8), back, 0.9)
 
@@ -234,7 +234,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   for (let index = 0; index <= 30; index++) nail(-90 + index * 6, low + 9, 84.2)
 
   for (const [x, z] of [[-width / 2 + 24, 66], [width / 2 - 24, 66], [-width / 2 + 34, -66], [width / 2 - 34, -66]] as const) {
-    wood.addTurned(turned([[0, 13], [6, 13], [8, 18], [6.4, 22], [11, 30], [13, 39], [11, 48], [0, 48]], 28, 2), chain(place, at(x, 0, z)), Math.round(x + 200))
+    wood.addTurned(turned([[0, 13], [6, 13], [8, 18], [6.4, 22], [11, 30], [13, 39], [11, 48], [0, 48]], 24, 1), chain(place, at(x, 0, z)), Math.round(x + 200))
     brass.add(turned([[0, 9], [7.4, 9], [7.8, 14], [0, 14]], 24, 1), chain(place, at(x, 0, z)))
     brass.add(new CylinderGeometry(6.4, 6.4, 6, 24), chain(place, facing(x, 6.4, z)))
   }
@@ -243,7 +243,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
 /** A round table on one turned pillar with three feet. */
 function addTable(wood: SolidBuilder, place: Matrix4) {
   const { height, radius } = TABLE
-  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 80, 2), place, 3, 1.05)
+  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 72, 1), place, 3, 1.05)
   wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]], 32, 2), place, 8, 0.98)
   const foot = new Shape()
   foot.moveTo(6, 30)
