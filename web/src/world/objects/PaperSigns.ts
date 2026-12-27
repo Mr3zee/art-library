@@ -61,7 +61,8 @@ export class CartSign implements Body {
       // The two pins that hold the sign on the rail. They don't turn with it.
       pins.add(turned(FOOT, 24, 2), at(side * width * 0.36, -height / 2 - PIN, 0))
     }
-    this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.plainBrass))
+    // One pore of the open grain is as long as a third of the narrow rail and looks like a scratch there.
+    this.board.add(new Mesh(wood.build(), this.tape ? materials.veneer : materials.wood), new Mesh(brass.build(), materials.plainBrass))
     this.group.add(this.board, new Mesh(pins.build(), materials.brass))
     this.group.traverse((object) => {
       object.castShadow = true

@@ -214,7 +214,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
     bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
     bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
-    brass.add(new TubeGeometry(bow, 72, 2.7, 14), at(0, 0, 0))
+    brass.add(new TubeGeometry(bow, 150, 2.7, 14), at(0, 0, 0))
     if (z !== front) continue
     grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
