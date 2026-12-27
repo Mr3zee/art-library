@@ -13,7 +13,7 @@ import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
 /** The wall goes on above the furniture, for a very high window. */
@@ -242,7 +242,7 @@ export function buildRoom(room: Room) {
 }
 
 /** The beam under the ends of the cut boards. */
-const JOIST = { height: 72, tint: 0.24 }
+const JOIST = { height: 72, tint: 0.3 }
 
 /** The dark shaft under the trapdoor of the crate: a frame of beams under the boards, and below it only the dark. Its left side has space for books that lean while they fall. */
 function addShaft(floor: SolidBuilder, room: Room) {
@@ -252,7 +252,14 @@ function addShaft(floor: SolidBuilder, room: Room) {
   const { back, front } = deep
   const side = (x: number, z: number, width: number, depth: number) => {
     const grain = width > depth ? 'x' : 'z'
-    floor.block({ x, y: room.floor - FLOOR_MM - JOIST.height, z, width, height: JOIST.height, depth, bevel: 0.2, grain, seed: 90, tint: JOIST.tint })
+    const beam = new BoxGeometry(width, JOIST.height, depth)
+    const [points, normals, uv] = [beam.getAttribute('position'), beam.getAttribute('normal'), beam.getAttribute('uv')]
+    for (let index = 0; index < points.count; index++) {
+      // As on the cut boards: the lamp shines flat along the beam, and its own direction would give each pore a white streak.
+      normals.setXYZ(index, 0, 1, 0)
+      uv.setXY(index, (width > depth ? points.getX(index) : points.getZ(index)) / (GRAIN_TILE.length * 0.1), points.getY(index) / (GRAIN_TILE.width * 0.2))
+    }
+    floor.add(beam, new Matrix4().makeTranslation(x + width / 2, room.floor - FLOOR_MM - JOIST.height / 2, z + depth / 2), JOIST.tint, 90)
     floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM - JOIST.height, depth, bevel: 0.2, grain, seed: 91, tint: 0.02 })
   }
   const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
