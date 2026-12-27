@@ -321,7 +321,9 @@ function buildEnvelope(id: string): BufferGeometry {
   paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.4, grain: 'x', seed: 21, tint: PAPER_TINT.body * style.tint / SEED_TINT })
   // `SolidBuilder.add` makes the pattern of the paper larger.
   const flaps = new LiveForm(backOf(style, thickness), 8).geometry
-  const tint = flaps.getAttribute('tint')
+  const [tint, normal] = [flaps.getAttribute('tint'), flaps.getAttribute('normal')]
+  // The steps between the papers are low, and the brightness of the paper shows them. With normals of their own, they are black by night.
+  for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1)
   let index = 0
   paper.add(flaps, at(0, 0, 0), () => tint.getX(index++), 22)
   flaps.dispose()
