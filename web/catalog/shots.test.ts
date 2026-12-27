@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { frame, inWindow, stayInWindow } from './shots.ts'
+import { frame, inWindow, ownOf, stayInWindow } from './shots.ts'
 
 const LIMITS = [440, 650] as const
 
@@ -28,4 +28,19 @@ void test('a wide element beside the window still has a part in the picture', ()
   const { left, top, right, bottom } = inWindow({ left: 1432, top: -4000, right: 2900, bottom: 1025 })
   assert.ok(left === 1432 && right > left && right < 2900, `It is from ${String(left)} to ${String(right)}.`)
   assert.ok(top < 0 && bottom > 650)
+})
+
+void test('a thing that only a motion or the frame adds is around the element, and not a part of it', () => {
+  const strip = { parts: ['paper:.strip'], items: [] } as const
+  const some = () => []
+  assert.equal(ownOf(strip, {}), undefined)
+  assert.deepEqual(ownOf(strip, { parts: ['paper:.strip', 'objects.crate'], items: some }), { parts: ['paper:.strip'], hasItems: false })
+  assert.deepEqual(ownOf(strip, { items: some }), { parts: ['paper:.strip'], hasItems: false })
+  assert.equal(ownOf({ ...strip, items: some }, { items: some }), undefined, 'The items are the element.')
+  assert.equal(ownOf(strip, { parts: ['objects.lamp'] }), undefined, 'The motion shows another part of the element.')
+  assert.deepEqual(ownOf({ parts: ['objects.rack', 'objects.book'], items: [], fit: ['objects.book'] }, {}), { parts: ['objects.book'], hasItems: false })
+  assert.deepEqual(ownOf({ parts: ['piece:bookcase'], items: some, fit: 'items' }, {}), { parts: [], hasItems: true })
+  const book = { parts: [], items: some }
+  assert.equal(ownOf(book, {}), undefined)
+  assert.deepEqual(ownOf(book, { parts: ['pulled', 'objects.crate', 'piece:cart'] }), { parts: ['pulled'], hasItems: true }, 'The open book is the element, and the crate and the cart are not.')
 })

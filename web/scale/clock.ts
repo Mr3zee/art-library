@@ -3,6 +3,8 @@ export interface ClockOptions {
   speed: number
   /** The time of one frame for the page, in milliseconds. */
   frame: number
+  /** The date when the page starts, in milliseconds since 1970. The default is the real one. */
+  date?: number
 }
 
 /** A frame of a screen with 60 Hz. */
@@ -23,7 +25,7 @@ export const SCREEN_FRAME = 1000 / 60
  *
  * It runs in the page, so it uses nothing from this file.
  */
-export function fastClock({ speed, frame: FRAME }: ClockOptions) {
+export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   /** The room has budgets of a few milliseconds for the work in one frame, so the time doesn't stand still during a frame. */
   const WORK = 12
   const WAIT_SPEED = 20
@@ -34,7 +36,7 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
     clearTimeout: window.clearTimeout.bind(window),
   }
   const RealDate = Date
-  const startOfDate = RealDate.now() - real.now()
+  const startOfDate = date ?? RealDate.now() - real.now()
   let hurry = 0
   /** The time of the page at the real time `since`. */
   let base = real.now()
@@ -67,13 +69,25 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   let sleep: number | undefined
   let isPosted = false
 
-  /** The animations of the styles and of `animate` follow the same clock. An endless one keeps the time of the browser. */
+  /** The animations that stand still with the held clock. */
+  const held = new WeakSet<Animation>()
+  /** A new animation starts in the time of the browser. With the held clock, it waits at its start for the next frame. */
+  const holdNewAnimations = () => {
+    for (const each of document.getAnimations()) {
+      if (held.has(each) || each.playState !== 'running') continue
+      each.pause()
+      each.currentTime = 0
+      held.add(each)
+    }
+  }
+
+  /** The animations of the styles and of `animate` follow the same clock. An endless one keeps the time of the browser, but the held clock moves it too. */
   const moveAnimations = (milliseconds: number) => {
+    if (isHeld) holdNewAnimations()
     for (const each of document.getAnimations()) {
       const end = Number(each.effect?.getComputedTiming().endTime ?? 0)
-      if (!Number.isFinite(end) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
+      if ((!isHeld && !Number.isFinite(end)) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
       // The browser moves it too, so this adds only the missing part.
-      if (isHeld) each.pause()
       const time = Number(each.currentTime ?? 0) + milliseconds
       if (time >= end) each.finish()
       else each.currentTime = time
@@ -168,13 +182,22 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
     if (sleep !== undefined) real.clearTimeout(sleep)
     sleep = undefined
     // The browser moves the animations of the styles in its own time.
-    for (const each of document.getAnimations()) if (isHolding ? each.playState === 'running' : each.playState === 'paused') if (isHolding) each.pause(); else each.play()
+    for (const each of document.getAnimations()) if (isHolding ? each.playState === 'running' : each.playState === 'paused') {
+      if (isHolding) {
+        each.pause()
+        held.add(each)
+      } else {
+        held.delete(each)
+        each.play()
+      }
+    }
     plan()
   }
   /** One frame of the held clock. The answers of the page that need no time, such as a render of React, come before the next one. */
   const stepClock = async () => {
     runFrame(FRAME)
     for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => real.setTimeout(resolve, 0))
+    holdNewAnimations()
   }
 
   const addTimer = (every: boolean) => (action: unknown, milliseconds = 0, ...values: unknown[]) => {
