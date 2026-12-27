@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
+import type { SolidPart } from '../objects/SolidBuilder.ts'
 
 /** The size of the rubber in millimeters of the book. Its rubbing end is at x = 0, and its lower side is at z = 0. */
 export const RUBBER = { width: 17, height: 8.4, depth: 6.4 }
@@ -6,7 +7,7 @@ export const RUBBER = { width: 17, height: 8.4, depth: 6.4 }
 export const WORN = 1.7
 /** A sleeve of thin card is around the middle, so the hand stays clean and both ends of the rubber are free. */
 const SLEEVE = { from: 5.4, to: 15.2, thick: 0.35, round: 1.15 }
-const ARC = 4
+const ARC = 6
 
 interface Bar {
   from: number
@@ -55,7 +56,10 @@ function roundBar({ from, to, height, low, high, round }: Bar, cuts: readonly nu
   for (const [ring, isEnd] of [[0, false], [rings.length - 1, true]] as const) {
     for (let at = 1; at < count - 1; at++) indices.push(...(isEnd ? [0, at, at + 1] : [0, at + 1, at]).map((each) => ring * count + each))
   }
-  return build(positions, normals, tints, indices)
+  const bar = build(positions, normals, tints, indices)
+  // One piece from each ring to the next one, so the check of collisions knows the round ends.
+  bar.userData['parts'] = rings.slice(1).map((_, ring): SolidPart => ({ start: ring * count, end: (ring + 2) * count }))
+  return bar
 }
 
 /** The attributes of the shader for solid things. */

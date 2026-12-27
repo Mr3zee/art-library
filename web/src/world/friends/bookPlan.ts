@@ -15,7 +15,7 @@ export function placeTab(index: number, count: number, pageMm: number): { top: n
 }
 
 const TWO_PAGES_PX = 700
-const MARGIN = { x: 12, y: 21 }
+const MARGIN = { x: 8, y: 21 }
 /** On a large window, the pages stay as large as a real book in the hand. */
 const MAX_UNIT = 6.67
 

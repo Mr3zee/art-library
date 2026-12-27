@@ -243,6 +243,7 @@ test('a block from a letter is on the last page of the address book', async ({ p
   await word(page, 'All of newkey.example').click()
   await expect(letter(page).getByRole('alert')).toContainText('anybody at newkey.example')
   await word(page, 'Tear the letter').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await press(page, 'address-book')
   await page.waitForFunction(() => window.room.addressBook.isStill)
@@ -308,6 +309,7 @@ test('a letter about a new lock shows both keys and leads to an open friend', as
   await expect(letter(page).locator('.friend-key')).toHaveCount(2)
   await expect(letter(page)).toContainText('Check with your friend')
   await word(page, 'It is right').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await expect(announced(page)).toHaveText('The new lock is right.')
   await press(page, 'address-book')
@@ -390,14 +392,14 @@ test('a request that the sender takes back leaves the rack, but never the hand o
   expect(await rack(page)).toHaveLength(1)
 })
 
-test('without a letter, the room has no letters to press, and all letters together cost one draw call', async ({ page }) => {
+test('without a letter, the room has no letters to press, and all letters together cost one draw call and one for their shadow', async ({ page }) => {
   await openAt(page, 'friends=0&books=2000')
   expect(await rack(page)).toEqual([])
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
   const empty = await drawsAtRest(page)
   for (const letters of [1, 200]) {
     await openHome(page, `${QUIET}&books=2000&letters=${String(letters)}`)
-    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + 1)
+    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + 2)
   }
 })
 
@@ -589,6 +591,7 @@ test('nothing goes through another thing while letters come and go', async ({ pa
   await openLetterOf(page, 'asker-2@many.example')
   await word(page, 'Decline').click()
   await word(page, 'Tear the letter').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await ask(page, 14)
   await rest(page)

@@ -17,6 +17,8 @@ import { bakeSurfaces } from './surfaces.ts'
 
 /** The colors of the papers near the reader are so much brighter, because the lamp is weak at their place. The light of the night isn't. */
 const NEAR_LIGHT = 3
+/** The address book has small words in gray and in red ink. They need lighter pages. */
+const BOOK_LIGHT = 1.16
 
 export type SharedMaterials = ReturnType<typeof createSharedMaterials>
 
@@ -26,13 +28,16 @@ export type Materials = SharedMaterials & FurnitureMaterials & ItemMaterials
 /**
  * The light of a paper that goes from the room to the reader. In its rack it is a thing of the room, and it is as dark as the things beside it.
  * In front of the reader it has all the light of the pages. `setShare` tells how much of this light it has, from 0 to 1.
+ *
+ * @param light how much brighter it is than the other pages
  */
-function nightInHand(night: NightUniforms) {
+function nightInHand(night: NightUniforms, light = 1) {
   let inHand = 0
+  const page = new Color()
   const uniforms: NightUniforms = {
     uNight: { get value() { return night.uNight.value * inHand } },
-    uNightPage: night.uNightPage,
-    uDayPage: { get value() { return night.uDayPage.value * inHand } },
+    uNightPage: { get value() { return page.copy(night.uNightPage.value).multiplyScalar(light) } },
+    uDayPage: { get value() { return night.uDayPage.value * light * inHand } },
     uOwnLight: { get value() { return inHand } },
   }
   return { uniforms, setShare: (share: number) => { inHand = share } }
@@ -72,7 +77,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
   /** The light of the cards whose color `setNear` changes. */
   const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
-  const { uniforms: bookNight, setShare: setBookInHand } = nightInHand(night)
+  const { uniforms: bookNight, setShare: setBookInHand } = nightInHand(night, BOOK_LIGHT)
   const { uniforms: letterNight, setShare: setLetterInHand } = nightInHand(night)
   let nearness = 1
   /** The shader multiplies the page by the color, so a brighter color needs a darker page. */

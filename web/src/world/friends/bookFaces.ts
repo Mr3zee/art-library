@@ -96,7 +96,7 @@ const SOFT = { left: 0.36, right: 0.62 }
  * All papers of a page have one material, so the brightness makes them different: a white card on a page of cream, and a pocket of brown paper. The fold
  * of the pocket and its pasted sides are darker.
  */
-const TINT = { card: 1.09, corner: { left: 0.74, right: 0.66 }, pocket: 0.8, fold: 0.7, blank: 1.09 }
+const TINT = { card: 1.09, corner: { left: 0.74, right: 0.66 }, pocket: 0.89, fold: 0.76, blank: 1.09 }
 /** The heights over the page. A shadow lies on what is below it. */
 const Z = { shade: 0.05, card: 0.3, corner: 0.42, blanks: 0.12, blankStep: 0.34, pocket: 1.5 }
 /** The legs of a paper corner. The words on a card begin beside it. */
