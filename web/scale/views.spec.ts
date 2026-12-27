@@ -52,11 +52,11 @@ const watchViews = (page: Page) => page.evaluate(() => {
     if (isDesk) seen.desk++
     if (keeper.visible) seen.key++
     // The key, its board, and the rail with the cord, the pulley, and the catch are there with the desk and away with it.
-    let isRailShown = true
-    desk.rail.group.traverseAncestors((parent) => { isRailShown &&= parent.visible })
-    if (keeper.visible !== isDesk || (isRailShown && desk.rail.group.visible) !== isDesk) seen.wrong++
+    let hidden = Number(!desk.rail.group.visible)
+    desk.rail.group.traverseAncestors((parent) => { hidden += Number(!parent.visible) })
+    if (keeper.visible !== isDesk || (hidden === 0) !== isDesk) seen.wrong++
     // The board stays in its catch, and the cord stays at the board.
-    const board = window.desk.keeper
+    const board = window.desk.keeper as { x: number; rail: { hook: number; tooth: number } } | null
     if (!board || board.rail.tooth > 0.01 || Math.abs(board.rail.hook - board.x + 49.9) > 0.01) seen.loose++
     if (!engine.rig.isAtUsualPlace) {
       seen.near++
