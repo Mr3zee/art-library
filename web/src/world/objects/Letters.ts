@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -24,10 +24,16 @@ const ASKEW = 0.055
 /** Above this height, a letter is free of the others in the rack. */
 const FREE_MM = ENVELOPE.height + 8
 const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
-/** A letter falls between the sides of its chute, so it doesn't get as fast as a stone. In millimeters and seconds. */
+/**
+ * A letter slides down on the ribs of its chute, and the air in the chute holds it. So it soon falls with an even speed, and the reader sees it come.
+ * In millimeters and seconds.
+ */
 const GRAVITY = 2100
+const FASTEST = 430
 /** It jumps up a little from the brass, and it pushes the others. */
-const LANDING = { rebound: 0.13, least: 60, push: 0.0011 }
+const LANDING = { rebound: 0.24, least: 60, push: 0.0031 }
+/** The shadow of a letter on the brass behind it. The light comes from the upper left. */
+const SHADOW = { around: 5, x: 2.4, y: -3.6, z: -1.2 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
 const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
@@ -46,6 +52,8 @@ interface Entry {
   id: string
   isNew: boolean
   mesh: Mesh
+  /** The shadow on the chute. In the rack, a letter has the shadow that is painted on the one before it. */
+  shadow: Mesh
   /** The place in the row, 0 at the front. */
   slot: Spring
   /** The height above the tray. */
@@ -61,6 +69,7 @@ export class Letters implements Body {
   readonly hotspot: Hotspot
   private readonly motor: Motor
   private readonly material
+  private readonly shade
   private readonly plan
   private readonly pile: Mesh
   /** The letters in the rack and the one in the hand, the front one first. */
@@ -79,6 +88,7 @@ export class Letters implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.bellPaper
+    this.shade = materials.shade
     this.plan = planRack(room)
     this.pile = this.add(new SolidBuilder().build())
     const { letters, floor } = this.plan
@@ -133,7 +143,12 @@ export class Letters implements Body {
   }
 
   private create(id: string, index: number): Entry {
-    return { id, isNew: true, mesh: this.add(buildEnvelope(id)), slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
+    const mesh = this.add(buildEnvelope(id))
+    const { around, x, y, z } = SHADOW
+    const shadow = new Mesh(new PlaneGeometry(ENVELOPE.width + 2 * around, ENVELOPE.height + 2 * around), this.shade)
+    shadow.position.set(ENVELOPE.width / 2 + x, ENVELOPE.height / 2 + y, z)
+    mesh.add(shadow)
+    return { id, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
   }
 
   private start() {
@@ -254,7 +269,8 @@ export class Letters implements Body {
       lift.jump(rest)
       return
     }
-    const velocity = lift.velocity - GRAVITY * seconds
+    const drag = Math.min(1, (lift.velocity / FASTEST) ** 2)
+    const velocity = lift.velocity - GRAVITY * (lift.velocity < 0 ? 1 - drag : 1) * seconds
     // The way in this time, with the middle of the two speeds.
     const next = lift.value + (lift.velocity + velocity) * 0.5 * seconds
     if (next > rest) {
@@ -266,10 +282,11 @@ export class Letters implements Body {
     else lift.hold(rest + 0.01, -velocity * LANDING.rebound)
   }
 
-  private place({ mesh, slot, lift, askew }: Entry) {
+  private place({ mesh, shadow, slot, lift, askew }: Entry) {
     const { letters, floor } = this.plan
     mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x, floor + lift.value, this.depthOf(slot.value))
     mesh.rotation.z = askew.value * ASKEW
+    shadow.visible = lift.value > this.plan.chute.lip - ENVELOPE.height
   }
 
   /** While nothing moves, one mesh has all envelopes. */
@@ -285,12 +302,13 @@ export class Letters implements Body {
 
   dispose() {
     this.motor.stop(this.step)
-    for (const { mesh } of [...this.entries, ...this.leaving]) mesh.geometry.dispose()
+    for (const { mesh, shadow } of [...this.entries, ...this.leaving]) for (const each of [mesh, shadow]) each.geometry.dispose()
     this.pile.geometry.dispose()
   }
 }
 
-function remove({ mesh }: Entry) {
+function remove({ mesh, shadow }: Entry) {
+  shadow.geometry.dispose()
   mesh.geometry.dispose()
   mesh.removeFromParent()
 }

@@ -45,7 +45,9 @@ void test('the flap of an envelope has a round end, and it stays on the envelope
   // A sharp point goes down as fast at its end as everywhere else. A round one is almost flat there.
   assert.ok(pointAt(0.5, 0.15) - pointAt(0.49, 0.15) < 0.006)
   for (const id of ['a', 'b', 'c', 'd']) {
-    for (const { x, y } of pointsOf(new LiveForm(backOf(styleOf(id), 0)).geometry)) {
+    const { geometry } = new LiveForm(backOf(styleOf(id), 0))
+    assert.ok([...geometry.getAttribute('tint').array].every((tint) => tint > 0.15 && tint < 1.6), 'a place without a brightness is black')
+    for (const { x, y } of pointsOf(geometry)) {
       assert.ok(x >= -1e-6 && x <= ENVELOPE.width + 1e-6 && y >= -1e-6 && y <= ENVELOPE.height + 1e-6)
     }
   }
@@ -73,13 +75,14 @@ void test('the words of the folded card cover its whole front, and its other sid
   // The coordinates of the pattern don't move the picture.
   assert.ok(seen.every(({ grain }) => grain === 0))
   // The two points of the front foot, and the two ends of the front.
-  const [left, right, upLeft, upRight] = seen
-  assert.ok(left && right && upLeft && upRight)
+  const [left, right, ...above] = seen
+  const [upLeft] = above
+  assert.ok(upLeft)
   assert.deepEqual([left.point.x, left.point.y, right.point.x], [-width / 2, 0, width / 2])
   assert.ok(left.point.z > 0)
   assert.deepEqual([left.x, right.x].map((x) => x.toFixed(4)), ['0.2500', '0.7500'])
   assert.equal(left.y, 0.5)
   assert.ok(Math.abs(upLeft.point.distanceTo(left.point) - height) < 0.01, 'the front is as long as the picture')
   // The other points show the ground just below the upper edge.
-  assert.ok([upLeft, upRight, ...seen.slice(4)].every(({ y }) => y > 0.89 && y < 0.9))
+  assert.ok(above.every(({ y }) => y > 0.89 && y < 0.9))
 })

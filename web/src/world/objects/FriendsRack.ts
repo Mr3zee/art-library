@@ -1,12 +1,13 @@
 import { Box3, Group, Matrix4, Mesh, Vector3 } from 'three'
 import { t } from '../../texts/texts.ts'
-import { BOOK } from '../friends/bookPlan.ts'
+import { BOOK, COVER_WIDTH } from '../friends/bookPlan.ts'
 import type { Room } from '../room.ts'
 import { SOLID } from '../solids.ts'
+import { hash } from '../../design/noise.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
 import { addScrew, facing, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 import { addSolder, addWire } from './wire.ts'
 
@@ -29,7 +30,10 @@ const HEIGHT = { front: 11, post: 34, back: 46 }
  * @property bands the heights of the bands that hold it at the wall
  */
 const CHUTE = { sheet: 1.4, lip: { bottom: 61, height: 3, depth: 3.8 }, top: 560, bands: [84, 230, 376, 522], ear: 9, rib: { height: 0.9, width: 5 } }
-const INNER_BOOK = BOOK.width + 2 * BOOK.over + 2 * FREE
+/** The sheet is as wide as the space for the letters with its two wires. */
+const SHEET_WIDTH = LETTERS_MM + 2 * WIRE
+const BELLY = 0.9
+const INNER_BOOK = COVER_WIDTH + BOOK.over + 2 * FREE
 
 /** The two spaces of the rack in millimeters of the room. */
 export function planRack({ deskBell, bookcase }: Pick<Room, 'deskBell' | 'bookcase'>) {
@@ -86,7 +90,7 @@ export class FriendsRack implements Body {
     this.group.add(mesh)
     this.hotspot = {
       order: 1,
-      box: new Box3(new Vector3(left - 3, top - 1, BACK_Z), new Vector3(book.x + BOOK.width + BOOK.over + 3, book.y + BOOK.height + 3, front + 2)),
+      box: new Box3(new Vector3(left - 3, top - 1, BACK_Z), new Vector3(book.x + COVER_WIDTH + 3, book.y + BOOK.height + 3, front + 2)),
     }
   }
 
@@ -107,8 +111,8 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
     addWire(brass, [[x + WIRE / 2, foot, front - 1], [x + WIRE / 2, top + CHUTE.top, front - 1]], 1.25)
   }
   const behind = BACK_Z - sheet
-  const back = pressedSheet(left - WIRE, top + lip.bottom, right - left + 2 * WIRE, CHUTE.top - lip.bottom)
-  brass.add(back, new Matrix4(), (x) => 1 - 0.3 * Math.exp(-Math.min(x - left + WIRE, right + WIRE - x) / 2.5), 9)
+  const back = pressedSheet(left - WIRE, top + lip.bottom, SHEET_WIDTH, CHUTE.top - lip.bottom)
+  brass.add(back, new Matrix4(), (x, y) => sheen(x - left + WIRE, y) * (1 - 0.3 * Math.exp(-Math.min(x - left + WIRE, right + WIRE - x) / 2.5)), 9)
   back.dispose()
   brass.block({ x: left, y: top + lip.bottom, z: BACK_Z, width: right - left, height: lip.height, depth: lip.depth, bevel: 1.2, grain: 'x', seed: 10, crown: 0.2 })
   const wide = right - left + 2 * (WIRE + ear)
@@ -118,22 +122,52 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
       addScrew(brass, x, top + y + 4, behind, 2.1, x)
       // A turned foot on the wall carries the band.
       const long = behind - 1.6 - WALL_Z
-      brass.add(turned([[0, 0], [7, 0], [7, 1.2], [5, 2.4], [3, 5], [2.4, 9], [2.4, long - 6], [3.2, long - 2], [3.2, long], [0, long]], 12), facing(x, top + y + 4, WALL_Z))
+      brass.add(turned([[0, 0], [7, 0], [7, 1.2], [5, 2.4], [3, 5], [2.4, 9], [2.4, long - 6], [3.2, long - 2], [3.2, long], [0, long]], 28), facing(x, top + y + 4, WALL_Z))
     }
   }
+}
+
+/** The ribs of the sheet, in parts of its width. */
+const RIBS = [0.24, 0.5, 0.76]
+const FINE = 8
+const SHEET_ROWS = 36
+
+/** A soft line of values without a step and without a period that somebody sees. */
+function drift(at: number, salt: number): number {
+  const step = Math.floor(at)
+  const share = at - step
+  const soft = share * share * (3 - 2 * share)
+  return hash(step, salt, 23) * (1 - soft) + hash(step + 1, salt, 23) * soft
+}
+
+/** A thin sheet is never flat, so each field between two ribs shows the room in bands of its own: a bright one, and a darker one beside it. */
+function sheen(x: number, y: number): number {
+  const field = RIBS.filter((rib) => x > rib * SHEET_WIDTH).length
+  const [from, to] = [RIBS[field - 1] ?? 0, RIBS[field] ?? 1].map((share) => share * SHEET_WIDTH)
+  const across = (x - (from ?? 0)) / ((to ?? 1) - (from ?? 0))
+  const middle = 0.3 + 0.4 * drift(y / 150 + field * 3.7, field)
+  const band = Math.exp(-(((across - middle) / 0.2) ** 2))
+  return (0.8 + 0.34 * band) * (0.9 + 0.2 * drift(y / 85 + field * 1.9, field + 7))
 }
 
 /** The back of the chute: a brass sheet with pressed ribs, which make it stiff. A letter slides on them. */
 function pressedSheet(x: number, y: number, width: number, height: number) {
   const { sheet, rib } = CHUTE
-  const columns = 65
-  const ribs = [0.24, 0.5, 0.76].map((share) => share * width)
-  const front = (across: number) => BACK_Z + rib.height * ribs.reduce((sum, middle) => sum + (Math.abs(across - middle) < rib.width ? 0.5 + 0.5 * Math.cos(((across - middle) / rib.width) * Math.PI) : 0), 0)
-  const face = (depth: number, out: number): Patch => ({
-    columns, rows: 2, out: [0, 0, out],
+  const columns = 53
+  const ribs = RIBS.map((share) => share * width)
+  const front = (across: number) => {
+    const edges = [0, ...ribs, width]
+    const field = Math.max(0, edges.findLastIndex((edge) => across >= edge && edge < width))
+    const [from = 0, to = width] = [edges[field], edges[field + 1]]
+    // Between two ribs, the sheet comes out a little.
+    const belly = BELLY * Math.sin((Math.PI * (across - from)) / (to - from)) ** 2
+    return BACK_Z + belly + rib.height * ribs.reduce((sum, middle) => sum + (Math.abs(across - middle) < rib.width ? 0.5 + 0.5 * Math.cos(((across - middle) / rib.width) * Math.PI) : 0), 0)
+  }
+  const face = (depth: number, out: number, rows: number): Patch => ({
+    columns, rows, out: [0, 0, out],
     at: (column, row, spot) => {
       const across = (column / (columns - 1)) * width
-      Object.assign(spot, { x: x + across, y: y + row * height, z: front(across) - depth })
+      Object.assign(spot, { x: x + across, y: y + (row / (rows - 1)) * height, z: front(across) - depth })
     },
   })
   const end = (up: number, out: number): Patch => ({
@@ -144,7 +178,12 @@ function pressedSheet(x: number, y: number, width: number, height: number) {
     },
   })
   // `SolidBuilder.add` makes the pattern of the brass larger.
-  return new LiveForm([face(0, 1), face(sheet, -1), end(y, -1), end(y + height, 1)], 8).geometry
+  const { geometry } = new LiveForm([face(0, 1, SHEET_ROWS), face(sheet, -1, 2), end(y, -1), end(y + height, 1)], FINE)
+  // The picture of the brass is much lower than this sheet. Its lines are level, so each height of the sheet can have another part of them, and no
+  // stain comes back above itself.
+  const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
+  for (let index = 0; index < columns * SHEET_ROWS; index++) uv.setX(index, uv.getX(index) + ((drift(position.getY(index) / 58, 3) * 190) / GRAIN_TILE.length) * FINE)
+  return geometry
 }
 
 const rack = (hasChute: boolean) => defineObject({
