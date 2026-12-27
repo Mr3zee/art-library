@@ -16,6 +16,7 @@ import { Spring, type Motor } from '../../springs.ts'
 import { Coil, drilledDisc, softPlate } from './forms.ts'
 import { paintOf, TAPE } from './paints.ts'
 import { HOOK, hookStrip, liftOf, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
+import { withRoughShadow } from './roughShadow.ts'
 
 const WIDTH = 82
 /** The plate with the words. They are large, because at one pixel for each point of the screen, the plate is only 75 pixels wide. */
@@ -70,14 +71,17 @@ class PhoneObject implements Body {
     const bakelite = new SolidBuilder()
     const chrome = new SolidBuilder()
     const ivory = new SolidBuilder()
+    // What the lights see of the plates with the hooks and the dial, and of the receiver.
+    const [plateShadow, receiverShadow] = [new SolidBuilder(), new SolidBuilder()]
     // The plate on the wall with four screws, and the case.
     chrome.plate({ x: -WIDTH / 2 - 11, y: -52, z: 0, width: WIDTH + 22, height: 98, depth: 7, bevel: 1.2, round: 9, corners: 12, crown: 0.24 })
+    plateShadow.plate({ x: -WIDTH / 2 - 10, y: -51, z: 0, width: WIDTH + 20, height: 96, depth: 6.4, bevel: 0.8, round: 8, corners: 3 })
     for (const x of [-WIDTH / 2 - 5.4, WIDTH / 2 + 5.4]) for (const y of [-45, 39]) addScrew(chrome, x, y, 7, 2.6, x + y)
     bakelite.add(softPlate({ width: WIDTH, height: 116, depth: FRONT - 6, round: 15, bevel: 8, corners: 16, steps: 8, taper: 0.03, crown: 0.3 }), at(-WIDTH / 2, -58, 6))
     // Two hooks of bent sheet hold the receiver. Each one goes out of a plate on the case, and it leans as the handle does there.
     for (const side of [-1, 1]) {
       const place = at(side * HOOK.x, HOOK.y, HOOK.z).multiply(at(0, 0, 0).makeRotationZ(-side * HOOK.slope))
-      chrome.add(hookStrip(HOOK.z - FRONT + 4), place.clone().multiply(at(0, 0, 0).makeRotationY(-Math.PI / 2)))
+      for (const builder of [chrome, plateShadow]) builder.add(hookStrip(HOOK.z - FRONT + 4), place.clone().multiply(at(0, 0, 0).makeRotationY(-Math.PI / 2)))
       chrome.add(softPlate({ width: 15, height: 9, depth: 1.8, round: 3, bevel: 0.7, corners: 8, steps: 3 }), place.clone().multiply(at(-7.5, HOOK.low - HOOK.y - 6.4, FRONT - HOOK.z - 0.4)))
     }
     // The dark face of the dial lies in the case, and a chrome ring is around it. The digits are on it, see `print`.
@@ -97,6 +101,9 @@ class PhoneObject implements Body {
     const receiver = new SolidBuilder()
     receiver.add(receiverBody(), at(0, 0, 0))
     for (const side of [-1, 1]) receiver.add(turned([[0, 0], [13.2, 0], [15, 0.7], [15.8, 2], [15.8, 2.7], [15.3, 3.1], [15.3, 4], [0, 4]], 56, 2), at(side * 45, 34, 43).multiply(at(0, 0, 0).makeScale(1, 1, 0.72)))
+    receiverShadow.add(receiverBody({ steps: 10, around: 16 }), at(0, 0, 0))
+    // The lids go into the ear pieces, so no light comes through between the two.
+    for (const side of [-1, 1]) receiverShadow.add(turned([[0, 0.4], [15, 0.8], [15, 6], [0, 6]], 20), at(side * 45, 34, 43).multiply(at(0, 0, 0).makeScale(1, 1, 0.72)))
     // The upper plug of the cord goes with the receiver.
     receiver.add(turned([[0, -7.4], [1.5, -7.4], [1.9, -7], [2.9, -3], [3.9, -0.6], [3.9, 0.6], [0, 0.6]], 32, 2), at(CORD[0][0], CORD[0][1], CORD[0][2]), 0.05)
 
@@ -112,18 +119,19 @@ class PhoneObject implements Body {
     this.cord = new Mesh(cord.build(), paintOf(materials, 'orange'))
     this.cord.position.y = CORD_END[1]
     chrome.plate({ x: PLATE.left, y: PLATE.low, z: 0, width: PLATE.width, height: PLATE.height, depth: 3, bevel: 0.8, round: 3, corners: 8, crown: 0.2 })
+    plateShadow.plate({ x: PLATE.left + 0.6, y: PLATE.low + 0.6, z: 0, width: PLATE.width - 1.2, height: PLATE.height - 1.2, depth: 2.6, bevel: 0.5, round: 2.6, corners: 3 })
     // A screw at each end holds the plate on the wall.
     for (const side of [-1, 1]) addScrew(chrome, side * (PLATE.width / 2 - 4), PLATE.low + PLATE.height / 2, 3, 1.7, side * 0.7)
 
-    const [plate, body, ear] = [new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), new Mesh(receiver.build(), paintOf(materials, 'orange'))]
+    const [plate, body, ear] = [withRoughShadow(chrome.build(), plateShadow.build(), paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), withRoughShadow(receiver.build(), receiverShadow.build(), paintOf(materials, 'orange'))]
     this.receiver.add(ear)
     this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.receiver, this.cord)
     this.group.traverse((object) => {
       object.receiveShadow = true
       object.userData[SOLID] = true
     })
-    // The small parts lie on these ones, so nobody sees their shadows.
-    for (const object of [plate, body, ear]) object.castShadow = true
+    // The small parts lie on the plate and on the case, so nobody sees their shadows.
+    body.castShadow = true
     const { position } = this.group
     this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(-62, -80, 0)), position.clone().add(new Vector3(62, 68, FRONT + 36))), onHover: this.answer }
   }

@@ -29,11 +29,11 @@ function sectionAt(place: number) {
   return { x: -ARCH * Math.sin(rest), y: end + ARCH * (Math.cos(rest) - Math.sin(LINE.turn)), turn: rest, half, flat, z }
 }
 
-/** The handle and the bodies of the two ear pieces: one casting, so no edge is between them. */
-export function receiverBody(): BufferGeometry {
-  const steps = [0, 0.004, 0.012, 0.026, ...Array.from({ length: 34 }, (_, step) => 0.05 + (step / 34) * 0.95)]
+/** The handle and the bodies of the two ear pieces: one casting, so no edge is between them. Its shadow needs fewer steps. */
+export function receiverBody({ steps: count, around: columns } = { steps: 34, around: 40 }): BufferGeometry {
+  const steps = [0, 0.004, 0.012, 0.026, ...Array.from({ length: count }, (_, step) => 0.05 + (step / count) * 0.95)]
   const places = [...steps, 1, ...steps.toReversed().map((place) => 2 - place)]
-  return loft(places, 40, (place, around) => {
+  return loft(places, columns, (place, around) => {
     const isRight = place > 1
     const { x, y, turn, half, flat, z } = sectionAt(isRight ? 2 - place : place)
     const angle = around * Math.PI * 2
