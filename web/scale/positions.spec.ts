@@ -198,21 +198,22 @@ for (const room of ROOMS) test(`a cover keeps its print while the item turns its
   // It looks at each frame that the room draws, until the item stands and is at rest.
   await page.evaluate((itemId) => {
     const { engine } = window.room
-    const seen: { front: number; edge: number; ribbon: number[] | null }[] = []
+    const seen: { front: number; edge: number; isSharp: boolean; ribbon: number[] | null }[] = []
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
       const found = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
-      if (found) seen.push({ ...found.prints, ribbon: found.ribbon })
+      if (found) seen.push({ ...found.prints, isSharp: found.isSharp, ribbon: found.ribbon })
     }
     Object.assign(window, { seen })
   }, itemId)
   await turn(page, itemId)
   expect(await positionOf(page, itemId)).toBe('standing')
-  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { front: number; edge: number; ribbon: number[] | null }[])
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { front: number; edge: number; isSharp: boolean; ribbon: number[] | null }[])
   expect(seen.length).toBeGreaterThan(10)
   expect(Math.min(...seen.map(({ front }) => front)), 'the print on the front').toBeGreaterThan(0)
   expect(new Set(seen.map(({ front }) => front)).size, 'the print on the front stays the same').toBe(1)
+  expect(seen.filter(({ isSharp }) => !isSharp), 'the print keeps its pixels').toEqual([])
   expect(Math.min(...seen.map(({ edge }) => edge)), 'the text on the edge').toBe(1)
   // The ribbon has its complete width and length in each frame: it goes around the head, and none folds away or grows.
   const ribbons = seen.flatMap(({ ribbon }) => (ribbon ? [ribbon] : []))
