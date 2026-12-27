@@ -2044,6 +2044,7 @@ The stamp changes only when the look changes:
 - A picture is the same when at most 100 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
   its old place and from all pixels directly around it. The two outermost pixels don't count, because a picture mixes with the ground of the sheet there. Two shoots
   of the same thing are never equal in each bit, because the compression works in blocks, and an edge can lie a part of a pixel beside its old place.
+  The graphics card can also round a value in another way after a new load of the page, and the compression makes 8 to 15 of 255 of that over an area.
 - A motion is the same when it takes the same time, and each frame has the same frame at most one step of 50 ms earlier or later.
 - When nothing changed, the page keeps the old files too. So many small differences never add up to a large one without a new stamp.
 

@@ -16,7 +16,7 @@ const SHOT = 'cccccccc, 2026-12-26 12:00 UTC'
 
 void test('the noise of a shoot gives the same picture, and a real change another one', () => {
   assert.ok(isSamePicture(picture(), picture()))
-  assert.ok(isSamePicture(picture(), picture(800, 12)), 'Many pixels differ a little.')
+  assert.ok(isSamePicture(picture(), picture(1800, 15)), 'The graphics card rounds a value in another way, and WebP makes up to 15 of 255 of it over an area.')
   assert.ok(isSamePicture(picture(), picture(TOLERANCE.pixels)), 'Some pixels differ a lot.')
   assert.ok(!isSamePicture(picture(), picture(TOLERANCE.pixels + 1, TOLERANCE.color + 1)))
   assert.ok(!isSamePicture(picture(), picture(0, 0, { width: 20, height: 40 })), 'The size is another one.')
