@@ -1,7 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
-import { colorsOfBook } from './paintSpine.ts'
+import { colorsOfBook, rimEmoji } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { surnames } from './text.ts'
 import { breakLines, directionOf, remember, shareForWords, shorten } from './textFit.ts'
@@ -36,7 +36,10 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   const size = usual * shareForWords(title, room, LEAST_TITLE, setFont(title, usual))
   const lines = breakLines(title, room, 5, setFont(title, size), true)
   lines.forEach((line, index) => {
+    context.save()
+    rimEmoji(context, line)
     context.fillText(line, middle, height * 0.3 + (index - (lines.length - 1) / 2) * size * 1.2)
+    context.restore()
   })
   const author = surnames(book.authors)
   context.fillText(shorten(author, room, setFont(author, tokens['size.cover-author'])), middle, height * 0.8)
