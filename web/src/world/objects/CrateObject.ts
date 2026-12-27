@@ -23,17 +23,17 @@ import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
 const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
-/** The tag has space for three lines, and "2 cans and" fits on one of them. It ends before the ring, and above the stripes on the crate of the films. */
-const TAG = { width: 92, height: 50, x: -26, top: 19 }
+/** The tag has space for three lines below the loop of its string, and "2 cans and" fits on one of them. It ends before the ring. */
+const TAG = { width: 92, height: 55, x: -26, top: 19 }
 /** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
 const LETTERS = { name: 16, words: 14 }
 /** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */
 const TAG_OUT_MM = TAG.height / 2 + 1.5
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
 const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 30 }
-/** The eye around the wire of the ring, and the cord that begins on it. */
+/** The eye around the wire of the ring, and the cord that begins in the wire of the eye. */
 const EYE = { radius: 2.95, wire: 0.55 }
-const CORD = { foot: 4, radius: 0.7 }
+const CORD = { foot: EYE.radius, radius: 0.7 }
 /** The ring hangs this far in front of the crate. Its eye needs the space. */
 const RING_OUT_MM = 3.5
 /** The hole in the front of the crate where the cord goes in. */
