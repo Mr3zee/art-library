@@ -62,3 +62,24 @@ void test('the folded card has a round fold and two feet at the same height', ()
   const fold = points.filter(({ y }) => y > top - 0.5)
   assert.ok(Math.max(...fold.map(({ z }) => z)) - Math.min(...fold.map(({ z }) => z)) > 1.5, 'the fold is an edge')
 })
+
+void test('the words of the folded card cover its whole front, and its other sides are blank', () => {
+  const [width, height] = [150, 88]
+  const rect = [0.25, 0.5, 0.5, 0.4] as const
+  const tent = buildTent(width, height, { rect, length: height })
+  const [position, places, uv] = [tent.getAttribute('position'), tent.getAttribute('pictureRect'), tent.getAttribute('uv')]
+  const seen = pointsOf(tent).map((point, index) => ({ point, x: places.getX(index), y: places.getY(index), grain: places.getZ(index) + places.getW(index) }))
+  assert.equal(position.count, uv.count)
+  // The coordinates of the pattern don't move the picture.
+  assert.ok(seen.every(({ grain }) => grain === 0))
+  // The two points of the front foot, and the two ends of the front.
+  const [left, right, upLeft, upRight] = seen
+  assert.ok(left && right && upLeft && upRight)
+  assert.deepEqual([left.point.x, left.point.y, right.point.x], [-width / 2, 0, width / 2])
+  assert.ok(left.point.z > 0)
+  assert.deepEqual([left.x, right.x].map((x) => x.toFixed(4)), ['0.2500', '0.7500'])
+  assert.equal(left.y, 0.5)
+  assert.ok(Math.abs(upLeft.point.distanceTo(left.point) - height) < 0.01, 'the front is as long as the picture')
+  // The other points show the ground just below the upper edge.
+  assert.ok([upLeft, upRight, ...seen.slice(4)].every(({ y }) => y > 0.89 && y < 0.9))
+})

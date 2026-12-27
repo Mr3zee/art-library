@@ -5,10 +5,9 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { buildTent, FOLD, leanOf } from '../visit/tentForm.ts'
+import { buildTent } from '../visit/tentForm.ts'
 import { BELL, buildBellFoot, buildButton, buildDome } from './bellForm.ts'
 import { createEbonite } from './deskPaints.ts'
-import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type Public } from './RoomObject.ts'
 import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
 
@@ -19,6 +18,8 @@ const SIZE = 1.18
 const HALF = BELL.foot * SIZE
 /** A folded card beside the bell. A long text gets a wider card, but the note on the cornice keeps its place. */
 const TENT = { width: 84, widest: 150, height: 25, gap: 7 }
+/** The picture has so many pixels for one pixel of the window, so the worn edges of the letters stay sharp near the eye. */
+const SHARPNESS = 2
 /** A finger on the button, before it presses. */
 const TOUCH = 0.9
 /** The dome hangs on the nut at its top, so it swings around this height. */
@@ -54,7 +55,6 @@ export class DeskBell implements Body {
   private readonly material: MeshStandardMaterial
   private readonly tent = new Group()
   private readonly paper: Mesh
-  private front: Mesh | null = null
   private sheet: TextSheet | null = null
   /** Another small text on the top of the bookcase is in the same picture, so the room needs no picture more. */
   neighbor: { text: () => PaperText; onPrint: (rect: readonly [number, number, number, number]) => void } | null = null
@@ -72,7 +72,7 @@ export class DeskBell implements Body {
     bell.scale.setScalar(SIZE)
     const base = new Mesh(buildBellFoot().build(), this.ebonite)
     bell.add(base, this.dome, this.button)
-    this.paper = new Mesh(buildTent(TENT.width, TENT.height), materials.bellPaper)
+    this.paper = new Mesh(buildTent(TENT.width, TENT.height), this.material)
     this.tent.rotation.y = 0.05
     this.tent.add(this.paper)
     this.group.add(bell, this.tent)
@@ -98,27 +98,15 @@ export class DeskBell implements Body {
 
   print(density: number) {
     const { height } = TENT
-    const lean = leanOf(height)
-    const words = { text: t('desk.bell.tent'), size: 15, font: 'font.typewriter' } as const
-    const width = 1 + widthFor(words, TENT.width - 1, TENT.widest - 1)
-    this.paper.geometry.dispose()
-    this.paper.geometry = buildTent(width, height)
+    const words = { text: t('desk.bell.tent'), size: 15, font: 'font.typewriter', weight: 400 } as const
+    const width = widthFor(words, TENT.width, TENT.widest)
     this.place(width)
     this.sheet?.texture.dispose()
-    if (this.front) {
-      this.tent.remove(this.front)
-      this.front.geometry.dispose()
-    }
-    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density)
+    this.sheet = new TextSheet([{ width, height, ...words, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density * SHARPNESS)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
-    this.front = new Mesh(createPaper(width - 1, height - 1, this.sheet.rectOf(0)), this.material)
-    // It begins where the round fold ends, and it lies on the front of the card.
-    const [down, out] = [0.5, 0.12]
-    this.front.position.set(0, (height - down) * Math.cos(lean) + out * Math.sin(lean), FOLD * Math.cos(lean) + down * Math.sin(lean) + out * Math.cos(lean))
-    this.front.rotation.x = -lean
-    this.front.receiveShadow = true
-    this.tent.add(this.front)
+    this.paper.geometry.dispose()
+    this.paper.geometry = buildTent(width, height, { rect: this.sheet.rectOf(0), length: height })
     this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 

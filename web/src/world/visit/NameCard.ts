@@ -1,13 +1,16 @@
-import { CanvasTexture, Group, Mesh, SRGBColorSpace, type PlaneGeometry } from 'three'
+import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
 import { hash } from '../../design/noise.ts'
-import { createPaper } from '../objects/paperSheet.ts'
 import { planTent, TENT, type TentPlan } from './fitText.ts'
-import { buildTent, FOLD, leanOf } from './tentForm.ts'
+import { buildTent, pictureHeightOf } from './tentForm.ts'
 
 const Z = -14
+/** The address has small letters with worn edges, so the picture has so many pixels for one pixel of the window. */
+const SHARPNESS = 2.5
+/** The upper edge of the picture has no fibers, see `buildTent`. */
+const BLANK_MM = 3.4
 
 const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
 const TYPED = fontOf(tokens['font.typewriter'])
@@ -22,9 +25,7 @@ export class NameCard implements RoomExtra {
   /** The sizes of the card and of its letters, in millimeters. */
   readonly plan: TentPlan
   private readonly engine: Engine
-  private readonly halves: Mesh
-  private readonly lean: number
-  private front: Mesh<PlaneGeometry> | null = null
+  private readonly paper: Mesh
   private texture: CanvasTexture | null = null
   private density = 0
   private status: string | null = null
@@ -33,16 +34,15 @@ export class NameCard implements RoomExtra {
   constructor(engine: Engine, name: string, address: string, isLoading: boolean) {
     this.engine = engine
     const context = document.createElement('canvas').getContext('2d')
-    if (context) context.font = `600 100px ${TYPED}`
+    if (context) context.font = `100px ${TYPED}`
     this.plan = planTent(name, address, isLoading, (text) => (context?.measureText(text).width ?? 0) / 100)
     const { room, materials } = engine
     const { width, height } = this.plan
-    this.lean = leanOf(height)
-    this.halves = new Mesh(buildTent(width, height), materials.bellPaper)
-    this.halves.castShadow = this.halves.receiveShadow = true
+    this.paper = new Mesh(buildTent(width, height, { rect: [0, 0, 1, 1], length: pictureHeightOf(height) }), materials.nameCard)
+    this.paper.castShadow = this.paper.receiveShadow = true
     this.group.position.set(room.deskBell.x, room.bookcase.top + 0.2, Z)
     this.group.rotation.y = 0.03
-    this.group.add(this.halves)
+    this.group.add(this.paper)
   }
 
   /** The librarian writes in pencil how many books are there so far. */
@@ -56,10 +56,12 @@ export class NameCard implements RoomExtra {
   print(density: number) {
     this.density = density
     const { plan } = this
-    const [width, height] = [plan.width - 1, plan.height - 1]
+    const { width } = plan
+    // The picture goes on over the fold, so the paper has no edge at the end of the words.
+    const height = pictureHeightOf(plan.height)
+    const fold = height - plan.height
     const canvas = document.createElement('canvas')
-    // The address has small letters, so the card has more pixels than the other papers of the room.
-    const pixels = density * 1.5
+    const pixels = density * SHARPNESS
     canvas.width = Math.ceil(width * pixels)
     canvas.height = Math.ceil(height * pixels)
     const context = canvas.getContext('2d')
@@ -72,13 +74,13 @@ export class NameCard implements RoomExtra {
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     for (const { lines, size, y } of [plan.name, plan.address]) {
-      context.font = `600 ${String(size)}px ${TYPED}`
-      for (const [index, line] of lines.entries()) context.fillText(line, width / 2, y + index * size * TENT.line)
+      context.font = `${String(size)}px ${TYPED}`
+      for (const [index, line] of lines.entries()) context.fillText(line, width / 2, fold + y + index * size * TENT.line)
     }
     if (this.status && plan.statusY !== null) {
       context.fillStyle = tokens['color.night-ink.pencil']
       context.font = `600 ${String(TENT.status)}px ${fontOf(tokens['font.handwriting'])}`
-      context.fillText(this.status, width / 2, plan.statusY)
+      context.fillText(this.status, width / 2, fold + plan.statusY)
     }
 
     this.texture?.dispose()
@@ -88,22 +90,12 @@ export class NameCard implements RoomExtra {
     const { nameCard } = this.engine.materials
     nameCard.map = this.texture
     nameCard.needsUpdate = true
-    if (this.front) return
-    this.front = new Mesh(createPaper(width, height, [0, 0, 1, 1]), nameCard)
-    // It begins where the round fold ends, and it lies on the front of the card.
-    const [sin, cos] = [Math.sin(this.lean), Math.cos(this.lean)]
-    const [down, out] = [0.5, 0.15]
-    this.front.position.set(0, (plan.height - down) * cos + out * sin, FOLD * cos + down * sin + out * cos)
-    this.front.rotation.x = -this.lean
-    this.front.receiveShadow = true
-    this.group.add(this.front)
   }
 
   dispose() {
     this.texture?.dispose()
     this.engine.materials.nameCard.map = null
-    this.front?.geometry.dispose()
-    this.halves.geometry.dispose()
+    this.paper.geometry.dispose()
   }
 }
 
@@ -114,7 +106,7 @@ function drawFibers(context: CanvasRenderingContext2D, width: number, height: nu
   const count = Math.round((width * height) / 26)
   for (let index = 0; index < count; index++) {
     const part = (salt: number) => hash(index, salt, 9)
-    const [x, y, angle, long] = [part(1) * width, part(2) * height, part(3) * Math.PI, 0.7 + part(4) * 2.4]
+    const [x, y, angle, long] = [part(1) * width, BLANK_MM + part(2) * height, part(3) * Math.PI, 0.7 + part(4) * 2.4]
     const [dx, dy] = [Math.cos(angle) * long, Math.sin(angle) * long]
     context.strokeStyle = tokens[part(5) < 0.6 ? 'color.night-ink.pencil' : 'color.paper.light']
     context.globalAlpha = 0.05 + part(6) * 0.1
