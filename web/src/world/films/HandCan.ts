@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { Group, Matrix4, Mesh, PlaneGeometry, TorusGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
+import { Group, Matrix4, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
 import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
@@ -11,9 +11,10 @@ import { createSheet } from '../books/sheetGeometry.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import type { Rect } from '../papers/rect.ts'
-import { canBoxes, SEAM_MM, WALL_MM } from './canForm.ts'
+import { canBoxes, LID, SEAM_MM, WALL_MM } from './canForm.ts'
 import { createLid, createOpenCan } from './canGeometry.ts'
 import type { OpenCanPose } from './openCanPose.ts'
+import { createPaperClip } from './paperClip.ts'
 import { createFlange, createWoundFilm } from './reelGeometry.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 
@@ -98,7 +99,7 @@ export class HandCan {
     this.reel.rotation.y = QUARTER
     this.sheet = solidPiece(createSheet({ left: 0, top: 0, width: 1, height: 1 }, 'none'), materials.card)
     this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
-    this.clip = solidPiece(new TorusGeometry(2.6, 0.5, 6, 20).scale(1, 2.2, 1).translate(0, 0, 1.4), own.clip)
+    this.clip = solidPiece(createPaperClip(), own.clip)
     this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'
@@ -147,7 +148,7 @@ export class HandCan {
 
   /** @param aside the way of the lid to its place beside the can, in millimeters of the can. A positive number is the left side of the reader. */
   placeLid({ lift, aside: way, down }: OpenCanPose, aside: number) {
-    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM), 0, way * aside)
+    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM - LID.skirt), 0, way * aside)
   }
 
   /** The point of the reel where the card lies, in the room. */
@@ -180,11 +181,22 @@ export class HandCan {
     this.clip.position.set(folded.left + 9 - width / 2, height / 2 - folded.top - 1, 0)
   }
 
+  /** The size of one CSS pixel in the room at this depth. */
+  unitAt(z: number): number {
+    const { width, distance } = this.parts.rig.view
+    return (width / window.innerWidth) * ((distance - z) / distance)
+  }
+
+  /** The point of the room behind a place on the window. */
+  toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
+    const { x, y } = this.parts.rig.view
+    const unit = this.unitAt(z)
+    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
+  }
+
   /** The solid parts for the check of the collisions. */
   solids(isOpen: boolean, isCardOut: boolean): OpenItem['solids']['parts'] {
     const { can, lidHolder, card, size, cardSize: { width, height } } = this
-    type Corner = [number, number, number]
-    const part = (object: Group, low: readonly number[], high: readonly number[]) => ({ object, low: [...low] as Corner, high: [...high] as Corner })
     const boxes = canBoxes(size)
     const seam = size.thickness - SEAM_MM
     return [
@@ -237,6 +249,10 @@ export class HandCan {
     for (const { mesh } of [this.base, this.lid]) mesh.dispose()
   }
 }
+
+type Corner = readonly [number, number, number]
+/** A box for the check of the collisions. */
+export const part = (object: Group, low: Corner, high: Corner): OpenItem['solids']['parts'][number] => ({ object, low: [...low], high: [...high] })
 
 /** A solid thing in front of the reader. */
 export function solidPiece(geometry: BufferGeometry, material: Material, castsShadow = true): Mesh {

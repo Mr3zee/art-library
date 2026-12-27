@@ -77,7 +77,8 @@ sealed interface CrateNotice {
     data class NoSpace(val itemId: String, val kind: ItemKind, val isFull: Boolean) : CrateNotice {
         override val message get() = when (kind) {
             ItemKind.BOOK -> if (isFull) ClientMessages.crateFull() else ClientMessages.crateNoSpace()
-            ItemKind.FILM, ItemKind.SERIES -> if (isFull) ClientMessages.crateFullCans() else ClientMessages.crateNoSpaceCan()
+            ItemKind.FILM -> if (isFull) ClientMessages.crateFullCans() else ClientMessages.crateNoSpaceCan()
+            ItemKind.SERIES -> if (isFull) ClientMessages.crateFullCans() else ClientMessages.crateNoSpaceCase()
             ItemKind.GAME -> if (isFull) ClientMessages.crateFullGames() else ClientMessages.crateNoSpaceGame()
         }
     }

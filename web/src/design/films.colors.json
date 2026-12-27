@@ -26,6 +26,7 @@
   "packing": "#a08663",
   "black": "#1b1817",
   "acetate": "#3b332c",
+  "clearFilm": "#8b7d68",
   "white": "#ffffff",
   "sage": "#8d9a84",
   "green": "#123528",
@@ -36,7 +37,7 @@
   "case": {
     "leather": "#4a3020",
     "metal": "#c9b893",
-    "lining": "#8c2a1c"
+    "lining": "#6f3329"
   },
   "strip": {
     "paper": "#f0e2c4",

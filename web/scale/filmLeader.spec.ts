@@ -91,7 +91,7 @@ async function readFilm(page: Page) {
     }
     const { film: { way }, axis } = Reflect.get(window, 'openFilm') as Can
     const camera = window.room.engine.rig.camera as PerspectiveCamera
-    const stationAt = (distance: number) => way.at(distance, { middle: axis.clone(), along: axis.clone(), across: axis.clone(), face: axis.clone() })
+    const stationAt = (distance: number) => way.at(distance, { middle: axis.clone(), along: axis.clone(), across: axis.clone(), face: axis.clone(), low: -0.5 })
     const onScreen = (distance: number, across: number) => {
       const { middle, across: wide } = stationAt(distance)
       const point = middle.addScaledVector(wide, across * way.width).project(camera)
@@ -194,7 +194,7 @@ test('the reel turns by the length of the film that comes off it, in each frame'
       const { way } = can.film
       let [out, least] = [0, Infinity]
       for (let step = 0; step <= 1000; step++) {
-        const { middle } = way.at((way.length * 1.02 * step) / 1000, { middle: can.axis.clone(), along: can.axis.clone(), across: can.axis.clone(), face: can.axis.clone() })
+        const { middle } = way.at((way.length * 1.02 * step) / 1000, { middle: can.axis.clone(), along: can.axis.clone(), across: can.axis.clone(), face: can.axis.clone(), low: -0.5 })
         const far = Math.hypot(middle.x - (x ?? 0), middle.y - (y ?? 0))
         if (far < least) [out, least] = [(way.length * 1.02 * step) / 1000, far]
       }
@@ -217,6 +217,26 @@ test('the reel turns by the length of the film that comes off it, in each frame'
   const radius = (first.out - last.out) / (last.turn - first.turn)
   expect(Math.abs(radius / wound - 1), 'the length for one turn').toBeLessThan(0.01)
   for (const { turn, out } of frames) expect(Math.abs((first.out - out) - (turn - first.turn) * radius)).toBeLessThan(first.out * 0.01)
+})
+
+/** The card lies on the reel, and the lid is closed over both before the can goes back to its board. */
+test('no card shows on the can when it goes back to its board', async ({ page }) => {
+  await openCan(page, false)
+  await page.evaluate(() => {
+    const can = Reflect.get(window, 'openFilm') as Can & { way: { value: number; target: number }; cover: { value: number }; card: Mesh }
+    const frames: { way: number; cover: number; isCardVisible: boolean; isReelVisible: boolean }[] = []
+    const { onChange } = can
+    can.onChange = () => {
+      onChange()
+      if (can.way.target === 0) frames.push({ way: can.way.value, cover: can.cover.value, isCardVisible: can.card.visible, isReelVisible: (can.reel as unknown as Mesh).visible })
+    }
+    Object.assign(window, { framesBack: frames })
+  })
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => window.room.engine.pulled.awayId)).toBe(null)
+  const frames = await page.evaluate(() => Reflect.get(window, 'framesBack') as { way: number; isCardVisible: boolean; isReelVisible: boolean }[])
+  expect(frames.length).toBeGreaterThan(5)
+  expect(frames.filter(({ isCardVisible, isReelVisible }) => isCardVisible || isReelVisible)).toEqual([])
 })
 
 for (const [width, height] of [[390, 844], [768, 1024], [1150, 650]] as const) {

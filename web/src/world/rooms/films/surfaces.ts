@@ -2,20 +2,22 @@ import { tokens } from '../../../design/design.ts'
 import { cloudChunk } from '../../materials/noiseChunk.ts'
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 
-/** Wallpaper of about 1970: large arches, tone on tone. Each row of them stands behind the row below it and between its arches. The print is matt and a little higher than the paper. */
+/**
+ * Wallpaper of about 1970: large arches, tone on tone. Each row of them stands behind the row below it and between its arches. The print is matt and a little higher than the paper.
+ *
+ * `RINGS` has the radii of the rings, in parts of an arch. Each arch ends with a line of the plain paper, so two arches never touch. `EDGE` is a half of
+ * the width of a printed edge: one point of the picture. One unit is the radius of an arch. A tile has four rows, and they are half a radius apart: then no
+ * arch leaves a small cut piece of itself. The lowest row is in front, so it comes last. The ink lies on the paper, and its edge (`ink`) catches the light.
+ */
 const archesSource = /* glsl */ `${cloudChunk}
-    // The radii of the rings, in parts of an arch. Each arch ends with a line of the plain paper, so two arches never touch.
     const float RINGS[5] = float[5](0.982, 0.8, 0.614, 0.428, 0.242);
     const float TONES[6] = float[6](0.0, -0.06, 0.05, -0.06, 0.05, -0.12);
-    // A half of the width of a printed edge: one point of the picture.
     const float EDGE = 0.0035;
     vec4 surface(vec2 uv) {
-      // One unit is the radius of an arch. A tile has four rows, and they are half a radius apart: then no arch leaves a small cut piece of itself.
       vec2 at = uv * 2.0;
       float lowest = ceil((at.y - 1.0) * 2.0);
       float tone = TONES[0];
       float ink = 0.0;
-      // The lowest row is in front, so it comes last.
       for (int each = 3; each >= 0; each--) {
         float row = lowest + float(each);
         float x = abs(mod(at.x + mod(row, 2.0) + 1.0, 2.0) - 1.0);
@@ -35,7 +37,6 @@ const archesSource = /* glsl */ `${cloudChunk}
       float pulp = clouds(uv, ivec2(61), 3, 55);
       float age = clouds(uv, ivec2(2), 4, 57);
       float light = 0.5 + tone + (age - 0.5) * 0.1 + (pulp - 0.5) * 0.07 + (weave - 0.5) * 0.05;
-      // The ink lies on the paper, and its edge catches the light.
       return vec4(light, 0.94 + 0.06 * weave, age, 0.35 * ink + 0.2 * weave + 0.14 * pulp);
     }`
 

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView, BookView } from 'art-library-client'
+import { PICTURE } from '../src/world/films/travelCaseForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -113,13 +114,15 @@ for (const language of ['', 'language=test']) {
           const { itemId, title } = await caseWith(page, seasons)
           await page.mouse.move(3, 3)
           await rest(page)
-          // The lower part of the front has the number of seasons, the year, and the rating, and no poster.
-          const clip = await page.evaluate((itemId) => {
+          // The lower part of the front has the number of seasons, the year, and the rating. On a wide case, the poster is at the left of them.
+          const clip = await page.evaluate(({ itemId, below, share }) => {
             const { engine } = window.room
             const { front } = engine.field.visible.find(({ place }) => place.book.itemId === itemId) ?? { front: { left: 0, right: 0, bottom: 0 } }
-            const [low, high] = [engine.project(front.left + 6, front.bottom + 14, 0), engine.project(front.right - 6, front.bottom + 52, 0)]
+            const width = front.right - front.left
+            const poster = width < below ? 0 : width * share
+            const [low, high] = [engine.project(front.left + poster + 6, front.bottom + 14, 0), engine.project(front.right - 6, front.bottom + 52, 0)]
             return { x: low.x, y: high.y, width: high.x - low.x, height: low.y - high.y }
-          }, itemId)
+          }, { itemId, below: PICTURE.middle.below, share: PICTURE.wide.share })
           const contrast = Math.max((await readSheet(page, clip)).contrast, (await readSheet(page, clip, true)).contrast)
           if (process.env['BUDGET_LOG']) console.log(time, title, contrast.toFixed(2))
           expect.soft(contrast, `${time}: ${title}`).toBeGreaterThan(time === 'day' ? 4.5 : 1.45)
@@ -197,6 +200,44 @@ test('the sticker on the front of a case or a can shows the rating, and nothing 
   expect(found.filter(({ isCase }) => isCase).length).toBeGreaterThan(5)
   expect(found.filter(({ isCase }) => !isCase).length).toBeGreaterThan(5)
   expect(found.filter(({ onEdge, onFront }) => !(Math.abs(onEdge - onFront) < 0.01))).toEqual([])
+})
+
+test('the print of a case that folds or unfolds keeps its proportions', async ({ page }) => {
+  await openRoom(page)
+  // For each frame: the width of the case, and the width of the print that it shows. The cell of the print has the proportions of the paper.
+  await page.evaluate(() => {
+    const { engine } = window.room
+    const seen: { id: string; thickness: number; printed: number }[] = []
+    Object.assign(window, { seen })
+    const look = () => {
+      const { width, height } = engine.atlas.size
+      for (const { place: { book }, size, printed } of engine.field.visible) {
+        const cell = book.case && engine.atlas.find(printed)
+        if (cell?.isPainted) seen.push({ id: book.itemId, thickness: size[0], printed: (cell.rect[2] * width) / (cell.rect[3] * height) * 156 + 3 })
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const own = await caseWith(page, 10)
+  const widths = async () => {
+    const all = await page.evaluate((id) => {
+      const { seen } = window as unknown as { seen: { id: string; thickness: number; printed: number }[] }
+      return seen.splice(0).filter((each) => each.id === id)
+    }, own.itemId)
+    return all.map(({ thickness, printed }) => ({ thickness: Math.round(thickness), printed: Math.round(printed) }))
+  }
+  await widths()
+  await mirrored(page, own.itemId).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('crate')
+  await rest(page)
+  const folding = await widths()
+  const between = folding.filter(({ thickness }) => thickness > 111 && thickness < 204)
+  expect(between.length).toBeGreaterThan(3)
+  expect(new Set(between.map(({ printed }) => printed))).toEqual(new Set([206]))
+  expect(folding.at(-1)).toEqual({ thickness: 109, printed: 109 })
 })
 
 /** All ways of a case that the reader doesn't open. */

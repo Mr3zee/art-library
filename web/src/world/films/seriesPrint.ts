@@ -1,7 +1,7 @@
 import type { BookView, SeasonRowView } from 'art-library-client'
 import { say, t } from '../../texts/texts.ts'
 import { dateText } from '../books/text.ts'
-import type { StripPrint, StripSeason } from './paintStrip.ts'
+import type { StripPrint, StripSeason } from './stripPunch.ts'
 import type { CanPrint } from './seasonCans.ts'
 
 /** A season with a year as its number has two digits of it on its sticker. */

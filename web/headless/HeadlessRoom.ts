@@ -3,6 +3,7 @@ import type { BookView } from 'art-library-client'
 import type { RoomState } from '../src/world/objects/RoomObject.ts'
 import type { RoomDescription } from '../src/world/rooms/RoomDescription.ts'
 import type { CrateControls } from '../src/world/useCrate.ts'
+import { thingsOf } from '../src/world/objects/crateWords.ts'
 
 // The fake browser must be there before the code of the room loads.
 const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange } = await import('art-library-client')
@@ -132,7 +133,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     }
     const raise = (itemId: string | null) => { act(() => { crateModel.closeFloor(); raisedId = itemId }) }
     return {
-      words: description.crateWords, books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
+      words: description.crateWords, nameThings: (itemIds) => thingsOf(description.crateWords, itemIds, books), books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
       read: (itemId) => { act(() => { raise(null); const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } }) },
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },

@@ -25,7 +25,7 @@ const FIRST: Limits = {
   react: [230, 71],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [60.4, 14.9],
+  texts: [62, 15.2],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -35,9 +35,9 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [70.7, 24.2],
   /** Only a reader with films loads it. */
-  filmRoom: [116.8, 44.3],
+  filmRoom: [119, 45.4],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
-  filmParts: [15.4, 6.5],
+  filmParts: [15.8, 6.7],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
