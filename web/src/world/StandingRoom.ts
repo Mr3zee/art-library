@@ -12,6 +12,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
 import type { Body, BodyParts } from './objects/RoomObject.ts'
+import { VisibleRows } from './objects/VisibleRows.ts'
 import type { Piece, RoomDescription } from './rooms/RoomDescription.ts'
 import type { Room, Shape } from './room.ts'
 import type { Shelving } from './sections.ts'
@@ -68,6 +69,7 @@ export class StandingRoom {
   private readonly sets: { finish?: () => void; dispose: () => void }[]
   private boards: { mesh: Mesh; rows: number } | null = null
   private cartBoards: { mesh: Mesh; rows: number } | null = null
+  private readonly rows: Record<Area, VisibleRows | null> = { bookcase: null, cart: null }
 
   constructor(description: RoomDescription, shape: Shape, { renderer, shared, motor, rig, compiler, desk, createTravel, before }: Parts) {
     this.description = description
@@ -178,11 +180,27 @@ export class StandingRoom {
     if (rows > (this.boards?.rows ?? 0)) {
       this.remove(this.boards?.mesh)
       this.boards = { rows, mesh: this.addBoards('bookcase', furniture.boards(room, rows, tokens), 'bookcase boards', DRAW_ORDER.bookcase) }
+      this.rows.bookcase = new VisibleRows(this.boards.mesh.geometry, room.row)
+      this.showRows('bookcase')
     }
     if (cart.boards > (this.cartBoards?.rows ?? 0)) {
       this.remove(this.cartBoards?.mesh)
       this.cartBoards = { rows: cart.boards, mesh: this.addBoards('cart', furniture.cartBoards(room, cart.boards, tokens), 'cart boards') }
+      this.rows.cart = new VisibleRows(this.cartBoards.mesh.geometry, room.row)
+      this.showRows('cart')
     }
+  }
+
+  /** Moves the shelves. @param y the height of the top of the first shelf */
+  scroll(area: Area, y: number) {
+    this.contents[area].position.y = y
+    this.showRows(area)
+  }
+
+  private showRows(area: Area) {
+    const { value: [bottom, top] } = this.materials.shelves[area].uRange
+    const { y } = this.contents[area].position
+    this.rows[area]?.show(bottom - y, top - y)
   }
 
   private remove(mesh: Mesh | undefined) {
