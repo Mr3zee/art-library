@@ -6,7 +6,9 @@ import { smooth } from '../books/pose.ts'
 import { AJAR, bendOf, layFlap, MOUTH, PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
+import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
+import { SOLID } from '../solids.ts'
 import type { Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
 
@@ -97,6 +99,7 @@ export class Envelope3D {
   private bent = bendOf(0)
   private readonly sheet: Mesh
   private readonly shade: Mesh
+  private readonly crop: SheetCrop
   /** The time of the motion, from 0 for a shut envelope. */
   private readonly open: { now: number; target: number }
   private onEnd: (() => void) | null = null
@@ -111,12 +114,14 @@ export class Envelope3D {
     const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.letter)
-      made.castShadow = made.receiveShadow = true
+      made.receiveShadow = true
+      made.userData[SOLID] = true
       return made
     }
     const [flat, crease] = [cutPaper(WHOLE, width, height, 1), creaseOf(width, height)]
     this.sheet = mesh(joinGeometries([flat, crease]))
     for (const part of [flat, crease]) part.dispose()
+    this.crop = new SheetCrop(this.sheet.geometry)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
     const body = PAPER_TINT.body * style.tint
     // The lining is darker below the mouth, where less light comes in.
@@ -137,6 +142,14 @@ export class Envelope3D {
     for (const part of this.torn.parts) part.visible = false
     this.parts = [this.shade, this.sheet, this.envelope, ...this.torn.parts]
     this.place()
+  }
+
+  /** The sheet goes into the slits of a page, and only this upper part of it is out, from 0 to 1. */
+  peek(share: number) {
+    const { height } = this.spec
+    this.crop.show((0.5 - share) * height, Infinity)
+    this.shade.scale.y = share
+    this.shade.position.y = (height * (1 - share)) / 2
   }
 
   /** The flap hangs from its fold at y = 0. It has two sides, and it bends while a finger lifts its end. */

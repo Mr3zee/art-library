@@ -270,6 +270,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
         // Only the rack is in the light of the room. The address book and the way down are near to the reader.
         envelope.comeNear(flight.isAtRack ? value : 1)
       },
+      onPeek: (share: number) => { envelope.peek(share) },
       // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
       route: (value: number) => (flight.isAtRack ? fromWall(value) : { across: value, deep: value }),
       onPlace: () => {

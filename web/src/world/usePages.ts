@@ -175,10 +175,11 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
   }, [engine, scale, spreadX, spreadY, pixelRatio, hasScene, isWhole, isCovered, isNight])
 
   useEffect(() => {
-    engine?.stamp.listen(setIsStampBusy, () => { latestPrint.current() })
+    const stamps = engine ? [engine.stamp, engine.wordStamp] : []
+    for (const each of stamps) each.listen(() => { setIsStampBusy(stamps.some(({ isBusy }) => isBusy)) }, () => { latestPrint.current() })
     engine?.rubber.listen(setRubber)
     return () => {
-      engine?.stamp.listen(() => undefined, () => undefined)
+      for (const each of stamps) each.listen(() => undefined, () => undefined)
       engine?.rubber.listen(() => undefined)
       engine?.rubber.withdraw()
     }
@@ -218,7 +219,8 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
 
   const stamp = (foot: StampFoot) => (element: HTMLElement) => {
     const { left, top, width, height } = element.getBoundingClientRect()
-    return engine?.stamp.press(foot, left + width / 2, top + height / 2, scale) ?? false
+    const tool = foot === 'rating' ? engine?.stamp : engine?.wordStamp
+    return tool?.press(left + width / 2, top + height / 2, scale) ?? false
   }
   const ratingStamp = useRatingStamp({
     engine: hasScene ? engine : null,

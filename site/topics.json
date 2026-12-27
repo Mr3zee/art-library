@@ -46,6 +46,7 @@
     "room.item": "use/shelves#turn-a-book",
     "room.place": "use/keyboard#move-a-book",
     "room.turn": "use/shelves#turn-a-book",
+    "shelf.away": "use/shelves#remove-a-shelf",
     "shelf.cart": "use/keyboard#screen-readers",
     "shelf.moved": "use/shelves#move-a-shelf",
     "shelf.row": "use/keyboard#screen-readers",

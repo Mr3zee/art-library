@@ -19,6 +19,8 @@ import { bakeSurfaces } from './surfaces.ts'
 const NEAR_LIGHT = 3
 /** The address book has small words in gray and in red ink. They need lighter pages. */
 const BOOK_LIGHT = 1.16
+/** The roughness of wet ink. */
+const WET = 0.16
 
 export type SharedMaterials = ReturnType<typeof createSharedMaterials>
 
@@ -105,7 +107,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
 
   const all = {
     /** The wood and the brass of the tools in the hand. */
-    toolWood: wood(),
+    toolWood: Object.assign(wood(), { normalScale: new Vector2(0.16, 0.16), roughness: tokens['material.wood.roughness'] * 0.62 }),
     toolBrass: brass(),
     /** The desk is near to the reader, so its relief is softer. */
     deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),
@@ -185,11 +187,14 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     twine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
-    padFelt: createPlainMaterial({
-      color: tokens['color.pad.felt'],
-      roughness: tokens['material.felt.roughness'],
-    }),
-    padTin: createPlainMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    padFelt: felt(tokens['color.pad.felt'], false, true),
+    /** The ink fills the felt, so the light is a little stronger on it. */
+    padWet: Object.assign(felt(tokens['color.pad.felt'], false, true), { roughness: tokens['material.felt.roughness'] * 0.5 }),
+    /** The rubber of the stamp, wet from the ink. */
+    padInk: createPlainMaterial({ color: new Color(tokens['color.pad.felt']).multiplyScalar(0.62), roughness: WET }),
+    padTin: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'] * 0.55, metalness: 0.35 }),
+    /** The hinge pins of the tin, and the places where its paint is gone. */
+    padSteel: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.steel'], roughness: tokens['material.tin.roughness'], metalness: 0.9 }),
     /** A ribbon on a roll. Each roll has its own color. */
     roll: createPlainMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     endpaper: createSolidMaterial(
@@ -208,7 +213,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The folded note of the reader. Each face is an own sheet, because the back has another text. */
     privateNote: createSolidMaterial(
       { color: tokens['color.paper.note'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night, folds: 0.4 },
     ),
     /** The bookplate or the label: the side for friends, and the side of a hidden item. */
     plateShown: plateOf(plateInks[0]),

@@ -138,14 +138,54 @@ function leatherSource(tokens: Tokens) {
     }`
 }
 
-/** A printed jacket: a cloudy pulp, soft waves of the sheet, and small scuffs. */
+/**
+ * Paper from near: single fibers in all directions, a fine tooth, and a very weak cloud where the pulp is thicker. The noise has slopes at
+ * its corners and not values, because values make square blocks that show on a large sheet. The scuffs are for the jackets of the books.
+ */
 function paperSource(tokens: Tokens) {
   return /* glsl */ `
+    float slope(ivec2 cell, ivec2 period, int seed, vec2 away) {
+      float angle = hash(wrapCell(cell, period), seed) * 6.28318;
+      return dot(vec2(cos(angle), sin(angle)), away);
+    }
+    float soft(vec2 uv, ivec2 period, int seed) {
+      vec2 point = uv * vec2(period);
+      ivec2 cell = ivec2(floor(point));
+      vec2 inside = fract(point);
+      vec2 share = inside * inside * inside * (inside * (inside * 6.0 - 15.0) + 10.0);
+      return mix(
+        mix(slope(cell, period, seed, inside), slope(cell + ivec2(1, 0), period, seed, inside - vec2(1.0, 0.0)), share.x),
+        mix(slope(cell + ivec2(0, 1), period, seed, inside - vec2(0.0, 1.0)), slope(cell + ivec2(1, 1), period, seed, inside - 1.0), share.x),
+        share.y);
+    }
+    /** One bent fiber in each cell. */
+    float fibers(vec2 uv, int cells, int seed) {
+      vec2 point = uv * float(cells);
+      ivec2 cell = ivec2(floor(point));
+      float most = 0.0;
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec2 next = cell + ivec2(x, y);
+        ivec2 own = wrapCell(next, ivec2(cells));
+        float angle = hash(own, seed) * 6.28318;
+        vec2 along = vec2(cos(angle), sin(angle));
+        vec2 away = point - vec2(next) - vec2(hash(own, seed + 1), hash(own, seed + 2));
+        float reach = dot(away, along);
+        float side = dot(away, vec2(-along.y, along.x)) + (hash(own, seed + 3) - 0.5) * 1.6 * reach * reach;
+        float size = 0.3 + 0.4 * hash(own, seed + 4);
+        most = max(most, smoothstep(0.075, 0.015, abs(side)) * smoothstep(size, size * 0.6, abs(reach)) * (0.35 + 0.65 * hash(own, seed + 5)));
+      }
+      return most;
+    }
     vec4 surface(vec2 uv) {
-      float pulp = layers(uv, ivec2(40), 4, 23);
-      float wave = layers(uv, ivec2(3, 5), 2, 29);
+      float cloud = soft(uv, ivec2(9), 21) + 0.5 * soft(uv, ivec2(21), 22);
+      float tooth = soft(uv, ivec2(118), 23) + 0.8 * soft(uv, ivec2(233), 24);
+      float pale = fibers(uv, 41, 51);
+      float dark = fibers(uv, 29, 61);
+      float wave = soft(uv, ivec2(3, 4), 29);
       float scuff = smoothstep(0.66, 0.9, layers(uv, ivec2(11, 7), 5, 31)) * ${tokens['texture.wear.strength'].toFixed(3)};
-      return vec4(0.5 + (pulp - 0.5) * 0.12 + scuff * 0.06, 0.86 + (pulp - 0.5) * 0.3 + scuff * 0.5, layers(uv, ivec2(6), 5, 43), pulp * 0.12 + wave * 1.6);
+      float tone = cloud * 0.022 + tooth * 0.1 + pale * 0.05 - dark * 0.11 + scuff * 0.03;
+      // The dark fibers take a little light away, and the sheet gets it back, so its words keep their contrast by night.
+      return vec4(0.512 + tone, 0.86 + tooth * 0.2 + scuff * 0.5, layers(uv, ivec2(6), 5, 43), tooth * 0.07 + (pale + dark) * 0.05 + wave * 1.1);
     }`
 }
 

@@ -12,7 +12,7 @@ import { PaperLayer } from './PaperLayer.tsx'
 export const TAB_PX = 25
 const SIDE = 12
 /** The found cards stand between the guide and the first card, also in the drawer. */
-const BEHIND_MM = 4
+const BEHIND_MM = 11.5
 
 /** One tab of the guide. It brings another card. */
 export interface GuideTab {

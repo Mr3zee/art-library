@@ -16,5 +16,5 @@ export function placeCard(slot: Rect, least: { width: number; height: number }):
 
 export const middleOf = ({ left, top, width, height }: Rect) => ({ x: left + width / 2, y: top + height / 2 })
 
-/** The pose of a card in its slits. */
-export const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262, flat: Math.min(1, slot.height / ((slot.width / width) * height)) })
+/** The pose of a card in its slits. A card in the hand is higher than its slits, so its lower part is still behind the page. */
+export const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262, peek: Math.min(1, slot.height / ((slot.width / width) * height)) })

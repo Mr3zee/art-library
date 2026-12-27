@@ -10,7 +10,7 @@ import type { Rect } from '../papers/rect.ts'
 import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
-import { halfOf, tearLine } from './tearLine.ts'
+import { halfOf, tearLine } from '../papers/tearLine.ts'
 import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
 const UNIT = tokens['size.slip-grain']
@@ -156,6 +156,7 @@ const builder = (engine: Engine | null, width: number, height: number, seed: num
   const own = () => engine.papers.all.find(({ group }) => group === sheet.parts[0]?.parent)
   return {
     parts: sheet.parts,
+    onPeek: (share: number) => { sheet.peek(share) },
     dispose: () => {
       sheet.dispose()
       // Only here: until the card is gone, the rubber can still move and make a new hole.
