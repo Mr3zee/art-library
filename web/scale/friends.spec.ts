@@ -687,6 +687,60 @@ test('nothing goes through another thing while the address book comes and goes',
   expect(report?.collisions).toEqual([])
 })
 
+test('the words of a turning page are the ones of the page at rest, in each frame', async ({ page }) => {
+  await openHome(page)
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  const seen = await page.evaluate(async () => {
+    const wordsOf = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s+/g, ' ')
+    const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((each) => getComputedStyle(each).visibility === 'visible')
+    const strips = () => shown('.book-strip')
+    const pages = () => shown('.address-book .book-side').filter((each) => !each.closest('.book-strip'))
+    const before = pages().map(wordsOf)
+    const frames: { gaps: number[]; words: string[]; pages: string[] }[] = []
+    const word = [...document.querySelectorAll<HTMLElement>('.address-book .book-side:not([inert]) button')].find((each) => each.textContent === 'Turn the page')
+    word?.click()
+    // It looks after the engine, so it sees what the browser paints.
+    await new Promise<void>((resolve) => {
+      let after = 0
+      const look = () => {
+        const now = strips()
+        const matrix = (strip: HTMLElement) => new DOMMatrix(getComputedStyle(strip).transform)
+        const at = (strip: HTMLElement, x: number, y: number) => {
+          const point = matrix(strip).transformPoint(new DOMPoint(x, y))
+          return { x: point.x / point.w, y: point.y / point.w }
+        }
+        // Two strips meet at the same place of the window.
+        const ends = now.map((strip) => ({ strip, sides: (/inset\((.*)\)/.exec(strip.style.clipPath)?.[1] ?? '').split(' ').map(parseFloat) }))
+        const gaps = ends.slice(1).flatMap(({ strip, sides }, index) => {
+          const last = ends[index]
+          const [left, width, height] = [sides[3] ?? 0, strip.offsetWidth, strip.offsetHeight]
+          if (!last || Math.abs(width - (last.sides[1] ?? 0) - left) > 0.02) return []
+          return [0, height].map((y) => Math.hypot(at(strip, left, y).x - at(last.strip, left, y).x, at(strip, left, y).y - at(last.strip, left, y).y))
+        })
+        frames.push({ gaps, words: [...new Set(now.map(wordsOf))], pages: pages().map(wordsOf) })
+        if (frames.length > 3 && now.length === 0) after++
+        if (after > 12) resolve()
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    return { before, frames, after: pages().map(wordsOf) }
+  })
+  const turning = seen.frames.filter(({ words }) => words.length > 0)
+  expect(turning.length).toBeGreaterThan(3)
+  const [front, back] = [seen.before.at(-1), seen.after[0]]
+  for (const { words, gaps } of turning) {
+    for (const each of words) expect([front, back]).toContain(each)
+    for (const gap of gaps) expect(gap).toBeLessThan(0.5)
+  }
+  expect(turning.some(({ gaps }) => gaps.length > 0)).toBe(true)
+  // When the leaf lies, the page has its own words in the same frame, and not the ones of the page below.
+  const last = seen.frames.findLastIndex(({ words }) => words.length > 0)
+  for (const { pages } of seen.frames.slice(last + 1)) expect(pages).toEqual(seen.after)
+})
+
 test('no mark of a hidden page shows while the address book comes, while a leaf turns, and on the way back', async ({ page }) => {
   await openHome(page)
   const seen = () => page.evaluate(() => Reflect.get(window, 'seen') as { hiddenPages: number; inTheAir: string[] })

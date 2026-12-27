@@ -30,8 +30,11 @@ export function pointAt(x: number, tip: number): number {
 
 /** The sheet comes out of an opening that goes down to this part of the height in the middle. The flap covers it. */
 export const MOUTH = ENVELOPE.flap - 0.12
-/** The flap of an envelope that somebody opened doesn't lie flat again. This is a part of its complete turn to the back. */
-export const AJAR = 0.15
+/**
+ * The flap of an envelope that somebody opened stands off the paper. This is a part of its complete turn to the back. It is far enough open that the
+ * reader sees the dark opening below the whole edge of the flap.
+ */
+export const AJAR = 0.3
 
 /** The turn of the flap at its fold and at its end, in radians. A finger lifts the end, and the fold follows. @param turn from 0 for a shut flap to 1 */
 export function bendOf(turn: number): { fold: number; end: number } {
@@ -55,7 +58,7 @@ const COLUMNS = 29
 /** The paper bends away at the two sides, so the right one is dark and the left one is light. In a stack, this is the line between two envelopes. */
 const BEND = { width: 1.2 / ENVELOPE.width, left: 1.12, right: 0.6 }
 /** The places are closer at the middle, where the edge bends, and at the two sides. */
-const PLACES = [
+export const PLACES = [
   0, BEND.width,
   ...Array.from({ length: COLUMNS }, (_, index) => {
     const share = (2 * index) / (COLUMNS - 1) - 1
@@ -64,125 +67,168 @@ const PLACES = [
   1 - BEND.width, 1,
 ]
 export const PAPER_TINT = { body: 0.92, flap: 0.99, line: 0.6 }
-/** A step between two papers has a small slope. A surface that stands exactly on its edge has no direction for the pattern of the paper, and gets black dots. */
-const STEP = 0.12
-/** The heights of the three layers of paper over the plane of the envelope. The upper flap is a little higher in the middle, where the letter is. */
-const LAYER = { sides: 0.08, lower: 0.2, flap: 0.28, belly: 0.16 }
-
 /**
- * The back of a shut envelope: the lower flap over the ones of the sides, and the upper flap, which is glued on them. The lower left corner of
- * the envelope is the origin, and its back is the plane z.
- *
- * All flaps are one surface with steps, from the lower edge to the upper one. So no line lies on another paper at the same depth, and no line breaks.
+ * The shadow of a paper on the one below it: the light at a distance from the edge, in parts of the height of the envelope. It is dark at the edge and
+ * soft further out. So it is one line in the room, where a millimeter is less than a pixel, and a soft shadow in the hand.
  */
-export function backOf({ flap, tip, tint }: EnvelopeStyle, z: number): Patch[] {
-  const { width, height } = ENVELOPE
-  const body = PAPER_TINT.body * tint
-  const top = PAPER_TINT.flap * tint
-  const [low, end] = [0.3, height - 0.3]
-  const bent = (x: number) => (x < BEND.width ? 1 + (BEND.left - 1) * (1 - x / BEND.width) : x > 1 - BEND.width ? 1 - (1 - BEND.right) * (1 - (1 - x) / BEND.width) : 1)
-  /** The places from the lower edge up: how high they are, their layer, and their brightness. */
-  const rowsAt = (x: number): readonly (readonly [y: number, z: number, tint: number])[] => {
-    // At its ends, a line gets thin, so it stays on the envelope.
-    const thin = Math.max(0.001, Math.min(1, 14 * Math.min(x, 1 - x)))
-    const edge = end - height * flap * pointAt(x, tip)
-    const seam = Math.min(edge, low + height * 0.53 * pointAt(x, 0.1))
-    const lit = Math.min(edge, seam + 1.3 * thin)
-    const inner = end - edge
-    /** The shadow of the upper flap goes over the seam, and over the lower flap where the tip is. */
-    const shadeAt = (y: number) => {
-      const away = (edge - y) / thin
-      return away >= 2.4 ? 1 : away >= 0.9 ? 0.84 + ((away - 0.9) / 1.5) * 0.16 : 0.58 + (Math.max(0, away) / 0.9) * 0.26
-    }
-    const row = (y: number, z: number, tint: number) => [y, z, tint * shadeAt(y)] as const
-    const first = Math.min(low + 0.4, seam)
-    const dim = Math.max(first, Math.min(seam - 0.5 * thin, edge - 2.4 * thin))
-    const dimmer = Math.max(dim, Math.min(seam - 0.5 * thin, edge - 0.9 * thin))
-    const sides = body * 0.95
-    return [
-      row(low, LAYER.lower, body * 0.9),
-      row(first, LAYER.lower, body),
-      row(dim, LAYER.lower, body),
-      row(dimmer, LAYER.lower, body),
-      row(seam, LAYER.lower, body * 1.12),
-      row(Math.min(edge, seam + STEP * thin), LAYER.sides, body * 0.72),
-      row(lit, LAYER.sides, sides),
-      row(Math.max(lit, edge - 2.4 * thin), LAYER.sides, sides),
-      row(Math.max(lit, edge - 0.9 * thin), LAYER.sides, sides),
-      row(edge, LAYER.sides, sides),
-      [edge + Math.min(inner, STEP * thin), LAYER.flap, top * 1.14],
-      [edge + Math.min(inner, 0.45 * thin), LAYER.flap, top * 0.97],
-      ...[0.33, 0.66].map((share) => [edge + inner * share, LAYER.flap + LAYER.belly * Math.sin(Math.PI * share) * Math.sin(Math.PI * x), top] as const),
-      [Math.max(edge, end - 0.5), LAYER.flap, top * 0.96],
-      [end, LAYER.flap, top * 1.2],
-    ]
-  }
-  const rows = rowsAt(0.5).length
-  return [{
-    columns: PLACES.length, rows, out: [0, 0, 1],
-    at: (column, row, spot) => {
-      const x = PLACES[column] ?? 0
-      const [y, over, light] = rowsAt(x)[row] ?? [low, 0, 1]
-      Object.assign(spot, { x: x * width, y, z: z + over, tint: light * bent(x) })
-    },
-  }]
+export const UNDER = {
+  flap: [[0, 0.6], [0.008, 0.72], [0.02, 0.84], [0.042, 0.94], [0.07, 1]],
+  seam: [[0, 0.74], [0.008, 0.82], [0.024, 0.93], [0.05, 1]],
+} as const
+type Shadow = readonly (readonly [away: number, light: number])[]
+
+export function lightUnder(shadow: Shadow, away: number): number {
+  const next = shadow.findIndex(([at]) => at > away)
+  if (next < 0) return 1
+  const [from = [0, 1], to = [1, 1]] = [shadow[next - 1], shadow[next]]
+  return away <= 0 ? (shadow[0]?.[1] ?? 1) : from[1] + ((to[1] - from[1]) * (away - from[0])) / (to[0] - from[0])
 }
 
-const FLAP_ROWS = 9
-/** The lining of the envelope, and the shade of the flap on the paper below it. */
-const INSIDE = { lining: 0.5, flap: 0.72, shade: 0.8, tip: 0.36 }
+/** The size of an envelope, in units of the thing that shows it. The lower left corner is the origin. */
+export interface EnvelopeSize {
+  width: number
+  height: number
+}
+
+/** A step between two papers has a small slope, in parts of the height. A surface that stands exactly on its edge has no direction for the pattern of the paper. */
+const STEP = 0.0023
+/** The heights of the layers of paper over the plane of the envelope, in parts of its height. */
+const LAYER = { sides: 0.0016, lower: 0.0038, flap: 0.0056 }
+/** The light on the paper that the flap covered until now, and in the opening. */
+const INSIDE = { lining: 0.42, sheet: 0.5, mouth: 0.7, behind: 0.74 }
+/** At its two ends, a line gets thin, so it stays on the envelope. */
+const thinAt = (x: number) => Math.max(0.001, Math.min(1, 14 * Math.min(x, 1 - x)))
+/** A shut flap lies flat. An open one stands off the paper, and its edge catches the light of the room, which is its outline by night. */
+const RIM = { shut: 1.12, open: 1.5, wide: 0.022 }
+
+/** How far a flap is from shut to its place on an opened letter, from 0 to 1. */
+const liftOf = (turn: number) => Math.min(1, turn / AJAR)
+/** @param stacked from 0 to 1: the envelope stands with others, so its bent sides show where it ends */
+const bent = (x: number, stacked: number) => {
+  const side = x < BEND.width ? (BEND.left - 1) * (1 - x / BEND.width) : x > 1 - BEND.width ? (BEND.right - 1) * (1 - (1 - x) / BEND.width) : 0
+  return 1 + side * stacked
+}
+
+/** The parts of an envelope that change while its flap turns. */
+export interface EnvelopeState {
+  /** From 0 for a shut flap to 1 for a flap that lies behind the envelope, see `bendOf`. */
+  turn: number
+  stacked: number
+}
 
 /**
- * The back of an envelope that somebody opened: the flap stands off the paper, and below it are the opening and the dark lining. It has the same places as
- * `backOf`.
+ * The back of an envelope without its flap, from its lower edge to the opening: the lower flap lies over the ones of the sides. It is one surface, so no line
+ * lies on another paper at the same depth, and no line breaks.
  *
- * @param turn how far the flap is open, see `bendOf`
+ * @param z the plane of the paper
  */
-export function openBackOf({ flap, tip, tint }: EnvelopeStyle, z: number, turn: number): Patch[] {
-  const { width, height } = ENVELOPE
-  const [body, top] = [PAPER_TINT.body * tint, PAPER_TINT.flap * tint]
-  const [low, end] = [0.3, height - 0.3]
-  const bend = bendOf(turn)
-  const long = height * flap
+export function bodyOf({ flap, tip, tint }: EnvelopeStyle, { width, height }: EnvelopeSize, z: number, state: EnvelopeState): Patch {
+  const body = PAPER_TINT.body * tint
+  const [low, end] = [0.006 * height, 0.994 * height]
   const rowsAt = (x: number): readonly (readonly [y: number, z: number, tint: number])[] => {
-    const thin = Math.max(0.001, Math.min(1, 14 * Math.min(x, 1 - x)))
+    const thin = thinAt(x)
+    const long = thin * height
     const mouth = end - height * MOUTH * pointAt(x, 0.04)
     const seam = Math.min(mouth, low + height * 0.53 * pointAt(x, 0.1))
-    const lit = Math.min(mouth, seam + 1.3 * thin)
-    // The flap takes the light from the paper near the opening.
-    const dim = Math.max(lit, mouth - 5 * thin)
-    const inner = end - mouth
+    const edge = end - height * flap * pointAt(x, tip)
+    const open = liftOf(state.turn)
+    const first = Math.min(low + 0.008 * height, seam)
+    /** The shadow of the shut flap, or the one of the open flap over the whole length of the opening. */
+    const shadeAt = (y: number) => {
+      const shut = y >= edge ? 0.9 : lightUnder(UNDER.flap, (edge - y) / long)
+      const raised = 1 - (1 - INSIDE.mouth) * Math.exp(-(Math.max(0, mouth - y) / (0.055 * long)))
+      return shut + (raised - shut) * open
+    }
+    const row = (y: number, up: number, light: number) => [y, z + up * height, body * light * shadeAt(y)] as const
+    const within = (y: number, from: number, to: number) => Math.max(from, Math.min(to, y))
+    const lines = [...UNDER.flap.map(([away]) => edge - away * long), ...[0.02, 0.05, 0.1].map((away) => mouth - away * long)]
+    const step = Math.min(mouth, seam + STEP * long)
+    const above = [...lines, ...UNDER.seam.slice(1).map(([away]) => seam + away * long)].map((y) => within(y, step, mouth)).sort((a, b) => a - b)
     return [
-      [low, LAYER.lower, body * 0.9],
-      [Math.min(low + 0.4, seam), LAYER.lower, body],
-      [Math.min(seam, Math.max(low + 0.4, seam - 7)), LAYER.lower, body],
-      [seam, LAYER.lower, body * (1.1 - INSIDE.tip * Math.exp(-(((x - 0.5) / 0.13) ** 2)))],
-      [Math.min(mouth, seam + STEP * thin), LAYER.sides, body * 0.72],
-      [lit, LAYER.sides, body * 0.95],
-      [dim, LAYER.sides, body * 0.95],
-      [mouth, LAYER.sides, body * INSIDE.shade],
-      [mouth + Math.min(inner, STEP * thin), 0.02, body * INSIDE.lining],
-      [end, 0.02, body * INSIDE.lining * 0.8],
+      row(low, LAYER.lower, 0.9),
+      ...lines.map((y) => within(y, first, seam)).sort((a, b) => a - b).map((y) => row(y, LAYER.lower, 1)),
+      row(within(seam - 0.01 * long, first, seam), LAYER.lower, 1),
+      row(seam, LAYER.lower, 1.08),
+      row(step, LAYER.sides, 0.95 * lightUnder(UNDER.seam, 0)),
+      ...above.map((y) => row(y, LAYER.sides, 0.95 * lightUnder(UNDER.seam, (y - seam) / long))),
+      row(mouth, LAYER.sides, 0.95 * lightUnder(UNDER.seam, (mouth - seam) / long)),
     ]
   }
-  const side = (out: number, light: number): Patch => ({
-    columns: PLACES.length, rows: FLAP_ROWS, out: [0, 0, out],
-    at: (column, row, spot) => {
-      const x = PLACES[column] ?? 0
-      const place = layFlap(bend, long * pointAt(x, tip) * (row / (FLAP_ROWS - 1)), long)
-      Object.assign(spot, {
-        x: x * width, y: end + place.y + Math.sin(place.angle) * 0.12 * out, z: z + LAYER.flap + place.z + Math.cos(place.angle) * 0.12 * out,
-        // The cut edge catches the light.
-        tint: top * light * (row === FLAP_ROWS - 1 ? 1.12 : 1),
-      })
-    },
-  })
-  return [{
+  return {
     columns: PLACES.length, rows: rowsAt(0.5).length, out: [0, 0, 1],
     at: (column, row, spot) => {
       const x = PLACES[column] ?? 0
-      const [y, over, light] = rowsAt(x)[row] ?? [low, 0, 1]
-      Object.assign(spot, { x: x * width, y, z: z + over, tint: light })
+      const [y, up, light] = rowsAt(x)[row] ?? [low, 0, 1]
+      Object.assign(spot, { x: x * width, y, z: up, tint: light * bent(x, state.stacked) })
     },
-  }, side(1, 1), side(-1, INSIDE.flap)]
+  }
+}
+
+/** The dark opening of an envelope in the rack, with the sheet in it. */
+export function openingOf({ tint }: EnvelopeStyle, { width, height }: EnvelopeSize, z: number): Patch {
+  const end = 0.994 * height
+  return {
+    columns: PLACES.length, rows: 4, out: [0, 0, 1],
+    at: (column, row, spot) => {
+      const x = PLACES[column] ?? 0
+      const mouth = end - height * MOUTH * pointAt(x, 0.04)
+      const top = Math.max(mouth, end - 0.02 * height)
+      const [y, light] = ([[mouth - 0.01 * height, INSIDE.sheet], [top, INSIDE.sheet * 0.8], [top, INSIDE.lining * 0.7], [end, INSIDE.lining * 0.7]] as const)[row as 0]
+      Object.assign(spot, { x: x * width, y, z, tint: light * tint })
+    },
+  }
+}
+
+/** The light on the sheet in the envelope while the flap goes up. In front of the reader, it has all of it. */
+export const lightOnSheet = (turn: number) => INSIDE.sheet + (1 - INSIDE.sheet) * Math.min(1, Math.max(0, (turn - AJAR) / (0.85 - AJAR)))
+
+/** The rows of the flap from its fold to its edge. The last ones are the rim. */
+const FLAP_ROWS = [0, 0.04, 0.16, 0.3, 0.44, 0.58, 0.72, 0.86, 1]
+const LINING = 0.74
+const GUM = 0.05
+
+/**
+ * The flap on its fold at the upper edge: its outer side, and the inner one with the lining and the bare strip of the gum. It bends while a finger lifts it, so
+ * it asks for its state in each frame.
+ */
+export function flapOf({ flap, tip, tint }: EnvelopeStyle, { width, height }: EnvelopeSize, z: number, state: () => EnvelopeState): Patch[] {
+  const [long, end] = [height * flap, 0.994 * height]
+  const side = (out: number, light: (toEdge: number, share: number, open: number) => number): Patch => ({
+    columns: PLACES.length, rows: FLAP_ROWS.length + 1, out: [0, 0, out],
+    at: (column, row, spot) => {
+      const { turn, stacked } = state()
+      const x = PLACES[column] ?? 0
+      const own = long * pointAt(x, tip)
+      const rim = Math.min(own * 0.12, RIM.wide * height)
+      const down = row === FLAP_ROWS.length ? own : (own - rim) * (FLAP_ROWS[row] ?? 1)
+      const { y, z: up, angle } = layFlap(bendOf(turn), down, long)
+      const over = 0.0011 * height * out
+      const open = liftOf(turn)
+      Object.assign(spot, {
+        x: x * width, y: end + y + Math.sin(angle) * over, z: z + LAYER.flap * height + up + Math.cos(angle) * over,
+        tint: tint * light(own - down, long === 0 ? 0 : down / long, open) * bent(x, stacked * (1 - open)),
+      })
+    },
+  })
+  return [
+    side(1, (toEdge, share, open) => PAPER_TINT.flap * (toEdge <= 1e-6 ? RIM.shut + (RIM.open - RIM.shut) * open : share === 0 ? 1.14 : 1)),
+    side(-1, (toEdge) => (toEdge <= 1e-6 ? 1.12 : toEdge < GUM * height ? 0.95 : LINING)),
+  ]
+}
+
+/**
+ * Turns the normals of a paper that moves near the eye to the reader. It keeps some of its own direction, so its bend shows. Without this, a side that looks to
+ * the window has only the cold light of the window, and its color changes.
+ *
+ * @param from the first point, and `to` the one after the last
+ */
+export function faceReader(normal: { count: number; getX: (at: number) => number; getY: (at: number) => number; getZ: (at: number) => number; setXYZ: (at: number, x: number, y: number, z: number) => unknown }, from = 0, to = normal.count, own = 0.3) {
+  for (let index = from; index < to; index++) {
+    const z = normal.getZ(index)
+    // A side that looks away stays as it is. At the edge between the two, the change is soft.
+    const share = (1 - own) * Math.max(0, Math.min(1, (z + 0.3) / 0.35))
+    const [x, y, deep] = [normal.getX(index) * (1 - share), normal.getY(index) * (1 - share), z * (1 - share) + share]
+    const length = Math.hypot(x, y, deep) || 1
+    normal.setXYZ(index, x / length, y / length, deep / length)
+  }
 }

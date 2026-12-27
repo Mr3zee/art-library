@@ -140,9 +140,9 @@ because the sender canceled it. The paper then sinks out of the view.
 | Part | How it is built |
 |---|---|
 | Chute | A sheet of brass in three riveted parts, with three pressed ribs and two sides on the back posts of the rack. Four bands hold it at the wall. Each band has two rods, and each rod has a round plate with two screws. It has no front. Its upper end is above each window. |
-| Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
-| More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
-| A letter that nobody opened | It stands flat like the others, and its flap is shut (P-220). After the reader opened it, the flap stands a little open. The letter in front of it presses the flap flat, so the front letter shows the difference. |
+| Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The letters that nobody opened are in front, so the front one shows its shut flap. In each of the two groups, the oldest letter is in front. |
+| More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. A new letter comes in front of the opened ones: the last of them goes up to the lip first, and the others make space. |
+| A letter that nobody opened | It stands flat like the others, and its flap is shut (P-220). After the reader opened it, the flap stands off the paper, and below its whole edge is the dark opening. By night, its edge catches the light. The letter in front of it presses the flap flat, so the front letter shows the difference. |
 | "Put it back" | The letter goes behind the others, so the next press takes another one. With more than 9 letters, it goes up the chute, and the next one comes down. |
 | Accept | The reader signs. The sheet turns over and is the card of the friend. The address book comes, a leaf turns to the page of the friend, and the card goes into its slits. |
 | Decline, block, remove | The first press says what happens. The second one puts the sheet into its envelope and tears it. |

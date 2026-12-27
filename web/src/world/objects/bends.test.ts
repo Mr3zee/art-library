@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
 import { BLOCK, Spine } from './bookForms.ts'
-import { AJAR, backOf, bendOf, formOf, layFlap, openBackOf, pointAt, styleOf } from './envelopeForm.ts'
+import { AJAR, bendOf, bodyOf, flapOf, formOf, layFlap, MOUTH, openingOf, PLACES, pointAt, styleOf, type EnvelopeStyle } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -13,6 +13,9 @@ function pointsOf(geometry: BufferGeometry): Vector3[] {
   const position = geometry.getAttribute('position')
   return Array.from({ length: position.count }, (_, index) => new Vector3().fromBufferAttribute(position, index))
 }
+
+/** The back of an envelope. @param turn how far its flap is open */
+const backOf = (style: EnvelopeStyle, turn: number) => new LiveForm([bodyOf(style, ENVELOPE, 0, { turn, stacked: 1 }), openingOf(style, ENVELOPE, 0), ...flapOf(style, ENVELOPE, 0, () => ({ turn, stacked: 1 }))])
 
 void test('the pieces of a bent wire meet: a bend is as long as the space between two straight pieces', () => {
   const bend = 5
@@ -48,8 +51,8 @@ void test('the flap of an envelope has a round end, and it stays on the envelope
   // A sharp point goes down as fast at its end as everywhere else. A round one is almost flat there.
   assert.ok(pointAt(0.5, 0.15) - pointAt(0.49, 0.15) < 0.006)
   for (const id of ['a', 'b', 'c', 'd']) {
-    const { geometry } = new LiveForm(backOf(styleOf(id), 0))
-    assert.ok([...geometry.getAttribute('tint').array].every((tint) => tint > 0.15 && tint < 1.6), 'a place without a brightness is black')
+    const { geometry } = backOf(styleOf(id), 0)
+    assert.ok([...geometry.getAttribute('tint').array].every((tint) => tint > 0.15 && tint < 1.7), 'a place without a brightness is black')
     for (const { x, y } of pointsOf(geometry)) {
       assert.ok(x >= -1e-6 && x <= ENVELOPE.width + 1e-6 && y >= -1e-6 && y <= ENVELOPE.height + 1e-6)
     }
@@ -108,12 +111,25 @@ void test('an opened envelope is as wide and as high as a shut one, and only its
     const { min, max } = geometry.boundingBox ?? assert.fail('The geometry has no size.')
     return { min, max }
   }
-  const shut = boxOf(new LiveForm(backOf(style, 0)).geometry)
-  const open = boxOf(new LiveForm(openBackOf(style, 0, AJAR)).geometry)
+  const shut = boxOf(backOf(style, 0).geometry)
+  const open = boxOf(backOf(style, AJAR).geometry)
   for (const axis of ['x', 'y'] as const) {
     assert.ok(Math.abs(shut.min[axis] - open.min[axis]) < 0.2 && Math.abs(shut.max[axis] - open.max[axis]) < 0.2, axis)
   }
   assert.ok(open.max.z > shut.max.z + 2)
+})
+
+void test('the reader sees the opening below the whole edge of an open flap, and a shut flap covers it', () => {
+  const { height } = ENVELOPE
+  for (const id of ['a', 'b', 'c', 'd', 'e']) {
+    const { flap, tip } = styleOf(id)
+    for (const x of PLACES.filter((each) => each > 0.18 && each < 0.82)) {
+      const lowest = (turn: number) => Math.min(...[0.25, 0.5, 0.75, 1].map((share) => layFlap(bendOf(turn), height * flap * pointAt(x, tip) * share, height * flap).y))
+      const mouth = -height * MOUTH * pointAt(x, 0.04)
+      assert.ok(lowest(AJAR) - mouth > 0.5, `${id} at ${x.toFixed(2)}: ${String(lowest(AJAR) - mouth)}`)
+      assert.ok(lowest(0) < mouth, id)
+    }
+  }
 })
 
 void test('in an open book, the cloth goes in a slope from board to board and stays behind the pages', () => {

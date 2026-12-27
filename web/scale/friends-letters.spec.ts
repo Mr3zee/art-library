@@ -285,6 +285,26 @@ test('a letter goes back behind the others, and a press on the room does the sam
   expect((await rack(page)).map(({ id }) => id)).toEqual([third, first, second])
 })
 
+test('a new letter comes in front of the ones that the reader opened', async ({ page }) => {
+  await openHome(page, `${QUIET}&letters=8`)
+  const before = (await rack(page)).map(({ id }) => id)
+  expect(before).toHaveLength(SHOWN)
+  for (let count = 0; count < SHOWN; count++) {
+    await openLetter(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  expect((await rack(page)).map(({ id, isNew }) => [id, isNew])).toEqual(before.map((id) => [id, false]))
+  // The rack is full of opened letters, so the last one goes up the chute, and the one before it stands on the lip.
+  await askAndHear(page, 9)
+  await rest(page)
+  const [first, ...others] = await rack(page)
+  expect(before).not.toContain(first?.id)
+  expect(first).toMatchObject({ isNew: true, lift: 0, state: 'in' })
+  expect(others.map(({ id }) => id)).toEqual(before.slice(0, -1))
+  expect(others.map(({ lift }) => lift > 0)).toEqual(others.map((_, index) => index === others.length - 1))
+})
+
 test('a full rack brings each letter down, also the ones above the window', async ({ page }) => {
   await openHome(page, `${QUIET}&letters=10`)
   const seen = new Set((await rack(page)).map(({ id }) => id))

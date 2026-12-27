@@ -8,35 +8,21 @@ import { SOLID } from '../solids.ts'
 import { outlineOf } from './cutOut.ts'
 import { placeOnScreen, type PaperStage } from './Papers.ts'
 import { RubberCrumbs } from './RubberCrumbs.ts'
+import { ease, HELD, mix, RubberRows, type RubberPlace, type RubberPose } from './rubberRows.ts'
 import { buildRubber, buildSleeve, OUTLINE, RUBBER, WORN } from './rubberForm.ts'
 import { PAGE_Z } from './StampTool.ts'
 
-/**
- * How the hand holds the rubber, in radians. `pitch`: how far the sleeve is up from the paper, so only the end of the rubber touches it. `yaw`: the
- * direction on the paper from the rubbing end to the hand, against the clock.
- */
-const HELD = {
-  way: { pitch: 0.92, yaw: -0.82 },
-  work: { pitch: 0.58, yaw: -0.52 },
-  rest: { pitch: 0, yaw: 0.3 },
-}
-/** The hand turns a little with each move. */
-const SWING = { pitch: 0.07, yaw: 0.13 }
 /** The hand lifts the rubber so far on its way. */
 const LIFT_MM = 15
 /** Below the window, the rubber is in front of the floor. */
 const AWAY_HEIGHT = 150
-/** The rubber goes back and forth while it goes along a row. */
-const SHAKE = { times: 5, wide: 3.2, high: 0.9 }
-/** The part of a row that the rubbing end covers, in millimeters. */
-const END_MM = 7
 /** One crumb for so many millimeters of ink. */
 const CRUMB_EVERY = 1.5
 /** The shadow below the rubber, and the dark line where its end touches the paper. In millimeters. */
 const SHADE = { beside: 3, wider: 0.45, aside: 0.32, fades: 15, strength: 0.72 }
 const TOUCH = { wide: 7.5, high: 12, strength: 0.6, fades: 2.5 }
 
-type Held = Pick<Pose, 'pitch' | 'yaw'>
+type Held = Pick<RubberPose, 'pitch' | 'yaw'>
 export interface RubberState {
   /** The rubber passes over the text of the page. */
   isBusy: boolean
@@ -47,30 +33,18 @@ export interface RubberState {
 
 export const NO_RUBBER: RubberState = { isBusy: false, holdsPad: false, isAway: true }
 
-interface Point {
-  x: number
-  y: number
-}
-/** The place is the one of the end that rubs. */
-interface Pose extends Point {
-  /** The distance from the paper in millimeters of the book. */
-  height: number
-  pitch: number
-  yaw: number
-}
-
 export interface RubbingJob {
   /** The rows of the text on the window. The rubber takes one after the other. */
   strokes: readonly Stroke[]
   unit: number
   /** The rubber waits here for the next step. Without a place, the hand takes it away. */
-  rest: Point | null
+  rest: RubberPlace | null
   /** The place where the rubber waits is the place of the ink pad. */
   holdsPad: boolean
   /** The depth of the paper in the room. Without it, the rubber is on the page of an open book. */
   z?: number
   /** Tells where the rubber is on the window, for the words of a paper that are over the 3D scene. `null`: it is away. */
-  onPlace?: (outline: readonly Point[] | null) => void
+  onPlace?: (outline: readonly RubberPlace[] | null) => void
   /** @param rubbed the finished strokes, with a part of the present one */
   onRub: (rubbed: number) => void
   /** The rubber and its crumbs are away from the text. It isn't called when another job or [withdraw] ends this one. */
@@ -91,13 +65,18 @@ export class RubberTool {
   private readonly stage: PaperStage
   private unit = 1
   private job: RubbingJob | null = null
+  /** The time of the way to the first row, and the height of its arc. */
+  private way = { ms: 0, lift: 0 }
+  private rows: RubberRows | null = null
+  /** The row under the rubber. */
+  private row = 0
   private phase: 'away' | 'comes' | 'rubs' | 'leaves' | 'rests' = 'away'
   private time = 0
   private rubbed = 0
   /** The ink since the last crumb, in millimeters. */
   private worn = 0
-  private from: Pose = { x: 0, y: 0, height: 0, ...HELD.way }
-  private now: Pose = this.from
+  private from: RubberPose = { x: 0, y: 0, height: 0, ...HELD.way }
+  private now: RubberPose = this.from
   private onState: (state: RubberState) => void = () => undefined
   private holdsPad = false
   private homeX = 0
@@ -153,6 +132,10 @@ export class RubberTool {
     const { job: before } = this
     this.job = job
     this.rubbed = this.worn = 0
+    this.rows = new RubberRows(job.strokes, job.unit, tokens['motion.rub'])
+    // A rubber that is almost there doesn't wait over the row.
+    this.way = this.phase === 'away' ? { ms: tokens['motion.rub'] * 0.9, lift: LIFT_MM } : this.rows.wayFrom(this.from, LIFT_MM)
+    this.row = 0
     this.start('comes')
     this.group.visible = true
     this.rubber.visible = true
@@ -180,12 +163,12 @@ export class RubberTool {
   }
 
   /** The place below the window, under the text, where the hand is. */
-  private away(): Pose {
+  private away(): RubberPose {
     return { x: this.homeX + 40 * this.unit, y: window.innerHeight + 100, height: AWAY_HEIGHT, ...HELD.way }
   }
 
   /** The rubber lies flat, with its middle on this point. */
-  private lying({ x, y }: Point): Pose {
+  private lying({ x, y }: RubberPlace): RubberPose {
     const { pitch, yaw } = HELD.rest
     const long = (RUBBER.width / 2 - WORN) * this.unit
     return { x: x - Math.cos(yaw) * long, y: y + Math.sin(yaw) * long, height: 0, pitch, yaw }
@@ -209,12 +192,12 @@ export class RubberTool {
 
   private come() {
     const first = this.job?.strokes[0]
-    if (!first) return
-    const share = Math.min(1, this.time / (tokens['motion.rub'] * 0.9))
+    if (!first || !this.rows) return
+    const share = Math.min(1, this.time / this.way.ms)
     const across = ease(share)
-    const to = { x: first.isBack ? first.left + first.width : first.left, y: first.top + first.height / 2 }
+    const to = this.rows.edgeOf(first, 0)
     // The hand lifts the rubber at once, so it goes over the things on the pocket and not through them.
-    const up = LIFT_MM * Math.min(1, share / 0.25) * (1 - Math.max(0, (share - 0.7) / 0.3) ** 2)
+    const up = this.way.lift * Math.min(1, share / 0.25) * (1 - Math.max(0, (share - 0.7) / 0.3) ** 2)
     this.show({ x: mix(this.from.x, to.x, across), y: mix(this.from.y, to.y, across), height: Math.max(up, this.from.height * (1 - across) ** 2), ...this.turn(this.from, HELD.work, across) })
     if (share === 1) {
       this.start('rubs')
@@ -223,30 +206,21 @@ export class RubberTool {
   }
 
   private rubOn() {
-    const { job } = this
-    if (!job) return
-    const all = job.strokes.length
-    const done = Math.min(all, this.time / tokens['motion.rub'])
-    const index = Math.min(all - 1, Math.floor(done))
-    if (index > Math.floor(this.rubbed) && index < all) playSound('rub')
-    const stroke = job.strokes[index]
-    if (!stroke) return
-    const share = done - index
-    const wave = Math.sin(share * SHAKE.times * 2 * Math.PI)
-    // The end of the rubber goes back and forth, and the ink is gone up to the farthest place where it was.
-    const wide = Math.min(SHAKE.wide * this.unit, stroke.width / 6)
-    const along = Math.min(1, Math.max(0, share + (wave * wide) / stroke.width))
-    const high = Math.max(SHAKE.high, (stroke.height / this.unit - END_MM) / 2) * this.unit
-    const x = stroke.left + stroke.width * (stroke.isBack ? 1 - along : along)
-    const y = stroke.top + stroke.height / 2 + Math.cos(share * SHAKE.times * 2 * Math.PI) * high
-    const side = stroke.isBack ? -1 : 1
-    this.show({ x, y, height: 0, pitch: HELD.work.pitch + SWING.pitch * wave, yaw: HELD.work.yaw - SWING.yaw * wave * side })
-    const rubbed = Math.min(all, Math.max(this.rubbed, share === 1 ? all : index + along))
-    this.worn += ((rubbed - this.rubbed) * stroke.width) / this.unit
+    const { job, rows } = this
+    const now = rows?.at(this.time)
+    if (!job || !now) return
+    const { pose, row, along, isDone } = now
+    this.show(pose)
+    if (row > this.row) {
+      this.row = row
+      playSound('rub')
+    }
+    const rubbed = Math.min(job.strokes.length, Math.max(this.rubbed, row + along))
+    this.worn += ((rubbed - this.rubbed) * (job.strokes[row]?.width ?? 0)) / this.unit
     this.rubbed = rubbed
     job.onRub(rubbed)
-    for (; this.worn > CRUMB_EVERY; this.worn -= CRUMB_EVERY) this.crumbs.add(x, y, side)
-    if (done < all) return
+    for (; this.worn > CRUMB_EVERY; this.worn -= CRUMB_EVERY) this.crumbs.add(pose.x, pose.y, job.strokes[row]?.isBack ? -1 : 1)
+    if (!isDone) return
     this.from = { ...this.now }
     this.start('leaves')
     this.crumbs.letGo()
@@ -287,7 +261,7 @@ export class RubberTool {
     this.crumbs.clear()
   }
 
-  private show(pose: Pose) {
+  private show(pose: RubberPose) {
     this.now = pose
     this.place()
   }
@@ -310,7 +284,7 @@ export class RubberTool {
   }
 
   /** The middle of the rubber is higher than its end, so its shadow is softer and farther to the side than the dark line at the end. */
-  private placeShade({ height, pitch, yaw }: Pose) {
+  private placeShade({ height, pitch, yaw }: RubberPose) {
     const { shade, touch } = this
     const long = RUBBER.width * Math.cos(pitch)
     const middle = height + (RUBBER.width / 2) * Math.sin(pitch)
@@ -326,7 +300,7 @@ export class RubberTool {
   }
 
   /** The rubber with its sleeve on the window. Its upper part is nearer to the reader, so it looks a little larger. */
-  private outline(): Point[] {
+  private outline(): RubberPlace[] {
     this.rubber.updateMatrixWorld()
     const { innerWidth: width, innerHeight: height } = window
     return outlineOf(OUTLINE.map((corner) => {
@@ -351,5 +325,3 @@ const setStrength = ({ material }: Mesh<PlaneGeometry, ShaderMaterial>, value: n
   const { uStrength } = material.uniforms
   if (uStrength) uStrength.value = value
 }
-const mix = (from: number, to: number, share: number) => from + (to - from) * share
-const ease = (share: number) => share * share * (3 - 2 * share)

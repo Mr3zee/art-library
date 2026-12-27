@@ -14,7 +14,7 @@ import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
 import { homeOf } from './cardPlace.ts'
-import { Envelope3D, MARGIN } from './Envelope3D.ts'
+import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
 import { planBook } from './bookPlan.ts'
 import { nameIn } from './friendTexts.ts'
@@ -27,9 +27,8 @@ const UNIT = tokens['size.slip-grain']
 /** In front of a leaf of the address book that turns. */
 const Z = 790
 const EDGE = 12
-const WIDTH = 460
-/** A letter with many words gets a wider sheet when the usual one is higher than the window. */
-const WIDE = 600
+/** The narrowest sheet whose words fit in an envelope with the proportion of the ones in the rack, up to the last width. */
+const WIDTHS = [460, 490, 520, 550, 580, 610, 640]
 /** An envelope isn't flatter than the ones in the rack. */
 const LEAST = ENVELOPE.height / ENVELOPE.width
 
@@ -59,8 +58,8 @@ export function LetterPaper(props: LetterPaperProps) {
   const letter = current ?? last
   const [height, setHeight] = useState<number | null>(null)
   const { screen } = props
-  const usual = Math.min(WIDTH, screen.width - 2 * EDGE)
-  const wide = Math.min(WIDE, screen.width - 2 * EDGE)
+  const widths = WIDTHS.map((each) => Math.min(each, screen.width - 2 * EDGE))
+  const [usual = 0] = widths
   const [width, setWidth] = useState(usual)
   const [measured, setMeasured] = useState(screen)
   if (measured.width !== screen.width || measured.height !== screen.height) {
@@ -71,7 +70,8 @@ export function LetterPaper(props: LetterPaperProps) {
   const measure = (words: HTMLDivElement | null) => {
     if (!words) return
     const needed = Math.ceil(words.getBoundingClientRect().height) + 2
-    if (needed > screen.height - 2 * EDGE && width < wide) setWidth(wide)
+    const wider = widths.find((each) => each > width)
+    if (needed > heightFor(width / UNIT) * UNIT && wider !== undefined) setWidth(wider)
     else setHeight(needed)
   }
   if (!held || !letter) return null
@@ -84,7 +84,7 @@ export function LetterPaper(props: LetterPaperProps) {
       </div>
     )
   }
-  const high = Math.min(screen.height - 2 * EDGE, Math.max(Math.ceil(width * LEAST), height))
+  const high = Math.min(screen.height - 2 * EDGE, Math.max(Math.round(heightFor(width / UNIT) * UNIT), height))
   const rect = { width, height: high, left: Math.round((screen.width - width) / 2), top: Math.round((screen.height - high) / 2) }
   return <Sheet key={`${String(width)} ${String(high)}`} {...props} held={held} letter={letter} isListed={current !== undefined} rect={rect} />
 }

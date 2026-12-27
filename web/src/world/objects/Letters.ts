@@ -1,10 +1,10 @@
-import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute } from 'three'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { t } from '../../texts/texts.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { AJAR, backOf, openBackOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
+import { AJAR, bodyOf, faceReader, flapOf, openingOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
 import { planRack } from './FriendsRack.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
@@ -113,7 +113,7 @@ export class Letters implements Body {
     return [...this.entries, ...this.leaving].map(({ id, slot, lift, isNew, state }) => ({ id, slot: slot.value, lift: lift.value, isNew, state }))
   }
 
-  /** @param letters all letters, the front one first */
+  /** @param letters all letters, the front one first, see `orderLetters` */
   setLetters(letters: readonly WaitingLetter[]) {
     if (letters.length === this.wanted.length && letters.every(({ id, isNew }, index) => id === this.wanted[index]?.id && isNew === this.wanted[index].isNew)) return
     this.wanted = letters
@@ -181,7 +181,7 @@ export class Letters implements Body {
     this.nearness = nearness
   }
 
-  /** The letter in the hand goes behind the others, and they come forward. @returns `false` when it isn't there */
+  /** The letter in the hand goes behind the others, and they come forward. The reader opened it, and the unopened ones are in front. @returns `false` when it isn't there */
   makeSpace(id: string): boolean {
     const entry = this.entries.find((each) => each.id === id)
     if (!entry) return false
@@ -219,8 +219,10 @@ export class Letters implements Body {
   private readonly step = (seconds: number): boolean => {
     const { entries, leaving, plan } = this
     let isMoving = false
+    /** A new letter came in front of it, and it has no place in the rack any more. */
+    const mustClimb = ({ state, lift }: Entry, index: number) => state === 'in' && index >= IN_RACK && lift.value < plan.chute.lip && lift.velocity >= 0
     // A letter goes up between the others, so they wait until it is out.
-    const isRowStill = leaving.some(({ lift }) => lift.value < FREE_MM)
+    const isRowStill = leaving.some(({ lift }) => lift.value < FREE_MM) || entries.some((entry, index) => mustClimb(entry, index) && entry.lift.value < FREE_MM)
     /** The height of the letter before this one. */
     let before = 0
     entries.forEach((entry, index) => {
@@ -233,8 +235,17 @@ export class Letters implements Body {
         askew.aim(0)
         if (this.canLeave()) lift.aim(plan.rise)
         isMoving = lift.step(seconds) || isMoving || lift.target !== plan.rise
+      } else if (mustClimb(entry, index)) {
+        askew.aim(0)
+        lift.configure(FALL)
+        lift.aim(rest)
+        lift.step(seconds)
+        isMoving = true
       } else {
-        const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
+        // The letters behind make space first.
+        const [next] = entries.slice(index + 1, index + 2)
+        const hasSpace = !next || next.slot.value - index > 0.9
+        const canFall = Math.abs(slot.value - index) < 0.1 && hasSpace && before < NEXT_FALL_MM && leaving.length === 0 && !entries.some(mustClimb)
         if (canFall && (lift.value > rest || lift.velocity !== 0)) this.fall(entry, rest, seconds)
         isMoving ||= lift.value !== rest || lift.velocity !== 0
       }
@@ -347,23 +358,27 @@ function remove({ mesh, shadow }: Entry) {
 function buildEnvelope(form: string, turn = 0): BufferGeometry {
   const { width, height, thickness } = ENVELOPE
   const style = styleOf(form)
+  const state = { turn, stacked: 1 }
   const paper = new SolidBuilder()
   paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.4, grain: 'x', seed: 21, tint: PAPER_TINT.body * style.tint / SEED_TINT })
-  const [back, ...flap] = turn > 0 ? openBackOf(style, thickness, turn) : backOf(style, thickness)
-  // A flap that stands open is a piece of its own, because the space below it is free.
-  if (back) for (const patches of turn > 0 ? [[back], flap] : [[back, ...flap]]) addPapers(paper, patches, turn > 0)
+  const flap = flapOf(style, ENVELOPE, thickness, () => state)
+  // The steps between the papers are low, and the brightness of the paper shows them. With normals of their own, one half of a seam is dark and the other isn't.
+  if (turn === 0) addPapers(paper, [bodyOf(style, ENVELOPE, thickness, state), ...flap.slice(0, 1)], (normal) => { for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1) })
+  else {
+    addPapers(paper, [bodyOf(style, ENVELOPE, thickness, state), openingOf(style, ENVELOPE, thickness + 0.02)], (normal) => { for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1) })
+    // A flap that stands open is a piece of its own, because the space below it is free.
+    addPapers(paper, flap, (normal) => { faceReader(normal, 0, normal.count, 0.5) })
+  }
   return paper.build()
 }
 
-/** @param isOpen the papers have steps that the light shows */
-function addPapers(paper: SolidBuilder, patches: Patch[], isOpen: boolean) {
+function addPapers(paper: SolidBuilder, patches: Patch[], light: (normal: BufferAttribute | InterleavedBufferAttribute) => void) {
   const flaps = new LiveForm(patches).geometry
   // The rows of a flap follow its edge, so a pattern along them would smear. The fibers of the paper lie flat over the whole envelope.
   const [uv, position] = [flaps.getAttribute('uv'), flaps.getAttribute('position')]
   for (let point = 0; point < uv.count; point++) uv.setXY(point, (position.getX(point) / GRAIN_TILE.length) * FIBERS.along, (position.getY(point) / GRAIN_TILE.width) * FIBERS.across)
-  const [tint, normal] = [flaps.getAttribute('tint'), flaps.getAttribute('normal')]
-  // The steps between the papers are low, and the brightness of the paper shows them. With normals of their own, they are black by night.
-  if (!isOpen) for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1)
+  const tint = flaps.getAttribute('tint')
+  light(flaps.getAttribute('normal'))
   let index = 0
   paper.add(flaps, at(0, 0, 0), () => tint.getX(index++), 22)
   flaps.dispose()

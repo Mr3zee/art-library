@@ -137,6 +137,32 @@ test('the ink goes away behind the rubber', { tag: NIGHTLY }, async ({ page }) =
   expect(seen.every(({ isPicture }) => isPicture)).toBe(true)
 })
 
+test('the ink that the rubber took away never shows again', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await writeLine(book, 'May 2024', 9, REVIEW)
+  await crossOut(book, 'May 2024')
+  await crossedLine(book).click()
+  await rubOut(book).click()
+  await rest(page)
+  await page.evaluate(() => {
+    const inks: number[] = []
+    Object.assign(window, { inks })
+    const look = () => {
+      const [line, ink] = [document.querySelector<HTMLElement>('.crossed'), document.querySelector('.crossed-ink')]
+      if (line?.dataset['closing'] !== undefined && ink) inks.push(Number(getComputedStyle(ink).opacity))
+      if (line) requestAnimationFrame(look)
+    }
+    look()
+  })
+  await rubAll(book).click()
+  await expect(book.locator('.crossed')).toHaveCount(0)
+  const inks = await page.evaluate(() => Reflect.get(window, 'inks') as number[])
+  expect(inks.length).toBeGreaterThan(3)
+  // Only the smear stays, see `SMEAR` in `rubbing.ts`.
+  expect(Math.max(...inks)).toBeLessThanOrEqual(0.1)
+})
+
 test('the line "Not finished" is crossed out, written again, and rubbed out', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Neuromancer')

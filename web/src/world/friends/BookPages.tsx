@@ -1,5 +1,6 @@
 import type { AddressCardView, InviteLinkView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { tokens } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
@@ -276,8 +277,10 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     body.turnLeaf(turn.isForward, turn.to / Math.max(1, last), () => {
       const { to: lying } = turn
       const { spread: wanted, isLeafByLeaf: isOneByOne } = wish.current
-      // The next leaf begins at once, from the pages that lie open now.
-      setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
+      // The next leaf begins at once, from the pages that lie open now. The page below the leaf gets its new words in the same picture.
+      flushSync(() => {
+        setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
+      })
     })
     // The number of the pages can change during a turn. The leaf goes on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
