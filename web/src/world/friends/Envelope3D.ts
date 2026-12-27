@@ -1,4 +1,4 @@
-import { Group, Mesh, PlaneGeometry, Vector3, type Object3D } from 'three'
+import { Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -7,6 +7,7 @@ import { AJAR, bendOf, bodyOf, faceReader, flapOf, layFlap, lightOnSheet, lightU
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { LiveForm } from '../objects/LiveForm.ts'
+import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solids.ts'
@@ -33,6 +34,11 @@ const AT_AJAR = FLAP * 0.3632
 const LINING = { deep: 0.3, below: 0.72 }
 /** The planes of the parts. The sheet is at 0, between the two sides of the envelope. A flap that is open goes behind it. */
 const Z = { back: -0.4, front: 0.5, open: -0.2 }
+/** The rows of the forms follow the edges of the flaps, and a pattern along them would smear. So the fibers of the shut envelope lie flat, as on its sheet. */
+function layFibers(geometry: BufferGeometry) {
+  const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
+  for (let point = 0; point < uv.count; point++) uv.setXY(point, position.getX(point) / GRAIN_TILE.length, position.getY(point) / GRAIN_TILE.width)
+}
 const WHOLE: readonly Point[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
 /** A soft shadow of flat pieces has so many of them. */
 const BANDS = 8
@@ -135,6 +141,7 @@ export class Envelope3D {
     const flap = mesh(this.flap.geometry)
     // The other parts have one side, so they throw no shadow on the room. The flap has two, and its shadow alone would go over the wall as a triangle.
     flap.castShadow = false
+    for (const form of [this.front, this.flap]) layFibers(form.geometry)
     for (const part of [front, flap]) part.position.set(-size.width / 2, -size.height / 2, Z.front)
     this.bright = Float32Array.from(this.sheet.geometry.getAttribute('tint').array)
     this.envelope.add(back, front, flap)

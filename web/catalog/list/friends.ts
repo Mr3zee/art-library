@@ -1,4 +1,4 @@
-import { clicked, goTo, hovered, inTurn, press, pressed, word } from '../drives.ts'
+import { clicked, goTo, hovered, inTurn, press, pressed, rest, word } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
@@ -32,14 +32,16 @@ const KIM = cardOf('K', 'kim@b.example')
 const takeCalling: Drive = inTurn(openAddressBook, word('Take a calling card', '.address-book'))
 const BOOK = ['objects.addressBook'] as const
 
-/** One letter comes, and the reader opens it and puts it back. It is in front then, so nothing presses its flap flat. */
+/** One letter comes, and the reader opens each letter and puts it back. An unopened letter would be in front, and it would press the flaps flat. */
 const openedLetter: Drive = async (page) => {
   await page.evaluate(() => {
     window.room.requestFromMany(1)
     window.room.askForLetters()
   })
   await page.waitForFunction(() => window.room.engine.objects.letters?.standing.some(({ lift }) => lift === 0) === true)
-  await inTurn(pressed('letters'), word('Put it back', '.letter-text'))(page)
+  await rest(page)
+  const isUnopened = () => page.evaluate(() => window.room.engine.objects.letters?.standing.some(({ isNew }) => isNew) === true)
+  while (await isUnopened()) await inTurn(pressed('letters'), word('Put it back', '.letter-text'))(page)
 }
 
 /** The things and the papers for friends. The two rooms have the same ones. */

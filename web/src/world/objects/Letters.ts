@@ -365,7 +365,7 @@ function buildEnvelope(form: string, turn = 0): BufferGeometry {
   // The steps between the papers are low, and the brightness of the paper shows them. With normals of their own, one half of a seam is dark and the other isn't.
   if (turn === 0) addPapers(paper, [bodyOf(style, ENVELOPE, thickness, state), ...flap.slice(0, 1)], (normal) => { for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1) })
   else {
-    addPapers(paper, [bodyOf(style, ENVELOPE, thickness, state), openingOf(style, ENVELOPE, thickness + 0.02)], (normal) => { for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1) })
+    addPapers(paper, [bodyOf(style, ENVELOPE, thickness, state), openingOf(style, ENVELOPE, thickness)], (normal) => { for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1) })
     // A flap that stands open is a piece of its own, because the space below it is free.
     addPapers(paper, flap, (normal) => { faceReader(normal, 0, normal.count, 0.5) })
   }

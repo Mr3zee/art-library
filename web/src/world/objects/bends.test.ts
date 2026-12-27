@@ -52,7 +52,7 @@ void test('the flap of an envelope has a round end, and it stays on the envelope
   assert.ok(pointAt(0.5, 0.15) - pointAt(0.49, 0.15) < 0.006)
   for (const id of ['a', 'b', 'c', 'd']) {
     const { geometry } = backOf(styleOf(id), 0)
-    assert.ok([...geometry.getAttribute('tint').array].every((tint) => tint > 0.15 && tint < 1.7), 'a place without a brightness is black')
+    assert.ok([...geometry.getAttribute('tint').array].every((tint) => tint > 0.15 && tint < 2.1), 'a place without a brightness is black')
     for (const { x, y } of pointsOf(geometry)) {
       assert.ok(x >= -1e-6 && x <= ENVELOPE.width + 1e-6 && y >= -1e-6 && y <= ENVELOPE.height + 1e-6)
     }

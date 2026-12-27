@@ -95,11 +95,11 @@ const STEP = 0.0023
 /** The heights of the layers of paper over the plane of the envelope, in parts of its height. */
 const LAYER = { sides: 0.0016, lower: 0.0038, flap: 0.0056 }
 /** The light on the paper that the flap covered until now, and in the opening. */
-const INSIDE = { lining: 0.42, sheet: 0.5, mouth: 0.7, behind: 0.74 }
+const INSIDE = { lining: 0.36, sheet: 0.4, mouth: 0.7, behind: 0.74 }
 /** At its two ends, a line gets thin, so it stays on the envelope. */
 const thinAt = (x: number) => Math.max(0.001, Math.min(1, 14 * Math.min(x, 1 - x)))
 /** A shut flap lies flat. An open one stands off the paper, and its edge catches the light of the room, which is its outline by night. */
-const RIM = { shut: 1.12, open: 1.5, wide: 0.022 }
+const RIM = { shut: 1.12, open: 1.9, wide: 0.022 }
 
 /** How far a flap is from shut to its place on an opened letter, from 0 to 1. */
 const liftOf = (turn: number) => Math.min(1, turn / AJAR)
@@ -173,8 +173,8 @@ export function openingOf({ tint }: EnvelopeStyle, { width, height }: EnvelopeSi
       const x = PLACES[column] ?? 0
       const mouth = end - height * MOUTH * pointAt(x, 0.04)
       const top = Math.max(mouth, end - 0.02 * height)
-      const [y, light] = ([[mouth - 0.01 * height, INSIDE.sheet], [top, INSIDE.sheet * 0.8], [top, INSIDE.lining * 0.7], [end, INSIDE.lining * 0.7]] as const)[row as 0]
-      Object.assign(spot, { x: x * width, y, z, tint: light * tint })
+      const [y, light] = ([[mouth, INSIDE.sheet], [top, INSIDE.sheet * 0.8], [top, INSIDE.lining * 0.7], [end, INSIDE.lining * 0.7]] as const)[row as 0]
+      Object.assign(spot, { x: x * width, y, z: z + LAYER.sides * height, tint: light * tint })
     },
   }
 }
