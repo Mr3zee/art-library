@@ -221,4 +221,5 @@ screen reader, and the line of light for the focus then work without more code.
 ## Fonts
 
 [Third-party notices](public/THIRD_PARTY_NOTICES.md) has the licenses of the fonts. When you add a font, add
-it there and to `src/design/fonts.ts`.
+it there and to `src/design/fonts.ts`. A font that only gives letters to another one goes into `src/design/companions.css`.
+`fonts.test.ts` limits the bytes of the fonts for each script.

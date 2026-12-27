@@ -216,6 +216,10 @@ export class HandCan {
     return true
   }
 
+  lettersChanged() {
+    this.picture?.lettersChanged()
+  }
+
   clear() {
     this.item = null
     this.note.clear()

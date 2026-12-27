@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 
 export interface WholeLines {
   /** Lines are out of sight above or below the visible ones. */
@@ -17,6 +18,7 @@ export interface WholeLines {
  */
 export function useWholeLines(ref: RefObject<HTMLElement | null>, key: unknown): WholeLines {
   const [{ isAbove, isBelow }, setIsHidden] = useState({ isAbove: false, isBelow: false })
+  const arrivedFonts = useArrivedFonts()
   useEffect(() => {
     const { current } = ref
     if (!current) return
@@ -68,7 +70,7 @@ export function useWholeLines(ref: RefObject<HTMLElement | null>, key: unknown):
       window.removeEventListener('pointercancel', letGo)
       cancelAnimationFrame(release)
     }
-  }, [ref, key])
+  }, [ref, key, arrivedFonts])
   return {
     isAbove,
     isBelow,

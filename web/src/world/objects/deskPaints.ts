@@ -9,11 +9,11 @@ export const createEbonite = (isOnDesk: boolean) => createPlainMaterial({ color:
 /** Ink that is so deep that only its surface has a light. */
 export const createInk = () => createPlainMaterial({ color: tokens['color.night-ink.pen'], roughness: tokens['material.bulb.roughness'] }, true)
 
-const PORES = { size: 128, count: 260 } as const
+const PORES = { size: 128, count: 170, least: 0.7, most: 2.1 } as const
 
-/** The picture of cork: a pale bark with soft spots, small dark pores in all directions, and some light flecks. */
+/** The picture of cork: a pale bark with soft spots, small round pores with a soft edge, and some light flecks. */
 function corkPicture(): DataTexture {
-  const { size, count } = PORES
+  const { size, count, least, most } = PORES
   const [light, dark] = [new Color(tokens['color.oak.light']), new Color(tokens['color.oak.dark'])]
   const share = new Float32Array(size * size)
   const spotAt = (x: number, y: number, step: number, seed: number) => {
@@ -25,11 +25,19 @@ function corkPicture(): DataTexture {
   }
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) share[y * size + x] = 0.05 + spotAt(x, y, 16, 71) * 0.14 + spotAt(x, y, 4, 72) * 0.14 + hash(x, y, 73) * 0.06
   for (let pore = 0; pore < count; pore++) {
-    const [x, y, turn, long] = [hash(pore, 1, 74) * size, hash(pore, 2, 74) * size, hash(pore, 3, 74) * Math.PI, 0.6 + hash(pore, 4, 74) ** 3 * 4]
-    const deep = pore % 5 === 0 ? -0.2 : 0.35 + hash(pore, 5, 74) * 0.4
-    for (let way = -long; way <= long; way += 0.5) {
-      const spot = (Math.round(y + Math.sin(turn) * way + size) % size) * size + (Math.round(x + Math.cos(turn) * way + size) % size)
-      share[spot] = Math.max(0, Math.min(0.85, (share[spot] ?? 0) * 0.5 + deep))
+    const [x, y, turn] = [hash(pore, 1, 74) * size, hash(pore, 2, 74) * size, hash(pore, 3, 74) * Math.PI]
+    const wide = least + (most - least) * hash(pore, 4, 74) ** 3
+    // A pore is round, or a little longer in one direction.
+    const long = wide * (1 + hash(pore, 6, 74) * 0.8)
+    const deep = pore % 5 === 0 ? -0.12 : 0.3 + hash(pore, 5, 74) * 0.3
+    const reach = Math.ceil(long + 1)
+    for (let down = -reach; down <= reach; down++) for (let across = -reach; across <= reach; across++) {
+      const [dx, dy] = [Math.floor(x) + across - x, Math.floor(y) + down - y]
+      const away = Math.hypot((dx * Math.cos(turn) + dy * Math.sin(turn)) / long, (dy * Math.cos(turn) - dx * Math.sin(turn)) / wide)
+      const inside = smooth(Math.max(0, Math.min(1, (1.35 - away) / 0.7)))
+      if (inside === 0) continue
+      const spot = ((Math.floor(y) + down + size) % size) * size + ((Math.floor(x) + across + size) % size)
+      share[spot] = Math.max(0, Math.min(0.8, (share[spot] ?? 0) + deep * inside))
     }
   }
   const color = new Color()

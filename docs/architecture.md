@@ -1314,6 +1314,8 @@ The files are in `web/src/design`:
 | `design.ts` | `tokens`: the values of the current design. The scene and the sounds read them from here. |
 | `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
 | `fonts.ts` | The self-hosted fonts that a design can use |
+| `companions.css` | The letters that a font doesn't have, from another font |
+| `letters.ts` | Loads the fonts for the letters of the reader before the room shows the text |
 
 | Token type | Value |
 |---|---|
@@ -1963,6 +1965,14 @@ while the room is at rest, before it moves.
   library of that room. After the last one, `Engine.isStartComplete` is true, and `rest()` of the browser tests waits for it.
 
 A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
+
+`web/fonts.test.ts` has a limit for the font files of a library, in thousands of bytes. The shutter waits for these files:
+
+| Library | Files | Limit |
+|---|---|---|
+| Each library: Latin letters | 503.0 | 513 |
+| With Cyrillic letters, in addition | 226.2 | 231 |
+| With Greek letters, in addition | 123.3 | 126 |
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
 

@@ -65,6 +65,7 @@ export class OpenFilmItem implements OpenItem {
   close() { this.now.close() }
   pullRibbon() { this.now.pullRibbon() }
   coversChanged() { this.now.coversChanged() }
+  lettersChanged() { this.now.lettersChanged() }
   paintInk = (pages: HTMLElement, ratio: number) => { this.now.paintInk(pages, ratio) }
   setLayer = (layer: HTMLElement | null) => { this.now.setLayer(layer) }
   setCovered = (isCovered: boolean, isNoteCovered: boolean) => { this.now.setCovered(isCovered, isNoteCovered) }

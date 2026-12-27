@@ -6,6 +6,7 @@ import type { Engine } from '../Engine.ts'
 import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useLatest } from '../../useLatest.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
 import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
 import { BLANK, buildFace, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
@@ -184,12 +185,16 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   // came late give new places, and a leaf turns to them.
   const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards.filter(({ id }) => id !== arriving), hidden: listRooms(sharing.hidden) }))
   const isEmpty = start.cards.length === 0
-  const laid = useMemo(() => layOut(start, friends.blocks, plan, isSplit), [start, friends.blocks, plan, isSplit])
+  const arrivedFonts = useArrivedFonts()
+  // The lines of the cards have other lengths with other letters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const laid = useMemo(() => layOut(start, friends.blocks, plan, isSplit), [start, friends.blocks, plan, isSplit, arrivedFonts])
   const { pages } = laid
   const [page, setPage] = useState(() => {
     const first = pages.findIndex(({ kind }) => kind === 'cards')
     return book.isAtSharing ? pages.findIndex(({ kind }) => kind === 'sharing') : sharing.mustReview && !isEmpty && arriving === null ? 1 : first
   })
+  if (page >= pages.length) setPage(pages.length - 1)
   const sharingPage = pages.findIndex(({ kind }) => kind === 'sharing')
   // Another window has another number of pages, and the reader stays at the same one.
   const [wasSplit, setWasSplit] = useState(isSplit)
