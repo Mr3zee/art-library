@@ -6,7 +6,6 @@ import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
-import { withoutBack } from '../objects/withoutBack.ts'
 import { PAD_MM, PAD_PARTS } from './padPlace.ts'
 import { RatingWheel } from './RatingWheel.ts'
 import type { StampFoot } from './StampTool.ts'
@@ -154,9 +153,9 @@ export function buildPad(): Record<'tin' | 'steel' | 'felt' | 'wet', BufferGeome
       const share = step / 24
       return edge.getPointAt(from + (to - from) * share).add(new Vector3(0, 0, 0.02 + 0.026 * Math.sin(Math.PI * share) * (1 + 0.25 * Math.sin(share * 17 + from * 50))))
     })
-    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 14, bead - 0.03, 14), at(place.x, y, 0))
+    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 12, bead - 0.03, 14), at(place.x, y, 0))
   }
-  return { tin: tin.build(), steel: withoutBack(steel.build()), ...buildFelt() }
+  return { tin: tin.build(), steel: steel.build(), ...buildFelt() }
 }
 
 /** The places where the felt is soaked, from the middle of the tin. */
