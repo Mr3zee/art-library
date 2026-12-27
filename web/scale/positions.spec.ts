@@ -177,6 +177,36 @@ for (const room of ROOMS) test(`a cover keeps its print while the item turns its
   for (const [index, { marks }] of seen.entries()) if (index > 0) expect(marks).toBeLessThanOrEqual((seen[index - 1]?.marks ?? 1) + 0.001)
 })
 
+for (const room of ROOMS) test(`the light on an item comes from its place, so it doesn't jump when the item lands: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const [chosen] = await seek(page, { ...WIDE[room], hasCases: false })
+  if (!chosen) throw new Error('The board is empty.')
+  await turn(page, chosen.itemId)
+  expect(await positionOf(page, chosen.itemId)).toBe('lying')
+  // An item in the air has the number of the free space, and in one frame it gets the number of its board.
+  const change = await page.evaluate((itemId) => {
+    const { engine } = window.room
+    const actor = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+    if (!actor) throw new Error('The item is not near the view.')
+    const FREE = 2
+    const read = () => engine.takePicture().read()
+    const before = read()
+    const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: { part: { traits: import('three').InstancedBufferAttribute }; index: number }[] }>
+    const numbers = actors.get(itemId)?.drawn.map(({ part: { traits }, index }) => {
+      const number = traits.getW(index)
+      traits.setW(index, FREE)
+      traits.clearUpdateRanges()
+      traits.needsUpdate = true
+      return number
+    }) ?? []
+    const after = read()
+    return { numbers, most: after.reduce((most, value, at) => Math.max(most, Math.abs(value - (before[at] ?? 0))), 0) }
+  }, chosen.itemId)
+  expect(change.numbers.length).toBeGreaterThan(0)
+  expect(change.numbers).not.toContain(2)
+  expect(change.most, 'the largest change of a pixel, of 255').toBeLessThanOrEqual(2)
+})
+
 /** The items of the board, and where the ones are now that went to another board. */
 async function pushedFrom(page: Page, items: Item[], before: Record<string, string>) {
   const after = await placesOf(page)

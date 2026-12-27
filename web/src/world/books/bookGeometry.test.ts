@@ -4,7 +4,7 @@ import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { gutterAt } from './bookForm.ts'
 import { createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, TRIANGLES } from './bookGeometry.ts'
-import { BOARD_MM, OVERHANG_MM, PART, SHOULDER_MM } from './caseGeometry.ts'
+import { BOARD_MM, boardOf, OVERHANG_MM, PART, SHOULDER_MM } from './caseGeometry.ts'
 import { createSheet } from './sheetGeometry.ts'
 
 /**
@@ -79,6 +79,26 @@ void test('the boards of a bound book are wider than its spine, and the joint be
     assert.equal(right(PART.front), size[0], binding)
     const joint = Math.min(...middle.filter(({ kind }) => kind === PART.front).map(({ x }) => x))
     assert.ok(joint > size[0] - BOARD_MM[binding] && joint < size[0] - SHOULDER_MM[binding] - 0.5, binding)
+  }
+})
+
+void test('the pages of each book are thicker than its two boards', () => {
+  for (const binding of ['CLOTH', 'LEATHER'] as const) {
+    for (let thickness = 4; thickness < 80; thickness++) {
+      const boards = 2 * boardOf(binding, thickness)
+      assert.ok(thickness - boards > 2 * boards, `${binding}, ${String(thickness)} mm`)
+    }
+    assert.equal(boardOf(binding, 40), BOARD_MM[binding])
+  }
+})
+
+void test('the cloth goes from the spine to both boards in one piece', () => {
+  for (const binding of ['CLOTH', 'PAPER', 'LEATHER'] as const) {
+    const part = createCase(binding, 'whole').getAttribute('part')
+    const arcs = (kind: number) => new Set(Array.from({ length: part.count }, (_, index) => index).filter((index) => part.getX(index) === kind).map((index) => part.getZ(index)))
+    const spine = arcs(PART.spine)
+    assert.deepEqual([...arcs(PART.front)], [Math.max(...spine)], `${binding}: the front starts at the end of the spine`)
+    assert.deepEqual([...arcs(PART.back)], [Math.min(...spine)], `${binding}: the back starts at the other end`)
   }
 })
 
