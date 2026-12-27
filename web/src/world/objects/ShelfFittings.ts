@@ -43,6 +43,9 @@ interface Label {
 /** The label is at its board, but it can still be in front of it. */
 const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
 
+/** The slope of a tape at its long edges. */
+const TAPE_BEND = 0.42
+
 /** A new label comes from here. */
 const NEW_Z = 60
 /** A label in the hand is in front of the books and of the crate. */
@@ -106,6 +109,8 @@ export class ShelfLabels implements Body {
     const { width, height } = labelSize()
     this.brass = new ShelfInstances(look.label.holder(), materials.shelfHolder, MAX_LABELS, materials.shelves.bookcase, materials.shelfShadow.bookcase)
     const paper = new PlaneGeometry(width - HOLDER_SIDE * 2 + 1, height - 2).translate(0, 0, 0.8)
+    // A tape bends a little across its length, so its upper and its lower edge have another light than its middle.
+    if (look.label.tape) for (let corner = 0; corner < 4; corner++) paper.getAttribute('normal').setXYZ(corner, 0, Math.sign(paper.getAttribute('position').getY(corner)) * TAPE_BEND, 1)
     paper.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(MAX_LABELS).fill(1), 1))
     this.paper = new ShelfInstances(paper, materials.label, MAX_LABELS, materials.shelves.bookcase, null, true)
     this.group.add(this.brass, this.paper)
@@ -182,7 +187,8 @@ export class ShelfLabels implements Body {
       const { width, height } = labelSize()
       this.sheet = new TextSheet(
         names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: this.look.letters, font: 'font.label', tape: this.look.tape, lines: 1 })),
-        this.density,
+        // The reader comes near to the small letters of a tape.
+        this.look.tape ? this.density * 2 : this.density,
       )
       // Only the first picture changes the program of the material.
       this.materials.label.needsUpdate = !this.materials.label.map

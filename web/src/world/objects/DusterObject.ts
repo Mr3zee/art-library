@@ -20,7 +20,6 @@ import { t } from '../../texts/texts.ts'
 import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Box } from '../room.ts'
-import { SLIP_Z } from '../papers/slipRect.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
 import { at, lying, WALL_Z } from './parts.ts'
@@ -48,7 +47,7 @@ const TAG = { width: 62, height: 30, gap: 8, string: 26 }
 /** The brass eye of a tag: its middle is this far below the upper edge of the card. */
 const EYE = { below: 4, radius: 2.1, wire: 0.6 }
 /** The tags lie flat behind the handle with short threads until the rail comes out. In these parts of the way, they swing down. */
-const FOLDED = { from: 0.12, to: 0.94, string: 0.16 }
+const FOLDED = { from: 0.34, to: 1, string: 0.16 }
 /**
  * The light on the fronts comes from a point in front of the room, see `lampBeam`. A sweep passes near to it, in front of the books that come out.
  * Nearer than this, the duster keeps its tones, because the lamp that the reader sees isn't there.
@@ -57,18 +56,22 @@ const TOO_NEAR_MM = 700
 /** The ring of the handle rests on the peg at this height, and the hand lifts it over the ball of the peg. */
 const PEG = { y: 5.9, radius: 1.8, ball: 2.9, front: 6.4, lift: 2.6 }
 const RING = { y: 4, radius: 4.6, wire: 0.9 }
-/** The brass rail of the tags hangs on two cords below the handle. */
-const RAIL = { radius: 1.3, beside: 8, drop: 30 }
+/** The brass rail of the tags hangs on two cords straight below the handle, and below the feathers. */
+const RAIL = { radius: 1.3, beside: 8, drop: 54 }
 /** The two grooves of the handle with a cord around them, in parts of its length, and the radius of the wood there. */
 const GROOVES = [{ at: 9.2 / 64, radius: 2.6 }, { at: 51.5 / 64, radius: 3.2 }] as const
 const GROOVES_MIDDLE = (GROOVES[0].at + GROOVES[1].at) / 2
 const UP = new Vector3(0, 1, 0)
 const HAND_Z = 84
-/** Over a shelf, the duster is behind its tags. */
 const LAY_Z = 40
+/** Over a shelf, the duster and its tags are in front of the books. */
 const TAGS_Z = 96
 /** The length of a cord when the rail hangs in front of its shelf. */
-const TWIST_MM = Math.hypot(RAIL.drop, TAGS_Z - LAY_Z)
+const TWIST_MM = RAIL.drop
+/** The time in seconds for the way of the tags out of the handle and back. */
+const TAGS_OUT = { open: 0.95, shut: 0.6 }
+/** In this part of the time, the rail comes out. */
+const RAIL_OUT = 0.55
 const DEGREES = Math.PI / 180
 /** The duster goes to the side only when it is this near to its depth, in front of the furniture and the books. */
 const NEAR_DEPTH_MM = 20
@@ -76,8 +79,6 @@ const NEAR_DEPTH_MM = 20
 const NEAR_BOOKS_MM = 2
 const NEAR_HOOK_MM = 6
 const NEAR_SHELF_MM = 12
-/** A tag under the pointer comes a little nearer to the reader, and the slip of paper stays in front of it. */
-const BEFORE_SLIP_MM = 30
 /** The part of the time that the duster needs to go to the left end of the shelf. */
 const THERE = 0.4
 /** A book comes out when the duster is this far away. The duster is a little behind its goal. */
@@ -86,6 +87,25 @@ const BEHIND_MM = 190
 const SWEEP = { ...tokens['motion.follow'], bounce: 0 }
 
 type State = 'hook' | 'hand' | 'shelf' | 'sweep'
+
+/** The way of the tags as a part of its time. A spring is half of the way after some pictures, so the tags would seem to come from nothing. */
+class Stroke {
+  value = 0
+  target = 0
+
+  aim(target: number) {
+    this.target = target
+  }
+
+  /** Returns `false` when the value is at rest. */
+  step(seconds: number): boolean {
+    if (this.value === this.target) return false
+    const isOut = this.target > this.value
+    const way = prefersReducedMotion() ? 1 : seconds / (isOut ? TAGS_OUT.open : TAGS_OUT.shut)
+    this.value = isOut ? Math.min(this.target, this.value + way) : Math.max(this.target, this.value - way)
+    return true
+  }
+}
 
 /**
  * The feather duster. It hangs on its hook, follows the hand, and lies over a shelf with paper tags for the sort
@@ -118,7 +138,9 @@ export class DusterObject implements Body {
   private readonly trail = new Spring(0, 0.006, tokens['motion.swing'])
   private readonly swings = Array.from({ length: MOST_TAGS }, () => new Spring(0, 0.004, tokens['motion.swing']))
   private readonly lifts = Array.from({ length: MOST_TAGS }, () => new Spring(0, 0.02, tokens['motion.settle']))
-  private readonly shown = new Spring(0, 0.006, tokens['motion.settle'])
+  private readonly shown = new Stroke()
+  /** The tags get their swing when they come down. */
+  private hasSwung = true
   private readonly papers: Group[] = []
   private readonly ends: Mesh[]
   /** The place of the light, and the materials of the duster with their colors in the usual light. */
@@ -196,7 +218,7 @@ export class DusterObject implements Body {
   print(density: number) {
     this.sheet?.texture.dispose()
     this.sheet = new TextSheet(
-      [...SORTS.map(({ label }) => label), t('duster.as-it-was')].map((text) => ({ text, width: TAG.width, height: TAG.height, size: tokens['size.tag-text'], font: 'font.typewriter' as const, lines: 1 })),
+      [...SORTS.map(({ label }) => label), t('duster.as-it-was')].map((text) => ({ text, width: TAG.width, height: TAG.height, size: tokens['size.tag-text'] * 0.92, head: EYE.below + EYE.radius + 3, font: 'font.typewriter' as const, lines: 1 })),
       density * 1.2,
     )
     this.materials.tag.map = this.sheet.texture
@@ -317,7 +339,7 @@ export class DusterObject implements Body {
     this.travel()
     const middle = (box.left + box.right) / 2
     const top = box.top - 34
-    this.stayInFront(LAY_Z)
+    this.stayInFront(TAGS_Z)
     // The handle is over the middle of the shelf, and the rail with the tags hangs from it.
     this.x.aim(middle + handleLength() * GROOVES_MIDDLE)
     this.y.aim(top + RAIL.drop)
@@ -400,9 +422,7 @@ export class DusterObject implements Body {
     const isThere = Math.hypot(this.x.value - this.x.target, this.y.value - this.y.target) < NEAR_SHELF_MM && this.isInFront
     if (!isThere) return
     this.shown.aim(1)
-    this.swings.forEach((swing, index) => {
-      swing.push((prefersReducedMotion() ? 0 : tokens['motion.swing-angle'] * DEGREES * 9) * (1 - index * 0.13))
-    })
+    this.hasSwung = false
   }
 
   /** The duster is at its depth, or almost, so it can go to the side. */
@@ -498,6 +518,11 @@ export class DusterObject implements Body {
     this.feathers.rotation.z = this.trail.value * 0.35
     this.materials.featherBend.value = this.trail.value * 1.2
     this.placeRail()
+    if (!this.hasSwung && this.shown.value > (FOLDED.from + FOLDED.to) / 2) {
+      this.hasSwung = true
+      this.swings.forEach((swing, index) => { swing.push(tokens['motion.swing-angle'] * DEGREES * 4 * (1 - index * 0.13)) })
+    }
+    const railShare = shareOfRail(this.shown.value)
     this.papers.forEach((tag, index) => {
       const swing = this.swings[index]
       const lift = this.lifts[index]
@@ -506,9 +531,9 @@ export class DusterObject implements Body {
       isMoving = lift.step(seconds) || isMoving
       tag.rotation.z = swing.value + (((index * 7) % 5) - 2) * 0.012
       // The loop stays on the rail, and the paper comes to the reader.
-      const down = MathUtils.smoothstep(this.shown.value, FOLDED.from, FOLDED.to)
+      const down = MathUtils.smootherstep(this.shown.value, FOLDED.from, FOLDED.to)
       tag.rotation.x = -lift.value * 0.4 + (1 - down) * (Math.PI / 2)
-      tag.position.x = placeOnRail(index, this.count) * this.shown.value
+      tag.position.x = placeOnRail(index, this.count) * railShare
       const [string, card] = tag.children
       const length = MathUtils.lerp(FOLDED.string, 1, down)
       string?.scale.setY(length)
@@ -543,16 +568,14 @@ export class DusterObject implements Body {
   /** The rail hangs below the handle wherever the duster goes. It comes out of the handle, and it gets longer like a telescope. */
   private placeRail() {
     const { body, tags, cords, rail } = this
-    const share = Math.max(0.001, this.shown.value)
-    const isVisible = this.shown.value > 0.01
+    const share = Math.max(0.001, shareOfRail(this.shown.value))
+    const isVisible = this.shown.value > 0
     tags.visible = isVisible
     const handle = handleLength()
     const [sin, cos] = [Math.sin(body.rotation.z), Math.cos(body.rotation.z)]
     const onHandle = (at: number) => new Vector3(sin * handle * at, -cos * handle * at, 0).add(body.position)
     tags.position.copy(onHandle(GROOVES_MIDDLE))
     tags.position.y -= RAIL.drop * share
-    const depth = Math.max(TAGS_Z, Math.min(body.position.z + TAGS_Z - LAY_Z, SLIP_Z - BEFORE_SLIP_MM))
-    tags.position.z += (depth - tags.position.z) * share
     // At first the rail is inside the handle, and it is never shorter than the way between its two cords.
     const long = Math.max(0.2, share)
     rail.scale.set(long, 1, 1)
@@ -672,6 +695,9 @@ export const duster = defineObject({
     ]
   },
 })
+
+/** @param way the part of the time of the tags */
+const shareOfRail = (way: number) => MathUtils.smootherstep(way, 0, RAIL_OUT)
 
 /** The place of a tag, from the middle of the rail. */
 const placeOnRail = (index: number, count: number) => (index - (count - 1) / 2) * (TAG.width + TAG.gap)

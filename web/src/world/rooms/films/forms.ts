@@ -60,10 +60,12 @@ export interface SoftPlateForm {
   steps?: number
   /** The lower end is wider by this part of the width, and the upper end is narrower. */
   taper?: number
+  /** How much the light turns from the middle of the front to its edges. A cast front is never flat, so a soft light lies on it. */
+  crown?: number
 }
 
 /** A cast or pressed piece: a plate with round corners and a round edge around its front. The lower left corner of its back is the origin. */
-export function softPlate({ width, height, depth, round, bevel, corners = 12, steps = 5, taper = 0 }: SoftPlateForm): BufferGeometry {
+export function softPlate({ width, height, depth, round, bevel, corners = 12, steps = 5, taper = 0, crown = 0 }: SoftPlateForm): BufferGeometry {
   const surface = new Surface()
   const [upperLeft, upperRight, lowerRight, lowerLeft] = typeof round === 'number' ? [round, round, round, round] : round
   const outline = ([[1, 1, upperRight], [-1, 1, upperLeft], [-1, -1, lowerLeft], [1, -1, lowerRight]] as const).flatMap(([sideX, sideY, radius], corner) =>
@@ -77,24 +79,31 @@ export function softPlate({ width, height, depth, round, bevel, corners = 12, st
     const angle = (step / steps) * (Math.PI / 2)
     return { inset: bevel * (1 - Math.cos(angle)), z: depth - bevel + bevel * Math.sin(angle), out: Math.cos(angle), front: Math.sin(angle) }
   })]
+  /** The normal of the front at a place from its middle. */
+  const crowned = (x: number, y: number): Point => [(x / width) * 2 * crown, (y / height) * 2 * crown, 1]
   for (const { inset, z, out, front } of rings) {
     for (const index of [...outline.keys(), 0]) {
       const { outX, outY, x, y, radius } = outline[index] as (typeof outline)[number]
       // An edge that is rounder than the corner ends in the middle of the corner.
       const reach = radius - inset
-      surface.push(place(x + outX * reach, y + outY * reach, z), [outX * out, outY * out, front], y + outY * reach, x + outX * reach)
+      const [atX, atY] = [x + outX * reach, y + outY * reach]
+      const [leanX, leanY] = crowned(atX, atY)
+      // The picture of the surface goes on around the edge and down the side, or it would be drawn out to lines there.
+      const down = depth - z
+      surface.push(place(atX, atY, z), [outX * out + leanX * front, outY * out + leanY * front, front], atY + outY * down, atX + outX * down)
     }
   }
   surface.grid(0, rings.length, outline.length + 1)
   for (const [ring, z, front] of [[rings.length - 1, depth, 1], [0, 0, -1]] as const) {
     const start = surface.count
     surface.push(place(0, 0, z), [0, 0, front], 0, 0)
+    const isFront = front === 1
     for (const index of [...outline.keys(), 0]) {
       const at = (ring * (outline.length + 1) + index) * 3
       const [x, y] = [surface.positions[at] ?? 0, surface.positions[at + 1] ?? 0]
-      surface.push([x, y, z], [0, 0, front], y - height / 2, x - width / 2)
+      surface.push([x, y, z], isFront ? crowned(x - width / 2, y - height / 2) : [0, 0, front], y - height / 2, x - width / 2)
     }
-    for (let index = 1; index <= outline.length; index++) surface.indices.push(start, ...(front === 1 ? [start + index, start + index + 1] : [start + index + 1, start + index]))
+    for (let index = 1; index <= outline.length; index++) surface.indices.push(start, ...(isFront ? [start + index, start + index + 1] : [start + index + 1, start + index]))
   }
   return surface.build()
 }
@@ -145,6 +154,9 @@ export function addSoftBlock(wood: SolidBuilder, { x, y, z, width, height, depth
   wood.add(surface.build(), at(x + width / 2, y + height / 2, z + depth / 2), (...place) => (Math.abs(place[along] ?? 0) > half - round * 0.4 ? tone * END_TINT : tone), seed)
 }
 
+/** How close the lines of the wood are on a frame from a bent strip, against a board. */
+const VENEER = { front: 1.6, side: 1 } as const
+
 /**
  * A frame from one bent strip: the grain goes around its corners. The two halves are a mirror picture of each
  * other, as veneer from one cut, so no joint shows. The lower left corner of its back is the origin.
@@ -178,7 +190,8 @@ export function hoop({ width, height, depth, wall, round, bevel, corners = 10 }:
     let across = 0
     section.forEach(({ inside, z, out, front }, part) => {
       const last = section[part - 1]
-      if (last) across += Math.hypot(inside - last.inside, z - last.z)
+      // The small front shows some lines of the wood, and the wide side has them farther apart: a thin veneer is no stack of boards.
+      if (last) across += Math.hypot(inside - last.inside, z - last.z) * (Math.abs(z - last.z) > depth / 2 ? VENEER.side : VENEER.front)
       surface.push([x - outX * inside, y - outY * inside, z], [outX * out, outY * out, front], Math.min(along, 2 * half - along), across)
     })
   })
@@ -405,7 +418,7 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, crown = 0, hol
 
 /** The edges of many turns of film, seen from the side: each turn has its own height and tone. The axis is Y, and the middle is at y = 0. A flat disc closes the back, because a reel hides it. */
 export function woundFilm(from: number, to: number, width: number): BufferGeometry {
-  const turns = Math.round((to - from) / 2.8)
+  const turns = Math.round((to - from) / 4.6)
   const half = width / 2
   const front = Array.from({ length: turns + 1 }, (_, turn) => {
     const radius = from + ((to - from) * turn) / turns

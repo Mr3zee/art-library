@@ -45,6 +45,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       { color, metalness, roughness, ...(isBrushed ? { normalMap: surfaces.brass.normal } : {}) },
       { isMetal, ...(isBrushed ? { detail: surfaces.brass.detail, tile: surfaces.brass.tile } : {}), ...(shelf ? { shelf } : {}) },
     )
+  /** Polished brass without the picture of a brushed sheet. That picture is made for a wide plate, and its long lines look like wood on a small bar. */
+  const plainBrass = (shelf?: ShelfUniforms) => paint({ color: tokens['color.brass.base'], metalness: 0.9, roughness: 0.32, isMetal: true }, shelf)
   const { tape, metal } = look.label
   /** The words on a label. The picture has the color of the tape, so the material is white. */
   const label = (shelf?: ShelfUniforms) =>
@@ -55,16 +57,21 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   const blankTape = tape && createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
 
   /** Glass that melted on steel: it shines, and it is a little uneven. */
-  const glaze = { roughness: 0.2, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.1, 0.1) }
+  const glaze = { roughness: 0.17, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.02, 0.02) }
   const createWayLamp = () => createSolidMaterial({ color: ways.arrow, roughness: 0.46, emissive: ways.lamp, emissiveIntensity: 0 })
 
   const all = {
     wood: wood(undefined, false, grain),
+    /** A thin polished veneer around a small box: the same wood, with its pores almost closed. */
+    veneer: Object.assign(wood(undefined, false, grain), { normalScale: new Vector2(0.22, 0.22) }),
     shelfWood: { bookcase: wood(shelves.bookcase, false, grain), cart: wood(shelves.cart, false, grain) },
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }, { isMetal: true }),
     brass: brass(),
     /** What the hand uses: a cord, a bell, a grip. */
     hand: createHand(),
+    plainBrass: plainBrass(),
+    /** What the boards of the cart hang on. It is there only between the two ends of the posts, as the boards are. */
+    cartCarrier: plainBrass(shelves.cart),
     shelfBrass: brass(shelves.bookcase),
     label: label(shelves.bookcase),
     /** The holder of a label, on a shelf and everywhere else. */

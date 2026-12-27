@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Vector3 } from 'three'
 import { facingOut } from './facingOut.testing.ts'
-import { aroundWheels, filmWay, handwriting, looseLoop, ROLLER, TOOTHED } from './filmWay.ts'
+import { aroundWheels, filmStrip, filmWay, looseLoop, ribbonOnRim, ROLLER, STRIP, TOOTHED } from './filmWay.ts'
 
 const near = (actual: number, expected: number, message: string) => { assert.ok(Math.abs(actual - expected) < 0.01, `${message}: ${String(actual)} instead of ${String(expected)}`) }
 
@@ -33,9 +34,26 @@ void test('a loose loop goes on in the direction of its two ends', () => {
   assert.ok((loop[0]?.alongX ?? 0) > 0.9 && (loop.at(-1)?.alongY ?? 0) < -0.9)
 })
 
-void test('the handwriting lies on the rim and looks outward', () => {
-  const line = handwriting([5, 3], { radius: 70, y: 8, from: -0.2 }, 1.2, 4)
+void test('the film has one open hole for each picture, and its pictures are lighter than its edges', () => {
+  const long = STRIP.pitch * 10
+  const strip = filmStrip([{ x: 0, y: 0, alongX: 1, alongY: 0 }, { x: long, y: 0, alongX: 1, alongY: 0 }])
+  assert.equal(facingOut(strip), 1)
+  const [position, normal, shade, index] = [strip.getAttribute('position'), strip.getAttribute('normal'), strip.getAttribute('shade'), strip.getIndex()]
+  let [front, pictures] = [0, 0]
+  for (let first = 0; first < (index?.count ?? 0); first += 3) {
+    const [a, b, c] = [0, 1, 2].map((each) => new Vector3().fromBufferAttribute(position, index?.getX(first + each) ?? 0)) as [Vector3, Vector3, Vector3]
+    const area = b.sub(a).cross(c.sub(a)).length() / 2
+    if (normal.getY(index?.getX(first) ?? 0) < 0.9) continue
+    front += area
+    if (shade.getX(index?.getX(first) ?? 0) > 1) pictures += area
+  }
+  near(front, long * 2 * STRIP.edge - 10 * STRIP.hole * (STRIP.holeTo - STRIP.holeFrom), 'the film without its holes')
+  near(pictures, 10 * (STRIP.pitch - STRIP.hole) * (STRIP.frameTo - STRIP.frameFrom), 'the pictures')
+})
+
+void test('a stroke of a pen lies on the rim of a can and looks outward', () => {
+  const line = ribbonOnRim([[0, 6], [3, 10], [3, 6], [30, 6]], { radius: 70, from: -0.2 }, 0.6, 6)
   const position = line.getAttribute('position')
   for (let index = 0; index < position.count; index++) near(Math.hypot(position.getX(index), position.getZ(index)), 70, 'radius')
-  assert.ok(facingOut(line) > 0.9, String(facingOut(line)))
+  assert.equal(facingOut(line), 1)
 })

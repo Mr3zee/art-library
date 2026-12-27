@@ -83,7 +83,7 @@ function createPlume(index: number, length: number, tier: number, wider: number)
   const out = new Vector3(Math.cos(turn), 0, Math.sin(turn))
   if (out.z < BACK) return null
   const reach = length * (1 - 0.5 * tier ** 1.4) * (0.86 + random(1) * 0.24)
-  const spread = 1.6 * tier ** 0.52 + (random(2) - 0.5) * 0.22
+  const spread = 1.6 * tier ** 0.52 + (random(2) - 0.5) * (0.22 + 0.5 * tier)
   const droop = 0.95 + random(6) * 0.35
   const curl = (random(7) - 0.4) * 1.1
   const width = (0.12 + random(3) * 0.06) * length * (1 - 0.2 * tier) * wider
@@ -97,7 +97,8 @@ function createPlume(index: number, length: number, tier: number, wider: number)
   const mirror = random(13) < 0.5 ? -1 : 1
   const from = random(14) * 0.24
   const bend = (random(15) - 0.5) * 0.7
-  const center = out.clone().multiplyScalar(length * 0.025)
+  // The plumes come out of the ferrule at different heights, so the top of the head is no smooth ball.
+  const center = out.clone().multiplyScalar(length * 0.025).setY(-random(16) * 0.09 * length * tier)
   const vertices: Vertex[] = []
   let depth = 0
   for (let step = 0; step <= STEPS; step++) {

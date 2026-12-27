@@ -15,14 +15,16 @@ import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
 import { Coil, drilledDisc, softPlate } from './forms.ts'
 import { paintOf, TAPE } from './paints.ts'
-import { HOOK, hookStrip, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
+import { HOOK, hookStrip, liftOf, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
 
 const WIDTH = 82
-const LABEL = { width: 98, height: 16.6 }
+/** The plate with the words. They are large, because at one pixel for each point of the screen, the plate is only 75 pixels wide. */
+const PLATE = { left: -51, low: -85, width: 102, height: 26 } as const
+const LABEL = { width: 86, height: 22.4, size: 19.5 }
 /** The front of the case, from the wall. The phone is flat, because the back post of the trolley is 62 mm in front of the wall. */
 const FRONT = 30
-/** Under the pointer, the receiver comes off its hooks a little. */
-const PEEK_MM = 1.6
+/** Under the pointer, the left end of the receiver comes up, as if a finger was below it. The other end stays in its hook. */
+const PEEK = -0.045
 /** The dial on the case. The holes go counter-clockwise from the 1, and the stop for the finger is between the 1 and the 0. */
 const DIAL = { y: -12, radius: 28.4, hole: 4.2, reach: 20.4, first: 60, step: 27, stop: -29 }
 /** The face of the dial. The wheel turns in front of it. */
@@ -53,7 +55,7 @@ class PhoneObject implements Body {
   onMove: () => void = () => undefined
   private readonly receiver = new Group()
   private readonly cord: Mesh
-  private readonly hop = new Spring(0, 0.01, tokens['motion.follow'])
+  private readonly peek = new Spring(0, 0.0004, tokens['motion.follow'])
   /** The time since the bell in the phone began to ring, or `null` for a quiet phone. */
   private sinceRing: number | null = null
   private readonly motor: Motor
@@ -69,9 +71,9 @@ class PhoneObject implements Body {
     const chrome = new SolidBuilder()
     const ivory = new SolidBuilder()
     // The plate on the wall with four screws, and the case.
-    chrome.plate({ x: -WIDTH / 2 - 11, y: -52, z: 0, width: WIDTH + 22, height: 98, depth: 7, bevel: 1.2, round: 9, corners: 12, crown: 0.05 })
+    chrome.plate({ x: -WIDTH / 2 - 11, y: -52, z: 0, width: WIDTH + 22, height: 98, depth: 7, bevel: 1.2, round: 9, corners: 12, crown: 0.24 })
     for (const x of [-WIDTH / 2 - 5.4, WIDTH / 2 + 5.4]) for (const y of [-45, 39]) addScrew(chrome, x, y, 7, 2.6, x + y)
-    bakelite.add(softPlate({ width: WIDTH, height: 116, depth: FRONT - 6, round: 15, bevel: 8, corners: 16, steps: 8, taper: 0.03 }), at(-WIDTH / 2, -58, 6))
+    bakelite.add(softPlate({ width: WIDTH, height: 116, depth: FRONT - 6, round: 15, bevel: 8, corners: 16, steps: 8, taper: 0.03, crown: 0.3 }), at(-WIDTH / 2, -58, 6))
     // Two hooks of bent sheet hold the receiver. Each one goes out of a plate on the case, and it leans as the handle does there.
     for (const side of [-1, 1]) {
       const place = at(side * HOOK.x, HOOK.y, HOOK.z).multiply(at(0, 0, 0).makeRotationZ(-side * HOOK.slope))
@@ -81,13 +83,13 @@ class PhoneObject implements Body {
     // The dark face of the dial lies in the case, and a chrome ring is around it. The digits are on it, see `print`.
     ivory.add(turned([[32, 0], [32, 1.7], [31.2, 2.4], [0, 2.4]], 96, 1), facing(0, DIAL.y, FRONT), 0.022)
     chrome.add(turned([[34.4, -0.4], [34.2, 1.2], [33.4, 2], [32.4, 1.9], [31.9, 1]], 96, 2), facing(0, DIAL.y, FRONT))
-    // The stop for the finger is a bent strip. It starts outside of the wheel and goes over it.
+    // The stop for the finger is a bent strip of black steel. It starts outside of the wheel and goes over it.
     const stop = at(0, DIAL.y, 0).multiply(at(0, 0, 0).makeRotationZ((DIAL.stop * Math.PI) / 180))
-    chrome.add(softPlate({ width: 15.4, height: 3.6, depth: 1, round: 1.6, bevel: 0.4, corners: 6, steps: 2 }), stop.clone().multiply(at(17.4, -1.8, WHEEL_Z + 2.4)))
-    chrome.add(softPlate({ width: 2, height: 3.6, depth: WHEEL_Z + 3 - FRONT, round: 0.6, bevel: 0.3, corners: 4, steps: 2 }), stop.clone().multiply(at(30.6, -1.8, FRONT)))
+    ivory.add(softPlate({ width: 15.4, height: 3.6, depth: 1.5, round: 1.7, bevel: 0.7, corners: 6, steps: 3 }), stop.clone().multiply(at(17.4, -1.8, WHEEL_Z + 2.4)), 0.05)
+    ivory.add(softPlate({ width: 2, height: 3.6, depth: WHEEL_Z + 3 - FRONT, round: 0.6, bevel: 0.3, corners: 4, steps: 2 }), stop.clone().multiply(at(30.6, -1.8, FRONT)), 0.05)
 
     // The wheel with the finger holes is in front of the face. A phone that rings doesn't turn its dial, so it is one drawing with the other chrome.
-    chrome.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 }, parts: 28 }), at(0, DIAL.y, WHEEL_Z))
+    chrome.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, crown: 0.3, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 }, parts: 28 }), at(0, DIAL.y, WHEEL_Z))
     chrome.add(turned([[13, 1.6], [12.8, 2.4], [12, 2.8], [11.2, 2.4]], 72, 2), facing(0, DIAL.y, WHEEL_Z))
     bakelite.add(turned([[11.6, 1.6], [11.4, 2.3], [9, 2.9], [5, 3.25], [0, 3.35]], 64, 3), facing(0, DIAL.y, WHEEL_Z))
 
@@ -109,7 +111,9 @@ class PhoneObject implements Body {
     ivory.add(turned([[0, -2], [4.6, -2], [4.6, 0.4], [4, 1.6], [2.9, 3.2], [1.9, 7], [1.5, 7.4], [0, 7.4]], 32, 2), at(CORD_END[0] - 1, CORD_END[1], CORD_END[2]).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)), 0.05)
     this.cord = new Mesh(cord.build(), paintOf(materials, 'orange'))
     this.cord.position.y = CORD_END[1]
-    chrome.plate({ x: -51, y: -79, z: 0, width: 102, height: 20, depth: 3, bevel: 0.8, round: 3, corners: 8, crown: 0.05 })
+    chrome.plate({ x: PLATE.left, y: PLATE.low, z: 0, width: PLATE.width, height: PLATE.height, depth: 3, bevel: 0.8, round: 3, corners: 8, crown: 0.2 })
+    // A screw at each end holds the plate on the wall.
+    for (const side of [-1, 1]) addScrew(chrome, side * (PLATE.width / 2 - 4), PLATE.low + PLATE.height / 2, 3, 1.7, side * 0.7)
 
     const [plate, body, ear] = [new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), new Mesh(receiver.build(), paintOf(materials, 'orange'))]
     this.receiver.add(ear)
@@ -133,10 +137,10 @@ class PhoneObject implements Body {
     const digits = DIGITS.map((text) => ({ width: DIGIT.side, height: DIGIT.side, text, size: DIGIT.size, font: 'font.label', tape: TAPE, lines: 1 }) as const)
     const others = this.neighbor ? [this.neighbor.text()] : []
     // The words are small, and the reader comes near to them.
-    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), size: 13.8, font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density * 2)
+    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density * 2)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
-    const papers = [createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)).translate(0, -60.6, 3.3)]
+    const papers = [createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)).translate(0, PLATE.low + (PLATE.height + LABEL.height) / 2, 3.3)]
     for (const hole of DIGITS.keys()) {
       const [x, y] = placeOfHole(hole)
       papers.push(createPaper(DIGIT.side, DIGIT.side, this.sheet.rectOf(1 + others.length + hole)).translate(x, DIAL.y + y + DIGIT.side / 2, FACE_Z + DIGITS_MM))
@@ -145,33 +149,39 @@ class PhoneObject implements Body {
     // The box of the geometry has the dial in it. This is the place of the words alone.
     this.label.geometry.userData['words'] = new Box3().setFromObject(new Mesh(papers[0]))
     for (const paper of papers) paper.dispose()
-    this.label.receiveShadow = true
+    // The post of the trolley would put its shadow across the words, and only a part of them would be easy to read.
+    this.label.receiveShadow = false
     this.group.add(this.label)
     this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 
   private readonly answer = (isHovered: boolean) => {
-    this.hop.aim(isHovered ? PEEK_MM : 0)
+    this.peek.aim(isHovered ? PEEK : 0)
     this.motor.start(this.step)
   }
 
   /** The bell in the phone shakes the receiver in its hooks. */
   ring() {
-    if (prefersReducedMotion()) return
+    // The receiver lies in both hooks after the call. A pointer that is still on the phone lifts it only when it comes back.
+    this.peek.aim(0)
+    if (prefersReducedMotion()) {
+      this.motor.start(this.step)
+      return
+    }
     this.sinceRing = 0
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isHopping = this.hop.step(seconds)
+    const isPeeking = this.peek.step(seconds)
     if (this.sinceRing !== null) {
       this.sinceRing += seconds
       if (this.sinceRing >= ROCK.seconds) this.sinceRing = null
     }
-    const { angle, lift } = rockAfter(this.sinceRing ?? 0)
+    const angle = rockAfter(this.sinceRing ?? 0) + this.peek.value
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
-    // The receiver turns around the middle between its two hooks.
-    const high = Math.max(0, this.hop.value) + lift
+    // The receiver turns, and it is always so high that its lower end lies in its hook.
+    const high = liftOf(angle)
     this.receiver.rotation.z = angle
     this.receiver.position.set(HOOK.low * sin, high + HOOK.low * (1 - cos), 0)
     // Both ends of the cord stay in their plugs, so the coils open and close, and the cord leans.
@@ -181,7 +191,7 @@ class PhoneObject implements Body {
     this.cord.scale.y = 1 + up / CORD_LENGTH
     this.cord.rotation.z = -Math.atan2(aside, CORD_LENGTH)
     this.onMove()
-    return isHopping || this.sinceRing !== null
+    return isPeeking || this.sinceRing !== null
   }
 
   dispose() {

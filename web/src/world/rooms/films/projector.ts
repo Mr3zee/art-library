@@ -4,9 +4,9 @@ import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
-import { filmWay, GATE, handwriting, REEL, ROLLER, TOOTHED } from './filmWay.ts'
+import { filmStrip, filmWay, GATE, REEL, ribbonOnRim, ROLLER, TOOTHED } from './filmWay.ts'
 import { CABLE_RADIUS, contactShade, floorCable, PLUG, SOCKET } from './floorCable.ts'
-import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, ribbonAlong, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
+import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
 import { paintOf } from './paints.ts'
 
 /** The table: the height of its upper side, its size, and the places of its legs. */
@@ -41,13 +41,21 @@ class Parts {
 
 const block = (x: number, y: number, z: number, width: number, height: number, depth: number, bevel: number, seed = 1) => ({ x, y, z, width, height, depth, bevel, grain: 'x', seed }) as const
 
+/** The numbers on the cans as strokes of a pen, from 0 to 1. */
+const NUMBERS = {
+  1: [[0.02, 0.7], [0.18, 0.8], [0.36, 1], [0.36, 0]],
+  2: [[0.02, 0.74], [0.08, 0.9], [0.24, 1], [0.42, 0.97], [0.54, 0.84], [0.54, 0.68], [0.44, 0.5], [0.24, 0.27], [0.02, 0.02], [0.6, 0.02]],
+} as const
+
 /** A can of tinned steel for a reel: the lid goes over the body, and a paper label is on its rim. */
-function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, turn: number) {
+function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, turn: number, number: keyof typeof NUMBERS) {
   steel.add(farTurned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]]), place)
-  // The label lies around the rim of the lid, with a line of handwriting.
+  // The label lies around the rim of the lid: the number of the reel, and a line for a title that nobody wrote.
   const [out, wide] = [radius + 1.25, 0.72]
   ivory.add(new CylinderGeometry(out, out, 4.6, 24, 1, true, turn - wide / 2, wide).translate(0, 9.2, 0), place)
-  dark.add(handwriting([7, 3, 8, 5], { radius: out + 0.08, y: 8.35, from: turn - wide * 0.36 }, 1.25, Math.round(radius)), place)
+  const rim = { radius: out + 0.1, from: turn - wide * 0.4 }
+  dark.add(ribbonOnRim(NUMBERS[number].map(([x, y]) => [x * 3.5, 7.45 + y * 3.5] as const), rim, 0.62), place)
+  dark.add(ribbonOnRim([[6.5, 7.9], [40, 7.9]], rim, 0.22, 10), place, 2.4)
 }
 
 /** A walnut table with thin legs and a lower board. */
@@ -64,8 +72,8 @@ function addTable(parts: Parts, place: Matrix4, middle: number, floor: number) {
     brass.add(farTurned([[8, -2.6], [10, -2.4], [10.5, -1.6], [10.5, 1.6], [10, 2.4], [8, 2.6]]), chain(place, at(x, height - 20, z)))
   }
   // Two cans of film on the lower board.
-  addCan(parts, chain(place, at(-46, 85, -138)), 74, 0.3)
-  addCan(parts, chain(place, at(-42, 98.4, -136)), 70, -0.2)
+  addCan(parts, chain(place, at(-46, 85, -138)), 74, 0.3, 2)
+  addCan(parts, chain(place, at(-42, 98.4, -136)), 70, -0.2, 1)
 }
 
 /** Two flanges with windows, the film between them, and the hub. */
@@ -90,6 +98,9 @@ const ring = (radius: number, thick: number) => plain(new TorusGeometry(radius, 
 
 /** A knob or the cap of a roller: its side goes round into a face that is a little higher in the middle. */
 const cap = (radius: number, high: number) => farTurned([[radius, 0], [radius, high * 0.55], [radius * 0.93, high * 0.82], [radius * 0.78, high * 0.94], [radius * 0.4, high], [0, high * 1.02]])
+
+/** The cap of a wheel or a roller: a turned groove goes around the end of its axle. */
+const axleCap = (radius: number, high: number) => farTurned([[radius, 0], [radius, high * 0.55], [radius * 0.92, high * 0.85], [radius * 0.8, high], [radius * 0.72, high * 0.95], [radius * 0.66, high * 0.7], [radius * 0.36, high * 0.74], [radius * 0.32, high * 1.1], [radius * 0.24, high * 1.24], [0, high * 1.3]])
 
 /** The body with its film side to the reader, the lamp house with its slots, and the lens. */
 function addBody(parts: Parts, place: Matrix4) {
@@ -140,15 +151,15 @@ function addFilmWay({ film, steel, dark }: Parts, place: Matrix4) {
   const add = (to: SolidBuilder, geometry: BufferGeometry, step: Matrix4) => { to.add(geometry, chain(place, step)) }
   for (const [x, y] of TOOTHED.places) {
     add(steel, rod(TOOTHED.radius, 14), facing(x, y, FRONT + 10))
-    add(steel, cap(TOOTHED.radius + 0.7, 4), facing(x, y, FRONT + 17))
+    add(steel, axleCap(TOOTHED.radius + 0.7, 4), facing(x, y, FRONT + 17))
   }
   for (const [x, y] of [...ROLLER.guides, ...ROLLER.pressers]) {
     const isGuide = ROLLER.guides.some((guide) => guide[0] === x && guide[1] === y)
     add(dark, rod(ROLLER.radius, 15), facing(x, y, FRONT + 10.5))
     // The caps of a wheel and of the roller on it don't touch.
-    add(steel, cap(isGuide ? 7.2 : 5.3, 3), facing(x, y, FRONT + 18))
+    add(steel, axleCap(isGuide ? 7.2 : 5.3, 3), facing(x, y, FRONT + 18))
   }
-  add(film, ribbonAlong(filmWay(), 12.6, 0.4), at(0, 0, FRONT + 10))
+  film.add(filmStrip(filmWay()), chain(place, at(0, 0, FRONT + 10)))
 }
 
 function addReels(parts: Parts, place: Matrix4) {
@@ -203,7 +214,7 @@ export const projector: Extension = {
     // A narrow window doesn't show the projector. The graphics card has a part before the window gets wider only when the part has a shadow. The
     // brass is on the legs of the table, which each window shows.
     return [
-      ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'steel')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
+      ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
         .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: builder !== brass })),
       shade,
     ]

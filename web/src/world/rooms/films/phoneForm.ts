@@ -78,11 +78,14 @@ export function hookStrip(back: number): BufferGeometry {
 }
 
 /** The bell in the phone shakes the receiver: it rocks from one hook to the other one, and each time it is lower, until it lies still. */
-export const ROCK = { tilt: 0.062, swings: 7, seconds: 0.95 } as const
+export const ROCK = { tilt: 0.078, swings: 7, seconds: 1.1, grows: 0.24 } as const
 
-/** @returns the angle of the receiver so long after the start of the ring, and how high its middle is above the hooks. One end always lies in its hook. */
-export function rockAfter(seconds: number): { angle: number; lift: number } {
+/** @returns the angle of the receiver so long after the start of the ring. The first swings get larger, so nothing jumps. */
+export function rockAfter(seconds: number): number {
   const way = seconds / ROCK.seconds
-  const angle = way <= 0 || way >= 1 ? 0 : ROCK.tilt * (1 - way) ** 1.5 * Math.sin(way * ROCK.swings * Math.PI * 2)
-  return { angle, lift: Math.abs(Math.sin(angle)) * HOOK.x }
+  if (way <= 0 || way >= 1) return 0
+  return ROCK.tilt * smooth(Math.min(1, way / ROCK.grows)) * (1 - way) ** 1.5 * Math.sin(way * ROCK.swings * Math.PI * 2)
 }
+
+/** How high the middle of the receiver is above the hooks at an angle: one end always lies in its hook. */
+export const liftOf = (angle: number): number => Math.abs(Math.sin(angle)) * HOOK.x

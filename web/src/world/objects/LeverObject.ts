@@ -24,6 +24,7 @@ import { planShelving } from '../sections.ts'
 import type { Travel } from '../Travel.ts'
 import { buildLink, countLinks, layLinks } from './chainLoop.ts'
 import { joinGeometries } from './joinGeometries.ts'
+import { NumberDrum, type DrumForm } from './numberDrum.ts'
 import { addFrame, addScrew, at, facing } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
@@ -47,8 +48,11 @@ export interface LeverModel {
   parts: Object3D[]
   /** The parts that lie on other parts. Nobody sees their shadows, so they cost no drawing. */
   flat?: Object3D[]
-  /** The number of the shelf is on this paper. With `ends`, the geometry also has a paper for the first number and one for the last. */
-  counter: { width: number; height: number; geometry: BufferGeometry; tape?: PaperText['tape']; ends?: { width: number; height: number } }
+  /**
+   * The number of the shelf is on this paper. With `ends`, the geometry also has a paper for the first number and one for the last. With `drum`, the
+   * numbers turn on a drum with the shelves, without the number of all shelves, and `size` is the size of the digits.
+   */
+  counter: { width: number; height: number; geometry: BufferGeometry; tape?: PaperText['tape']; ends?: { width: number; height: number }; size?: number; drum?: DrumForm }
   /** Where the hand finds the lever. */
   box: Box3
   /** @param state `tilt`: from -1 for down to 1 for up. `position`: how far the boards are up, in millimeters. `share`: the place in the library, from 0 to 1 */
@@ -180,6 +184,9 @@ export class LeverObject implements Body {
   private readonly furniture: Area
   private readonly materials: Materials
   private readonly number: Mesh
+  private readonly drum: NumberDrum | null
+  /** The height of one shelf. */
+  private readonly row: number
   private sheet: TextSheet | null = null
   private count = 0
   private density = 0
@@ -203,7 +210,9 @@ export class LeverObject implements Body {
     this.model = build(materials, (place.top - place.y) / size, size, area)
     const { parts, counter, box } = this.model
     const flat = new Set(this.model.flat)
-    this.number = new Mesh(counter.geometry, area === 'cart' ? materials.cartCounter : materials.counter)
+    this.row = room.row
+    this.drum = counter.drum ? new NumberDrum(counter.drum, counter.width) : null
+    this.number = new Mesh(this.drum?.geometry ?? counter.geometry, area === 'cart' ? materials.cartCounter : materials.counter)
     this.number.receiveShadow = true
     this.group.add(...parts, this.number)
     this.group.traverse((object) => {
@@ -230,10 +239,13 @@ export class LeverObject implements Body {
     this.density = density
     this.count = count
     this.shown = -1
-    const { width, height, tape, ends } = this.model.counter
+    const { width, height, tape, ends, size: own } = this.model.counter
     const print = (text: string, size: number, paper: { width: number; height: number }): PaperText => ({ ...paper, ...(tape ? { tape } : {}), text, size, font: 'font.typewriter', lines: 1 })
     const size = tokens['size.label-text'] * 0.86
-    const texts = Array.from({ length: count }, (_, index) => print(`${String(index + 1)} / ${String(count)}`, size, { width, height }))
+    // A drum has an empty paper after the last number, because the shelves go a little over their end.
+    const texts = this.drum
+      ? Array.from({ length: count + 1 }, (_, index) => print(index < count ? String(index + 1) : '', own ?? size, { width, height }))
+      : Array.from({ length: count }, (_, index) => print(`${String(index + 1)} / ${String(count)}`, size, { width, height }))
     if (ends) texts.push(...[1, count].map((end) => print(String(end), size * 0.62, { width: ends.width, height: ends.height })))
     const old = this.sheet
     this.sheet = new TextSheet(texts, density * this.place.size)
@@ -274,7 +286,9 @@ export class LeverObject implements Body {
   private update() {
     const { position, limit, shelf } = this.travel
     this.model.move({ tilt: this.tilt.value, position, share: limit > 0 ? Math.min(1, Math.max(0, position / limit)) : 0 })
-    if (shelf === this.shown || !this.sheet) return
+    const { drum, sheet, count } = this
+    if (drum && sheet) drum.turn(position / this.row, (number) => sheet.rectOf(number >= 0 && number < count ? number : count))
+    if (drum || shelf === this.shown || !this.sheet) return
     this.shown = shelf
     const rects = this.number.geometry.getAttribute('pictureRect') as BufferAttribute
     const places = this.model.counter.ends ? [shelf, this.count, this.count + 1] : [shelf]

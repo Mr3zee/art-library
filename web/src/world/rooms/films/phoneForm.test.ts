@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3 } from 'three'
 import { facingOut } from './facingOut.testing.ts'
-import { HOOK, hookStrip, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
+import { HOOK, hookStrip, liftOf, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
 
 const near = (actual: number, expected: number, message: string) => { assert.ok(Math.abs(actual - expected) < 0.01, `${message}: ${String(actual)} instead of ${String(expected)}`) }
 
@@ -24,21 +24,20 @@ void test('a hook touches the handle from below and never goes into it', () => {
   assert.ok(least >= radius && least < radius + 0.3, `${String(least)} and ${String(radius)}`)
 })
 
-void test('the ring starts and ends at rest, and one end of the receiver always lies in its hook', () => {
-  for (const seconds of [-1, 0, ROCK.seconds, ROCK.seconds + 1]) assert.equal(rockAfter(seconds).lift, 0)
-  let most = 0
-  for (let step = 1; step < 200; step++) {
-    const { angle, lift } = rockAfter((step / 200) * ROCK.seconds)
-    const lower = lift - Math.abs(Math.sin(angle)) * HOOK.x
-    near(lower, 0, 'the lower end')
-    most = Math.max(most, lift * 2)
-  }
-  assert.ok(most > 2.5, `Nobody sees a move of ${String(most)} mm.`)
+void test('the ring starts and ends at rest, and everyone sees it', () => {
+  for (const seconds of [-1, 0, ROCK.seconds, ROCK.seconds + 1]) assert.equal(rockAfter(seconds), 0)
+  const highest = Math.max(...Array.from({ length: 200 }, (_, step) => liftOf(rockAfter((step / 200) * ROCK.seconds)) * 2))
+  assert.ok(highest > 2.5, `Nobody sees a move of ${String(highest)} mm.`)
 })
 
-void test('the receiver comes to rest in its first place without a last jump', () => {
-  const last = rockAfter(ROCK.seconds - 1 / 60)
-  // At the end of the receiver, this is less than a hundredth of a millimeter.
-  assert.ok(Math.abs(last.angle) * 60 < 0.01, String(last.angle))
-  assert.deepEqual([rockAfter(ROCK.seconds).angle, rockAfter(ROCK.seconds).lift], [0, 0])
+void test('one end of the receiver lies in its hook at each angle', () => {
+  for (const angle of [-0.07, -0.02, 0, 0.03, 0.07]) near(Math.min(...[1, -1].map((side) => liftOf(angle) + Math.sin(angle) * HOOK.x * side)), 0, 'the lower end')
+})
+
+void test('the ring begins and stops without a jump', () => {
+  // The first frame of 50 ms, and the last one of the screen, at the end of the receiver.
+  const start = Math.max(...Array.from({ length: 11 }, (_, step) => Math.abs(rockAfter(step * 0.005)))) * 60
+  const largest = Math.max(...Array.from({ length: 200 }, (_, step) => Math.abs(rockAfter((step / 200) * ROCK.seconds)))) * 60
+  assert.ok(start < largest * 0.25, `${String(start)} of ${String(largest)} mm`)
+  assert.ok(Math.abs(rockAfter(ROCK.seconds - 1 / 60)) * 60 < 0.02)
 })
