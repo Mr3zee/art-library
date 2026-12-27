@@ -354,9 +354,19 @@ export class SolidBuilder {
    * same depth keep their order, because the last one of two equal faces is the visible one.
    */
   private nearestFirst(): number[] {
-    const z = (corner: number) => this.positions[(this.indices[corner] ?? 0) * 3 + 2] ?? 0
-    const triangles = Array.from({ length: this.indices.length / 3 }, (_, index) => ({ first: index * 3, front: Math.max(z(index * 3), z(index * 3 + 1), z(index * 3 + 2)) }))
-    return triangles.sort((a, b) => b.front - a.front).flatMap(({ first }) => this.indices.slice(first, first + 3))
+    const { positions, indices } = this
+    const count = indices.length / 3
+    const fronts = new Float64Array(count)
+    const order = new Uint32Array(count)
+    const z = (corner: number) => positions[(indices[corner] ?? 0) * 3 + 2] ?? 0
+    for (let index = 0; index < count; index++) {
+      fronts[index] = Math.max(z(index * 3), z(index * 3 + 1), z(index * 3 + 2))
+      order[index] = index
+    }
+    order.sort((a, b) => (fronts[b] ?? 0) - (fronts[a] ?? 0) || a - b)
+    const sorted = new Array<number>(indices.length)
+    for (let corner = 0; corner < sorted.length; corner++) sorted[corner] = indices[(order[Math.floor(corner / 3)] ?? 0) * 3 + corner % 3] ?? 0
+    return sorted
   }
 
   build(): BufferGeometry {
