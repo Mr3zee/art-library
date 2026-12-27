@@ -332,9 +332,14 @@
   opacity: 1;
 }
 
-/* Only the smear is left, see `SMEAR` in `rubbing.ts`. */
+/* Another device removed the line, so its ink fades. Only the smear is left, see `SMEAR` in `rubbing.ts`. */
 .crossed[data-closing] .crossed-ink {
   opacity: 0.1;
+}
+
+/* The rubber took the ink away before, so it never shows again. */
+.crossed[data-closing] .crossed-ink[data-rubbed] {
+  transition: none;
 }
 
 .crossed-ink > .page-date {

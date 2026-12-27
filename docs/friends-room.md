@@ -139,10 +139,10 @@ because the sender canceled it. The paper then sinks out of the view.
 
 | Part | How it is built |
 |---|---|
-| Chute | A sheet of brass with three pressed ribs and two sides on the back posts of the rack. Four bands with screws and turned feet hold it at the wall. It has no front. Its upper end is above each window. |
-| Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
-| More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
-| A letter that nobody opened | It stands on one corner |
+| Chute | A sheet of brass in three riveted parts, with three pressed ribs and two sides on the back posts of the rack. Four bands hold it at the wall. Each band has two rods, and each rod has a round plate with two screws. It has no front. Its upper end is above each window. |
+| Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The letters that nobody opened are in front, so the front one shows its shut flap. In each of the two groups, the oldest letter is in front. |
+| More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. A new letter comes in front of the opened ones: the last of them goes up to the lip first, and the others make space. |
+| A letter that nobody opened | It stands flat like the others, and its flap is shut (P-220). After the reader opened it, the flap stands off the paper, and below its whole edge is the dark opening. By night, its edge catches the light. The letter in front of it presses the flap flat, so the front letter shows the difference. |
 | "Put it back" | The letter goes behind the others, so the next press takes another one. With more than 9 letters, it goes up the chute, and the next one comes down. |
 | Accept | The reader signs. The sheet turns over and is the card of the friend. The address book comes, a leaf turns to the page of the friend, and the card goes into its slits. |
 | Decline, block, remove | The first press says what happens. The second one puts the sheet into its envelope and tears it. |
@@ -313,8 +313,9 @@ A printed form. The reader ticks a box with ink. From the top:
   and a reader without friends reads "Friends see nothing of your library". It has the number of reviews from `reviewCount`.
 - **What confirms the card:** "It is right", and each tick for a fact, because both call `setSwitches`. The question says both. "Send the card", "Write a link", and
   "Accept" confirm it too, because these papers have the same boxes. A tick for a room doesn't confirm it.
-- The question is the last part of the card. Its ink dries up after the confirmation, and no other word moves.
-- **A refused tick** goes back with the same motion. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
+- The question is the last part of the card. The rubber takes it away after the confirmation, and no other word moves.
+- **A tick that goes away** is rubbed out by the rubber of the room, one mark after the other (`inkRubber.ts`). The leaf, the book, and the cards wait for it.
+- **A refused tick** goes back in the same way: the rubber takes it away, or the pen writes it again. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
   letter, and their words have a hole there.
 - **A small page** doesn't have space for the complete card. `BookPages` measures the card when the book opens. When it is too high, the small print and the rooms are on
   the next page, and the boxes for the facts and the question stay together.
@@ -378,8 +379,10 @@ The door is one leaf of oak with two rows of panels and a flat rail between them
 - It is a thing in the place of the reader. Its distance from the camera is fixed, and it is nearer than each lane of a book.
 - It is longer than each window, and the panels repeat from its left edge. So a resize creates no texture (T-078). Only the part of the rail over the
   window has the length of the window.
-- The rail has two parts. The first one always holds the door at the edge of the window. The second one hangs on flat arms from the beam above the window:
-  it comes down before the wheels roll on it, and it goes up after them. The wheels wait at the edge until it is there.
+- The rail hangs on flat arms from the beam above the window, and it has two parts. The mounted part carries the edge of the door that stays in the window
+  during a visit. Its end, its first arm, and the first wheel are in view, so the edge never hangs on nothing. It comes down before the door comes, and it
+  goes up after the door is away. The part over the window is there only while the wheels roll on it, and the wheels wait at the edge until it is there.
+  Each part has a collar with a pin at the joint.
 - The light on the door is a part of its shader and throws no shadows. So the brass, the card, the note, and the pin have their own soft ones (`softShade.ts`).
 - The holder slides along the rail to the middle of the window after a resize.
 - The card in the holder has the size of the reader's card at the front desk, at most the window without 28 px. A long address goes on in the next line, and

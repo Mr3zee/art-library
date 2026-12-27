@@ -12,6 +12,19 @@ export interface WirePiece {
   to: Vector3
 }
 
+/** The tile of the brass in millimeters, in the texture coordinates before `SolidBuilder.add`. */
+const TILE = { along: 130, around: 65 }
+
+/** A round rod without ends. The lines of the brush go along it. Around it, the light on a thin rod would break into a row of dots. */
+export function addRod(target: SolidBuilder, from: Vector3, to: Vector3, radius: number, seed = 0) {
+  const way = to.clone().sub(from)
+  const length = way.length()
+  const rod = new CylinderGeometry(radius, radius, length, AROUND, 1, true)
+  const uv = rod.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, (uv.getY(index) * length) / TILE.along, (uv.getX(index) * 2 * Math.PI * radius) / TILE.around)
+  target.add(rod, new Matrix4().compose(from.clone().add(to).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(UP, way.normalize()), new Vector3(1, 1, 1)), 1, seed)
+}
+
 /** The straight pieces of a wire. Each corner between them is a round bend that begins `bend` before the corner. */
 export function straightsOf(points: readonly Point[], bend: number): WirePiece[] {
   return points.slice(1).map((end, index) => {
@@ -25,10 +38,8 @@ export function straightsOf(points: readonly Point[], bend: number): WirePiece[]
 export function addWire(target: SolidBuilder, points: readonly Point[], radius: number, bend = 0) {
   const pieces = straightsOf(points, bend)
   pieces.forEach(({ from, to }, index) => {
-    const way = to.clone().sub(from)
-    const length = way.length()
-    way.normalize()
-    target.add(new CylinderGeometry(radius, radius, length, AROUND, 1, true), new Matrix4().compose(from.clone().add(to).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(UP, way), new Vector3(1, 1, 1)), 1, index)
+    const way = to.clone().sub(from).normalize()
+    addRod(target, from, to, radius, index)
     const next = pieces[index + 1]
     if (!next || bend === 0) return
     const turned = next.to.clone().sub(next.from).normalize()
