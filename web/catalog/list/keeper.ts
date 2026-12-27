@@ -41,7 +41,10 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'The cord goes over the wheel and down', fit: ['objects.desk.rail.pieces.wheel', 'extras.keeper.key.board.group'], near: [0.08, 0.93], go: atKeeper },
       { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], go: inTurn(atDesk, loseRole) },
     ],
-    motions: [],
+    motions: [
+      { name: 'The catch lets the board go', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
+      { name: 'The reader draws the board back into the catch', how: 'Press the brass key again.', before: atKeeper, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
+    ],
   },
   {
     ...DESK, id: 'desk-key-tag', name: 'Paper tag of the brass key', files: ['world/keeper/KeyTagPaper.ts', 'world/keeper/refusedStamp.ts', 'world/keeper/words.ts', 'world/keeper/boardForm.ts'], parts: ['extras.keeper.key.tag'], turn: [36, 22],
