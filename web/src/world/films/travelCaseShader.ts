@@ -28,7 +28,8 @@ export const caseVertex = /* glsl */ `
  *
  * - `fineGrain` gives the grain, or its mean when a pixel is larger than a grain.
  * - `coverAt` reads the picture of an item. A picture that is larger than its pixels shows steps at its round lines with the usual filter, so four reads
- *   make a smooth curve between the pixels there.
+ *   make a smooth curve between the pixels there. On the round side of a can, the ways to the pixels beside have a longest length, see `readCell`.
+ *   Otherwise the side shows a little of the pictures of other items, and it changes when one of them arrives.
  * - `bendAt` is the bend of a pressed rim: 1 at the edge, and 0 where the metal is flat.
  */
 export const casePars = /* glsl */ `
@@ -48,8 +49,11 @@ export const casePars = /* glsl */ `
     vec2 low = min(vCover.xy, vCover.xy + vCover.zw) + ends;
     vec2 high = max(vCover.xy, vCover.xy + vCover.zw) - ends;
     vec2 at = clamp(vCover.xy + share * vCover.zw, low, high);
-    vec4 usual = texture2D(uCover, at);
     vec2 pixel = at * size - 0.5;
+    vec2 toRight = dFdx(at);
+    vec2 toTop = dFdy(at);
+    prepareCell(uCover, vec4(low, high - low), true, at, toRight, toTop);
+    vec4 usual = textureGrad(uCover, at, toRight, toTop);
     if (max(fwidth(pixel.x), fwidth(pixel.y)) > 0.8) return usual;
     vec2 cell = floor(pixel);
     vec2 on = pixel - cell;

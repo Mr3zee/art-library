@@ -12,13 +12,12 @@ export const lying = (x: number, y: number, z: number) => at(x, y, z).multiply(n
 export const points = (profile: readonly (readonly [number, number])[]) => profile.map(([x, y]) => new Vector2(x, y))
 
 /**
- * The profile of a turned knob, from its foot to its face, in parts of its radius. The foot is a flat rose with a step. The neck goes in, a ring is around its
- * end, and the head is flatter than a ball, with a turned face.
+ * The profile of a turned knob, from its foot to its face, in parts of its radius. The foot is a flat rose. The neck goes in, and
+ * the head is flatter than a ball, with a turned face. The back lies on the wood, so it isn't there.
  */
 const KNOB = [
-  [0, 0], [1.3, 0], [1.3, 0.1], [1.22, 0.16], [0.98, 0.17], [0.96, 0.25], [0.88, 0.29], [0.6, 0.31],
-  [0.42, 0.46], [0.36, 0.72], [0.38, 0.96], [0.54, 1.02], [0.58, 1.09], [0.54, 1.16], [0.44, 1.19],
-  [0.7, 1.28], [0.94, 1.42], [1, 1.57], [0.95, 1.73], [0.8, 1.84], [0.62, 1.88], [0.58, 1.86], [0.3, 1.9], [0, 1.92],
+  [1.3, 0.02], [1.24, 0.13], [0.95, 0.2], [0.6, 0.31], [0.38, 0.6], [0.44, 1.19],
+  [0.94, 1.42], [1, 1.57], [0.8, 1.84], [0.62, 1.88], [0, 1.92],
 ] as const
 
 /** The radius of the rose of a knob, in parts of the radius of the knob. */

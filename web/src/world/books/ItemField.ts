@@ -148,6 +148,8 @@ export class ItemField {
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
   onChange: () => void = () => undefined
+  /** The number of the last frame that printed covers, see `printSome`. */
+  private printedFrame = -1
   /** Texts of hidden boards are missing. The room calls `paintHidden` for them when nothing moves. */
   onHiddenTexts: () => void = () => undefined
   /** The place of the camera from left to right, for the order of the books in a frame. */
@@ -1084,9 +1086,9 @@ export class ItemField {
     }
     if (hasNewTraits) this.instances.uploadTraits()
     this.notePlainBooks()
-    this.printSeen()
+    this.printMoving()
     // The boards that come next get some titles in each frame, so no frame has all titles of a board.
-    if (!this.motor.isHurried) this.print(this.withoutPrint().slice(0, TITLES_IN_A_FRAME))
+    this.printSome()
     this.uploadMatrices()
   }
 
@@ -1117,7 +1119,7 @@ export class ItemField {
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
-    this.printSeen()
+    this.printMoving()
     this.layRibbons()
     this.instances.fill(this.actors.values(), this.middle)
     this.relax()
@@ -1200,20 +1202,52 @@ export class ItemField {
    * @returns `false` when nothing is missing
    */
   paintHidden(end: number): boolean {
-    if (!this.atlas.hasWork) return this.print(this.withoutPrint().slice(0, TITLES_IN_A_FRAME))
+    if (!this.atlas.hasWork) {
+      const bare = this.withoutPrint()
+      if (!this.print(bare.slice(0, TITLES_IN_A_FRAME))) return false
+      // The reader sees this one, so the room draws it, and the other ones in the view with it.
+      if (bare[0] && this.boards.isInView(bare[0].place)) this.motor.start(this.printSome)
+      return true
+    }
     if (this.atlas.paintHidden(end)) this.showTexts()
     return true
   }
 
-  /** The items near the view whose cover has no print and gets no picture. */
+  /** The items near the view whose cover has no print and gets no picture. The ones in the view are the first. */
   private withoutPrint(): Actor[] {
-    return [...this.actors.values()].filter(({ picture, place: { book } }) => picture === null && !this.covers.isLoading(book))
+    const bare = [...this.actors.values()].filter(({ picture, place: { book } }) => picture === null && !this.covers.isLoading(book))
+    const isSeen = ({ place }: Actor) => this.boards.isInView(place)
+    return [...bare.filter(isSeen), ...bare.filter((actor) => !isSeen(actor))]
   }
 
-  /** The covers that the reader can see have their print. Behind the shutter, the reader sees none, and a picture can still come. */
-  private printSeen() {
+  /**
+   * Prints some covers in each drawn frame, until each one in the view has its print. A late frame has several steps, and all of them together
+   * print no more. It is a motion, so the room isn't at rest before the last one of them is on the screen.
+   */
+  private readonly printSome = (): boolean => {
+    if (this.motor.isHurried) return false
+    const { frame } = this.motor
+    if (this.printedFrame !== frame) {
+      this.printedFrame = frame
+      if (!this.print(this.withoutPrint().slice(0, TITLES_IN_A_FRAME))) return false
+    }
+    return this.isPrintMissing
+  }
+
+  /** The reader sees an item without its print. Only a side of its cover can be in the view. */
+  private get isPrintMissing(): boolean {
+    const [first] = this.withoutPrint()
+    return first !== undefined && this.boards.isInView(first.place)
+  }
+
+  /**
+   * Each item that isn't at rest on its board has its print. The ones that only stand there get it in the next frames, because all of them
+   * together make a frame of a motion long. Behind the shutter, the reader sees none, and a picture can still come.
+   */
+  private printMoving() {
     if (this.motor.isHurried) return
-    this.print([...this.actors.values()].filter((actor) => actor.picture === null && (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place))))
+    this.print([...this.actors.values()].filter((actor) => actor.picture === null && (actor.mode !== 'shelf' || actor.isAway)))
+    if (this.isPrintMissing) this.motor.start(this.printSome)
   }
 
   /**
@@ -1282,7 +1316,7 @@ export class ItemField {
       this.instances.writePictures(actor)
     }
     this.instances.uploadPictures()
-    this.printSeen()
+    this.printMoving()
   }
 
   /** A book that the reader saw without its picture keeps its look until the reader takes it. */
@@ -1320,7 +1354,7 @@ export class ItemField {
       this.motor.redraw()
     }
     this.notePlainBooks()
-    this.printSeen()
+    this.printMoving()
   }
 
   /** The fonts changed. */
@@ -2058,7 +2092,7 @@ export class ItemField {
 
   dispose() {
     this.isDisposed = true
-    for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
+    for (const motion of [this.step, this.paint, this.paintCovers, this.printSome]) this.motor.stop(motion)
     clearTimeout(this.coverTimer)
     this.instances.dispose()
   }

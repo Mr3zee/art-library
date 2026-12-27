@@ -88,7 +88,7 @@ export function frontOfBlock(block: Block) {
 }
 
 /** The ring of `SolidBuilder.contact`: its parts, how far it is over the board, and how dark it is beside the piece. `below` is more of it on the lower side. */
-const CONTACT = { rings: 4, steps: 24, above: 0.06, dark: 0.42, below: 0.2 }
+const CONTACT = { rings: 3, steps: 20, above: 0.06, dark: 0.42, below: 0.2 }
 
 /** The vertices of one piece in the merged geometry. The collision check makes its volumes from them. */
 export interface SolidPart {
