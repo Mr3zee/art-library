@@ -230,10 +230,17 @@ export async function compose(desk: Page, tiles: readonly Tile[], width: number,
   return Buffer.from(data, 'base64')
 }
 
+/** The room is at rest, and no paper has a motion of the page, for example a line that closes. The room doesn't wait for these. */
+async function restAll(page: Page) {
+  await rest(page)
+  await page.waitForFunction(() => !document.getAnimations().some(({ playState, effect }) => playState === 'running' && effect?.getComputedTiming().endTime !== Infinity))
+  await rest(page)
+}
+
 /** Brings the room into the state, and chooses the element there. */
 async function enter(page: Page, element: WorldElement, state: State) {
   await state.go?.(page)
-  await rest(page)
+  await restAll(page)
   await select(page, element, state)
   if (!state.pointer) return
   await page.evaluate(() => { window.stand.keepFrame() })
@@ -293,7 +300,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
         const [around, above] = turn ?? TURN
-        await page.evaluate(([around, above, width, height, density, isWide]) => { window.stand.turn(around, above, width, height, density, isWide) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true] as const)
+        await page.evaluate(([around, above, width, height, density, isWide, isLit]) => { window.stand.turn(around, above, width, height, density, isWide, isLit) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true, light === 'day'] as const)
         await save('side', await take(page, WIDTH, front.height, false, QUALITY), WIDTH, front.height, null)
       }
       // A small element is larger than that from the front already.
@@ -357,7 +364,7 @@ async function startMotion(browser: Browser, server: string, element: WorldEleme
   }
   await setLamp(page, light === 'day')
   await motion.before?.(page)
-  await rest(page)
+  await restAll(page)
   await select(page, element, motion)
   if (motion.keepsView) await page.evaluate(() => { window.stand.keepView() })
   return page

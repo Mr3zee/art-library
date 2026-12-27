@@ -120,7 +120,7 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'In front of the reader', near: [0.3, 0.47], go: pressed('desk-call') }], motions: [],
   },
   {
-    ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], papers: ['.drawer-list'], ground: 'air',
+    ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk'], fit: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], context: 'The desk that carries it.', papers: ['.drawer-list'], ground: 'air',
     states: [{ name: 'Open', near: [0.35, 0.5], turn: [28, 34], go: pressed('desk-call', 'desk-drawer') }],
     motions: [
       { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer'), parts: ['objects.desk'], papers: ['.drawer-list', '.reader-card'] },

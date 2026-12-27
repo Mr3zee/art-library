@@ -74,19 +74,19 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   /** A new animation starts in the time of the browser. With the held clock, it waits at its start for the next frame. */
   const holdNewAnimations = () => {
     for (const each of document.getAnimations()) {
-      if (held.has(each) || each.playState !== 'running' || !Number.isFinite(Number(each.effect?.getComputedTiming().endTime ?? 0))) continue
+      if (held.has(each) || each.playState !== 'running') continue
       each.pause()
       each.currentTime = 0
       held.add(each)
     }
   }
 
-  /** The animations of the styles and of `animate` follow the same clock. An endless one keeps the time of the browser. */
+  /** The animations of the styles and of `animate` follow the same clock. An endless one keeps the time of the browser, but the held clock moves it too. */
   const moveAnimations = (milliseconds: number) => {
     if (isHeld) holdNewAnimations()
     for (const each of document.getAnimations()) {
       const end = Number(each.effect?.getComputedTiming().endTime ?? 0)
-      if (!Number.isFinite(end) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
+      if ((!isHeld && !Number.isFinite(end)) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
       // The browser moves it too, so this adds only the missing part.
       const time = Number(each.currentTime ?? 0) + milliseconds
       if (time >= end) each.finish()

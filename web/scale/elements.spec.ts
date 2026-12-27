@@ -100,6 +100,45 @@ test('the catalog records the same frame of a motion each time', async ({ page }
   await expectSame(page, first, second)
 })
 
+test('a picture from the side has the words of a paper', async ({ page }) => {
+  const element = find('desk')
+  await open(page, element)
+  await element.states[0]?.go?.(page)
+  await rest(page)
+  const pictures: Buffer[] = []
+  for (const papers of [[], element.papers]) {
+    await select(page, element, { papers })
+    await setGround(page, element.ground)
+    await page.evaluate(() => { window.stand.turn(26, 22, 800, 440, 2, true, true) })
+    pictures.push(Buffer.from(await page.evaluate(() => window.stand.toFile(null)), 'base64'))
+    await page.evaluate(() => { window.stand.showPage() })
+  }
+  const [without, withWords] = pictures
+  if (!without || !withWords) throw new Error('There are no two pictures.')
+  expect((await compare(page, without, withWords)).count).toBeGreaterThan(1000)
+})
+
+test('an animation that starts with the held clock moves only with its frames', async ({ page }) => {
+  await open(page, find('books-lever'))
+  const times = await page.evaluate(async () => {
+    window.holdClock?.(true)
+    let motion: Animation | undefined
+    requestAnimationFrame(() => { motion = document.body.animate({ opacity: [1, 0.9] }, 1000) })
+    await window.stepClock?.()
+    const found = [motion?.currentTime]
+    // `performance.now` and the timers of the page stand still, so this waits for the browser itself.
+    await new Promise((resolve) => { const channel = new MessageChannel(); let count = 0; channel.port1.onmessage = () => { if (++count > 5000) resolve(null); else channel.port2.postMessage(null) }; channel.port2.postMessage(null) })
+    found.push(motion?.currentTime)
+    await window.stepClock?.()
+    found.push(motion?.currentTime)
+    window.holdClock?.(false)
+    return found.map(Number)
+  })
+  expect(times[0]).toBe(0)
+  expect(times[1]).toBe(0)
+  expect(times[2]).toBeCloseTo(1000 / 60, 1)
+})
+
 test('the frames of a motion show each step alone, though each one has only the changes', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit can show a WebP picture, but it can\'t write one. The catalog takes its pictures with Firefox.')
   const size = { width: 200, height: 120 }

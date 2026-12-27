@@ -1,4 +1,4 @@
-import { clicked, goTo, hovered, inTurn, press, pressed, word } from '../drives.ts'
+import { clicked, goTo, inTurn, press, pressed, word } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
@@ -42,8 +42,8 @@ export const FRIENDS: readonly WorldElement[] = [
     }), frames: 180 }],
   },
   {
-    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: BOOK, papers: [], turn: [34, 20],
-    states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Under the pointer', pointer: hovered('address-book') }, { name: 'Of the films', url: '/?friends=1&room=films' }],
+    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Of the films', url: '/?friends=1&room=films' }],
     motions: [
       { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'address-book') },
       { name: 'Goes back', how: 'Press "Put away".', papers: ['.address-book'], before: openAddressBook, play: word('Put away', '.address-book') },
@@ -75,7 +75,7 @@ export const FRIENDS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'friends-letter', name: 'Friend request', files: ['world/friends/LetterPaper.tsx', 'world/friends/LetterWords.tsx', 'world/friends/OpenLetter.tsx'], url: HOME, parts: ['paper:.letter'], papers: ['.letter'],
     states: [{ name: 'In the hand', near: [0.4, 0.3], go: pressed('letters') }, { name: 'The question before "Decline"', near: [0.4, 0.3], go: inTurn(pressed('letters'), word('Decline', '.letter-text')) }],
-    motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
+    motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
   },
   {
     ...FLAT, id: 'friends-clasp-slip', name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
@@ -90,7 +90,7 @@ export const FRIENDS: readonly WorldElement[] = [
     states: [{ name: 'Nobody answers', near: [0.4, 0.6], go: nobodyAnswers }], motions: [],
   },
   {
-    ...FLAT, id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card'], papers: [], ground: 'floor', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
+    ...FLAT, id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card', 'piece:bookcase'], fit: ['extras.name card'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
   },
 ]
 
