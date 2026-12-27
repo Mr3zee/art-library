@@ -1,0 +1,73 @@
+import { CARD, CARD_Y, CARD_Z, CASE, CASE_END, LABEL_Z, WINDOW } from './caseForm.ts'
+import { RING_LOW, type CasePlace } from './ringPlan.ts'
+
+/** A place in front of the wall, from the origin of the ring. The angle goes against the clock, in radians. */
+export interface Pose {
+  x: number
+  y: number
+  z: number
+  turn: number
+}
+
+/** A case that the reader chose, or whose label moves, hangs on its twine in front of all other ones. */
+const FRONT = { z: 18, twine: 57 } as const
+/** The case swings up around the ring by this angle until it is level. Its twine goes over its edge beside the window, and not over the name. */
+const SWING = Math.acos(38 / FRONT.twine)
+/** The label in front of its case, before it goes in: level, and nearer to the reader. */
+export const LOOSE: Readonly<Pose> = { x: 0, y: -99, z: FRONT.z + 9, turn: 0 }
+/** The air between two papers one above the other. */
+const AIR = 1
+
+const smooth = (from: number, to: number, value: number) => {
+  const share = Math.max(0, Math.min(1, (value - from) / (to - from)))
+  return share * share * (3 - 2 * share)
+}
+const mix = (from: number, to: number, share: number) => from + (to - from) * share
+const mixPose = (from: Pose, to: Pose, share: number): Pose => ({ x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), turn: mix(from.turn, to.turn, share) })
+
+/** A point of the case in the room of the ring. @param y along the case, from the hole */
+const alongCase = ({ x, y, z, turn }: Pose, along: number, depth: number): Pose => ({ x: x - Math.sin(turn) * along, y: y + Math.cos(turn) * along, z: z + depth, turn })
+
+/** The steps of a chosen case, in parts of the whole way: its card slides down out of the open end, the case swings up, and the card goes below it and opens. */
+const STEPS = { slide: [0, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], opens: [0.84, 1] } as const
+
+/**
+ * @param rest the place in its fan
+ * @param front from 0 in its fan to 1 for an upright case in front of the other ones
+ * @param shown from 0 for an upright case to 1 for a level one with its card below it
+ */
+export function casePose(rest: Pose, front: number, shown: number): Pose {
+  const swung = smooth(...STEPS.swing, shown)
+  const angle = SWING * swung
+  const near: Pose = { x: -Math.sin(angle) * FRONT.twine, y: RING_LOW - Math.cos(angle) * FRONT.twine, z: FRONT.z, turn: (Math.PI / 2) * swung }
+  const share = smooth(0.25, 1, front)
+  // The case comes off the other ones first.
+  return { ...mixPose(rest, near, share), z: mix(rest.z, near.z, smooth(0, 0.45, front)) }
+}
+
+/** The card with the question. Its long middle line is upright while `turn` is 0. @param shown see `casePose` */
+export function cardPose(pose: Pose, shown: number): Pose & { isOut: boolean; open: number } {
+  const out = CARD.long + AIR - CARD.out
+  const slid = alongCase(pose, CARD_Y - out * smooth(...STEPS.slide, shown), CARD_Z)
+  const swinging = smooth(...STEPS.swing, shown)
+  // Out of the case, the card stays where it is while the case swings away.
+  const upright = swinging > 0 ? alongCase({ x: 0, y: RING_LOW - FRONT.twine, z: FRONT.z, turn: 0 }, CARD_Y - out, CARD_Z) : slid
+  const level = casePose(pose, 1, 1)
+  const below: Pose = { x: level.x - CASE.eye + CASE.height / 2, y: level.y - CASE.width / 2 - AIR - CARD.wide / 2, z: FRONT.z + CARD_Z, turn: Math.PI / 2 }
+  const share = smooth(...STEPS.below, shown)
+  const moved = mixPose(upright, below, share)
+  return { ...moved, z: moved.z + 4 * Math.sin(Math.PI * share), isOut: shown > 0, open: smooth(...STEPS.opens, shown) }
+}
+
+/** The part of the opened card that the front leaf doesn't cover, from its upper edge. @param open from 0 to 1 */
+export const uncovered = (open: number) => (1 - Math.cos(Math.PI * open)) / 2
+
+/** The label on its way out of the open end of an upright case. The words of a label are level while `turn` is 0. @param out from 0 in the case to 1 for `LOOSE` */
+export function labelPose(pose: Pose, out: number, length: number): Pose {
+  const way = WINDOW.y + length / 2 - CASE_END + AIR
+  const inCase = alongCase(pose, WINDOW.y - way * smooth(0, 0.58, out), LABEL_Z)
+  // Below the case it comes to the reader, and then it turns in front of the case.
+  return { ...mixPose({ ...inCase, turn: inCase.turn - Math.PI / 2 }, LOOSE, smooth(0.66, 1, out)), z: mix(inCase.z, LOOSE.z, smooth(0.58, 0.72, out)) }
+}
+
+export const restOf = ({ x, y, z, turn }: CasePlace): Pose => ({ x, y, z, turn })

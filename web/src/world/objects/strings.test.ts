@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildHanger, PIN } from './ringForm.ts'
-import { planTags, RING, RING_MIDDLE, RING_TAGS } from './ringPlan.ts'
-import { buildHook, buildLoops, buildRing, loopPlace } from './tagRing.ts'
-import { TAG } from './tagForm.ts'
+import { CASE, CASE_DEPTH, WINDOW } from './caseForm.ts'
+import { casePose, restOf } from './caseMoves.ts'
+import { planCases, RING, RING_CASES, RING_MIDDLE } from './ringPlan.ts'
+import { buildHook, buildRing, buildTwine, twineLength } from './tagRing.ts'
 
 const pointsOf = (geometry: BufferGeometry) => {
   const place = geometry.getAttribute('position')
@@ -40,20 +41,46 @@ void test('the ring of old labels rests in the lowest place of its hook, and the
   assert.ok(top(-0.8, 0.8) < top(-9, -7) && top(-0.8, 0.8) < top(4, 6))
 })
 
-void test('each loop goes around the wire of the ring and through the hole of its tag, and it touches no other tag', () => {
-  const { places } = planTags(Array.from({ length: RING_TAGS }, (_, index) => (index < 4 ? 'label' : 'blank')))
-  places.forEach((to, index) => {
-    const on = loopPlace(index, RING_TAGS + 1)
-    const points = pointsOf(buildLoops([{ on, to }]))
-    const wire = RING_MIDDLE - Math.sqrt(RING.radius ** 2 - on ** 2)
-    assert.ok(Math.max(...points.map(({ y }) => y)) > wire + RING.wire)
-    // The string at the hole has the card between its two sides.
-    const atHole = points.filter(({ y }) => y < to.y + TAG.hole + 1)
-    assert.ok(atHole.some(({ z }) => z > to.z) && atHole.some(({ z }) => z < to.z - TAG.thickness), String(index))
-    // In the card, the string is inside of the hole.
-    assert.ok(points.filter(({ z }) => z < to.z - 0.2 && z > to.z - TAG.thickness + 0.2).every(({ x, y }) => y > to.y + TAG.eye || Math.hypot(x - to.x, y - to.y) < TAG.hole + 0.2), String(index))
-    // The triangles look outward.
-    assert.ok(turnsOutward(buildLoops([{ on, to }])), String(index))
-    for (const next of places.slice(Math.max(0, index - 1), index)) assert.ok(Math.max(...points.filter(({ y }) => y < next.y + TAG.eye).map(({ z }) => z)) < next.z - TAG.thickness + 0.02, String(index))
-  })
+const STRANDS = [0, 0, 1, 1] as const
+/** The area of all triangles. It tells how much twine there is. */
+const areaOf = (geometry: BufferGeometry) => {
+  const [points, index] = [pointsOf(geometry), geometry.getIndex()]
+  let sum = 0
+  for (let corner = 0; corner < (index?.count ?? 0); corner += 3) {
+    const [a, b, c] = [0, 1, 2].map((each) => points[index?.getX(corner + each) ?? 0] ?? new Vector3()) as [Vector3, Vector3, Vector3]
+    sum += b.clone().sub(a).cross(c.clone().sub(a)).length() / 2
+  }
+  return sum
+}
+
+void test('each twine goes around the wire of the ring and through the hole of its case', () => {
+  for (const [index, place] of planCases(RING_CASES).places.entries()) {
+    const twine = buildTwine(place.on, place, twineLength(place.on, place), STRANDS)
+    const points = pointsOf(twine)
+    const wire = RING_MIDDLE - Math.sqrt(RING.radius ** 2 - place.on ** 2)
+    assert.ok(Math.max(...points.map(({ y }) => y)) > wire + RING.wire, String(index))
+    // The twine at the hole has the case between its two sides.
+    const atHole = points.filter(({ x, y }) => Math.hypot(x - place.x, y - place.y) < CASE.hole)
+    assert.ok(atHole.some(({ z }) => z > place.z) && atHole.some(({ z }) => z < place.z - CASE_DEPTH), String(index))
+    assert.ok(turnsOutward(twine), String(index))
+    assert.ok((twine.getIndex()?.count ?? 0) / 3 < 600, String((twine.getIndex()?.count ?? 0) / 3))
+  }
+})
+
+void test('the twine keeps its length when its case comes nearer to the ring', () => {
+  for (const [index, place] of planCases(RING_CASES).places.entries()) {
+    const length = twineLength(place.on, place)
+    const hanging = areaOf(buildTwine(place.on, place, length, STRANDS))
+    const level = buildTwine(place.on, casePose(restOf(place), 1, 1), length, STRANDS)
+    assert.ok(Math.abs(areaOf(level) / hanging - 1) < 0.12, `${String(index)}: ${String(areaOf(level) / hanging)}`)
+    assert.ok(turnsOutward(level), String(index))
+    // In front of the case, the twine is beside the window, so it covers no name.
+    const { x, y, z, turn } = casePose(restOf(place), 1, 1)
+    const isOverName = pointsOf(level).some((point) => {
+      const [dx, dy] = [point.x - x, point.y - y]
+      const [across, along] = [dx * Math.cos(turn) + dy * Math.sin(turn), dy * Math.cos(turn) - dx * Math.sin(turn)]
+      return point.z > z && Math.abs(across) < WINDOW.width / 2 && Math.abs(along - WINDOW.y) < WINDOW.height / 2
+    })
+    assert.ok(!isOverName, String(index))
+  }
 })

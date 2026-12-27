@@ -182,7 +182,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: 'On the nail' }, { name: 'Under the pointer', pointer: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', parts: ['objects.spareLabel', 'paper:.label-editor'], papers: ['.label-editor'], play: (page) => press(page, 'spare') }],
   },
   {
-    ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts', 'world/objects/ringPlan.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
+    ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts', 'world/objects/ringPlan.ts', 'world/objects/caseForm.ts', 'world/objects/caseMoves.ts', 'world/objects/tagRing.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
     states: [{ name: 'With one old label', go: removeShelf('Ideas') }, { name: 'With five old labels', url: '/?books=300', go: removeShelves(5) }], motions: [{ name: 'A label comes to the ring', how: 'Press "Take the shelf away" on the label of a shelf, and then the shelf for its books.', parts: ['objects.oldLabels', 'paper:.targets'], papers: ['.targets', '.label-editor'], before: inTurn(openLabel('Ideas'), word('Take the shelf away')), play: chooseShelf }],
   },
   {

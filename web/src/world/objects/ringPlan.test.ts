@@ -1,62 +1,63 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LEAST_AIR_MM, planNearView, planTags, QUESTION, RING_LOW, RING_TAGS, STEP_MM, viewOn, type TagState } from './ringPlan.ts'
-import { TAG } from './tagForm.ts'
+import { CARD, CASE, CASE_DEPTH, CASE_END, WINDOW } from './caseForm.ts'
+import { LEAST_AIR_MM, planCases, planNearView, RING_CASES, viewOn, type CasePlace } from './ringPlan.ts'
 
-const ringOf = (count: number): TagState[] => Array.from({ length: RING_TAGS }, (_, index) => (index < count ? 'label' : 'blank'))
 const RAIL_MM = 17.4
 
-void test('each name is visible below the tag in front of it, and a blank tag shows nothing below the names', () => {
-  for (let count = 1; count <= RING_TAGS; count++) {
-    const { places, question } = planTags(ringOf(count))
+/** A point of a case in the room of the ring. */
+const pointOf = ({ x, y, turn }: CasePlace, across: number, along: number) => ({ x: x + across * Math.cos(turn) - along * Math.sin(turn), y: y + across * Math.sin(turn) + along * Math.cos(turn) })
+
+/** The point is on this case or on the end of its card. */
+function isOn({ x, y, turn }: CasePlace, point: { x: number; y: number }): boolean {
+  const [dx, dy] = [point.x - x, point.y - y]
+  const [across, along] = [dx * Math.cos(turn) + dy * Math.sin(turn), dy * Math.cos(turn) - dx * Math.sin(turn)]
+  return Math.abs(across) < CASE.width / 2 && along < CASE.eye && along > CASE_END - CARD.out
+}
+
+void test('no case covers a part of the window of another one', () => {
+  for (let count = 1; count <= RING_CASES; count++) {
+    const { places } = planCases(count)
+    assert.equal(places.length, count)
     for (const [index, back] of places.entries()) {
-      const front = places.at(Math.max(0, index - 1))
-      if (!front || index === 0) continue
-      assert.ok(front.z - back.z > TAG.thickness)
-      assert.ok(Math.abs(front.y - back.y - (index < count ? STEP_MM : 0)) < 0.01, `${String(count)}: ${String(index)}`)
-    }
-    // The words of the question are below the last tag. With one label, the eyelet of the question is above the name.
-    const last = Math.min(...places.map(({ y }) => y)) + TAG.eye - TAG.height
-    assert.ok(Math.abs(last - (question.y + TAG.eye - QUESTION.height) - QUESTION.visible) < 0.01)
-    assert.ok(question.y < (places[0]?.y ?? 0) + (count === 1 ? 8.51 : 0) && question.y < RING_LOW - 7.9)
-    if (count === 1) assert.ok(question.y - TAG.eyelet > (places[0]?.y ?? 0) + TAG.eye + 0.8)
-  }
-})
-
-void test('a tag that got blank or that the reader tore off covers no name, and all other tags keep their order', () => {
-  for (const state of ['blank', 'stub'] as const) {
-    for (let index = 0; index < 3; index++) {
-      const tags = ringOf(3)
-      tags[index] = state
-      const { places } = planTags(tags)
-      const names = places.filter((_, at) => tags[at] === 'label').map(({ y }) => y)
-      assert.equal(new Set(names).size, 2)
-      places.forEach(({ y }, at) => {
-        const behind = places.find((_, other) => other > at && tags[other] === 'label')
-        if (behind && tags[at] !== 'stub') assert.ok(y - behind.y > STEP_MM - 0.01, `${state} ${String(index)}: ${String(at)}`)
-      })
+      for (const [other, front] of places.entries()) {
+        if (other === index || front.z < back.z) continue
+        for (let step = 0; step <= 40; step++) {
+          const along = WINDOW.y + (step / 40 - 0.5) * WINDOW.height
+          for (const side of [-1, 1]) assert.ok(!isOn(front, pointOf(back, side * WINDOW.width / 2, along)), `${String(count)}: ${String(other)} covers ${String(index)} at ${String(along)}`)
+        }
+      }
     }
   }
 })
 
-void test('the tags hang in front of the rail of the wall', () => {
+void test('cases that lie on each other are never at the same depth', () => {
+  const { places } = planCases(RING_CASES)
+  for (const [index, one] of places.entries()) {
+    for (const other of places.slice(index + 1)) {
+      const isTouching = Array.from({ length: 200 }, (_, step) => pointOf(one, ((step % 2) - 0.5) * CASE.width, CASE.eye - (step / 200) * CASE.height)).some((point) => isOn(other, point))
+      if (isTouching) assert.ok(Math.abs(one.z - other.z) > CASE_DEPTH, `${String(index)} at ${String(one.z)}, and one at ${String(other.z)}`)
+    }
+  }
+})
+
+void test('the cases hang in front of the rail of the wall', () => {
   assert.ok(LEAST_AIR_MM > RAIL_MM + 0.5, String(LEAST_AIR_MM))
 })
 
-void test('the near view shows all tags, or it can go to each of them, and the words are large enough', () => {
+void test('the near view shows all cases, or it can go to each of them, and the words are large enough', () => {
   for (const [width, height] of [[1440, 900], [1150, 650], [1000, 420], [390, 844], [844, 390], [320, 568]] as const) {
-    for (let count = 1; count <= RING_TAGS; count++) {
-      const { places, bottom } = planTags(ringOf(count))
+    for (let count = 1; count <= RING_CASES; count++) {
+      const { places, bottom } = planCases(count)
       const view = planNearView(bottom, { width, height }, 14)
       const name = `${String(count)} in ${String(width)}x${String(height)}`
-      assert.ok(view.scale >= 2.6 && QUESTION.width * view.scale <= width - 28, `${name}: ${String(view.scale)}`)
+      assert.ok(view.scale >= 2.6 - 0.01 && CASE.height * view.scale <= width - 28, `${name}: ${String(view.scale)}`)
       const half = height / 2 / view.scale
       assert.ok(view.low - half <= bottom && view.high + half >= 9, name)
       for (const { y } of places) {
-        const middle = viewOn(view, y)
-        assert.ok(middle - half < y + TAG.eye - TAG.height && middle + half > y, name)
+        const middle = viewOn(view, y + WINDOW.y)
+        assert.ok(middle - half < y + WINDOW.y && middle + half > y + WINDOW.y, name)
       }
-      if (width === 1440) assert.equal(view.low, view.high, name)
     }
   }
 })

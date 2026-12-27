@@ -7,10 +7,10 @@ import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { ShelfWords } from '../objects/shelfWords.ts'
 import { labelPaper } from '../objects/labelForm.ts'
-import { planNearView, QUESTION } from '../objects/ringPlan.ts'
+import { CARD } from '../objects/caseForm.ts'
+import { planNearView } from '../objects/ringPlan.ts'
 import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
-import { cutOut, outlineOf } from './cutOut.ts'
 import { fitLabel } from './fitLabel.ts'
 import { noticeText } from './noticeText.ts'
 import './papers.css'
@@ -26,7 +26,7 @@ interface OldLabelsProps {
   view: KeptThingsView
   model: KeptThingsViewModel
   screen: { width: number; height: number }
-  /** The label is in front of its tag, and it goes to its shelf now. */
+  /** The label is in front of its case, and it goes to its shelf now. */
   onHangUp: (id: string) => void
   onClose: () => void
   onGone: () => void
@@ -59,7 +59,7 @@ interface Shown {
 /** The sizes of the papers from near, in CSS pixels. */
 function sizesOf(scale: number, letters: number): readonly (readonly [string, string])[] {
   const strip = labelPaper()
-  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.words], ['letters', letters]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
+  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', CARD.long], ['tag-height', 2 * CARD.wide], ['letters', letters]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
 }
 
 /** How much smaller the print of a long name is. The words of the page lie on the print, so the line below a chosen name has its length. */
@@ -70,19 +70,20 @@ function fitOf(engine: Engine | null, name: string): number {
 }
 
 function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
-  // The newest label hangs lowest, beside the words of the question.
   const { things } = view
   const [chosenId, setChosenId] = useState<string | null>(null)
   const chosen = things.find(({ id }) => id === chosenId) ?? things.at(-1) ?? null
   const isLoose = chosen !== null && view.looseId === chosen.id
-  /** The label comes out of its tag, so nobody can do another step with it. */
+  /** The label comes out of its case, so nobody can do another step with it. */
   const [leavingId, setLeavingId] = useState<string | null>(null)
   /** The server has the label, and doesn't throw one away now. */
   const isReady = chosen !== null && chosen.isSaved && view.tearingId == null && leavingId === null
   const [known, setKnown] = useState<readonly Shown[]>(things)
-  /** The tag keeps its words about this label while the torn part falls. */
+  /** The card keeps its words about this label while it falls with the torn case. */
   const [lost, setLost] = useState<Shown | null>(null)
-  const told = chosen ?? lost
+  /** The label that the card in the room is about. The next label gets the card when the last one doesn't need it anymore. */
+  const [askedId, setAskedId] = useState<string | null>(null)
+  const told = things.find(({ id }) => id === askedId) ?? (lost?.id === askedId ? lost : null) ?? chosen ?? lost
   const isLost = isLoose || chosen === null
   if (known.map(({ id }) => id).join() !== things.map(({ id }) => id).join()) {
     setKnown(things)
@@ -103,7 +104,14 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
     latest.current = { isOpen, onClose, onGone, count: things.length, seenId }
   })
 
-  // The words lie on the papers of the ring. The camera and the tags move them.
+  const wantedId = isOpen && leavingId === null ? (chosen?.id ?? null) : null
+  useLayoutEffect(() => {
+    engine?.objects.oldLabels.choose(wantedId)
+  }, [engine, wantedId])
+  useLayoutEffect(() => () => {
+    engine?.objects.oldLabels.choose(null)
+  }, [engine])
+  // The words lie on the papers of the ring. The camera and the cases move them.
   useLayoutEffect(() => {
     if (!engine) return
     const { oldLabels } = engine.objects
@@ -111,10 +119,11 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
     // The first look also starts the way back.
     let looked: string | null = null
     let wanted = 1
+    let asked: string | null = null
     const place = () => {
       const { isOpen, onClose, onGone, count, seenId } = latest.current
       // The ring has another length after a label came or went.
-      const height = seenId === null ? oldLabels.bottom : oldLabels.heightOf(seenId)
+      const height = oldLabels.heightOf(seenId)
       const look = isOpen ? `${String(height)} ${String(oldLabels.bottom)}` : ''
       if (look !== looked) {
         looked = look
@@ -136,18 +145,20 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
       }
       for (const [id, element] of texts.current) lay(element, id)
       if (tag.current) {
-        const at = lay(tag.current, null)
-        if (at) {
-          // The torn part falls in front of the question, so its words have a hole there.
-          const holes = oldLabels.fallen.map((points) => outlineOf(points.map((point) => engine.project(...point.toArray()))))
-          const [width, height] = [tag.current.offsetWidth, tag.current.offsetHeight]
-          const path = cutOut({ width, height }, { x: at.left + (width * at.size) / 2, y: at.top + (height * at.size) / 2, angle: 0, scaleX: at.size, scaleY: at.size }, holes)
-          if (tag.current.style.clipPath !== path) tag.current.style.clipPath = path
-        }
+        const { style } = tag.current
+        // The front leaf of the card covers the words until it is open.
+        const hidden = lay(tag.current, null) ? 1 - oldLabels.askedShare : 1
+        const path = hidden > 0 ? `inset(0 0 ${(hidden * 100).toFixed(1)}% 0)` : 'none'
+        if (style.clipPath !== path) style.clipPath = path
+      }
+      if (oldLabels.askedId !== asked) {
+        asked = oldLabels.askedId
+        const id = asked
+        // The motor is in the middle of a frame.
+        queueMicrotask(() => { setAskedId(id) })
       }
       if (isOpen && count === 0 && oldLabels.isGone && !isClosing) {
         isClosing = true
-        // The motor is in the middle of a frame.
         queueMicrotask(onClose)
       }
       if (!isOpen && !engine.rig.isNear) {
@@ -275,7 +286,7 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
           </button>
         ))}
         {told && (
-          <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null || leavingId !== null}>
+          <div ref={tag} className="label-tag" data-empty={isEmpty} inert={told.id !== chosen?.id || leavingId !== null}>
             <strong>{words.label(told.name, told.bookCount)}</strong>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
               {notice ?? (isLost ? words.isLost : words.comesBack)(told.name, told.bookCount)}

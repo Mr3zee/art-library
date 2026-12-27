@@ -907,7 +907,7 @@ export default function World() {
         model={oldLabels.model}
         screen={screen}
         onHangUp={(id) => {
-          if (engine) engine.bringLabel(id, engine.objects.oldLabels.placeOf(id))
+          if (engine) engine.bringLabel(id, engine.objects.oldLabels.place)
           oldLabels.hangUp(id, null)
         }}
         onClose={oldLabels.close}
