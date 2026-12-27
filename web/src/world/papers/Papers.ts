@@ -24,6 +24,13 @@ export interface ScreenPose {
    * first slides up out of the pocket, and then it comes to the reader.
    */
   peek?: number
+  /** The paper stands behind other things. It first slides straight up from behind them, and then it comes to the reader. */
+  behind?: {
+    /** The middle of the paper above these things. */
+    over: number
+    /** Below this height, the 3D paper isn't drawn. A thing in front of it hides this edge. */
+    end: number
+  }
 }
 
 export interface PaperSpec {
@@ -66,8 +73,10 @@ export interface PaperSpec {
 
 /** The part of the way after which the lower edge of a paper is above its drawer. */
 const RISEN = 0.4
-/** The part of the way after which a paper is out of its pocket. */
+/** The part of the way after which a paper is out of its pocket, or above the things in front of it. */
 const SLID = 0.5
+/** A paper from behind other things is in front of them before it moves to the side: the parts of the way where the one starts and the other one ends. */
+const PASSED = { start: 0.62, end: 0.9 }
 /** On its way, the upper edge of a paper leans back by this angle, in radians. So the reader sees that it is a sheet and not a picture that grows. */
 const LEAN = 0.2
 /** A paper of the same size for the whole way: nearly all of its way is in the depth, so it looks larger by the same factor in each moment. */
@@ -108,6 +117,16 @@ export class Papers {
   private readonly near = new Spring(0, 0.002, { ...tokens['motion.shelf'], duration: tokens['motion.fade'] / 1000 })
   /** Nothing is in front of the shelves. */
   isFrontFree: () => boolean = () => true
+  /** A paper goes back behind the things of the room, and it isn't behind them yet. */
+  get isPassing(): boolean {
+    return [...this.papers].some((paper) => paper.isPassing)
+  }
+
+  /** Papers are behind the things of the room, so the things hide their words. */
+  get hasPaperBehind(): boolean {
+    return [...this.papers].some((paper) => paper.isBehind)
+  }
+
   /** Something waits for the front. */
   isFrontWanted: () => boolean = () => false
   /** The back edge of the front desk on the window, or `null` when the desk isn't in the view. */
@@ -236,6 +255,7 @@ export class Paper {
   private edge: number | null = null
   private isStill = false
   private isInPocket = false
+  private isFromBehind = false
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -379,6 +399,16 @@ export class Paper {
     return this.group.position.z
   }
 
+  /** The paper is on its way from behind other things or back. */
+  get isBehind(): boolean {
+    return this.isFromBehind && this.way.value < 1
+  }
+
+  /** The paper goes back, and it is still above the things that will hide it. */
+  get isPassing(): boolean {
+    return this.isFromBehind && this.way.target === 0 && this.way.value > SLID
+  }
+
   uncover(outlines: readonly (readonly Point[])[]) {
     const { element, rect } = this.spec
     const path = cutOut(rect, this.at, outlines)
@@ -393,22 +423,24 @@ export class Paper {
     const { rect, element, z, home, unit, tilt = 0, stands, route, isLevel = false, drift: follow = stands?.drift } = this.spec
     const start = home()
     const { value } = this.way
-    const { peek } = start
+    const { peek, behind } = start
+    this.isFromBehind = behind !== undefined
     const isSliding = peek !== undefined && value < SLID
-    const { across, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : peek === undefined ? value : isSliding ? 0 : value >= 1 ? value : smooth(SLID, 1, value), deep: null }
+    const { across, deep } = behind ? { across: value >= 1 ? value : smooth(PASSED.start, 1, value), deep: smooth(SLID, PASSED.end, value) } : route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : peek === undefined ? value : isSliding ? 0 : value >= 1 ? value : smooth(SLID, 1, value), deep: null }
     const share = nearer(across, start.scale)
     const depthShare = deep ?? share
     const mix = (from: number, to: number) => from + (to - from) * share
     const { x: aside, y: down } = follow?.() ?? { x: 0, y: 0 }
     const [drift, sink] = [Math.round(aside), Math.round(down)]
     const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value + drift)
-    const scale = Math.max(0.001, mix(start.scale, 1))
+    // A paper from behind other things has one size in the room, so on the window it only gets larger as it comes nearer.
+    const scale = behind ? 1 / ((1 - (deep ?? 0)) / start.scale + (deep ?? 0)) : Math.max(0.001, mix(start.scale, 1))
     const rise = Math.min(1, value / RISEN)
     const half = rect.height / 2
     /** The part of the paper that is out of its pocket. */
     const shown = peek === undefined ? 1 : peek + (1 - peek) * smooth(0, SLID, value)
     // The mouth of the pocket stays where it is.
-    const startY = peek === undefined ? start.y : start.y + half * start.scale * (1 + peek - 2 * shown)
+    const startY = behind ? start.y + (behind.over - start.y) * smooth(0, SLID, value) : peek === undefined ? start.y : start.y + half * start.scale * (1 + peek - 2 * shown)
     const y = stands
       ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value + sink) * rise - half * scale
       : mix(startY, rect.top + half + this.shiftY.value + sink)
@@ -423,7 +455,7 @@ export class Paper {
     const depth = this.group.position.z + (half / unit + (stands ? THREAD : 0)) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
     this.group.scale.y *= flat
-    this.spec.onPeek?.(shown)
+    this.spec.onPeek?.(behind ? Math.max(0.01, Math.min(1, (behind.end - y) / (rect.height * scale) + 0.5)) : shown)
     this.group.rotation.set(-turn, 0, -angle)
     const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0 && sink === 0
     element.style.transform =

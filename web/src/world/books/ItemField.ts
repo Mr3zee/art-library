@@ -771,11 +771,25 @@ export class ItemField {
 
   /** The corners of each book on its way between a drawer and a board. */
   get carried(): Vector3[][] {
-    return [...this.moving].filter((actor) => actor.isCarried).map((actor) => {
-      const { matrix, size: [thickness, height, width] } = this.instances.drawnOf(actor)
-      const transform = new Matrix4().fromArray(matrix)
-      return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
-    })
+    return [...this.moving].filter((actor) => actor.isCarried).map((actor) => this.cornersOf(actor))
+  }
+
+  /** The corners of each book in the crate. */
+  get inCrate(): Vector3[][] {
+    return [...this.actors.values()].filter(({ mode }) => mode === 'crate').map((actor) => this.cornersOf(actor))
+  }
+
+  private cornersOf(actor: Actor): Vector3[] {
+    const { matrix, size: [thickness, height, width] } = this.instances.drawnOf(actor)
+    const transform = new Matrix4().fromArray(matrix)
+    return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
+  }
+
+  /** The place for a paper behind the books of the crate: the middle of one book, or `null` when it isn't there, and the depth of the last back. */
+  behindCrated(itemId: string | null): { middle: number | null; back: number } {
+    const book = itemId === null ? undefined : this.actors.get(itemId)
+    const backs = [...this.actors.values()].filter(({ isKept, mode }) => isKept && mode === 'crate').map(({ cratePose, width }) => cratePose.z - width)
+    return { middle: book?.isKept ? book.cratePose.x + book.size.thickness / 2 : null, back: Math.min(0, ...backs) }
   }
 
   /** A book is in the drawer, or on its way out. */

@@ -6,7 +6,7 @@ import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import { unitOf } from './books/positions.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
-import type { PlacedInCrate } from './objects/crateForm.ts'
+import { crateFront, type PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig, LENS } from './CameraRig.ts'
@@ -243,6 +243,7 @@ export class Engine {
     this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
+      if (this.papers.hasPaperBehind) this.uncover()
     } })
     const stamps = StampTool.createBoth(this.papers.stage)
     this.stamp = stamps.rating
@@ -370,14 +371,17 @@ export class Engine {
     this.uncover()
   }
 
-  /** The books in motion and the slip are in front of the papers. */
+  /** The books in motion and the slip are in front of the papers. The crate and its books are in front of the strip that stands behind them. */
   private uncover() {
     const { slip } = this
+    const outlineInRoom = (corners: readonly { x: number; y: number; z: number }[]) => ({
+      outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+      z: Math.min(...corners.map(({ z }) => z)),
+    })
+    const { box: { left, right, top, bottom }, z } = crateFront(this.room)
     this.papers.uncover([
-      ...this.field.carried.map((corners) => ({
-        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
-        z: Math.min(...corners.map(({ z }) => z)),
-      })),
+      ...this.field.carried.map(outlineInRoom),
+      ...(this.papers.hasPaperBehind ? [...this.field.inCrate, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
       ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
     ])
   }
@@ -1327,6 +1331,8 @@ export class Engine {
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
+    // The strip of the crate goes back behind the books before one of them leaves.
+    if (this.papers.isPassing) return false
     const placed = view.lastPlaced ?? null
     const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
     for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
@@ -1511,7 +1517,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.isPassing || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
     if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)
