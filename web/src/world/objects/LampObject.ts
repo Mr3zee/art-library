@@ -30,7 +30,9 @@ import { beamPlace, lampBeam, moonBeam, type BeamLight } from './beams.ts'
 import { Filament } from './filament.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { addScrew, at } from './parts.ts'
+import { HALO } from '../materials/softMaterials.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
+import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -61,6 +63,11 @@ const SWING_SECONDS = tokens['motion.lamp'] / 3300
 const SWING_DAMPING = 0.2
 /** The chain: the balls hang on a wire, and the space between two of them is smaller than a ball. */
 const CHAIN = { step: 2.7, ball: 1.12, wire: 0.42 }
+/**
+ * The brass barrel of the switch in the shade, beside the socket. The chain comes out of its mouth and goes on inside of it, so a pull brings more of the
+ * chain out. The place is from the axis and from the fitting.
+ */
+const SWITCH = { x: 25.2, z: 8, mouth: -30.2, radius: 3.6, high: 13.5, hidden: 11.5 }
 /**
  * A mesh that also draws the shadows of its neighbors, so the shadow of the complete lamp is one drawing.
  *
@@ -241,12 +248,17 @@ export class LampObject implements Body {
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), at(0, -drop, 0))
+    const { x: aside, z: before, mouth, radius: wide, high } = SWITCH
+    // From the mouth up: a lip that is round, so it doesn't saw at the chain, the barrel, and its cap. An arm holds it at the socket.
+    brass.add(turned([[1.7, mouth + 2.4], [1.7, mouth + 0.6], [2.1, mouth], [2.8, mouth], [3.1, mouth + 0.6], [2.8, mouth + 1.4], [wide, mouth + 2.2], [wide, mouth + high - 1.4], [wide - 0.8, mouth + high - 0.4], [0, mouth + high]]), at(aside, -drop, before))
+    const [outX, outZ] = [aside / Math.hypot(aside, before), before / Math.hypot(aside, before)]
+    brass.add(tube([[outX * 5.6, -16.2, outZ * 5.6], [outX * 12, -16.6, outZ * 12], [aside - outX * 2.6, mouth + high * 0.62, before - outZ * 2.6]], 1.5), at(0, -drop, 0))
     body.add(new Mesh(brass.build(), materials.brass), new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / CHAIN.step)
-    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(CHAIN.ball, 10, 8), at(0, -index * CHAIN.step, 0))
-    chain.add(rod(CHAIN.wire, 0, -CORD_MM), at(0, 0, 0), 0.8)
+    for (let index = -Math.floor(SWITCH.hidden / CHAIN.step); index < count; index++) chain.add(new SphereGeometry(CHAIN.ball, 10, 8), at(0, -index * CHAIN.step, 0))
+    chain.add(rod(CHAIN.wire, SWITCH.hidden, -CORD_MM), at(0, 0, 0), 0.8)
     chain.add(turned(KNOB), at(0, -CORD_MM, 0))
     const string = new Mesh(chain.build(), materials.hand)
     this.string.add(string)
@@ -257,7 +269,7 @@ export class LampObject implements Body {
     const { mesh: shade, place } = withShadowOf(shape([...outside, [radius, -height]]), still, hanging, materials.enamel)
     this.placeShadow = place
     body.add(shade)
-    this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
+    this.string.position.set(SWITCH.x, -drop + SWITCH.mouth, SWITCH.z)
     body.add(this.string)
   }
 
@@ -281,7 +293,7 @@ export class LampObject implements Body {
     })
     lay(glass, () => Math.max(0, normal.dot(TO_READER)) ** 3)
     // The halo around the lamp has the same material, so all of it is one drawing.
-    const around = new PlaneGeometry(300, 300).translate(0, 4 - this.drop - SHADE.height, 14)
+    const around = new PlaneGeometry(HALO.size, HALO.size).translate(0, 4 - this.drop - SHADE.height, 0)
     const parts = [shade, glass, around]
     const merged = joinGeometries(parts)
     for (const part of parts) part.dispose()
@@ -418,7 +430,8 @@ export class LampObject implements Body {
     this.body.rotation.z = swing.value
     // The cord is light, so it stays behind the shade.
     this.string.rotation.z = -swing.value * 0.4 - swing.velocity * 0.12 + this.sway.value
-    this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
+    // The chain hangs free up to the switch: it never goes up into it.
+    this.string.position.y = -this.drop + SWITCH.mouth - Math.max(0, this.pull.value)
     this.string.updateMatrix()
     this.placeShadow(this.string.matrix)
     const { enamelInside, enamelRim, bulb, halo } = materials

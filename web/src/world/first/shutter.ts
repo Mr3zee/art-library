@@ -1,15 +1,15 @@
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { askedRoom } from './askedRoom.ts'
-import { FOLDS, moveFold, moveSheen } from './curtain.ts'
+import { FOLDS, moveFold } from './curtain.ts'
 import { shutterOf } from './looks.ts'
 import { createProgress, isFastLoad, type Stage } from './progress.ts'
 import { ABOVE, BANDS, placeCloth } from './roll.ts'
 
-/** The knob comes near its end before the shutter starts. */
-const LIFT_DELAY_MS = 180
-/** The part of a fast lift in which the knob comes to its end. */
-const KNOB_SHARE = 0.6
+/** The last way of the knob, or the last lamps of the hem. The shutter starts when they are at the end, so a long last way gets faster. */
+const LAST_WAY_MS = { slow: 340, fast: 150 }
+/** The part of the lift in which the drum above the window stays. Then it follows the rail out of the window. */
+const DRUM_SHARE = 0.66
 /** Before the lift, the shutter goes down a little. */
 const DIP = 5
 /** The shadow of the rail. */
@@ -80,23 +80,30 @@ function openingOf(root: HTMLElement, hasRoom: boolean): Animation[] {
 
 const firstPaint = () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null
 
-/** The knob is on its way to the end. It goes the whole way before the shutter is gone. */
-function hurry(root: HTMLElement) {
+/**
+ * The sign of progress is on its way to the end, and it goes the whole way.
+ *
+ * @returns the time until it is there, in milliseconds. The shutter starts then.
+ */
+function finishProgress(root: HTMLElement, isFast: boolean): number {
+  let last = 0
   for (const motion of root.getAnimations({ subtree: true })) {
     if (!(motion instanceof CSSTransition)) continue
     const left = Number(motion.effect?.getComputedTiming().endTime ?? 0) - Number(motion.currentTime ?? 0)
-    motion.playbackRate = Math.max(1, left / (tokens['motion.shutter-fast'] * KNOB_SHARE))
+    motion.playbackRate = Math.max(1, left / LAST_WAY_MS[isFast ? 'fast' : 'slow'])
+    last = Math.max(last, left / motion.playbackRate)
   }
+  return last
 }
 
 function lift(root: HTMLElement, isFast: boolean): Animation[] {
-  if (isFast) hurry(root)
+  const delay = finishProgress(root, isFast)
   const cloths = [...root.querySelectorAll<HTMLElement>('.first-cloth')]
   // The plate and the rail go around the drum too.
   const things = [...(cloths[0]?.children ?? [])].slice(1)
   for (const cloth of cloths.slice(1)) cloth.append(...things.map((thing) => thing.cloneNode(true)))
   const way = root.clientHeight + ABOVE + SHADOW
-  const timing: KeyframeAnimationOptions = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay: isFast ? 0 : LIFT_DELAY_MS, fill: 'both' }
+  const timing: KeyframeAnimationOptions = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay, fill: 'both' }
   const motions = BANDS.flatMap((band, index) => {
     const steps = [
       { transform: placeCloth(band, 0), easing: 'ease-out' },
@@ -105,21 +112,20 @@ function lift(root: HTMLElement, isFast: boolean): Animation[] {
     ]
     return cloths[index]?.animate(steps, timing) ?? []
   })
-  const shade = root.querySelector('.first-shade')?.animate({ opacity: [1, 1, 0], offset: [0, 0.75, 1] }, timing)
+  const shade = root.querySelector('.first-shade')?.animate({ translate: ['0 0', '0 0', '0 -100%'], offset: [0, DRUM_SHARE, 1], easing: ['linear', 'ease-in-out', 'linear'] }, timing)
   return shade ? [...motions, shade] : motions
 }
 
 /** The part of the lift in which the board above the curtain stays. Then it goes up too. */
 const PELMET_SHARE = 0.72
 
-/** The curtain goes up behind the board above it, fold by fold. */
+/** The curtain goes up behind the board above it, fold by fold. Each part of the title has the motion of its fold. */
 function raise(root: HTMLElement, isFast: boolean, isCalm: boolean): Animation[] {
-  if (isFast) hurry(root)
+  const delay = finishProgress(root, isFast)
   const way = root.clientHeight + SHADOW
-  const timing = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay: isFast ? 0 : LIFT_DELAY_MS, fill: 'both' as const }
+  const timing = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay, fill: 'both' as const }
   const width = root.clientWidth / FOLDS
-  const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index, way, width, isCalm), timing))
+  const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index % FOLDS, way, width, isCalm), timing))
   const pelmet = root.querySelector('.first-pelmet')?.animate({ translate: ['0 0', '0 0', '0 -300%'], offset: [0, PELMET_SHARE, 1], easing: ['linear', 'ease-in', 'linear'] }, timing)
-  const sheens = isCalm ? [] : [...root.querySelectorAll('.first-sheen')].map((sheen, index) => sheen.animate(moveSheen(index), timing))
-  return [...folds, ...sheens, ...(pelmet ? [pelmet] : [])]
+  return [...folds, ...(pelmet ? [pelmet] : [])]
 }

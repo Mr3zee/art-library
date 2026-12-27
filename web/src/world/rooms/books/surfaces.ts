@@ -32,8 +32,9 @@ const wallpaperSource = /* glsl */ `${cloudChunk}
       // All leaves grow from one stalk, which gets thinner to its end.
       shape = max(shape, min(mix(0.0055, 0.0115, smoothstep(-0.24, -0.06, point.y)) - point.x, 0.13 - abs(point.y + 0.1)));
       shape = max(shape, 0.024 - length(point - vec2(0.0, -0.014)));
-      // The stems are thin lines.
-      shape = max(shape, 0.0045 - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(0.0, point.y - 0.09));
+      // The stems are thin lines. Each one gets thinner to its ends and stops before a leaf.
+      float free = smoothstep(0.008, 0.034, -shape) * smoothstep(0.09, 0.06, point.y);
+      shape = max(shape, 0.0048 * free - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(free, 0.02));
       return shape;
     }
     vec4 surface(vec2 uv) {

@@ -15,11 +15,14 @@ import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
+import { wallSheet } from './wallSheet.ts'
 
 /** The wall goes on above the furniture, for a very high window. */
 const ABOVE = 2600
 /** The height of the painted boards on the lower part of the wall. */
 const WAINSCOT = 300
+/** Between two rows of flowers of the wallpaper, as a part of the height of its tile. The picture rail covers this line, so the paperhanger cut no flower there. */
+const BETWEEN_ROWS = { share: 0.733, tileMm: 240 }
 
 /** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
 export function buildCase(room: Room, tokens: Tokens) {
@@ -111,7 +114,7 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
       const y = -(board + 1) * row
       wood.block({ x: left - 4, y, z: -depth - 5, width: bayWidth + 8, height: plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
       // The front edge has a rounded lip, which many hands made smooth.
-      wood.molding(LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), left, left + bayWidth, 251 + bay * 53 + board)
+      wood.molding(LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), left - 4, left + bayWidth + 4, 251 + bay * 53 + board)
     }
   }
   return { wood: wood.build() }
@@ -181,7 +184,9 @@ export function buildRoom(room: Room) {
   const { floor: ground, ends: { left, right } } = room
   // Without a column, the last boards go over the end, where nobody sees them.
   const [first, last] = [isCut(room, 'left') ? left : -Infinity, isCut(room, 'right') ? right : Infinity]
-  wall.block({ x: left, y: ground + WAINSCOT - 20, z: WALL_Z - 10, width: right - left, height: ABOVE, depth: 10, bevel: 0.1, grain: 'x', seed: 3, tint: 1 })
+  const railY = room.height - PICTURE_RAIL_MM
+  const paperY = ground + WAINSCOT - 20
+  wall.add(wallSheet({ left, right, z: WALL_Z, rows: [[paperY, 1], [paperY + ABOVE, 1]], seed: 3, from: { x: left, y: railY - BETWEEN_ROWS.share * BETWEEN_ROWS.tileMm } }), new Matrix4(), 1, 3)
 
   // The boards on the wall: frames with fields, a baseboard, and a rail for the backs of the chairs.
   wainscot.block({ x: left, y: ground, z: WALL_Z - 6, width: right - left, height: WAINSCOT, depth: 6, bevel: 0.1, grain: 'x', seed: 5, tint: 0.86 })
@@ -197,6 +202,16 @@ export function buildRoom(room: Room) {
       const width = Math.min(to, last) - x
       if (width > 0) wainscot.block({ ...form, x, z: WALL_Z, width, grain: 'y' })
     }
+    // Beside the field, the upright strips of the frame have their grain upright too.
+    for (const [from, to] of [[middle + 17, middle + 34], [middle + field - 34, middle + field - 17]] as const) {
+      const [x, end] = [Math.max(from, first), Math.min(to, last)]
+      if (end <= x) continue
+      const [low, high] = [ground + 96, ground + WAINSCOT - 40]
+      const strip = new PlaneGeometry(end - x, high - low)
+      const uv = strip.getAttribute('uv')
+      for (let corner = 0; corner < uv.count; corner++) uv.setXY(corner, (uv.getY(corner) * (high - low)) / (GRAIN_TILE.length * 0.1), (uv.getX(corner) * (end - x)) / (GRAIN_TILE.width * 0.2))
+      wainscot.add(strip, at((x + end) / 2, (low + high) / 2, WALL_Z + 0.25), 0.9, 11 + (((index % 7) + 7) % 7))
+    }
   }
   for (const y of [ground + 60, ground + WAINSCOT - 40]) {
     wainscot.block({ x: left, y, z: WALL_Z, width: right - left, height: 36, depth: 4.8, bevel: 1.4, grain: 'x', seed: 8 })
@@ -208,7 +223,7 @@ export function buildRoom(room: Room) {
     5,
   )
   wainscot.molding(
-    [[0, -16], [5, -15], [6, -12], [6.6, -8], [10, -5], [15, -3], [17, 0], [17.4, 4], [15.6, 7.4], [12, 8.4], [9, 9.4], [8, 12], [4, 14], [0, 14.6]].map(
+    [[0, -18], [3.4, -18], [3.4, -14.8], [5.2, -14.2], [6.8, -12], [7.4, -9], [9.8, -9], [9.8, -6.6], [12.4, -5.4], [14.6, -3.4], [15.8, -0.8], [17.4, -0.8], [17.4, 4.6], [16.8, 6.4], [15.2, 7.2], [10.4, 7.6], [10.4, 9.4], [8.8, 11.6], [6, 13.2], [3, 13.8], [0, 14.6]].map(
       ([z = 0, y = 0]) => [WALL_Z + z, ground + WAINSCOT + y] as const,
     ),
     left,
@@ -233,7 +248,7 @@ export function buildRoom(room: Room) {
       const board = { left: Math.max(first, jointAt(start + part * 1080, holes)), right: Math.min(last, jointAt(start + (part + 1) * 1080, holes) - 0.4), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
       const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.76 + ((seed * 53) % 40) / 83 }
-      layBoard(floor, board, holes, look)
+      layBoard(floor, board, holes, { ...look, isAtWall: index === 0 })
       // This floor goes to the graphics card while the door to a friend is open, so it is as light as possible.
       layBoard(plainFloor, board, [], { ...look, isClear: true })
     }

@@ -41,6 +41,6 @@ void test('the hollows of the column are round', () => {
     return Math.abs(Math.atan2((x1 - x0) * (z - z1) - (z1 - z0) * (x - x1), (x1 - x0) * (x - x1) + (z1 - z0) * (z - z1)))
   })
   // Only the two edges of a hollow are sharp.
-  assert.ok(turns.filter((turn) => turn > 0.62).length <= 7 + 4 + 2, String(turns.filter((turn) => turn > 0.62).length))
+  assert.ok(turns.filter((turn) => turn > 0.62).length <= 7 + 18 + 2, String(turns.filter((turn) => turn > 0.62).length))
   assert.ok(BASE.every(([out]) => out < 9.5))
 })

@@ -9,8 +9,8 @@ interface Log {
   lifts: { duration: number; properties: string[]; isFinished: boolean; elapsed: number }[]
   /** The place of the rail at each quarter of the lift. */
   rail: number[]
-  /** How the knob goes on from the start of the lift: its last place from 0 to 1, and the milliseconds until then. */
-  knobAtLift: { end: number; left: number } | null
+  /** How the knob goes on when the lift gets its time: its last place from 0 to 1, the milliseconds until then, and the milliseconds until the shutter moves. */
+  knobAtLift: { end: number; left: number; delay: number } | null
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
   /** The largest distance in a frame from the end of the filled part of the slot to the way of the knob during the reads, in pixels. */
@@ -86,7 +86,7 @@ function watch() {
           const end = Number(way?.effect?.getComputedTiming().endTime ?? 0)
           seek(end - 0.01)
           // Without a motion, the knob is at its last place already.
-          log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0 }
+          log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0, delay }
           seek(now)
         }
       }
@@ -175,14 +175,16 @@ function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, 
   expect(rail).toEqual([...rail].sort((a, b) => b - a))
 }
 
-/** The knob goes its whole way before the shutter is gone. A long frame can have the end of both motions, so this looks at the motion of the knob itself. */
-function expectWholeWay({ knobAtLift }: Log, liftMs: number) {
-  expect(knobAtLift?.end).toBeCloseTo(1, 2)
-  expect(knobAtLift?.left).toBeLessThan(liftMs)
+/** The knob is at the end of its scale before the shutter moves, and the wait is short. A long frame can have the end of both motions, so this looks at the motions themselves. */
+function expectWholeWay({ knobAtLift }: Log, longestWaitMs: number) {
+  const { end = 0, left = Infinity, delay = 0 } = knobAtLift ?? {}
+  expect(end).toBeCloseTo(1, 2)
+  expect(left).toBeLessThanOrEqual(delay + 1)
+  expect(delay).toBeLessThanOrEqual(longestWaitMs)
 }
 
-/** The delay of a slow lift and the lift itself, see `src/world/first/shutter.ts`. */
-const SLOW_LIFT_MS = 180 + 900
+/** The longest last way of the knob before the lift, see `src/world/first/shutter.ts`. */
+const LAST_WAY_MS = { slow: 340, fast: 150 }
 
 for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?signedOut=1']] as const) {
   test(`the shutter rolls up for ${name} when the room is ready and still`, async ({ page }) => {
@@ -200,7 +202,7 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
     expect(await page.evaluate(() => window.room.books.length > 0)).toBe(!query)
     expect(result.runningAtLift).toEqual([])
     expect(result.isMovingAtLift).toBe(false)
-    expectWholeWay(result, SLOW_LIFT_MS)
+    expectWholeWay(result, LAST_WAY_MS.slow)
   })
 }
 
@@ -294,7 +296,7 @@ test('a fast load has the same whole lift in less time', async ({ page }) => {
   const result = await log(page)
   expectLift(result, 320, 650)
   expect(result.knob[0]).toBeLessThan(0.2)
-  expectWholeWay(result, 320)
+  expectWholeWay(result, LAST_WAY_MS.fast)
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {

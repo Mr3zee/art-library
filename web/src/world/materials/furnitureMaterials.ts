@@ -26,7 +26,9 @@ function shineLikeEnamel(shader: WebGLProgramParametersWithUniforms) {
     vec3 facing = transformDirectionByInverseViewMatrix(normal, viewMatrix);
     float across = (facing.x + 0.3) / 0.3;
     float along = (facing.y - 0.65) / 0.075;
-    outgoingLight += getIBLIrradiance(normal) * RECIPROCAL_PI * 1.05 * exp(-across * across - along * along) * smoothstep(0.0, 0.3, facing.z);
+    float away = across * across + along * along;
+    // Glass has a bright core with a clear edge, and only a weak light around it.
+    outgoingLight += getIBLIrradiance(normal) * RECIPROCAL_PI * (0.42 * exp(-away) + 2.6 * smoothstep(0.42, 0.2, away)) * smoothstep(0.0, 0.3, facing.z);
     #include <opaque_fragment>`)
 }
 
@@ -127,13 +129,13 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
         normalMap: boards.normal,
         roughness: tokens['material.floor.roughness'],
       },
-      { hasRoots: true, wear: tokens['texture.wear.strength'], end: floorEnd },
+      { hasRoots: true, wear: tokens['texture.wear.strength'], dirt: 1, end: floorEnd },
     ),
     enamel: new MeshPhysicalMaterial({
       color: look.lampShade,
-      roughness: tokens['material.enamel.roughness'] * 1.4,
+      roughness: tokens['material.enamel.roughness'] * 2.2,
       clearcoat: tokens['material.enamel.clearcoat'],
-      clearcoatRoughness: tokens['material.enamel.roughness'] * 0.4,
+      clearcoatRoughness: tokens['material.enamel.roughness'] * 1.6,
       side: DoubleSide,
     }),
     enamelRim: new MeshPhysicalMaterial({

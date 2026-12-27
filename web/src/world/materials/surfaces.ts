@@ -190,6 +190,20 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
     uniform vec3 uBase;
     uniform vec3 uDark;
     uniform vec3 uGrain;
+    /** Fibers or pores along U. Each line of cells starts at a place of its own. In plain noise all lines have the same cells, so a group of pores starts at one straight line. */
+    float strands(vec2 point, ivec2 period, int seed) {
+      int line = int(floor(point.y));
+      float across = fract(point.y);
+      vec2 tone;
+      for (int each = 0; each < 2; each++) {
+        int own = (line + each) % period.y;
+        float at = point.x + hash(ivec2(own, 5), seed + 400) * float(period.x);
+        float inside = fract(at);
+        int cell = int(floor(at));
+        tone[each] = mix(hash(ivec2(cell % period.x, own), seed), hash(ivec2((cell + 1) % period.x, own), seed), inside * inside * (3.0 - 2.0 * inside));
+      }
+      return mix(tone.x, tone.y, across * across * (3.0 - 2.0 * across));
+    }
     vec4 surface(vec2 uv) {
       float broad = layers(uv, ivec2(2, 5), 2, 23);
       // The rings are far apart in the middle of a board and close at its edges, and they bend slowly to flames.
@@ -199,10 +213,10 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
       // Late wood has a soft side and a dark edge.
       float late = smoothstep(0.1, 0.9, ring) * (1.0 - smoothstep(0.86, 1.0, ring)) * (0.45 + 0.55 * ringTone);
-      vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06);
-      float fibers = noise(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + noise(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
+      vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06 + 1.0);
+      float fibers = strands(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + strands(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
       float spring = 1.0 - smoothstep(0.02, 0.5, ring);
-      float tubes = noise(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + noise(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + noise(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
+      float tubes = strands(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + strands(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + strands(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
       float pores = smoothstep(0.55, 0.82, tubes) * (0.22 + 0.78 * spring) * ${tokens['texture.oak.pores'].toFixed(3)};
       float rays = smoothstep(0.82, 0.95, noise(uv * vec2(60.0, 110.0), ivec2(60, 110), 61)) * ${tokens['texture.oak.rays'].toFixed(3)};
       vec3 color = mix(uBase, uLight, 0.25 + 0.4 * smoothstep(0.25, 0.75, broad));

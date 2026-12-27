@@ -61,6 +61,8 @@ interface SolidOptions {
   glowEnd?: number
   /** Felt: short fibers without a weave. They make the tone uneven, and their ends catch the light at the outline. From 0 to 1, and it needs `detail`. */
   nap?: number
+  /** The dirt in the grooves and in the knots of a wood is brown and not gray, from 0 to 1. */
+  dirt?: number
   /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
   raised?: number
 }
@@ -156,6 +158,7 @@ const fragmentPars = /* glsl */ `
   uniform bool uIsMetal;
   uniform float uGlowEnd;
   uniform float uNap;
+  uniform float uDirt;
   uniform float uRaised;
   uniform float uInkShare;
   uniform vec4 uInkPlace;
@@ -177,6 +180,7 @@ const color = /* glsl */ `
   vec4 detail = uHasDetail ? texture2D(uDetail, vNormalMapUv) : vec4(0.5, 1.0, 0.0, 0.0);
   diffuseColor.rgb *= sampledDiffuseColor.rgb * (uHasRoots ? sampledDiffuseColor.rgb : vec3(1.0));
   diffuseColor.rgb *= (0.5 + detail.r) * vTint;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.12, 0.88, 0.62), uDirt * (1.0 - min(1.0, vTint.r)));
   float curve = uHasRoots || uIsMetal ? length(fwidth(vNormal)) / max(0.02, length(fwidth(vViewPosition))) : 0.0;
   if (uIsMetal) {
     if (uHasDetail) {
@@ -216,7 +220,13 @@ const relief = /* glsl */ `
     normal = normalize(abs(area) * normal - sign(area) * (slope.x * across + slope.y * up));
   }`
 
+/** No light gets into a groove, so it doesn't shine. Otherwise the varnish on the pores there gives short white lines in the dark joint between two boards. */
 const occlusion = /* glsl */ `
+  if (uHasRoots) {
+    float open = smoothstep(0.1, 0.8, vTint.r);
+    reflectedLight.directSpecular *= open;
+    reflectedLight.indirectSpecular *= open;
+  }
   if (uIsInShelf) {
     float below = mod(-vInShelf.y, uRow.x);
     float inside = max(0.0, -vInShelf.z);
@@ -298,7 +308,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, raised = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -316,6 +326,7 @@ export function createSolidMaterial(
     uIsMetal: { value: isMetal },
     uGlowEnd: { value: glowEnd },
     uNap: { value: nap },
+    uDirt: { value: dirt },
     uRaised: { value: raised },
     uEnd: end ?? { value: NO_END },
     uOwnLight: { value: Number(!!night || isOnDesk) },

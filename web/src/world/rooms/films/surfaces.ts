@@ -11,7 +11,7 @@ import type { SurfaceRecipe } from '../../materials/surfaces.ts'
  */
 const archesSource = /* glsl */ `${cloudChunk}
     const float RINGS[5] = float[5](0.982, 0.8, 0.614, 0.428, 0.242);
-    const float TONES[6] = float[6](0.0, -0.06, 0.05, -0.06, 0.05, -0.12);
+    const float TONES[6] = float[6](0.0, -0.1, 0.07, -0.1, 0.07, -0.17);
     const float EDGE = 0.0035;
     vec4 surface(vec2 uv) {
       vec2 at = uv * 2.0;
@@ -28,6 +28,7 @@ const archesSource = /* glsl */ `${cloudChunk}
           float side = RINGS[ring] - reach;
           ownTone = mix(ownTone, TONES[ring + 1], smoothstep(-EDGE, EDGE, side));
           edge = min(edge, abs(side));
+          ownTone -= 0.07 * smoothstep(0.011, 0.003, abs(side));
         }
         float covers = smoothstep(-EDGE, EDGE, 1.0 - reach);
         tone = mix(tone, ownTone, covers);
@@ -37,15 +38,17 @@ const archesSource = /* glsl */ `${cloudChunk}
       float pulp = clouds(uv, ivec2(61), 3, 55);
       float age = clouds(uv, ivec2(2), 4, 57);
       float light = 0.5 + tone + (age - 0.5) * 0.1 + (pulp - 0.5) * 0.07 + (weave - 0.5) * 0.05;
-      return vec4(light, 0.94 + 0.06 * weave, age, 0.35 * ink + 0.2 * weave + 0.14 * pulp);
+      return vec4(light, 0.94 + 0.06 * weave, age, 0.5 * ink + 0.2 * weave + 0.14 * pulp);
     }`
 
-/** Paint from a roller on plaster: fine soft dots. */
+/** Paint from a wide brush on plaster: strokes that cross, thin and thick places, and the soft unevenness of the plaster below them. */
 const plasterSource = /* glsl */ `${cloudChunk}
   vec4 surface(vec2 uv) {
-    float dots = clouds(uv, ivec2(110), 2, 71);
+    float down = clouds(uv, ivec2(110, 3), 2, 71);
+    float across = clouds(uv, ivec2(3, 96), 2, 73);
+    float strokes = mix(down, across, smoothstep(0.42, 0.58, clouds(uv, ivec2(4), 2, 81)));
     float age = clouds(uv, ivec2(3), 4, 75);
-    return vec4(0.5 + (age - 0.5) * 0.12 + (dots - 0.5) * 0.05, 0.9 + (dots - 0.5) * 0.2, age, dots * 0.4);
+    return vec4(0.5 + (age - 0.5) * 0.3 + (strokes - 0.5) * 0.17, 0.86 + (strokes - 0.5) * 0.4, age, strokes * 0.5 + age * 1.4);
   }`
 
 export const arches: SurfaceRecipe = { source: archesSource, tile: { width: 360, height: 360 }, size: [1024, 1024], strength: 1.2 * tokens['texture.wall.strength'] }

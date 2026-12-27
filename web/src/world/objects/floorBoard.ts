@@ -17,7 +17,14 @@ const BEVEL_MM = 2.2
 /** A knot lies on its board, so close that nobody sees a step. */
 const KNOT_LIFT_MM = 0.06
 /** Two boards meet end to end without a groove. The edges are a little worn, and not the same at each joint. */
-const END_BEVEL_MM = { least: 0.25, more: 0.45 }
+const END_BEVEL_MM = { least: 0.45, more: 0.5 }
+/**
+ * Feet and mops leave dirt beside a joint, so the wood gets darker to it on this way. From far, a joint is thinner than a pixel, and without this soft
+ * edge its line breaks into dashes.
+ */
+const WORN = { way: 5, shade: 0.8 }
+/** Beside the wall, less light comes to the floor, and no broom gets there. */
+const WALL_SHADE = [[0, 0.42], [15, 0.5], [26, 0.78], [60, 1]] as const
 /** Dirt fills the groove between two boards, and almost no light gets into it: the brightness at the edge of the board, at the lip, and below it. In a hole, the cut wood is in the shade. */
 const GROOVE = { edge: 0.42, lip: 0.12, below: 0.04 }
 const CUT = { edge: 1, lip: 0.62, below: 0.3 }
@@ -74,23 +81,25 @@ interface BoardLook {
   seed: number
   tint: number
   isClear?: boolean
+  /** The wall stands on the back edge of the board. It has a shade there and no knot. */
+  isAtWall?: boolean
 }
 
 /**
  * Lays one board of the floor, with its grain along X. The grain goes on around the holes, and only the real edges of the wood are round, so nobody
  * sees that the board has parts.
  *
- * @param look with `isClear`, the board has no knot
+ * @param look with `isClear`, the board has no knot and no soft shades: it has as few points as possible
  */
 export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly FloorPart[], look: BoardLook) {
-  const { top, thickness, seed, tint, isClear = false } = look
+  const { top, thickness, seed, tint, isClear = false, isAtWall = false } = look
   const bevel = Math.min(BEVEL_MM, (board.front - board.back) / 3, (board.right - board.left) / 3)
   /** The edge at the left or at the right: the end of the board, or an edge of a hole. */
   const atSide = (x: number) => x === board.left || x === board.right ? Math.min(bevel, END_BEVEL_MM.least + hash(seed, x === board.left ? 7 : 8, 5) * END_BEVEL_MM.more) : bevel
   const [middleX, middleZ] = [(board.left + board.right) / 2, (board.back + board.front) / 2]
   // Each board lies as the carpenter took it: some of them are turned around, so the same knot is never in the same place.
   const [turnU, turnV] = [hash(seed, 12, 5) < 0.5 ? -1 : 1, hash(seed, 13, 5) < 0.5 ? -1 : 1]
-  const knot = isClear ? null : knotOf(board, hash(seed, Math.round(board.back), 29) * 1e6 | 0)
+  const knot = isClear || isAtWall ? null : knotOf(board, hash(seed, Math.round(board.back), 29) * 1e6 | 0)
   for (const { left, right, back, front, ends, corners } of cellsOf(board, holes)) {
     const positions: number[] = []
     const uvs: number[] = []
@@ -109,7 +118,20 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       points.forEach(([x, y, z], index) => { push(x, y, z, shade[index] ?? 1) })
       indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
     }
-    face([[inner.left, top, inner.front], [inner.right, top, inner.front], [inner.right, top, inner.back], [inner.left, top, inner.back]])
+    // The upper side has more points beside a joint and beside the wall, and the wood gets darker there.
+    const isJoint = { left: !isClear && left === board.left, right: !isClear && right === board.right }
+    const nearWall = isAtWall && !isClear && back === board.back ? WALL_SHADE.map(([way, shade]) => [inner.back + way, shade] as const).filter(([z]) => z < inner.front) : []
+    const columns = [[inner.left, isJoint.left ? WORN.shade : 1], ...(isJoint.left ? [[inner.left + WORN.way, 1]] : []), ...(isJoint.right ? [[inner.right - WORN.way, 1]] : []), [inner.right, isJoint.right ? WORN.shade : 1]] as [number, number][]
+    const lines = [...(nearWall.length > 0 ? nearWall : [[inner.back, 1] as const]), [inner.front, 1] as const]
+    const isWide = inner.right - inner.left > WORN.way * 2
+    const across = isWide ? columns : [[inner.left, 1], [inner.right, 1]] as [number, number][]
+    across.slice(1).forEach(([toX, toShade], column) => {
+      const [fromX, fromShade] = across[column] ?? [toX, toShade]
+      lines.slice(1).forEach(([toZ, near], line) => {
+        const [fromZ, far] = lines[line] ?? [toZ, near]
+        face([[fromX, top, toZ], [toX, top, toZ], [toX, top, fromZ], [fromX, top, fromZ]], [fromShade * near, toShade * near, toShade * far, fromShade * far])
+      })
+    })
     for (const [isEnd, out, one, two] of [
       [ends.front, [0, 0, 1], [[inner.left, inner.front], [left, front]], [[inner.right, inner.front], [right, front]]],
       [ends.back, [0, 0, -1], [[inner.right, inner.back], [right, back]], [[inner.left, inner.back], [left, back]]],
@@ -140,13 +162,14 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       face(isOut ? [a, b, c, c] : [a, c, b, b], [CUT.edge, CUT.lip, CUT.lip, CUT.lip])
     }
     if (knot && knot.place.left > inner.left && knot.place.right < inner.right && knot.place.back > inner.back && knot.place.front < inner.front) {
-      const start = positions.length / 3
-      for (const { x, z, grain, shade } of knot.points) push(x, top + KNOT_LIFT_MM, z, shade, grain)
-      for (let ring = 1; ring < knot.points.length / KNOT_SIDES; ring++) {
-        for (let side = 0; side < KNOT_SIDES; side++) {
-          const next = (side + 1) % KNOT_SIDES
-          const [a, b, c, d] = [start + (ring - 1) * KNOT_SIDES + side, start + (ring - 1) * KNOT_SIDES + next, start + ring * KNOT_SIDES + next, start + ring * KNOT_SIDES + side]
-          indices.push(a, b, c, a, c, d)
+      for (const rings of knot.parts) {
+        const start = positions.length / 3
+        for (const { x, z, grain, shade } of rings.flat()) push(x, top + KNOT_LIFT_MM, z, shade, grain)
+        for (let ring = 1; ring < rings.length; ring++) {
+          for (let side = 0; side < KNOT_SIDES; side++) {
+            const [inside, outside] = [start + (ring - 1) * (KNOT_SIDES + 1) + side, start + ring * (KNOT_SIDES + 1) + side]
+            indices.push(inside, inside + 1, outside + 1, inside, outside + 1, outside)
+          }
         }
       }
     }

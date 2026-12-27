@@ -6,7 +6,7 @@ import { at, facing } from '../../objects/parts.ts'
 import { extrude, slab, tube } from '../../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
-import { addCastor, chain, FIELD, joinPoints, pad, type Point, puffAt, roundOutline, SEAT, TUFT, TUFTS, tuftedLeather, turnX, turnY } from './chairForm.ts'
+import { addCastor, BUTTONS, chain, FIELD, joinPoints, pad, type Point, puffAt, roundOutline, SEAT, tuftedLeather, turnX, turnY } from './chairForm.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 
 /** The body of the chair without its arms, and the height of its lower edge. */
@@ -47,19 +47,11 @@ export function layLeather(geometry: BufferGeometry): BufferGeometry {
 }
 
 /** The cord in a seam: a closed way around the cushion, or an open one around the back. */
-const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 2, 8)
+const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 1, 8)
 
 function addTufts(leather: SolidBuilder, place: Matrix4) {
-  const { width, height } = TUFTS
   leather.add(tuftedLeather(), place, 1.12)
-  for (let column = -8; column <= 8; column++) {
-    for (let row = -8; row <= 8; row++) {
-      if ((column + row) % 2 !== 0) continue
-      const [x, y] = [(column * TUFT.x) / 2, (row * TUFT.y) / 2 - TUFT.low]
-      if (Math.abs(x) > width / 2 - 17 || Math.abs(y) > height / 2 - 15 || puffAt(x, y) < 11) continue
-      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]]), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
-    }
-  }
+  for (const [x, y] of BUTTONS) leather.add(turned([[4.2, 0], [4.7, 1.4], [4.6, 2.6], [3.9, 3.9], [2.5, 4.9], [1.1, 5.3], [0, 5.4]]), chain(place, facing(x, y, puffAt(x, y) + 0.7)), 0.94)
 }
 
 /** The front of an arm: a round scroll above a narrow post. */
@@ -90,11 +82,13 @@ function backSeam(): Point[] {
   const inset = 9
   const round = 64 - inset
   const [side, top] = [BACK.width / 2 - inset, BACK.low + BACK.height - inset]
-  const corner = (from: number, x: number) => Array.from({ length: 13 }, (_, step): Point => {
-    const angle = from - (step / 12) * (Math.PI / 2)
+  const corner = (from: number, x: number) => Array.from({ length: 31 }, (_, step): Point => {
+    const angle = from - (step / 30) * (Math.PI / 2)
     return [x + Math.cos(angle) * round, top - round + Math.sin(angle) * round]
   })
-  return [[-side, -20], [-side, 40], ...corner(Math.PI, -side + round), ...corner(Math.PI / 2, side - round), [side, 40], [side, -20]]
+  // The points of the straight parts come nearer to each other before a curve, so the cord has no bend where it starts.
+  const straight = [-20, 40, 80, 100, 108]
+  return [...straight.map((y): Point => [-side, y]), ...corner(Math.PI, -side + round), ...[-40, -20, 0, 20, 40].map((x): Point => [x, top]), ...corner(Math.PI / 2, side - round), ...straight.toReversed().map((y): Point => [side, y])]
 }
 
 /** Lays the grain of a sawn piece along a direction of its outline. `SolidBuilder.add` makes the coordinates smaller. */
@@ -119,7 +113,7 @@ function layTop(geometry: BufferGeometry): BufferGeometry {
 /** An old reading chair: tufted leather, brass nails, and turned feet on brass wheels. */
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
-  const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
+  const add = (geometry: BufferGeometry, step: Matrix4, tint: number | ((x: number, y: number, z: number) => number) = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
   const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [1.95, 1.4], [0, 2]], 12), chain(place, facing(x, y, z))) }
 
   // Its upper edge is in the cushion, which gives way.
@@ -133,11 +127,16 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75))
+    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75), (_, y) => 0.95 + 1.5 * Math.min(1, Math.max(0, (y - roll.height + 40) / 34)) ** 1.5)
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   const seat = chain(at(0, low + 62 + SEAT.height / 2, 14), turnX(0.02))
-  add(pad(SEAT), seat, 1.15)
+  // Leather gets pale and glossy where somebody sits, and it stays dark beside the seams and in its folds.
+  add(pad(SEAT), seat, (x, y, z) => {
+    if (y < SEAT.height / 2 - 1) return 1.15
+    const [across, along] = [Math.abs(x) / (SEAT.width / 2), Math.abs(z) / (SEAT.depth / 2)]
+    return 1.25 + 1.15 * Math.max(0, 1 - Math.max(across, along) ** 2.4) + 0.14 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.07 + 2)
+  })
   const seam = roundOutline(SEAT.width - 5, SEAT.depth - 5, SEAT.round - 2.5, 8)
   for (const y of [SEAT.height / 2 - 4, 4 - SEAT.height / 2]) add(cord([...seam, ...seam.slice(0, 1)], (x, z) => [x, y, z], 2.2), seat, 0.95)
   add(pad(FIELD), chain(at(0, low + 24.5, 80), turnX(Math.PI / 2)), 1.06)
@@ -156,9 +155,11 @@ function addTable(wood: SolidBuilder, place: Matrix4) {
   wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]]), place, 8, 0.98)
   const foot = new Shape()
   foot.moveTo(6, 30)
-  foot.bezierCurveTo(26, 34, 32, 14, 50, 0)
-  foot.lineTo(58, 0)
-  foot.bezierCurveTo(52, 26, 34, 48, 6, 46)
+  foot.bezierCurveTo(26, 34, 30, 18, 46, 5.4)
+  // The end of the foot is a round toe that stands on the floor.
+  foot.bezierCurveTo(50, 1.4, 53, 0, 56, 0)
+  foot.bezierCurveTo(61.4, 0, 63, 6.4, 58.6, 10)
+  foot.bezierCurveTo(48, 20, 34, 47, 6, 46)
   foot.lineTo(6, 30)
   for (let index = 0; index < 3; index++) wood.add(layGrain(soften(extrude(foot, 10, 2.4, 3).translate(0, 2.4, -5)), [0.81, -0.586]), chain(place, turnY(0.52 + index * 2.094)), 0.96, 14 + index)
 }

@@ -1,7 +1,7 @@
 import { hash } from '../../design/noise.ts'
 import type { FloorPart } from './floorBoard.ts'
 
-/** One point of a knot. The grain of the board flows around the branch, so the point shows the wood of another place. */
+/** One point of a knot. It shows the wood of another place of the board: the grain flows around the branch, and the rings of the branch go around its pith. */
 export interface KnotPoint {
   x: number
   z: number
@@ -10,9 +10,12 @@ export interface KnotPoint {
   shade: number
 }
 
+/** Rings of points around the middle. Each ring has `KNOT_SIDES + 1` points, and its last one is at the place of the first one. */
+export type KnotRings = readonly (readonly KnotPoint[])[]
+
 export interface Knot {
-  /** Rings from the pith to the wood of the board. Each ring has `KNOT_SIDES` points. */
-  points: KnotPoint[]
+  /** The cut branch, and the wood of the board around it. */
+  parts: readonly [branch: KnotRings, around: KnotRings]
   /** The place on the board that it needs. */
   place: FloorPart
 }
@@ -20,40 +23,94 @@ export interface Knot {
 export const KNOT_SIDES = 20
 /** A knot is on each third board: the carpenter takes the better boards for a room. */
 const SHARE = 0.34
-/** The half of its width in millimeters. */
-const SIZE = { least: 3.2, more: 5.6 }
-/** The part of the way out to the bark, and the brightness there: the pith, the rings of the branch, the bark, and the darker wood around it. */
-const PITH = [[0, 0.3], [0.1, 0.36]] as const
-const BARK = [[0.92, 0.4], [1, 0.34], [1.12, 0.6], [1.4, 0.86], [2.1, 1]] as const
-const OUTER = 2.1
 
 /**
- * The knot of a board, or `null` for a clear board. Its size, its form, and its rings come from the seed, so no two boards have the same one.
+ * The knots of a real board. `upTo` is the end of the kind on a scale from 0 to 1.
+ * - The first one is a branch that was alive: its wood is grown together with the board.
+ * - The second one is a dead branch, dark and with a black bark.
+ * - In the third one, the saw went along the branch, so it is long.
+ * - The last one is a twig.
+ *
+ * @property half the half of its width in millimeters
+ * @property long its length, in parts of its width
+ * @property turn how far it can turn on the board, in radians
+ */
+const KINDS = [
+  { upTo: 0.42, half: [5.4, 11], long: [1.1, 1.75], turn: 1.5, wood: [0.52, 0.76], bark: [0.42, 0.6] },
+  { upTo: 0.66, half: [4, 8.4], long: [1.02, 1.4], turn: 1.5, wood: [0.3, 0.46], bark: [0.16, 0.26] },
+  { upTo: 0.82, half: [3, 5.4], long: [2.8, 4.6], turn: 0.42, wood: [0.46, 0.68], bark: [0.36, 0.5] },
+  { upTo: 1.01, half: [1.5, 2.8], long: [1.05, 1.6], turn: 1.5, wood: [0.34, 0.56], bark: [0.34, 0.5] },
+] as const
+
+/** The rings of points: from the pith to the bark, and from the bark to the straight grain. */
+const BRANCH = [0, 0.3, 0.58, 0.82, 1] as const
+const AROUND = [0, 0.05, 0.14, 0.3, 0.54, 0.78, 1] as const
+/** The grain is straight again so far from the middle, in parts of the size of the knot. */
+const REACH = { along: 5.2, across: 3.1 }
+
+/** The line of the grain that is `far` from the middle now, when a branch pushed the lines apart by `push` at the middle and less farther out. */
+function lineAt(far: number, push: number, fade: number): number {
+  if (far <= push) return 0
+  let line = far - push
+  for (let step = 0; step < 6; step++) {
+    const more = push * Math.exp(-line / fade)
+    line = Math.max(0, line - (line + more - far) / (1 - more / fade))
+  }
+  return line
+}
+
+/**
+ * The knot of a board, or `null` for a clear board. Its kind, size, form, direction, and darkness come from the seed, so no two boards have the same one.
  *
  * @param seed another number for each board of the floor
  */
 export function knotOf({ left, right, back, front }: FloorPart, seed: number): Knot | null {
   const chance = (index: number) => hash(seed, index, 71)
   if (chance(0) > SHARE) return null
-  const half = SIZE.least + SIZE.more * chance(1) ** 1.6
-  const long = half * (1.25 + chance(2) * 1.1)
-  const [reachX, reachZ] = [long * OUTER * 1.25, half * OUTER * 1.25]
-  if (right - left < reachX * 4 || front - back < reachZ * 2.4) return null
-  const [x, z] = [left + reachX + (right - left - 2 * reachX) * chance(3), back + reachZ + (front - back - 2 * reachZ) * chance(4)]
-  const rings = 3 + Math.floor(chance(5) * 3)
-  const steps = Array.from({ length: rings * 2 }, (_, index) => [0.2 + (0.66 * index) / (rings * 2 - 1) + (chance(20 + index) - 0.5) * 0.05, index % 2 === 0 ? 0.74 + chance(40 + index) * 0.1 : 0.48 + chance(40 + index) * 0.12] as const)
-  const turn = (chance(6) - 0.5) * 0.5
+  const between = ([least, most]: readonly [number, number], index: number) => least + (most - least) * chance(index)
+  const kind = KINDS.find(({ upTo }) => chance(1) < upTo) ?? KINDS[0]
+  const half = between(kind.half, 2)
+  const long = half * between(kind.long, 3)
+  const turn = (chance(4) * 2 - 1) * kind.turn
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+  /** The half of its size along the board and across it. */
+  const [wide, high] = [Math.hypot(long * cos, half * sin), Math.hypot(long * sin, half * cos)]
+  const [reachX, reachZ] = [Math.max(wide * REACH.along, 24), high * REACH.across]
+  if (right - left < reachX * 2.4 || front - back < reachZ * 2.1) return null
+  const [x, z] = [left + reachX + (right - left - 2 * reachX) * chance(5), back + reachZ + (front - back - 2 * reachZ) * chance(6)]
   const [waveA, waveB, waveC] = [chance(7), chance(8), chance(9)].map((share) => share * Math.PI * 2) as [number, number, number]
-  const points = [...PITH, ...steps, ...BARK].flatMap(([way, shade]) => Array.from({ length: KNOT_SIDES }, (_, side): KnotPoint => {
-    const angle = (side / KNOT_SIDES) * Math.PI * 2
-    // A branch never is an exact oval. The pith isn't in its middle.
-    const uneven = 1 + 0.1 * Math.sin(angle + waveA) + 0.07 * Math.sin(2 * angle + waveB) + 0.04 * Math.sin(3 * angle + waveC)
-    const [alongX, alongZ] = [Math.cos(angle) * long * way * uneven, Math.sin(angle) * half * way * uneven]
-    const off = Math.max(0, 1 - way) * 0.22
-    const [dx, dz] = [alongX * Math.cos(turn) - alongZ * Math.sin(turn) * 0.5 + long * off * Math.cos(waveC), alongX * Math.sin(turn) * 0.5 + alongZ * Math.cos(turn) + half * off * Math.sin(waveC)]
-    // The lines of the grain are close together beside the branch.
-    const bend = 0.25 + 0.75 * Math.min(1, Math.max(0, (way - 0.9) / (OUTER - 0.9))) ** 0.7
-    return { x: x + dx, z: z + dz, grain: [x + dx, z + dz * bend], shade }
+  const [wood, bark] = [between(kind.wood, 10), between(kind.bark, 11)]
+  /** The pith isn't in the middle. */
+  const pith = { x: long * 0.34 * Math.cos(waveC), z: half * 0.34 * Math.sin(waveC) }
+
+  /** The outline of the branch. It never is an exact oval. */
+  const barkAt = (angle: number) => {
+    const uneven = 1 + 0.11 * Math.sin(angle + waveA) + 0.08 * Math.sin(2 * angle + waveB) + 0.05 * Math.sin(3 * angle + waveC)
+    const [along, across] = [Math.cos(angle) * long * uneven, Math.sin(angle) * half * uneven]
+    return [along * cos - across * sin, along * sin + across * cos] as const
+  }
+  const [pithX, pithZ] = [pith.x * cos - pith.z * sin, pith.x * sin + pith.z * cos]
+  const ring = <Point>(point: (angle: number, side: number) => Point) => Array.from({ length: KNOT_SIDES + 1 }, (_, side) => point(((side % KNOT_SIDES) / KNOT_SIDES) * Math.PI * 2, side))
+
+  const branch = BRANCH.map((way) => ring((angle, side): KnotPoint => {
+    const [edgeX, edgeZ] = barkAt(angle)
+    const [dx, dz] = [pithX + (edgeX - pithX) * way, pithZ + (edgeZ - pithZ) * way]
+    const uneven = 1 + 0.16 * Math.sin(angle + waveB) * way
+    const shade = way === 0 ? wood * 0.78 : way === 1 ? bark : (wood + (bark - wood) * way ** 3 * 0.6) * uneven
+    // The lines of the grain lie around the pith here, so they are the rings of the branch.
+    return { x: x + dx, z: z + dz, grain: [x + (side / KNOT_SIDES) * 34, z + 3 + way * Math.min(9, half * 1.7)], shade }
   }))
-  return { points, place: { left: x - reachX, right: x + reachX, back: z - reachZ, front: z + reachZ } }
+
+  const around = AROUND.map((way) => ring((angle): KnotPoint => {
+    const [edgeX, edgeZ] = barkAt(angle)
+    const [endX, endZ] = [Math.cos(angle) * reachX * 0.96, Math.sin(angle) * reachZ * 0.96]
+    const [dx, dz] = [edgeX + (endX - edgeX) * way, edgeZ + (endZ - edgeZ) * way]
+    // The branch pushed the lines of the grain apart, and they come together again behind it.
+    const push = high * 1.05 * Math.exp(-((dx / (wide * 1.7)) ** 2)) * (1 - way ** 3)
+    const line = Math.sign(dz) * lineAt(Math.abs(dz), push, high * 1.75)
+    // The wood beside a branch is dense and dark, and it runs out along the grain before and behind it.
+    const dense = 0.46 * Math.exp(-((dz / (high * 1.35)) ** 2) - Math.max(0, Math.abs(dx) - wide * 0.7) / (wide * 1.5)) * (1 - way ** 2)
+    return { x: x + dx, z: z + dz, grain: [x + dx, way === 1 ? z + dz : z + line], shade: way === 0 ? bark : 1 - dense }
+  }))
+  return { parts: [branch, around], place: { left: x - reachX, right: x + reachX, back: z - reachZ, front: z + reachZ } }
 }

@@ -4,27 +4,21 @@ import { cloudChunk } from '../../materials/noiseChunk.ts'
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 import type { RoomLook } from '../RoomDescription.ts'
 
-/** Wall paint from a roller of lamb wool: round soft bumps of different sizes, like the peel of an orange, and wide lanes where the roller overlapped. */
+/**
+ * Wall paint from a roller of lamb wool. The wool lets go of the wet paint in fine short threads, which run together in some places, and each lane of the
+ * roller has a little more paint at its edges.
+ */
 const rollerSource = /* glsl */ `${cloudChunk}
-  // Each bump is a drop of paint that flowed out before it dried.
-  float bumps(vec2 uv, int cells, int seed) {
-    vec2 point = uv * float(cells);
-    ivec2 cell = ivec2(floor(point));
-    float height = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      ivec2 other = cell + ivec2(x, y);
-      ivec2 id = wrapCell(other, ivec2(cells));
-      vec2 middle = vec2(other) + 0.15 + 0.7 * vec2(hash(id, seed), hash(id, seed + 1));
-      float size = 0.42 + 0.48 * hash(id, seed + 2);
-      float reach = min(1.0, distance(middle, point) / size);
-      height = max(height, size * (1.0 - reach * reach) * (1.0 - reach * reach));
-    }
-    return height;
-  }
   vec4 surface(vec2 uv) {
-    float height = bumps(uv, 64, 91) * 0.55 + bumps(uv + 0.37, 41, 101) * 0.45 + clouds(uv, ivec2(15), 2, 95) * 0.25;
-    float lanes = noise(uv * vec2(2.0, 1.0), ivec2(2, 1), 99);
-    return vec4(0.5 + (lanes - 0.5) * 0.03 + (height - 0.4) * 0.05, 0.96, lanes, height);
+    vec2 drift = vec2(clouds(uv, ivec2(23), 2, 91), clouds(uv, ivec2(23), 2, 93)) - 0.5;
+    vec2 at = uv + drift * 0.012;
+    float fine = clouds(at, ivec2(190, 150), 2, 95);
+    float threads = 1.0 - abs(clouds(at, ivec2(118, 84), 2, 97) * 2.0 - 1.0);
+    float thick = clouds(uv, ivec2(9, 5), 3, 99);
+    float height = fine * 0.5 + smoothstep(0.7, 1.0, threads) * 0.34 * smoothstep(0.3, 0.7, thick);
+    float lane = abs(fract(uv.x * 2.0 + (clouds(uv, ivec2(2, 7), 2, 101) - 0.5) * 0.05) - 0.5) * 2.0;
+    float edge = smoothstep(0.93, 1.0, lane);
+    return vec4(0.5 + (thick - 0.5) * 0.05 + (height - 0.4) * 0.03 + edge * 0.006, 0.95 - 0.05 * thick, thick, height + edge * 0.12);
   }`
 
 /** Paint from a brush on planed wood: fine lines along the board. */
@@ -34,7 +28,7 @@ const brushedSource = /* glsl */ `
     return vec4(0.5 + (lines - 0.5) * 0.02, 0.62 + (lines - 0.5) * 0.08, 0.0, lines * 0.07);
   }`
 
-const rollerPaint: SurfaceRecipe = { source: rollerSource, tile: { width: 320, height: 320 }, size: [1024, 1024], strength: 1.4 * tokens['texture.wall.strength'] }
+const rollerPaint: SurfaceRecipe = { source: rollerSource, tile: { width: 320, height: 320 }, size: [1024, 1024], strength: 0.62 * tokens['texture.wall.strength'] }
 const brushedPaint: SurfaceRecipe = { source: brushedSource, tile: { width: 400, height: 120 }, size: [512, 512], strength: tokens['texture.wall.strength'] }
 
 /** The white wall, its skirting board, and the boards of pale ash. */

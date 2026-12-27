@@ -51,7 +51,7 @@ export const room: RoomDescription = {
     bookCloth: tokens['color.ribbon.dropped'],
     // The things of the reading corner.
     paints: {
-      leather: ({ surfaces: { leather } }) => createSolidMaterial({ color: colors.leather, roughness: 0.43, normalMap: leather.normal, normalScale: new Vector2(0.48, 0.48) }, { ...leather, tile: FURNITURE_LEATHER }),
+      leather: ({ surfaces: { leather } }) => createSolidMaterial({ color: colors.leather, roughness: 0.48, normalMap: leather.normal, normalScale: new Vector2(0.32, 0.32) }, { ...leather, tile: FURNITURE_LEATHER }),
       cover: ({ surfaces: { cloth } }) => createSolidMaterial({ color: colors.cover, roughness: 0.85, normalMap: cloth.normal, normalScale: new Vector2(0.7, 0.7) }, cloth),
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
     },

@@ -99,12 +99,37 @@ function foldAt(way: number): number {
   return 1 - (1 - Math.min(1, soft / 0.84)) ** 2
 }
 
+/** Outside of the last buttons, the diamonds end, and one fold goes from each of these buttons straight to the edge: so far inside of the outline. */
+const PLEATS = { from: 27, full: 15, half: 15 }
+
+/** The buttons, as the places in the back where all folds meet. */
+export const BUTTONS: readonly Point[] = Array.from({ length: 17 * 17 }, (_, index): Point => [(((index % 17) - 8) * TUFT.x) / 2, ((Math.floor(index / 17) - 8) * TUFT.y) / 2 - TUFT.low])
+  .filter(([x, y], index) => ((index % 17) + Math.floor(index / 17)) % 2 === 0 && insideTufts(x, y).inside > 15.2)
+
+/** The outer buttons, each with the direction of its fold to the edge. */
+const LAST_BUTTONS = BUTTONS.flatMap(([x, y]) => {
+  const { inside, out } = insideTufts(x, y)
+  return inside < PLEATS.from ? [{ x, y, out }] : []
+})
+
+/** The height beside the fold from an outer button to the edge, from 0 to 1. */
+function pleatAt(x: number, y: number): number {
+  const ways = LAST_BUTTONS.map((button) => {
+    const [dx, dy] = [x - button.x, y - button.y]
+    const along = Math.max(0, dx * button.out[0] + dy * button.out[1])
+    return Math.hypot(dx - along * button.out[0], dy - along * button.out[1])
+  })
+  return 0.12 + 0.88 * foldAt(Math.min(1, Math.min(...ways) / PLEATS.half))
+}
+
 /** How far the leather of the back comes out at a point. It is deep at the buttons, and shallow folds go from one to the next. */
 export function puffAt(x: number, y: number): number {
   const [u, v] = [x / TUFT.x + (y + TUFT.low) / TUFT.y, x / TUFT.x - (y + TUFT.low) / TUFT.y]
   const [a, b] = [Math.abs(Math.sin(Math.PI * u)), Math.abs(Math.sin(Math.PI * v))]
-  const puff = 0.42 * foldAt(a) * foldAt(b) + 0.58 * ((a * a + b * b) / 2) ** 0.4
   const { inside } = insideTufts(x, y)
+  const share = Math.min(1, Math.max(0, (PLEATS.from - inside) / (PLEATS.from - PLEATS.full)))
+  const quilted = 0.42 * foldAt(a) * foldAt(b) + 0.58 * ((a * a + b * b) / 2) ** 0.4
+  const puff = quilted + (pleatAt(x, y) - quilted) * share * share * (3 - 2 * share)
   return -4 + Math.sqrt(1 - (1 - Math.min(1, Math.max(0, inside) / 18)) ** 2) * (16 + puff * 13)
 }
 
