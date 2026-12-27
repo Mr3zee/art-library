@@ -1744,7 +1744,8 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
   The hook of the ring is always in the wall, also without a ring (`tagRing.ts`). The ring has ten tags of card, and each tag hangs on a short loop of string.
   An old label is the paper strip that it was on its shelf. It is tucked into two slits of a tag and never changes its form (`tagForm.ts`). `planTags`
-  (`ringPlan.ts`) gives the places of the tags: each strip is visible below the tag in front of it. At rest, the ring is two drawings: the brass with
+  (`ringPlan.ts`) gives the places of the tags: each strip is visible below the tag in front of it. The words about the
+  chosen label are on a taller card behind all tags, on its own shorter loop. At rest, the ring is two drawings: the brass with
   the nail of the spare labels, and the papers with their strings.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
 - `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the

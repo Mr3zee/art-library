@@ -264,7 +264,7 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
         ))}
         {told && (
           <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null || leavingId !== null}>
-            <strong dir="auto">{words.label(told.name, told.bookCount)}</strong>
+            <strong>{words.label(told.name, told.bookCount)}</strong>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
               {notice ?? (isLost ? words.isLost : words.comesBack)(told.name, told.bookCount)}
             </p>
