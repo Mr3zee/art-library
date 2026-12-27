@@ -238,6 +238,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     ),
     cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     felt: felt(tokens['color.ribbon.dropped']),
+    /** The felt of the lift: the color of the lining in the drawer of the desk. */
+    darkFelt: felt(tokens['color.pad.tin'], false, true),
     feather: feathers.look,
     featherShadow: feathers.shadow,
   }

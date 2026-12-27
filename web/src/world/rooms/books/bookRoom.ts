@@ -16,6 +16,7 @@ import { lamp } from '../../objects/LampObject.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { letters } from '../../objects/Letters.ts'
 import { cartLever, lever } from '../../objects/LeverObject.ts'
+import { lift } from '../../objects/LiftObject.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
@@ -71,7 +72,7 @@ export const room: RoomDescription = {
   },
   shutter: 'slats',
   furniture,
-  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
+  objects: { lever, cartLever, lamp, bell, duster, drawers, lift, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
   fixings: {
     lever: 'cabinet',
     cartLever: 'cart',
@@ -79,6 +80,7 @@ export const room: RoomDescription = {
     bell: 'wall',
     duster: 'wall',
     drawers: 'cabinet',
+    lift: 'cabinet',
     note: 'wall',
     sign: 'cart',
     labels: 'boards',

@@ -202,9 +202,9 @@ export function useCatalog(
     close()
     if (isKey) focus.focusItem(`drawer-${String(drawer)}`)
   }
-  /** The item goes to its place, and the drawer stays open until then. */
+  /** The item goes to its place. Without a lift, it comes out of the drawer, so the drawer stays open until then. */
   const send = (action: () => void) => {
-    if (engine) setIsInUse(true)
+    if (engine && !engine.objects.lift) setIsInUse(true)
     setIsTurned(false)
     focus.focusRoom()
     action()

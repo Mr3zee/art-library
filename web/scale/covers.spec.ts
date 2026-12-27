@@ -242,7 +242,7 @@ test('after a visit, no own book shows the place of a title that is gone', async
     const pictures = [...(Reflect.get(field, 'actors') as Map<string, { picture: string | null }>).values()].flatMap(({ picture }) => picture ?? [])
     return { titles: pictures.length, lost: pictures.filter((picture) => !covers.urls.includes(picture)) }
   })
-  // A new book gets the title when it comes out of a drawer.
+  // A new book gets the title when it comes up with the lift.
   await page.evaluate((title) => {
     const { field, covers } = window.room.engine
     const place = field.places.find(({ book }) => book.title === title)

@@ -12,6 +12,10 @@ export const DEPTH: Record<CardKind, number> = { find: CARD_Z, hand: CARD_Z + 1.
 /** While books come out, the edge of the card stands on the drawer. */
 const OVERLAP = 14
 const GAP = 2
+/** The guide is so far behind the card. */
+export const GUIDE_BEHIND = 10
+/** The air between a card and the counter of the lift below it, in millimeters. */
+const OVER_COUNTER = 2
 
 export interface CardPlace {
   rect: Rect
@@ -24,17 +28,19 @@ export interface CardPlace {
 }
 
 /**
- * The index card stands on its open drawer. In a narrow window, the camera is at the part of the bookcase with the drawer.
+ * The index card stands on its open drawer, or above the counter of the lift when it reaches over it. In a narrow window, the camera is at the part of the bookcase with the drawer.
  *
+ * @param isList the card of a list moves aside for its books, and it can pass over the counter then
  * @param target the place in the room that gets books from the drawer now, or `null`. The card then makes way for them.
  */
-export function placeCard(framing: Framing, room: Room, drawer: number, target: number | null): CardPlace {
+export function placeCard(framing: Framing, room: Room, drawer: number, isList: boolean, target: number | null): CardPlace {
   const margin = tokens['size.near-margin']
   const width = Math.min(tokens['size.near-card'], framing.width - 2 * margin)
   const height = tokens['size.near-card-height']
   const place = room.drawers[drawer] ?? { x: 0, y: 0, width: 0, height: 0 }
   const middle = place.x + place.width / 2
-  const front = placeOnWindow(framing, { left: place.x, right: place.x + place.width, bottom: place.y, top: place.y + place.height }, CARD_Z, nearestStop(framing, middle))
+  const stop = nearestStop(framing, middle)
+  const front = placeOnWindow(framing, { left: place.x, right: place.x + place.width, bottom: place.y, top: place.y + place.height }, CARD_Z, stop)
   const tilt = (drawer % 2 === 0 ? 1 : -1) * (0.018 + ((drawer * 37) % 5) * 0.002)
   const drawerX = front.left + front.width / 2
   const last = framing.width - margin - width
@@ -44,5 +50,13 @@ export function placeCard(framing: Framing, room: Room, drawer: number, target: 
   const x = beside.find((each) => each >= margin && each <= last) ?? centered
   // The lower corner doesn't touch the drawer.
   const dip = Math.abs(Math.sin(tilt)) * Math.min(width / 2, Math.abs(drawerX - x - width / 2) + front.width / 2)
-  return { rect: { left: x, top: Math.max(margin, front.top - height - dip - GAP), width, height }, drawerX, drawerY: front.top, tilt }
+  let bottom = front.top - dip - GAP
+  if (room.lift) {
+    // The counter is higher than the drawers, and the guide is the lowest sheet over it.
+    const { counter, over } = room.lift
+    const below = placeOnWindow(framing, { left: counter.left - over, right: counter.right + over, bottom: counter.bottom, top: counter.top + OVER_COUNTER }, CARD_Z - GUIDE_BEHIND, stop)
+    const reach = Math.abs(Math.sin(tilt)) * (width / 2)
+    if (isList || (x - reach < below.left + below.width && x + width + reach > below.left)) bottom = Math.min(bottom, below.top - reach)
+  }
+  return { rect: { left: x, top: Math.max(margin, bottom - height), width, height }, drawerX, drawerY: front.top, tilt }
 }

@@ -1,7 +1,7 @@
 import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
-import type { WorldElement } from '../types.ts'
+import type { Drive, WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
@@ -41,6 +41,29 @@ const inStack: Pick = (items) => STACK(items).slice(1, 2)
 /** @param binding as the client names it */
 const bound = (binding: string, title: string) => oneWith(`book "${title}" with the binding ${binding}`, (each) => each.title === title && each.binding === binding)
 const CLOTH = 'The Fellowship of the Ring'
+
+/** The tallest book that the catalog of the demo knows and the library doesn't have, and the thinnest one. */
+const TALLEST_BOOK = '9780140275360'
+const THINNEST_BOOK = '9780140328721'
+/** The card with a found book lies in front of its drawer. */
+const found = (isbn: string): Drive => inTurn(pressed('drawer-2'), filled('ISBN, title, or author', isbn, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor())
+/** The new book stays on the platform at the top, because its way across the room isn't free. */
+const waitsOnLift = (isbn: string): Drive => async (page) => {
+  await found(isbn)(page)
+  await page.evaluate(() => { window.room.engine.field.isWayFree = (depth) => depth === 0 })
+  await word(ON_CART, '.catalog-card')(page)
+  await page.waitForFunction(() => window.room.engine.objects.lift?.isUp === true)
+  // A book that waits counts as a motion, and the picture needs a room at rest.
+  await page.evaluate(() => {
+    const { motor, field } = window.room.engine
+    motor.stop(Reflect.get(field, 'step') as (seconds: number) => boolean)
+  })
+}
+const LIFT = ['piece:bookcase', 'objects.lift', 'objects.drawers'] as const
+/** The picture is as large as the lift, and the cabinet goes over its edge. */
+const AT_LIFT = { parts: LIFT, fit: ['objects.lift'] } as const
+/** All new books, by their titles. */
+const NEW_ONES: Pick = (items) => items.filter(({ title }) => ['Matilda', 'The Iliad', 'Fantastic Mr. Fox'].includes(title))
 
 /** A book of the first board of the view shows its front. */
 const showFront = turnedTimes(titled('Sapiens'), 2)
@@ -82,6 +105,32 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
+    ...NO_WORDS, ...AT_LIFT, id: 'books-lift', name: 'Lift for new books', room: 'books', zone: 'Bookcase', files: ['world/objects/LiftObject.ts', 'world/objects/liftForm.ts', 'world/objects/liftPlan.ts', 'world/objects/furniture.ts'], url: '/', ground: 'floor',
+    context: 'The foot of the bookcase and the drawers, because the counter of the lift is a part of the cabinet.',
+    states: [
+      { name: 'Shut', near: [0.7, 0.5] },
+      { name: 'Open and empty', near: [0.5, 0.3], go: (page) => page.evaluate(() => { window.room.engine.objects.lift?.jump('up') }) },
+      { name: 'With the tallest book', items: NEW_ONES, fit: ['objects.lift', 'objects.drawers'], near: [0.7, 0.4], go: waitsOnLift(TALLEST_BOOK) },
+      { name: 'With the thinnest book', items: NEW_ONES, fit: ['objects.lift', 'objects.drawers'], near: [0.7, 0.4], go: waitsOnLift(THINNEST_BOOK) },
+    ],
+    motions: [
+      { name: 'A new book comes up', how: 'Find a book with a card of a drawer, and press "On the wishlist cart".', parts: [...LIFT, ...CART], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: found(TALLEST_BOOK), play: word(ON_CART, '.catalog-card') },
+      { name: 'Three books come up', how: 'Add three books, one after the other, before the first one is on the cart.', parts: [...LIFT, ...CART], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], play: async (page, step) => {
+        for (const isbn of [NEW_BOOK, TALLEST_BOOK, THINNEST_BOOK]) {
+          const field = page.locator('.catalog-card').getByRole('textbox', { name: 'ISBN, title, or author' }).first()
+          const place = page.locator('.catalog-card').getByRole('button', { name: ON_CART }).first()
+          if (!(await field.isVisible())) await press(page, 'drawer-2')
+          for (let waits = 0; waits < 60 && !(await field.isVisible()); waits++) await step(5)
+          await field.fill(isbn)
+          for (let waits = 0; waits < 60 && !(await place.isVisible()); waits++) await step(5)
+          await place.click()
+          await step(30)
+        }
+      } },
+      { name: 'It shuts', how: 'The new book is on its way across the room.', before: (page) => page.evaluate(() => { window.room.engine.objects.lift?.jump('up') }), play: (page) => page.evaluate(() => { window.room.engine.objects.lift?.wake() }) },
+    ],
+  },
+  {
     ...NO_WORDS, id: 'books-cart', name: 'Library cart of the wishlist', room: 'books', zone: 'Cart', files: ['world/objects/furniture.ts', 'world/objects/plans.ts'], url: '/', parts: ['piece:cart', 'piece:cart boards'], ground: 'floor',
     states: [
       { name: 'Empty', near: [0.2, 0.1] },
@@ -102,7 +151,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       } },
       { name: 'A book gets another place', how: 'Drag a book to another place on the cart.', parts: CART, itemsOf: ['cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Kafka on the Shore'), await pointOf(page, 'Labyrinths')) } },
       { name: 'A book goes to a shelf', how: 'Drag a book from the cart to a shelf. It belongs to the library then.', parts: [...CART, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'The Goldfinch'), await pointOf(page, 'Sapiens'), 50) } },
-      { name: 'A new book comes from the drawer', how: 'Find a book with a card of a drawer, and press "On the wishlist cart".', parts: [...CART, 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
+      { name: 'A new book comes from the lift', how: 'Find a book with a card of a drawer, and press "On the wishlist cart".', parts: [...CART, 'piece:bookcase', 'objects.lift', 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
       { name: 'Pushes a book of the library back', how: 'Drag a book of the library to the cart, and let it go.', parts: [...CART, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
     ],
   },

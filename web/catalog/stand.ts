@@ -1,9 +1,10 @@
 import {
   Box3, CanvasTexture, Color, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
-  type InstancedBufferAttribute, type Material, type Scene,
+  type BufferGeometry, type InstancedBufferAttribute, type Material, type Scene,
 } from 'three'
 import type { Engine } from '../src/world/Engine.ts'
 import { DRAW_ORDER } from '../src/world/drawOrder.ts'
+import { rangesOf } from '../src/world/joinPieces.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
 import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
@@ -61,6 +62,8 @@ interface Part {
   object: Object3D
   /** Only this instance of the thing. */
   index: number | null
+  /** Only the piece with this name. The room draws some pieces together, see `joinPieces`. */
+  piece?: string
 }
 
 /** Only the things on this layer are in the picture and give a shadow. */
@@ -163,10 +166,10 @@ export class Stand {
       const found: Part[] = []
       const wanted = name.slice('piece:'.length)
       // Not each board of a wall has a name, but the product draws all of them together, after the furniture.
-      const isWanted = (mesh: Mesh) => (name === 'walls' ? mesh.renderOrder === DRAW_ORDER.wall : mesh.name === wanted)
+      const isWanted = (mesh: Mesh) => (name === 'walls' ? mesh.renderOrder === DRAW_ORDER.wall : mesh.name === wanted || rangesOf(mesh.geometry, wanted).length > 0)
       const { group } = this.engine.objects.lever
       const room = topBelow(group, this.engine.root)
-      room.traverse((object) => { if (object instanceof Mesh && isWanted(object as Mesh)) found.push({ object, index }) })
+      room.traverse((object) => { if (object instanceof Mesh && isWanted(object as Mesh)) found.push({ object, index, piece: wanted }) })
       if (found.length === 0) throw new Error(`The room has no "${name}".`)
       return found
     }
@@ -193,14 +196,14 @@ export class Stand {
     return this.meshesOf(this.parts)
   }
 
-  private meshesOf(parts: readonly Part[]): { mesh: Mesh; index: number | null }[] {
-    const found: { mesh: Mesh; index: number | null }[] = []
-    const add = (object: Object3D, index: number | null) => {
+  private meshesOf(parts: readonly Part[]): { mesh: Mesh; index: number | null; piece: string }[] {
+    const found: { mesh: Mesh; index: number | null; piece: string }[] = []
+    const add = (object: Object3D, index: number | null, piece: string) => {
       if (!object.visible) return
-      if (object instanceof Mesh) found.push({ mesh: object as Mesh, index })
-      for (const child of object.children) add(child, index)
+      if (object instanceof Mesh) found.push({ mesh: object as Mesh, index, piece })
+      for (const child of object.children) add(child, index, piece)
     }
-    for (const { object, index } of parts) if (isShown(object)) add(object, index)
+    for (const { object, index, piece = '' } of parts) if (isShown(object)) add(object, index, piece)
     return found
   }
 
@@ -266,13 +269,12 @@ export class Stand {
     }
     const books = this.engine.pulled.group
     const hasBook = parts.some(({ object }) => object === books)
-    for (const { mesh, index } of this.meshesOf(parts)) {
+    for (const { mesh, index, piece } of this.meshesOf(parts)) {
       // A shade and a halo of light are no edge of the element.
       if (mesh.material instanceof ShaderMaterial || (hasBook && isBelow(mesh, books))) continue
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
       if (!(mesh instanceof InstancedMesh)) {
-        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-        if (mesh.geometry.boundingBox) add(mesh.geometry.boundingBox, mesh.matrixWorld, reach?.range?.value)
+        add(boxOfPiece(mesh.geometry, piece), mesh.matrixWorld, reach?.range?.value)
         continue
       }
       const many = mesh as InstancedMesh
@@ -595,10 +597,11 @@ export class Stand {
     })
     changed.push(() => { for (const [object, mask] of before) object.layers.mask = mask })
     const seen = new Set<Mesh>()
-    for (const { mesh, index } of this.meshes) {
+    for (const { mesh, index, piece } of this.meshes) {
       if (seen.has(mesh)) continue
       seen.add(mesh)
       lift(mesh)
+      changed.push(drawOnly(mesh.geometry, piece))
       if (index !== null && mesh instanceof InstancedMesh) changed.push(keepOnly(mesh as InstancedMesh, index))
     }
     if (itemIds.size > 0) {
@@ -672,6 +675,35 @@ function keepOnly(mesh: InstancedMesh, index: number): () => void {
     matrices.array.set(before)
     matrices.needsUpdate = true
   }
+}
+
+/** Where a piece is in a geometry of several joined pieces, or `null` when the geometry has only one piece. */
+function rangeOfPiece(geometry: BufferGeometry, name: string): { start: number; end: number } | null {
+  const ranges = name === '' ? [] : rangesOf(geometry, name)
+  if (ranges.length === 0) return null
+  return { start: Math.min(...ranges.map(({ start }) => start)), end: Math.max(...ranges.map(({ start, count }) => start + count)) }
+}
+
+function boxOfPiece(geometry: BufferGeometry, name: string): Box3 {
+  const range = rangeOfPiece(geometry, name)
+  const box = new Box3()
+  if (!range) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    return box.copy(geometry.boundingBox ?? box)
+  }
+  const { index } = geometry
+  const points = geometry.getAttribute('position')
+  for (let at = range.start; at < range.end; at++) box.expandByPoint(new Vector3().fromBufferAttribute(points, index ? index.getX(at) : at))
+  return box
+}
+
+/** Leaves out the other pieces of a joined geometry. @returns puts them back */
+function drawOnly(geometry: BufferGeometry, name: string): () => void {
+  const range = rangeOfPiece(geometry, name)
+  if (!range) return () => undefined
+  const { start, count } = geometry.drawRange
+  geometry.setDrawRange(range.start, range.end - range.start)
+  return () => { geometry.setDrawRange(start, count) }
 }
 
 /** Dark in the middle and nothing at the edge. */

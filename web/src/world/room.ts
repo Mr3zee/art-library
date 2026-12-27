@@ -1,6 +1,7 @@
 import type { ShapeView } from 'art-library-client'
 import { Vector3 } from 'three'
 import type { Tokens } from '../design/schema.ts'
+import { bookLift, type LiftPlace } from './objects/liftPlan.ts'
 import { drawersOf, type DrawerPlace } from './objects/plans.ts'
 
 /**
@@ -24,6 +25,8 @@ export interface Room {
   bays: readonly Bay[]
   /** The fronts of the drawers in the base, from the left to the right. */
   drawers: readonly DrawerPlace[]
+  /** The lift for new things, in a counter in front of the base. */
+  lift: LiftPlace | null
   bayWidth: number
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
   duster: { x: number; y: number }
@@ -109,6 +112,7 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
   // An upright between two bays is in the view from each of them.
   const upright = (bays[Math.max(0, Math.ceil(shape.bays / 2) - 1)]?.right ?? 0) + stile / 2
   const width = cartRight + CART_LEVER_MM + margin
+  const lift = bookLift(bays.at(-1) ?? { left: 0, right: 0 }, floor, opening.bottom)
   return {
     width,
     ends: { left: -BESIDE_MM, right: width + BESIDE_MM },
@@ -121,7 +125,8 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     bookcase: { left: margin, right: opening.right, bottom: floor, top },
     opening,
     bays,
-    drawers: drawersOf({ bays, bayWidth: shape.boardMm, floor }, tokens),
+    drawers: drawersOf({ bays, bayWidth: shape.boardMm, floor }, tokens).filter(({ x, width: each }) => x + each <= lift.counter.left - lift.over),
+    lift,
     bayWidth: shape.boardMm,
     cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
     duster: { x: aisle, y: opening.top - 6 },

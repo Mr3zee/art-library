@@ -19,7 +19,7 @@ void test('the pile of a list comes and goes in front of its card', async () => 
   await room.rest()
   engine.objects.drawers.open([DRAWER])
   await room.rest()
-  const place = placeCard(frameRoom(innerWidth, innerHeight, engine.room, tokens), engine.room, DRAWER, null)
+  const place = placeCard(frameRoom(innerWidth, innerHeight, engine.room, tokens), engine.room, DRAWER, false, null)
   const { rect, tilt } = place
   const element = (className: string) => Object.assign(document.createElement('div'), { className }) as HTMLElement
   const sheet = new CardSheet(engine.materials, { width: rect.width / UNIT, height: rect.height / UNIT, tilt })

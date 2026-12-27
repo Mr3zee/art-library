@@ -36,6 +36,7 @@ export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
     width: room.width + CART_LEVER_MORE_MM,
     ends: { ...room.ends, right: room.ends.right + CART_LEVER_MORE_MM },
     drawers: drawersOf(bays[0] ?? { left: 0, right: 0 }, floor + LEG_MM, opening.bottom),
+    lift: null,
     bell: { x: free, y: 405 },
     // There is little wall between the phone and the crate, so the ring of old labels hangs beside the spare label.
     spare: { x: free - 3, y: 290 },

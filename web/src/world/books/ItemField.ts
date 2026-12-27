@@ -2,6 +2,7 @@ import type { BookView } from 'art-library-client'
 import { Matrix4, Vector3, type Group, type Ray } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import type { LiftNeeds, LiftRun } from '../objects/liftPlan.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
@@ -101,6 +102,15 @@ export interface BookOnTrap {
   isFalling: boolean
 }
 
+/** The lift for single new things, as the field sees it. */
+export interface Lift {
+  readonly run: LiftRun
+  /** The part of the front that the open flaps need. */
+  readonly region: Region
+  /** Something changed that the lift waits for. */
+  wake: () => void
+}
+
 /** A new book in the drawer. */
 interface NewBook {
   place: Place
@@ -194,6 +204,8 @@ export class ItemField {
   private expected: { book: BookView; drawer: DrawerSpace } | null = null
   /** The index card of a new book is still on its way into the drawer. */
   private isBlocked = false
+  /** The new book for which each piece of furniture shows a board now. One can come with the lift while another one comes out of a drawer. */
+  private readonly served = new Map<Area, Actor>()
   /** The new books that are still in the drawer, by their IDs. */
   private readonly queue = new Map<string, NewBook>()
   private lastThud = 0
@@ -208,10 +220,14 @@ export class ItemField {
    * book goes there in front of the reader.
    */
   onEmerge: (place: Place, isMany: boolean) => boolean = () => true
+  /** The new book from the lift starts its way across the room. */
+  onAcross: (place: Place) => void = () => undefined
   /** The last book left the drawer. */
   onDrawerFree: () => void = () => undefined
   /** A card stands in front of the book, so its head can't come out of the row. */
   isBehindCard: (actor: Actor) => boolean = () => false
+  /** The lift for single new things, or `null` in a room without one. The room sets it. */
+  counterLift: Lift | null = null
   /** The drawer is out, so its books have space. */
   isOut: (drawer: DrawerSpace) => boolean = () => true
   /** An index card waits until nothing is in front of the shelves. The new books let it go first, because a long list would keep it. */
@@ -638,6 +654,7 @@ export class ItemField {
   /** No other book is in front of this one now or later on its way. */
   private isColumnFree(actor: Actor, isHandLost = false): boolean {
     const region = (actor.isAtDrawer ? actor.drawerRegion : null) ?? this.regionOf(actor.pose, actor)
+    if (!actor.isOnLift && !this.isLiftClear(region)) return false
     return [...this.actors.values()].every((other) => {
       if (other === actor || (other.mode !== 'hand' && other.mode !== 'flight') || other.isBehindLanes || other.isInside || (other.isBehind && !other.hasLane)) return true
       // A group that didn't start yet lets the book pass.
@@ -688,6 +705,7 @@ export class ItemField {
 
   /** A book over the drawer takes its lane. The book in the hand is in front of it, because the hand can go anywhere. */
   private leaveDrawer(actor: Actor): boolean {
+    if (actor.isFromLift && !this.isPlaceReady(actor)) return false
     const lane = this.nextLane(actor, this.held)
     if (!this.isHandInFront(actor, this.held) || !this.isColumnFree(actor) || !this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false)) return false
     actor.setLane(lane)
@@ -700,7 +718,7 @@ export class ItemField {
    * @param isOpening a group of books that didn't start yet waits for doors that open, and doors that close wait for the group
    */
   isFrontFree(isOpening: boolean): boolean {
-    if (this.pulled || this.awayId !== null) return false
+    if (this.pulled || this.awayId !== null || this.counterLift?.run.isShut === false) return false
     const isGroupReady = isOpening && this.shuffle?.time === 0
     return [...this.actors.values()].every((actor) => actor.mode === 'shelf' || (actor.isAtCrate && !actor.isRiding) || (isGroupReady && actor.isRiding) || (isOpening && actor.isBehind && !actor.hasLane) || (isAlone(actor) && !actor.isShortOfLane && !actor.isGoingIn && !actor.isAtDrawer))
   }
@@ -759,6 +777,7 @@ export class ItemField {
     this.plain.clear()
     this.shuffle = null
     this.queue.clear()
+    this.counterLift?.wake()
     this.expected = this.listDrawer = null
     this.mount()
     // The step says that the drawer of the catalog is free.
@@ -845,7 +864,7 @@ export class ItemField {
       const { drawer, isSingle } = source
       if (isSingle) this.expected = null
       this.queue.set(itemId, { place, drawer, isMany: !isSingle, since: performance.now() })
-      this.materials.book.uDrawer.value = drawer.bottom
+      if (!drawer.platform) this.materials.book.uDrawer.value = drawer.bottom
       this.covers.request(place.book, true)
     }
     if (this.queue.size === 0) return
@@ -861,7 +880,7 @@ export class ItemField {
       // A single book doesn't wait for the rest of a list. The books for the visible boards are next, so the shelves travel less.
       const waiting = [...this.queue.values()]
       const next = waiting.find(({ isMany }) => !isMany) ?? waiting.find(({ place }) => this.boards.isInView(place)) ?? waiting[0]
-      if (!next || (this.isBlocked && !next.isMany) || !this.isOut(next.drawer) || this.isCardWaiting() || !this.isCardAway()) break
+      if (!next || (this.isBlocked && !next.isMany) || !(next.drawer.platform ? this.counterLift?.run.isFree : this.isOut(next.drawer)) || this.isCardWaiting() || !this.isCardAway()) break
       const { place, drawer, isMany, since } = next
       const { book } = place
       // Books that wait for a free way across the shelves go before the next new one.
@@ -880,6 +899,7 @@ export class ItemField {
         continue
       }
       const actor = this.add(place)
+      if (drawer.platform) this.counterLift?.run.take(book.itemId)
       actor.isSilent = isMany
       this.limitTip(actor)
       actor.emerge(drawer, speedFor(this.queue.size))
@@ -1039,11 +1059,28 @@ export class ItemField {
     return actor.isCut || (floor > bottom - 1 && floor + actor.size.height < top + 1)
   }
 
+  /**
+   * The board of the book is in the view and at rest. A new thing waits for it on the platform of the lift, and then it goes to its place in one way.
+   * The furniture starts to move there when the lift takes the thing, see `onEmerge`.
+   *
+   * The furniture shows the place of one new book until this book goes across. Otherwise two books for different boards would move it to and fro without an end.
+   * A book in front of the furniture is served before one on the platform, because it can stand in the way of that one.
+   */
+  private isPlaceReady(actor: Actor): boolean {
+    const { area } = actor.place
+    if (!this.isStill(area) && !this.isHeld(area)) return false
+    const served = this.served.get(area)
+    const isFree = !served || served === actor || this.actors.get(served.place.book.itemId) !== served || !served.isEmerging || served.isGoingAcross || (served.isAtDrawer && !actor.isAtDrawer)
+    if (isFree) this.served.set(area, actor)
+    return this.isShownWhole(actor) || (isFree && this.onHidden(actor.place))
+  }
+
   /** Books come out of the boards of this furniture or go to them. The boards wait for them. */
   isAwaited(area: Area): boolean {
     if (this.pulled?.inRow && this.awayId !== null && this.boards.of(this.awayId)?.area === area) return true
     return [...this.moving].some((actor) => {
-      if (actor.isBehind) return this.standOf(actor).area === area
+      // A new book in the drawer or on the platform waits for the boards, so they can't wait for it.
+      if (actor.isBehind && !actor.isAtDrawer) return this.standOf(actor).area === area
       // A book from a drawer waits for the boards, until it goes to one of them.
       if (actor.mode !== 'flight' || actor.isLeaving || (actor.isEmerging && !actor.isGoingAcross)) return false
       return actor.place.area === area || (actor.isRiding && (actor.cutArea === area || (!actor.isClear && this.standOf(actor).area === area)))
@@ -1478,6 +1515,7 @@ export class ItemField {
     this.instances.uploadSizes()
     this.instances.uploadTraits()
     this.uploadMatrices()
+    if (this.counterLift && (this.counterLift.run.load !== null || !this.counterLift.run.isShut)) this.counterLift.wake()
     const { hasBooksInDrawer } = this
     if (this.hadBooksInDrawer && !hasBooksInDrawer) this.onDrawerFree()
     this.hadBooksInDrawer = hasBooksInDrawer
@@ -1505,7 +1543,7 @@ export class ItemField {
       this.isLabelBefore() ||
       !this.isWayFree(depthOf(shuffle), true) ||
       [...this.actors.values()].some((actor) => {
-        if (actor.isRiding) return actor.isLifting || !this.isStackOpen(actor)
+        if (actor.isRiding) return actor.isLifting || !this.isStackOpen(actor) || !this.isLiftClear(this.wayOf(actor))
         if (!isAlone(actor)) return false
         if (actor.isGiven) return actor.isPassing && actor.lane < shuffle.lanes
         // The other single books are in front of the group before it starts, and the ones that leave are gone.
@@ -1517,7 +1555,13 @@ export class ItemField {
   /** The way of a flying book is free. */
   private readonly isOpen = (actor: Actor, gate: Gate): boolean => {
     if (gate === 'column') return actor.isAtDrawer ? this.leaveDrawer(actor) : this.leaveRow(actor)
-    if (gate === 'still') return (this.isStill(actor.place.area) || this.isHeld(actor.place.area)) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
+    // A book from a drawer goes across near the furniture. The ones from the lift go in front of the flaps.
+    if (gate === 'still' && !this.isPastLift(actor) && !this.isLiftClear(this.wayOf(actor))) return false
+    if (gate === 'still') {
+      const isFree = this.isOpen(actor, 'way') && this.isPlaceReady(actor)
+      if (isFree && actor.isFromLift) this.onAcross(actor.place)
+      return isFree
+    }
     if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x - DRIFT_MM, actor.cratePose.x + actor.size.thickness) ?? true
     if (gate === 'strip') return this.isStripAway()
     if (gate === 'drawer') return this.isDrawerOpen(actor)
@@ -1541,7 +1585,7 @@ export class ItemField {
     }
     if (gate === 'crate' && actor.isKept && (this.mustShift || this.trap?.isShut === false || [...this.actors.values()].some((other) => other.mode === 'crate' && !other.standX.isAtRest))) return false
     if (gate === 'crate') return ![...this.actors.values()].some((other) => other !== actor && (other.isAtCrate || other.isLeavingCrate || (other.isGiven && other.lane < actor.lane)) && isBeside(other, actor))
-    if (!this.areLabelsStill()) return false
+    if (!this.areLabelsStill() || !this.isLiftClear(this.goalRegionOf(actor))) return false
     if (!(actor.isInGroup ? this.areDoorsStill() : this.isWayFree(0, false)) || (actor.isDropping && !this.isShownWhole(actor))) return false
     if (!this.hasAirInStack(actor)) return false
     const own = actor.wantedSpace
@@ -1653,10 +1697,48 @@ export class ItemField {
     }
   }
 
+  /** The flaps of the lift are shut, or this part of the front is beside them. */
+  private isLiftClear(region: Region): boolean {
+    return !this.counterLift || this.counterLift.run.isShut || !isMeeting(region, this.counterLift.region)
+  }
+
+  /** The book is so far in front that it passes the open flaps. */
+  private isPastLift(actor: Actor): boolean {
+    return actor.lane > 0 && actor.hasLane && actor.isInLane && !actor.isGoingIn
+  }
+
+  /** The part of the front that the book covers at the end of its way. */
+  private goalRegionOf(actor: Actor): Region {
+    return this.regionOf({ ...actor.pose, ...actor.end }, actor, actor.end)
+  }
+
+  /** The book is on its way through the place of the flaps, or it goes there. */
+  private isCrossingLift(actor: Actor, { region }: Lift): boolean {
+    if ((actor.mode !== 'hand' && actor.mode !== 'flight') || actor.isOnLift || actor.isAtCrate || actor.isInside) return false
+    if (!this.isPastLift(actor)) return isMeeting(this.wayOf(actor), region)
+    return actor.mode === 'flight' && !actor.isLeaving && isMeeting(this.goalRegionOf(actor), region)
+  }
+
+  /** What the lift waits for. It asks in each frame in which it can move. */
+  readonly needsOfLift = (): LiftNeeds => {
+    const { counterLift: lift } = this
+    if (!lift) return { isCrossed: false, hasNext: false }
+    const { load, winch } = lift.run
+    if (load !== null && !this.actors.get(load)?.isOnLift) lift.run.leave(load)
+    const hasNext = !this.isBlocked && [...this.queue.values()].some(({ drawer }) => drawer.platform)
+    return {
+      // The way to the front must be free before the thing comes up, because it can't wait between the flaps for something that waits for them.
+      isCrossed: winch.isDown && (!this.areDoorsStill() || !this.areLabelsStill() || !this.isWayFree(0, false) || [...this.actors.values()].some((actor) => this.isCrossingLift(actor, lift))),
+      hasNext: hasNext && !lift.run.isShut,
+    }
+  }
+
   /** No other book is over the drawer of this one, and none passes there near the shelves. */
   private isDrawerOpen(actor: Actor): boolean {
     const { drawerRegion: region, drawer } = actor
     if (!region || !drawer) return true
+    if (drawer.platform) return drawer.platform.isRising
+    if (!this.isLiftClear(region)) return false
     if (!this.isOut(drawer) || !this.areDoorsStill()) return false
     return ![...this.actors.values()].some((other) => {
       if (other === actor) return false

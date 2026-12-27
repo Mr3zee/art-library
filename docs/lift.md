@@ -1,6 +1,6 @@
 # The lift for new things
 
-Status: a plan. Nothing of it is built. It follows P-221 and P-228: a new book, can, or case comes into the room at its full size, through a lift in a low
+Status: step 1, the lift of the book room, is built. Steps 2 and 3 are a plan. It follows P-221 and P-228: a new book, can, or case comes into the room at its full size, through a lift in a low
 counter of the card catalog.
 
 - Sections 1 and 2 are for the stakeholder, with the [questions](#7-questions-for-the-stakeholder).
@@ -53,8 +53,8 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 | Part | Motion | What drives it | Seen from the fixed view |
 |---|---|---|---|
 | Crank with a wooden grip | Turns to open, turns back to shut, and turns with the platform | The reader's order. The hand isn't shown, as with the levers. | Always |
-| Two flaps with brass edges | Swing up from flat to upright, on hinges at the left and the right end of the opening | A cord from the winch | Always |
-| Platform with felt, a brass edge, and a back rest | Up and down | Two cords over the winch | Only near the top |
+| Two oak flaps with brass on their free edge | Swing up from flat until they lean 12 degrees to the outside, on hinges at the left and the right end of the opening | A cord from the winch | Always |
+| Oak platform with a dark felt, a brass edge, and a low oak rail at its back | Up and down | Two cords over the winch | Only near the top |
 | Two cords at the back wall of the shaft | Run with the platform | The winch | The first 10 mm |
 | Counterweight | Down when the platform goes up | Gravity | Never, see below |
 
@@ -67,8 +67,8 @@ opening. Three results:
 
 A thing that stands alone must not look as if it could fall:
 
-- A book of 6 mm can't stand on its edge. So the platform has a low back rest with felt, and the book leans on it. The opening is 88 deep and the thickest
-  book is 80, so 8 mm are left for the back rest and the air.
+- A book of 6 mm can't stand on its edge. So the platform has an oak rail with a felt face, 18 high, and the foot of the book stands against it. A higher rest would pull the eye from the book. The opening is 88 deep and the thickest
+  book is 80, so 8 mm are left for the rail and the air.
 - A can would roll. So the platform of the film room has the groove of the shelf boards (`GROOVE` in `rooms/films/furniture.ts`).
 
 ### The book room
@@ -78,12 +78,12 @@ A thing that stands alone must not look as if it could fall:
 | Base of the bookcase | Y 34 to 88 (`size.floor` 34, `size.base` 54), X 18 to 967 | The same |
 | Drawers | 8, each 107 × 29, at Y 49; X 41, 152, 263, 374, 504, 615, 726, 837 | The first 6 |
 | Way of a drawer | 86 to the front (`OPEN_MM`) | The same |
-| Counter | None | X 730 to 954, Z 0 to 108, Y 34 to 88 |
-| Top board of the counter | None | X 727 to 957, Z 0 to 111 |
-| Opening | None | 204 × 88: X 738 to 942, Z 9 to 97 |
-| Each flap | None | 102 × 88. Upright, it ends at Y 190. |
+| Counter | None | X 730 to 954, Z 0 to 121, Y 34 to 85.6. The pins of its hinges end at Y 88, because books and labels on their way to a lower board pass above that. |
+| Top board of the counter | None | X 727 to 957, Z 0 to 124 |
+| Opening | None | 204 × 88: X 738 to 942, Z 22 to 110. It starts in front of the knobs of the doors, which reach Z 20.4. |
+| Each flap | None | 102 × 88. Open, it ends at Y 195. |
 | Largest book | 262 high (`tallestBookMm`), 183 deep (`DEEPEST_BOOK_MM`), 80 thick (`THICKNESS_MM`) | It fits with its cover to the reader: 183 in 204, and 80 in 88. |
-| Way of the platform | None | 282: from Y −194 to Y 88. The shaft ends about 230 below the floor. |
+| Way of the platform | None | 282: from Y −196.4 to Y 85.6. The shaft ends about 230 below the floor. |
 | Crank | None | On the front, at the right end, with a radius of 13 |
 
 **The sketch needs one correction.** It has the counter at X 717. The sixth drawer ends at X 722, so it would slide out into the counter. The table moves the
@@ -92,7 +92,7 @@ counter 13 to the right. Then 5 mm are free beside the drawer and 21 mm beside t
 The letters come from `rangeOf` in `drawerLetters.ts`. With 6 drawers it gives **A–D, E–H, I–M, N–Q, R–U, V–Z** without a change.
 
 A book rides exactly square to the reader. Today a book in the hand of the catalog is turned by 80 degrees (`CARRY_YAW`). With this turn, the thickest book needs
-111 of depth, and the opening has 88. So it turns the last 10 degrees over the flaps, not in the opening.
+111 mm of depth, and the opening has 88. So it turns the last 10 degrees over the flaps, not in the opening.
 
 ### The film room
 
@@ -119,7 +119,7 @@ thing is:
 | Depth of the counter | Visible floor |
 |---|---|
 | 0 (the bookcase) | 34 mm |
-| 111 (book room) | 19 mm |
+| 124 (book room) | 17 mm |
 | 133 (option B of question 2) | 16 mm |
 | 215 (film room) | 4 mm |
 
@@ -133,7 +133,7 @@ P-089 says that no solid thing passes through another one. These ways cross the 
 |---|---|---|
 | A thing in the hand | `carry` in `ItemField.ts` lets it go down to 8 mm above the floor, right in front of the base. In the film room, the counter is there up to Y 214 and Z 212. | The hand holds the thing above the top of the counter while it is over the counter's X. The thing goes up along the pointer's way, with the spring of the hand. |
 | From the crate to a shelf, and back, in the film room | The rim of the crate is at Y 126 and the counter's top is at Y 214. A straight way cuts the corner of the counter. | The thing goes straight up over the crate to the height of the shelf first, and then to the left. In the book room, the rim is higher than the counter, so the way stays. |
-| Any thing that passes the lift while it works | The flaps and a thing on the platform are up to Z 97 or Z 202. | The lift has a region, as a drawer has today (`drawerRegion`). The flaps open only when the region is free, and other ways wait. |
+| Any thing that passes the lift while it works | The flaps and a thing on the platform are up to Z 110 or Z 202. | The lift has a region, as a drawer has today (`drawerRegion`). The flaps open only when the region is free, and other ways wait. |
 | Doors in front of free space of a bay | They turn on hinges at the front of the bay, over the counter. | The flaps wait for `areDoorsStill`, and a door waits for shut flaps. |
 | The duster, and the label of a shelf in the hand | They move in front of the lower row. | They wait for shut flaps, and the lift waits for them. |
 | An open drawer | It is beside the counter in both rooms. | Free, see the sizes. |
@@ -206,26 +206,26 @@ result by strips of pictures.
 ## 5. Costs against the limits
 
 Counted with the builders of the code, in Node: a drawer of the book room has 1,692 triangles (wood 224, brass 968, paper 500), and its base and frame have 4,984.
-The rest are estimates.
+The book room is measured with `budgets.spec.ts` in WebKit, with 2,000 books. The numbers of the film room's lift are estimates until step 2.
 
 | Limit | Today | The lift | Result |
 |---|---|---|---|
-| Book room at rest: below 150 draw calls | 144 | +3: flaps (wood), flaps (brass), crank | 147 |
-| Film room at rest: at most 160 draw calls | 155 (D-F3-5) | +3 | 158 |
-| Draw calls in a motion: 210 and 215 | Not found in the documents | +5 with the platform and its cords, and again for each shadow picture | Measure before the build |
-| Triangles, book room: 860,000 | Not found | About +2,500 for the lift, −3,384 for two drawers, in each picture | About even |
-| Triangles, film room: 800,000 | Not found | About +3,000 in each picture, so up to +9,000 in the lamp's frame with two shadow pictures | Measure before the build |
+| Book room at rest: below 150 draw calls | 145 | +3: the wood and the brass of the shut lift, and the shadow of the crank | 148 |
+| Film room at rest: at most 160 draw calls | 156, after two joins: the half column with the wood of the projector, and the shades on the floor | +3 | 159 |
+| Draw calls in a motion: 210 and 215 | Books 202 before the lift. Films 210 after the two joins. All when the lamp goes on or off. | Books +5, and -1 for the shades on the floor. Films +5. | Books 206. Films 215. |
+| Triangles, book room: 860,000 | 795,361 when the lamp goes on or off | The lift and its counter are there, and two drawers are gone | 787,749 |
+| Triangles, film room: 800,000 | 786,371 when the lamp goes on or off | About +6,000 with the counter, from the parts of the book room's lift. The moving parts have plain shadows. | About 792,400. Count the counter before the build. |
 | Shaders: 40 of 40 | 40 | 0. Use wood, brass, and felt materials that the room has, in the same form (plain or instanced). | 40 |
 | Upload in one frame: 750,000 bytes | Not found | Matrices of the flaps, the crank, and the platform: below 1,000 bytes | No change |
-| Scripts | `things` 271.7 kB, `World` 393.9 kB, `bookRoom` 42.9 kB, `filmRoom` 119.4 kB (limits) | About +8 kB in `things`, about even in `World` | Raise a limit to 2 % above the measured size |
+| Scripts | The limits before the lift: `things` 305.1 kB, `parts` 180.6 kB, `bookRoom` 51 kB | Measured with the lift of the book room: `things` 308.0 kB, `parts` 181.0 kB, `bookRoom` 52.9 kB | The limits are 2 % above the measured sizes: 314.1, 184.6, and 54 kB |
 
 How to stay in the limits:
 
 - The counter is a part of the geometry of the cabinet, so it costs no draw call.
-- The two flaps are one instanced mesh for each material. The grip of the crank is dark brass, or it costs one more call.
+- While the lift is shut, its flaps and its crank are one piece for each material. While it moves, the two flaps are one instanced mesh for each material, and the
+  crank and its grip are two more.
 - The platform, its cords, and the dark opening are drawn only while the flaps are open.
-- Check first that the film room already has instanced wood. If it hasn't, the flaps are plain meshes, which costs two more calls: 160, exactly the limit. Then draw both
-  flaps as one geometry while they are shut.
+- Check first that the film room already has instanced wood. If it hasn't, the moving flaps are plain meshes, which costs two more calls while they move.
 - The reading wheels give back more calls than the lift needs, see [their costs](reading-wheels.md#5-costs-against-the-limits).
 
 ## 6. Steps
@@ -271,7 +271,7 @@ Each step also updates the documents and the pages of the site, and the rows of 
 
 ## 7. Questions for the stakeholder
 
-Answered on 2026-12-27 (P-233): question 1 is B, questions 2, 3 and 5 are A, and question 4 is A by the coordinator. With B for question 1, a list of new books doesn't use the lift: it waits for the delivery crate of P-095, which must be designed and built before the old way out of the drawer is removed for lists.
+Answered on 2026-12-27 (P-233): question 1 is B, questions 2, 3 and 5 are A, and question 4 is A by the coordinator. With B for question 1, a list of new books doesn't use the lift. Since P-239, the delivery of a list is a porter's trolley. Until it is built, the books of a list come out of the drawer.
 
 **1. How does a list of several new books look?** A list can have 40 books and more.
 
@@ -316,9 +316,7 @@ function.
 
 | Point | What to do |
 |---|---|
-| The room at rest gets 3 more draw calls, and the film room then has 2 left | Build the lift and the wheels one after the other, with no other new object between them. |
-| No document has the triangles and the draw calls of the lamp's frame today | Run `budgets.spec.ts` with `BUDGET_LOG=1` before step 1, and write the numbers here. |
-| It isn't clear if 144 and 155 include shadow pictures | The same run shows it. |
+| The lift takes all that the film room has left: 159 of 160 draw calls at rest, and 215 of 215 with the lamp | The two joins of `joinPieces` made this room. The signs of the way can't be joined: the film room has only one way, its sign on the wall turns, and its sign on the column is outside of the view at rest. Each new thing in the film room needs its own savings first. |
 | The turn of the doors of a bay over the counter | `solids` and `collisions` in step 1. The doors are hinged at Z = 0 and as wide as half a bay. |
 | A thing in the hand rises over the counter | It is a new motion that the reader didn't ask for. Look at it in strips before the review. |
 | The way from the crate to a shelf becomes longer in the film room | `crateUse` and the budget of its motion |

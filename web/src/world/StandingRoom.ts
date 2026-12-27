@@ -7,6 +7,7 @@ import { DRAW_ORDER } from './drawOrder.ts'
 import { createFurnitureMaterials } from './materials/furnitureMaterials.ts'
 import type { Materials, SharedMaterials } from './materials/materials.ts'
 import type { PatientCompiler } from './materials/patience.ts'
+import { joinPieces } from './joinPieces.ts'
 import { buildHalfColumn } from './objects/column.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies, Role } from './objects/roles.ts'
@@ -130,13 +131,23 @@ export class StandingRoom {
 
   private buildFurniture() {
     const { room, materials, cart, description: { furniture } } = this
-    this.surroundings.push(...furniture.walls(room, materials).map((piece) => this.add(piece)))
+    this.surround(room, NO_WAYS)
     for (const piece of furniture.cabinet(room, materials, tokens)) this.add(piece)
     this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
     const spare = this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
     this.addCarrier(cart.rows, spare)
-    for (const piece of furniture.shades(room, materials, tokens)) this.add(piece)
+  }
+
+  /** Builds what depends on the ways: the walls, the things in front of the longer walls, the columns, and the shades of all things on the floor. */
+  private surround(room: Room, ways: Ways) {
+    const { materials, description: { furniture, extensions } } = this
+    const beside = SIDES.filter((side) => ways[side] !== null).flatMap((side): Piece[] => [
+      { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column' },
+      ...extensions[side].build(middleOf(room, side), room, materials),
+    ])
+    const pieces = [...furniture.walls(room, materials), ...joinPieces([...furniture.shades(room, materials, tokens), ...beside])]
+    this.surroundings.push(...pieces.map((piece) => this.add(piece)))
   }
 
   /**
@@ -146,18 +157,13 @@ export class StandingRoom {
    */
   setWays(ways: Ways): boolean {
     if (hasSameWays(this.ways, ways)) return false
-    const { description: { furniture, extensions, layout }, materials, objects, shape } = this
+    const { description: { layout }, objects, shape } = this
     this.ways = ways
     const room = withWays(layout(shape, tokens), ways)
     this.room = room
     for (const mesh of this.surroundings.splice(0)) this.remove(mesh)
     this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
-    this.surroundings.push(...furniture.walls(room, materials).map((piece) => this.add(piece)))
-    for (const side of SIDES) {
-      if (ways[side] === null) continue
-      const column: Piece = { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column' }
-      this.surroundings.push(...[column, ...extensions[side].build(middleOf(room, side), room, materials)].map((piece) => this.add(piece)))
-    }
+    this.surround(room, ways)
     objects.waySign.setWays(room, ways)
     objects.lamp.reachTo(room)
     return true

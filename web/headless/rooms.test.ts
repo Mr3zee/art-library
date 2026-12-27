@@ -7,7 +7,8 @@ import { createRenderer } from './fakeBrowser.ts'
 const { Box3, Mesh, Vector3 } = await import('three')
 const { Engine } = await import('../src/world/Engine.ts')
 const { tokens } = await import('../src/design/design.ts')
-const { EXTENSION_MM } = await import('../src/world/ways.ts')
+const { EXTENSION_MM, middleOf, SIDES } = await import('../src/world/ways.ts')
+const { buildHalfColumn } = await import('../src/world/objects/column.ts')
 const { FLOOR_MM, JOIST_MM } = await import('../src/world/objects/trapdoor.ts')
 const { SHUTTERS } = await import('../src/world/first/looks.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
@@ -98,9 +99,14 @@ for (const { id, description } of rooms) {
     const engine = new Engine(createRenderer() as never, description, SHAPE, false)
     engine.setRow(['a', id, 'b'])
     engine.root.updateMatrixWorld(true)
-    const { objects, standing: { group } } = engine as unknown as { objects: Record<string, { group: Object3D }>; standing: { group: Object3D } }
+    const { room, materials, objects, standing: { group } } = engine as unknown as { room: typeof engine.room; materials: typeof engine.materials; objects: Record<string, { group: Object3D }>; standing: { group: Object3D } }
     const things: { name: string; boxes: Box[] }[] = []
-    for (const child of group.children) if (child instanceof Mesh && child.name) things.push({ name: child.name, boxes: partsOf(child as never) })
+    for (const child of group.children) if (child instanceof Mesh && child.name && !BESIDE.includes(child.name)) things.push({ name: child.name, boxes: partsOf(child as never) })
+    // In the room, the wood of the column and of the thing beside it is one mesh, see `joinPieces`. Here, each one is alone.
+    for (const side of SIDES) {
+      things.push({ name: 'column', boxes: partsOf(new Mesh(buildHalfColumn(room, side))) })
+      for (const { geometry, name } of description.extensions[side].build(middleOf(room, side), room, materials)) if (name) things.push({ name, boxes: partsOf(new Mesh(geometry)) })
+    }
     for (const [name, { group }] of Object.entries(objects)) {
       group.traverseVisible((child) => { if (child instanceof Mesh && (child.castShadow || child.userData['isSolid'] === true)) things.push({ name, boxes: partsOf(child as never) }) })
     }
@@ -117,7 +123,7 @@ for (const { id, description } of rooms) {
       }
     }
     assert.deepEqual([...touching], [])
-    const { left, right } = engine.room.ends
+    const { left, right } = room.ends
     for (const { name, boxes } of things) {
       if (name === 'waySign') continue
       for (const { min, max } of boxes) assert.ok(min.x >= left && max.x <= right, `${name} goes through the middle of a column.`)

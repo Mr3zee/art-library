@@ -38,6 +38,16 @@ export interface DrawerSpace {
   width: number
   bottom: number
   top: number
+  /** The space is over the platform of the lift, which carries a thing up at its full size. */
+  platform?: Platform
+}
+
+/** The platform of the lift. The thing on it has its foot at this height. */
+export interface Platform {
+  readonly level: number
+  /** The platform left the lower end of its way. */
+  readonly isRising: boolean
+  readonly isUp: boolean
 }
 
 /**
@@ -55,9 +65,9 @@ export type IsOpen = (actor: Actor, gate: Gate) => boolean
 /**
  * One straight part of a way. `lane` comes straight to the front, `front` goes in front of the gap, and `in` goes straight
  * into it. `over`, `back`, and `fall` are the way into the crate, `lift` is the way out of it, and `plunge` is the fall through its trapdoor. `rise`, `forth`, and
- * `across` are the way from a drawer to the front of the gap, and `carry`, `above`, and `down` are the way back into it.
+ * `across` are the way from a drawer to the front of the gap, `raise` is the way up on the platform of the lift, and `carry`, `above`, and `down` are the way back into it.
  */
-type LegName = 'lane' | 'front' | 'in' | 'over' | 'back' | 'fall' | 'lift' | 'away' | 'sink' | 'plunge' | 'rise' | 'forth' | 'across'
+type LegName = 'lane' | 'front' | 'in' | 'over' | 'back' | 'fall' | 'lift' | 'away' | 'sink' | 'plunge' | 'rise' | 'raise' | 'forth' | 'across'
 
 /** The parts of the way between a drawer and a board. */
 type Stage = 'drawer' | 'over' | 'lane' | 'row'
@@ -118,6 +128,11 @@ const HAND_TURN_MM = THICKEST_BOOK_MM * Math.sin(-HAND_YAW)
 /** The turn of a book that a hand carries from a drawer. The reader sees its cover, as on an index card. */
 const CARRY_YAW = -80 * RADIANS
 const DRAWER_SIZE = 0.6
+/** On the platform of the lift, the cover looks straight to the reader. */
+const LIFT_YAW = -90 * RADIANS
+/** A thing goes forward over the counter first, and it turns to the hand when it is in front of the flaps. */
+const TURN_SHARE = 0.55
+const OVER_SHARE = 0.4
 /** The parts of `motion.emerge` for the way from a drawer to a board. */
 const OUT_OF_DRAWER = { rise: 0.2, forth: 0.18, across: 0.38, in: 0.24 }
 /** A book this far over the edge of a drawer is out of it. */
@@ -149,7 +164,7 @@ const UP_SHARE = 0.35
 const DOWN_SHARE = 0.84
 /** A spring needs long for the last part of its way. */
 const NEARLY_UP_MM = 0.4
-const DRAWER_LEGS: ReadonlySet<LegName> = new Set(['rise', 'forth', 'across'])
+const DRAWER_LEGS: ReadonlySet<LegName> = new Set(['rise', 'raise', 'forth', 'across'])
 /** Above the upper edge of each window. */
 const ABOVE_ROOM_MM = 1300
 const LIFT_SECONDS = 0.26
@@ -571,7 +586,7 @@ export class Actor {
   }
 
   /**
-   * The book comes out of a drawer and goes to its place. The place can change on the way.
+   * The book comes out of a drawer or up with the lift, and goes to its place. The place can change on the way.
    *
    * @param speed 1, or more when many books wait
    */
@@ -586,7 +601,8 @@ export class Actor {
   private wayOut(stage: Stage): Leg[] {
     const part = (name: keyof typeof OUT_OF_DRAWER, gate: Gate): Leg => ({ name, seconds: (OUT_OF_DRAWER[name] * tokens['motion.emerge']) / 1000 / this.speed, gate })
     return [
-      ...(stage === 'drawer' ? [part('rise', 'drawer')] : []),
+      // The platform has its own time.
+      ...(stage !== 'drawer' ? [] : this.drawer?.platform ? [{ name: 'raise' as const, seconds: 1, gate: 'drawer' as const }] : [part('rise', 'drawer')]),
       ...(stage === 'drawer' || stage === 'over' ? [part('forth', 'column')] : this.toLane()),
       part('across', 'still'),
       part('in', 'gap'),
@@ -598,13 +614,14 @@ export class Actor {
     if (this.mode !== 'flight' || this.isRiding) return this.mode === 'shelf' ? 'row' : 'lane'
     const leg = this.flight?.legs[0]
     const hasStarted = this.flight?.from != null
-    if (leg?.name === 'rise') return 'drawer'
+    if (leg?.name === 'rise' || leg?.name === 'raise') return 'drawer'
     if (leg?.name === 'forth') return 'over'
     return leg?.name === 'lane' || (leg?.name === 'in' && hasStarted) ? 'row' : 'lane'
   }
 
   /** The size of the book in a drawer. */
   private sizeIn(drawer: DrawerSpace): number {
+    if (drawer.platform) return 1
     const [across, deep] = this.turned
     return Math.min(DRAWER_SIZE, (drawer.width - 4) / across, (drawer.front - drawer.back) / deep)
   }
@@ -616,12 +633,18 @@ export class Actor {
     return [depth * sine + thickness * cosine, depth * cosine + thickness * sine]
   }
 
+  /** The book stands on the platform with its back at the rest. */
+  private onPlatform({ x, back }: DrawerSpace, { level }: Platform): Partial<Pose> {
+    return { x: x - this.width / 2, y: level, z: back, tip: 0, lean: 0, yaw: LIFT_YAW, size: 1 }
+  }
+
   private overDrawer(drawer: DrawerSpace): Partial<Pose> {
     const size = this.sizeIn(drawer)
     return { x: drawer.x - (this.turned[0] * size) / 2, y: drawer.top + OVER_MM, z: drawer.back + this.width * Math.cos(this.carryYaw) * size, tip: 0, lean: 0, yaw: this.carryYaw, size }
   }
 
   private inDrawer(drawer: DrawerSpace): Partial<Pose> {
+    if (drawer.platform) return this.onPlatform(drawer, drawer.platform)
     return { ...this.overDrawer(drawer), y: drawer.top - 4 - this.size.height * this.sizeIn(drawer) }
   }
 
@@ -649,7 +672,7 @@ export class Actor {
 
   /** The book didn't come up yet, so it is in the way of nothing. */
   get isInside(): boolean {
-    return this.isEmerging && this.flight?.legs[0]?.name === 'rise' && this.flight.from === null
+    return this.isEmerging && this.stage === 'drawer' && this.flight?.from === null
   }
 
   /** The book is in a drawer or over it, and no other book can be there. */
@@ -659,7 +682,16 @@ export class Actor {
 
   /** A part of the book is lower than the edge of the drawer, so the bottom of the drawer cuts it. */
   get isInDrawer(): boolean {
-    return this.isAtDrawer && this.drawer !== null && this.pose.y < this.drawer.top
+    return this.isAtDrawer && this.drawer !== null && !this.drawer.platform && this.pose.y < this.drawer.top
+  }
+
+  get isFromLift(): boolean {
+    return this.isEmerging && this.drawer?.platform !== undefined
+  }
+
+  /** The book is on the platform of the lift, or between its flaps. */
+  get isOnLift(): boolean {
+    return this.isAtDrawer && this.drawer?.platform !== undefined
   }
 
   isOver(drawer: DrawerSpace): boolean {
@@ -670,7 +702,7 @@ export class Actor {
   get drawerRegion(): Region | null {
     const { drawer } = this
     if (!drawer) return null
-    const [across] = this.turned
+    const across = drawer.platform ? this.width : this.turned[0]
     return { left: drawer.x - across / 2, right: drawer.x + across / 2, bottom: drawer.bottom, top: drawer.top + OVER_MM + this.size.height }
   }
 
@@ -1115,7 +1147,7 @@ export class Actor {
       flight.time = 0
     }
     flight.time += seconds
-    const share = leg.seconds === 0 ? 1 : Math.min(1, flight.time / leg.seconds)
+    const share = leg.seconds === 0 ? 1 : leg.name === 'raise' ? Number(this.drawer?.platform?.isUp !== false) : Math.min(1, flight.time / leg.seconds)
     this.moveOnLeg(leg.name, flight.from, share)
     if (share < 1) return 'moving'
     flight.legs.shift()
@@ -1188,9 +1220,15 @@ export class Actor {
       case 'rise':
         if (drawer) Object.assign(stop, this.overDrawer(drawer))
         break
+      case 'raise':
+        if (drawer?.platform) Object.assign(pose, this.onPlatform(drawer, drawer.platform))
+        return
       case 'forth':
         if (drawer) Object.assign(stop, this.beforeDrawer(drawer))
-        break
+        if (!drawer?.platform) break
+        mixPose(pose, from, stop, soft, smooth(TURN_SHARE, 1, share))
+        pose.y = from.y + (stop.y - from.y) * smooth(0, OVER_SHARE, share)
+        return
     }
     mixPose(pose, from, stop, soft)
   }

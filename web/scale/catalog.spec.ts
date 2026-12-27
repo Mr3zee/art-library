@@ -56,13 +56,14 @@ async function watchNewBooks(page: Page) {
   return () =>
     page.evaluate(() => {
       const { seen, flying, frames } = (window as unknown as { watch: { seen: Map<string, { mode: string; x: number; y: number }>; flying: number; frames: number[] } }).watch
-      const { top } = window.room.engine.objects.drawers.spaceOf(0)
+      const { drawers, lift } = window.room.engine.objects
+      const top = Math.max(drawers.spaceOf(0).top, lift?.place.counter.top ?? 0)
       const sorted = [...frames].sort((a, b) => a - b)
       return { count: seen.size, popped: [...seen.values()].filter(({ mode, y }) => mode !== 'flight' || y > top).length, flying, slow: sorted[Math.floor(sorted.length * 0.95)] ?? 0 }
     })
 }
 
-test('the book comes out of the drawer also when the server answers after the card is away', async ({ page }) => {
+test('the new book comes also when the server answers after the card is away', async ({ page }) => {
   await open(page, 0)
   await openDrawer(page)
   await page.keyboard.type(MATILDA)
@@ -79,7 +80,7 @@ test('the book comes out of the drawer also when the server answers after the ca
   await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('an ISBN brings its book without Enter, and the book comes out of the drawer', async ({ page }) => {
+test('an ISBN brings its book without Enter, and the book comes up with the lift', async ({ page }) => {
   await open(page, 0)
   await openDrawer(page)
   await expect(line(page)).toBeFocused()
@@ -293,7 +294,7 @@ test('without WebGL, the drawer opens again after its card, and a book gets its 
 test.describe('with the real clock', () => {
   // The cover comes over the network in real time, and the book waits for it in the time of the page. Both must be the same.
   test.use({ clock: 'real' })
-  test('a new book waits in the drawer for its cover, so it comes out with it', async ({ page }) => {
+  test('a new book waits in the lift for its cover, so it comes up with it', async ({ page }) => {
     await page.route('https://covers.openlibrary.org/**', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300))
       await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PICTURE })
@@ -729,6 +730,7 @@ for (const room of ['books', 'films'] as const) test(`the letters are in the mid
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
+  if (room === 'books') expect(await page.evaluate(() => window.room.engine.objects.drawers.count)).toBe(6)
   const labels = await page.evaluate(() => {
     const drawers = window.room.engine.objects.drawers
     const sheet = Reflect.get(drawers, 'sheet') as { texture: { image: HTMLCanvasElement }; rectOf: (index: number) => readonly [number, number, number, number] }

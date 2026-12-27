@@ -1,27 +1,20 @@
 import { expect, type Page } from '@playwright/test'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
-import { announced, expectOnShelf, isbnOf, open, press, rest, test } from './room.ts'
+import { announced, isbnOf, open, press, rest, test } from './room.ts'
 
-const MATILDA = '9780142410370'
 const DRAWER = 2
 
 interface Flight {
-  /** The looks at the books on their way: one after each step of the collision check, so a slow computer has them all too. */
-  frames: number
-  /** The way of the drawer in millimeters, at the first and at the last step in which a book is lower than its edge. */
-  least: number
   /** The most books that waited in the drawer at the same time. */
   waiting: number
 }
 
-const drawer = (page: Page) => page.locator(`[data-object="drawer-${String(DRAWER)}"]`)
-
-/** Looks for contacts after each step of the motions, and for how far the drawer is out while a new book is in it. */
+/** Looks for contacts after each step of the motions, and for the books that wait in the drawer. */
 async function watch(page: Page) {
-  await page.evaluate((index) => {
-    const known = ((window as unknown as { known?: Set<string> }).known ??= new Set(window.room.boards.keys()))
-    const flight: Flight = { frames: 0, least: Infinity, waiting: 0 }
+  await page.evaluate(() => {
+    Object.assign(window, { known: new Set(window.room.boards.keys()) })
+    const flight: Flight = { waiting: 0 }
     window.room.watchCollisions()
     Object.assign(window, { flight })
     const { motor } = window.room.engine
@@ -32,15 +25,8 @@ async function watch(page: Page) {
     }
     const look = () => {
       flight.waiting = Math.max(flight.waiting, (window.room.engine.field as unknown as { queue: Map<string, unknown> }).queue.size)
-      const fresh = window.room.books.filter(({ itemId, mode }) => !known.has(itemId) && mode !== 'shelf')
-      if (fresh.length === 0) return
-      flight.frames++
-      const { drawers } = window.room.engine.objects
-      const { top } = drawers.spaceOf(index)
-      const { slides } = drawers as unknown as { slides: { value: number }[] }
-      if (fresh.some(({ y }) => y < top - 1)) flight.least = Math.min(flight.least, slides[index]?.value ?? 0)
     }
-  }, DRAWER)
+  })
   return () =>
     page.evaluate(() => {
       const report = window.room.stopCollisions()
@@ -49,38 +35,8 @@ async function watch(page: Page) {
     })
 }
 
-async function findMatilda(page: Page) {
-  await press(page, `drawer-${String(DRAWER)}`)
-  await page.getByLabel('ISBN, title, or author').fill(MATILDA)
-  await expect(page.locator('.catalog-card').getByRole('heading', { name: 'Matilda' })).toBeVisible()
-}
-
 /** The words of the card had another form in the first version, and this file also runs there. */
 const choice = (page: Page, name: RegExp) => page.locator('.catalog-card:not([inert])').getByRole('button', { name })
-
-/** At least so many looks at the way, otherwise the test saw nothing. */
-const ENOUGH = 20
-/** The drawer is open completely at 86 mm. */
-const OPEN = 70
-
-for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['cart', 2000], ['Shelf 3', 2000]] as const) {
-  test(`a new book for ${target} with ${String(books)} more books goes through nothing`, async ({ page }) => {
-    await open(page, books)
-    await findMatilda(page)
-    const there = await watch(page)
-    if (target === 'cart') await choice(page, /on the (wishlist )?cart/i).click()
-    else {
-      await choice(page, /on a shelf/i).click()
-      await choice(page, new RegExp(`^${target}$`)).click()
-    }
-    await expectOnShelf(page, 'Matilda')
-    const out = await there()
-    expect(out.frames).toBeGreaterThan(ENOUGH)
-    expect(out.contacts).toEqual([])
-    expect(out.least).toBeGreaterThan(OPEN)
-    await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
-  })
-}
 
 /** More than 10 of these books wait in the drawer, so the faster pace of a long list applies. */
 const LIST = 20

@@ -4,7 +4,7 @@ import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { CardSheet } from './CardSheet3D.ts'
-import { CARD_Z, type CardPlace } from './catalogRect.ts'
+import { CARD_Z, GUIDE_BEHIND, type CardPlace } from './catalogRect.ts'
 import { standIn, UNIT } from './standIn.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 
@@ -55,7 +55,7 @@ export function GuideCards({ engine, drawer, isOpen, place, tabs, rise }: GuideC
       isOpen={isOpen}
       rect={{ ...rect, top: rect.top - rise }}
       unit={UNIT}
-      z={CARD_Z - 10}
+      z={CARD_Z - GUIDE_BEHIND}
       {...standIn(engine, drawer, place, { behind: BEHIND_MM, above: TAB_PX })}
       build={build}
     >

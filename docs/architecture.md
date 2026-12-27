@@ -1658,7 +1658,7 @@ Ways of the books (P-089):
   cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
 - The duster goes to its hook or leaves it only while no book is in the hand. A book opens only while the duster is on its
   hook.
-- The doors of the hidden boards open for a new shelf only after each new book has left its drawer.
+- The doors of the hidden boards open for a new shelf only after each new book has left its drawer or the lift.
 - When the user moves the shelves away from the place of a new book, the shelves show this place until the book is there,
   and then they go back (`Engine.detours`).
 - An index card on its drawer stays at its place in the room while the camera goes down to the front desk.
@@ -1789,13 +1789,22 @@ Papers in front of the reader:
 - A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The view model keeps all texts.
   Only "Tear it up" and "Another list" clear a card.
 - `useCatalog` connects the drawers, the cards, and the way of the new books. A drawer stays open until its card is down and
-  the last book is out of it or in it (`onDrawerFree`). The user can add one book while a list is on its way.
+  the last book of a list is out of it (`onDrawerFree`). A single book of the book room comes with the lift, so its drawer shuts after its card. The user can add one book while a list is on its way.
 - A book from a drawer has the legs `rise`, `forth`, `across`, and `in` (`Actor.emerge`), and `carry`, `above`, and `down` on
   the way back (`Actor.store`). It takes a lane in front of the shelves like a book from the hand, so the gates of
   `ItemField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
+- A single new book comes up with the lift in the counter beside the drawers, at its full size. `objects/liftPlan.ts` has the sizes and the
+  motion without a picture, `liftForm.ts` the forms, and `LiftObject.ts` the moving parts. One winch does all: its first turns open the
+  flaps, and the next ones raise the platform (`Winch`). `LiftRun` says who is on the platform and when the lift shuts.
+- The furniture moves the board of the new book into the view while the book comes up. The book waits on the platform until this board is at rest
+  (`ItemField.isPlaceReady`), and then it goes to its place in one way.
+- A book from the lift has the legs `raise`, `forth`, `across`, and `in`. Its lane is always in front of the open flaps. A book whose way goes
+  through the place of the flaps waits until they are shut (`ItemField.isLiftClear`). The lift doesn't start while such a book is on its way
+  (`ItemField.needsOfLift`), so none of the two waits for the other one.
+- The room of the films has no lift yet: `Room.lift` is `null`, and a single new thing comes out of its drawer.
 - The books of a list come one by one. When more than 10 books wait, the same motion plays up to 3 times faster. The books of
   a list that is taken back do the same.
-- A book waits in the drawer for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
+- A book waits in the drawer or in the lift for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
 - `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 

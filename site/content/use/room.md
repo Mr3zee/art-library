@@ -167,4 +167,6 @@ The browser remembers the sounds and the motion for this device only.
 
 ## The card catalog
 
-The eight small drawers at the foot of the bookcase are the card catalog. You use them to [add books](add-books.md). All drawers do the same for now.
+The six small drawers at the foot of the bookcase are the card catalog. You use them to [add books](add-books.md). All drawers do the same for now.
+
+The low counter beside them is a lift. A new book comes up through its two flaps. The crank turns by itself, so you don't need to do anything.

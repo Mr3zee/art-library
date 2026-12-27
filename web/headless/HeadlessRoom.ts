@@ -70,7 +70,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     // A press on the room leaves the desk first.
     if (isAtDesk) ring()
     if (!card) {
-      const place = placeCard(framing, room, DRAWER, null)
+      const place = placeCard(framing, room, DRAWER, false, null)
       const sheet = new Mesh(new BoxGeometry(place.rect.width / UNIT, place.rect.height / UNIT, 0.5))
       sheet.castShadow = true
       const element = document.createElement('div')

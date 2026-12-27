@@ -723,7 +723,7 @@ export default function World() {
   const slipArea = (shown && hasScene && description.items.slipArea?.(screen.width, screen.height)) || null
   const cratedRecord = crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)
   const catalogCards = {
-    engine: hasScene ? engine : null, catalog, state: catalogState, shelves, count: drawerCount, place: placeCard(framing, room, catalog.drawer, listTarget),
+    engine: hasScene ? engine : null, catalog, state: catalogState, shelves, count: drawerCount, place: placeCard(framing, room, catalog.drawer, catalog.kind === 'list', listTarget),
     onShow: (itemId: string) => {
       catalog.close()
       showItem(itemId)

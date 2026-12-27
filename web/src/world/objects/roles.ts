@@ -10,6 +10,7 @@ import type { LabelRing } from './LabelRing.ts'
 import type { LampObject } from './LampObject.ts'
 import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
+import type { LiftObject } from './LiftObject.ts'
 import type { CartSign, PinnedNote } from './PaperSigns.ts'
 import type { Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
@@ -26,6 +27,8 @@ interface RoleBodies {
   duster: Public<DusterObject>
   /** The card catalog. */
   drawers: Public<CatalogDrawers>
+  /** The lift for a single new thing. In a room without it, the thing comes out of a drawer. */
+  lift?: Public<LiftObject>
   note: Public<PinnedNote>
   /** The sign of the cart. */
   sign: Public<CartSign>
