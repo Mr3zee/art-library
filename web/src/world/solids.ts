@@ -1,3 +1,6 @@
+import type { BufferGeometry } from 'three'
+import type { SolidPart } from './objects/SolidBuilder.ts'
+
 export type Triple = [number, number, number]
 export type Bounds = readonly [low: number, high: number]
 
@@ -14,6 +17,33 @@ export interface Solid {
 
 /** The mark in `userData` of a mesh that is solid but throws no shadow. The collision check looks for it. */
 export const SOLID = 'isSolid'
+
+/** The box of one piece of a geometry, in the space of its mesh. */
+export interface Piece {
+  low: Triple
+  high: Triple
+  /** The object that the piece belongs to, if another object draws it. */
+  owner: string | undefined
+}
+
+/** The pieces that a builder or `joinGeometries` lists in the geometry. A geometry without a list is one piece. */
+export function piecesOf(geometry: BufferGeometry): Piece[] {
+  const position = geometry.getAttribute('position')
+  const parts = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
+  return parts.map(({ start, end, back, owner }) => {
+    const low: Triple = [Infinity, Infinity, Infinity]
+    const high: Triple = [-Infinity, -Infinity, -Infinity]
+    for (let index = start; index < end; index++) {
+      for (const axis of [0, 1, 2] as const) {
+        const value = position.getComponent(index, axis)
+        low[axis] = Math.min(low[axis], value)
+        high[axis] = Math.max(high[axis], value)
+      }
+    }
+    if (back !== undefined) low[2] = Math.min(low[2], back)
+    return { low, high, owner }
+  })
+}
 
 /** @param matrix 16 numbers, column by column, with the same scale in all directions */
 export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Readonly<Triple>): Solid {

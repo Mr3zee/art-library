@@ -13,7 +13,11 @@ import { digitOf, type RatingStamp } from './RatingStamp.ts'
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
 /** The ring on the card, in parts of a half of its size. The thick part and the thin line have the same middle. */
-const RING = { radius: 0.86, line: 0.09, fill: 0.27 }
+const RING = { radius: 0.86, line: 0.07, fill: 0.27 }
+/** The rubber doesn't press the same everywhere, so some parts of the ring have more ink: where they start and end, in turns, and their width. */
+const PRESSED = [[0.06, 0.41, 0.115], [0.15, 0.32, 0.14], [0.62, 0.8, 0.1]] as const
+
+const AROUND = 2 * Math.PI * RING.radius
 
 interface RingProps {
   /** A rating in quarters. */
@@ -66,6 +70,7 @@ function Ring({ rating, change }: RingProps) {
   return (
     <svg className="page-ring" viewBox="-1 -1 2 2" aria-hidden data-change={change} ref={ref}>
       <circle r={RING.radius} strokeWidth={RING.line} />
+      {PRESSED.map(([from, to, width]) => <circle key={from} r={RING.radius} strokeWidth={width} strokeLinecap="round" strokeDasharray={`${String((to - from) * AROUND)} ${String(AROUND)}`} strokeDashoffset={-from * AROUND} />)}
       {fill && <path d={fill} strokeWidth={RING.fill} />}
     </svg>
   )

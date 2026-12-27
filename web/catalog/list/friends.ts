@@ -65,7 +65,7 @@ export const FRIENDS: readonly WorldElement[] = [
     states: [{ name: 'Blank', near: [0.4, 0.4], go: takeCalling }, { name: 'With a link', near: [0.4, 0.4], go: inTurn(takeCalling, word('Write a link')) }], motions: [{ name: 'Comes out of the pocket', how: 'Press "Take a calling card".', parts: [...BOOK, 'paper:.friend-card'], papers: ['.address-book', '.friend-card'], before: openAddressBook, play: word('Take a calling card', '.address-book') }],
   },
   {
-    ...FLAT, id: 'friends-card', name: 'Card of a friend', files: ['world/friends/FriendCard.tsx', 'world/friends/CardInHand.tsx', 'world/friends/TornCard3D.ts', 'world/friends/tearLine.ts'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
+    ...FLAT, id: 'friends-card', name: 'Card of a friend', files: ['world/friends/FriendCard.tsx', 'world/friends/CardInHand.tsx', 'world/friends/TornCard3D.ts', 'world/papers/tearLine.ts'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
     states: [{ name: 'A friend', near: [0.4, 0.3], go: KIM }, { name: 'The question before the end', near: [0.4, 0.4], go: inTurn(KIM, word('Remove', '.friend-card')) }, { name: 'A sent request in pencil', near: [0.4, 0.2], go: cardOf('A', 'ada@b.example') }, { name: 'A new lock', go: cardOf('N', 'noor@newlock.example') }],
     motions: [{ name: 'Comes out of its slits', how: 'Press the card.', parts: [...BOOK, 'paper:.friend-card'], papers: ['.address-book', '.friend-card'], before: inTurn(openAddressBook, openTab('K')), play: (page) => page.locator('.address-book .book-card').filter({ hasText: 'kim@b.example' }).click() }, { name: 'Torn', how: 'Press "Remove", and then "Tear the card".', before: inTurn(KIM, word('Remove', '.friend-card')), play: word('Tear the card', '.friend-card') }],
   },
@@ -78,7 +78,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
   },
   {
-    ...FLAT, id: 'friends-clasp-slip', name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
+    ...FLAT, id: 'friends-clasp-slip', isWide: true, name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
   },
   {
     ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,

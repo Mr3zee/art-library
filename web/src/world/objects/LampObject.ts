@@ -33,7 +33,7 @@ import { addScrew, at } from './parts.ts'
 import { HALO } from '../materials/softMaterials.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { tube } from './shapes.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
 
@@ -79,6 +79,8 @@ function withShadowOf(own: BufferGeometry, still: readonly BufferGeometry[], cha
   const { geometry } = mesh
   const count = (own.getIndex() ?? own.getAttribute('position')).count
   geometry.setDrawRange(0, count)
+  // The neighbors are here only for their shadows. The collision check finds them in their own meshes, at their own places.
+  geometry.userData['parts'] = (own.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: own.getAttribute('position').count }]
   mesh.castShadow = true
   mesh.onBeforeShadow = () => { geometry.setDrawRange(0, Infinity) }
   mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }

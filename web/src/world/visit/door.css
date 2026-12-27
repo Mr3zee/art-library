@@ -116,11 +116,6 @@
   cursor: pointer;
 }
 
-.door-ways button:focus-visible {
-  outline: 0.14em solid var(--color-ink-pen);
-  outline-offset: 0.1em;
-}
-
 /* Without the 3D scene, the papers lie on the lists. */
 .door-paper[data-plain='true'] {
   position: fixed;

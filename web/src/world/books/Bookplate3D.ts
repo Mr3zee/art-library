@@ -4,7 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { SOLID } from '../solids.ts'
-import { Spring, type Motor } from '../springs.ts'
+import { SoftSpring, type Motor } from '../springs.ts'
 import { InkPicture } from './InkPicture.ts'
 import { platePose } from './plateShape.ts'
 import type { Sheet } from './spread.ts'
@@ -12,7 +12,9 @@ import type { Sheet } from './spread.ts'
 const THICKNESS = 0.3
 /** The distance between the paper and the middle of the plate. */
 const ABOVE_PAGE = 0.36
-const TURN = { duration: tokens['motion.turn'] / 1000, bounce: 0 }
+/** The hand takes the plate for a half of the time, so both halves of the turn have the same speed. */
+const TAKE = tokens['motion.turn'] * 0.5
+const TURN = { duration: (tokens['motion.turn'] * 0.62) / 1000, bounce: 0 }
 /** An item that goes back doesn't wait for a slow plate. */
 const HURRIED = 0.6
 const TILE = 325
@@ -32,7 +34,7 @@ export class Bookplate3D {
   layer: HTMLElement | null = null
   private readonly materials: Materials
   private readonly motor: Motor
-  private readonly side = new Spring(0, 0.0004, TURN)
+  private readonly side = new SoftSpring(0, 0.0004, TURN, TAKE)
   private readonly owned: { dispose: () => void }[] = []
   /** The elements tell the place, and they can come before the item. */
   private place: { itemId: string; sheet: Sheet } | null = null

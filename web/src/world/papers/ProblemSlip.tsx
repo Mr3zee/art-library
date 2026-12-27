@@ -6,9 +6,8 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { SlipProblem } from '../useProblem.ts'
 import { PaperLayer } from './PaperLayer.tsx'
-import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
-import { SLIP_Z } from './slipRect.ts'
+import { fromHand, SLIP_Z } from './slipRect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 
@@ -37,7 +36,7 @@ export function ProblemSlip({ engine, problem, rect, onAgain, onLeave }: Problem
     if (text !== undefined) playSound('paper')
   }, [text])
   return (
-    <PaperLayer engine={engine} className="slip" isOpen={problem !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={belowWindow(rect)} build={build}>
+    <PaperLayer engine={engine} className="slip" isOpen={problem !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={fromHand(rect)} build={build}>
       {kept && (
         <div role="group" aria-label={t('problem.slip.spoken')} className="slip-text" key={kept.text}>
           <p dir="auto" data-problem>{kept.text}</p>
@@ -71,5 +70,3 @@ const builder = (engine: Engine | null, width: number, height: number) => (mater
     onPlace: () => { engine.setSlip(own() ?? null) },
   }
 }
-
-const belowWindow = (rect: Rect) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: SLIP_Z })

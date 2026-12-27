@@ -1,4 +1,4 @@
-import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, turned, turnedTimes, wheeled, word } from '../drives.ts'
+import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { WorldElement } from '../types.ts'
@@ -183,8 +183,8 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: 'On the nail' }, { name: 'Under the pointer', pointer: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', parts: ['objects.spareLabel', 'paper:.label-editor'], papers: ['.label-editor'], play: (page) => press(page, 'spare') }],
   },
   {
-    ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
-    states: [{ name: 'With one old label', go: removeShelf('Ideas') }], motions: [{ name: 'A label comes to the ring', how: 'Press "Take the shelf away" on the label of a shelf, and then the shelf for its books.', parts: ['objects.oldLabels', 'paper:.targets'], papers: ['.targets', '.label-editor'], before: inTurn(openLabel('Ideas'), word('Take the shelf away')), play: chooseShelf }],
+    ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts', 'world/objects/ringPlan.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
+    states: [{ name: 'With one old label', go: removeShelf('Ideas') }, { name: 'With five old labels', url: '/?books=300', go: removeShelves(5) }], motions: [{ name: 'A label comes to the ring', how: 'Press "Take the shelf away" on the label of a shelf, and then the shelf for its books.', parts: ['objects.oldLabels', 'paper:.targets'], papers: ['.targets', '.label-editor'], before: inTurn(openLabel('Ideas'), word('Take the shelf away')), play: chooseShelf }],
   },
   {
     ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign.signs.0.board'], ground: 'wall',
