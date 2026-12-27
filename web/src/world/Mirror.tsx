@@ -1,11 +1,11 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
-import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useLatest } from '../useLatest.ts'
 import type { ItemKind, Position } from './books/itemKind.ts'
 import { placedPosition } from './books/positions.ts'
 import { t } from '../texts/texts.ts'
 import { isTurnKey } from './useKeys.ts'
-import { isMovingWithKeyboard, onKeyboardChange } from './keyboard.ts'
+import { onKeyboardChange } from './keyboard.ts'
 import { itemsOf, rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
@@ -21,7 +21,8 @@ export type BookActions = {
   onLift: (itemId: string) => void
   onTurn: (itemId: string) => void
   onStep: (itemId: string, step: Step) => void
-  onFocusBook: (itemId: string | null, isVisible: boolean) => void
+  /** @param isShown the room brings the item into the view. The mark of the focus is another question, see `keyboard.ts`. */
+  onFocusBook: (itemId: string | null, isShown: boolean) => void
 }
 
 interface MirrorProps extends BookActions {
@@ -147,8 +148,8 @@ interface ItemProps<I> {
 
 function ItemElement({ item, onFocusItem }: ItemProps<Item>) {
   const focus = {
-    onFocus: () => {
-      if (isMovingWithKeyboard()) onFocusItem(item.name)
+    onFocus: (event: FocusEvent) => {
+      if (event.currentTarget.matches(':focus-visible')) onFocusItem(item.name)
     },
     onBlur: () => {
       onFocusItem(null)
@@ -169,7 +170,7 @@ function ItemElement({ item, onFocusItem }: ItemProps<Item>) {
 }
 
 /** The keys of a slider: one step, two steps, and the two ends. */
-function Slider({ item, ...focus }: { item: SliderItem; onFocus: () => void; onBlur: () => void }) {
+function Slider({ item, ...focus }: { item: SliderItem; onFocus: (event: FocusEvent) => void; onBlur: () => void }) {
   const { value, last } = item
   const steps: Record<string, number> = { ArrowDown: value + 1, ArrowRight: value + 1, ArrowUp: value - 1, ArrowLeft: value - 1, PageDown: value + 2, PageUp: value - 2, Home: 0, End: last }
   return (
@@ -252,9 +253,9 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
               data-object={item.name}
               tabIndex={group.hasTabStops || item.name === current ? 0 : -1}
               aria-expanded={item.isExpanded}
-              onFocus={() => {
+              onFocus={(event) => {
                 setStop(item.name)
-                if (isMovingWithKeyboard()) onFocusItem(item.name)
+                if (event.currentTarget.matches(':focus-visible')) onFocusItem(item.name)
               }}
               onBlur={() => {
                 onFocusItem(null)
@@ -354,8 +355,8 @@ const Book = memo(function Book({ placed, placeInStack, position, count, isTabSt
         aria-describedby="book-help"
         aria-hidden={isAway}
         tabIndex={isTabStop ? 0 : -1}
-        onFocus={() => {
-          actions.onFocusBook(itemId, isMovingWithKeyboard())
+        onFocus={(event) => {
+          actions.onFocusBook(itemId, event.currentTarget.matches(':focus-visible'))
         }}
         onBlur={() => {
           actions.onFocusBook(null, false)
