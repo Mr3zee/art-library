@@ -219,6 +219,7 @@
     "motion.door": { "duration": 0.78, "bounce": 0 },
     "motion.door-fast": { "duration": 0.5, "bounce": 0 },
     "motion.ribbon": { "duration": 0.7, "bounce": 0.6 },
+    "motion.ribbon-fall": { "duration": 1.1, "bounce": 0.3 },
     "motion.paper": { "duration": 0.55, "bounce": 0.16 },
     "motion.note": { "duration": 1.1, "bounce": 0 },
     "motion.wheel": { "duration": 0.2, "bounce": 0.34 },

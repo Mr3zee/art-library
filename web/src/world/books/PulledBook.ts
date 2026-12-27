@@ -61,7 +61,6 @@ const JOINT_CLOSED_MM = 0.8
 const FALLS_AT = 0.93
 /** The cover hides the ribbon in the fold before this. */
 const SEEN_AT = 0.03
-const FALL = { duration: 1.1, bounce: 0.3 }
 /** The place of the ribbon on the open page. */
 const FROM_FOLD_MM = 1
 const WHITE = new Color(1, 1, 1)
@@ -108,7 +107,7 @@ export class PulledBook {
   /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
   private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
   /** How far the end of the ribbon hangs out below the pages, from 0 to 1. It falls when the reader can see it. */
-  private readonly fall = new Spring(0, 0.002, FALL)
+  private readonly fall = new Spring(0, 0.002, tokens['motion.ribbon-fall'])
   private readonly owned: { dispose: () => void }[] = []
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
