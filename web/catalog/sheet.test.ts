@@ -4,7 +4,7 @@ import { layoutSheet } from './sheet.ts'
 import type { Recorded, Still } from './shots.ts'
 
 const still = (state: string, view: Still['view'], light: Still['light'], height = 900): Still => ({ state, view, light, file: '', width: 1600, height, zoom: null })
-const motion = (stripHeight: number): Recorded => ({ motion: '', how: '', light: 'day', animated: '', strip: '', width: 960, height: 540, stripWidth: 2400, stripHeight, milliseconds: 0 })
+const motion = (stripHeight: number): Recorded => ({ motion: '', how: '', light: 'day', sheet: '', frames: [], strip: '', width: 960, height: 540, stripWidth: 2400, stripHeight, milliseconds: 0 })
 
 void test('each picture has its own place, and the night is beside its day', () => {
   // The shooter takes all pictures by day first.

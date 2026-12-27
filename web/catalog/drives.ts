@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test'
-import { item, labelOf, objectOf, openBook as takeBook, pointOf, press, rest } from '../scale/room.ts'
+import { labelOf, objectOf, openBook as takeBook, pointOf, press, rest } from '../scale/room.ts'
+import type { Area } from '../src/world/books/Actor.ts'
 import { goTo } from '../scale/visits.ts'
 import { pickTogether, type Pick } from './pick.ts'
 import type { Drive, Step } from './types.ts'
 
-export { goTo, item, labelOf, objectOf, pointOf, press, rest }
+export { goTo, labelOf, objectOf, pointOf, press, rest }
 
 export interface Point { x: number; y: number }
 
@@ -27,9 +28,11 @@ export const word = (name: string | RegExp, within = 'body'): Drive => (page) =>
 
 export const filled = (name: string | RegExp, text: string, within = 'body'): Drive => (page) => page.locator(within).getByRole('textbox', { name }).first().fill(text)
 
-export const keyed = (...keys: string[]): Drive => async (page) => {
-  for (const key of keys) await page.keyboard.press(key)
-}
+/** Writes with the pen that is on a paper now. The catalog has no other use of the keyboard: each motion starts as the pointer starts it (P-214). */
+export const written = (text: string): Drive => (page) => page.keyboard.type(text)
+
+/** Presses the wall beside an open thing, which goes back then. */
+export const pressedBeside: Drive = (page) => page.mouse.click(12, 320)
 
 /** The pointer is over an object. */
 export const hovered = (name: string): Drive => async (page) => {
@@ -43,18 +46,59 @@ export const hoveredItem = (title: string): Drive => async (page) => {
   await page.mouse.move(x, y, { steps: 2 })
 }
 
-/** The keyboard is at an object. The line of light around it is a part of the room. */
-export const focused = (name: string): Drive => (page) => page.locator(`[data-object="${name}"]`).focus()
-
 /** The IDs of the items as the room has them now. It fails when the room doesn't have what the entry says. */
 export async function idsOf(page: Page, pick: Pick): Promise<string[]> {
   return pickTogether(pick, await page.evaluate(() => window.stand.shownItems)).map(({ id }) => id)
 }
 
-/** The keyboard is at the first item of a choice. */
-export const focusedItem = (pick: Pick): Drive => async (page) => {
-  const [id = ''] = await idsOf(page, pick)
-  await page.locator(`.mirror [data-item="${id}"]`).focus()
+/** The middle of the first item of a choice. */
+export async function placeOf(page: Page, pick: Pick): Promise<Point> {
+  const [id] = await idsOf(page, pick)
+  const place = await page.evaluate((id) => {
+    const found = window.room.books.find(({ itemId }) => itemId === id)
+    return found && { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+  }, id)
+  if (!place) throw new Error('The item isn\'t in the view.')
+  return place
+}
+
+const takePointerAway: Drive = (page) => page.mouse.move(12, 320)
+
+/** A right click turns an item to its next position. */
+export const turned = (pick: Pick): Drive => async (page) => {
+  const { x, y } = await placeOf(page, pick)
+  await page.mouse.click(x, y, { button: 'right' })
+}
+
+/** Turns an item some times, and takes the pointer away. */
+export const turnedTimes = (pick: Pick, times: number): Drive => inTurn(...Array.from({ length: times }, () => turned(pick)), takePointerAway)
+
+/** Presses the first item in the crate, and its strip of paper comes. */
+export const pressedInCrate: Drive = async (page) => {
+  const name = await page.locator('[data-object^="crate-book "]').first().getAttribute('data-object')
+  await press(page, name ?? '')
+}
+
+/** Turns the wheel over a piece of furniture. */
+export const wheeled = (area: Area, pixels: number): Drive => async (page) => {
+  const { left, right, top, bottom } = await page.evaluate((area) => window.room.openings[area], area)
+  await page.mouse.move((left + right) / 2, (top + bottom) / 2)
+  await page.mouse.wheel(0, pixels)
+}
+
+/** Turns the wheel over the bookcase until the reader sees an item completely. */
+export const broughtIntoView = (title: string): Drive => async (page) => {
+  const look = () => page.evaluate((title) => {
+    const { books, openings } = window.room
+    const book = books.find((each) => each.title === title)
+    return book !== undefined && book.top > openings[book.area].top - 4 && book.bottom < openings[book.area].bottom + 4
+  }, title)
+  for (let turns = 0; turns < 40; turns++) {
+    if (await look()) return
+    await wheeled('bookcase', 120)(page)
+    await rest(page)
+  }
+  throw new Error(`The reader finds no item "${title}" with the wheel.`)
 }
 
 /** Puts items into the crate with the pointer, one after the other. */
@@ -69,23 +113,19 @@ export const giveAway = (...titles: string[]): Drive => inTurn(...titles.map((ti
 
 export const openBook = (title: string): Drive => (page) => takeBook(page, title)
 
-/** Takes a can. The keyboard takes one that is out of the view, and the pointer all others, so the papers have no focus line. */
-export const openCan = (title: string): Drive => async (page) => {
-  const isInView = await page.evaluate((title) => window.room.books.some((each) => each.title === title), title)
-  if (isInView) {
-    const { x, y } = await pointOf(page, title)
-    await page.mouse.click(x, y)
-  } else await item(page, title).press('Enter')
-  await page.locator('.film-page[data-ready="true"]').waitFor()
-  await rest(page)
+/** Presses an item that the reader sees. */
+export const pressedItem = (title: string): Drive => async (page) => {
+  const { x, y } = await pointOf(page, title)
+  await page.mouse.click(x, y)
 }
 
-/** Takes the travel case of a series with the keyboard, also when its board is out of the view. */
-export const openCase = (title: string): Drive => async (page) => {
-  await item(page, title).press('Enter')
-  await page.locator('.series-page[data-ready="true"]').waitFor()
-  await rest(page)
-}
+const openFilm = (title: string, page: string): Drive => inTurn(broughtIntoView(title), pressedItem(title), (each) => each.locator(`${page}[data-ready="true"]`).waitFor())
+
+/** Takes a can, also when its board is out of the view. */
+export const openCan = (title: string): Drive => openFilm(title, '.film-page')
+
+/** Takes the travel case of a series, also when its board is out of the view. */
+export const openCase = (title: string): Drive => openFilm(title, '.series-page')
 
 export const openLabel = (shelf: string): Drive => async (page) => { await press(page, await labelOf(page, shelf)) }
 
@@ -132,9 +172,6 @@ export const overCrate = (page: Page) => page.evaluate(() => {
   const { x, y } = engine.project(engine.room.crate.x, engine.room.floor + 150, 0)
   return { x, y }
 })
-
-/** The keyboard isn't at an item any more, so the item has no line of light. */
-export const leave: Drive = (page) => page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
 
 /** The next change of the library fails, so a slip or a note comes. */
 export const failing: Drive = (page) => page.evaluate(() => { window.room.failNextChange() })

@@ -1999,21 +1999,54 @@ the tests load it, so the app has nothing of it.
 | `pick.ts` | The words for the items of a picture, for example a stack of three cans, or four items in the crate. A choice fails when the room doesn't have it. |
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
+| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
+| `look.ts` | The rule that says when an element looks different than in the last build |
 
 - `pnpm catalog:shoot` in `web/` takes all pictures into `web/catalog/out`. With IDs, it takes only these: `pnpm catalog:shoot books-lamp can-open`.
   After a stop, `--missing` goes on. An element that fails is red on the page, and the command ends with code 1.
 - An entry never names an item by its ID, because a change of the demo data gives the ID to another item. The shoot of an element fails when the room
   doesn't have the items of the entry, when its items are on two boards, when a motion changes nothing or doesn't end as its `ends` says, or when the near picture shows
   almost only the wall.
-- `pnpm catalog:page` builds the page in `web/catalog/out/page`. It uses nothing from another host. It marks the elements that look different than
-  in the last build.
+- The pointer starts each state and each motion, and never a key (P-214). A test looks for keys in the lists. Only the words on a paper come from the
+  keyboard.
+- The picture of a motion shows the thing that the reader presses, and the board that a book lands on. `fit` keeps such a picture as near as the books
+  need, and the furniture goes over its edge. `itemsOf` shows all items of the cart or of the bookcase, also the ones that come with a scroll.
+- A wall is in the picture with the floor and with all its boards (`walls`), and a floor with the wall and the crate over its trapdoor. A thing that stands on the
+  bookcase has the bookcase below it. `fit` also keeps these pictures as near as the element needs.
+- A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
+- Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
+  keeps the view from the start, or the bell seems to slide.
+- A motion never waits for the room to rest, because its clock stands still. The shoot fails after 45 seconds without a step.
+- `pnpm catalog:page` builds the page in `web/catalog/out/page`. It uses nothing from another host.
+- Build into the directory of the last page. `build.json` there has the look of each element, and the build compares the new pictures with it.
 - A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`
   fails without them.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
-- A frame of a motion has only the rectangle that changed, so the page stays below its limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
+- The page has limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
+
+**The review marks.** The reader marks an element as reviewed on the page. The page keeps the marks with `window.claude.use('db')`, in the collection
+`reviews`. The ID of a document is the ID of the element, and the document is `{ pictures, at }`. `pictures` is the stamp of the element at that time: the commit
+and the time of a shoot, as the line "Pictures" shows it. The host must give the page its database. Without it, the page says so in one line, and all other parts work.
+
+| The mark | The page says |
+|---|---|
+| There is none | Not reviewed yet |
+| It has the stamp of now | Reviewed, with the date |
+| It has another stamp | Needs re-review |
+
+The stamp changes only when the look changes:
+
+- An element that nobody shot again keeps its stamp.
+- An element keeps its stamp when each of its pictures and motions was in the last build and looks the same. A state or a motion that is gone changes nothing.
+- A picture is the same when at most 100 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
+  its old place and from all pixels directly around it. The two outermost pixels don't count, because a picture mixes with the ground of the sheet there. Two shoots
+  of the same thing are never equal in each bit, because the compression works in blocks, and an edge can lie a part of a pixel beside its old place.
+  The graphics card can also round a value in another way after a new load of the page, and the compression makes 8 to 15 of 255 of that over an area.
+- A motion is the same when it takes the same time, and each frame has the same frame at most one step of 50 ms earlier or later.
+- When nothing changed, the page keeps the old files too. So many small differences never add up to a large one without a new stamp.
 
 ## Federation (milestone 2)
 
