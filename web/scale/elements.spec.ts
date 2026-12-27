@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test'
 import { ELEMENTS } from '../catalog/elements.ts'
 import { drawFrames } from '../catalog/frames.ts'
 import { addStand, crop, frame, rectOf, select, setGround } from '../catalog/shots.ts'
+import { isSamePicture, type Pixels } from '../catalog/look.ts'
+import type { Ground } from '../catalog/stand.ts'
 import type { WorldElement } from '../catalog/types.ts'
 import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.ts'
 
@@ -116,6 +118,38 @@ test('a picture from the side has the words of a paper', async ({ page }) => {
   const [without, withWords] = pictures
   if (!without || !withWords) throw new Error('There are no two pictures.')
   expect((await compare(page, without, withWords)).count).toBeGreaterThan(1000)
+})
+
+test('another ground and other furniture around a thing are no other look of it', async ({ page }) => {
+  // It stands on the bookcase.
+  const element = find('desk-bell')
+  await open(page, element)
+  await element.states[0]?.go?.(page)
+  await rest(page)
+  await select(page, element, {})
+  const rect = await rectOf(page)
+  if (!rect) throw new Error('The bell is not there.')
+  const view = frame(rect, 600, [400, 500])
+  const look = async (parts: readonly string[], ground: Ground): Promise<Pixels> => {
+    await select(page, element, { parts })
+    await setGround(page, ground)
+    await crop(page, view, 1, false, null)
+    const { pixels, mask } = await page.evaluate(() => ({ pixels: [...window.stand.pixels], mask: window.stand.mask(1) }))
+    if (!mask) throw new Error('The bell has no mask.')
+    const planes = Buffer.from(mask.planes, 'base64')
+    // The renderer gives the lowest row first.
+    const row = mask.width * 4
+    const data = Uint8Array.from(pixels, (_, at) => pixels[(mask.height - 1 - Math.floor(at / row)) * row + (at % row)] ?? 0)
+    return { width: mask.width, height: mask.height, data, mask: { width: mask.width, height: mask.height, bits: planes.subarray(0, planes.length / 2), others: planes.subarray(planes.length / 2) } }
+  }
+  const whole = ({ width, height, data }: Pixels): Pixels => ({ width, height, data })
+  const [first, second] = [await look(element.parts, 'air'), await look(['objects.deskBell'], 'floor')]
+  expect(isSamePicture(whole(first), whole(second))).toBe(false)
+  expect(isSamePicture(first, second)).toBe(true)
+  // The mask has the bell, and not everything or nothing.
+  const share = (first.mask?.bits.reduce((sum, byte) => sum + byte.toString(2).replaceAll('0', '').length, 0) ?? 0) / (first.width * first.height)
+  expect(share).toBeGreaterThan(0.1)
+  expect(share).toBeLessThan(0.7)
 })
 
 test('an animation that starts with the held clock moves only with its frames', async ({ page }) => {

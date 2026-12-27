@@ -213,7 +213,7 @@ export async function crop(page: Page, { left, top, width, height, zoom }: Frame
   return take(page, width, height, hasPapers, quality)
 }
 
-type Bits = { width: number; height: number; bits: string } | null
+type Bits = { width: number; height: number; planes: string } | null
 
 /** The mask of the last picture. */
 const takeMask = (page: Page, density: number): Promise<Bits> => page.evaluate((density) => window.stand.mask(density), density)
@@ -222,8 +222,8 @@ const takeMask = (page: Page, density: number): Promise<Bits> => page.evaluate((
 function saveMasks(shots: Shots, name: string, masks: readonly Bits[]): MaskFile | null {
   const size = masks.find((mask) => mask !== null)
   if (!size) return null
-  const empty = Buffer.alloc(Math.ceil((size.width * size.height) / 8))
-  shots.files.set(name, deflateRawSync(Buffer.concat(masks.map((mask) => (mask ? Buffer.from(mask.bits, 'base64') : empty)))))
+  const empty = Buffer.alloc(Math.ceil((size.width * size.height) / 8) * 2)
+  shots.files.set(name, deflateRawSync(Buffer.concat(masks.map((mask) => (mask ? Buffer.from(mask.planes, 'base64') : empty)))))
   return { file: name, width: size.width, height: size.height }
 }
 

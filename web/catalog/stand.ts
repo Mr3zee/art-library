@@ -460,9 +460,9 @@ export class Stand {
    * carry the element. An edge and a clear glass mix with the ground, so they aren't in it.
    *
    * @param density the pixels of the mask for one CSS pixel of the picture
-   * @returns the bits as Base64, or `null` when the element has only words of the page
+   * @returns the bits and then the others of `Mask` as Base64, or `null` when the element has only words of the page
    */
-  mask(density: number): { width: number; height: number; bits: string } | null {
+  mask(density: number): { width: number; height: number; planes: string } | null {
     const { last, picture, scene, engine: { renderer }, wall, floor, contact, selection: { parts, items, itemsOf, own } } = this
     if (!last) throw new Error('There is no picture yet.')
     if (parts.length + items.length === 0 && !itemsOf) return null
@@ -496,10 +496,13 @@ export class Stand {
       contact.visible = before.hasContact
     }
     const [width, height] = [Math.floor(last.width * density), Math.floor(last.height * density)]
-    const { bits } = maskOf([pictures, strong], width, height)
+    const { bits, others } = maskOf(pictures.slice(0, 2), [pictures, strong], width, height)
+    const planes = new Uint8Array(bits.length * 2)
+    planes.set(bits)
+    planes.set(others, bits.length)
     let text = ''
-    for (let at = 0; at < bits.length; at += 0x8000) text += String.fromCharCode(...bits.subarray(at, at + 0x8000))
-    return { width, height, bits: btoa(text) }
+    for (let at = 0; at < planes.length; at += 0x8000) text += String.fromCharCode(...planes.subarray(at, at + 0x8000))
+    return { width, height, planes: btoa(text) }
   }
 
   /** The picture without the words of the page, as a file. @param quality the quality of a WebP, or `null` for a PNG, which loses nothing */

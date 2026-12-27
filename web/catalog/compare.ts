@@ -28,7 +28,7 @@ function readMasks({ directory }: Shoot, mask: MaskFile | null): Mask[] {
   const { file, width, height } = mask
   const bytes = inflateRawSync(readFileSync(`${directory}/${file}`))
   const size = Math.ceil((width * height) / 8)
-  return Array.from({ length: bytes.length / size }, (_, at) => ({ width, height, bits: bytes.subarray(at * size, (at + 1) * size) }))
+  return Array.from({ length: bytes.length / size / 2 }, (_, at) => ({ width, height, bits: bytes.subarray(at * 2 * size, (at * 2 + 1) * size), others: bytes.subarray((at * 2 + 1) * size, (at + 1) * 2 * size) }))
 }
 
 /** Reads a picture, or the frames of a motion: each one lies on the one before it. */

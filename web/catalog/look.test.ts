@@ -62,11 +62,12 @@ void test('another staging is a step without a change, but only for the states a
 
 void test('only the pixels of the element count, in the old and in the new picture', () => {
   const [first, second] = [picture(), picture(1000)]
-  const mask = (isIn: boolean): Mask => ({ width: 27, height: 20, bits: new Uint8Array(68).fill(isIn ? 255 : 0) })
+  const mask = (isIn: boolean, isHidden = false): Mask => ({ width: 27, height: 20, bits: new Uint8Array(68).fill(isIn ? 255 : 0), others: new Uint8Array(68).fill(isHidden ? 255 : 0) })
   assert.ok(!isSamePicture(first, second))
   assert.ok(isSamePicture({ ...first, mask: mask(false) }, { ...second, mask: mask(false) }), 'Only the ground is another one.')
   assert.ok(!isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false) }), 'A part of the element is gone.')
   assert.ok(!isSamePicture({ ...first, mask: mask(false) }, { ...second, mask: mask(true) }), 'A part of the element is new.')
+  assert.ok(isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false, true) }), 'Another thing stands in front of it.')
 })
 
 void test('a motion that starts one step later is the same motion, and a longer one is another one', () => {

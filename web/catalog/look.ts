@@ -69,12 +69,12 @@ function isOther({ width, data }: Pixels, { data: other }: Pixels, x: number, y:
 export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: { color: number; pixels: number } = TOLERANCE): boolean {
   if (before.width !== after.width || before.height !== after.height) return false
   // A thin line that is gone is far from its old ground only in the direction from the old picture to the new one, so both directions count.
-  // The mask of both pictures counts, so a part of the element that is gone is another picture too.
+  // The mask of both pictures counts, so a part of the element that is gone is another picture too. A part behind another thing isn't gone.
   const masks = [before, after].flatMap(({ mask }) => mask ?? [])
   let [gone, come] = [0, 0]
   for (let y = EDGE; y < after.height - EDGE; y++) {
     for (let x = EDGE; x < after.width - EDGE; x++) {
-      if (masks.length > 0 && !masks.some((mask) => isInMask(mask, x, y, after))) continue
+      if (masks.length > 0 && (!masks.some((mask) => isInMask(mask, x, y, after)) || masks.some((mask) => isInMask(mask, x, y, after, 'others')))) continue
       if (isOther(before, after, x, y, color)) gone++
       if (isOther(after, before, x, y, color)) come++
       if (gone > pixels || come > pixels) return false
