@@ -4,7 +4,7 @@ import { fastClock, SCREEN_FRAME } from '../scale/clock.ts'
 import { rest } from '../scale/room.ts'
 import { prepare } from '../scale/silent.ts'
 import { idsOf } from './drives.ts'
-import type { Bounds, Ground, Rect, Stand } from './stand.ts'
+import type { Bounds, Ground, Own, Rect, Stand } from './stand.ts'
 import type { Chosen, Drive, Motion, State, WorldElement } from './types.ts'
 import { drawFrames, type Frame as MotionFrame } from './frames.ts'
 import { steadyPage } from './steadyPage.ts'
@@ -137,11 +137,28 @@ async function setLamp(page: Page, isOn: boolean): Promise<boolean> {
   return canUse
 }
 
+/**
+ * Tells the element itself from the things that carry it or are around it.
+ *
+ * @returns `undefined` when everything in the picture is the element
+ */
+export function ownOf(element: Pick<WorldElement, 'parts' | 'items' | 'itemsOf' | 'fit'>, shown: Partial<Chosen>): Own | undefined {
+  const fit = shown.fit ?? element.fit
+  if (fit === 'items') return { parts: [], hasItems: true }
+  if (fit !== undefined) return { parts: fit, hasItems: false }
+  const hasItems = ({ items, itemsOf }: Partial<Chosen>) => typeof items === 'function' || itemsOf !== undefined
+  const parts = shown.parts ?? element.parts
+  // A state or a motion that shows more than the element has the other things around it.
+  if (element.parts.length === 0 || !element.parts.every((part) => parts.includes(part))) return undefined
+  const isMore = parts.length > element.parts.length || (hasItems(shown) && !hasItems(element))
+  return isMore ? { parts: element.parts, hasItems: hasItems(element) } : undefined
+}
+
 /** Chooses the element with the parts of a state or of a motion. */
 export async function select(page: Page, element: WorldElement, shown: Partial<Chosen>) {
   const chosen = shown.items ?? element.items
   const items = typeof chosen === 'function' ? await idsOf(page, chosen) : []
-  await page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items, papers: shown.papers ?? element.papers, itemsOf: shown.itemsOf ?? element.itemsOf, fit: shown.fit ?? element.fit })
+  await page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items, papers: shown.papers ?? element.papers, itemsOf: shown.itemsOf ?? element.itemsOf, fit: shown.fit ?? element.fit, own: ownOf(element, shown) })
 }
 
 /** Fails when the motion didn't do what its name says. */

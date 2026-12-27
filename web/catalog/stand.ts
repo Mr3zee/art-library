@@ -41,7 +41,11 @@ export interface Selection {
   fit?: 'items' | readonly string[] | undefined
   /** The papers and pages that stay, as CSS selectors. */
   papers: readonly string[]
+  /** The parts that are the element itself, and if the items are. The other ones carry it or are around it. Without it, everything is the element. */
+  own?: Own | undefined
 }
+
+export interface Own { parts: readonly string[]; hasItems: boolean }
 
 /** What the element stands on. `floor` is a ground below it, `wall` is a wall behind it, and `air` has only the wall of the room far behind it.
  * `none` is for the walls and the floors themselves. */
@@ -64,6 +68,8 @@ const WALL_Z = -262
 const FAR_WALL_MM = 200
 /** The light from the camera in a picture from the side. The lamps of the rooms leave the sides black that the reader never sees. */
 const SIDE_LIGHT = 1.2
+/** By night, a dark thing and the dark floor behind it have the same color. With so much more light, they don't. */
+const STRONG_LIGHT = 30
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 
 /**
@@ -92,7 +98,7 @@ export class Stand {
 
   /** The view of the last picture, for its mask. */
   private last: { camera: PerspectiveCamera; width: number; height: number } | null = null
-  /** Only the thing itself is in the picture, without the things that carry it, see `Selection.fit`. */
+  /** Only the element itself is in the picture, see `Selection.own`. */
   private isAlone = false
 
   constructor(engine: Engine) {
@@ -127,16 +133,16 @@ export class Stand {
   }
 
   private get itemIds(): ReadonlySet<string> {
-    const { ids, isAlone, selection: { itemsOf, fit }, engine: { field } } = this
-    if (isAlone && Array.isArray(fit)) return new Set()
+    const { ids, isAlone, selection: { itemsOf, own }, engine: { field } } = this
+    if (isAlone && own?.hasItems === false) return new Set()
     if (itemsOf) for (const { place: { area, book }, mode } of field.visible) if (itemsOf.includes(area) && mode !== 'crate') ids.add(book.itemId)
     return ids
   }
 
   /** The objects of the selection. A path that leads to nothing is a mistake in the list of the elements. */
   private get parts(): Part[] {
-    const { isAlone, selection: { parts, fit = parts } } = this
-    return (!isAlone ? parts : fit === 'items' ? [] : fit).flatMap((path) => this.find(path))
+    const { isAlone, selection: { parts, own } } = this
+    return (isAlone && own ? own.parts : parts).flatMap((path) => this.find(path))
   }
 
   private find(path: string): Part[] {
@@ -457,22 +463,26 @@ export class Stand {
    * @returns the bits as Base64, or `null` when the element has only words of the page
    */
   mask(density: number): { width: number; height: number; bits: string } | null {
-    const { last, picture, scene, wall, floor, contact, selection: { parts, items, itemsOf, fit } } = this
+    const { last, picture, scene, engine: { renderer }, wall, floor, contact, selection: { parts, items, itemsOf, own } } = this
     if (!last) throw new Error('There is no picture yet.')
     if (parts.length + items.length === 0 && !itemsOf) return null
-    const before = { background: scene.background, wall: wall.material, floor: floor.material, hasContact: contact.visible }
+    const before = { background: scene.background, wall: wall.material, floor: floor.material, hasContact: contact.visible, exposure: renderer.toneMappingExposure }
     const pictures: Uint8Array[] = []
+    const strong: Uint8Array[] = []
     try {
       contact.visible = false
-      for (const isAlone of fit === undefined ? [false] : [false, true]) {
+      for (const isAlone of own ? [false, true] : [false]) {
         this.isAlone = isAlone
         // The shadows of the things that are gone stay on the element.
         picture.keepsShadows = isAlone
-        for (const color of [0xffffff, 0x000000]) {
+        for (const [color, light] of [[0xffffff, 1], [0x000000, 1], ...(own ? [[0x000000, STRONG_LIGHT]] : [])] as const) {
           scene.background = new Color(color)
           wall.material = floor.material = new MeshBasicMaterial({ color, toneMapped: false })
+          renderer.toneMappingExposure = before.exposure * light
           this.draw(last.camera, last.width, last.height, density)
-          pictures.push(picture.read())
+          // With the strong light, only the pictures with and without the other things are the same.
+          if (light === 1) pictures.push(picture.read())
+          else strong.push(picture.read())
           wall.material.dispose()
         }
       }
@@ -480,12 +490,13 @@ export class Stand {
       this.isAlone = false
       picture.keepsShadows = false
       scene.background = before.background
+      renderer.toneMappingExposure = before.exposure
       Object.assign(wall, { material: before.wall })
       Object.assign(floor, { material: before.floor })
       contact.visible = before.hasContact
     }
     const [width, height] = [Math.floor(last.width * density), Math.floor(last.height * density)]
-    const { bits } = maskOf(pictures, width, height)
+    const { bits } = maskOf([pictures, strong], width, height)
     let text = ''
     for (let at = 0; at < bits.length; at += 0x8000) text += String.fromCharCode(...bits.subarray(at, at + 0x8000))
     return { width, height, bits: btoa(text) }

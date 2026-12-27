@@ -16,16 +16,15 @@ export function isInMask({ width, height, bits }: Mask, x: number, y: number, pi
 const SAME = 6
 
 /**
- * Finds the pixels with the same color in all pictures.
+ * Finds the pixels with the same color in all pictures of each group.
  *
- * @param pictures the same view with other things around the element, four bytes for each pixel, from the lowest row
+ * @param groups pictures of the same view with other things around the element, four bytes for each pixel, from the lowest row. Each group has its own light.
  */
-export function maskOf(pictures: readonly Uint8Array[], width: number, height: number): Mask {
+export function maskOf(groups: readonly (readonly Uint8Array[])[], width: number, height: number): Mask {
   const bits = new Uint8Array(Math.ceil((width * height) / 8))
-  const [first, ...others] = pictures
-  for (let at = 0; first && at < width * height; at++) {
+  for (let at = 0; at < width * height; at++) {
     const from = ((height - 1 - Math.floor(at / width)) * width + (at % width)) * 4
-    const isSame = (channel: number) => others.every((other) => Math.abs((other[from + channel] ?? 0) - (first[from + channel] ?? 0)) <= SAME)
+    const isSame = (channel: number) => groups.every(([first, ...others]) => others.every((other) => Math.abs((other[from + channel] ?? 0) - (first?.[from + channel] ?? 0)) <= SAME))
     if (isSame(0) && isSame(1) && isSame(2)) bits[at >> 3] = (bits[at >> 3] ?? 0) | (1 << (at & 7))
   }
   return { width, height, bits }
