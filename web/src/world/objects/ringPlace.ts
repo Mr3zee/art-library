@@ -1,19 +1,27 @@
 import type { Vector3 } from 'three'
 import { behind, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
+import { RING } from './ringPlan.ts'
 
-/** The height of the ring with its first tag below the hook, in millimeters. The other tags can go down behind the crate. */
+/** The part below the hook that the reader can press, in millimeters. It is above the books of a full crate. */
 export const RING_HANG_MM = 65
-/** The spare label holders take this much space below their place, and the plate of the hook needs a little more. */
-const BELOW_SPARE_MM = 21
 /** The nail of the spare label holders is so far above their place. */
 export const SPARE_DROP_MM = 17
 
-/**
- * The hook of the ring with the old labels, on the wall between the bookcase and the cart. The ring hangs below the spare label holders, because its
- * tags need the free wall there.
- */
-export const ringPlace = ({ spare }: Pick<Room, 'spare'>): { x: number; y: number } => ({ x: spare.x, y: spare.y - BELOW_SPARE_MM })
+/** The air between the lowest case and the upper edge of the crate, as the reader sees them. */
+const AIR_MM = 3
+
+/** The hook of the ring, where the ring rests. */
+export const hookOf = (room: Room): Vector3 => behind(room, room.ring.x, room.ring.y, WALL_Z + RING.out)
+
+/** How far the cases can hang down from the hook, so the reader sees all of them above the crate. @param crate its upper edge, and the depths of its back and of its front */
+export function freeBelow(room: Room, { top, back, front }: { top: number; back: number; front: number }): number {
+  const middle = room.height / 2
+  // The place in the picture for the upper edge at a depth is the other way around as in `behind`.
+  const shownAt = (z: number) => middle + (top - middle) / (behind(room, 0, middle + 1, z).y - middle)
+  const edge = Math.max(shownAt(back), shownAt(front))
+  return hookOf(room).y - behind(room, 0, edge, WALL_Z + RING.out).y - AIR_MM
+}
 
 /** The nail of the spare label holders, on its shaft. */
 export const sparePin = (room: Room): Vector3 => behind(room, room.spare.x, room.spare.y + SPARE_DROP_MM, WALL_Z + 6)

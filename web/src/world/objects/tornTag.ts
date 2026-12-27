@@ -1,4 +1,4 @@
-/** Where the large part of a torn tag is, from its place on the ring. X, Y, and Z are millimeters, and Y goes up. */
+/** Where the large part of a torn case is, from its place on the ring. X, Y, and Z are millimeters, and Y goes up. */
 export interface TornPose {
   x: number
   y: number
@@ -7,16 +7,14 @@ export interface TornPose {
   angle: number
   /** The part leans back or to the front, in radians. */
   tilt: number
-  /** In millimeters. */
-  bend: number
 }
 
 /** The hand tears from the left to the right in this time, in seconds. */
 export const RIP_SECONDS = 0.34
-/** First the part goes down in front of the tags behind it, and then it comes off the other tags to the reader. */
+/** First the part goes down in front of the cases behind it, and then it comes off them to the reader. */
 const PULL = { down: 30, front: 46, starts: 0.16, takes: 0.5 }
 /** Air holds a paper: it reaches this speed after about this time, and then it swings from side to side. */
-const AIR = { speed: 300, takes: 0.36, wide: 15, turn: 0.34, flutter: 0.22, bend: 5 }
+const AIR = { speed: 300, takes: 0.36, wide: 15, turn: 0.34, flutter: 0.22 }
 const SWING = { speed: 5, start: 0.5, over: Math.PI * 1.06, turns: 1.05 }
 
 const ease = (share: number) => {
@@ -39,6 +37,5 @@ export function tornPose(seconds: number, side: 1 | -1): TornPose {
     angle: 0.07 * ripped + side * AIR.turn * loose * swing(0.6),
     // It turns over only when it is far enough from the wall.
     tilt: SWING.over * ease((falls - 0.2) / SWING.turns) + AIR.flutter * loose * Math.sin(SWING.speed * 1.7 * falls),
-    bend: 0.02 + AIR.bend * loose * (0.8 + 0.2 * Math.sin(SWING.speed * falls * 1.3)),
   }
 }

@@ -295,6 +295,48 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
   })
 }
 
+/** three.js writes each shader that the graphics card refuses, or has a warning for, to the console. */
+const isAboutShader = (text: string) => /shader|WebGLProgram|program info log/i.test(text)
+
+/** Counts the shaders that compile while the room is drawn. A frame with one of them comes late. */
+const watchLateShaders = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const counter = Reflect.get(window, 'programCounter') as { programs: number }
+  const late = { programs: 0, frames: 0 }
+  Object.assign(window, { lateShaders: late })
+  const draw = engine.draw.bind(engine)
+  engine.draw = () => {
+    const { programs } = counter
+    draw()
+    late.programs += counter.programs - programs
+    late.frames++
+  }
+})
+
+for (const [start, side, next, back] of [['books', 'right', 'films', 'left'], ['films', 'left', 'books', 'right']] as const) {
+  test(`the graphics card takes each shader of the room, and none comes late on the way and back, from the ${start}`, async ({ page }) => {
+    const messages: string[] = []
+    page.on('console', (message) => { if (isAboutShader(message.text())) messages.push(message.text()) })
+    await page.addInitScript(countPrograms)
+    await openRoom(page, `room=${start}`)
+    expect(await roomOf(page)).toBe(start)
+    expect.soft(messages, 'A shader of the first room is wrong.').toEqual([])
+    const made = () => page.evaluate(() => ({ made: (Reflect.get(window, 'programCounter') as { programs: number }).programs, held: window.room.engine.renderer.info.programs?.length }))
+    const counts = [await made()]
+    await watchLateShaders(page)
+    for (const [way, id] of [[side, next], [back, start]] as const) {
+      await page.keyboard.press(keyOf[way])
+      await arrive(page, id)
+      counts.push(await made())
+      const late = await page.evaluate(() => Reflect.get(window, 'lateShaders') as { programs: number; frames: number })
+      expect(late.frames).toBeGreaterThan(4)
+      expect(late.programs, `A shader compiles in a frame on the way to the ${id}.`).toBe(0)
+      expect.soft(messages, `A shader is wrong after the way to the ${id}.`).toEqual([])
+    }
+    if (process.env['BUDGET_LOG']) console.log('shaders from the', start, JSON.stringify(counts))
+  })
+}
+
 test('the picture of the way is complete, also when the shadows come only every third frame', async ({ page }) => {
   await openRoom(page)
   // As on a computer without a graphics card. The quality control sets the value again on the way, so this one stays.

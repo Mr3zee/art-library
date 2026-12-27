@@ -35,11 +35,11 @@ export interface DrawerSpace {
 /**
  * What a book must wait for before a part of its way: `column` is a book that passes in front of this one, `side` is a book
  * in a lane behind the one of this book, `gap` is the free space on the board, `crate` is the free space in the crate,
- * `drawer` is the free space over the drawer, `stack` is the air under the items that lie on this one, `trap` is an open trapdoor under the book, `still` is the end of the travel of the shelves, and `way` is a book from a
+ * `drawer` is the free space over the drawer, `stack` is the air under the items that lie on this one, `trap` is an open trapdoor under the book, `strip` is the end of the way of the paper behind the crated books, `still` is the end of the travel of the shelves, and `way` is a book from a
  * lane further in front that already goes into its gap.
  * No wait has a time limit. `ItemField.canArrange` lets an action start only when each of its waits ends.
  */
-export type Gate = 'column' | 'side' | 'gap' | 'stack' | 'crate' | 'trap' | 'drawer' | 'still' | 'way'
+export type Gate = 'column' | 'side' | 'gap' | 'stack' | 'crate' | 'trap' | 'strip' | 'drawer' | 'still' | 'way'
 
 /** Tells a flying book whether its way is free. */
 export type IsOpen = (actor: Actor, gate: Gate) => boolean
@@ -758,7 +758,7 @@ export class Actor {
       return
     }
     this.mustSink = false
-    this.start('sink', [{ name: 'sink', seconds: (tokens['motion.sink'] / 1000) * (isFast ? 0.4 : 1) }])
+    this.start('sink', [{ name: 'sink', seconds: (tokens['motion.sink'] / 1000) * (isFast ? 0.4 : 1), gate: 'strip' }])
   }
 
   /** The shelves travel, and a book on its way to them or from them goes with them. */

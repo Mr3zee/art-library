@@ -6,7 +6,7 @@ import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import { unitOf } from './books/positions.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
-import type { PlacedInCrate } from './objects/crateForm.ts'
+import { crateFront, type PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig, LENS } from './CameraRig.ts'
@@ -22,7 +22,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
-import { planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
+import { besideHook, planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
@@ -244,6 +244,7 @@ export class Engine {
     this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
+      if (this.papers.hasPaperBehind) this.uncover()
     } })
     const stamps = StampTool.createBoth(this.papers.stage)
     this.stamp = stamps.rating
@@ -371,14 +372,17 @@ export class Engine {
     this.uncover()
   }
 
-  /** The books in motion and the slip are in front of the papers. */
+  /** The books in motion and the slip are in front of the papers. The crate and its books are in front of the strip that stands behind them. */
   private uncover() {
     const { slip } = this
+    const outlineInRoom = (corners: readonly { x: number; y: number; z: number }[]) => ({
+      outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+      z: Math.min(...corners.map(({ z }) => z)),
+    })
+    const { box: { left, right, top, bottom }, z } = crateFront(this.room)
     this.papers.uncover([
-      ...this.field.carried.map((corners) => ({
-        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
-        z: Math.min(...corners.map(({ z }) => z)),
-      })),
+      ...this.field.carried.map(outlineInRoom),
+      ...(this.papers.hasPaperBehind ? [...this.field.inCrate, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
       ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
     ])
   }
@@ -453,6 +457,8 @@ export class Engine {
     }
     this.field.isCardAway = () => this.papers.makeWay()
     this.field.isCardWaiting = () => this.papers.isWaiting
+    this.field.isStripAway = () => !this.papers.hasPaperFromBehind
+    this.field.isStripLeaving = () => this.papers.isPassing
     this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
@@ -706,9 +712,9 @@ export class Engine {
   /**
    * Goes near to the ring of old labels, or back.
    *
-   * @param at the height that the reader looks at, from the hook, or `null` for the way back
+   * @param at the place that the reader looks at, from the hook, or `null` for the way back
    */
-  lookAtRing(at: number | null) {
+  lookAtRing(at: { x: number; y: number } | null) {
     const { oldLabels } = this.objects
     if (at === null) {
       this.rig.goNear(null)
@@ -721,9 +727,9 @@ export class Engine {
     const view = planNearView(oldLabels.bottom, { width, height }, tokens['size.near-margin'])
     const { x, y, z } = oldLabels.middle
     const distance = height / 2 / LENS / view.scale
-    const middle = y + viewOn(view, at)
+    const middle = y + viewOn(view, at.y)
     const rise = riseOver(distance, z, middle - this.room.floor, y + oldLabels.bottom - this.room.floor)
-    this.rig.goNear({ x, y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
+    this.rig.goNear({ x: x + besideHook(at.x, width / view.scale), y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
   }
 
   /** The reader is at the usual place again, so the names on the wall give their extra pixels back. */
@@ -1329,6 +1335,8 @@ export class Engine {
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
+    // The strip of the crate is in front of the reader or behind the books before one of them leaves.
+    if (this.papers.hasPaperBehind) return false
     const placed = view.lastPlaced ?? null
     const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
     for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
@@ -1513,7 +1521,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.hasPaperBehind || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
     if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)

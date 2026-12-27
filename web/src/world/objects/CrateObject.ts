@@ -13,7 +13,7 @@ import type { CrateWords, ThingWord } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
-import { CRATE, CRATE_BOTTOM_MM, CRATE_LIFT_MM, isWide, LEAN, POST_BELOW_MM, type PlacedInCrate } from './crateForm.ts'
+import { CRATE, CRATE_BOTTOM_MM, CRATE_LIFT_MM, isWide, LEAN, POST_BELOW_MM, raiseOf, type PlacedInCrate } from './crateForm.ts'
 import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
@@ -44,8 +44,6 @@ const PULLED = { first: 20, last: 29 } as const
 const ENOUGH = 0.7
 /** The hand finds the crate also a little above and beside it. */
 const REACH = { beside: 26, above: 210 }
-/** A pressed book stands this much higher. */
-const RAISED_MM = 60
 
 
 const REFUSAL_MILLIS = 2600
@@ -310,7 +308,7 @@ export class CrateObject implements Body {
     this.ringGoal = !gap?.isAll ? 0 : gap.isFinal ? PULLED.last : PULLED.first
     this.say()
     this.restRing()
-    engine?.field.liftCrated(liftsOf(controls), gap?.isAll === true)
+    engine?.field.liftCrated(liftsOf(controls, this.room), gap?.isAll === true)
   }
 
   /** The ring goes where the state of the crate has it. */
@@ -531,9 +529,10 @@ function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): 
 }
 
 /** How far each book of the crate is above or below its usual place. */
-function liftsOf({ raisedId, gap }: CrateControls): ReadonlyMap<string, number> {
+function liftsOf({ books, raisedId, gap }: CrateControls, room: Room): ReadonlyMap<string, number> {
   const lifts = new Map<string, number>()
-  if (raisedId !== null) lifts.set(raisedId, RAISED_MM)
+  const raised = books.find(({ book }) => book.itemId === raisedId)
+  if (raised) lifts.set(raised.book.itemId, raiseOf(room, raised.book.heightMm))
   for (const itemId of gap?.itemIds ?? []) lifts.set(itemId, -GAP_MM)
   return lifts
 }

@@ -128,9 +128,13 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   const [bookCount, setBookCount] = useState(label?.bookCount ?? 0)
   if (isOpen && label && label.bookCount !== bookCount) setBookCount(label.bookCount)
   const [showsReason, setShowsReason] = useState(false)
-  /** The shelf had books, so its label goes to the ring. The server can still refuse it. */
+  /** The reader took the shelf away. The server can still refuse it. */
   const [isRemoved, setIsRemoved] = useState(false)
-  const isToRing = isRemoved && !isOpen && !label
+  const [hasCome, setHasCome] = useState(false)
+  // Its next home is another one than its shelf. In the middle of its way, the label would jump, so it comes to the reader first.
+  const isHere = isOpen || (isRemoved && !hasCome)
+  /** The label of a shelf with books goes to the ring. */
+  const isToRing = !isHere && !label && isRemoved && bookCount > 0
 
   const holder = labelSize()
   const paper = labelPaper()
@@ -152,7 +156,7 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
     }
     // A label without a shelf goes back to the spare ones, or it falls to the floor.
     const [x, y, z] = isNew ? scene.objects.spareLabel.place.toArray() : [scene.room.width / 2, -scene.room.height * 0.3, 0]
-    const place = placeOf(scene, shelfId) ?? { ...scene.project(x, y, z), z }
+    const place = placeOf(scene, shelfId) ?? (isHere ? start : null) ?? { ...scene.project(x, y, z), z }
     const scale = place.scale / unit
     // The home is the place of the middle of the rectangle, and the holder is at its upper end.
     return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: place.z }
@@ -180,13 +184,15 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   useLayoutEffect(() => {
     if (isOpen || !wasOpen.current) return
     wasOpen.current = false
-    playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
     if (hadFocus.current || document.activeElement === document.body) {
       // A removed shelf has no label anymore.
       const isThere = shelves.labels.some((each) => each.shelfId === shelfId)
       onClosed(shelfId === null ? 'spare' : `label ${isThere ? shelfId : (shelves.labels[0]?.shelfId ?? '')}`)
     }
   }, [isOpen, shelfId, shelves, onClosed])
+  useEffect(() => {
+    if (!isHere) playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
+  }, [isHere])
 
   const onBlur = ({ relatedTarget }: FocusEvent) => {
     if (root.current?.contains(relatedTarget)) return
@@ -220,10 +226,8 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   const remove = (target: string | null) => {
     if (!label) return
     playSound('strike')
-    if (label.bookCount > 0) {
-      setIsRemoved(true)
-      announce(t('ring.gone-to', { name: label.name }))
-    }
+    setIsRemoved(true)
+    if (label.bookCount > 0) announce(t('ring.gone-to', { name: label.name }))
     model.cancelLabel()
     model.removeShelf(label.shelfId, target)
   }
@@ -233,9 +237,10 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
   const note = draft.problem ?? (showsReason ? reason : null)
   return (
-    <PaperLayer engine={engine} className="label-editor" isOpen={isOpen} rect={rect} unit={unit} z={LABEL_Z} home={home} build={build} onGone={onGone}>
+    <PaperLayer engine={engine} className="label-editor" isOpen={isHere} rect={rect} unit={unit} z={LABEL_Z} home={home} build={build} onGone={onGone} onStill={(isStill) => { if (isStill) setHasCome(true) }}>
       <div
         ref={root}
+        inert={!isOpen}
         role="group"
         aria-label={isNew ? 'New shelf' : `Shelf ${label?.name ?? ''}`}
         onKeyDown={onKeyDown}

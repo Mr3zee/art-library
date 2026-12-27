@@ -217,6 +217,132 @@ test('one book stands higher with its strip, and it falls alone', async ({ page 
   expect(await stateOf(page)).toMatchObject({ isShut: true, tag: 'Give away' })
 })
 
+/** Runs an action, and gives the size of the strip in the room, its width on the window, and its upper edge in each frame until rest. */
+async function watchStrip(page: Page, action: () => Promise<void>) {
+  await page.evaluate(() => {
+    const watched = window as unknown as { seen: { size: number; width: number; top: number }[]; isWatching: boolean }
+    watched.seen = []
+    watched.isWatching = true
+    const look = () => {
+      const { papers, engine } = window.room
+      const sheet = papers.find(({ name }) => name.includes('crate-strip'))?.sheet
+      const paper = engine.papers.all.find(({ element }) => element.classList.contains('crate-strip'))
+      if (sheet && paper) watched.seen.push({ size: paper.group.scale.x, width: sheet.right - sheet.left, top: sheet.top })
+      if (watched.isWatching) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await action()
+  await rest(page)
+  return page.evaluate(() => {
+    const watched = window as unknown as { seen: { size: number; width: number; top: number }[]; isWatching: boolean }
+    watched.isWatching = false
+    return watched.seen
+  })
+}
+
+test('the strip comes from behind the books at its full size, and it goes back there', async ({ page }) => {
+  await openCrate(page, 'full')
+  const rim = await page.evaluate(() => {
+    const { engine } = window.room
+    return engine.project(engine.room.crate.x, engine.room.floor + 58, 0).y
+  })
+  const book = at(await crated(page), 1)
+  const comes = await watchStrip(page, () => page.mouse.click(book.x, book.y))
+  const goes = await watchStrip(page, () => page.keyboard.press('Escape'))
+  await expect(strip(page)).toHaveCount(0)
+  for (const [name, frames, hidden] of [['comes', comes, at(comes, 0)], ['goes', goes, at(goes, -1)]] as const) {
+    const [widths, sizes] = [frames.map(({ width }) => width), frames.map(({ size }) => size)]
+    if (process.env['BUDGET_LOG']) console.log(name, JSON.stringify(page.viewportSize()), frames.length, 'size', Math.min(...sizes).toFixed(4), Math.max(...sizes).toFixed(4), 'width', Math.min(...widths).toFixed(1), Math.max(...widths).toFixed(1), hidden.top.toFixed(1), 'rim', rim.toFixed(1), 'book', book.y.toFixed(1))
+    expect(frames.length, name).toBeGreaterThan(5)
+    expect(Math.min(...sizes) / Math.max(...sizes), `${name}: the size in the room`).toBeGreaterThan(0.95)
+    expect(hidden.top, `${name}: the hidden end is below the heads of the books`).toBeGreaterThan(book.y)
+  }
+})
+
+for (const room of ['books', 'films'] as const) {
+  for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844]] as const) {
+    test.describe(`${room} ${String(width)}x${String(height)}`, () => {
+      test.use({ viewport: { width, height } })
+      test(`the strip touches nothing at any place of its way, ${room}, ${String(width)}x${String(height)}`, async ({ page }) => {
+        await openCrate(page, 'full', 0, room)
+        /** Puts the strip at many places of its way. In a motion, the strip is past the lever in less than one frame. */
+        const touched = () => page.evaluate(() => {
+          const { engine } = window.room
+          const paper = engine.papers.all.find(({ element }) => element.matches('.crate-strip'))
+          if (!paper) throw new Error('There is no strip.')
+          const way = Reflect.get(paper, 'way') as { jump: (value: number) => void }
+          const put = (value: number) => {
+            way.jump(value)
+            paper.place()
+          }
+          // The points of the lever in the room. A paper is thinner than the smallest contact that the collision check counts.
+          const lever: { x: number; y: number; z: number }[] = []
+          engine.objects.lever.group.updateWorldMatrix(true, true)
+          engine.objects.lever.group.traverseVisible((object) => {
+            if (!('geometry' in object)) return
+            const { geometry } = object as unknown as { geometry: { getAttribute: (name: string) => { count: number; getX: (index: number) => number; getY: (index: number) => number; getZ: (index: number) => number } } }
+            const places = geometry.getAttribute('position')
+            for (let index = 0; index < places.count; index++) {
+              const point = object.position.clone().set(places.getX(index), places.getY(index), places.getZ(index)).applyMatrix4(object.matrixWorld)
+              lever.push({ x: point.x, y: point.y, z: point.z })
+            }
+          })
+          const lowest = Math.min(...lever.map(({ y }) => y))
+          const low = lever.filter(({ y }) => y < lowest + 80)
+          const { rect, unit } = Reflect.get(paper, 'spec') as { rect: { width: number; height: number }; unit: number }
+          const [width, height] = [rect.width / 2 / unit, rect.height / 2 / unit]
+          const contacts = new Map<string, string>()
+          window.room.watchCollisions()
+          let nearLever = 0
+          for (let value = 0.3; value < 1; value += 0.001) {
+            engine.inspect?.(0.001, () => { put(value) })
+            paper.group.updateWorldMatrix(true, true)
+            const inverse = paper.group.matrixWorld.clone().invert()
+            // The next place is up to 4 mm away.
+            const deep = 4 / paper.group.scale.x
+            const cut = low.filter(({ x, y, z }) => {
+              const point = paper.group.position.clone().set(x, y, z).applyMatrix4(inverse)
+              return Math.abs(point.x) < width && Math.abs(point.y) < height && Math.abs(point.z) < deep
+            })
+            if (Math.abs(paper.depth - engine.room.lever.z) < 6) nearLever++
+            if (cut.length > 0 && !contacts.has('lever')) contacts.set('lever', `${String(cut.length)} points of the lever are in the strip, at ${value.toFixed(3)} of its way`)
+          }
+          for (const { first, second, depth, place } of window.room.stopCollisions()?.collisions ?? []) if (`${first} ${second}`.includes('crate-strip')) contacts.set(first, `${first} | ${second}: ${depth.toFixed(1)} mm near ${place.join()}`)
+          put(1)
+          return { nearLever, contacts: [...contacts.values()] }
+        })
+        const objects = page.locator('[data-object^="crate-book"]')
+        for (const index of [0, 1, (await objects.count()) - 1]) {
+          await objects.nth(index).dispatchEvent('click')
+          await rest(page)
+          await expect(strip(page)).toHaveCount(1)
+          const { nearLever, contacts } = await touched()
+          expect(nearLever, 'The places are too far from each other to find the lever.').toBeGreaterThan(2)
+          expect.soft(contacts, `book ${String(index)}`).toEqual([])
+          await page.keyboard.press('Escape')
+          await rest(page)
+        }
+        for (const books of ['full', 3] as const) {
+          if (books !== 'full') {
+            await openCrate(page, books, 0, room)
+            // From the first view, the crate is far to the side, so a wrong way of the strip is the largest there. A phone doesn't show the crate in it.
+            if (width < 1000) {
+              await objects.first().dispatchEvent('click')
+              await rest(page)
+              await page.keyboard.press('Escape')
+              await rest(page)
+            }
+          }
+          await press(page, 'crate-ring')
+          await rest(page)
+          expect.soft((await touched()).contacts, `all books: ${String(books)}`).toEqual([])
+        }
+      })
+    })
+  }
+}
+
 test('the strip puts a book back on its shelf', async ({ page }) => {
   await openCrate(page, 5)
   const before = await crated(page)

@@ -21,7 +21,7 @@ import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
-import { crateFront } from './objects/crateForm.ts'
+import { crateFront, raiseOf } from './objects/crateForm.ts'
 import { planDesk } from './deskPlan.ts'
 import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/dusterActions.ts'
@@ -708,8 +708,9 @@ export default function World() {
     canPan: framing.stops.length > 1,
   }
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId)
-  const highest = Math.max(0, ...crate.books.map(({ book }) => book.heightMm), (raised?.book.heightMm ?? 0) + 60)
-  const strip = stripRect(screen.width, screen.height, hasScene ? placeOnWindow(framing, { ...front.box, top: Math.max(front.box.top, front.box.bottom + highest) }, front.z, engine?.rig.targetX) : null)
+  const highest = Math.max(0, ...crate.books.map(({ book }) => book.heightMm), raised ? raised.book.heightMm + raiseOf(room, raised.book.heightMm) : 0)
+  const fullCrate = hasScene ? placeOnWindow(framing, { ...front.box, top: Math.max(front.box.top, front.box.bottom + highest) }, front.z, engine?.rig.targetX) : null
+  const strip = stripRect(screen.width, screen.height, fullCrate)
   const deskPlan = planDesk(framing, tokens)
   // The page is the most work of React in the room. The book starts to move without it, and React builds the page in parts between the frames. It
   // is there before the cover opens.
@@ -906,7 +907,7 @@ export default function World() {
         model={oldLabels.model}
         screen={screen}
         onHangUp={(id) => {
-          if (engine) engine.bringLabel(id, engine.objects.oldLabels.placeOf(id))
+          if (engine) engine.bringLabel(id, engine.objects.oldLabels.place)
           oldLabels.hangUp(id, null)
         }}
         onClose={oldLabels.close}
@@ -915,7 +916,7 @@ export default function World() {
       />
       {!hasRecords && <CatalogCard {...catalogCards} view={bookCatalog} model={bookCatalogModel} />}
       {hasRecords && filmPapers.phase === 'ready' && <filmPapers.module.FilmCatalog {...catalogCards} view={recordCatalog} model={recordCatalogModel} />}
-      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} onStill={refresh} />
+      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} booksTop={fullCrate?.top ?? 0} onClose={closeCrate} onStill={refresh} />
       <ProblemSlip
         engine={hasScene ? engine : null}
         // At the desk and with the letters, the slip waits below the window. A letter itself can only fail with its boxes.

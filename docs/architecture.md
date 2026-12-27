@@ -1747,16 +1747,24 @@ Papers in front of the reader:
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
-  The hook of the ring is always in the wall, also without a ring (`tagRing.ts`). The ring has ten tags of card, and each tag hangs on a short loop of string.
-  An old label is the paper strip that it was on its shelf. It is tucked into two slits of a tag and never changes its form (`tagForm.ts`). `planTags`
-  (`ringPlan.ts`) gives the places of the tags: each strip is visible below the tag in front of it. The words about the
-  chosen label are on a taller card behind all tags, on its own shorter loop. At rest, the ring is two drawings: the brass with
-  the nail of the spare labels, and the papers with their strings.
+  The hook of the ring is always in the wall, also without a ring (`tagRing.ts`). Each old label is in a case with the
+  form of a luggage tag (`caseForm.ts`): two layers of card, a window, and an open lower end. The label is the paper strip that it was on its shelf, and it
+  never changes its form. The words go down along the case. `planCases` (`ringPlan.ts`) gives the places in two fans of five, and no case covers a name.
+  `freeBelow` (`ringPlace.ts`) measures the wall between the hook and the crate as the reader sees it, and the twines get shorter when it is low.
+  `caseMoves.ts` has the ways of the case, of its label, and of its card with the question. The chosen case swings up level on its twine, and the card comes
+  out of the open end and opens below it. The colors of the cases and of the twine are a part of the picture with the names (`patchOf` in `TextSheet.ts`).
+  At rest, the ring is two drawings: the brass with the nail of the spare labels, and the papers with their twine. Each of them has simple forms for its soft
+  shadows (`joinWithShadow`), because each frame of the lamp draws the shadows two times.
+- The strip of the crate (`CrateStrip`, `stripRect.ts`) has its home behind the books. While it moves there or comes from there, `Papers.hasPaperBehind` holds the
+  next change of the library. While it goes home, the books in the crate keep their heights and the gap stays open. A paper starts on its way in a layout
+  effect, before the room gets its new books. `drawnOut.ts` has its way: the strip always goes through one line above the books, its upper edge comes to the
+  reader first, and below the lever it only slides along its own plane. Each room says with `lever.below` how low its lever ends.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
 - `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the
   words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
-  and the camera goes to the label with the focus. A tear goes through a tag and its strip below the eyelet. The large part bends, turns, and falls
-  (`tornTag.ts`), and the stub stays on its loop. The empty ring then leaves up with its stubs. A later ring has new tags.
+  and the camera goes to the label with the focus. A tear goes through a case and its label below the hole. The large part turns and falls
+  (`tornTag.ts`), and the stub stays on its twine. The empty ring then leaves up with its stubs. An empty case waits on the ring for the next label. Without
+  one, the ring goes up and comes back with one more case.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.

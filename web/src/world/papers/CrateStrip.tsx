@@ -1,5 +1,5 @@
 import type { CrateBookView } from 'art-library-client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
@@ -8,11 +8,10 @@ import type { Materials } from '../materials/materials.ts'
 import { thingsOf } from '../objects/crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
-import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
-import { fromHand, SLIP_Z } from './slipRect.ts'
-import { STRIP } from './stripRect.ts'
+import { SLIP_Z } from './slipRect.ts'
+import { behindBooks, STRIP } from './stripRect.ts'
 import { useKept } from './useKept.ts'
 
 interface CrateStripProps {
@@ -20,6 +19,8 @@ interface CrateStripProps {
   crate: CrateControls
   /** The space above the crate where the strip can lie. */
   rect: Rect
+  /** The upper edge of the highest book in the crate on the window, also while it stands higher. */
+  booksTop: number
   /** The user closed the strip with one of its words. */
   onClose: () => void
   /** The strip came to rest, or it is gone. */
@@ -32,7 +33,7 @@ type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } |
 const UNIT = tokens['size.slip-grain']
 
 /** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
-export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStripProps) {
+export function CrateStrip({ engine, crate, rect, booksTop, onClose, onStill }: CrateStripProps) {
   const { words, books, gap, news } = crate
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
   const note = useMemo<StripNote | null>(() => {
@@ -54,13 +55,10 @@ export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStrip
     const active = document.activeElement
     if (active?.closest('[data-group="crate"], .crate-strip') || active === document.body) actions.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [key])
-  // While the books fall, the strip leaves upward, so it doesn't hide them.
-  const [isFalling, setIsFalling] = useState(false)
-  if (gap?.isFinal && !isFalling) setIsFalling(true)
-  if (isOpen && isFalling) setIsFalling(false)
-  const home = (): ScreenPose => (isFalling ? { x: rect.left + rect.width / 2, y: -rect.height, scale: 1, angle: 0.08, z: SLIP_Z } : fromHand(rect)())
+  // The strip goes back behind the book that it came from. That book can be gone already, and then the strip still goes to its place.
+  const itemId = kept?.kind === 'book' ? kept.crated.book.itemId : null
   return (
-    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build} onStill={onStill}>
+    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={(room) => behindBooks(room, itemId, rect, booksTop)} build={build} onStill={onStill}>
       {kept && (
         <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
           <StripText note={kept} words={crate.words} />
@@ -94,7 +92,7 @@ function StripText({ note, words }: { note: StripNote; words: CrateControls['wor
     : crated.origin ? (writing ?? t('crate.strip.empty-card')) : t('crate.strip.shelf-is-gone')
   return (
     <>
-      <p dir="auto">{crated.book.title}</p>
+      <p dir="auto" data-title title={crated.book.title}>{crated.book.title}</p>
       <small>{small}</small>
     </>
   )

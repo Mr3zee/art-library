@@ -17,6 +17,11 @@ export const POST_BELOW_MM = 16
 
 /** The upper side of the bottom, from the floor of the room. */
 export const CRATE_BOTTOM_MM = CRATE_LIFT_MM + 2 + CRATE.board
+/** A pressed book stands so much higher. A tall one rises less, because its strip of paper goes to the front above it and below the lever. */
+const RAISED_MM = { most: 60, least: 20 }
+/** The strip needs about this height below the lever. When it is too high, it leans back there. */
+const STRIP_MM = 96
+export const raiseOf = (room: Room, height: number) => Math.max(RAISED_MM.least, Math.min(RAISED_MM.most, room.lever.y - room.lever.below - STRIP_MM - room.floor - CRATE_BOTTOM_MM - height))
 
 /** The items lean a little to the right, on the side of the crate or on each other. */
 export const LEAN = -0.045

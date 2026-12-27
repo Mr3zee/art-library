@@ -1,22 +1,21 @@
-import { Box3, BufferAttribute, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { behind } from '../room.ts'
 import { SOLID } from '../solids.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
+import { BODY_MIDDLE, buildCase, buildCaseShadow, CARD, CASE, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
+import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Pose } from './caseMoves.ts'
+import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { labelPaper } from './labelForm.ts'
-import { createPaper, PAPER_MM } from './paperSheet.ts'
-import { at, WALL_Z } from './parts.ts'
+import { buildSheet, createPaper, PAPER_MM } from './paperSheet.ts'
 import { buildPin } from './ringForm.ts'
-import { RING_HANG_MM, ringPlace, sparePin } from './ringPlace.ts'
-import { planTags, QUESTION, RING, RING_LOW, RING_TAGS, type TagPlace } from './ringPlan.ts'
+import { freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
+import { planCases, RING_CASES, RING_LOW, RING_MIDDLE } from './ringPlan.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
 import type { SpareLabel } from './SpareLabel.ts'
-import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, QUESTION_TONE, STRIP_BOTTOM, STRIP_FRONT, TAG, tornOutline, type Rect } from './tagForm.ts'
-import { buildHook, buildLoops, buildRing, loopPlace } from './tagRing.ts'
+import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twineLength } from './tagRing.ts'
 import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
 /** A label in the hand is in front of the books and of the crate. */
@@ -28,13 +27,15 @@ const NEAR_MM = 1
 const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12 }
 /** The empty ring hangs still for this time before it leaves, in seconds. */
 const EMPTY_SECONDS = 0.35
-/** A torn tag is behind the crate at this height below the hook. */
+/** A torn case is behind the crate at this height below the hook. */
 const GONE_MM = 300
 /** A shorter way of the hand is a click. */
 const DRAG_MM = 9
+/** One step of a case starts when the step before it is so near to its end. The reader sees no rest between them. */
+const ALMOST = 0.03
 const NOWHERE: Rect = [0, 0, 0, 0]
-/** The question tag has another part of the paper than all other ones. */
-const QUESTION_SEED = 41
+/** The card with the question has another part of the paper than all labels. */
+const CARD_SEED = 41
 
 export interface OldLabel {
   id: string
@@ -42,29 +43,48 @@ export interface OldLabel {
 }
 
 /** The spare label prints the names of the old ones. */
-type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf' | 'blankRect' | 'twineRect'>
+type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf' | 'patch'>
 
-/** A tag on the ring with its loop. It keeps its place between the other ones as long as it is on the ring. */
-interface RingTag {
-  index: number
-  seed: number
-  /** `stub`: the reader tore the tag off, and its upper end is still on the ring. */
-  isStub: boolean
-  /** The strip on the tag. */
-  label: OldLabel | null
-  /** A strip is on its way to this tag. */
-  isExpected: boolean
-  height: Spring
-  sway: Spring
-  /** From 0 for a strip in front of its slits to 1 for a strip in them. */
-  tucked: SoftSpring
-  onFree: (() => void) | null
-  /** The part that falls, the time since the tear began, in seconds, and the place of the tag when the part came off. */
-  torn: { label: OldLabel; seconds: number; body: Mesh; from: Vector3 } | null
+/** The large part of a torn case while it falls. */
+interface TornPart {
+  label: OldLabel
+  /** The time since the tear began. */
+  seconds: number
   group: Group
-  card: Mesh
+  body: Mesh
+  /** The place of the middle of the part when it came off. */
+  from: Pose
+  /** The card with the question was out of the case, and it falls with it. This is its place from the middle of the part. */
+  card: Pose | null
+}
+
+/** A case on the ring. It keeps its place between the other ones as long as it is on the ring. */
+interface RingCase {
+  seed: number
+  /** The case is on the ring, also without a label. */
+  isHung: boolean
+  /** The reader tore the case off, and its upper end is still on the ring. */
+  isStub: boolean
+  /** The label in the case. */
+  label: OldLabel | null
+  /** A label is on its way to this case. */
+  isExpected: boolean
+  onFree: (() => void) | null
+  torn: TornPart | null
+  /** Its place in the fan. */
+  rest: Record<keyof Pose, Spring>
+  sway: Spring
+  /** See `casePose`. */
+  front: SoftSpring
+  shown: SoftSpring
+  /** See `labelPose`. */
+  out: SoftSpring
+  mesh: Mesh
   strip: Mesh
-  eyelet: Mesh
+  twine: Mesh
+  /** What the meshes show now. */
+  printed: string
+  tied: string
 }
 
 /**
@@ -74,17 +94,19 @@ interface RingTag {
 const nothingYet = () => new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(), 3)).setAttribute('normal', new BufferAttribute(new Float32Array(), 3))
 
 /**
- * The labels of the removed shelves on a brass ring. The ring hangs on a hook in the wall, and it is there only while it has a label. It has ten tags, and
- * each tag can hold the strip of one label in its slits. A label comes from its shelf, and the user can pull the newest one back to a shelf. The tag at
- * the back has the words of the question that the reader sees from near.
+ * The labels of the removed shelves on a brass ring. The ring hangs on a hook in the wall, and it is there only while it has a label. Each label is in a case
+ * with the form of a luggage tag. A label comes from its shelf, and the user can pull the newest one back to a shelf. From near, the case that the reader
+ * chose swings up level, and a card with the question about it comes out of its open end.
  */
 export class LabelRing implements Body {
   readonly group = new Group()
   private readonly box: Box3
   private readonly hook: Vector3
+  /** See `freeBelow`. */
+  private readonly free: number
   /** The upper edge of the room, from the hook. */
   private readonly top: number
-  /** The ring with all its tags. The origin is the place where it rests on the hook. */
+  /** The ring with all its cases. The origin is the place where it rests on the hook. */
   private readonly onHook = new Group()
   private readonly swinging = new Group()
   private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
@@ -95,25 +117,27 @@ export class LabelRing implements Body {
   private readonly z = new Spring(0, 0.1, { ...tokens['motion.settle'], bounce: 0 })
   private readonly materials: BodyParts['materials']
   private readonly motor: Motor
-  private readonly tags: readonly RingTag[]
-  private readonly question: { group: Group; card: Mesh; eyelet: Mesh; height: Spring }
-  /** At rest, all brass is one drawing with the hook, and all papers are one with their strings. In a motion, each tag has its own ones. */
+  /** From the first one to the last one. The ones on the ring are always before the other ones. */
+  private cases: readonly RingCase[]
+  /** The card with the question of the chosen case. Its front leaf turns around the fold. */
+  private readonly card = new Group()
+  private readonly leaf = new Group()
+  /** At rest, all brass is one drawing with the hook, and all cases are one with their twine. In a motion, each case has its own ones. */
   private readonly hookMesh: Mesh
   private readonly ringMesh: Mesh
   private readonly allBrass: Mesh
   private readonly allPapers: Mesh
-  private readonly twine: Mesh
-  private strung = ''
   private isApart = true
   private labels: readonly OldLabel[] = []
   /** The reader is near the ring. */
   private isNear = false
+  private chosenId: string | null = null
   /** The label that the hand gave to a shelf. */
   private takenId: string | null = null
   private hand: GrabPoint | null = null
   /** The time that the ring is without a label, in seconds. */
   private emptySeconds = 0
-  /** All tags have a label or are torn, so the ring goes up and comes back with new tags for the next label. */
+  /** No case on the ring is free, so the ring goes up and comes back with one more case for the next label. */
   private isChanging = false
   /** A label on its way to a shelf. The ring shows it until it is in front of the furniture, because the labels of the shelves have the light of the bookcase. */
   private leaving: (OldLabel & { place: Vector3 }) | null = null
@@ -126,23 +150,25 @@ export class LabelRing implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
     this.motor = motor
-    const { x, y } = ringPlace(room)
-    this.hook = behind(room, x, y, WALL_Z + RING.out)
+    this.hook = hookOf(room)
+    const { box: { top }, z: front } = crateFront(room)
+    this.free = freeBelow(room, { top, back: CRATE.back, front })
     this.top = room.height - this.hook.y
-    const half = TAG.width / 2 + 2
-    this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, 7, 8)))
+    const half = CASE.width * 1.5
+    this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, RING_MIDDLE, 8)))
     const pin = sparePin(room).sub(this.hook)
-    this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
+    const hook = joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)])
+    const hookShadow = [...buildHookShadow(), new BoxGeometry(2, 2, 6).translate(pin.x, pin.y, pin.z - 3)]
+    this.hookMesh = withOwnShadow(new Mesh(joinWithShadow([hook], [], hookShadow), materials.ringBrass))
     this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
-    this.allBrass = new Mesh(nothingYet(), materials.ringBrass)
-    this.allPapers = new Mesh(nothingYet(), materials.oldLabel)
+    this.allBrass = withOwnShadow(new Mesh(joinWithShadow([this.ringMesh.geometry, hook], [], [buildRingShadow(), ...hookShadow]), materials.ringBrass))
+    this.allPapers = withOwnShadow(new Mesh(joinWithShadow([], [], []), materials.oldLabel))
     this.leavingPaper = new Mesh(nothingYet(), materials.oldLabel)
-    this.twine = new Mesh(nothingYet(), materials.oldLabel)
-    const start = planTags([])
-    this.tags = Array.from({ length: RING_TAGS }, (_, index) => this.createTag(index))
-    const question = { card: new Mesh(nothingYet(), materials.oldLabel), eyelet: this.createEyelet() }
-    this.question = { ...question, group: new Group().add(question.card, question.eyelet), height: new Spring(start.question.y, 0.05, tokens['motion.settle']) }
-    this.swinging.add(this.ringMesh, this.twine, this.allPapers, ...this.tags.map(({ group }) => group), this.question.group)
+    this.cases = Array.from({ length: RING_CASES }, (_, index) => this.createCase(index + 1))
+    this.leaf.position.x = -CARD.wide / 2
+    this.leaf.add(new Mesh(nothingYet(), materials.oldLabel))
+    this.card.add(new Mesh(nothingYet(), materials.oldLabel), this.leaf)
+    this.swinging.add(this.ringMesh, this.allPapers, ...this.cases.flatMap(({ mesh, strip, twine }) => [mesh, strip, twine]), this.card)
     this.onHook.add(this.hookMesh, this.allBrass, this.swinging)
     this.onHook.position.copy(this.hook)
     this.group.add(this.onHook, this.leavingPaper)
@@ -151,27 +177,29 @@ export class LabelRing implements Body {
       object.receiveShadow = true
     })
     for (const mesh of [this.hookMesh, this.allBrass]) mesh.onBeforeRender = materials.lightBrass
-    // The shadow of a thread is thinner than a point of the shadow picture.
-    this.twine.castShadow = false
-    this.twine.userData[SOLID] = true
+    for (const { twine } of this.cases) {
+      // The shadow of a thread is thinner than a point of the shadow picture.
+      twine.castShadow = false
+      twine.userData[SOLID] = true
+    }
+    this.hookMesh.name = 'the hook and the nail'
+    this.allBrass.name = 'the ring, the hook, and the nail'
     this.leavingPaper.visible = false
     this.placeAll()
   }
 
-  private createEyelet(): Mesh {
-    const brass = new SolidBuilder()
-    addEyelet(brass, 0, 0, 0)
-    return new Mesh(brass.build(), this.materials.ringBrass)
-  }
-
-  private createTag(index: number): RingTag {
-    const parts = { card: new Mesh(nothingYet(), this.materials.oldLabel), strip: new Mesh(nothingYet(), this.materials.oldLabel), eyelet: this.createEyelet() }
+  private createCase(seed: number): RingCase {
+    const still = { ...tokens['motion.settle'], bounce: 0 }
+    const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.take'])
+    const createMesh = () => new Mesh(nothingYet(), this.materials.oldLabel)
     return {
-      ...parts, index, seed: index + 1, isStub: false, label: null, isExpected: false, torn: null, onFree: null,
-      group: new Group().add(parts.card, parts.strip, parts.eyelet),
-      height: new Spring(planTags([]).question.y, 0.05, tokens['motion.settle']),
+      seed, isHung: false, isStub: false, label: null, isExpected: false, onFree: null, torn: null, printed: '', tied: '',
+      rest: { x: new Spring(0, 0.05, tokens['motion.settle']), y: new Spring(0, 0.05, tokens['motion.settle']), z: new Spring(0, 0.05, still), turn: new Spring(0, 0.002, still) },
       sway: new Spring(0, 0.002, tokens['motion.swing']),
-      tucked: new SoftSpring(1, 0.004, tokens['motion.tuck'], tokens['motion.take']),
+      front: new SoftSpring(0, 0.004, still, tokens['motion.take'] / 2),
+      shown: soft(0),
+      out: soft(0),
+      mesh: createMesh(), strip: createMesh(), twine: createMesh(),
     }
   }
 
@@ -187,31 +215,35 @@ export class LabelRing implements Body {
     }
   }
 
-  /** The newest label that hangs on the ring now, at its tag. */
-  private get newest(): RingTag | null {
+  private get hung(): readonly RingCase[] {
+    return this.cases.filter(({ isHung }) => isHung)
+  }
+
+  /** The case with the newest label that is on the ring now. */
+  private get newest(): RingCase | null {
     for (const { id } of this.labels) {
-      const tag = this.tagOf(id)
-      if (tag && !tag.isExpected) return tag
+      const one = this.caseOf(id)
+      if (one && !one.isExpected) return one
     }
     return null
   }
 
-  private tagOf(id: string): RingTag | null {
-    return this.tags.find(({ label }) => label?.id === id) ?? null
+  private caseOf(id: string): RingCase | null {
+    return this.cases.find(({ label }) => label?.id === id) ?? null
   }
 
   get frontId(): string | null {
     return this.newest?.label?.id ?? null
   }
 
-  /** The IDs of the labels from the upper tag to the lowest one. */
+  /** The IDs of the labels from the first case to the last one. */
   get order(): readonly string[] {
-    return this.tags.flatMap(({ label }) => (label ? [label.id] : []))
+    return this.cases.flatMap(({ label }) => (label ? [label.id] : []))
   }
 
-  /** The middle of the strip that comes next, in front of its slits. */
+  /** The middle of a label in front of its case. */
   get place(): Vector3 {
-    return this.stripPlace(this.tags.find(({ isExpected }) => isExpected) ?? this.newest ?? this.tags[0] ?? null, 0)
+    return this.hook.clone().add(new Vector3(LOOSE.x, LOOSE.y, LOOSE.z))
   }
 
   /** The hook, where the ring rests. */
@@ -219,12 +251,12 @@ export class LabelRing implements Body {
     return this.hook.clone()
   }
 
-  /** The lowest place of all tags, from the hook, after the current motion. */
+  /** The lowest place of all cases, from the hook, after the current motion. */
   get bottom(): number {
     return this.plan.bottom
   }
 
-  /** The words for the reader follow the tags, see `OldLabels.tsx`. @returns ends it */
+  /** The words for the reader follow the cases, see `OldLabels.tsx`. @returns ends it */
   watch(onPose: () => void): () => void {
     this.onPose = onPose
     onPose()
@@ -233,22 +265,24 @@ export class LabelRing implements Body {
     }
   }
 
-  /** The middle of the eyelet of a label, from the hook, after the current motion. */
-  heightOf(id: string): number {
-    return this.tagOf(id)?.height.target ?? this.bottom
+  /** The case of this label swings up level, and its card with the question comes out. @param id `null` for no case */
+  choose(id: string | null) {
+    if (id === this.chosenId) return
+    this.chosenId = id
+    this.motor.start(this.step)
+  }
+
+  /** The middle of a label in its fan, from the hook, or of the open card of the chosen case. @param id `null` for the chosen one */
+  middleOf(id: string | null): { x: number; y: number } {
+    const chosen = this.chosenId === null ? null : this.caseOf(this.chosenId)
+    const one = id === null || id === this.chosenId ? null : this.caseOf(id)
+    if (one) return { x: one.rest.x.target, y: one.rest.y.target + WINDOW.y }
+    const { x, y } = this.cases.find((each) => each === chosen)?.rest ?? this.cases[0]?.rest ?? { x: null, y: null }
+    return cardPose({ ...NO_POSE, x: x?.target ?? 0, y: y?.target ?? 0 }, 1, 1)
   }
 
   private get plan() {
-    // The hand holds a tag in its place until the tear is through.
-    const isHeld = ({ torn }: RingTag) => torn !== null && torn.seconds < RIP_SECONDS
-    return planTags(this.tags.map((tag) => (tag.label || tag.isExpected || isHeld(tag) ? 'label' : tag.isStub ? 'stub' : 'blank')))
-  }
-
-  private stripPlace(tag: RingTag | null, tucked: number): Vector3 {
-    const { places } = this.plan
-    const { x, y, z } = places[tag?.index ?? 0] ?? { x: 0, y: 0, z: 0 }
-    const loose = 1 - tucked
-    return this.hook.clone().add(new Vector3(x + LOOSE.x * loose, y + STRIP_BOTTOM + labelPaper().height / 2, z + STRIP_FRONT + LOOSE.z * loose))
+    return planCases(this.hung.length, this.free)
   }
 
   /**
@@ -262,77 +296,113 @@ export class LabelRing implements Body {
     if (this.spare !== spare) {
       this.spare = spare
       spare.onPrint = () => {
-        this.printTags()
+        this.printAll()
         this.build()
       }
     }
     if (this.takenId !== null && labels.map(({ id }) => id).join() !== this.labels.map(({ id }) => id).join()) this.takenId = null
     this.labels = labels
     this.isNear = isNear
-    for (const tag of this.tags) {
-      const { label } = tag
+    for (const one of this.cases) {
+      const { label } = one
       if (!label) continue
       const now = labels.find(({ id }) => id === label.id)
-      if (now) tag.label = now
-      else if (label.id === lastTornId && !this.isFirst) this.tear(tag, label)
-      else tag.label = null
+      if (now) one.label = now
+      else if (label.id === lastTornId && !this.isFirst) this.tear(one, label)
+      else this.empty(one)
     }
-    // The oldest label is on the first tag, and the newest one hangs lowest.
+    // The oldest label is in the first case.
     for (const label of [...labels].reverse()) {
-      if (this.tagOf(label.id) || label.id === this.takenId) continue
-      const tag = this.tags.find((each) => each.isExpected && !each.label) ?? this.freeTag
-      if (tag) tag.label = label
+      if (this.caseOf(label.id) || label.id === this.takenId) continue
+      const one = this.cases.find((each) => each.isExpected && !each.label) ?? this.freeCase
+      if (!one) continue
+      this.hangUp(one)
+      one.label = label
     }
     this.setNames()
-    this.printTags()
+    this.printAll()
     this.build()
   }
 
-  private get freeTag(): RingTag | null {
-    return this.tags.find(({ isStub, label, isExpected, torn }) => !isStub && !label && !isExpected && !torn) ?? null
+  /** The case stays on the ring for the next label. */
+  private empty(one: RingCase) {
+    Object.assign(one, { label: null, onFree: null })
+    one.out.jump(0)
+  }
+
+  /** An empty case on the ring, or a new one. The upper end of a torn case stays above the room when the ring goes up. */
+  private get freeCase(): RingCase | null {
+    const free = this.cases.filter(({ label, isExpected, torn }) => !label && !isExpected && !torn)
+    return free.find(({ isStub }) => !isStub) ?? free[0] ?? null
   }
 
   private setNames() {
-    const all = [...this.labels, ...(this.leaving ? [this.leaving] : []), ...this.tags.flatMap(({ torn }) => (torn ? [torn.label] : []))]
+    const all = [...this.labels, ...(this.leaving ? [this.leaving] : []), ...this.cases.flatMap(({ torn }) => (torn ? [torn.label] : []))]
     this.spare?.setNames([...new Set(all.map(({ name }) => name))].sort())
   }
 
   /** A label starts its way to the ring. @returns call it when the label is there */
   expect(): () => void {
-    if (!this.freeTag) this.isChanging = true
-    const tag = this.freeTag ?? this.tags.find(({ isStub, torn }) => isStub && !torn) ?? null
-    if (tag) {
-      tag.isExpected = true
-      tag.tucked.jump(0)
+    const one = this.freeCase
+    if (one) {
+      one.isExpected = true
+      one.out.jump(1)
+      this.hangUp(one)
     }
     this.build()
     return () => {
-      if (!tag) return
-      tag.isExpected = false
-      this.printTags()
+      if (!one) return
+      one.isExpected = false
+      if (!one.label) one.out.jump(0)
       this.build()
     }
   }
 
-  /** The strip comes out of its slits. @param onFree it is in front of them now */
+  /** A new case comes with the ring. If the ring is there already, it goes up first. */
+  private hangUp(one: RingCase) {
+    if (one.isHung && !one.isStub) return
+    const isRingThere = !this.isFirst && (this.there.value > 0 || this.there.target === 1)
+    if (isRingThere) {
+      this.isChanging = true
+      return
+    }
+    one.isHung = true
+    one.front.jump(one.isExpected ? 1 : 0)
+    this.aimRest()
+    settleRest(one)
+  }
+
+  /** The label comes out of its case. @param onFree it is in front of the case now */
   takeOut(id: string, onFree: () => void) {
-    const tag = this.tagOf(id)
-    if (!tag) {
+    const one = this.caseOf(id)
+    if (!one) {
       onFree()
       return
     }
-    tag.onFree = onFree
+    one.onFree = onFree
     this.motor.start(this.step)
   }
 
-  /** The tear goes through the card and through its strip. */
-  private tear(tag: RingTag, label: OldLabel) {
+  /** The tear goes through the case and through its label. */
+  private tear(one: RingCase, label: OldLabel) {
+    const pose = this.poseOf(one)
     const body = new Mesh(nothingYet(), this.materials.oldLabel)
-    body.castShadow = body.receiveShadow = true
-    this.swinging.add(body)
-    tag.label = null
-    tag.isStub = true
-    tag.torn = { label, seconds: 0, body, from: tag.group.position.clone() }
+    const inner = new Group().add(body)
+    inner.rotation.z = pose.turn
+    const group = new Group().add(inner)
+    group.traverse((object) => {
+      object.castShadow = object.receiveShadow = true
+    })
+    this.swinging.add(group)
+    const from = along(pose, BODY_MIDDLE)
+    let card: Pose | null = null
+    if (one.shown.value > 0) {
+      const { x, y, z, turn } = cardPose(this.restNow(one), one.front.value, one.shown.value)
+      card = { x: x - from.x, y: y - from.y, z: z - from.z, turn }
+      group.add(this.card)
+    }
+    Object.assign(one, { label: null, onFree: null, isStub: true, torn: { label, seconds: 0, group, body, from, card } })
+    this.placeTorn(one)
     this.motor.start(this.step)
   }
 
@@ -342,7 +412,7 @@ export class LabelRing implements Body {
   }
 
   private get isBusy(): boolean {
-    return this.tags.some(({ torn, isExpected }) => torn !== null || isExpected)
+    return this.cases.some(({ torn, isExpected }) => torn !== null || isExpected)
   }
 
   /** The ring isn't in the room, or it is on its way out of it. */
@@ -355,48 +425,69 @@ export class LabelRing implements Body {
     this.materials.oldLabel.near.value = share
   }
 
-  /** New geometry for all papers, because the picture with the names is a new one, or a tag has another strip. */
-  private printTags() {
-    const blank = this.spare?.blankRect ?? NOWHERE
-    const strip = labelPaper()
-    const { oldLabel, spareLabel } = this.materials
-    if (oldLabel.map !== spareLabel.map) Object.assign(oldLabel, { map: spareLabel.map, needsUpdate: true })
-    const set = (mesh: Mesh, geometry: BufferGeometry) => {
-      mesh.geometry.dispose()
-      mesh.geometry = geometry
-    }
-    for (const tag of this.tags) {
-      const { seed, torn, label } = tag
-      if (tag.isStub) {
-        // A tag that waits for its next label has only its stub. The strip on the stub belongs to the last label.
-        const rest = buildStripRest(strip, torn ? this.rectOf(torn.label.name) : (tag.card.userData['rest'] as Rect | undefined) ?? NOWHERE, blank, seed)
-        if (torn) tag.card.userData['rest'] = this.rectOf(torn.label.name)
-        set(tag.card, joined([buildCard(TAG, blank, seed, 'stub'), rest]))
-      } else set(tag.card, joined([buildCard(TAG, blank, seed), buildSlits(strip, blank, seed)]))
-      if (torn) set(torn.body, buildTornBody(strip, this.rectOf(torn.label.name), blank, seed))
-      if (label && !tag.isExpected) set(tag.strip, buildStrip(strip, this.rectOf(label.name), blank, seed + 20))
-      tag.strip.visible = label !== null && !tag.isExpected && !tag.isStub
-      if (tag.strip.visible) bendStrip(tag.strip.geometry, tag.tucked.value, strip)
-    }
-    set(this.question.card, buildCard(QUESTION, blank, QUESTION_SEED, 'whole', QUESTION_TONE))
-    this.strung = ''
-    // The joined papers are old.
-    this.isApart = true
-  }
-
   private rectOf(name: string): Rect {
     return this.spare?.rectOf(name) ?? NOWHERE
   }
 
+  private get colors() {
+    const middleOf = ([left, low, width, height]: Rect): Rect => [left + width / 2, low + height / 2, 0, 0]
+    return { card: middleOf(this.spare?.patch('color') ?? NOWHERE), blank: middleOf(this.spare?.patch('paper') ?? NOWHERE) }
+  }
+
+  /** New geometry for all papers, because the picture with the names is a new one. */
+  private printAll() {
+    const { oldLabel, spareLabel } = this.materials
+    if (oldLabel.map !== spareLabel.map) Object.assign(oldLabel, { map: spareLabel.map, needsUpdate: true })
+    for (const one of this.cases) {
+      one.printed = one.tied = ''
+      if (one.torn) replace(one.torn.body, buildCase(labelPaper(), this.colors, one.seed, { label: this.rectOf(one.torn.label.name), hasCard: one.torn.card === null, part: 'body' }).translate(0, -BODY_MIDDLE, 0))
+    }
+    // The two leaves lie on each other in the case, with the words between them.
+    const { blank } = this.colors
+    const [back, front] = [this.card.children[0], this.leaf.children[0]]
+    const leaf = (seed: number) => buildSheet({ width: CARD.wide, height: CARD.long, thickness: PAPER_MM.slip, seed, rect: blank }).translate(0, -CARD.long / 2, 0)
+    if (back instanceof Mesh) replace(back as Mesh, leaf(CARD_SEED).translate(-CARD.wide / 2, 0, 0))
+    if (front instanceof Mesh) replace(front as Mesh, leaf(CARD_SEED + 1).translate(-CARD.wide, 0, 0))
+    // The joined papers are old.
+    this.isApart = true
+  }
+
+  /** Builds the case again when a thing goes in or comes out. */
+  private printCase(one: RingCase) {
+    const { label, isExpected, isStub, shown, out, seed } = one
+    if (!this.spare) return
+    const isIn = label !== null && !isExpected && out.value === 0
+    const hasCard = shown.value === 0
+    const key = isStub ? 'stub' : [isIn ? label.name : null, hasCard].join('|')
+    if (key !== one.printed) {
+      one.printed = key
+      // The words of a label are never at its end, so the part in the stub is blank.
+      const filling = isStub ? { label: this.colors.blank, hasCard: false, part: 'stub' as const } : { label: isIn ? this.rectOf(label.name) : null, hasCard }
+      replace(one.mesh, buildCase(labelPaper(), this.colors, seed, filling))
+    }
+    const rect = label && !isIn && !isExpected ? this.rectOf(label.name) : null
+    one.strip.visible = rect !== null
+    if (!rect || one.strip.name === rect.join()) return
+    one.strip.name = rect.join()
+    const { width, height } = labelPaper()
+    replace(one.strip, createPaper(width, height, rect, { thickness: PAPER_MM.slip }).translate(0, height / 2, 0))
+  }
+
+  private aimRest() {
+    const { places } = this.plan
+    this.hung.forEach((one, index) => {
+      const place = places[index]
+      if (place) for (const [name, value] of Object.entries(restOf(place))) one.rest[name as keyof Pose].aim(value as number)
+    })
+  }
+
   private build() {
     this.there.aim(!this.isChanging && (this.labels.length > 0 || this.isBusy) ? 1 : this.there.target)
-    const { places, question } = this.plan
-    for (const tag of this.tags) tag.height.aim(places[tag.index]?.y ?? 0)
-    this.question.height.aim(question.y)
+    this.aimRest()
     // The ring that was there before the reader came doesn't come while the reader looks.
     if (this.isFirst && this.there.target === 1) {
       this.there.jump(1)
-      this.settleTags()
+      this.cases.forEach(settleRest)
     }
     if (this.spare) this.isFirst = false
     this.showLeaving()
@@ -404,112 +495,143 @@ export class LabelRing implements Body {
     this.motor.start(this.step)
   }
 
-  private settleTags() {
-    for (const { height, tucked } of this.tags) {
-      height.jump(height.target)
-      tucked.jump(1)
-    }
-    this.question.height.jump(this.question.height.target)
-  }
-
-  /** The ring is above the room. The next one has ten whole tags. */
+  /** The ring is above the room. It leaves its stubs and its empty cases there. */
   private renew() {
     this.isChanging = false
     this.emptySeconds = 0
-    for (const tag of this.tags) {
-      tag.isStub = false
-      tag.sway.jump(0)
+    for (const one of this.cases) {
+      one.isStub = false
+      one.isHung = one.label !== null || one.isExpected
+      for (const [spring, value] of [[one.sway, 0], [one.shown, 0], [one.front, one.isExpected || one.out.value > 0 ? 1 : 0]] as const) spring.jump(value)
     }
-    this.printTags()
+    this.cases = [...this.cases].sort((a, b) => Number(b.isHung) - Number(a.isHung))
+    this.printAll()
     this.build()
-    this.settleHeights()
+    this.cases.forEach(settleRest)
   }
 
-  private settleHeights() {
-    for (const { height } of this.tags) height.jump(height.target)
-    this.question.height.jump(this.question.height.target)
-  }
-
-  /** Something moves one tag alone. */
+  /** Something moves one case alone. */
   private get mustPart(): boolean {
-    return this.hand !== null || [this.x, this.y, this.z, this.question.height].some((spring) => !spring.isAtRest) || this.tags.some(({ height, sway, tucked, torn, label, isExpected, onFree }) => !height.isAtRest || !sway.isAtRest || torn !== null || onFree !== null || (label !== null && !isExpected && !(tucked.isAtRest && tucked.value === 1)))
+    return this.hand !== null || [this.x, this.y, this.z].some((spring) => !spring.isAtRest) || this.cases.some((one) => one.torn !== null || one.onFree !== null || one.isExpected || one.out.value !== 0 || springsOf(one).some((spring) => !spring.isAtRest))
+  }
+
+  private poseOf(one: RingCase): Pose {
+    return casePose(this.restNow(one), one.front.value, one.shown.value)
+  }
+
+  /** The place in its fan, with the swing of the case. */
+  private restNow({ rest, sway, front }: RingCase): Pose {
+    // A case swings around the lowest place of the ring.
+    const swing = sway.value * (1 - MathUtils.clamp(front.value, 0, 1))
+    const [sin, cos, long] = [Math.sin(swing), Math.cos(swing), rest.y.value - RING_LOW]
+    return { x: rest.x.value * cos - long * sin, y: RING_LOW + rest.x.value * sin + long * cos, z: rest.z.value, turn: rest.turn.value + swing }
+  }
+
+  /** The way from above the room to the ring. @param value from 0 to 1 */
+  private comingFrom(value: number) {
+    return {
+      // The lowest case is above the room at the start.
+      above: (this.top + COMES.above - this.plan.bottom) * (1 - MathUtils.smoothstep(value, 0, COMES.over)),
+      front: (HAND_Z - this.hook.z) * (1 - MathUtils.smoothstep(value, COMES.over, COMES.drops)),
+    }
   }
 
   private placeAll() {
-    const { swinging, there, question } = this
-    const isOnHook = there.isAtRest && there.value === 1
-    const isHanging = isOnHook && this.swing.isAtRest
-    swinging.visible = there.value > 0.004
-    // The lowest tag is above the room at the start.
-    const above = (this.top + COMES.above - this.plan.bottom) * (1 - MathUtils.smoothstep(there.value, 0, COMES.over))
-    const front = (HAND_Z - this.hook.z) * (1 - MathUtils.smoothstep(there.value, COMES.over, COMES.drops))
+    const { swinging, there, card } = this
+    const isHanging = there.isAtRest && there.value === 1 && this.swing.isAtRest
+    swinging.visible = there.value > 0.004 || this.cases.some(({ label, out }) => label !== null && out.value === 1)
+    const { above, front } = this.comingFrom(there.value)
     swinging.position.set(0, above + COMES.lift * (1 - MathUtils.smoothstep(there.value, COMES.drops, 1)), front)
     // The ring turns around the wire of the hook.
     swinging.rotation.z = this.swing.value * 0.4
-    const loops = [...this.tags.map((tag) => this.placeTag(tag, tag.group, tag.height.value, tag.sway.value)), this.placeTag({ index: this.tags.length }, question.group, question.height.value, 0)]
-    this.tie(loops)
     const isApart = this.mustPart
-    // Without the picture of the names, no tag has a form yet.
+    const { places } = this.plan
+    const owner = this.cases.find(({ shown, isStub }) => shown.value > 0 && !isStub) ?? null
+    this.hung.forEach((one, index) => {
+      const place = places[index]
+      if (place) this.placeCase(one, restOf(place), place.on)
+    })
+    for (const one of this.cases) {
+      if (one.isHung || !one.label) continue
+      this.printCase(one)
+      if (one.strip.visible) this.placeStrip(one, LOOSE)
+    }
+    if (owner) this.placeCard(owner)
+    card.visible = owner !== null || this.cases.some(({ torn }) => torn?.card)
+    // Without the picture of the names, no case has a form yet.
     if (this.spare && isApart !== this.isApart) this.join(isApart)
     const isWhole = !this.isApart && isHanging
     this.hookMesh.visible = !isWhole
     this.allBrass.visible = isWhole
     this.ringMesh.visible = !isWhole
     this.allPapers.visible = !this.isApart
-    this.twine.visible = this.isApart
-    for (const { group, card, strip, eyelet, label, isExpected, isStub } of this.tags) {
-      group.visible = true
-      card.visible = this.isApart
-      strip.visible = this.isApart && label !== null && !isExpected && !isStub
-      eyelet.visible = !isWhole
+    for (const { mesh, twine, strip, isHung } of this.cases) {
+      mesh.visible = twine.visible = this.isApart && isHung
+      strip.visible &&= this.isApart
     }
-    question.card.visible = this.isApart
-    question.eyelet.visible = !isWhole
+    card.visible &&= this.isApart
     this.onPose()
   }
 
-  /** @returns the loop of the tag */
-  private placeTag({ index }: { index: number }, group: Group, height: number, sway: number): { on: number; to: TagPlace } {
-    const { places, question } = this.plan
-    const { x, z } = places[index] ?? question
-    // A tag swings around the lowest place of the ring.
-    const [sin, cos, long] = [Math.sin(sway), Math.cos(sway), height - RING_LOW]
-    const to = { x: x * cos - long * sin, y: RING_LOW + x * sin + long * cos, z }
-    group.position.set(to.x, to.y, to.z)
-    group.rotation.z = sway * 0.8
-    return { on: loopPlace(index, RING_TAGS + 1), to }
+  private placeCase(one: RingCase, rest: Pose, on: number) {
+    const { mesh, twine, strip, out, torn } = one
+    this.printCase(one)
+    const pose = this.poseOf(one)
+    mesh.position.set(pose.x, pose.y, pose.z)
+    mesh.rotation.z = pose.turn
+    const tied = [on, pose.x, pose.y, pose.z, pose.turn * 20].map((value) => Math.round(value * 50)).join()
+    if (tied !== one.tied && this.spare) {
+      one.tied = tied
+      replace(twine, buildTwine(on, pose, twineLength(on, rest), this.spare.patch('strands') ?? NOWHERE))
+    }
+    if (torn) this.placeTorn(one)
+    if (!strip.visible) return
+    this.placeStrip(one, labelPose(pose, out.value, labelPaper().width))
   }
 
-  private tie(loops: readonly { on: number; to: TagPlace }[]) {
-    const key = JSON.stringify(loops, (_, value: unknown) => (typeof value === 'number' ? Math.round(value * 50) : value))
-    if (key === this.strung) return
-    this.strung = key
-    this.twine.geometry.dispose()
-    this.twine.geometry = this.dye(buildLoops(loops))
+  private placeStrip({ strip, out }: RingCase, { x, y, z, turn }: Pose) {
+    // A label that came before its case waits at its place in the room.
+    const { x: aside, y: high, z: near } = this.swinging.position
+    const isWaiting = out.value === 1
+    strip.position.set(x + (isWaiting ? this.x.value - aside : 0), y + (isWaiting ? this.y.value - high : 0), z + (isWaiting ? this.z.value - near : 0))
+    strip.rotation.z = turn
   }
 
-  /** The strings have the material of the papers, and their color is a part of the picture. */
-  private dye(strings: BufferGeometry): BufferGeometry {
-    const [left, low, width, height] = this.spare?.twineRect ?? NOWHERE
-    const { count } = strings.getAttribute('position')
-    const each = (values: readonly number[]) => new BufferAttribute(new Float32Array(Array.from({ length: count }, () => values).flat()), values.length)
-    strings.setAttribute('pictureRect', each([left + width / 2, low + height / 2, 0, 0]))
-    strings.setAttribute('spread', each([1, 1]))
-    return strings
+  private placeCard(owner: RingCase) {
+    const { x, y, z, turn, open } = cardPose(this.restNow(owner), owner.front.value, owner.shown.value)
+    if (this.card.parent !== this.swinging) this.swinging.add(this.card)
+    this.card.position.set(x, y, z)
+    this.card.rotation.z = turn
+    this.openCard(open)
   }
 
-  /** Makes one drawing of all papers with their strings, and one of all brass. */
+  private openCard(open: number) {
+    this.leaf.rotation.y = Math.PI * (1 - open)
+  }
+
+  private placeTorn({ torn, seed }: RingCase) {
+    if (!torn) return
+    const { from, group, card, seconds } = torn
+    const { x, y, z, angle, tilt } = tornPose(seconds, seed % 2 === 0 ? 1 : -1)
+    group.position.set(from.x + x, from.y + y, from.z + z)
+    group.rotation.set(tilt, 0, angle, 'ZXY')
+    if (!card) return
+    this.card.position.set(card.x, card.y, card.z)
+    this.card.rotation.z = card.turn
+    this.openCard(Math.max(0, 1 - seconds / RIP_SECONDS))
+  }
+
+  /** Makes one drawing of all cases with their twine. */
   private join(isApart: boolean) {
     this.isApart = isApart
     if (isApart) return
-    const move = (mesh: Mesh, group: Group) => mesh.geometry.clone().applyMatrix4(new Matrix4().makeTranslation(group.position))
-    const papers = [...this.tags.flatMap(({ card, strip, group, label, isExpected, isStub }) => [move(card, group), ...(label && !isExpected && !isStub ? [move(strip, group)] : [])]), move(this.question.card, this.question.group), this.twine.geometry.clone()]
-    const brass = [...this.tags, this.question].map(({ eyelet, group }) => move(eyelet, group))
-    for (const [mesh, parts] of [[this.allPapers, papers], [this.allBrass, [this.hookMesh.geometry, this.ringMesh.geometry, ...brass]]] as const) {
-      mesh.geometry.dispose()
-      mesh.geometry = joinGeometries(parts)
-    }
-    for (const geometry of [...papers, ...brass]) geometry.dispose()
+    const placed = (geometry: BufferGeometry, object: Object3D) => geometry.clone().applyMatrix4(matrixIn(this.swinging, object))
+    const cases = this.hung.flatMap(({ mesh, twine }) => [mesh, twine].map((each) => placed(each.geometry, each)))
+    const cards: BufferGeometry[] = []
+    if (this.card.visible) this.card.traverse((object) => { if (object instanceof Mesh) cards.push(placed((object as Mesh).geometry, object)) })
+    const shadows = this.hung.map(({ mesh, seed, isStub }) => buildCaseShadow(seed, isStub ? 'stub' : 'whole').applyMatrix4(matrixIn(this.swinging, mesh)))
+    replace(this.allPapers, joinWithShadow(cases, cards, shadows))
+    for (const part of [...cases, ...cards, ...shadows]) part.dispose()
   }
 
   touch(strength = 1) {
@@ -517,13 +639,13 @@ export class LabelRing implements Body {
     this.motor.start(this.step, true)
   }
 
-  /** One tag swings under the pointer. */
+  /** One case swings under the pointer. */
   touchTag(id: string) {
-    this.tagOf(id)?.sway.push(0.35)
+    this.caseOf(id)?.sway.push(0.35)
     this.motor.start(this.step, true)
   }
 
-  /** The hand pulls the strip of the newest label. @param point on the plane of the bookcase front */
+  /** The hand pulls the newest label out of its case. @param point on the plane of the bookcase front */
   drag(point: GrabPoint) {
     this.hand = point
     this.motor.start(this.step)
@@ -535,38 +657,50 @@ export class LabelRing implements Body {
     this.motor.start(this.step)
   }
 
-  /** The place of a label on the ring, in front of its slits. */
-  placeOf(id: string): Vector3 {
-    return this.stripPlace(this.tagOf(id), 0)
-  }
-
-  /** The corners of the strip of a label in the room now, or of the free part of the question tag: left lower and right upper. */
+  /** The corners of a label in the room now, or of the open card: left lower and right upper, as the reader reads it. `null` if it isn't there. @param id `null` for the card */
   boxOf(id: string | null): { low: Vector3; high: Vector3; angle: number } | null {
-    const tag = id === null ? null : this.tagOf(id)
-    if (id !== null && !tag) return null
-    const group = tag?.group ?? this.question.group
-    const strip = labelPaper()
-    const [bottom, height, half] = tag ? [STRIP_BOTTOM, strip.height, strip.width / 2] : [TAG.eye - QUESTION.height, QUESTION.words, QUESTION.width / 2]
     this.group.updateWorldMatrix(true, true)
-    const inRoom = (x: number, y: number) => group.localToWorld(new Vector3(x, y, tag ? STRIP_FRONT : 0))
-    return { low: inRoom(-half, bottom), high: inRoom(half, bottom + height), angle: group.rotation.z + this.swinging.rotation.z }
+    const turned = Math.PI / 2
+    const boxIn = (object: Object3D, [x, y]: readonly [number, number], [right, top]: readonly [number, number], angle: number) => ({ low: object.localToWorld(new Vector3(x, y, 0)), high: object.localToWorld(new Vector3(right, top, 0)), angle: object.rotation.z + angle + this.swinging.rotation.z })
+    if (id === null) {
+      if (!this.cases.some(({ shown, isStub, torn }) => torn?.card ?? (shown.value > 0 && !isStub))) return null
+      return boxIn(this.card, [-1.5 * CARD.wide, CARD.long / 2], [CARD.wide / 2, -CARD.long / 2], -turned)
+    }
+    const one = this.caseOf(id)
+    if (!one) return null
+    const [half, tall] = [labelPaper().width / 2, labelPaper().height / 2]
+    return one.out.value > 0 ? boxIn(one.strip, [-half, -tall], [half, tall], 0) : boxIn(one.mesh, [-tall, WINDOW.y + half], [tall, WINDOW.y - half], -turned)
   }
 
-  /** The corners of the parts that fall now, for the words behind them. */
+  /** The label that the card with the question is about, also while the card falls. */
+  get askedId(): string | null {
+    for (const { label, shown, torn } of this.cases) {
+      if (torn?.card) return torn.label.id
+      if (label && shown.value > 0) return label.id
+    }
+    return null
+  }
+
+  /** The part of the words that the front leaf of the card doesn't cover, from the first line. */
+  get askedShare(): number {
+    return uncovered(1 - this.leaf.rotation.y / Math.PI)
+  }
+
+  /** The corners of the parts that fall now. */
   get fallen(): readonly (readonly Vector3[])[] {
     this.group.updateWorldMatrix(true, true)
-    return this.tags.flatMap(({ torn, seed }) => (torn ? [tornOutline(seed).map(([x, y]) => torn.body.localToWorld(new Vector3(x, y, (y / 16) ** 2)))] : []))
+    const half = CASE.width / 2
+    return this.cases.flatMap(({ torn, seed }) => (torn ? [([[-half, CASE_END], [half, CASE_END], [half, tearAt(seed, half)], [-half, tearAt(seed, -half)]] as const).map(([x, y]) => torn.body.localToWorld(new Vector3(x, y - BODY_MIDDLE, 0)))] : []))
   }
 
   /** A label starts its way to a shelf. @param place where it is now */
   leave(id: string, place: Vector3) {
     const label = this.labels.find((each) => each.id === id)
     if (!label) return
-    const tag = this.tagOf(id)
-    if (tag) Object.assign(tag, { label: null, onFree: null })
+    const one = this.caseOf(id)
+    if (one) this.empty(one)
     this.leaving = { ...label, place }
     this.takenId = id
-    this.printTags()
     this.build()
   }
 
@@ -589,41 +723,50 @@ export class LabelRing implements Body {
     if (leavingPaper.name === key) return
     leavingPaper.name = key
     const { width, height } = labelPaper()
-    leavingPaper.geometry.dispose()
-    leavingPaper.geometry = createPaper(width, height, rect, { thickness: PAPER_MM.slip }).translate(0, height / 2, 0)
+    replace(leavingPaper, createPaper(width, height, rect, { thickness: PAPER_MM.slip }).translate(0, height / 2, 0))
   }
 
   /** Gives the newest label to a shelf. @returns its place in the room */
   take(): Vector3 {
-    const place = this.stripPlace(this.newest, 0).add(new Vector3(this.x.value, this.y.value, this.z.value))
+    const place = this.place.add(new Vector3(this.x.value, this.y.value, this.z.value))
     this.hand = null
     for (const spring of [this.x, this.y, this.z]) spring.jump(0)
     return place
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isPulled = this.stepHand(seconds)
-    let isMoving = isPulled
-    for (const tag of this.tags) isMoving = this.stepTag(tag, seconds) || isMoving
+    let isMoving = this.stepHand(seconds)
+    for (const one of this.cases) this.aim(one)
+    for (const one of this.cases) {
+      for (const spring of springsOf(one)) spring.step(seconds)
+      isMoving = this.stepTorn(one, seconds) || isMoving
+      if (one.onFree && one.out.isAtRest && one.out.value === 1) {
+        const { onFree } = one
+        one.onFree = null
+        onFree()
+      }
+    }
+    // The end of one step starts the next one.
+    for (const one of this.cases) this.aim(one)
+    isMoving = this.cases.some((one) => springsOf(one).some((spring) => !spring.isAtRest)) || isMoving
     const isEmptyNow = this.labels.length === 0 && !this.isBusy && this.there.target === 1 && !this.isChanging
     if (isEmptyNow) {
       this.emptySeconds += seconds
       isMoving = true
-      if (this.emptySeconds > EMPTY_SECONDS) this.there.aim(0)
+      if (this.emptySeconds > EMPTY_SECONDS && this.cases.every(({ front }) => front.value === 0)) this.there.aim(0)
     } else this.emptySeconds = 0
-    if (this.isChanging && this.there.target === 1 && this.swing.isAtRest) this.there.aim(0)
-    for (const spring of [this.swing, this.there, this.question.height]) isMoving = spring.step(seconds) || isMoving
-    if (this.there.target === 0 && this.there.isAtRest && this.there.value === 0 && this.tags.some(({ isStub }) => isStub)) this.renew()
+    if (this.isChanging) this.there.aim(0)
+    for (const spring of [this.swing, this.there]) isMoving = spring.step(seconds) || isMoving
+    if (this.there.target === 0 && this.there.isAtRest && this.there.value === 0 && (this.isChanging || this.hung.some(({ label, isExpected }) => !label && !isExpected))) this.renew()
     this.placeAll()
     this.onMove()
     return isMoving
   }
 
   private stepHand(seconds: number): boolean {
-    const { hand, newest } = this
+    const { hand, newest, place } = this
     if (!hand && [this.x, this.y, this.z].every(({ isAtRest, value }) => isAtRest && value === 0)) return false
-    const place = this.stripPlace(newest, 0)
-    const isFree = (newest?.tucked.value ?? 0) < 0.02
+    const isFree = newest?.out.value === 1
     this.x.aim(hand && isFree ? hand.x - place.x : 0)
     this.y.aim(hand && isFree ? hand.y - place.y : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
@@ -632,45 +775,40 @@ export class LabelRing implements Body {
     return [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true) || hand !== null
   }
 
-  private stepTag(tag: RingTag, seconds: number): boolean {
-    const { tucked, height, sway, strip, torn } = tag
-    let isMoving = [height.step(seconds), sway.step(seconds)].includes(true)
-    if (tag.label && !tag.isExpected) {
-      const isInHand = tag === this.newest && (this.hand !== null || [this.x, this.y, this.z].some(({ value }) => value !== 0))
-      // The strip waits in front of its tag until the ring is on the hook and the tag is at its height.
-      const isReady = this.there.isAtRest && this.there.value === 1 && height.isAtRest
-      const goal = isInHand || tag.onFree ? 0 : isReady ? 1 : tucked.target
-      tucked.aim(goal)
-      const isBending = tucked.step(seconds)
-      if (isBending) bendStrip(strip.geometry, MathUtils.clamp(tucked.value, 0, 1), labelPaper())
-      isMoving = isBending || isMoving
-      // A strip that came before the ring waits at its place in the room.
-      const { x, y, z } = this.swinging.position
-      strip.position.set(...(isInHand ? [this.x.value, this.y.value, this.z.value] as const : isReady || tucked.value > 0 ? [0, 0, 0] as const : [-x, height.target - height.value - y, -z] as const))
-      if (tag.onFree && tucked.isAtRest && tucked.value === 0) {
-        const { onFree } = tag
-        tag.onFree = null
-        onFree()
-      }
-    }
-    if (!torn) return isMoving
+  /** Where the case and its things go next. Only one case is in front of the other ones, and only one thing moves in it at a time. */
+  private aim(one: RingCase) {
+    const { front, shown, out, label, isExpected, onFree, torn, isHung, isStub } = one
+    const isReady = isHung && !this.isChanging && this.there.isAtRest && this.there.value === 1
+    const isInHand = one === this.newest && (this.hand !== null || [this.x, this.y, this.z].some(({ value }) => value !== 0))
+    const mustLeave = label !== null && !isExpected && (isInHand || onFree !== null)
+    const isChosen = label !== null && !isExpected && label.id === this.chosenId
+    // The hand holds the case until the tear is through.
+    const isHeld = torn !== null && torn.seconds < RIP_SECONDS
+    const isWanted = isHeld || shown.value > ALMOST || (!isStub && (isExpected || mustLeave || isChosen || out.value > 0))
+    const isFrontFree = this.cases.every((other) => other === one || (other.front.value < ALMOST && other.front.target === 0))
+    front.aim(isWanted && (front.value > 0 || (isReady && isFrontFree)) ? 1 : 0)
+    const isInFront = front.target === 1 && front.value > 1 - ALMOST
+    const isCardFree = this.cases.every((other) => other === one || (!other.torn?.card && (other.isStub || other.shown.value === 0)))
+    if (!isHeld) shown.aim(isChosen && !mustLeave && out.value === 0 && isInFront && isCardFree ? 1 : 0)
+    if (label === null || isExpected) return
+    if (mustLeave) {
+      if (isInFront && shown.value === 0) out.aim(1)
+    } else if (isReady && isInFront) out.aim(0)
+  }
+
+  /** The part falls. @returns `true` while it does */
+  private stepTorn(one: RingCase, seconds: number): boolean {
+    const { torn, sway, seed } = one
+    if (!torn) return false
     const wasHeld = torn.seconds < RIP_SECONDS
-    if (wasHeld) torn.from.copy(tag.group.position)
     torn.seconds += seconds
-    const { x, y, z, angle, tilt, bend } = tornPose(torn.seconds, tag.index % 2 === 0 ? 1 : -1)
-    const { from } = torn
-    torn.body.position.set(from.x + x, from.y + BODY_MIDDLE + y, from.z + z)
-    torn.body.rotation.set(tilt, 0, angle, 'ZXY')
-    torn.body.scale.z = bend
-    // The stub springs up when the paper lets it go, and the other tags take the free place.
-    if (wasHeld && torn.seconds >= RIP_SECONDS) {
-      sway.push(1.6 * (tag.index % 2 === 0 ? 1 : -1))
-      this.build()
-    }
-    if (from.y + y > -GONE_MM) return true
-    this.swinging.remove(torn.body)
+    // The stub springs up when the paper lets it go.
+    if (wasHeld && torn.seconds >= RIP_SECONDS) sway.push(1.6 * (seed % 2 === 0 ? 1 : -1))
+    if (torn.from.y + tornPose(torn.seconds, 1).y > -GONE_MM) return true
+    if (torn.card) this.swinging.add(this.card)
+    this.swinging.remove(torn.group)
     torn.body.geometry.dispose()
-    tag.torn = null
+    one.torn = null
     this.setNames()
     this.build()
     return true
@@ -684,10 +822,54 @@ export class LabelRing implements Body {
   }
 }
 
-function joined(parts: readonly BufferGeometry[]): BufferGeometry {
-  const whole = joinGeometries(parts).applyMatrix4(at(0, 0, 0))
-  for (const part of parts) part.dispose()
+const NO_POSE: Pose = { x: 0, y: 0, z: 0, turn: 0 }
+
+/**
+ * One geometry for the picture and for its shadow, see `withOwnShadow`. The shadow is soft, so simple forms are enough for it.
+ *
+ * @param seen parts only for the picture @param both parts for the picture and for the shadow @param shadows parts only for the shadow
+ */
+function joinWithShadow(seen: readonly BufferGeometry[], both: readonly BufferGeometry[], shadows: readonly BufferGeometry[]): BufferGeometry {
+  const parts = [...seen, ...both]
+  const whole = parts.length > 0 ? joinGeometries([...parts, ...shadows]) : nothingYet()
+  const lengthOf = (some: readonly BufferGeometry[]) => some.reduce((sum, part) => sum + (part.getIndex() ?? part.getAttribute('position')).count, 0)
+  whole.userData['shown'] = { start: lengthOf(seen), end: lengthOf(parts) }
+  // The collision check looks only at the parts of the picture.
+  if (parts.length > 0) whole.userData['parts'] = joinGeometries(parts).userData['parts'] as unknown
+  whole.setDrawRange(0, lengthOf(parts))
   return whole
+}
+
+/** The shadow of the mesh has its own part of a geometry of `joinWithShadow`. */
+function withOwnShadow(mesh: Mesh): Mesh {
+  const shown = () => mesh.geometry.userData['shown'] as { start: number; end: number }
+  mesh.onBeforeShadow = () => { mesh.geometry.setDrawRange(shown().start, Infinity) }
+  mesh.onAfterShadow = () => { mesh.geometry.setDrawRange(0, shown().end) }
+  return mesh
+}
+
+const springsOf = ({ rest, sway, front, shown, out }: RingCase): readonly Spring[] => [rest.x, rest.y, rest.z, rest.turn, sway, front, shown, out]
+
+function settleRest({ rest }: RingCase) {
+  for (const spring of Object.values(rest)) spring.jump(spring.target)
+}
+
+/** A place on the middle line of a case, from its hole. */
+const along = ({ x, y, z, turn }: Pose, way: number): Pose => ({ x: x - Math.sin(turn) * way, y: y + Math.cos(turn) * way, z, turn })
+
+function replace(mesh: Mesh, geometry: BufferGeometry) {
+  mesh.geometry.dispose()
+  mesh.geometry = geometry
+}
+
+/** The place of an object in the space of one of its parents. */
+function matrixIn(parent: Object3D, object: Object3D): Matrix4 {
+  const matrix = new Matrix4()
+  for (let each: Object3D | null = object; each && each !== parent; each = each.parent) {
+    each.updateMatrix()
+    matrix.premultiply(each.matrix)
+  }
+  return matrix
 }
 
 const keyOf = (labels: readonly OldLabel[]) => JSON.stringify(labels.map(({ id, name }) => [id, name]))

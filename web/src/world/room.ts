@@ -34,10 +34,15 @@ export interface Room {
   note: { x: number }
   /** The spare label holders on the wall, and the crate on the floor in front of the wall. */
   spare: { x: number; y: number }
+  /** The hook for the ring of old labels. */
+  ring: { x: number; y: number }
   crate: { x: number }
   lamp: { x: number; top: number }
   /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
-  lever: LeverPlace
+  lever: LeverPlace & {
+    /** The lever ends so far below its axis. A strip of paper from the crate goes to the front below it. */
+    below: number
+  }
   cartLever: LeverPlace
   /** Where the wall and the floor end, far outside of a usual window or at the column of the next room. */
   ends: { left: number; right: number }
@@ -125,9 +130,11 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     note: { x: upright - NOTE_BESIDE_BELL_MM },
     // It hangs above the rail of the wall and above the books in the crate, with space for the ring of old labels. From the middle of the room, the back post of the cart is in front of the
     // right part of the aisle.
-    spare: { x: aisle + 12, y: floor + 355 },
+    spare: { x: aisle + 12, y: floor + 358.5 },
+    // The middle of the free wall, right below the holders.
+    ring: { x: aisle - 21, y: floor + 337.5 },
     crate: { x: aisle + 1 },
-    lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1 },
+    lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1, below: 64 },
     cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
     lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },
   }

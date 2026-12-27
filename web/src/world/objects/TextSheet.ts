@@ -29,6 +29,8 @@ export interface PaperText {
   edge?: 'color.ink.stamp' | undefined
   /** The two upper corners of the paper are cut off by this length, as on a luggage tag. */
   cut?: number
+  /** No words: the strands of a twine, then its color, and then a paper without words, see `patchOf`. */
+  patches?: { twine: string; paper: string }
   /** The paper is near enough to show its fibers. So many millimeters at its upper edge have none, because a fold takes the color of this edge. */
   fibersBelow?: number
   /** Small words in pencil below the text, on lines of their own. */
@@ -36,6 +38,10 @@ export interface PaperText {
 }
 
 const GAP = 3
+/** The parts of a paper with `patches`, from its left end to its right end: where each one starts, and its width. */
+const PATCHES = { strands: [0, 0.7], color: [0.7, 0.15], paper: [0.85, 0.15] } as const
+/** The strands side by side in the picture of a twine, see `buildTwine`. */
+const STRANDS = 24
 const MAX_SIDE = 4096
 
 /** The texts of paper objects in one picture: the shelf labels, the tags of the duster, and the signs. */
@@ -80,6 +86,43 @@ export class TextSheet {
   rectOf(index: number) {
     return this.rects[index] ?? ([0, 0, 1, 1] as const)
   }
+}
+
+/** A part of a paper with `patches`. */
+export function patchOf([left, low, width, height]: readonly [number, number, number, number], name: keyof typeof PATCHES) {
+  const [from, wide] = PATCHES[name]
+  return [left + from * width, low, wide * width, height] as const
+}
+
+/** Two strands go around each other, so each one goes on at the other edge, one twist further. */
+function paintPatches(context: CanvasRenderingContext2D, width: number, height: number, { twine, paper }: NonNullable<PaperText['patches']>) {
+  const end = PATCHES.strands[1] * width
+  const step = end / STRANDS
+  context.fillStyle = twine
+  context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
+  context.save()
+  context.beginPath()
+  context.rect(-GAP, -GAP, end + GAP, height + 2 * GAP)
+  context.clip()
+  for (let index = -3; index <= STRANDS + 1; index++) {
+    const line = (share: number, color: string, strength: number, wide: number) => {
+      context.strokeStyle = color
+      context.globalAlpha = strength
+      context.lineWidth = wide * step
+      context.beginPath()
+      context.moveTo((index + share) * step, height)
+      context.lineTo((index + share + 2) * step, 0)
+      context.stroke()
+    }
+    line(0, tokens['color.ink.print'], 0.62, 0.3)
+    line(0.42, tokens['color.paper.light'], 0.34, 0.34)
+    // Some fibers are lighter.
+    line(0.62, tokens['color.paper.light'], 0.3, 0.07)
+    line(0.24, tokens['color.ink.print'], 0.26, 0.07)
+  }
+  context.restore()
+  context.fillStyle = paper
+  context.fillRect(PATCHES.paper[0] * width, -GAP, width, height + 2 * GAP)
 }
 
 /** An edge of a letter with less ink than this part of the darkest ink isn't seen. */
@@ -169,7 +212,11 @@ function onTape(context: CanvasRenderingContext2D, line: string, y: number, heig
   return Math.max(above + least, Math.min(height - below - least, y))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below, isInkCentered = false }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below, patches, isInkCentered = false }: PaperText) {
+  if (patches) {
+    paintPatches(context, width, height, patches)
+    return
+  }
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)

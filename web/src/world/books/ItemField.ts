@@ -219,6 +219,10 @@ export class ItemField {
   isPaused: () => boolean = () => false
   /** The user wants other boards, but these ones stay for the books that go to them. */
   isHeld: (area: Area) => boolean = () => false
+  /** No strip of paper is behind the books in the crate or on its way there. */
+  isStripAway: () => boolean = () => true
+  /** The strip of paper goes home behind the books in the crate. */
+  isStripLeaving: () => boolean = () => false
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
   private kept: readonly KeptBook[] = []
@@ -229,6 +233,8 @@ export class ItemField {
   /** How far the user pushes or pulls each book in the crate: up is positive. The other ones stand on the bottom. */
   private lifts: ReadonlyMap<string, number> = new Map()
   private isGap = false
+  /** The gap that the boards show. It stays while the strip goes home. */
+  private isGapShown = false
   trap: Trap | null = null
   /** The boards of the crate moved. */
   onTrap: () => void = () => undefined
@@ -405,8 +411,10 @@ export class ItemField {
     this.motor.start(this.step)
   }
 
-  /** The books in the crate go to their places when none of them is on its way in or out. */
+  /** The books in the crate go to their places when none of them is on its way in or out. All of them stay where they are while the strip slides down behind them. */
   private shiftCrate() {
+    if (this.isStripLeaving()) return
+    this.isGapShown = this.isGap
     for (const actor of this.actors.values()) {
       if (actor.mode !== 'crate' || !actor.isKept) continue
       actor.standY.aim(this.lifts.get(actor.place.book.itemId) ?? (this.hoveredId === actor.place.book.itemId || actor.hasFocus ? HOVERED_MM : 0))
@@ -777,11 +785,25 @@ export class ItemField {
 
   /** The corners of each book on its way between a drawer and a board. */
   get carried(): Vector3[][] {
-    return [...this.moving].filter((actor) => actor.isCarried).map((actor) => {
-      const { matrix, size: [thickness, height, width] } = this.instances.drawnOf(actor)
-      const transform = new Matrix4().fromArray(matrix)
-      return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
-    })
+    return [...this.moving].filter((actor) => actor.isCarried).map((actor) => this.cornersOf(actor))
+  }
+
+  /** The corners of each book in the crate. */
+  get inCrate(): Vector3[][] {
+    return [...this.actors.values()].filter(({ mode, isGoingDown }) => mode === 'crate' || isGoingDown).map((actor) => this.cornersOf(actor))
+  }
+
+  private cornersOf(actor: Actor): Vector3[] {
+    const { matrix, size: [thickness, height, width] } = this.instances.drawnOf(actor)
+    const transform = new Matrix4().fromArray(matrix)
+    return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
+  }
+
+  /** The place for a paper behind the books of the crate: the middle of one book, or `null` when it isn't there, and the depth of the last back. */
+  behindCrated(itemId: string | null): { middle: number | null; back: number } {
+    const book = itemId === null ? undefined : this.actors.get(itemId)
+    const backs = [...this.actors.values()].filter(({ isKept, mode, isGoingDown }) => (isKept && mode === 'crate') || isGoingDown).map(({ cratePose, width }) => cratePose.z - width)
+    return { middle: book?.isKept ? book.cratePose.x + book.size.thickness / 2 : null, back: Math.min(0, ...backs) }
   }
 
   /** A book is in the drawer, or on its way out. */
@@ -1397,7 +1419,7 @@ export class ItemField {
       }
     }
     this.fitRows(rows, seconds)
-    const isTrapMoving = this.trap?.step(seconds, this.onTheTrap, this.isGap) ?? false
+    const isTrapMoving = this.trap?.step(seconds, this.onTheTrap, this.isGapShown) ?? false
     this.onTrap()
     for (const [actor, stepped] of states) {
       // With reduced motion, a book is at its place after one step, but a book that is half in its gap can hold it back.
@@ -1431,7 +1453,7 @@ export class ItemField {
     if (this.hadBooksInDrawer && !hasBooksInDrawer) this.onDrawerFree()
     this.hadBooksInDrawer = hasBooksInDrawer
     // While the reader has a book, the new ones wait without a frame.
-    return this.moving.size > 0 || isTrapMoving || (this.queue.size > 0 && this.awayId === null)
+    return this.moving.size > 0 || isTrapMoving || this.isStripLeaving() || (this.queue.size > 0 && this.awayId === null)
   }
 
   /** The common clock of the books that change their places together. It starts when no earlier book is in their way. */
@@ -1468,6 +1490,7 @@ export class ItemField {
     if (gate === 'column') return actor.isAtDrawer ? this.leaveDrawer(actor) : this.leaveRow(actor)
     if (gate === 'still') return (this.isStill(actor.place.area) || this.isHeld(actor.place.area)) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
     if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x - DRIFT_MM, actor.cratePose.x + actor.size.thickness) ?? true
+    if (gate === 'strip') return this.isStripAway()
     if (gate === 'drawer') return this.isDrawerOpen(actor)
     if (gate === 'stack') return this.isStackOpen(actor)
     if (gate === 'way') {

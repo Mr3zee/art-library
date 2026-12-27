@@ -1,6 +1,6 @@
 import { Mesh, PlaneGeometry, type Material, type Object3D } from 'three'
 import type { Materials } from '../materials/materials.ts'
-import { buildSheet, PAPER_MM } from '../objects/paperSheet.ts'
+import { buildSheet, PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
 import { SOLID } from '../solids.ts'
 
 /** The parts of a flat paper with its middle at the origin: the sheet, and the soft shadow under it. */
@@ -13,10 +13,20 @@ export function createPaperSheet(materials: Materials, width: number, height: nu
   sheet.receiveShadow = true
   sheet.userData[SOLID] = true
   const shade = new Mesh(under, materials.shade)
+  const crop = new SheetCrop(paper)
+  let shown = 1
   return {
     parts: [shade, sheet] as Object3D[],
     sheet,
     shade,
+    /** Shows only the upper part of the paper, from 0 to 1. The rest is still behind other things. */
+    onPeek: (share: number) => {
+      if (share === shown) return
+      shown = share
+      crop.show((0.5 - share) * height, Infinity)
+      shade.scale.y = share
+      shade.position.y = (height * (1 - share)) / 2
+    },
     dispose: () => {
       paper.dispose()
       under.dispose()

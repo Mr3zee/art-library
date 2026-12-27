@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { removeShelves } from '../catalog/drives.ts'
 import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -290,6 +291,43 @@ test('the label touches nothing on its way to the ring and back, with books in t
   })
 })
 
+test('a label whose shelf is taken away at once comes to the reader first, and goes to the ring without a jump', { tag: NIGHTLY }, async ({ page }) => {
+  for (const frames of [2, 4, 5, 6, 7, 10, 16]) {
+    await open(page, 0)
+    const label = await labelOf(page, 'Ideas')
+    await page.evaluate(() => {
+      window.holdClock?.(true)
+      window.room.watchCollisions()
+    })
+    await page.locator(`[data-object="${label}"]`).press('Enter')
+    for (let frame = 0; frame < frames; frame++) await page.evaluate(() => window.stepClock?.())
+    await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    await page.locator('.targets').getByRole('button', { name: 'Other worlds' }).press('Enter')
+    /** The way of the label to the side in each frame in which it is behind the fronts of the furniture, in millimeters. In front of them, it flies. */
+    const { count, longest } = await page.evaluate(async () => {
+      const place = () => window.room.engine.papers.all.find(({ element }) => element.matches('.label-editor'))?.group.position.clone()
+      const steps: number[] = []
+      let count = 0
+      let last = place()
+      for (let frame = 0; frame < 200 && last; frame++) {
+        await window.stepClock?.()
+        const now = place()
+        if (now) count++
+        if (now && Math.min(now.z, last.z) < 0) steps.push(Math.abs(now.x - last.x))
+        last = now
+      }
+      window.holdClock?.(false)
+      return { count, longest: Math.max(0, ...steps) }
+    })
+    await rest(page)
+    // From the shelf to the ring, it is 800 mm.
+    expect.soft(count, `the frames of the way after ${String(frames)} frames`).toBeGreaterThan(20)
+    expect.soft(longest, `the longest step after ${String(frames)} frames`).toBeLessThan(100)
+    expect.soft(await page.evaluate(() => window.room.stopCollisions()?.collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`)), `after ${String(frames)} frames`).toEqual([])
+    await expect(page.locator(RING)).toHaveCount(1)
+  }
+})
+
 test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await removeShelf(page, 'Ideas', 'Other worlds')
@@ -305,6 +343,8 @@ test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async 
   await page.keyboard.press('Enter')
   await rest(page)
   await page.keyboard.press('ArrowUp')
+  // The words come back when the card is about the other label.
+  await rest(page)
   await word(page, 'Hang it up again').press('Enter')
   await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
   await expect(page.locator(RING)).toHaveAccessibleName('Ring with 1 old label')
@@ -337,6 +377,62 @@ test('the ring isn’t in front of the spare label holder, and nothing is in fro
   await rest(page)
   expect(await page.evaluate(() => [window.room.coversOf('spareLabel'), window.room.coversOf('oldLabels')])).toEqual([[], []])
 })
+
+/** The windows of the check below: usual ones, a low one, a small one, a phone, and a tall one with three boards. */
+const WINDOWS = [[1440, 900], [1920, 1080], [1150, 650], [1000, 760], [390, 844], [1150, 1200]] as const
+
+// In the room of the films, the wall below the hook is only high enough for the upper five. On a phone, the post of the trolley there hides 3 px of the metal end
+// of the spare label, because the wall has no more space (`films-old-labels` in docs/visual-audit.md).
+for (const [room, count, windows] of [['books', 10, WINDOWS], ['films', 5, WINDOWS.filter(([width]) => width > 390)]] as const) {
+  test(`in the room of the ${room}, nothing is in front of ${String(count)} old labels or of the spare label, in each window`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?books=300${room === 'films' ? '&room=films' : ''}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    for (let index = 0; index < count; index++) {
+      await removeShelves(1)(page)
+      await rest(page)
+    }
+    await expect(page.locator(RING)).toHaveAccessibleName(`Ring with ${String(count)} old labels`)
+    for (const [width, height] of windows) {
+      await page.setViewportSize({ width, height })
+      await rest(page)
+      // A narrow window goes to the wall between the bookcase and the trolley.
+      await page.evaluate(() => {
+        const { rig, room } = window.room.engine
+        rig.reveal(room.opening.right, room.cart.left)
+      })
+      await rest(page)
+      const { covers, air } = await page.evaluate(() => {
+        const { engine } = window.room
+        const { oldLabels, crate } = engine.objects
+        /** The upper and the lower end of an object in the window, in pixels. */
+        const endsOf = (group: typeof crate.group) => {
+          const ends = { top: Infinity, bottom: -Infinity }
+          group.updateWorldMatrix(true, true)
+          group.traverseVisible((object) => {
+            if (!('isMesh' in object)) return
+            const { position } = (object as unknown as { geometry: { attributes: { position?: { count: number; getX: (at: number) => number; getY: (at: number) => number; getZ: (at: number) => number } } } }).geometry.attributes
+            const point = object.position.clone()
+            for (let at = 0; at < (position?.count ?? 0); at++) {
+              point.set(position?.getX(at) ?? 0, position?.getY(at) ?? 0, position?.getZ(at) ?? 0).applyMatrix4(object.matrixWorld)
+              const { y } = engine.project(point.x, point.y, point.z)
+              ends.top = Math.min(ends.top, y)
+              ends.bottom = Math.max(ends.bottom, y)
+            }
+          })
+          return ends
+        }
+        // The string of the spare label hangs on its nail, and the nail is a part of the brass of the ring.
+        const spare = window.room.coversOf('spareLabel').filter((cover) => cover !== 'the ring, the hook, and the nail at 0.5, 0.94')
+        return { covers: [spare, window.room.coversOf('oldLabels')], air: endsOf(crate.group).top - endsOf(oldLabels.group).bottom }
+      })
+      const size = `${String(width)} × ${String(height)}`
+      if (process.env['BUDGET_LOG']) console.log(room, size, air.toFixed(1), JSON.stringify(covers))
+      expect.soft(covers, size).toEqual([[], []])
+      expect.soft(air, `${size}: the air between the lowest label and the crate`).toBeGreaterThan(0)
+    }
+  })
+}
 
 test('with reduced motion, each step works, and all books are at their places after it', { tag: NIGHTLY }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

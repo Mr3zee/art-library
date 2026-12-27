@@ -15,6 +15,8 @@ export const DRAWERS = COLUMNS * ROWS
 /** The film goes from the lever through two slots into the cabinet, so the lever has this distance to its side. */
 export const LEVER_OUT_MM = 18
 export const CART_LEVER_OUT_MM = 8
+/** The plate of the lever ends so far below its axis. */
+export const LEVER_BELOW_MM = 87
 /** The right end of the lever with its ball, from its axis. */
 const LEVER_RIGHT_MM = 68
 /** From the middle of the room, the back post of the trolley is in front of the right part of the aisle. */
@@ -35,9 +37,11 @@ export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
     ends: { ...room.ends, right: room.ends.right + CART_LEVER_MORE_MM },
     drawers: drawersOf(bays[0] ?? { left: 0, right: 0 }, floor + LEG_MM, opening.bottom),
     bell: { x: free, y: 405 },
-    spare: { x: free, y: 290 },
+    // There is little wall between the phone and the crate, so the ring of old labels hangs beside the spare label.
+    spare: { x: free - 3, y: 290 },
+    ring: { x: free - 65, y: 288 },
     note: { x: opening.left + 285 },
-    lever: { ...room.lever, x: opening.right + LEVER_OUT_MM, y: opening.top - 176 },
+    lever: { ...room.lever, x: opening.right + LEVER_OUT_MM, y: opening.top - 176, below: LEVER_BELOW_MM },
     cartLever: { ...room.cartLever, x: cart.right + CART_LEVER_OUT_MM },
   }
 }
