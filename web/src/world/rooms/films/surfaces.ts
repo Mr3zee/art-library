@@ -1,17 +1,19 @@
 import { tokens } from '../../../design/design.ts'
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 
-/** Wallpaper of about 1970: large arches, tone on tone. Each row of them stands behind the row below it and between its arches. The print is matt and a little higher than the paper. */
+/**
+ * Wallpaper of about 1970: large arches, tone on tone. Each row of them stands behind the row below it and between its arches. The print is matt and a little higher than the paper.
+ *
+ * `RINGS` has the radii of the rings, in parts of the largest one. One unit is the radius of an arch. A tile has four rows, and they are half a radius apart:
+ * then no arch leaves a small cut piece of itself. The lowest row is in front. The ink lies on the paper, and its edge (`ink`) catches the light.
+ */
 const archesSource = /* glsl */ `
-    // The radii of the rings, in parts of the largest one.
     const float RINGS[5] = float[5](1.0, 0.811, 0.622, 0.433, 0.244);
     const float TONES[6] = float[6](0.0, -0.06, 0.05, -0.06, 0.05, -0.12);
     vec4 surface(vec2 uv) {
-      // One unit is the radius of an arch. A tile has four rows, and they are half a radius apart: then no arch leaves a small cut piece of itself.
       vec2 at = uv * 2.0;
       float row = ceil((at.y - 1.0) * 2.0);
       float reach = 2.0;
-      // The lowest row is in front.
       for (int each = 0; each < 4 && reach > 1.0; each++) {
         float x = abs(mod(at.x + mod(row, 2.0) + 1.0, 2.0) - 1.0);
         reach = length(vec2(x, at.y - row * 0.5));
@@ -28,7 +30,6 @@ const archesSource = /* glsl */ `
       float pulp = layers(uv, ivec2(60), 3, 55);
       float age = layers(uv, ivec2(2), 4, 57);
       float light = 0.5 + tone + (age - 0.5) * 0.1 + (pulp - 0.5) * 0.07 + (weave - 0.5) * 0.05;
-      // The ink lies on the paper, and its edge catches the light.
       float ink = smoothstep(0.0, 0.012, edge);
       return vec4(light, 0.94 + 0.06 * weave, age, 0.35 * step(tone, 0.0) * ink + 0.2 * weave + 0.14 * pulp);
     }`

@@ -10,6 +10,8 @@ export const FEATHER_KINDS = 4
 /**
  * Ostrich feathers: long soft barbs that leave the shaft in locks. The upper end of the picture is the tip. The tone goes
  * on where the feather ends, so the small versions of the picture have no dark line at the outline.
+ *
+ * `wave` and `from`: a barb leaves the shaft and bends to the tip. `alpha`: the barbs are close at the shaft and single at their ends.
  */
 const source = /* glsl */ `
   vec4 surface(vec2 uv) {
@@ -19,7 +21,6 @@ const source = /* glsl */ `
     int side = kind * 2 + (x < 0.0 ? 0 : 1);
     float reach = abs(x);
     float along = uv.y;
-    // A barb leaves the shaft and bends to the tip.
     float wave = noise(vec2(along * 11.0, reach * 2.5 + float(side) * 9.0), ivec2(512), 5) - 0.5;
     float from = along - 0.17 * pow(reach, 1.35) + wave * 0.16 * reach;
     float lockAt = from * 17.0 + 2.2 * noise(vec2(from * 9.0 + 9.0, float(side) * 7.0), ivec2(512), 15) + 40.0 + hash(ivec2(side, 1), 9);
@@ -32,7 +33,6 @@ const source = /* glsl */ `
     float length_ = 0.93 * outline * (0.62 + 0.38 * lock) * (0.8 + 0.2 * barb) * (1.0 - 0.3 * edge * edge);
     float share = reach / max(0.02, length_);
     float alpha = 1.0 - smoothstep(0.55, 1.0, share);
-    // The barbs are close at the shaft and single at their ends.
     alpha *= mix(1.0, 0.35 + 0.65 * thread, smoothstep(0.25, 0.8, share));
     alpha *= 1.0 - 0.75 * smoothstep(0.7, 1.0, edge) * smoothstep(0.15, 0.6, share);
     float shaft = (1.0 - smoothstep(0.01, 0.035, reach)) * (1.0 - smoothstep(0.8, 0.95, along));
@@ -78,6 +78,8 @@ const keepBeams = (chunk: string) => {
  * Computes the light at the corners of the plumes and not in each pixel. Up to 27 plumes are one behind the other, and each pixel of each of them
  * would compute all lights: that was a quarter of the time of a complete picture. The light changes little inside of a plume. Only the angle to a
  * lamp does, at the plumes that the light touches from the side, so each pixel computes this angle itself.
+ *
+ * The feathers get no shadow, see DusterObject. The duster gets darker near the lamp, see TOO_NEAR_MM there, and so does its shine.
  */
 const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
   // three.js gives these values only to the shader of the pixels.
@@ -105,7 +107,6 @@ const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
     .replace(
       '#include <fog_vertex>',
       /* glsl */ `
-      // The feathers get no shadow, see DusterObject.
       #undef USE_SHADOWMAP
       vec3 normal = normalize(vNormal);
       vec3 nonPerturbedNormal = normal;
@@ -131,7 +132,6 @@ const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
     }
     #pragma unroll_loop_end
     vec3 totalDiffuse = diffuseColor.rgb * (vSoft + beams * RECIPROCAL_PI);
-    // The duster gets darker near the lamp, see TOO_NEAR_MM in DusterObject, and so does its shine.
     vec3 totalSpecular = vShine * diffuse;
     `
   shader.fragmentShader = (pixels.slice(0, start) + light + pixels.slice(end)).replace('#include <common>', `#include <common>\n${kept}`)

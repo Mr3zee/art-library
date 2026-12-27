@@ -2,7 +2,15 @@
 .series-page {
   position: fixed;
   inset: 0;
+}
+
+/* The layer fills the window, and a press beside the case goes to the room, which closes the case. Only the strip and the buttons take a press. */
+.page.series-page[data-ready='true'] {
   pointer-events: none;
+}
+
+.page.series-page[data-ready='true'] .strip {
+  pointer-events: auto;
 }
 
 .series-page[data-ready='false'] {

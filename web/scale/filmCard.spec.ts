@@ -199,6 +199,16 @@ test('a film on the trolley has a leader without a word, and a pull says why', a
   await expect(statusCard(page)).toHaveCount(0)
 })
 
+test('a press beside an open can shuts it, and it goes back', async ({ page }) => {
+  await openRoom(page)
+  const { itemId } = await openCan(page)
+  await page.mouse.click(12, 320)
+  await expect.poll(() => pulled(page), 'The can never goes back.').toEqual({ away: null, way: 0, lid: 0 })
+  await rest(page)
+  await expect(cardOf(page)).toHaveCount(0)
+  await expect(page.locator(`.mirror [data-item="${itemId}"]`)).toHaveCount(1)
+})
+
 test('Escape goes back one step at a time, and a line that isn\'t ready waits in its can', async ({ page }) => {
   await openRoom(page)
   const { itemId } = await openCan(page)

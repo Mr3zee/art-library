@@ -137,6 +137,10 @@ export class ItemInstances {
       drawn.part.sizes.setXYZ(drawn.index, ...look.size)
     }
     this.hasNewSizes = true
+    if (!actor.hasNewPrint) return
+    actor.hasNewPrint = false
+    this.writePictures(actor)
+    this.uploadPictures()
   }
 
   uploadSizes() {
@@ -164,9 +168,10 @@ export class ItemInstances {
     // A new item gets its numbers with the next `fill`.
     if (actor.drawn.length === 0) return
     const { part, index } = bodyOf(actor)
-    const text = this.atlas.find(book)
+    const { printed } = actor
+    const text = this.atlas.find(printed)
     if (text) part.rects.setXYZW(index, ...text.rect)
-    for (const each of actor.drawn) if (text && each.rules.printOf) each.part.covers.setXYZW(each.index, ...cellOf(this.kind.edge.sizeOf(book), each.rules.printOf(book), text.rect))
+    for (const each of actor.drawn) if (text && each.rules.printOf) each.part.covers.setXYZW(each.index, ...cellOf(this.kind.edge.sizeOf(printed), each.rules.printOf(printed), text.rect))
     const cover = actor.picture === null ? null : this.covers.cell(actor.picture)
     if (cover) part.covers.setXYZW(index, ...cover.rect)
     this.writeShares(actor)
@@ -175,7 +180,7 @@ export class ItemInstances {
   writeShares(actor: Actor) {
     if (actor.drawn.length === 0) return
     const { part, look, index } = bodyOf(actor)
-    const hasText = this.atlas.find(actor.place.book)?.isPainted === true
+    const hasText = this.atlas.find(actor.printed)?.isPainted === true
     const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : 1
     part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(look.shares ?? [0, 0]))
     for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXYZW(each.index, hasText ? 1 : 0, 0, ...(each.look.shares ?? [0, 0]))
@@ -225,8 +230,8 @@ export class ItemInstances {
   private standOf(actor: Actor): { matrix: number[]; box: ItemBox } | null {
     const drawn = actor.drawn.find(({ rules }) => rules.isStand)
     if (!drawn || frontShown(actor.pose) === 0) return null
-    const { part: { mesh }, look: { size: [width, height, depth] }, index } = drawn
-    return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, 0, -depth], [width, height, 0]] }
+    const { part: { mesh }, look: { size: [width, height, depth], legs = 0 }, index } = drawn
+    return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, legs, -depth], [width, height, 0]] }
   }
 
   /** Draws the frames without some items, or with all of them again, for the tests. */
