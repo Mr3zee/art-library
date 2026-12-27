@@ -53,6 +53,19 @@ void test('a reason for a file without an element is still necessary', () => {
   assert.deepEqual(Object.keys(NO_ELEMENT).filter((file) => !parts.includes(file) || named.has(file)), [])
 })
 
+void test('the pointer starts each state and each motion, and never a key', () => {
+  // P-214. The pen on a paper still writes words, with `written` and `filled` of drives.ts.
+  const lists = readdirSync(new URL('list/', import.meta.url)).map((name) => [name, readFileSync(new URL(`list/${name}`, import.meta.url), 'utf8')] as const)
+  assert.ok(lists.length >= ROOMS.length)
+  const wrong = lists.flatMap(([name, text]) => [...text.matchAll(/.*(?:keyboard|\.press\(|\.focus\(|[Pp]ress (?:R|Enter|Escape|Space)\b|arrow).*/g)].map(([line]) => `${name}: ${line.trim().slice(0, 120)}`))
+  assert.deepEqual(wrong, [], 'Use a click, a right click, a drag, or the wheel, as in catalog/drives.ts.')
+})
+
+void test('a state under the pointer has the frame of the state at rest', () => {
+  const wrong = ELEMENTS.flatMap(({ id, states }) => states.filter(({ name, pointer }) => name === 'Under the pointer' && !pointer).map(() => id))
+  assert.deepEqual(wrong, [], 'Give the state its `pointer`, and not only `go`.')
+})
+
 void test('each element has its own ID, a room, and a state', () => {
   const ids = ELEMENTS.map(({ id }) => id)
   assert.deepEqual(ids.filter((id, index) => ids.indexOf(id) !== index || !/^[a-z]+(-[a-z]+)*$/.test(id)), [])
