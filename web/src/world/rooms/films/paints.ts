@@ -54,6 +54,6 @@ type Paint = keyof typeof PAINTS
 export const paintOf = (materials: Pick<Materials, 'paints'>, name: Paint): Material => paintNamed(materials, name)
 
 /** Embossed tape: the letters are white where the tool stretched it. */
-export const TAPE = { ...colors.tape, roughness: 0.4 }
+export const TAPE = { ...colors.tape, roughness: 0.52 }
 /** White letters are too pale on orange, so they are dark. */
 export const HAND_TAPE = colors.handTape

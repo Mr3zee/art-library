@@ -117,7 +117,8 @@ function buildCabinet(room: Room, tokens: Tokens) {
     const slat = (last.right - last.left) / count
     for (let index = 0; index < count; index++) {
       const lean = new Matrix4().makeRotationY(((index * 37) % 11) * 0.5)
-      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
+      // Both ends are in the frame, so they need no caps.
+      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22, 1, true), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
     }
     brass.plate({ x: last.left + 12, y: (bottom + top) / 2 - 26, z: -3.4, width: 9, height: 52, depth: 5.4, bevel: 1.5, round: 4.4, crown: 0.3 })
   }
@@ -193,11 +194,11 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
       // The band of the boards goes into these two cups. The wheel for it is in the post.
       for (const [y, side] of [[low + CUP.over, 1], [plan.top - CUP.over, -1]] as const) {
         const form = CUP.form.map(([r, h]) => [r, h * side] as const)
-        brass.add(turned(side === 1 ? form : form.toReversed(), 36, 2), at(x, y, z))
+        brass.add(turned(side === 1 ? form : form.toReversed(), 28, 1), at(x, y, z))
       }
       const hub = floor + WHEEL + 0.4
-      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 60), at(x, hub, z))
-      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 64), at(x, hub, z))
+      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 8, 48), at(x, hub, z))
+      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 6, 48), at(x, hub, z))
       for (let spoke = 0; spoke < 5; spoke++) brass.add(new CylinderGeometry(0.55, 0.55, 2 * WHEEL - 9, 6), at(x, hub, z).multiply(new Matrix4().makeRotationZ((spoke * Math.PI) / 5)))
       brass.add(new CylinderGeometry(2.8, 2.8, 7, 20), facing(x, hub, z))
       // A fork holds the axle and ends in the post.
@@ -213,7 +214,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
     bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
     bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
-    brass.add(new TubeGeometry(bow, 90, 2.7, 16), at(0, 0, 0))
+    brass.add(new TubeGeometry(bow, 72, 2.7, 14), at(0, 0, 0))
     if (z !== front) continue
     grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
