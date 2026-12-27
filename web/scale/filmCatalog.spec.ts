@@ -559,6 +559,25 @@ test('without WebGL, the drawers of the films are buttons, and a film gets its c
   await expect(item(page, 'Plainer Paper')).toBeAttached()
 })
 
+test('without WebGL, the correction of a series comes after another drawer, and the next drawer opens after it', async ({ page }) => {
+  await openWithoutScene(page, '/?room=films')
+  const drawer = (index: number) => page.locator(`[data-object="drawer-${String(index)}"]`)
+  await drawer(4).click()
+  await expect(results(page).first()).toBeVisible()
+  await drawer(4).click()
+  await expect(cards(page)).toHaveCount(0)
+  await item(page, OWN_SERIES).click()
+  await seriesPage(page).locator('.strip-head').click()
+  await filmPage(page).getByRole('button', { name: 'Correct the record' }).click()
+  await expect(line(page, 'Title')).toHaveValue(OWN_SERIES)
+  await line(page, 'Title').fill('Plain Weather')
+  await word(page, 'Write it down').click()
+  await expect(item(page, 'Plain Weather')).toBeAttached()
+  await expect(cards(page)).toHaveCount(0)
+  await drawer(4).click()
+  await expect(results(page).first()).toBeVisible()
+})
+
 /** The motions of the drawers, in an order that works. */
 const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'a drawer with letters opens', run: (page) => openDrawer(page, 3) },

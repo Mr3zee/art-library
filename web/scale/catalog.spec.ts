@@ -5,7 +5,7 @@ import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, START_LIMIT, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, openWithoutScene, press, rest, START_LIMIT, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -262,6 +262,32 @@ test('a correction that the reader leaves changes nothing, and the title page of
   await rest(page)
   const other = await openBook(page, 'Dune')
   await expect(other.getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
+})
+
+test('without WebGL, the drawer opens again after its card, and a book gets its card and its correction', async ({ page }) => {
+  await openWithoutScene(page)
+  // The plain page has one button for all drawers, because they have the same cards.
+  const drawer = page.locator('[data-object^="drawer"]')
+  await expect(drawer).toHaveCount(1)
+  const title = card(page).getByLabel('Title', { exact: true })
+  await drawer.click()
+  await expect(line(page)).toBeVisible()
+  await drawer.click()
+  await expect(cards(page)).toHaveCount(0)
+  await drawer.click()
+  await tab(page, 'By hand').click()
+  await title.fill('Plain Paper')
+  await word(page, 'Write it down').click()
+  await word(page, CART).click()
+  await item(page, 'Plain Paper').click()
+  await page.getByRole('dialog', { name: 'Plain Paper' }).getByRole('button', { name: 'Correct the record' }).click()
+  await expect(title).toHaveValue('Plain Paper')
+  await title.fill('Plainer Paper')
+  await word(page, 'Write it down').click()
+  await expect(item(page, 'Plainer Paper')).toBeAttached()
+  await expect(cards(page)).toHaveCount(0)
+  await drawer.click()
+  await expect(card(page)).toBeVisible()
 })
 
 test.describe('with the real clock', () => {

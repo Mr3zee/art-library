@@ -82,12 +82,13 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, 
   // The room gets its new books in a layout effect of a parent. A paper starts on its way before that, so the books can wait for it.
   useLayoutEffect(() => {
     if (isOpen) paper.current?.open()
-    else if (paper.current) paper.current.close(() => latest.current.onGone?.())
-    else latest.current.onGone?.()
+    else paper.current?.close(() => latest.current.onGone?.())
   }, [engine, isOpen, build])
-  // Without the 3D scene, the sheet has no way.
+  // Without the 3D scene, the sheet has no way, so it is gone at once. The layout effects of the parents run first: they update the handlers that `onGone` calls.
   useEffect(() => {
-    if (!engine) latest.current.onStill?.(isOpen)
+    if (engine) return
+    if (!isOpen) latest.current.onGone?.()
+    latest.current.onStill?.(isOpen)
   }, [engine, isOpen])
   return (
     <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} data-night={isNight} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
