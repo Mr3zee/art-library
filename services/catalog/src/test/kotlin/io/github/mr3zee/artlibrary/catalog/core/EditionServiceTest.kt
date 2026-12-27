@@ -47,7 +47,7 @@ class EditionServiceTest {
             val files = CoverFiles.open(coverDir)
             val converter = CoverConverter(backgroundScope)
             val covers =
-                CoverService(CoverRepository(database), files, converter, CoverVariants(files, converter, backgroundScope))
+                CoverService(CoverRepository(database, maxNewPerDay = 500), files, converter, CoverVariants(files, converter, backgroundScope))
             val sources = SourceQueries(listOf(OpenLibrary(http, testTimeSource)))
             val editions = EditionService(
                 EditionRepository(database), covers, http, sources, backgroundScope, sourceTimeLimit = 8.seconds, testTimeSource,

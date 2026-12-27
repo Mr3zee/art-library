@@ -27,6 +27,7 @@ class CatalogConfigTest {
         assertEquals(Path("./data/covers"), config.coverDir)
         assertNull(config.googleBooksApiKey)
         assertEquals(500, config.maxNewRecordsPerDay)
+        assertEquals(500, config.maxNewCoversPerDay)
         assertTrue(Regex("""ArtLibrary/\d+\.\d+\.\d+(-SNAPSHOT)?""").matches(config.userAgent), config.userAgent)
     }
 
@@ -44,11 +45,10 @@ class CatalogConfigTest {
         assertFalse("hunter2" in config.toString())
     }
 
+    private fun config(name: String, value: String) = CatalogConfig.fromEnvironment(Environment(mapOf(password, name to value)))
+
     @Test
     fun checksHeaderValues() {
-        fun config(name: String, value: String) =
-            CatalogConfig.fromEnvironment(Environment(mapOf(password, name to value)))
-
         assertEquals("k", config("CATALOG_GOOGLE_BOOKS_API_KEY", " k\n").googleBooksApiKey)
         assertNull(config("CATALOG_GOOGLE_BOOKS_API_KEY", " \n").googleBooksApiKey)
         for (name in listOf("CATALOG_GOOGLE_BOOKS_API_KEY", "CATALOG_USER_AGENT")) {
@@ -61,13 +61,16 @@ class CatalogConfigTest {
     }
 
     @Test
-    fun checksLimitOfRecords() {
-        fun limit(value: String) =
-            CatalogConfig.fromEnvironment(Environment(mapOf(password, "CATALOG_MAX_NEW_RECORDS_PER_DAY" to value))).maxNewRecordsPerDay
-
-        assertEquals(20, limit(" 20 "))
-        for (value in listOf("0", "-1", "100001", "many")) {
-            assertContains(assertFailsWith<StartupException> { limit(value) }.message.orEmpty(), "CATALOG_MAX_NEW_RECORDS_PER_DAY")
+    fun checksLimitsForEachDay() {
+        val limits = mapOf(
+            "CATALOG_MAX_NEW_RECORDS_PER_DAY" to CatalogConfig::maxNewRecordsPerDay,
+            "CATALOG_MAX_NEW_COVERS_PER_DAY" to CatalogConfig::maxNewCoversPerDay,
+        )
+        for ((name, limit) in limits) {
+            assertEquals(20, limit(config(name, " 20 ")))
+            for (value in listOf("0", "-1", "100001", "many")) {
+                assertContains(assertFailsWith<StartupException> { config(name, value) }.message.orEmpty(), name)
+            }
         }
     }
 

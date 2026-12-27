@@ -54,6 +54,12 @@ The database reads a password only when it creates its data. For a later change,
 
 No reader can open a room for films, series, or games yet, so the setting has no effect for now.
 
+## Own pictures
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CATALOG_MAX_NEW_COVERS_PER_DAY` | `500` | How many pictures one user can add in 24 hours: 1 to 100,000. A cover copied from a friend counts too. |
+
 ## Reverse proxy
 
 These settings are for `compose.server.yaml`. See [On a server](server.md) and [At home](home.md).

@@ -73,8 +73,8 @@ class AccountDataTest {
 
     private fun image(color: Color) = stripes(1000, color to 700).encode("png")
 
-    private fun withCatalog(block: suspend (CatalogService) -> Unit) {
-        val config = CatalogConfig(GrpcServiceConfig(LOOPBACK, 0, database), coverDir, "TestAgent", null)
+    private fun withCatalog(maxCovers: Int = 500, block: suspend (CatalogService) -> Unit) {
+        val config = CatalogConfig(GrpcServiceConfig(LOOPBACK, 0, database), coverDir, "TestAgent", null, maxNewCoversPerDay = maxCovers)
         startCatalog(config, OpenTelemetry.noop(), web.engine, 8.seconds, noLimit).use { server ->
             val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
             try {
@@ -146,6 +146,23 @@ class AccountDataTest {
 
     private suspend fun assertFails(code: GrpcStatusCode, call: suspend () -> Unit) {
         assertEquals(code, assertFailsWith<GrpcStatusException> { call() }.status.statusCode)
+    }
+
+    @Test
+    fun accountHasALimitOfNewCoversPerDay() = withCatalog(maxCovers = 3) { catalog ->
+        val first = catalog.upload("ann", image(Color.RED))
+        // Calls at the same time don't pass the limit together.
+        val colors = listOf(Color.BLUE, Color.CYAN, Color.PINK, Color.BLACK, Color.ORANGE)
+        val results = withContext(Dispatchers.IO) { colors.map { async { runCatching { catalog.upload("ann", image(it)) } } }.awaitAll() }
+        assertEquals(2, results.count { it.isSuccess })
+        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { catalog.upload("ann", image(Color.GREEN)) }
+        assertEquals(3, files().size, "A rejected cover leaves no file.")
+
+        assertEquals(first, catalog.upload("ann", image(Color.RED)), "The same cover again needs no place.")
+        catalog.upload("bob", image(Color.GREEN))
+        execute("UPDATE cover_upload SET uploaded_at = now() - interval '25 hours' WHERE cover_key = '$first'")
+        catalog.upload("ann", image(Color.GREEN))
+        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { catalog.upload("ann", image(Color.MAGENTA)) }
     }
 
     @Test

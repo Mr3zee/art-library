@@ -93,6 +93,7 @@ internal object CoverDownloads : Table("cover_download") {
 internal object CoverUploads : Table("cover_upload") {
     val accountId = text("account_id")
     val coverKey = text("cover_key").references(Covers.key)
+    val uploadedAt = timestampWithTimeZone("uploaded_at").databaseGenerated()
 
     override val primaryKey = PrimaryKey(accountId, coverKey)
 }

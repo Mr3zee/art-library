@@ -112,7 +112,9 @@ service CatalogService {
   //   - One side is more than 20 times as long as the other side.
   //   - A JPEG has more than 100 scans, or its scans multiplied by its pixels are more than 800,000,000.
   //   - A WebP is an animation.
-  // - RESOURCE_EXHAUSTED: the conversion didn't finish in 8 seconds. The service converts one image at a time.
+  // - RESOURCE_EXHAUSTED, for one of these reasons:
+  //   - The conversion didn't finish in 8 seconds. The service converts one image at a time.
+  //   - The account uploaded too many different covers in the last 24 hours, see `CATALOG_MAX_NEW_COVERS_PER_DAY`.
   rpc UploadCover(UploadCoverRequest) returns (UploadCoverResponse);
 
   // Returns the content of a cover. The first message is `header`. All other messages are `chunk`.

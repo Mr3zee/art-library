@@ -14,6 +14,7 @@ import kotlin.io.path.Path
  * @property googleBooksApiKey without a key, the service doesn't use Google Books, because Google rejects
  * all requests without a key
  * @property maxNewRecordsPerDay the films, series, and games that one account can write by hand in 24 hours
+ * @property maxNewCoversPerDay the covers that one account can upload in 24 hours. A copy of a friend's cover is one of them.
  */
 data class CatalogConfig(
     val grpc: GrpcServiceConfig,
@@ -21,6 +22,7 @@ data class CatalogConfig(
     val userAgent: String = defaultUserAgent,
     val googleBooksApiKey: String? = null,
     val maxNewRecordsPerDay: Int = RecordLimits.MAX_NEW_RECORDS_PER_DAY,
+    val maxNewCoversPerDay: Int = DEFAULT_NEW_COVERS_PER_DAY,
 ) {
     init {
         // The HTTP client rejects such a header with an exception that has the value.
@@ -30,24 +32,26 @@ data class CatalogConfig(
 
     override fun toString(): String =
         "CatalogConfig(grpc=$grpc, coverDir=$coverDir, userAgent=$userAgent, " +
-            "googleBooksApiKey=${if (googleBooksApiKey == null) "not set" else "set"}, maxNewRecordsPerDay=$maxNewRecordsPerDay)"
+            "googleBooksApiKey=${if (googleBooksApiKey == null) "not set" else "set"}, maxNewRecordsPerDay=$maxNewRecordsPerDay, " +
+            "maxNewCoversPerDay=$maxNewCoversPerDay)"
 
     companion object {
-        private val MAX_NEW_RECORDS_PER_DAY = 1..100_000
+        private val NEW_PER_DAY = 1..100_000
 
         fun fromEnvironment(environment: Environment = Environment()) = CatalogConfig(
             grpc = GrpcServiceConfig.fromEnvironment("catalog", defaultPort = 8481, environment),
             coverDir = Path(environment.string("CATALOG_COVER_DIR", DEFAULT_COVER_DIR)),
             userAgent = environment.string("CATALOG_USER_AGENT", defaultUserAgent),
             googleBooksApiKey = environment.optional("CATALOG_GOOGLE_BOOKS_API_KEY")?.trim(),
-            maxNewRecordsPerDay = environment.optional("CATALOG_MAX_NEW_RECORDS_PER_DAY")?.let(::parseMaxNewRecords)
-                ?: RecordLimits.MAX_NEW_RECORDS_PER_DAY,
+            maxNewRecordsPerDay = environment.newPerDay("CATALOG_MAX_NEW_RECORDS_PER_DAY", RecordLimits.MAX_NEW_RECORDS_PER_DAY),
+            maxNewCoversPerDay = environment.newPerDay("CATALOG_MAX_NEW_COVERS_PER_DAY", DEFAULT_NEW_COVERS_PER_DAY),
         )
 
-        private fun parseMaxNewRecords(text: String): Int = text.trim().toIntOrNull()?.takeIf { it in MAX_NEW_RECORDS_PER_DAY }
-            ?: throw StartupException(
-                "CATALOG_MAX_NEW_RECORDS_PER_DAY must be a number from ${MAX_NEW_RECORDS_PER_DAY.first} to ${MAX_NEW_RECORDS_PER_DAY.last}, but it is \"$text\".",
-            )
+        private fun Environment.newPerDay(variable: String, default: Int): Int {
+            val text = optional(variable) ?: return default
+            return text.trim().toIntOrNull()?.takeIf { it in NEW_PER_DAY }
+                ?: throw StartupException("$variable must be a number from ${NEW_PER_DAY.first} to ${NEW_PER_DAY.last}, but it is \"$text\".")
+        }
     }
 }
 
@@ -58,6 +62,9 @@ private fun checkHeader(variable: String, value: String) {
 }
 
 private const val DEFAULT_COVER_DIR = "./data/covers"
+
+/** As many as new records, so that each new record can have its own picture. */
+private const val DEFAULT_NEW_COVERS_PER_DAY = 500
 
 private val defaultUserAgent: String by lazy {
     val properties = Properties()

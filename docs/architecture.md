@@ -130,6 +130,13 @@ The catalog rejects these images:
   most 800 million.
 - An animated WebP.
 
+Each account has two limits for its uploads. Above them, the answer is 429:
+
+| Limit | Where |
+|---|---|
+| 60 uploads at once and 2 in a second. The gateway checks it before it reads the image. Downloads don't count. | `AccountRequestLimits`, `CoverRoutes.kt` |
+| 500 new covers in 24 hours (`CATALOG_MAX_NEW_COVERS_PER_DAY`). A copy of a friend's cover counts, and a second upload of the same cover doesn't. Calls at the same time can't pass the limit together. | `CoverRepository.requirePlaceToday` |
+
 A cover has three sizes. The request for a cover selects one:
 
 | Size | Longest side | Image |
@@ -1258,7 +1265,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
-| `cover_upload` | Cover, and account that uploaded it. The copy of a friend's cover is an upload too. Two accounts can upload the same image. The export has these covers. |
+| `cover_upload` | Cover, account that uploaded it, and time. The copy of a friend's cover is an upload too. Two accounts can upload the same image. The export has these covers. |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 `federation` database:

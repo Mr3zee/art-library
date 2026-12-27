@@ -93,7 +93,7 @@ internal fun startCatalog(
         val grpc = GrpcService.start("catalog", config.grpc, telemetry) { database ->
             val converter = CoverConverter(scope)
             val variants = CoverVariants(files, converter, scope)
-            val covers = CoverService(CoverRepository(database), files, converter, variants)
+            val covers = CoverService(CoverRepository(database, config.maxNewCoversPerDay), files, converter, variants)
             val repository = EditionRepository(database)
             val editions = EditionService(repository, covers, http, SourceQueries(sources.books), scope, sourceTimeLimit)
             val coverQueue = CoverQueue(CoverDownloadRepository(database), editions::downloadCover)

@@ -1,16 +1,23 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
+import io.github.mr3zee.artlibrary.catalog.core.CatalogException
+import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.core.Cover
 import io.github.mr3zee.artlibrary.catalog.core.noCover
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
-internal class CoverRepository(private val database: ServiceDatabase) {
+/** @param maxNewPerDay the covers that one account can upload in 24 hours */
+internal class CoverRepository(private val database: ServiceDatabase, private val maxNewPerDay: Int) {
     suspend fun find(key: String): Cover? = database.query {
         Covers.selectAll().where { Covers.key eq key }.singleOrNull()?.toCover()
     }
@@ -23,7 +30,10 @@ internal class CoverRepository(private val database: ServiceDatabase) {
      */
     suspend fun store(cover: Cover, accountId: String?, writeFile: () -> Unit) {
         database.write {
-            accountId?.let { requireAccount(it) }
+            if (accountId != null) {
+                requireAccountAlone(accountId)
+                requirePlaceToday(accountId, cover.key)
+            }
             shareCovers()
             writeFile()
             Covers.insertIgnore {
@@ -39,6 +49,17 @@ internal class CoverRepository(private val database: ServiceDatabase) {
                     it[coverKey] = cover.key
                 }
             }
+        }
+    }
+
+    /** A cover that the account already uploaded needs no new place, so it has no limit. */
+    private fun requirePlaceToday(accountId: String, key: String) {
+        val ofAccount = CoverUploads.accountId eq accountId
+        if (CoverUploads.selectAll().where { ofAccount and (CoverUploads.coverKey eq key) }.any()) return
+        val dayAgo = (Clock.System.now() - 1.days).toSql()
+        val uploaded = CoverUploads.selectAll().where { ofAccount and (CoverUploads.uploadedAt greater dayAgo) }.count()
+        if (uploaded >= maxNewPerDay) {
+            throw CatalogException(Kind.BUSY, "You added $uploaded pictures in the last 24 hours. Try again tomorrow.")
         }
     }
 
