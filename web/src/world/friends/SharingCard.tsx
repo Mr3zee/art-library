@@ -31,7 +31,7 @@ function boxesOf({ sharing, model }: SharingProps): Box[] {
 /** The pen writes a tick, and the rubber takes it away, also when the server refuses a change. */
 function InkBox({ box: { name, label, isOn, set } }: { box: Box }) {
   const tick = useRef<SVGSVGElement>(null)
-  const isWritten = useInk(isOn, tick, true)
+  const isWritten = useInk(isOn, tick)
   const { line, width } = tickOf(name)
   return (
     <button type="button" role="switch" aria-checked={isOn} className="ink-box" data-box={name} onClick={() => { set(!isOn) }}>

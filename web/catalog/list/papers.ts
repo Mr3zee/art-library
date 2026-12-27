@@ -42,7 +42,7 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [{ name: 'The wheel turns to a quarter', how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') }],
   },
   {
-    ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],
+    ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/papers/rubberForm.ts', 'world/papers/RubberCrumbs.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],
     states: [{ name: 'Crossed out', near: [0.4, 0.3], go: crossOut }, { name: 'Open, with the question', near: [0.4, 0.3], go: openCrossed }],
     motions: [{ name: 'The pen crosses a line out', how: 'Open a line, and press "Cross out".', before: inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click()), play: word(/^Cross out/, '.page') }, { name: 'The rubber rubs a line out', how: 'Press "Rub it out", and then "Rub all of it out".', before: openCrossed, play: async (page, step) => {
       await word(/^Rub it out/, '.page')(page)

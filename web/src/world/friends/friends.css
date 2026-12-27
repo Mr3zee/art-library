@@ -321,7 +321,8 @@
 }
 
 .ink-square [data-written='true'] path {
-  visibility: visible;
+  /* Not `visible`: the tick of a hidden page would hang in the air. */
+  visibility: inherit;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset calc(var(--motion-write) * 1.25) cubic-bezier(0.5, 0, 0.3, 1);
 }
@@ -446,7 +447,7 @@
   flex-direction: column;
   align-items: flex-start;
   margin-top: auto;
-  padding: calc(var(--mm) * 2.6) calc(var(--mm) * 3) calc(var(--mm) * 1.5);
+  padding: calc(var(--mm) * 3.2) calc(var(--mm) * 3) calc(var(--mm) * 1.5);
 }
 
 .pocket .paper-word {

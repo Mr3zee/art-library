@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { restOfInk, rowsOfInk, strokeOf } from '../books/rubbing.ts'
+import { restOfStrokes, strokesOfLines, type Stroke } from '../books/rubbing.ts'
 import type { Engine } from '../Engine.ts'
 import type { Point } from '../papers/cutOut.ts'
+import type { Rect } from '../papers/rect.ts'
 
 /** The paper whose ink the rubber takes away. */
 export interface RubberPaper {
@@ -28,7 +29,6 @@ const clip = (ink: Ink, path: string) => {
 interface Job {
   paper: RubberPaper
   ink: Ink
-  rows: number
   onDone: () => void
 }
 
@@ -38,6 +38,8 @@ class RubberQueue {
   private jobs: Job[] = []
   private now: Job | null = null
   private last: Job | null = null
+  /** The work is done, and the rubber and its crumbs still leave the paper. */
+  private isLeaving = false
   private readonly listeners = new Set<() => void>()
 
   constructor(engine: Engine) {
@@ -49,8 +51,8 @@ class RubberQueue {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** The rubber is on the paper, or it is on its way there. A rubber that goes away with its work done isn't busy. */
-  readonly isBusy = () => this.now !== null || this.jobs.length > 0
+  /** The rubber or one of its crumbs is on the paper, or on its way there or back. So the paper stays where it is. */
+  readonly isBusy = () => this.now !== null || this.jobs.length > 0 || this.isLeaving
 
   add(job: Job) {
     this.jobs.push(job)
@@ -86,24 +88,30 @@ class RubberQueue {
     this.now = job
     if (this.last && this.last.paper !== job.paper) this.last.paper.onPlace(null)
     this.last = job
-    const { paper: { unit, z, onPlace }, ink, rows } = job
+    const { paper: { unit, z, onPlace }, ink } = job
     const { left, top, width, height } = ink.getBoundingClientRect()
+    const strokes = strokesOf(ink)
     this.engine.rubber.rub({
-      strokes: Array.from({ length: rows }, (_, index) => strokeOf({ left, top, width, height }, rows, index)),
+      strokes,
       unit, z, onPlace,
       rest: null,
       holdsPad: false,
       onRub: (rubbed) => {
         if (this.now !== job) return
-        clip(ink, clipOf(restOfInk({ left: 0, top: 0, width, height }, rows, rubbed), width, height))
-        if (rubbed < rows) return
+        clip(ink, clipOf(strokes, rubbed, { left, top, width, height }))
+        if (rubbed < strokes.length) return
         this.now = null
+        this.isLeaving = true
         job.onDone()
         this.tell()
         // The hand goes to the next mark from here.
         queueMicrotask(this.next)
       },
       onDone: () => undefined,
+      onLeft: () => {
+        this.isLeaving = false
+        this.tell()
+      },
     })
   }
 
@@ -115,12 +123,38 @@ class RubberQueue {
 /** The ink can go a little over the edge of its box, so the part that is left has space around it. */
 const AROUND = 12
 
-function clipOf(rest: ReturnType<typeof restOfInk>, width: number, height: number): string {
+/** The boxes of the letters. A range over the whole element also gives the boxes of its paragraphs, which are as high as all their lines. */
+function boxesOfLetters(ink: Element): Rect[] {
+  const texts = document.createTreeWalker(ink, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  const boxes: Rect[] = []
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode)
+    for (const { left, top, width, height } of range.getClientRects()) boxes.push({ left, top, width, height })
+  }
+  return boxes
+}
+
+/** A mark without letters, as a tick, needs one stroke. */
+function strokesOf(ink: Ink): Stroke[] {
+  const lines = strokesOfLines(boxesOfLetters(ink))
+  if (lines.length > 0) return lines
+  const { left, top, width, height } = ink.getBoundingClientRect()
+  return [{ left, top, width, height, isBack: false }]
+}
+
+/** The part of the element that still has its ink. Each stroke that waits has space around it, up to its neighbors. */
+function clipOf(strokes: readonly Stroke[], rubbed: number, box: Rect): string {
+  const rest = restOfStrokes(strokes, rubbed)
   if (rest.length === 0) return 'inset(50%)'
-  return `path('${rest.map((part) => {
-    const [left, right] = [part.left <= 0 ? -AROUND : part.left, part.left + part.width >= width ? width + AROUND : part.left + part.width]
-    const [top, bottom] = [part.top <= 0 ? -AROUND : part.top, part.top + part.height >= height - 0.01 ? height + AROUND : part.top + part.height]
-    return `M${left.toFixed(1)} ${top.toFixed(1)}H${right.toFixed(1)}V${bottom.toFixed(1)}H${left.toFixed(1)}Z`
+  return `path('${rest.map((part, index) => {
+    const stroke = strokes[strokes.length - rest.length + index] ?? { ...part, isBack: false }
+    const [first, last] = [stroke === strokes[0], stroke === strokes.at(-1)]
+    const end = part.left + part.width
+    const left = part.left <= stroke.left ? stroke.left - AROUND : part.left
+    const right = end >= stroke.left + stroke.width - 0.01 ? stroke.left + stroke.width + AROUND : end
+    const [top, bottom] = [part.top - (first ? AROUND : 0), part.top + part.height + (last ? AROUND : 0)]
+    return `M${(left - box.left).toFixed(1)} ${(top - box.top).toFixed(1)}H${(right - box.left).toFixed(1)}V${(bottom - box.top).toFixed(1)}H${(left - box.left).toFixed(1)}Z`
   }).join('')}')`
 }
 
@@ -143,10 +177,8 @@ export function useIsRubbing(engine: Engine | null): boolean {
 
 /**
  * Whether a mark is on the paper. A new mark is there in the next frame, so the pen can write it. An old mark stays until the rubber took it away.
- *
- * @param isOneLine the mark is as high as one stroke of the rubber
  */
-export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine = false): boolean {
+export function useInk(isWanted: boolean, ink: RefObject<Ink | null>): boolean {
   const paper = useContext(RubberPaperContext)
   const [isThere, setIsThere] = useState(isWanted)
   const job = useRef<Job | null>(null)
@@ -167,7 +199,6 @@ export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine 
     if (!isThere || waits || job.current) return
     const next: Job = {
       paper, ink: element,
-      rows: isOneLine ? 1 : rowsOfInk(element),
       onDone: () => {
         job.current = null
         setIsThere(false)
@@ -175,7 +206,7 @@ export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine 
     }
     job.current = next
     queue.add(next)
-  }, [paper, ink, isWanted, isThere, waits, isOneLine])
+  }, [paper, ink, isWanted, isThere, waits])
   useLayoutEffect(() => {
     const { current: element } = ink
     if (!isThere && element) clip(element, '')

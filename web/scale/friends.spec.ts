@@ -687,6 +687,36 @@ test('nothing goes through another thing while the address book comes and goes',
   expect(report?.collisions).toEqual([])
 })
 
+test('no mark of a hidden page shows while the address book comes, while a leaf turns, and on the way back', async ({ page }) => {
+  await openHome(page)
+  const seen = () => page.evaluate(() => Reflect.get(window, 'seen') as { hiddenPages: number; inTheAir: string[] })
+  await page.evaluate(() => {
+    const seen = { hiddenPages: 0, inTheAir: [] as string[] }
+    Object.assign(window, { seen })
+    const look = () => {
+      for (const side of document.querySelectorAll('.book-side, .book-strip, .book-measure')) {
+        if (getComputedStyle(side).visibility !== 'hidden') continue
+        seen.hiddenPages++
+        for (const part of side.querySelectorAll('*')) if (getComputedStyle(part).visibility === 'visible') seen.inTheAir.push(`${side.className}: ${part.parentElement?.closest('[data-box]')?.getAttribute('data-box') ?? ''} ${part.tagName}`)
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await openBook(page)
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  await page.keyboard.press('ArrowLeft')
+  await rest(page)
+  // The pages with the ticks are in front of the reader now, and there the ticks are visible.
+  expect(await page.locator('.book-side:not([inert]) .ink-square [data-written="true"] path').evaluateAll((ticks) => ticks.length > 0 && ticks.every((tick) => getComputedStyle(tick).visibility === 'visible'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  const { hiddenPages, inTheAir } = await seen()
+  expect(hiddenPages).toBeGreaterThan(20)
+  expect([...new Set(inTheAir)]).toEqual([])
+})
+
 test('the front desk waits until the address book is in its rack', async ({ page }) => {
   await openHome(page)
   await openBook(page)
