@@ -5,7 +5,7 @@ import type { Engine, RoomExtra } from '../Engine.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
-import { BOARD, FOOT } from './boardForm.ts'
+import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
 import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
@@ -81,7 +81,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.state = state
     this.key.tag.setTag(state.tag)
     if (before.isAtKeeper !== state.isAtKeeper) {
-      // The foot of the board slides on the wood.
+      // The shoe of the board slides on the rail.
       playSound('slide-out', { weight: 0.2 })
       this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
     }
@@ -197,7 +197,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get keySpot(): Hotspot {
-    return { ...this.spot(this.key.boardX - FOOT.width / 2 - 1, -2, KEY_PLACE.z - 20, FOOT.width + 2, BOARD.height + FOOT.floor + 4, 30, 26), onHover: this.answer }
+    return { ...this.spot(this.key.boardX - SHOE.width / 2 - 1, -2, KEY_PLACE.z - 20, SHOE.width + 2, BOARD.height + SHOE.top + FOOT.floor + 4, 30, 26), onHover: this.answer }
   }
 
   /** The key swings on its hook under the pointer. */

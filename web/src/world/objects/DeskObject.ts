@@ -8,7 +8,7 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { addSmallBell, SEAM_BEHIND } from './bellForm.ts'
-import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { addDesk, addField, addNib, addRail, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
 import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
 import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
@@ -20,6 +20,7 @@ import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } 
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
 import { turned } from './turned.ts'
+import { withoutBack } from './withoutBack.ts'
 
 const LIST = { ...DESK.list, thickness: 0.8, corner: 1.5, lean: 0.14, roll: 0.012 }
 const DRAWER = DESK.drawer
@@ -126,8 +127,9 @@ export class DeskObject implements Body {
     const brass = new SolidBuilder()
     addDesk(wood)
     addThroat(brass)
+    addRail(brass)
     const { furniture } = this
-    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
+    furniture.add(new Mesh(withoutBack(fineGrain(wood.build())), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
     // The things on the desk top throw no shadow on the room, and a guest must not go through them.
     for (const mesh of furniture.children) mesh.userData[SOLID] = true
     furniture.add(new Mesh(buildTopShadow(), materials.footShade))

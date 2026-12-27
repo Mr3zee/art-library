@@ -1,6 +1,7 @@
 import { Group, Mesh } from 'three'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { TextSheet } from '../objects/TextSheet.ts'
+import { withoutBack } from '../objects/withoutBack.ts'
 import { buildEyelet, buildString, buildTag, buildTagFace, TAG } from './boardForm.ts'
 import type { KeyTag } from './keyTag.ts'
 import { printRefusedStamp } from './refusedStamp.ts'
@@ -19,7 +20,7 @@ export class KeyTagPaper {
 
   constructor({ deskCard, keyTag, deskBrass, deskTwine }: Pick<SharedMaterials, 'deskCard' | 'keyTag' | 'deskBrass' | 'deskTwine'>) {
     this.material = keyTag
-    this.group.add(new Mesh(buildTag(), deskCard), new Mesh(buildTagFace(), keyTag), new Mesh(buildEyelet(), deskBrass), new Mesh(buildString(), deskTwine))
+    this.group.add(new Mesh(buildTag(), deskCard), new Mesh(buildTagFace(), keyTag), new Mesh(buildEyelet(), deskBrass), new Mesh(withoutBack(buildString()), deskTwine))
   }
 
   setTag(tag: KeyTag) {

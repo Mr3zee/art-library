@@ -9,9 +9,8 @@ import { KEEPER_SIDE, keeperStops, keyAway, KEY_PLACE, keyShare, nearestStop } f
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
 const planOf = (width: number, height: number) => planDesk({ width, height } as Framing, tokens)
 const stopsOf = (width: number, height: number) => keeperStops({ width, plan: planOf(width, height) })
-/** The ends of the desk top, see `deskForm.ts`. */
+/** The left end of the desk top, see `deskForm.ts`. */
 const BOARD_LEFT = -1800
-const BOARD_RIGHT = 1500
 
 void test('a usual window has one stop, a narrow one two, and a very narrow one three', () => {
   assert.deepEqual(stopsOf(1150, 650), [KEEPER_SIDE.middle])
@@ -68,6 +67,6 @@ void test('without the role, the board stands on the desk outside of the view, i
     const away = keyAway({ width, plan })
     const halfAtBoard = ((width / 2 / plan.unit) * (plan.distance - KEY_PLACE.z)) / plan.distance
     assert.ok(away - KEY_PLACE.halfWidth > halfAtBoard, `${String(width)}x${String(height)}: the board is in the view.`)
-    assert.ok(away >= KEY_PLACE.atCard && away + KEY_PLACE.halfWidth < BOARD_RIGHT, `${String(width)}x${String(height)}: the desk ends before the board.`)
+    assert.ok(away >= KEY_PLACE.atCard && away + KEY_PLACE.halfWidth < DESK.rail.right, `${String(width)}x${String(height)}: the rail ends before the board.`)
   }
 })

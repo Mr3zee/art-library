@@ -1,4 +1,5 @@
 import { BufferAttribute, Matrix4, Path, Shape, ShapeGeometry, SphereGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry, type Curve } from 'three'
+import { DESK } from '../deskPlan.ts'
 import { layFelt } from '../objects/feltCap.ts'
 import { at, facing } from '../objects/parts.ts'
 import { nearTurned } from '../objects/nearTurned.ts'
@@ -16,10 +17,15 @@ export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1 } 
 /** The board leans back in its foot, in radians. */
 export const LEAN = 0.2
 /**
- * The foot stands on the desk: a flat slab, a lip in front of the board, and a rail behind it. The board stands on the slab, `floor` above the desk.
+ * The brass shoe below the foot. It runs on the rail of the desk: its two cheeks are beside the bead, and the bead is in the channel between them.
+ * It doesn't touch the wood of the desk. `channel` is a half of its width.
+ */
+export const SHOE = { width: 2 * KEY_PLACE.halfWidth, front: 9, back: -23, bottom: 0.6, roof: 1.9, top: 2.9, channel: 2.2 } as const
+/**
+ * The foot stands on the shoe: a flat slab, a lip in front of the board, and a bar behind it. The board stands on the slab, `floor` above the shoe.
  * The slab is long behind the board, because the board leans to that side. It ends in front of the pen.
  */
-export const FOOT = { width: 2 * KEY_PLACE.halfWidth, slab: 2.6, back: -23, front: 8, lip: { from: 1.7, height: 6.4 }, rail: { depth: 6, to: -3.6, height: 8 }, floor: 2.75 } as const
+export const FOOT = { width: SHOE.width - 3, slab: 2.6, back: -23, front: 8, lip: { from: 1.7, height: 6.4 }, rail: { depth: 6, to: -3.6, height: 8 }, floor: 2.75 } as const
 /** The hook, with the thickness of its arm. The ring of the key lies on the arm. */
 export const HOOK = { x: -26, y: 71.2, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0.88 } } as const
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
@@ -57,7 +63,19 @@ export function buildFrame(): BufferGeometry {
 }
 const BEVEL = 0.55
 
-/** The foot of the board. Its lower side is on the desk, and the lower edge of the board is above Z = 0. */
+/** The shoe on the rail. The desk top is at Y = 0. */
+export function buildShoe(): BufferGeometry {
+  const brass = new SolidBuilder()
+  const { width, front, back, bottom, roof, top, channel } = SHOE
+  const bead = DESK.rail.z - KEY_PLACE.z
+  for (const [from, to] of [[back, bead - channel], [bead + channel, front]] as const) {
+    brass.block({ x: -width / 2, y: bottom, z: from, width, height: top - bottom, depth: to - from, bevel: 0.45, grain: 'x', seed: 891 })
+  }
+  brass.block({ x: 0.6 - width / 2, y: roof, z: bead - channel - 1, width: width - 1.2, height: top - roof, depth: 2 * channel + 2, bevel: 0.1, grain: 'x', seed: 891 })
+  return brass.build()
+}
+
+/** The foot of the board. Its lower side is on the shoe, and the lower edge of the board is above Z = 0. */
 export function buildFoot(): BufferGeometry {
   const wood = new SolidBuilder()
   const { width, slab, back, front, lip, rail } = FOOT

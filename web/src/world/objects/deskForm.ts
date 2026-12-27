@@ -162,6 +162,19 @@ export function addThroat(brass: SolidBuilder) {
   }
 }
 
+/** The rail as [distance to its middle, y]: a flat strip on the wood with a round bead for the shoe that runs on it. */
+const RAIL_SIDE = [[DESK.rail.base, -0.05], [DESK.rail.base, 0.25], [4.7, 0.4], [1.95, 0.45], [DESK.rail.bead, 0.75], [1.42, 1.15], [0.95, 1.52]] as const
+
+/** The rail along the desk top, with a block at each end that stops what runs on it. */
+export function addRail(brass: SolidBuilder) {
+  const { left, right, z, height, base, stop } = DESK.rail
+  brass.molding([...RAIL_SIDE.map(([away, y]) => [z + away, y] as const), [z, height], ...RAIL_SIDE.map(([away, y]) => [z - away, y] as const).reverse()], left - stop, right + stop, 887)
+  for (const [from, middle] of [[left - stop, left - stop / 2], [right, right + stop / 2]] as const) {
+    brass.block({ x: from, y: 0, z: z - base - 0.8, width: stop, height: 5.4, depth: 2 * base + 1.6, bevel: 1.1, grain: 'z', seed: 889 })
+    addScrewOnTop(brass, middle, 5.4, z, 1.9, 0.6)
+  }
+}
+
 /** A screw that looks up. */
 export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number, radius = 1.3, turn = x) {
   brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 1)

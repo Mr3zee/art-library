@@ -6,7 +6,10 @@ import type { DeskPlan } from '../deskPlan.ts'
  */
 export const KEEPER_SIDE = { left: -1200, right: -600, middle: -900 } as const
 
-/** The two places of the key board on the desk: its middle beside the card, and at the keeper's side. The foot is its widest part. */
+/**
+ * The two places of the key board on the desk: its middle beside the card, and at the keeper's side. The shoe on the rail is its widest part. At the
+ * keeper's side, the shoe is at the stop of the rail.
+ */
 export const KEY_PLACE = { atCard: 139, atKeeper: -654, z: 118, halfWidth: 48 } as const
 
 /** The largest object of the keeper's side is at the middle. When a window can't show it from both ends, it has a stop of its own. */

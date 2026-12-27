@@ -2,6 +2,7 @@ import { Group, MathUtils, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
+import { withoutBack } from '../objects/withoutBack.ts'
 import { SOLID } from '../solids.ts'
 import { Spring } from '../springs.ts'
 import { HANG, KEY_HANG, TAG, TAG_HANG } from './boardForm.ts'
@@ -22,7 +23,7 @@ const JUMP = 4000
 const TOUCH = { key: 0.75, tag: -0.5 }
 
 /**
- * The brass key on its board. The board stands on the desk beside the card, and it goes along with the reader to the keeper's side. The key and its
+ * The brass key on its board. The board stands beside the card, and it runs on the rail of the desk to the keeper's side, along with the reader. The key and its
  * paper tag always hang on it. Without the role of the keeper, the board stands on the desk outside of the view, so nobody sees a thing appear.
  *
  * It only shows its place. `KeeperSide` decides where it goes.
@@ -44,7 +45,7 @@ export class BrassKey {
     this.tag = new KeyTagPaper(materials)
     this.board = new KeyBoard(materials)
     this.board.group.position.z = KEY_PLACE.z
-    const key = new Mesh(buildKey(), materials.keyBrass)
+    const key = new Mesh(withoutBack(buildKey()), materials.keyBrass)
     key.userData[SOLID] = true
     this.metal.add(key)
     this.board.body.add(this.metal, this.tag.group)
