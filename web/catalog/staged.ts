@@ -28,4 +28,8 @@ export const STAGED: readonly Staged[] = [
     id: 'shutter-curtain', since: '6b823f79, 2026-12-27 05:26 UTC', of: ['While the library loads', 'Goes up'],
     why: 'The library stops at another part of its load, so more footlights are on.',
   },
+  {
+    id: 'paper-ribbon', since: 'aacceb3e, 2026-12-27 01:33 UTC', of: ['Read'],
+    why: 'The wall behind the ribbon has no shadow of the book now. The ribbon is the same.',
+  },
 ]
