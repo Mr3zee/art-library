@@ -109,13 +109,17 @@ internal fun testGateway(
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     records: RecordService = unused(),
     recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    coverUploads: AccountRequestLimits = AccountRequestLimits(),
     exports: ExportLimits = ExportLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
         val backends = Backends(catalog, records, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
-        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests, recordRequests = recordRequests, exports = exports)
+        gatewayModule(
+            backends, config, telemetry, limits,
+            publicRequests = publicRequests, recordRequests = recordRequests, coverUploads = coverUploads, exports = exports,
+        )
         routing { extraRoutes() }
     }
     test()

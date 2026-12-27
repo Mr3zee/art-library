@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
+import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.read
@@ -42,6 +43,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 private const val LIMIT = 2 * 1024 * 1024
 
@@ -241,6 +244,20 @@ class CoverRoutesTest {
     fun rejectsMalformedKey() = testGateway {
         for (key in listOf("a.b", "a%22b", "a%0Ab", "%2e%2e%2fa")) {
             client.cover(key).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
+        }
+    }
+
+    @Test
+    fun accountHasALimitOfUploadsAndNotOfDownloads() {
+        val catalog = FakeCatalog(flow { emit(coverHeader(0)) })
+        val time = TestTimeSource()
+        testGateway(catalog, coverUploads = AccountRequestLimits(burst = 2, perSecond = 1, time = time)) {
+            repeat(2) { assertEquals(HttpStatusCode.Created, client.upload(byteArrayOf(1)).status) }
+            client.upload(byteArrayOf(1)).assertError(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS)
+            assertEquals(2, catalog.uploads.size)
+            assertEquals(HttpStatusCode.OK, client.cover("k").status)
+            time += 1.seconds
+            assertEquals(HttpStatusCode.Created, client.upload(byteArrayOf(1)).status)
         }
     }
 

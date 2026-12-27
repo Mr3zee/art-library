@@ -102,6 +102,7 @@ internal fun Application.gatewayModule(
     visitAnswers: AnswerLimits = AnswerLimits(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    coverUploads: AccountRequestLimits = AccountRequestLimits(),
     exports: ExportLimits = ExportLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
@@ -124,7 +125,7 @@ internal fun Application.gatewayModule(
                 libraryRoutes(backends.library, backends.catalog, backends.records, libraryAnswers)
                 booksRoutes(backends.catalog)
                 recordsRoutes(backends.records, backends.accounts, recordRequests)
-                coverRoutes(backends.catalog)
+                coverRoutes(backends.catalog, coverUploads)
                 sharingRoutes(backends.sharing)
                 exportRoutes(backends, exports, libraryAnswers)
                 friendsRoutes(backends.friends, config.publicUrl)

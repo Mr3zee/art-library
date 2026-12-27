@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookLimits
+import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.badRequest
@@ -49,11 +50,14 @@ private val SIZES = mapOf("small" to CoverSize.SMALL, "medium" to CoverSize.MEDI
 /** The format of a key in `catalog.proto`. It is safe in a header. */
 private val KEY = Regex("[A-Za-z0-9_-]+")
 
-internal fun Route.coverRoutes(catalog: CatalogService) {
+/** @param uploads the uploads of each account. A download doesn't count. */
+internal fun Route.coverRoutes(catalog: CatalogService, uploads: AccountRequestLimits) {
     route("/covers") {
         install(RequestBodyLimit) { bodyLimit { BookLimits.COVER_MAX_BYTES.toLong() } }
 
         post {
+            // Before the body, so that a rejected upload uses no memory.
+            uploads.acquire(call.accountId)
             val limits = call.application.timeLimits
             setRequestLimit(limits.upload)
             val type = call.checkContentType(*uploadTypes)
