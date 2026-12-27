@@ -4,6 +4,7 @@ import { RULE_SHARE } from './books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
+import { PocketPrint } from './PocketPrint.tsx'
 import type { Engine } from './Engine.ts'
 import { Bookplate, type PlateHandle } from './papers/Bookplate.tsx'
 import { partAround } from './papers/partAround.ts'
@@ -122,9 +123,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
           <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
             <LibraryCard card={view} model={model} stamp={ratingStamp} crossed={crossedOnCard} />
           </div>
-          <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
-            <span>Art Library</span>
-          </div>
+          <PocketPrint place={at(pages.pocket)} name={t('page.pocket')} />
           <div ref={titlePage} className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(freePart ? { clipPath: freePart } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
             <header>
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>

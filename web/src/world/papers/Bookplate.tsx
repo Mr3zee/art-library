@@ -2,6 +2,7 @@ import type { BookView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties, type Ref } from 'react'
 import { framePath, type PlatePlace } from '../books/plateShape.ts'
 import type { Engine } from '../Engine.ts'
+import { isMovingWithKeyboard } from '../keyboard.ts'
 import type { PlatePrint } from './platePrint.ts'
 import './bookplate.css'
 
@@ -47,7 +48,7 @@ export function Bookplate({ ref, engine, item, print, page, place, scale, pixelR
   const sides = useRef<[HTMLElement | null, HTMLElement | null]>([null, null])
   /** The 3D scene has the print with the mark of the focus or without it. It is `null` before the first picture. */
   const paintedFocus = useRef<boolean | null>(null)
-  const hasFocus = () => layer.current?.querySelector(':focus-visible') != null
+  const hasFocus = () => isMovingWithKeyboard() && layer.current?.querySelector(':focus-visible') != null
 
   const paint = () => {
     const [shown, hidden] = sides.current

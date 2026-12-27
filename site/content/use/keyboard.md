@@ -7,7 +7,7 @@ Everything in the room works with the keyboard and with a screen reader. Behind 
 
 ## Move around
 
-A line of light shows where you are.
+A line of light shows where you are. On the pages of a book and on the papers, it is a mark of a pen. The mark comes when you press Tab or an arrow key, and it goes away when you click or tap.
 
 ![Five books on a shelf. The third one stands out a little and has a line of light around it.](focus.webp "The book with the focus")
 

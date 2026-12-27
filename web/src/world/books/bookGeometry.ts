@@ -1,9 +1,9 @@
 import type { BufferGeometry } from 'three'
 import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
-import { BANDS, BOARD_MM, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
+import { BANDS, BOARD_MM, CASE, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
 
 /** The triangles of one book, for the budget of its room. */
-export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 26, frontRibbon: 22 }
+export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 38 }
 
 interface OutlinePoint {
   /** x = share * thickness + offset */
@@ -12,7 +12,7 @@ interface OutlinePoint {
   z: readonly [width: number, thickness: number, offset: number]
   normal: readonly [x: number, z: number]
   part: number
-  /** The length of the curve of the spine from its middle, in parts of the thickness. */
+  /** The length of the curve of the spine from its middle, in parts of the thickness. On a side, the length to the end of the spine, so its grain goes on there. */
   arc: number
 }
 
@@ -52,18 +52,27 @@ function mirror(point: OutlinePoint): OutlinePoint {
     x: [1 - point.x[0], -point.x[1]],
     normal: [-point.normal[0], point.normal[1]],
     part: point.part === PART.front ? PART.back : point.part,
+    arc: -point.arc,
   }
 }
 
-function outlineOfSpine(binding: Binding): OutlinePoint[] {
-  const curve = CURVE[binding]
-  const shoulder = SHOULDER_MM[binding]
-  const half = 0.5
+/** The places of the points on the spine of a paperback, in parts of its half. */
+const FOLDS = [-1, -0.92, 0, 0.92, 1]
+
+/** The circle of the spine, in parts of the thickness, and half of its angle. */
+function arcOf(binding: Binding) {
+  const [curve, half] = [CURVE[binding], 0.5]
   const radius = (half * half + curve * curve) / (2 * curve)
-  const reach = Math.asin(half / radius)
+  return { radius, reach: Math.asin(half / radius) }
+}
+
+function outlineOfSpine(binding: Binding): OutlinePoint[] {
+  const shoulder = SHOULDER_MM[binding]
+  const { radius, reach } = arcOf(binding)
   const steps = binding === 'PAPER' ? 4 : 12
   return Array.from({ length: steps + 1 }, (_, index) => {
-    const angle = (index / steps) * 2 * reach - reach
+    // Only the small fold at the corner of a paperback turns to the side, so its gloss is a thin line.
+    const angle = (binding === 'PAPER' ? (FOLDS[index] ?? 0) : (index / steps) * 2 - 1) * reach
     const sin = Math.sin(angle)
     const cos = Math.cos(angle)
     // The corner of a paperback is a small round fold.
@@ -83,19 +92,21 @@ function outlineOfSpine(binding: Binding): OutlinePoint[] {
 function outlineOfFront(binding: Binding, isLoose: boolean): OutlinePoint[] {
   const curve = CURVE[binding]
   const board = BOARD_MM[binding]
+  const { radius, reach } = arcOf(binding)
+  const arc = radius * reach
   const point = (offset: number, z: number, normal: readonly [number, number], part: number = PART.front): OutlinePoint => ({
     x: [1, offset],
     z: [0, curve, z],
     normal,
     part,
-    arc: 0,
+    arc,
   })
   const edge = (offset: number, z: number, normal: readonly [number, number], part: number = PART.edge): OutlinePoint => ({
     x: [1, offset],
     z: [1, 0, z],
     normal,
     part,
-    arc: 0,
+    arc,
   })
   /** Where the inner side of a loose cover starts. */
   const start = binding === 'PAPER' ? -0.8 : -1.6
@@ -202,7 +213,7 @@ class CaseBuilder {
         this.anchors.push(point.x[0], ring.y[0], point.z[0], point.z[1])
         this.offsets.push(point.x[1] + nx * out, ring.y[1], point.z[2] + nz * (out + band) + corner)
         this.normals.push(nx * side, up, nz * side)
-        this.parts.push(point.part, 1, point.arc)
+        this.parts.push(point.part, CASE, point.arc)
       }
     }
     for (let ring = 0; ring + 1 < rings.length; ring++) {
@@ -308,25 +319,22 @@ interface SilkPoint {
   free: number
 }
 
-/** A strip of silk. For `front`, the width goes along the depth of the book, and otherwise along its thickness. */
+/** A strip of silk. Its width goes along the thickness of the book. */
 function createSilk(kind: number, path: readonly SilkPoint[]): BufferGeometry {
   const [anchors, offsets, normals, parts, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []]
-  const isFront = kind === SILK.front
   path.forEach(({ up, out, free }, index) => {
     const [before, after] = [path[Math.max(0, index - 1)] ?? path[0], path[Math.min(path.length - 1, index + 1)] ?? path[0]]
     const dUp = (after?.up ?? 0) - (before?.up ?? 0) - 25 * ((after?.free ?? 0) - (before?.free ?? 0))
     const dOut = (after?.out ?? 0) - (before?.out ?? 0)
     const length = Math.hypot(dUp, dOut) || 1
     for (const across of [0, 1]) {
-      if (isFront) anchors.push(0, 1 - free, across, 0)
-      else anchors.push(across, -free, 0, 0)
-      offsets.push(isFront ? out : 0, up, isFront ? 0 : out)
-      normals.push(isFront ? -dUp / length : 0, dOut / length, isFront ? 0 : -dUp / length)
+      anchors.push(across, -free, 0, 0)
+      offsets.push(0, up, out)
+      normals.push(0, dOut / length, -dUp / length)
       parts.push(PART.edge, kind, free)
     }
     if (index === 0) return
     const at = index * 2
-    // Across a front, the numbers go to the spine, and across an edge they go to the right. So one order is right for both.
     indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
   })
   return toGeometry(anchors, offsets, normals, parts, indices)
@@ -335,7 +343,10 @@ function createSilk(kind: number, path: readonly SilkPoint[]): BufferGeometry {
 const freeSteps = (steps: number, at: (free: number) => { up: number; out: number }) =>
   Array.from({ length: steps }, (_, index) => ({ free: (index + 1) / steps, ...at((index + 1) / steps) }))
 
-/** The ribbon of a closed book: out of the pages at the head, over the headband and the end of the spine, and down. The shader bends the free part to the floor. */
+/**
+ * The ribbon of a closed book: out of the pages at the head, over the headband and the end of the spine, and down. The shader bends the free part to the
+ * floor. On a book that shows its front, it goes over the upper edge of the board, see `aroundHead`.
+ */
 export const createHeadRibbon = (): BufferGeometry => createSilk(SILK.head, [
   { up: -4.5, out: -10, free: 0 },
   { up: -0.6, out: -6, free: 0 },
@@ -343,18 +354,7 @@ export const createHeadRibbon = (): BufferGeometry => createSilk(SILK.head, [
   { up: 0.85, out: 0.1, free: 0 },
   { up: 0.35, out: 1.1, free: 0 },
   { up: -0.6, out: 1.5, free: 0 },
-  ...freeSteps(8, () => ({ up: -0.6, out: 1.5 })),
-])
-
-/** The ribbon of a book that shows its front: over the upper edge of the board, and down on the cover. It ends at the foot of its box. */
-export const createFrontRibbon = (): BufferGeometry => createSilk(SILK.front, [
-  { up: -5.6, out: -4, free: 0 },
-  { up: -1.4, out: -3.2, free: 0 },
-  { up: -0.05, out: -2, free: 0 },
-  { up: 0.1, out: -0.6, free: 0 },
-  { up: -0.3, out: 0.35, free: 0 },
-  { up: -1.3, out: 0.75, free: 0 },
-  ...freeSteps(6, (free) => ({ up: -1.3 * (1 - free), out: 0.7 - 0.35 * Math.sin(free * Math.PI) })),
+  ...freeSteps(14, () => ({ up: -0.6, out: 1.5 })),
 ])
 
 /** The ribbon in the open book: from the head along the fold, over the lower edge of the pages, and down. `bookSize.z` is the part of it that lies on the page. */

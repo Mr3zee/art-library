@@ -1,6 +1,7 @@
 import type { BookcaseView } from 'art-library-client'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Engine } from './Engine.ts'
+import { isMovingWithKeyboard } from './keyboard.ts'
 import { findBook } from './library.ts'
 
 /** The focus of the keyboard in the mirror of the room. */
@@ -93,13 +94,14 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
       const next = itemId ? engine?.nearestInView(itemId) : null
       if (next) focusBook(next)
     },
-    onFocusBook: (itemId: string | null, isKeyboard: boolean) => {
-      engine?.field.focus(isKeyboard ? itemId : null)
+    onFocusBook: (itemId: string | null, isShown: boolean) => {
+      engine?.field.focus(isMovingWithKeyboard() ? itemId : null)
       if (itemId === null) return
       if (!isFriendRoom) lastFocused.current = itemId
       const row = findBook(view, itemId)?.row.id
       if (row !== undefined && tabStops[row] !== itemId) setTabStops({ ...tabStops, [row]: itemId })
-      if (isKeyboard) engine?.reveal(itemId)
+      // Also for a screen reader, which moves the focus without a key.
+      if (isShown) engine?.reveal(itemId)
     },
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PAD, padMiddle } from '../papers/padPlace.ts'
-import { cutsLine, NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
+import { cutsLine, NOTE_CORNER_MM, notePose, noteSheets, shadeBelow } from './noteShape.ts'
 
 const pages = (width: number, height: number) => ({ width, height, pocket: { left: -width * 0.92, top: height * 0.72, width: width * 0.84, height: height * 0.2 } })
 
@@ -15,6 +15,15 @@ void test('the folded note stands out of the pocket by one line, and it leaves t
     assert.ok(folded.left + folded.width < padMiddle(all.pocket, 1) - PAD.width / 2)
     assert.ok(open.left > 10 && open.left + open.width < width && open.top > 0 && open.top + open.height < height)
   }
+})
+
+void test('no shadow of the note shows below its pocket', () => {
+  const { pocket, ...page } = pages(136, 210)
+  const { folded } = noteSheets({ pocket, ...page })
+  for (let out = 0; out <= folded.height; out += 0.5) {
+    assert.ok(folded.top + folded.height - out + shadeBelow(out) <= pocket.top + pocket.height + 1e-9)
+  }
+  assert.ok(shadeBelow(folded.height) > 4)
 })
 
 void test('the note leaves the pocket before it goes to the side, and it lies flat at both ends', () => {

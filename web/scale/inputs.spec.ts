@@ -500,6 +500,65 @@ test('the invisible button puts the book back, and its focus mark goes around th
   await expect(item(page, 'Dune')).toBeFocused()
 })
 
+/** The marks of the focus that the reader sees now: a line around an element, the line of light around an object, and the light on a book. */
+const focusMarks = (page: Page) => page.evaluate(() => {
+  const active = document.activeElement
+  const parts = active ? [active, ...active.querySelectorAll('.plate-side')] : []
+  const lines = active?.closest('.mirror') ? [] : parts.filter((part) => getComputedStyle(part).outlineStyle !== 'none').map(({ className }) => className)
+  const { focus, focusMark } = window.room
+  return [...lines, ...(focusMark ? ['object'] : []), ...(focus === null ? [] : ['book'])]
+})
+
+test('a mark of the focus shows only for the keyboard, also when a script moves the focus after a press', async ({ page }) => {
+  await open(page, 0, 4)
+  const book = await openBook(page, 'Dune')
+  await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
+  expect(await focusMarks(page), 'the open book').toEqual([])
+  // A key that doesn't move the focus shows no mark: the reader closes the book, and it gets the focus back.
+  await page.keyboard.press('Escape')
+  await expect(item(page, 'Dune')).toBeFocused()
+  await page.mouse.move(3, 3)
+  await rest(page)
+  expect(await focusMarks(page), 'the book on its board').toEqual([])
+  // Enter presses a thing with the keyboard, so the card of this book has its mark.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.page[data-ready="true"]')).toHaveCount(1)
+  await rest(page)
+  await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
+  expect(await focusMarks(page), 'the book that the key Enter opened').toEqual(['page-card'])
+  await page.keyboard.press('Escape')
+  await expect(item(page, 'Dune')).toBeFocused()
+  await rest(page)
+
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  await expect(item(page, 'The Left Hand of Darkness')).toBeFocused()
+  expect(await focusMarks(page), 'an arrow key').toEqual(['book'])
+
+  // The press takes the mark away, also when the browser leaves the focus where it was.
+  await page.mouse.down()
+  expect(await focusMarks(page), 'a press on the room').toEqual([])
+  await page.mouse.up()
+
+  const crated = page.locator('[data-object^="crate-book "]').first()
+  const { x, y } = await objectOf(page, await crated.getAttribute('data-object') ?? '')
+  await page.mouse.click(x, y)
+  await expect(page.locator('.crate-strip')).toBeVisible()
+  // The strip gives the focus back to the book of the crate.
+  await page.keyboard.press('Escape')
+  await expect(crated).toBeFocused()
+  await rest(page)
+  expect(await focusMarks(page), 'the book in the crate after a press').toEqual([])
+
+  await page.mouse.click(x, y)
+  await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+  await expect(page.locator('.page[data-ready="true"]')).toHaveCount(1)
+  await rest(page)
+  expect(await focusMarks(page), 'the open book of the crate').toEqual([])
+  await page.keyboard.press('Shift+Tab')
+  expect((await focusMarks(page)).length, 'the keyboard in the open book').toBe(1)
+})
+
 /** From the next Escape, the page gets no animation frame until `releaseFrames`. So the test shows what a key finds that comes before the next picture. */
 const holdFrames = (page: Page) =>
   page.evaluate(() => {

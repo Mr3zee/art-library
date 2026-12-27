@@ -11,11 +11,12 @@ import { DRAWER_DEPTH, DRAWER_FREE_MM, NEW_CARDS_MM } from '../../objects/plans.
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
 import { labelPaper, labelSize } from '../../objects/labelForm.ts'
-import { addKnob, addScrew, at } from '../../objects/parts.ts'
+import { addKnob, addRules, addScrew, at, KNOB_ROSE, knobShadow } from '../../objects/parts.ts'
+import { barShadows } from '../../objects/plainShadow.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { SOLID } from '../../solids.ts'
-import { hoop, softPlate } from './forms.ts'
+import { frontOfPlate, hoop, softPlate } from './forms.ts'
 import { DRAWERS } from './layout.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'
 
@@ -40,6 +41,12 @@ function addHolder(metal: SolidBuilder, x: number, y: number, z: number, width: 
 
 const DRAWER_LABEL = { width: 78, height: 13.4 }
 const FRONT_MM = 16
+/** The raised field on the front of a drawer. Its edge gives the front a form in each light. */
+const FIELD = { inset: 4.2, height: 1.1 }
+/** The front of the field. The knob stands on it. */
+const FACE_MM = 1
+/** The radius of the knob. */
+const KNOB_MM = 5
 /** The box of a drawer is narrower than its front by this on each side, so the frame of the cabinet hides behind the front. */
 const BOX_MM = 4
 
@@ -55,6 +62,8 @@ function addCards(paper: SolidBuilder, left: number, bottom: number, width: numb
     const sheet = { y: bottom, z, depth: isGuide ? 0.8 : 1.5 + one * 0.5, bevel: 0.15, grain: 'x', seed: card } as const
     const tall = height - 1.6 + one * 0.7
     paper.block({ ...sheet, x: left + two * 0.8, width: width - 0.8, height: tall, tint: isGuide ? 0.74 : 0.86 + three * 0.2 })
+    // The reader sees the front of the first card.
+    if (card === count - 1) addRules(paper, { left: left + two * 0.8 + 1, right: left + two * 0.8 + width - 1.8, top: bottom + tall, bottom, z: z + sheet.depth })
     if (!isGuide) continue
     const tab = width * 0.22
     paper.block({ ...sheet, x: left + 3 + ((card * 7) % 3) * (width - tab - 6) * 0.5, y: bottom + tall - 1, width: tab, height: 5, tint: 0.74 })
@@ -67,7 +76,11 @@ const CARDS: DrawerForm = {
     const front = new SolidBuilder()
     const brass = new SolidBuilder()
     const paper = new SolidBuilder()
-    front.add(softPlate({ width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6, bevel: 1.9, round: 3.2, corners: 6, steps: 4 }), at(0.6, 0.6, -FRONT_MM + 1.6))
+    front.add(softPlate({ width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6 - FIELD.height, bevel: 1.9, round: 3.2, corners: 6, steps: 4 }), at(0.6, 0.6, -FRONT_MM + 1.6))
+    const field = { width: width - 1.2 - 2 * FIELD.inset, height: height - 1.2 - 2 * FIELD.inset }
+    const corner = 0.6 + FIELD.inset
+    front.add(softPlate({ ...field, depth: FIELD.height + 1, bevel: FIELD.height, round: 1.8, corners: 6, steps: 3 }), at(corner, corner, FACE_MM - FIELD.height - 1))
+    front.contact({ x: width / 2, y: height * 0.28, z: FACE_MM, radius: KNOB_MM * KNOB_ROSE * 0.97, reach: KNOB_MM * 0.8, bottom: corner + FIELD.height }, frontOfPlate(corner + field.width / 2, corner + field.height / 2))
     const box = { y: 2.4, width: width - 2 * BOX_MM, height: height * 0.72 }
     const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5 } as const
     // The strokes of the brush go across the grain that the builder knows, so along the box.
@@ -77,8 +90,9 @@ const CARDS: DrawerForm = {
     const label = { x: (width - DRAWER_LABEL.width) / 2, y: height * 0.56, ...DRAWER_LABEL }
     // The tape lies in a brass holder with a lip around it.
     addHolder(brass, label.x - 1.8, label.y - 1.6, 0.9, label.width + 3.6, label.height + 3.2)
-    addKnob(brass, width / 2, height * 0.28, 1, 5)
-    return { wood: front.build(), brass: brass.build(), paper: paper.build(), label: { ...label, z: 2 } }
+    const holder = barShadows(brass.build())
+    addKnob(brass, width / 2, height * 0.28, FACE_MM, KNOB_MM)
+    return { wood: front.build(), brass: brass.build(), brassShadow: [...holder, knobShadow(width / 2, height * 0.28, FACE_MM, KNOB_MM)], paper: paper.build(), label: { ...label, z: 2 } }
   },
   front: (materials) => paintOf(materials, 'white'),
   // The drawer for new cards has the color of the hand.

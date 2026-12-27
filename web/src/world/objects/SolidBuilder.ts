@@ -70,6 +70,26 @@ export const PLATE_CROWN = 0.16
 /** The normal on the front of a plate. @param x from -0.5 at the left edge to 0.5. @param y from -0.5 at the lower edge to 0.5 */
 export const crownNormal = (x: number, y: number, crown = PLATE_CROWN) => new Vector3(x * 2 * crown, y * 2 * crown, 1).normalize()
 
+/** The part of the picture that a block shows, and its tint. */
+function lookOfBlock({ width, height, depth, grain, seed, tint = 1 }: Block) {
+  const along = 'xyz'.indexOf(grain)
+  // A mirrored part of the picture is another board, and it is a little darker. A wall is wider than a board. The frame of the red cabinet has
+  // seed 4: the stakeholder approved it as it is, so that seed isn't mirrored.
+  const isBoard = [width, height, depth].every((length, axis) => axis === along || length < GRAIN_TILE.width)
+  const [flipU, flipV] = [isBoard && hash(seed, 12, 5) >= 0.5 ? -1 : 1, isBoard && hash(seed, 13, 5) < 0.5 ? -1 : 1]
+  return { offset: [hash(seed, 2, 5), hash(seed, 3, 5)] as const, flipU, flipV, tint: tint * (0.93 + hash(seed, 1, 5) * 0.14) * (flipU < 0 ? 0.95 : 1) }
+}
+
+/** The front of a block with its grain along X, for `SolidBuilder.contact`. */
+export function frontOfBlock(block: Block) {
+  const { offset, flipU, flipV, tint } = lookOfBlock(block)
+  const [middleX, middleY] = [block.x + block.width / 2, block.y + block.height / 2]
+  return { tint, uvAt: (x: number, y: number) => [(flipU * (x - middleX)) / GRAIN_TILE.length + offset[0], (flipV * (y - middleY)) / GRAIN_TILE.width + offset[1]] as const }
+}
+
+/** The ring of `SolidBuilder.contact`: its parts, how far it is over the board, and how dark it is beside the piece. `below` is more of it on the lower side. */
+const CONTACT = { rings: 3, steps: 20, above: 0.06, dark: 0.42, below: 0.2 }
+
 /** The vertices of one piece in the merged geometry. The collision check makes its volumes from them. */
 export interface SolidPart {
   start: number
@@ -92,6 +112,35 @@ export class SolidBuilder {
   private readonly indices: number[] = []
   private readonly parts: SolidPart[] = []
 
+  /**
+   * The dark ring on a board around a piece that stands on it: little light comes between both. It has the grain and the color of the front of the board, so
+   * nobody sees where it ends.
+   *
+   * @param front the coordinates of the texture and the tint of the board at a point of its front
+   * @param reach how far the ring goes from the piece
+   * @param bottom the lower edge of the flat front, where the ring ends
+   */
+  contact({ x, y, z, radius, reach, bottom }: { x: number; y: number; z: number; radius: number; reach: number; bottom: number }, front: { uvAt: (x: number, y: number) => readonly [number, number]; tint: number }) {
+    const start = this.positions.length / 3
+    for (let ring = 0; ring <= CONTACT.rings; ring++) {
+      for (let step = 0; step <= CONTACT.steps; step++) {
+        const angle = (step / CONTACT.steps) * 2 * Math.PI
+        const away = radius + (ring / CONTACT.rings) * reach
+        const [px, py] = [x + Math.cos(angle) * away, Math.max(bottom, y + Math.sin(angle) * away)]
+        const share = Math.min(1, Math.max(0, (Math.hypot(px - x, py - y) - radius) / reach))
+        this.positions.push(px, py, z + CONTACT.above)
+        this.normals.push(0, 0, 1)
+        this.uvs.push(...front.uvAt(px, py))
+        // The light comes from above, so the ring is darker below.
+        this.tints.push(front.tint * (1 - (1 - share) ** 2 * (CONTACT.dark - CONTACT.below * Math.sin(angle))))
+        if (ring === CONTACT.rings || step === CONTACT.steps) continue
+        const at = start + ring * (CONTACT.steps + 1) + step
+        this.indices.push(at, at + CONTACT.steps + 1, at + CONTACT.steps + 2, at, at + CONTACT.steps + 2, at + 1)
+      }
+    }
+    this.closePart(start)
+  }
+
   private closePart(start: number, back?: number) {
     this.parts.push({ start, end: this.positions.length / 3, ...(back === undefined ? {} : { back }) })
   }
@@ -101,13 +150,8 @@ export class SolidBuilder {
     const bevel = Math.min(block.bevel, width / 2.5, height / 2.5, depth / 2.5)
     const size: Axis = [width, height, depth]
     const start = this.positions.length / 3
-    const offset = [hash(seed, 2, 5), hash(seed, 3, 5)] as const
     const along = 'xyz'.indexOf(grain)
-    // A mirrored part of the picture is another board, and it is a little darker. A wall is wider than a board. The frame of the red cabinet has
-    // seed 4: the stakeholder approved it as it is, so that seed isn't mirrored.
-    const isBoard = size.every((length, axis) => axis === along || length < GRAIN_TILE.width)
-    const [flipU, flipV] = [isBoard && hash(seed, 12, 5) >= 0.5 ? -1 : 1, isBoard && hash(seed, 13, 5) < 0.5 ? -1 : 1]
-    const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14) * (flipU < 0 ? 0.95 : 1)
+    const { offset, flipU, flipV, tint } = lookOfBlock(block)
     const crown = block.crown ?? 0
     for (const { normal, right, up } of FACES) {
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {

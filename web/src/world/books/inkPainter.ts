@@ -24,12 +24,13 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
   const context = canvas.getContext('2d')
   if (context) {
     context.setTransform(scale, 0, 0, scale, -left, -top)
-    paintElement(context, root)
+    paintElement(context, root, area)
   }
   return { left: left / scale, top: top / scale, width: canvas.width / scale, height: canvas.height / scale }
 }
 
-function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
+/** @param box the place of the element, when it is known. Each question for it can make the browser compute the layout. */
+function paintElement(context: CanvasRenderingContext2D, element: HTMLElement, box?: DOMRect) {
   const style = getComputedStyle(element)
   // A text for screen readers isn't on the paper.
   if (element.classList.contains('visually-hidden')) return
@@ -44,7 +45,7 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
     paintRubbed(context, element, Number(rubbed))
     return
   }
-  paintInside(context, element, style)
+  paintInside(context, element, style, box)
 }
 
 /** Without the ink that the rubber took away. A smear of it stays. */
@@ -62,8 +63,7 @@ function paintRubbed(context: CanvasRenderingContext2D, element: HTMLElement, ru
   context.restore()
 }
 
-function paintInside(context: CanvasRenderingContext2D, element: HTMLElement, style: CSSStyleDeclaration) {
-  const box = element.getBoundingClientRect()
+function paintInside(context: CanvasRenderingContext2D, element: HTMLElement, style: CSSStyleDeclaration, box = element.getBoundingClientRect()) {
   context.save()
   context.globalAlpha *= Number(style.opacity)
   if (element.dataset['clip'] !== undefined) {
