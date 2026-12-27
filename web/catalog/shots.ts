@@ -127,7 +127,7 @@ async function setLamp(page: Page, isOn: boolean): Promise<boolean> {
 export async function select(page: Page, element: WorldElement, shown: Partial<Chosen>) {
   const chosen = shown.items ?? element.items
   const items = typeof chosen === 'function' ? await idsOf(page, chosen) : []
-  await page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items, papers: shown.papers ?? element.papers, itemsOf: shown.itemsOf ?? element.itemsOf, isFitToItems: shown.isFitToItems ?? element.isFitToItems })
+  await page.evaluate((selection) => { window.stand.select(selection) }, { parts: shown.parts ?? element.parts, items, papers: shown.papers ?? element.papers, itemsOf: shown.itemsOf ?? element.itemsOf, fit: shown.fit ?? element.fit })
 }
 
 /** Fails when the motion didn't do what its name says. */
@@ -365,14 +365,17 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   let length: number
   // An element that comes has its ground where it is at the end.
   let bounds: Bounds | null
+  const viewOf = () => first.evaluate(() => window.stand.viewOfReader)
   try {
     bounds = await first.evaluate(() => window.stand.bounds)
+    const view = await viewOf()
     length = await play(first, motion, async () => {
       const rect = await rectOf(first)
       if (!rect) return
       Object.assign(all, { left: Math.min(all.left, rect.left), top: Math.min(all.top, rect.top), right: Math.max(all.right, rect.right), bottom: Math.max(all.bottom, rect.bottom) })
     }, FRAMES_IN_PICTURE)
     await checkEnd(first, motion)
+    if (light === 'day' && view !== (await viewOf())) shots.notes.push(`${motion.name}: the view of the reader moves too. ${motion.keepsView ? 'The picture keeps the view from the start.' : 'The picture goes with it.'}`)
     bounds ??= await first.evaluate(() => window.stand.bounds)
   } finally {
     await first.context().close()

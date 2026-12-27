@@ -12,7 +12,7 @@ const FULL_BOARD: Pick = (items) => {
   return full
 }
 /** The furniture under the books that go to another board. The picture is as large as the books need. */
-const ON_BOARDS = { parts: ['piece:bookcase', 'piece:bookcase boards'], isFitToItems: true, ground: 'air' } as const
+const ON_BOARDS = { parts: ['piece:bookcase', 'piece:bookcase boards'], fit: 'items', ground: 'air' } as const
 const CART = ['piece:cart', 'piece:cart boards', 'objects.sign', 'objects.cartLever'] as const
 /** The library with 300 books has more boards on the cart than the reader sees. */
 const LONG_CART = '/?books=300'
@@ -206,10 +206,10 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-column', name: 'Column between two rooms', room: 'both', zone: 'Walls and floors', files: ['world/objects/column.ts'], url: '/', parts: ['piece:column'], ground: 'floor', isWide: true, turn: [-34, 12], states: [{ name: 'At rest', near: [0.5, 0.87] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:wall'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.8, 0.9] }], motions: [],
+    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['walls'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.8, 0.9] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
+    ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['walls', 'objects.crate'], fit: ['piece:floor'], context: 'The wall and the crate. The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
   },
   {
     id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: bound('PAPER', BOOK), papers: [], ground: 'floor',

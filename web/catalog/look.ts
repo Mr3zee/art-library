@@ -20,22 +20,43 @@ export interface Look {
 }
 
 /**
- * Two shoots of the same thing differ: the compression works in blocks, and an edge can lie some hundredths of a pixel beside its old place. So a pixel is
- * another one only when a channel differs by more than `color`, and a picture is another one only when it has more than `pixels` of them. The pictures
- * are at the half of their size here, so a line of one pixel has become paler, and the noise of an edge too.
+ * Two shoots of the same thing differ: the compression works in blocks, and an edge can lie a part of a pixel beside its old place. So a pixel is another
+ * one only when a channel differs by more than `color` from the pixel at its place and from all colors directly around that place. A picture is another one
+ * only when it has more than `pixels` of them. In two shoots of 50 elements, no picture had more than 43, and 9 of 10 still pictures had none.
  */
 export const TOLERANCE = { color: 16, pixels: 60 } as const
+/** At its edge, a picture mixes with the ground of the sheet, so the outermost pixels don't count. */
+const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */
 const STEPS_BESIDE = 1
 
+/** If the color of a pixel is far from all colors at its place in the other picture. */
+function isOther({ width, data }: Pixels, { data: other }: Pixels, x: number, y: number, color: number): boolean {
+  const at = (y * width + x) * 4
+  for (let channel = 0; channel < 3; channel++) {
+    const value = data[at + channel] ?? 0
+    if (Math.abs(value - (other[at + channel] ?? 0)) <= color) continue
+    let [low, high] = [255, 0]
+    for (let row = y - 1; row <= y + 1; row++) {
+      for (let column = x - 1; column <= x + 1; column++) {
+        const near = other[(row * width + column) * 4 + channel] ?? 0
+        ;[low, high] = [Math.min(low, near), Math.max(high, near)]
+      }
+    }
+    if (value < low - color || value > high + color) return true
+  }
+  return false
+}
+
 export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: { color: number; pixels: number } = TOLERANCE): boolean {
   if (before.width !== after.width || before.height !== after.height) return false
-  let count = 0
-  for (let at = 0; at < after.data.length; at += 4) {
-    for (let channel = at; channel < at + 3; channel++) {
-      if (Math.abs((before.data[channel] ?? 0) - (after.data[channel] ?? 0)) <= color) continue
-      if (++count > pixels) return false
-      break
+  // A thin line that is gone is far from its old ground only in the direction from the old picture to the new one, so both directions count.
+  let [gone, come] = [0, 0]
+  for (let y = EDGE; y < after.height - EDGE; y++) {
+    for (let x = EDGE; x < after.width - EDGE; x++) {
+      if (isOther(before, after, x, y, color)) gone++
+      if (isOther(after, before, x, y, color)) come++
+      if (gone > pixels || come > pixels) return false
     }
   }
   return true

@@ -3,6 +3,7 @@ import {
   type InstancedBufferAttribute, type Material, type Scene,
 } from 'three'
 import type { Engine } from '../src/world/Engine.ts'
+import { DRAW_ORDER } from '../src/world/drawOrder.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
 import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
@@ -26,15 +27,15 @@ export interface Bounds {
 export interface Selection {
   /**
    * The 3D parts, each one as the path from the engine: `objects.lever`, or `objects.desk.parts.cap`. `piece:cart` is a piece of the furniture
-   * with this name, and `paper:.slip` the sheet of a paper by its CSS selector. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
+   * with this name, `walls` the walls and the floor of the room with all their boards, and `paper:.slip` the sheet of a paper by its CSS selector. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
    */
   parts: readonly string[]
   /** The items that stay, by their IDs. */
   items: readonly string[]
   /** All items on this furniture stay too, also the ones that come into the view later. */
   itemsOf?: readonly Area[] | undefined
-  /** The picture is as large as the items need, and the parts around them go over its edge. */
-  isFitToItems?: boolean | undefined
+  /** The picture is as large as the items need, or as these parts need. The other parts are around them and go over its edge. */
+  fit?: 'items' | readonly string[] | undefined
   /** The papers and pages that stay, as CSS selectors. */
   papers: readonly string[]
 }
@@ -124,13 +125,15 @@ export class Stand {
   private find(path: string): Part[] {
     const [, name = '', number] = /^(.*?)(?:\[(\d+)\])?$/.exec(path) ?? []
     const index = number === undefined ? null : Number(number)
-    if (name.startsWith('piece:')) {
+    if (name === 'walls' || name.startsWith('piece:')) {
       const found: Part[] = []
       const wanted = name.slice('piece:'.length)
+      // Not each board of a wall has a name, but the product draws all of them together, after the furniture.
+      const isWanted = (mesh: Mesh) => (name === 'walls' ? mesh.renderOrder === DRAW_ORDER.wall : mesh.name === wanted)
       const { group } = this.engine.objects.lever
       const room = topBelow(group, this.engine.root)
-      room.traverse((object) => { if (object instanceof Mesh && object.name === wanted) found.push({ object, index }) })
-      if (found.length === 0) throw new Error(`The room has no piece "${wanted}".`)
+      room.traverse((object) => { if (object instanceof Mesh && isWanted(object as Mesh)) found.push({ object, index }) })
+      if (found.length === 0) throw new Error(`The room has no "${name}".`)
       return found
     }
     if (name.startsWith('paper:')) {
@@ -152,14 +155,18 @@ export class Stand {
   }
 
   /** The meshes that the picture shows, each one with the instances that stay. */
-  private get meshes(): { mesh: Mesh; index: number | null }[] {
+  private get meshes() {
+    return this.meshesOf(this.parts)
+  }
+
+  private meshesOf(parts: readonly Part[]): { mesh: Mesh; index: number | null }[] {
     const found: { mesh: Mesh; index: number | null }[] = []
     const add = (object: Object3D, index: number | null) => {
       if (!object.visible) return
       if (object instanceof Mesh) found.push({ mesh: object as Mesh, index })
       for (const child of object.children) add(child, index)
     }
-    for (const { object, index } of this.parts) if (isShown(object)) add(object, index)
+    for (const { object, index } of parts) if (isShown(object)) add(object, index)
     return found
   }
 
@@ -197,6 +204,16 @@ export class Stand {
 
   /** The eight corners of each box around a part of the element, in millimeters of the room. */
   private get boxes(): Vector3[][] {
+    return [...this.boxesOf(this.parts), ...this.itemBoxes]
+  }
+
+  /** The boxes that the picture must have in it. */
+  private get fittedBoxes(): Vector3[][] {
+    const { fit } = this.selection
+    return fit === undefined ? this.boxes : fit === 'items' ? this.itemBoxes : this.boxesOf(fit.flatMap((path) => this.find(path)))
+  }
+
+  private boxesOf(parts: readonly Part[]): Vector3[][] {
     this.scene.updateMatrixWorld()
     const boxes: Vector3[][] = []
     const box = new Box3()
@@ -213,8 +230,8 @@ export class Stand {
       boxes.push(corners)
     }
     const books = this.engine.pulled.group
-    const hasBook = this.parts.some(({ object }) => object === books)
-    for (const { mesh, index } of this.meshes) {
+    const hasBook = parts.some(({ object }) => object === books)
+    for (const { mesh, index } of this.meshesOf(parts)) {
       // A shade and a halo of light are no edge of the element.
       if (mesh.material instanceof ShaderMaterial || (hasBook && isBelow(mesh, books))) continue
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
@@ -235,7 +252,6 @@ export class Stand {
         if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), reach?.range?.value)
       }
     }
-    boxes.push(...this.itemBoxes)
     if (hasBook) {
       for (const { object, low, high } of this.engine.pulled.solids.parts) add(new Box3(new Vector3(...low), new Vector3(...high)), object.matrixWorld)
     }
@@ -264,8 +280,7 @@ export class Stand {
   private get rects(): Rect[] {
     const camera = this.view ?? this.engine.rig.camera
     camera.updateMatrixWorld()
-    const { selection: { isFitToItems } } = this
-    const rects = (isFitToItems ? this.itemBoxes : this.boxes).map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
+    const rects = this.fittedBoxes.map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
       const [xs, ys] = [corners.map(({ x }) => ((x + 1) / 2) * window.innerWidth), corners.map(({ y }) => ((1 - y) / 2) * window.innerHeight)]
       return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
     })
@@ -290,6 +305,13 @@ export class Stand {
     const covered = steps.flatMap((across) => steps.map((down) => ({ x: left + (right - left) * across, y: top + (bottom - top) * down })))
       .filter(({ x, y }) => rects.some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom))
     return covered.length / steps.length ** 2
+  }
+
+  /** Where the reader stands and looks, in words that are the same only for the same view. */
+  get viewOfReader(): string {
+    const { camera } = this.engine.rig
+    camera.updateWorldMatrix(true, false)
+    return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((value) => value.toFixed(3)).join(' ')
   }
 
   /** From now on, the picture has the view of this moment, also when the reader walks away. */
@@ -359,7 +381,8 @@ export class Stand {
   turn(around: number, above: number, width: number, height: number, density: number, isWide: boolean) {
     const { camera: own } = this.engine.rig
     const inside = (value: number) => Math.min(1.1, Math.max(-1.1, value))
-    const corners = isWide ? this.corners.map((corner) => corner.project(own)).map(({ x, y, z }) => new Vector3(inside(x), inside(y), z).unproject(own)) : this.corners
+    const fitted = this.fittedBoxes.flat()
+    const corners = isWide ? fitted.map((corner) => corner.project(own)).map(({ x, y, z }) => new Vector3(inside(x), inside(y), z).unproject(own)) : fitted
     if (corners.length === 0) throw new Error('The element has no 3D part, so it has no other side.')
     const middle = new Box3().setFromPoints(corners).getCenter(new Vector3())
     const distance = Math.max(700, this.engine.rig.camera.getWorldPosition(new Vector3()).distanceTo(middle))

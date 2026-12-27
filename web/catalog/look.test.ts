@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isSameMotion, isSamePicture, stampOf, TOLERANCE, type Pixels, type Timed } from './look.ts'
 
-const SIZE = { width: 40, height: 20 }
-/** A gray picture. @param others the number of the pixels with another color, and `by` the difference of the color */
+const SIZE = { width: 54, height: 40 }
+/** A gray picture. @param others the number of the pixels with another color, not at the edge, and `by` the difference of the color */
 const picture = (others = 0, by = 100, size = SIZE): Pixels => {
   const data = new Uint8Array(size.width * size.height * 4).fill(100)
-  for (let at = 0; at < others; at++) data[at * 4 + 1] = 100 + by
+  const wide = size.width - 4
+  for (let at = 0; at < others; at++) data[((2 + Math.floor(at / wide)) * size.width + 2 + (at % wide)) * 4 + 1] = 100 + by
   return { ...size, data }
 }
 const timed = (milliseconds: number, others = 0): Timed => ({ milliseconds, pixels: picture(others) })
@@ -19,6 +20,18 @@ void test('the noise of a shoot gives the same picture, and a real change anothe
   assert.ok(isSamePicture(picture(), picture(TOLERANCE.pixels)), 'Some pixels differ a lot.')
   assert.ok(!isSamePicture(picture(), picture(TOLERANCE.pixels + 1, TOLERANCE.color + 1)))
   assert.ok(!isSamePicture(picture(), picture(0, 0, { width: 20, height: 40 })), 'The size is another one.')
+})
+
+void test('an edge that moved by one pixel is the same picture, and a thin line that is gone is another one', () => {
+  // White on black from a column on, or only in this column.
+  const drawn = (from: number, isLine = false): Pixels => ({ ...SIZE, data: Uint8Array.from({ length: SIZE.width * SIZE.height * 4 }, (_, at) => ((column) => (isLine ? column === from : column >= from) ? 255 : 0)((at >> 2) % SIZE.width)) })
+  const tolerance = { color: 16, pixels: 10 }
+  assert.ok(isSamePicture(drawn(20), drawn(21), tolerance))
+  assert.ok(!isSamePicture(drawn(20), drawn(23), tolerance))
+  assert.ok(isSamePicture(drawn(20, true), drawn(21, true), tolerance))
+  assert.ok(!isSamePicture(drawn(20, true), drawn(99, true), tolerance), 'The line is gone.')
+  assert.ok(!isSamePicture(drawn(99, true), drawn(20, true), tolerance), 'The line is new.')
+  assert.ok(isSamePicture(drawn(99, true), drawn(1, true), tolerance), 'The outermost pixels show the ground of the sheet.')
 })
 
 void test('an element keeps its stamp while each of its pictures looks the same', () => {
