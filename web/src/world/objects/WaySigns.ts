@@ -1,18 +1,16 @@
-import { Box3, Group, MathUtils, Mesh, Shape, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three'
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Box3, ExtrudeGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, Vector2, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import colors from '../../design/ways.colors.json' with { type: 'json' }
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Room } from '../room.ts'
-import { extrude } from './shapes.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { NO_WAYS, SIDES, type Side, type Ways } from '../ways.ts'
 import { COLUMN_DEPTH } from './column.ts'
 import { createPaper } from './paperSheet.ts'
-import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
+import { addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
@@ -35,12 +33,17 @@ const NEAR = { scale: 0.75, z: 78, down: 12, inward: { left: 34, right: 232 }, t
 /** The least space above the picture rail. */
 const ABOVE_RAIL_MM = 21
 const DEPTH = 3
+/** The width of the brass around the enamel. */
+const RIM = 2.4
 /** The words are a thick layer of enamel. Much nearer to the plate, the two flicker from the side. */
 const WORDS_MM = 0.35
+/** From the end of a sign to the middle of its arrow, and from the middle of the sign to the one of the word, which is in the middle between the arrow and the other screw. */
+const ARROW_MM = 23
+const WORD_MM = 9.8
 /** The light behind the arrow when the next room is ready. */
 const LIT = 1.5
 /** Before, the lamp burns low, so the arrow invites the reader also in the dark part of the wall. */
-const LOW = 0.28
+const LOW = 0.1
 const LAMP_SECONDS = 0.35
 
 /** Why the reader can't leave the room now. */
@@ -56,23 +59,11 @@ const NAMES: Readonly<Record<string, () => string>> = { books: () => t('way.sign
 /** The name of a room on a sign, and in the texts for a screen reader. */
 export const roomName = (id: string): string => NAMES[id]?.() ?? id
 
-/** The arrow is a pane of white glass with round corners and a round edge. It looks up. */
+/** The arrow is a cast piece of white glass with a shaft. Its edges have a cut face, as a cut stone has, so each side has its own light. It looks up. */
 function buildArrow(): BufferGeometry {
-  const corners = [[-5.4, -4.6], [0, 9.2], [5.4, -4.6]] as const
-  const shape = new Shape()
-  corners.forEach(([x, y], index) => {
-    const [before, after] = [corners[(index + 2) % 3] ?? corners[0], corners[(index + 1) % 3] ?? corners[0]]
-    /** A point near the corner, on the way to another one. */
-    const near = ([toX, toY]: readonly [number, number]) => {
-      const share = 1.7 / Math.hypot(toX - x, toY - y)
-      return [x + (toX - x) * share, y + (toY - y) * share] as const
-    }
-    if (index === 0) shape.moveTo(...near(before))
-    else shape.lineTo(...near(before))
-    shape.quadraticCurveTo(x, y, ...near(after))
-  })
-  shape.closePath()
-  return toCreasedNormals(extrude(shape, 2.4, 0.9, 5), 0.9)
+  const half = [[0, 8.2], [6.4, 0.6], [2.2, 0.6], [2.2, -7.4]] as const
+  const shape = new Shape([...half, ...half.slice(1).map(([x, y]) => [-x, y] as const).toReversed()].map(([x, y]) => new Vector2(x, y)))
+  return new ExtrudeGeometry(shape, { depth: 0.5, bevelEnabled: true, bevelSize: 0.7, bevelOffset: -0.7, bevelThickness: 1.1, bevelSegments: 1 })
 }
 
 /** Gives the words the normals of the plate behind them. With other normals, the ground of the words has another light than the plate, and its edge shows. */
@@ -139,6 +130,10 @@ export class WaySigns implements Body {
     const board = this.build(side, WALL_SIGN)
     board.position.copy(rest)
     this.group.add(board)
+    // The dark place on the wall below and beside the sign.
+    const shade = new Mesh(new PlaneGeometry(width + 34, height + 30).translate(-2, -4, 0.5), this.materials.shade)
+    shade.position.copy(rest)
+    this.group.add(shade)
     const box = new Box3(new Vector3(-width / 2 - 6, -height / 2 - 8, 0), new Vector3(width / 2 + 6, height / 2 + 8, 8)).translate(rest)
     const onHover = (isHovered: boolean) => { if (isHovered) this.onWanted(side) }
     return { side, board, rest, near: new Spring(0, 0.004, tokens['motion.settle']), back: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover } }
@@ -152,17 +147,17 @@ export class WaySigns implements Body {
 
   /** The middle of the sign is the origin, and its back lies on z = 0. */
   private build(side: Side, { width, height }: { width: number; height: number }): Group {
-    const { wayEnamel, wayLamp, brass: metal } = this.materials
+    const { wayEnamel, wayLamp, plainBrass: metal } = this.materials
     const sign = new Group()
     const enamel = new SolidBuilder()
     enamel.plate({ x: -width / 2, y: -height / 2, z: 1, width, height, depth: DEPTH, bevel: 1.2, round: 3, corners: 4 })
     const brass = new SolidBuilder()
-    addFrame(brass, -width / 2 - 1.6, -height / 2 - 1.6, 0, width + 3.2, height + 3.2, 3)
-    brass.block({ x: -width / 2 - 1, y: -height / 2 - 1, z: 0, width: width + 2, height: height + 2, depth: 1.4, bevel: 0.4, grain: 'x', seed: 3 })
+    // One cast plate behind the enamel. Its wide round edge is the frame, and it catches the light on each side in another way.
+    brass.plate({ x: -width / 2 - RIM, y: -height / 2 - RIM, z: 0, width: width + 2 * RIM, height: height + 2 * RIM, depth: 3.6, bevel: 2.2, round: 3 + RIM, corners: 12 })
     for (const end of [-1, 1]) addScrew(brass, end * (width / 2 - 6), 0, 1 + DEPTH, 2, end)
     const arrow = new SolidBuilder()
     const out = side === 'left' ? -1 : 1
-    arrow.add(buildArrow(), at(out * (width / 2 - 19), 0, 0.6 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)))
+    arrow.add(buildArrow(), at(out * (width / 2 - ARROW_MM), 0, 0.6 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)))
     const board = new Mesh(enamel.build(), wayEnamel)
     sign.add(board, new Mesh(brass.build(), metal), new Mesh(arrow.build(), wayLamp[side]))
     sign.traverse((object) => {
@@ -178,7 +173,8 @@ export class WaySigns implements Body {
     this.density = density
     this.takePapersOff()
     if (this.signs.length === 0) return
-    const front = { width: 66, height: 22 }
+    // The paper of the words ends before the foot of the arrow. Else it hides the cut face there.
+    const front = { width: 56, height: 22 }
     const back = { width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }
     const texts: PaperText[] = [
       ...this.signs.map(({ side }) => ({ ...front, text: roomName(this.ways[side] ?? ''), size: 17, font: 'font.label', tape: TAPE, lines: 1 }) as const),
@@ -191,7 +187,7 @@ export class WaySigns implements Body {
     waySign.needsUpdate = true
     this.materials.keepItemsApart(this.sheet.texture)
     this.signs.forEach((sign, index) => {
-      const x = sign.side === 'left' ? 7 : -7
+      const x = sign.side === 'left' ? WORD_MM : -WORD_MM
       const paper = this.paper(front, index, waySign)
       matchLight(paper.geometry, x, WALL_SIGN)
       paper.position.set(x, 0, 1 + WORDS_MM + DEPTH)

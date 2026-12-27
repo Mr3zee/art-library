@@ -19,14 +19,15 @@ const brushed = (color: string, wear: number) => ({ surfaces: { pages } }: Share
   createSolidMaterial({ color, roughness: 0.36, normalMap: pages.normal, normalScale: new Vector2(1.6, 0.3) }, { detail: pages.detail, tile: STROKES, hasRoots: true, wear })
 
 export const PAINTS = {
-  chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true, isMetal: true },
+  /** Bare steel. It has no picture: the brushed one is made for a wide sheet of brass, and its long lines look like the grain of pale wood on a small thing. */
+  chrome: { color: colors.chrome, metalness: 0.92, roughness: 0.3, isMetal: true },
   /** Enamel that is as sharp as the orange one. A duller light would lie on the whole flat plate as a pale cloud. */
   petrol: lacquer(colors.petrol, 0.2),
   ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },
   /** The pale rail on the wall: oil paint from a brush that went along it. */
   rail: brushed(colors.rail, 0.3),
   /** Developed film with an amber tone. It is as glossy as the film of the leader, so a lamp is a small light on it and no pale cloud. */
-  film: { color: colors.film, metalness: 0, roughness: 0.13 },
+  film: { color: colors.film, metalness: 0, roughness: 0.22 },
   /** The edges of many turns of film on a reel, and the strip of the lever. */
   stock: { color: colors.stock, metalness: 0, roughness: 0.2 },
   black: { color: colors.black, metalness: 0, roughness: 0.42 },
@@ -40,12 +41,11 @@ export const PAINTS = {
   sage: lacquer(colors.sage, 0.34),
   /** Hammered enamel on the base of the projector. */
   graphite: ({ surfaces: { leather } }: SharedMaterials) =>
-    createSolidMaterial({ color: colors.graphite, roughness: 0.34, normalMap: leather.normal, normalScale: new Vector2(0.3, 0.3) }, { tile: leather.tile }),
+    createSolidMaterial({ color: colors.graphite, roughness: 0.34, normalMap: leather.normal, normalScale: new Vector2(0.17, 0.17) }, { tile: leather.tile }),
   /** Glass with the violet coat of a projection lens. */
   glass: { color: colors.glass, metalness: 0.75, roughness: 0.06 },
-  /** The cloth in front of the loudspeaker. */
-  grille: ({ surfaces: { cloth } }: SharedMaterials) =>
-    createSolidMaterial({ color: colors.grille, roughness: 0.95, normalMap: cloth.normal }, { detail: cloth.detail, tile: cloth.tile }),
+  /** The threads of the cloth in front of the loudspeaker, see `weave`, and its rubber feet. */
+  grille: { color: colors.grille, metalness: 0, roughness: 0.7 },
 } as const satisfies Record<string, PaintLook | ((shared: SharedMaterials) => Material)>
 
 type Paint = keyof typeof PAINTS
@@ -54,6 +54,6 @@ type Paint = keyof typeof PAINTS
 export const paintOf = (materials: Pick<Materials, 'paints'>, name: Paint): Material => paintNamed(materials, name)
 
 /** Embossed tape: the letters are white where the tool stretched it. */
-export const TAPE = { ...colors.tape, roughness: 0.62 }
+export const TAPE = { ...colors.tape, roughness: 0.52 }
 /** White letters are too pale on orange, so they are dark. */
 export const HAND_TAPE = colors.handTape

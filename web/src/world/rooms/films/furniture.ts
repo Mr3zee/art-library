@@ -1,9 +1,9 @@
-import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Shape, ShapeGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, LineCurve3, QuadraticBezierCurve3, Shape, ShapeGeometry, Vector2, Vector3, type BufferGeometry, type Curve } from 'three'
 import type { Tokens } from '../../../design/schema.ts'
 import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import { buildFootShades, buildRoom } from '../../objects/furniture.ts'
-import { addScrew, at, facing, lying, WALL_Z } from '../../objects/parts.ts'
+import { at, facing, lying, WALL_Z } from '../../objects/parts.ts'
 import { DRAWER_DEPTH, type CartPlan, type DrawerPlace } from '../../objects/plans.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
@@ -27,6 +27,8 @@ const PAPER_CUT_MM = 9
 const POST = { radius: 8, z: -9.5 }
 /** The groove in each board (P-157). A can stands in it and doesn't roll. */
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
+/** The end of a board is so far in its round post. */
+const INTO_POST_MM = 1.2
 /** The tint of the inside of the cabinet: walnut in the shade. */
 const DARK = 0.34
 /** The frame between the drawers goes so far behind their fronts, and less at the lower side: the box of a drawer is low. */
@@ -44,11 +46,11 @@ function boardOutline(back: number, front: number, top: number, thick: number) {
   ] as [number, number][]
 }
 
-/** @param hasEnds the reader sees the end grain of the board. In the cabinet, the sides hide it */
-function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number, hasEnds = false) {
+/** The reader sees the end grain of a board beside the round of its post. */
+function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number) {
   const outline = boardOutline(-depth, 0, top, thick)
   // From the left, the outline is a mirror picture, because Z goes to the right there.
-  if (hasEnds) for (const [x, side] of [[left, 1], [right, -1]] as const) wood.add(new ShapeGeometry(new Shape(outline.map(([z, y]) => new Vector2(side * z, y)))), at(x, 0, 0).multiply(new Matrix4().makeRotationY((-side * Math.PI) / 2)), 0.72, seed)
+  for (const [x, side] of [[left, 1], [right, -1]] as const) wood.add(new ShapeGeometry(new Shape(outline.map(([z, y]) => new Vector2(side * z, y)))), at(x, 0, 0).multiply(new Matrix4().makeRotationY((-side * Math.PI) / 2)), 0.72, seed)
   wood.molding(outline, left, right, seed, { front: -GROOVE.front, middle: -(GROOVE.front + GROOVE.back) / 2, floor: top - GROOVE.deep })
 }
 
@@ -56,8 +58,10 @@ function buildBoard(wood: SolidBuilder, left: number, right: number, top: number
 function buildBoards({ row, plank, bays }: Room, rows: number, tokens: Tokens): BufferGeometry {
   const wood = new SolidBuilder()
   const depth = tokens['size.board-depth']
+  // The ends of a board are in the sides, and they go a little into the round posts. Without this, the reader looks past the end of the board into the dark.
+  const reach = tokens['size.stile'] / 2 - POST.radius + INTO_POST_MM
   bays.forEach(({ left, right }, bay) => {
-    for (let board = -1; board < rows; board++) buildBoard(wood, left, right, -(board + 1) * row + plank, plank, depth, 211 + bay * 53 + board)
+    for (let board = -1; board < rows; board++) buildBoard(wood, left - reach, right + reach, -(board + 1) * row + plank, plank, depth, 211 + bay * 53 + board)
     // One flat plate for the back of a bay, so the wall never shows.
     wood.block({ x: left - 5, y: -rows * row - 60, z: -depth - 6, width: right - left + 10, height: rows * row + 120, depth: 6, bevel: 0.3, grain: 'y', seed: 131 + bay, tint: DARK })
   })
@@ -117,7 +121,8 @@ function buildCabinet(room: Room, tokens: Tokens) {
     const slat = (last.right - last.left) / count
     for (let index = 0; index < count; index++) {
       const lean = new Matrix4().makeRotationY(((index * 37) % 11) * 0.5)
-      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
+      // Both ends are in the frame, so they need no caps.
+      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22, 1, true), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
     }
     brass.plate({ x: last.left + 12, y: (bottom + top) / 2 - 26, z: -3.4, width: 9, height: 52, depth: 5.4, bevel: 1.5, round: 4.4, crown: 0.3 })
   }
@@ -172,6 +177,26 @@ const WHEEL = 16
 const CART_POST = 6.5
 /** A little space for a can that the ones beside it push while they make room. */
 const CART_WOOD = CART_POST - 0.9
+/** The band on a front post, in millimeters: the half of its width, the metal beside its holes, and its place in front of the middle of the post. */
+const BAND = { half: 2.1, strip: 1, hole: 2.4, pitch: 7.5, z: CART_WOOD + 0.22 } as const
+/** A sleeve slides on a post over the band, and through the clamps of the lever. */
+const SLEEVE = { inner: CART_WOOD + 0.26, outer: CART_WOOD + 1, half: 5.5 } as const
+/** A cup at each end of a post, open to the boards. The visible part of the band ends in it. */
+const CUP = { over: 2, form: [[0, -4], [6.8, -4], [7.7, -3.4], [8, -2.4], [8, 2.6], [7.6, 3], [6.9, 2.8], [6.8, 0]] } as const
+
+/** A bent tube in one plane. Only its bends have many parts, and the lines of the brush go on from part to part. */
+function addTube(brass: SolidBuilder, ways: readonly Curve<Vector3>[], radius: number) {
+  const long = ways.reduce((all, way) => all + way.getLength(), 0)
+  let from = 0
+  for (const way of ways) {
+    const tube = new TubeGeometry(way, way instanceof LineCurve3 ? 1 : 18, radius, 14)
+    const uv = tube.getAttribute('uv')
+    const share = way.getLength() / long
+    for (let index = 0; index < uv.count; index++) uv.setX(index, from + uv.getX(index) * share)
+    from += share
+    brass.add(tube, at(0, 0, 0))
+  }
+}
 
 /** The trolley: turned posts, bows of brass tube with an orange grip, and wheels with thin spokes. */
 function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
@@ -188,11 +213,15 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
   const middle = (first + last) / 2
   for (const z of [front, back]) {
     for (const x of [first, last]) {
-      wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
-      for (const y of [low + 2, top - 4]) brass.add(turned([[CART_POST - 1.4, -3], [CART_POST - 0.1, -2.6], [CART_POST - 0.1, 2.6], [CART_POST - 1.4, 3]], 28, 1), at(x, y, z))
+      wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, low + 63], [CART_WOOD, top - 11], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
+      // The band of the boards goes into these two cups. The wheel for it is in the post.
+      for (const [y, side] of [[low + CUP.over, 1], [plan.top - CUP.over, -1]] as const) {
+        const form = CUP.form.map(([r, h]) => [r, h * side] as const)
+        brass.add(turned(side === 1 ? form : form.toReversed(), 28, 1), at(x, y, z))
+      }
       const hub = floor + WHEEL + 0.4
-      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 60), at(x, hub, z))
-      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 64), at(x, hub, z))
+      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 8, 48), at(x, hub, z))
+      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 6, 48), at(x, hub, z))
       for (let spoke = 0; spoke < 5; spoke++) brass.add(new CylinderGeometry(0.55, 0.55, 2 * WHEEL - 9, 6), at(x, hub, z).multiply(new Matrix4().makeRotationZ((spoke * Math.PI) / 5)))
       brass.add(new CylinderGeometry(2.8, 2.8, 7, 20), facing(x, hub, z))
       // A fork holds the axle and ends in the post.
@@ -201,14 +230,14 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     // The bow goes from post to post, above the sign.
     const [end, high] = [top - 2, top + 44]
     const corner = 20
-    const bow = new CurvePath<Vector3>()
     const spot = (x: number, y: number) => new Vector3(x, y, z)
-    bow.add(new LineCurve3(spot(first, end), spot(first, high - corner)))
-    bow.add(new QuadraticBezierCurve3(spot(first, high - corner), spot(first, high), spot(first + corner, high)))
-    bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
-    bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
-    bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
-    brass.add(new TubeGeometry(bow, 90, 2.7, 16), at(0, 0, 0))
+    addTube(brass, [
+      new LineCurve3(spot(first, end), spot(first, high - corner)),
+      new QuadraticBezierCurve3(spot(first, high - corner), spot(first, high), spot(first + corner, high)),
+      new LineCurve3(spot(first + corner, high), spot(last - corner, high)),
+      new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)),
+      new LineCurve3(spot(last, high - corner), spot(last, end)),
+    ], 2.7)
     if (z !== front) continue
     grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
@@ -216,14 +245,42 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
   // The rail of the sign, and one behind the things of each board.
   brass.add(new CylinderGeometry(1.9, 1.9, last - first, 20), lying(middle, plan.top + 5.2, front))
   for (let board = 0; board < plan.rows; board++) brass.add(new CylinderGeometry(1.6, 1.6, last - first, 16), lying(middle, plan.bottom + board * room.row + room.plank + 60, back))
-  for (const x of [first, last]) for (let board = 0; board < plan.rows; board++) addScrew(brass, x, plan.bottom + board * room.row + room.plank / 2, CART_POST - 0.4 + front, 1.8, x)
   return { wood: wood.build(), brass: brass.build(), rubber: rubber.build(), grip: grip.build() }
 }
 
 function buildTrolleyBoards({ cart, row, plank }: Room, boards: number, tokens: Tokens): BufferGeometry {
   const wood = new SolidBuilder()
-  for (let board = 0; board < boards; board++) buildBoard(wood, cart.boardLeft, cart.boardLeft + cart.boardWidth, -(board + 1) * row + plank, plank, tokens['size.board-depth'], 451 + board, true)
+  const reach = cart.boardLeft - cart.left - CART_POST - CART_WOOD + INTO_POST_MM
+  for (let board = 0; board < boards; board++) buildBoard(wood, cart.boardLeft - reach, cart.boardLeft + cart.boardWidth + reach, -(board + 1) * row + plank, plank, tokens['size.board-depth'], 451 + board)
   return wood.build()
+}
+
+/**
+ * What moves the boards of the trolley: a band of brass with holes runs up each front post, as a film does, and a sleeve at each end of a board
+ * holds this band and slides on the post. The crank pulls the band, so the boards, the sleeves, and the holes move together.
+ */
+function buildTrolleyCarrier({ cart, row, plank }: Room, boards: number, tokens: Tokens): BufferGeometry {
+  const brass = new SolidBuilder()
+  const [front, back] = [-CART_POST, -tokens['size.board-depth'] + CART_POST]
+  const { half, hole, strip, z } = BAND
+  const holes = Math.round(row / BAND.pitch)
+  const pitch = row / holes
+  const sleeve = (facets: number) => turned([[SLEEVE.inner, -SLEEVE.half], [SLEEVE.outer - 0.3, -SLEEVE.half], [SLEEVE.outer, 0.4 - SLEEVE.half], [SLEEVE.outer, SLEEVE.half - 0.4], [SLEEVE.outer - 0.3, SLEEVE.half], [SLEEVE.inner, SLEEVE.half]], facets, 1)
+  const piece = (x: number, y: number, width: number, height: number) => { brass.add(new PlaneGeometry(width, height), at(x, y + height / 2, front + z)) }
+  for (const x of [cart.left + CART_POST, cart.right - CART_POST]) {
+    // The band goes on above the first board and below the last one, up to the cups.
+    for (let part = -1; part <= boards; part++) {
+      const low = -(part + 1) * row
+      for (const side of [-1, 1]) piece(x + side * (half - strip / 2), low, strip, row)
+      for (let each = 0; each < holes; each++) piece(x, low + each * pitch + hole / 2, 2 * (half - strip), pitch - hole)
+    }
+    for (let board = 0; board < boards; board++) {
+      const y = -(board + 1) * row + plank / 2
+      brass.add(sleeve(36), at(x, y, front))
+      brass.add(sleeve(20), at(x, y, back))
+    }
+  }
+  return brass.build()
 }
 
 /** The dark place on the wall behind the phone. */
@@ -262,6 +319,7 @@ export const furniture: FurnitureBuilders = {
     ]
   },
   cartBoards: buildTrolleyBoards,
+  cartCarrier: buildTrolleyCarrier,
   shades: (room, { shade, footShade }, tokens) => {
     const { flat, ofReader, ofGuest } = buildFootShades(room, tokens, [phoneShade(room)])
     return [
