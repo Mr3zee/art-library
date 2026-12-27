@@ -1,20 +1,17 @@
 import { Box3, Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
-import { behind } from '../room.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { joinGeometries } from './joinGeometries.ts'
-import { WALL_Z } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { labelPaper, labelSize } from './labelForm.ts'
-import { buildHanger, buildPin, STRING_MM, STRING_TOP } from './ringForm.ts'
+import { buildHanger, STRING_MM, STRING_TOP } from './ringForm.ts'
+import { SPARE_DROP_MM, sparePin } from './ringPlace.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 
-/** The height of the string between the nail and the holder. */
-const TWINE = 17
 /** The holders one behind the other: their backs, and their strings on the shaft of the nail. Each string ends at the back of its holder. */
 const FIRST = { back: 4.4, string: 1.9 }
 const SECOND = { back: 0.6, string: 0.4, low: 2.6, turn: -0.045 }
@@ -57,21 +54,21 @@ export class SpareLabel implements Body {
     this.spareTape = look.label.spareTape
     const { holder } = look.label
     this.material = materials.spareLabel
-    const nail = behind(room, room.spare.x, room.spare.y + TWINE, WALL_Z + 6)
+    const nail = sparePin(room)
     this.group.position.copy(nail)
     const { width, height } = labelSize()
-    this.place = nail.clone().add(new Vector3(0, -TWINE, 5))
+    this.place = nail.clone().add(new Vector3(0, -SPARE_DROP_MM, 5))
     const reach = width / 2 - 7
     // One more holder behind the first one, so a spare one is always there.
     const second = new Group()
     const secondHolder = new Mesh(holder(), materials.holder)
-    secondHolder.position.set(0, -TWINE - SECOND.low, SECOND.back)
-    const secondString = new Mesh(buildHanger(reach, TWINE + SECOND.low, SECOND.string, SECOND.back - STRING_MM), materials.twine)
+    secondHolder.position.set(0, -SPARE_DROP_MM - SECOND.low, SECOND.back)
+    const secondString = new Mesh(buildHanger(reach, SPARE_DROP_MM + SECOND.low, SECOND.string, SECOND.back - STRING_MM), materials.twine)
     second.add(secondHolder, secondString)
     second.rotation.z = SECOND.turn
     const firstHolder = new Mesh(holder(), materials.holder)
-    firstHolder.position.set(0, -TWINE, FIRST.back)
-    const firstString = new Mesh(buildHanger(reach, TWINE, FIRST.string, FIRST.back - STRING_MM), materials.twine)
+    firstHolder.position.set(0, -SPARE_DROP_MM, FIRST.back)
+    const firstString = new Mesh(buildHanger(reach, SPARE_DROP_MM, FIRST.string, FIRST.back - STRING_MM), materials.twine)
     this.first.add(firstHolder, firstString)
     this.swinging.add(second, this.first)
     this.apart = [secondHolder, firstHolder, secondString, firstString]
@@ -86,14 +83,15 @@ export class SpareLabel implements Body {
     this.swinging.add(...this.together)
     for (const string of [secondString, firstString, this.together[1]]) if (string) string.userData[SOLID] = true
     this.showParts()
-    this.group.add(new Mesh(buildPin(), materials.brass), this.swinging)
+    // Its nail is a part of the hook below it, see `LabelRing`: both are brass on the same wall, and one drawing is enough.
+    this.group.add(this.swinging)
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
     })
     this.hotspot = {
       order: 1,
-      box: new Box3(nail.clone().add(new Vector3(-width / 2 - 3, -TWINE - height / 2 - 5, -4)), nail.clone().add(new Vector3(width / 2 + 3, 6, 10))),
+      box: new Box3(nail.clone().add(new Vector3(-width / 2 - 3, -SPARE_DROP_MM - height / 2 - 5, -4)), nail.clone().add(new Vector3(width / 2 + 3, 6, 10))),
       onHover: (isHovered) => {
         this.lift.aim(isHovered ? 1 : 0)
         if (isHovered) this.touch(0.5)
@@ -114,11 +112,13 @@ export class SpareLabel implements Body {
     const words = ['New shelf', ...this.names].map((text, index): PaperText => ({ ...size, text, size: this.letters, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 }))
     // The tags of the ring are cards also in a room with tapes. The material of a tape is white, so the picture has the color of the card.
     const card = this.tape ? { ground: tokens['color.paper.light'], ink: tokens['color.ink.print'] } : null
-    this.sheet = new TextSheet([...words, { ...size, text: '', size: this.letters, font: 'font.label', tape: card, lines: 1 }], density)
+    const patch = (tape: NonNullable<PaperText['tape']> | null): PaperText => ({ ...size, text: '', size: this.letters, font: 'font.label', tape, lines: 1 })
+    // The strings of the ring have their color from the picture too, so the ring is one drawing with its papers.
+    this.sheet = new TextSheet([...words, patch(card), patch({ ground: tokens['color.twine'], ink: tokens['color.ink.print'] })], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0), { corner: 0.4 }).translate(0, size.height / 2, 0), this.material)
-    this.paper.position.set(0, -TWINE, 5.2)
+    this.paper.position.set(0, -SPARE_DROP_MM, 5.2)
     this.paper.receiveShadow = true
     this.first.add(this.paper)
     this.onPrint()
@@ -138,6 +138,11 @@ export class SpareLabel implements Body {
   /** The part of the picture with a card without words. */
   get blankRect() {
     return this.sheet?.rectOf(this.names.length + 1) ?? null
+  }
+
+  /** The part of the picture with the color of a string. */
+  get twineRect() {
+    return this.sheet?.rectOf(this.names.length + 2) ?? null
   }
 
   private showParts() {

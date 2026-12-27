@@ -1,6 +1,6 @@
 import type { LabelDraftView, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
-import { CylinderGeometry, Group, Mesh } from 'three'
+import { CylinderGeometry, Group, MathUtils, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
@@ -317,7 +317,7 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   const brass = new Mesh(look.holder(), materials.holder)
   brass.position.y = middle
   brass.castShadow = brass.receiveShadow = true
-  const paper = createPaperSheet(materials, own.width, own.height, materials.blankTape ?? materials.lowCard)
+  const paper = createPaperSheet(materials, own.width, own.height, materials.flyingLabel)
   const paperGroup = new Group()
   paperGroup.add(paper.parts[1] ?? new Group())
   paperGroup.position.set(0, middle, 0.8)
@@ -345,6 +345,7 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   return {
     parts: [brass, paperGroup, pull],
     onWay: (value) => {
+      materials.lightLabel(MathUtils.smoothstep(value, 0.02, 0.5))
       const open = Math.max(0, Math.min(1, (value - 0.35) / 0.65))
       const up = (1 - open) * (tag + TAG.gap / unit)
       hanging.position.y = up - down

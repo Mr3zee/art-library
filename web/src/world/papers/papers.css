@@ -494,7 +494,7 @@
   background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.08em no-repeat;
 }
 
-:where(:root[data-keys]) .old-label:focus-visible span {
+:root[data-keys] .old-labels .old-label:focus-visible span {
   text-decoration: none;
 }
 

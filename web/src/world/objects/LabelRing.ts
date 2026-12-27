@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
@@ -9,7 +9,8 @@ import { joinGeometries } from './joinGeometries.ts'
 import { labelPaper } from './labelForm.ts'
 import { createPaper, PAPER_MM } from './paperSheet.ts'
 import { at, WALL_Z } from './parts.ts'
-import { RING_HANG_MM, ringPlace } from './ringPlace.ts'
+import { buildPin } from './ringForm.ts'
+import { RING_HANG_MM, ringPlace, sparePin } from './ringPlace.ts'
 import { planTags, QUESTION, RING, RING_LOW, RING_TAGS, type TagPlace } from './ringPlan.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -41,7 +42,7 @@ export interface OldLabel {
 }
 
 /** The spare label prints the names of the old ones. */
-type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf' | 'blankRect'>
+type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf' | 'blankRect' | 'twineRect'>
 
 /** A tag on the ring with its loop. It keeps its place between the other ones as long as it is on the ring. */
 interface RingTag {
@@ -90,7 +91,7 @@ export class LabelRing implements Body {
   private readonly motor: Motor
   private readonly tags: readonly RingTag[]
   private readonly question: { group: Group; card: Mesh; eyelet: Mesh; height: Spring }
-  /** At rest, all brass is one drawing with the hook, and all papers are one. In a motion, each tag has its own ones. */
+  /** At rest, all brass is one drawing with the hook, and all papers are one with their strings. In a motion, each tag has its own ones. */
   private readonly hookMesh: Mesh
   private readonly ringMesh: Mesh
   private readonly allBrass: Mesh
@@ -124,12 +125,13 @@ export class LabelRing implements Body {
     this.top = room.height - this.hook.y
     const half = TAG.width / 2 + 2
     this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, 7, 8)))
-    this.hookMesh = new Mesh(buildHook(), materials.brass)
-    this.ringMesh = new Mesh(buildRing(), materials.brass)
-    this.allBrass = new Mesh(new BufferGeometry(), materials.brass)
+    const pin = sparePin(room).sub(this.hook)
+    this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin().translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
+    this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
+    this.allBrass = new Mesh(new BufferGeometry(), materials.ringBrass)
     this.allPapers = new Mesh(new BufferGeometry(), materials.oldLabel)
     this.leavingPaper = new Mesh(new BufferGeometry(), materials.oldLabel)
-    this.twine = new Mesh(new BufferGeometry(), materials.twine)
+    this.twine = new Mesh(new BufferGeometry(), materials.oldLabel)
     const start = planTags([])
     this.tags = Array.from({ length: RING_TAGS }, (_, index) => this.createTag(index))
     const question = { card: new Mesh(new BufferGeometry(), materials.oldLabel), eyelet: this.createEyelet() }
@@ -142,6 +144,7 @@ export class LabelRing implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
+    for (const mesh of [this.hookMesh, this.allBrass]) mesh.onBeforeRender = materials.lightBrass
     // The shadow of a thread is thinner than a point of the shadow picture.
     this.twine.castShadow = false
     this.twine.userData[SOLID] = true
@@ -152,7 +155,7 @@ export class LabelRing implements Body {
   private createEyelet(): Mesh {
     const brass = new SolidBuilder()
     addEyelet(brass, 0, 0, 0)
-    return new Mesh(brass.build(), this.materials.brass)
+    return new Mesh(brass.build(), this.materials.ringBrass)
   }
 
   private createTag(index: number): RingTag {
@@ -368,6 +371,7 @@ export class LabelRing implements Body {
       if (tag.strip.visible) bendStrip(tag.strip.geometry, tag.tucked.value, strip)
     }
     set(this.question.card, buildCard(QUESTION, blank, QUESTION_SEED))
+    this.strung = ''
     // The joined papers are old.
     this.isApart = true
   }
@@ -444,6 +448,7 @@ export class LabelRing implements Body {
     this.allBrass.visible = isWhole
     this.ringMesh.visible = !isWhole
     this.allPapers.visible = !this.isApart
+    this.twine.visible = this.isApart
     for (const { group, card, strip, eyelet, label, isExpected, isStub } of this.tags) {
       group.visible = true
       card.visible = this.isApart
@@ -472,15 +477,25 @@ export class LabelRing implements Body {
     if (key === this.strung) return
     this.strung = key
     this.twine.geometry.dispose()
-    this.twine.geometry = buildLoops(loops)
+    this.twine.geometry = this.dye(buildLoops(loops))
   }
 
-  /** Makes one drawing of all papers, and one of all brass. */
+  /** The strings have the material of the papers, and their color is a part of the picture. */
+  private dye(strings: BufferGeometry): BufferGeometry {
+    const [left, low, width, height] = this.spare?.twineRect ?? NOWHERE
+    const { count } = strings.getAttribute('position')
+    const each = (values: readonly number[]) => new BufferAttribute(new Float32Array(Array.from({ length: count }, () => values).flat()), values.length)
+    strings.setAttribute('pictureRect', each([left + width / 2, low + height / 2, 0, 0]))
+    strings.setAttribute('spread', each([1, 1]))
+    return strings
+  }
+
+  /** Makes one drawing of all papers with their strings, and one of all brass. */
   private join(isApart: boolean) {
     this.isApart = isApart
     if (isApart) return
     const move = (mesh: Mesh, group: Group) => mesh.geometry.clone().applyMatrix4(new Matrix4().makeTranslation(group.position))
-    const papers = [...this.tags.flatMap(({ card, strip, group, label, isExpected, isStub }) => [move(card, group), ...(label && !isExpected && !isStub ? [move(strip, group)] : [])]), move(this.question.card, this.question.group)]
+    const papers = [...this.tags.flatMap(({ card, strip, group, label, isExpected, isStub }) => [move(card, group), ...(label && !isExpected && !isStub ? [move(strip, group)] : [])]), move(this.question.card, this.question.group), this.twine.geometry.clone()]
     const brass = [...this.tags, this.question].map(({ eyelet, group }) => move(eyelet, group))
     for (const [mesh, parts] of [[this.allPapers, papers], [this.allBrass, [this.hookMesh.geometry, this.ringMesh.geometry, ...brass]]] as const) {
       mesh.geometry.dispose()

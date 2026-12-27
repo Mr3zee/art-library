@@ -13,6 +13,11 @@ import { bakeOak, bakeSurface } from './surfaces.ts'
 
 export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['materials']
 
+/**
+ * The light at night on the ring of old labels when the reader is near: `share` of the light of the wall changes into a light that is `page` times as
+ * strong as on a page in the hand. It gets the tone of the night, so it is weaker on the screen. The brass reflects `brass` times more.
+ */
+const NEAR_AT_NIGHT = { share: 0.5, page: 2.2, brass: 1.6 }
 /** The way from the bulb to the rim along the inner side of a shade. */
 const SHADE_MM = 110
 
@@ -51,16 +56,41 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       : paper(shelf, false, light)
   /** The old labels hang on the wall, and the reader comes to them. From 0 for the light of the wall to 1 for the light of a page in the hand. */
   const near = { value: 0 }
+  // By night, only a part of the light of the wall changes. So the papers keep their shadows and the tone of the night, and they don't glow.
+  const nearNight = { get value() { return shared.night.uNight.value * near.value * NEAR_AT_NIGHT.share } }
   const nearLight: NightUniforms = {
-    uNight: { get value() { return shared.night.uNight.value * near.value } },
-    uNightPage: shared.night.uNightPage,
+    uNight: nearNight,
+    uNightPage: { value: shared.night.uNightPage.value.clone().multiplyScalar(NEAR_AT_NIGHT.page) },
     uDayPage: { get value() { return shared.night.uDayPage.value * near.value } },
-    uOwnLight: near,
+    uOwnLight: { value: 0 },
+  }
+  const ringBrass = brass()
+  const brassTone = ringBrass.color.clone()
+  /** The hook and the ring get the same light as the papers on them. Metal has no light of its own, so it reflects more of the light around it. */
+  const lightBrass = () => {
+    ringBrass.color.copy(brassTone).multiplyScalar(1 + NEAR_AT_NIGHT.brass * near.value * shared.night.uNight.value)
+  }
+  /** The label between its place on the wall and the hand. From 0 for the light of the wall to 1 for the light of a page in the hand. */
+  const inHand = { value: 1 }
+  const [onWall, byHand] = [new Color(tokens['color.paper.base']), new Color(tokens['color.paper.light'])]
+  const handLight: NightUniforms = {
+    uNight: { get value() { return shared.night.uNight.value * inHand.value } },
+    uNightPage: shared.night.uNightPage,
+    uDayPage: { get value() { return shared.night.uDayPage.value * inHand.value } },
+    uOwnLight: inHand,
+  }
+  const flyingLabel = tape
+    ? createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
+    : createSolidMaterial(
+        { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+        { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: handLight },
+      )
+  /** A paper has one light at each place, so it gets the light of the wall before it is there. @param share from 0 on the wall to 1 in the hand */
+  const lightLabel = (share: number) => {
+    inHand.value = share
+    if (!tape) flyingLabel.color.lerpColors(onWall, byHand, share)
   }
   const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
-
-  /** A tape that the user types on. Paper in the hand has the material of the other papers. */
-  const blankTape = tape && createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
 
   /** Glass that melted on steel: it shines, and it is a little uneven. */
   const glaze = { roughness: 0.2, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.1, 0.1) }
@@ -96,6 +126,10 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     spareLabel: label(),
     /** The papers of the ring. They have the picture of `spareLabel`. */
     oldLabel: Object.assign(label(undefined, nearLight), { near }),
+    /** The hook and the ring. `lightBrass` gives it its light. */
+    ringBrass,
+    /** The label that goes to the hand and back. `lightLabel` gives it its light. */
+    flyingLabel,
     /** The words on the signs of the ways. The picture has the color of the enamel. */
     waySign: createSolidMaterial({ ...glaze, color: 'white', side: DoubleSide }, { hasPictures: true, tile: surfaces.paper.tile, raised: 0.35 }),
     wayEnamel: createSolidMaterial({ ...glaze, color: ways.enamel }, { tile: surfaces.paper.tile }),
@@ -173,14 +207,13 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     all.wainscot.color.set(lowerWall)
   }
   return {
-    materials: { ...all, blankTape, shelves, counterOf, paintWalls, featherBend: feathers.bend },
+    materials: { ...all, lightLabel, lightBrass, shelves, counterOf, paintWalls, featherBend: feathers.bend },
     finish: () => {
       baker.finish()
     },
     dispose: () => {
       baker.dispose()
       disposeMaterials(all)
-      blankTape?.dispose()
     },
   }
 }
