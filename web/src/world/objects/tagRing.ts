@@ -6,16 +6,17 @@ import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TAG } from './tagForm.ts'
 
-/** The screw plate on the wall. Most of it is below the hook, so the ring is in front of it. */
-const PLATE = { width: 14, top: 5, bottom: -16, depth: 1.8 }
+/** The screw plate on the wall. It is low, because the rail of the boards is just below it. Its screws are beside the ring, so the reader sees both. */
+const PLATE = { width: 27, top: 5, bottom: -8.4, depth: 1.8, screw: 10 }
 
 /** The hook with its plate and its two screws. The origin is the place where the ring rests. */
 export function buildHook(): BufferGeometry {
   const brass = new SolidBuilder()
   const wall = -RING.out
   brass.plate({ x: -PLATE.width / 2, y: PLATE.bottom, z: wall, width: PLATE.width, height: PLATE.top - PLATE.bottom, depth: PLATE.depth, bevel: 0.6, round: 4, crown: 0.2, corners: 6 })
-  addScrew(brass, 0, PLATE.top - 4, wall + PLATE.depth - 0.1, 2, 0.5)
-  addScrew(brass, 0, PLATE.bottom + 4, wall + PLATE.depth - 0.1, 2, -0.7)
+  const middle = (PLATE.top + PLATE.bottom) / 2
+  addScrew(brass, -PLATE.screw, middle, wall + PLATE.depth - 0.1, 2, 0.5)
+  addScrew(brass, PLATE.screw, middle, wall + PLATE.depth - 0.1, 2, -0.7)
   // The wire comes out of the plate, goes up a little, and has its lowest place at the ring.
   const end = [0, 6, 7] as const
   brass.add(tube([[0, -5, wall + 1], [0, -4.4, wall + 6], [0, 0.6, wall + 14], [0, 1.7, -9], [0, 0, 0], [0, 1.2, 3.8], end], RING.hook), at(0, 0, 0))

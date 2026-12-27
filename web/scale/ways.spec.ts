@@ -253,14 +253,14 @@ test('the ring with its labels needs no texture, no light, and no frame at rest'
   await removeShelf(page, 'Classics', 'Other worlds')
   await expectStill(page)
   expect(await read()).toEqual(before)
-  // The brass, the twine, and all labels together.
+  // The brass, and all papers with their strings.
   expect(await page.evaluate(() => {
     let drawings = 0
     window.room.engine.objects.oldLabels.group.traverseVisible((object) => {
       if ('isMesh' in object) drawings++
     })
     return drawings
-  })).toBe(3)
+  })).toBe(2)
 })
 
 test('the ring isn’t in front of the spare label holder, and nothing is in front of the ring', { tag: NIGHTLY }, async ({ page }) => {

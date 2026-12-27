@@ -17,7 +17,7 @@ export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['ma
  * The light at night on the ring of old labels when the reader is near: `share` of the light of the wall changes into a light that is `page` times as
  * strong as on a page in the hand. It gets the tone of the night, so it is weaker on the screen. The brass reflects `brass` times more.
  */
-const NEAR_AT_NIGHT = { share: 0.5, page: 2.2, brass: 1.6 }
+const NEAR_AT_NIGHT = { share: 0.25, page: 2.2, brass: 0.8 }
 /** The way from the bulb to the rim along the inner side of a shade. */
 const SHADE_MM = 110
 
