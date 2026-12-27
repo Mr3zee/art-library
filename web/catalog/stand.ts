@@ -1,5 +1,5 @@
 import {
-  Box3, CanvasTexture, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
+  Box3, CanvasTexture, Color, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
   type InstancedBufferAttribute, type Material, type Scene,
 } from 'three'
 import type { Engine } from '../src/world/Engine.ts'
@@ -9,6 +9,7 @@ import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
 import type { Area } from '../src/world/books/Actor.ts'
 import type { ShownItem } from './pick.ts'
+import { maskOf } from './mask.ts'
 import { forgetWords, wordsInRoom } from './words.ts'
 
 /** A rectangle of the window in CSS pixels. */
@@ -89,6 +90,11 @@ export class Stand {
   /** The camera of a picture that doesn't follow the reader, see `Motion.keepsView`. */
   private view: PerspectiveCamera | null = null
 
+  /** The view of the last picture, for its mask. */
+  private last: { camera: PerspectiveCamera; width: number; height: number } | null = null
+  /** Only the thing itself is in the picture, without the things that carry it, see `Selection.fit`. */
+  private isAlone = false
+
   constructor(engine: Engine) {
     this.engine = engine
     this.picture = new Picture(engine.renderer, true)
@@ -121,14 +127,16 @@ export class Stand {
   }
 
   private get itemIds(): ReadonlySet<string> {
-    const { ids, selection: { itemsOf }, engine: { field } } = this
+    const { ids, isAlone, selection: { itemsOf, fit }, engine: { field } } = this
+    if (isAlone && Array.isArray(fit)) return new Set()
     if (itemsOf) for (const { place: { area, book }, mode } of field.visible) if (itemsOf.includes(area) && mode !== 'crate') ids.add(book.itemId)
     return ids
   }
 
   /** The objects of the selection. A path that leads to nothing is a mistake in the list of the elements. */
   private get parts(): Part[] {
-    return this.selection.parts.flatMap((path) => this.find(path))
+    const { isAlone, selection: { parts, fit = parts } } = this
+    return (!isAlone ? parts : fit === 'items' ? [] : fit).flatMap((path) => this.find(path))
   }
 
   private find(path: string): Part[] {
@@ -401,8 +409,9 @@ export class Stand {
    * @param around the angle to the side, and `above` the one from above, in degrees
    * @param isWide only the part in the window of the reader fills the picture
    * @param isLit with a light from the camera, because the lamps of the room don't reach the sides
+   * @param isPlain only what the room has: without the words of the page and without that light. The builds compare these pictures.
    */
-  turn(around: number, above: number, width: number, height: number, density: number, isWide: boolean, isLit: boolean) {
+  turn(around: number, above: number, width: number, height: number, density: number, isWide: boolean, isLit: boolean, isPlain = false) {
     const { camera: own } = this.engine.rig
     const inside = (value: number) => Math.min(1.1, Math.max(-1.1, value))
     const fitted = this.fittedBoxes.flat()
@@ -425,19 +434,61 @@ export class Stand {
     const [aside, up] = [(low.x + high.x) / 2 / half, (low.y + high.y) / 2 / half]
     camera.setViewOffset(width, height, (aside * height) / 2, (-up * height) / 2, width, height)
     // Without a place on the window, the words lie on the paper itself.
-    const restore = [this.placeInk(() => [0, 0, 0, 0]), this.showInk()]
+    const restore = [this.placeInk(() => [0, 0, 0, 0]), ...(isPlain ? [] : [this.showInk()])]
     own.updateMatrixWorld()
     const things = this.meshes.map(({ mesh }) => mesh)
     // The papers of an open item have the picture of their words in the room.
-    const words = this.papers.filter((paper) => !paper.closest('[data-picture]') && !paper.querySelector('[data-picture]')).map((paper) => wordsInRoom(paper, own, things, density * 2))
+    const words = isPlain ? [] : this.papers.filter((paper) => !paper.closest('[data-picture]') && !paper.querySelector('[data-picture]')).map((paper) => wordsInRoom(paper, own, things, density * 2))
     this.sideLight.position.copy(camera.position).sub(middle).normalize()
     try {
-      this.draw(camera, width, height, density, isLit ? [...words, this.sideLight] : words)
+      this.draw(camera, width, height, density, isLit && !isPlain ? [...words, this.sideLight] : words)
     } finally {
       for (const undo of restore) undo()
       for (const sheet of words) forgetWords(sheet)
     }
     this.showPapers(0, 0, 0)
+  }
+
+  /**
+   * The pixels of the last picture that show the element itself. They are the same with a white and with a black ground, and also without the things that
+   * carry the element. An edge and a clear glass mix with the ground, so they aren't in it.
+   *
+   * @param density the pixels of the mask for one CSS pixel of the picture
+   * @returns the bits as Base64, or `null` when the element has only words of the page
+   */
+  mask(density: number): { width: number; height: number; bits: string } | null {
+    const { last, picture, scene, wall, floor, contact, selection: { parts, items, itemsOf, fit } } = this
+    if (!last) throw new Error('There is no picture yet.')
+    if (parts.length + items.length === 0 && !itemsOf) return null
+    const before = { background: scene.background, wall: wall.material, floor: floor.material, hasContact: contact.visible }
+    const pictures: Uint8Array[] = []
+    try {
+      contact.visible = false
+      for (const isAlone of fit === undefined ? [false] : [false, true]) {
+        this.isAlone = isAlone
+        // The shadows of the things that are gone stay on the element.
+        picture.keepsShadows = isAlone
+        for (const color of [0xffffff, 0x000000]) {
+          scene.background = new Color(color)
+          wall.material = floor.material = new MeshBasicMaterial({ color, toneMapped: false })
+          this.draw(last.camera, last.width, last.height, density)
+          pictures.push(picture.read())
+          wall.material.dispose()
+        }
+      }
+    } finally {
+      this.isAlone = false
+      picture.keepsShadows = false
+      scene.background = before.background
+      Object.assign(wall, { material: before.wall })
+      Object.assign(floor, { material: before.floor })
+      contact.visible = before.hasContact
+    }
+    const [width, height] = [Math.floor(last.width * density), Math.floor(last.height * density)]
+    const { bits } = maskOf(pictures, width, height)
+    let text = ''
+    for (let at = 0; at < bits.length; at += 0x8000) text += String.fromCharCode(...bits.subarray(at, at + 0x8000))
+    return { width, height, bits: btoa(text) }
   }
 
   /** The picture without the words of the page, as a file. @param quality the quality of a WebP, or `null` for a PNG, which loses nothing */
@@ -476,6 +527,7 @@ export class Stand {
   /** @param more things that are only in this picture */
   private draw(camera: PerspectiveCamera, width: number, height: number, density: number, more: readonly Object3D[] = []) {
     const { engine: { renderer }, scene, canvas } = this
+    this.last = { camera, width, height }
     const before = { ratio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }
     const restore = this.isolate()
     // They are in the room only for this picture, so the product never draws them. Its watcher also gives each mesh the usual layer again.

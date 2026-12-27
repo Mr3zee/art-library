@@ -1,8 +1,14 @@
+import { isInMask, type Mask } from './mask.ts'
+import type { Seen, Step } from './review.ts'
+import type { Staged } from './staged.ts'
+
 /** The colors of a picture, four bytes for each pixel, from the upper left. */
 export interface Pixels {
   width: number
   height: number
   data: Uint8Array
+  /** The pixels of the element itself. Without a mask, all pixels count. */
+  mask?: Mask
 }
 
 /** A frame of a motion with its place in the time of the motion. */
@@ -17,6 +23,16 @@ export interface Look {
   stamp: string
   /** The words "commit, time" of the last shoot that a build looked at. */
   shot: string
+  /** All stamps of the element, the oldest one first. */
+  history: Step[]
+}
+
+/** What two shoots of an element have different. */
+export interface Found {
+  changed: Seen[]
+  added: Seen[]
+  /** A picture has another form, so the catalog shows another part of the element or its room. */
+  hasOtherView: boolean
 }
 
 /**
@@ -31,12 +47,6 @@ export const MOTION_TOLERANCE = { color: 24, pixels: 100 } as const
 const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */
 const STEPS_BESIDE = 1
-
-/** If two pictures can show the same: one can be larger, because a sheet with many pictures makes them all smaller. All sizes are rounded, so the height can be 2 pixels beside. */
-export function hasSameShape(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
-  const [small, large] = a.width < b.width ? [a, b] : [b, a]
-  return Math.abs((large.height * small.width) / large.width - small.height) <= 2
-}
 
 /** If the color of a pixel is far from all colors at its place in the other picture. */
 function isOther({ width, data }: Pixels, { data: other }: Pixels, x: number, y: number, color: number): boolean {
@@ -59,9 +69,12 @@ function isOther({ width, data }: Pixels, { data: other }: Pixels, x: number, y:
 export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: { color: number; pixels: number } = TOLERANCE): boolean {
   if (before.width !== after.width || before.height !== after.height) return false
   // A thin line that is gone is far from its old ground only in the direction from the old picture to the new one, so both directions count.
+  // The mask of both pictures counts, so a part of the element that is gone is another picture too.
+  const masks = [before, after].flatMap(({ mask }) => mask ?? [])
   let [gone, come] = [0, 0]
   for (let y = EDGE; y < after.height - EDGE; y++) {
     for (let x = EDGE; x < after.width - EDGE; x++) {
+      if (masks.length > 0 && !masks.some((mask) => isInMask(mask, x, y, after))) continue
       if (isOther(before, after, x, y, color)) gone++
       if (isOther(after, before, x, y, color)) come++
       if (gone > pixels || come > pixels) return false
@@ -79,14 +92,19 @@ export function isSameMotion(before: readonly Timed[], after: readonly Timed[], 
 }
 
 /**
- * The stamp of an element changes only when its look changes, because the reader must look at it again then.
+ * An element gets a new stamp only when it looks different or has something new, because the reader must look at it again then.
  *
  * @param shot the words "commit, time" of the shoot of now
- * @param pictures the names of all pictures and motions of now
- * @param same the names of the ones that look as in the last build
- * @returns the stamp of the last build when each picture was there before and looks the same. A picture that is gone changes nothing.
+ * @param build the words of the build of now
+ * @param found the differences to the shoot of the last stamp. A picture that is gone is no difference.
+ * @param staged the differences that come only from the catalog, see `staged.ts`
  */
-export function stampOf(last: Look | undefined, shot: string, pictures: readonly string[], same: ReadonlySet<string>): string {
-  if (!last) return shot
-  return last.shot === shot || pictures.every((name) => same.has(name)) ? last.stamp : shot
+export function nextLook(last: Look | undefined, shot: string, build: string, found: Found, staged: readonly Pick<Staged, 'since' | 'of' | 'why'>[]): Look {
+  if (!last) return { stamp: shot, shot, history: [{ stamp: shot, build, changed: [], added: [] }] }
+  if (last.shot === shot || found.changed.length + found.added.length === 0) return { ...last, shot }
+  const own = staged.filter(({ since }) => since === last.stamp)
+  const changed = found.changed.filter(({ of }) => !own.some((each) => each.of.includes(of)))
+  const isLookOther = changed.length + found.added.length > 0
+  const note = isLookOther ? (found.hasOtherView && changed.length > 0 ? 'another view' : undefined) : own.map(({ why }) => why).join('; ')
+  return { stamp: shot, shot, history: [...last.history, { stamp: shot, build, changed, added: found.added, ...(note === undefined ? {} : { note }) }] }
 }

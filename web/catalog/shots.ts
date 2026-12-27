@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { deflateRawSync } from 'node:zlib'
 import { fastClock, SCREEN_FRAME } from '../scale/clock.ts'
 import { rest } from '../scale/room.ts'
 import { prepare } from '../scale/silent.ts'
@@ -36,7 +37,7 @@ const SPEED = 8
 /** The papers say dates such as the last day of an invitation, so each shoot has the same day. */
 const DATE = Date.UTC(2026, 11, 1, 10)
 
-const MOTION = { width: 480, density: 2, heights: [270, 480] } as const
+const MOTION = { width: 480, density: 2, heights: [270, 480], mask: 0.5 } as const
 /** One picture for each 3 frames of the product: 20 in a second. A long motion has fewer. */
 const FRAMES_IN_PICTURE = 3
 const MOST_PICTURES = 64
@@ -60,6 +61,16 @@ export interface Still {
   height: number
   /** How much larger than in the product the element is, for the views from the front. */
   zoom: number | null
+  /** The file for the comparison with other shoots. A picture from the side has a light and words that the room doesn't have, so it has another one. */
+  look: string
+  mask: MaskFile | null
+}
+
+/** The pixels of the element itself, see `mask.ts`. A motion has one mask after the other in the file. */
+export interface MaskFile {
+  file: string
+  width: number
+  height: number
 }
 
 export interface Recorded {
@@ -73,6 +84,8 @@ export interface Recorded {
   height: number
   /** The time of the motion in the product. */
   milliseconds: number
+  /** One mask for each `every` milliseconds. */
+  mask: (MaskFile & { every: number }) | null
 }
 
 export interface Shots {
@@ -183,6 +196,20 @@ export async function crop(page: Page, { left, top, width, height, zoom }: Frame
   return take(page, width, height, hasPapers, quality)
 }
 
+type Bits = { width: number; height: number; bits: string } | null
+
+/** The mask of the last picture. */
+const takeMask = (page: Page, density: number): Promise<Bits> => page.evaluate((density) => window.stand.mask(density), density)
+
+/** Keeps masks of one size in a file. A moment without the element has an empty mask. */
+function saveMasks(shots: Shots, name: string, masks: readonly Bits[]): MaskFile | null {
+  const size = masks.find((mask) => mask !== null)
+  if (!size) return null
+  const empty = Buffer.alloc(Math.ceil((size.width * size.height) / 8))
+  shots.files.set(name, deflateRawSync(Buffer.concat(masks.map((mask) => (mask ? Buffer.from(mask.bits, 'base64') : empty)))))
+  return { file: name, width: size.width, height: size.height }
+}
+
 /** The picture of the stand. The words of the page are only in a picture of the browser. */
 async function take(page: Page, width: number, height: number, hasPapers: boolean, quality: number | null): Promise<Buffer> {
   if (!hasPapers) {
@@ -257,7 +284,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const name = `${slug(state.name)}-front-day.webp`
       const size = { width: WINDOW.width * DENSITY, height: WINDOW.height * DENSITY }
       shots.files.set(name, await compose(desk, [{ file: await page.screenshot({ animations: 'allow' }), x: 0, y: 0, ...size }], size.width, size.height, QUALITY))
-      shots.stills.push({ state: state.name, light: 'day', view: 'front', file: name, ...size, zoom: 1 })
+      shots.stills.push({ state: state.name, light: 'day', view: 'front', file: name, ...size, zoom: 1, look: name, mask: null })
       if (state.onlyDay) shots.notes.push(`${state.name}: only by day. ${state.onlyDay}`)
       return
     }
@@ -288,11 +315,14 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       // With a list in `fit`, the papers are only around the element, and they can lie anywhere in the window.
       const isInWindow = element.isWide === true && hasPapers && !Array.isArray(state.fit ?? element.fit)
       const rect = element.isWide ? inWindow(whole, isGround || isInWindow ? 0 : undefined) : whole
-      const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
-        const name = `${slug(state.name)}-${view}-${light}.webp`
+      const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null, plain?: Buffer) => {
+        const base = `${slug(state.name)}-${view}-${light}`
+        const [name, look] = [`${base}.webp`, plain ? `${base}-plain.webp` : `${base}.webp`]
+        const mask = saveMasks(shots, `${base}.mask`, [await takeMask(page, 1)])
+        if (plain) shots.files.set(look, plain)
         const size = { width: width * DENSITY, height: height * DENSITY }
         shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY) : file)
-        shots.stills.push({ state: state.name, light, view, file: name, ...size, zoom })
+        shots.stills.push({ state: state.name, light, view, file: name, ...size, zoom, look, mask })
       }
       const wanted = frame(rect, WIDTH, HEIGHTS, isGround ? 1 : undefined)
       const front = isInWindow ? stayInWindow(wanted) : wanted
@@ -300,8 +330,11 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
         const [around, above] = turn ?? TURN
-        await page.evaluate(([around, above, width, height, density, isWide, isLit]) => { window.stand.turn(around, above, width, height, density, isWide, isLit) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true, light === 'day'] as const)
-        await save('side', await take(page, WIDTH, front.height, false, QUALITY), WIDTH, front.height, null)
+        const from = async (isPlain: boolean) => {
+          await page.evaluate(([around, above, width, height, density, isWide, isLit, isPlain]) => { window.stand.turn(around, above, width, height, density, isWide, isLit, isPlain) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true, light === 'day', isPlain] as const)
+          return take(page, WIDTH, front.height, false, QUALITY)
+        }
+        await save('side', await from(false), WIDTH, front.height, null, await from(true))
       }
       // A small element is larger than that from the front already.
       if (front.zoom >= NEAR) continue
@@ -404,15 +437,19 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const view = isInWindow ? stayInWindow(wanted) : wanted
   const every = Math.max(FRAMES_IN_PICTURE, Math.ceil(length / MOST_PICTURES))
   const pictures: Buffer[] = []
+  const masks: Bits[] = []
   const page = await startMotion(browser, server, element, motion, light)
   try {
     if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
     // Each frame has only its changes, and the noise of a compression would be a change too.
-    await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, null)) }, every)
+    await play(page, motion, async () => {
+      pictures.push(await crop(page, view, MOTION.density, hasPapers, null))
+      masks.push(await takeMask(page, MOTION.mask))
+    }, every)
   } finally {
     await page.context().close()
   }
-  await save(desk, motion, light, pictures, { width: view.width * MOTION.density, height: view.height * MOTION.density }, every, length, shots)
+  await save(desk, motion, light, pictures, { width: view.width * MOTION.density, height: view.height * MOTION.density }, every, length, shots, masks)
 }
 
 /** A page that isn't a part of the room fills the window. */
@@ -442,7 +479,7 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
 }
 
 /** Joins the pictures of a motion to the sheet of its frames. */
-async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots) {
+async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots, masks: readonly Bits[] = []) {
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
@@ -450,7 +487,8 @@ async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded
   const { file, frames } = await drawFrames(desk, pictures.map(urlOf), size, Math.round((every * 1000) / 60), PAUSE_MS)
   const name = `${slug(motion.name)}-${light}`
   shots.files.set(`frames-${name}.webp`, file)
-  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, ...size, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60) })
+  const mask = saveMasks(shots, `frames-${name}.mask`, masks.slice(0, pictures.length))
+  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, ...size, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60), mask: mask && { ...mask, every: Math.round((every * 1000) / 60) } })
 }
 
 /** All pictures of one element. A part that fails is an error in the result, and the other parts go on. */
