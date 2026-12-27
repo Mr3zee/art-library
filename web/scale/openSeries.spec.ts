@@ -395,6 +395,37 @@ test('Escape goes back one step at a time, and only the keyboard is enough', asy
   await closeSeries(page)
 })
 
+for (const seasons of [1, 5, 20]) test(`a press beside an open case shuts it, and it goes back, seasons: ${String(seasons)}`, async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, seasons)
+  // The strip is a paper, so a press between its buttons isn't a press beside the case.
+  const missed = await page.evaluate(() => {
+    const { left, top, width, height } = document.querySelector('.strip')?.getBoundingClientRect() ?? new DOMRect()
+    const points = Array.from({ length: 400 }, (_, index) => [left + (width * (index % 20 + 0.5)) / 20, top + (height * (Math.floor(index / 20) + 0.5)) / 20] as const)
+    return points.filter(([x, y]) => !document.elementFromPoint(x, y)?.closest('.series-page')).length
+  })
+  expect(missed).toBe(0)
+  await expectSolid(page, 'the case goes back', async () => {
+    await page.mouse.click(12, 320)
+    await expect.poll(() => pulled(page), 'The case never goes back.').toEqual({ away: null, way: 0, wall: 0 })
+    await rest(page)
+  })
+  await expect(table(page)).toHaveCount(0)
+  await expect(place(page, itemId)).toHaveCount(1)
+})
+
+test('a press beside the card of a season puts the card away, and the next one shuts the case', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 5)
+  await openCan(page)
+  await page.mouse.click(12, 320)
+  await expect(cardOf(page)).toHaveCount(0)
+  await rest(page)
+  expect((await pulled(page)).away).toBe(itemId)
+  await page.mouse.click(12, 320)
+  await expect.poll(() => pulled(page), 'The case never goes back.').toEqual({ away: null, way: 0, wall: 0 })
+})
+
 for (const seasons of [5, 20]) test(`one press on "Put back" closes a series of ${String(seasons)} seasons, also with a card and its note open`, async ({ page }) => {
   await openRoom(page)
   const itemId = await openSeries(page, seasons)

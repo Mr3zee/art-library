@@ -95,16 +95,20 @@ test('the strip and the tag call a can a can, and a case a case', async ({ page 
   const kindOf = (itemId: string) => page.evaluate((itemId) => (window.room.engine.field.bookOf(itemId)?.case ? 'case' : 'can'), itemId)
   const things = await Promise.all((await idsOf(page)).map(async (itemId) => ({ itemId, kind: await kindOf(itemId) })))
   expect(things.map(({ kind }) => kind).sort()).toEqual(['can', 'can', 'case'])
+  const said: string[] = []
   for (const { itemId, kind } of things) {
     await group(page).locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
     await rest(page)
     await strip(page).getByRole('button', { name: 'Let it fall' }).press('Enter')
     await rest(page)
     await expect(strip(page)).toContainText(new RegExp(`The ${kind} is gone for good\\.|Gone for good, with `))
+    said.push(await strip(page).locator('small').innerText())
     expect(await stateOf(page)).toMatchObject({ tag: `1 ${kind} will fall` })
     await page.keyboard.press('Escape')
     await rest(page)
   }
+  expect(said).toContain('The can is gone for good.')
+  expect(said).toContain('The case is gone for good.')
   await openCrate(page, 'full', 0, 'films')
   for (const kind of ['can', 'case'] as const) {
     const thing = await page.evaluate((kind) => {
