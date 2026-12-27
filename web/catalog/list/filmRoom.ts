@@ -45,7 +45,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-trolley', name: 'Trolley of the wishlist', room: 'films', zone: 'Trolley', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:cart', 'piece:cart boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.2, 0.1] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign'], ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
+    ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign', 'piece:cart', 'piece:cart boards'], fit: ['objects.sign'], context: 'The trolley that it stands on.', ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', context: 'The two brass clamps hold it on a post of the trolley, which is not here.', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
@@ -95,7 +95,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.6] }], motions: [],
+    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [24, 8], states: [{ name: 'At rest', near: [0.3, 0.6] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-floor', name: 'Floor of the film room', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['piece:floor'], context: 'The wall and the crate. The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [-20, 40], states: [{ name: 'At rest', near: [0.3, 0.97] }], motions: [],
