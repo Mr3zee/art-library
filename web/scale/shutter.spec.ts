@@ -13,7 +13,7 @@ interface Log {
   knobAtLift: { end: number; left: number } | null
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
-  /** The largest distance in a frame between the end of the filled part of the slot and the middle of the knob, in pixels. */
+  /** The largest distance in a frame from the end of the filled part of the slot to the way of the knob during the reads, in pixels. */
   fillError: number
   opacity: number
   /** The room at the start of the lift, see `describe`. */
@@ -104,9 +104,12 @@ function watch() {
       const run = root.querySelector('.first-run')?.getBoundingClientRect()
       const knob = root.querySelector('.first-knob')?.getBoundingClientRect()
       const fill = root.querySelector('.first-fill')?.getBoundingClientRect()
-      if (run && knob && fill) {
+      // In WebKit, the first read of a moving thing in a frame can show an older moment than the next read, also for the same thing. So the fill
+      // must be between the places of the knob before and after it.
+      const knobAfter = root.querySelector('.first-knob')?.getBoundingClientRect()
+      if (run && knob && fill && knobAfter) {
         log.knob.push((knob.left - run.left) / run.width)
-        log.fillError = Math.max(log.fillError, Math.abs(fill.right - knob.left))
+        log.fillError = Math.max(log.fillError, Math.min(knob.left, knobAfter.left) - fill.right, fill.right - Math.max(knob.left, knobAfter.left))
       }
       log.opacity = Math.min(log.opacity, Number(getComputedStyle(root).opacity))
       const status = root.querySelector('[role=status]')?.textContent ?? ''
