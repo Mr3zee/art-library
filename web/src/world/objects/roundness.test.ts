@@ -123,9 +123,12 @@ void test('some boards are mirrored, a wall never is, and the frame of the red c
 })
 
 void test('the cut end of a wide board shows arcs, and a thin strip or a shelf doesn\'t pay for them', () => {
-  assert.ok(board(1, { width: 300, height: 60, depth: 20 }).getAttribute('position').count > 24)
-  assert.equal(board(1, { width: 300, height: 22, depth: 250 }).getAttribute('position').count, 24)
-  assert.equal(board(1, { width: 300, height: 9, depth: 9 }).getAttribute('position').count, 24)
+  const triangles = (size: { width: number; height: number; depth: number }) => (board(1, size).getIndex()?.count ?? 0) / 3
+  // A block has six faces, twelve edges, and eight corners.
+  const plain = 6 * 2 + 12 * 2 + 8
+  assert.ok(triangles({ width: 300, height: 60, depth: 20 }) > plain)
+  assert.equal(triangles({ width: 300, height: 22, depth: 250 }), plain)
+  assert.equal(triangles({ width: 300, height: 9, depth: 9 }), plain)
 })
 
 void test('a hollow of a turned piece is darker than its rim', () => {

@@ -73,7 +73,7 @@ export const room: RoomDescription = {
     labels: 'boards',
     spareLabel: 'wall',
     oldLabels: 'wall',
-    crate: 'floor',
+    crate: 'opening',
     doors: 'boards',
     deskBell: 'wall',
     friendsRack: 'cabinet',
