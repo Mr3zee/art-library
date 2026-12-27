@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Box3, Euler, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Object3D } from 'three'
 import './fakeBrowser.ts'
 
-const { BOARD, buildEyelet, buildFoot, buildFrame, buildString, buildTag, FOOT, HANG, HOOK, KEY_HANG, LEAN, SHOE, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
+const { BOARD, buildEyelet, buildFoot, buildFrame, buildShoe, buildString, buildTag, FOOT, HANG, HOOK, KEY_HANG, LEAN, SHOE, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
 const { BrassKey } = await import('../src/world/keeper/BrassKey.ts')
 const { KEY_PLACE, keyShare } = await import('../src/world/keeper/keeperPlan.ts')
 const { KeyTagPaper } = await import('../src/world/keeper/KeyTagPaper.ts')
@@ -136,8 +136,13 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   const origin = desk.group.position.clone()
   // The desk top is at Y = 0, and the card slot at Z = 0. The things in the drawer are below the top.
   const things = solidsOf(desk.group, (mesh) => mesh.userData[SOLID] === true).map((box) => box.translate(origin.clone().negate())).filter(({ max }) => max.y > 0.01)
-  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && max.y < 8
-  const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box))]
+  // The pulley of the cord is behind the left stop, where the shoe never comes.
+  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && (max.y < 5 || max.x < rail.left)
+  // The plate of the catch is as high as the wood. The shoe goes over it.
+  const isOfCatch = ({ min, max }: Box3) => min.x > rail.catch.from - 12 && max.x < rail.catch.to + 5 && max.y < 0.2
+  const plate = things.filter(isOfCatch)
+  assert.ok(plate.length > 0 && plate.every(({ max }) => max.y < SHOE.lip.bottom), 'The shoe rubs on the plate of the catch.')
+  const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box) && !isOfCatch(box))]
   assert.ok(track.length > 10 && others.length > 5)
   // A card that is up leans back from the slot, and its front is the nearest thing to the board.
   others.push(...Object.values(desk.cards.groups).flatMap((card) => solidsOf(card, () => true)).map((box) => new Box3(new Vector3(box.min.x, 0, box.min.z), box.max)).map((box) => box.translate(origin.clone().negate())))
@@ -156,7 +161,7 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   assert.ok(nearest > 3, `The nearest thing is ${nearest.toFixed(2)} mm away.`)
   // The bead is in the channel of the shoe, and nothing rubs.
   const shoe = solidsOf(board.group, (mesh) => mesh.userData[SOLID] === true).filter(({ max }) => max.y <= SHOE.top + 0.01)
-  assert.equal(shoe.length, 3)
+  assert.equal(shoe.length, 4)
   const bead = track.filter(({ min, max }) => max.x - min.x > 1000)
   const rub = Math.min(...shoe.flatMap((own) => bead.map((other) => spaceTo(own, other))))
   assert.ok(rub > 0.1 && rub < 0.5, `The shoe is ${rub.toFixed(2)} mm from the rail.`)
@@ -166,6 +171,17 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   const gap = KEY_PLACE.atKeeper - KEY_PLACE.halfWidth - rail.left
   assert.ok(gap > 0 && gap <= 1, `The shoe is ${String(gap)} mm from the stop.`)
   assert.equal(SHOE.width, 2 * KEY_PLACE.halfWidth)
+})
+
+void test('each face of the shoe looks out of the brass', () => {
+  const shoe = buildShoe()
+  const [corners, normal, order] = [cornersOf(shoe), shoe.getAttribute('normal'), shoe.getIndex()]
+  for (let index = 0; index < (order?.count ?? 0); index += 3) {
+    const [a = 0, b = 0, c = 0] = [0, 1, 2].map((step) => order?.getX(index + step) ?? 0)
+    const [one, two, three] = [corners[a], corners[b], corners[c]].map((corner) => corner ?? new Vector3()) as [Vector3, Vector3, Vector3]
+    const out = two.clone().sub(one).cross(three.clone().sub(one))
+    if (out.length() > 1e-4) assert.ok(out.dot(new Vector3().fromBufferAttribute(normal, a)) > 0, `A face looks into the shoe at ${one.toArray().join()}.`)
+  }
 })
 
 void test('a thing without its back looks the same from each side where the camera can be', () => {

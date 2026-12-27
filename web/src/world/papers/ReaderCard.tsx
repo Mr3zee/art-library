@@ -46,10 +46,21 @@ const STILL_PX = 5
 export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
   const { isCardUp, isOut, cards } = desk
   const isKnown = card.phase !== 'UNKNOWN'
-  /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, and the end of a session. */
+  /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, the end of a session, and a press on a line of the own card. */
   const [shown, setShown] = useState(card)
-  const isSame = (shown.account === null) === (card.account === null) && (shown.phase === 'UNKNOWN') === !isKnown
-  if (isSame && shown !== card) setShown(card)
+  const isSame = (shown.account === null) === (card.account === null) && (shown.phase === 'UNKNOWN') === !isKnown && (card.account === null || shown.form?.kind === card.form?.kind)
+  /** The card that goes behind the other one. It keeps its words until the other card covers them. */
+  const [leaving, setLeaving] = useState<ReaderCardView | null>(null)
+  if (isSame && shown !== card) {
+    if (engine && shown.form && card.form && isNewCard(shown) !== isNewCard(card)) setLeaving(shown)
+    setShown(card)
+  }
+  useLayoutEffect(() => {
+    if (!leaving) return
+    engine?.objects.desk.whenTurned(() => {
+      setLeaving(null)
+    })
+  }, [engine, leaving])
   const latest = useRef(card)
   useLayoutEffect(() => {
     latest.current = card
@@ -80,9 +91,13 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
     </DeskPaper>
   )
   const behind = (name: 'reader' | 'new', title: string, lines: readonly string[]) => (
-    <DeskPaper engine={engine} name={name} className="reader-card card-behind" size={DESK.card} unit={plan.unit} isInert={!isActive || !cards.hasOther}>
+    <DeskPaper engine={engine} name={name} className="reader-card card-behind" size={DESK.card} unit={plan.unit} isInert={!isActive || !cards.hasOther || leaving !== null}>
       <Rules />
-      <Blank title={title} library={library} lines={lines} userName={userName} />
+      {leaving?.form && isNewCard(leaving) === (name === 'new') ? (
+        <Form key={leaving.form.kind} card={leaving} form={leaving.form} model={null} isActive={false} desk={desk} announce={announce} />
+      ) : (
+        <Blank title={title} library={library} lines={lines} userName={userName} />
+      )}
       <button type="button" className="card-tab" onClick={() => { model.openForm(name === 'new' ? 'REGISTER' : 'SIGN_IN') }}>
         {t(name === 'new' ? 'desk.card.behind.new.spoken' : 'desk.card.behind.reader.spoken')}
       </button>
@@ -101,6 +116,8 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
     </>
   )
 }
+
+const isNewCard = ({ form }: ReaderCardView) => form?.kind === 'REGISTER'
 
 /** The hand pushes the card into the slot, or pulls it out. A press on the upper edge pushes it too. */
 function useHand(engine: Engine | null, unit: number, isActive: boolean, { push, pull }: { push: () => void; pull: (() => void) | null }) {
@@ -124,12 +141,13 @@ function useHand(engine: Engine | null, unit: number, isActive: boolean, { push,
       paper.removeEventListener('pointerup', end)
       paper.removeEventListener('pointercancel', end)
       delete paper.dataset['held']
-      desk.dropCard()
-      if (up.type === 'pointercancel') return
+      const isDone = up.type !== 'pointercancel'
       const distance = distanceOf(up)
+      const isPushed = isDone && distance < -PUSH_MM
+      desk.dropCard(isPushed)
       const isStill = Math.hypot(up.clientX - startX, up.clientY - startY) < STILL_PX
-      if (distance < -PUSH_MM || (isStill && isEdge)) push()
-      else if (distance > PULL_MM) pull?.()
+      if (isPushed || (isDone && isStill && isEdge)) push()
+      else if (isDone && distance > PULL_MM) pull?.()
     }
     paper.addEventListener('pointermove', onMove)
     paper.addEventListener('pointerup', end)
@@ -149,7 +167,13 @@ interface SideProps {
   announce: (text: string) => void
 }
 
-function Form({ card, form, model, desk, isActive, announce }: SideProps & { form: ReaderFormView }) {
+interface FormProps extends Omit<SideProps, 'model'> {
+  form: ReaderFormView
+  /** `null`: the card goes behind the other one, and nobody writes on it. */
+  model: ReaderCardViewModel | null
+}
+
+function Form({ card, form, model, desk, isActive, announce }: FormProps) {
   const { kind, fields, isSending } = form
   const root = useRef<HTMLFormElement>(null)
   const noteId = useId()
@@ -168,7 +192,8 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
     if (isTyping && !isRefused) return
     const next = inputs.find((input) => input.name === wrongField) ?? inputs.find((input) => input.value === '') ?? inputs[0]
     next?.focus({ preventScroll: true })
-    if (kind === 'DISPLAY_NAME') next?.select()
+    // The pen goes behind the old name.
+    if (kind === 'DISPLAY_NAME') next?.setSelectionRange(next.value.length, next.value.length)
     // Only the answer of the server moves the pen, and not a note that comes or goes while the user types.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, isSending, kind])
@@ -226,7 +251,7 @@ interface LineProps {
   isNew: boolean
   isSending: boolean
   noteId: string
-  model: ReaderCardViewModel
+  model: ReaderCardViewModel | null
 }
 
 function Line({ field, isNew, isSending, noteId, model }: LineProps) {
@@ -255,23 +280,23 @@ function Line({ field, isNew, isSending, noteId, model }: LineProps) {
         enterKeyHint="done"
         dir="auto"
         onChange={(event) => {
-          model.type(field.field, event.target.value)
+          model?.type(field.field, event.target.value)
         }}
         onBlur={() => {
-          model.finishField(field.field)
+          model?.finishField(field.field)
         }}
       />
     </label>
   )
 }
 
-/** The printed lines: a red one below the head of the card, and four blue ones. */
+/** The printed lines: a red one below the head of the card, and four blue ones. The red one ends before the round edge of the card. */
 function Rules() {
   const { width, height } = DESK.card
   return (
     <svg className="card-rules" viewBox={`0 0 ${String(width)} ${String(height)}`} preserveAspectRatio="none" aria-hidden>
       {[22.6, 38.8, 54.8, 70.8, 86.8].map((y) => (
-        <line key={y} x1={y < 30 ? 0 : 7} x2={y < 30 ? width : width - 7} y1={y} y2={y} />
+        <line key={y} x1={y < 30 ? 1.2 : 7} x2={width - (y < 30 ? 1.2 : 7)} y1={y} y2={y} />
       ))}
     </svg>
   )

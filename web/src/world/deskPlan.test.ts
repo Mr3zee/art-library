@@ -35,6 +35,7 @@ void test('in the library view, the desk is below the window, and the bell stays
     const framing = frameRoom(width, height, room, tokens)
     const plan = planDesk(framing, tokens)
     assert.ok(look(height, plan.distance, plan.above.library, 0, 0, DESK.back) > height, name)
+    assert.ok(look(height, plan.distance, plan.above.library, 0, DESK.standing.height, DESK.standing.z) > height, `${name}: a thing on the desk is in the view.`)
     // The top of the window is so far above the bookcase after the camera went down.
     const space = framing.y + height / framing.scale / 2 - plan.sitDown - room.bookcase.top
     assert.ok(plan.sitDown > 0 && space >= BELL_SPACE_MM - 0.01, `${name}: ${String(space)}`)

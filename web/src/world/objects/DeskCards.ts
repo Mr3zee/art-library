@@ -22,12 +22,16 @@ const FRONT = -DESK.inSlot
 const BEHIND = -DESK.inSlotBehind
 const TIP = NAME_LINE_MM - CARD.height
 /** In the desk, with no part above it. */
-const GONE = -CARD.height - 4
+const GONE = -CARD.height - 8
 /** The steps of an exchange, in parts of its way: one card goes down into the slot, the other one steps to the front, and the first one comes up behind it. */
 const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [0.58, 1] } as const
 /** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
-const FOOT_SHADE = 9
-const EDGE_SHADE = 8
+const FOOT_SHADE = 6
+const EDGE_SHADE = 5
+/** They are thin shadows of paper: 0 is none, and 1 is black. */
+const SHADE_DARK = 0.62
+/** A pushed card stands still for so long. Then the desk has an answer, or the card comes back. */
+const HOLD_SECONDS = tokens['motion.fade'] / 1000
 
 /** What the desk does with the cards. */
 export interface CardsState {
@@ -61,6 +65,9 @@ export class DeskCards {
   private readonly out = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
   private wanted: CardsState = { state: 'gone', front: 'reader', hasOther: false, isTaken: false }
   private renewal: (() => void) | null = null
+  private onTurned: (() => void) | null = null
+  /** The hand pushed the card down and let it go. */
+  private held = 0
   private isDragged = false
   private exit = 400
   /** The slot is for another thing, or it isn't in front of the reader. No card comes up then. */
@@ -82,9 +89,11 @@ export class DeskCards {
     long.position.x = 12
     short.position.x = 4
     const wide = CARD.width / 2 - 0.8
-    const soft = (height: number) => new Mesh(fades([{ dark: [[-wide, 0, 0], [wide, 0, 0]], clear: [[-wide, height, 0], [wide, height, 0]] }]), materials.footShade)
+    // The corners go from the right to the left, so the shadows look to the reader.
+    const soft = (...heights: number[]) => new Mesh(fades(heights.map((height) => ({ dark: [[wide, 0, 0], [-wide, 0, 0]], clear: [[wide, height, 0], [-wide, height, 0]] })), SHADE_DARK), materials.footShade)
     this.foot = soft(FOOT_SHADE)
-    this.between = soft(EDGE_SHADE)
+    // Near the edge of the front card, the shadow has a narrow dark core.
+    this.between = soft(EDGE_SHADE, EDGE_SHADE / 4)
     this.shades.add(long, short, front, this.foot, this.between)
   }
 
@@ -97,6 +106,7 @@ export class DeskCards {
     const { state, front, hasOther, isTaken } = this.wanted
     if (state === next.state && front === next.front && hasOther === next.hasOther && isTaken === next.isTaken) return false
     this.wanted = next
+    this.held = 0
     if (next.isTaken && !isTaken) {
       playSound('slide-out', { weight: 0.1 })
       this.out.jump(this.hand.value > 0 ? this.hand.value / this.exit : 0)
@@ -111,6 +121,11 @@ export class DeskCards {
     this.renewal = show
   }
 
+  /** Calls the function one time, when the two cards have their new places. */
+  whenTurned(show: () => void) {
+    this.onTurned = show
+  }
+
   /** @param distance how far the hand is above the place where it took the card, in millimeters */
   drag(distance: number, canLeave: boolean) {
     this.isDragged = true
@@ -119,14 +134,22 @@ export class DeskCards {
     this.hand.jump(free)
   }
 
-  drop() {
+  /** @param isPushed the reader pushed the card into the slot. The slot holds it there, and it doesn't jump up from the hand. */
+  drop(isPushed: boolean) {
     this.isDragged = false
-    this.hand.aim(0)
+    const { hand, level } = this
+    if (!isPushed) {
+      hand.aim(0)
+      return
+    }
+    level.hold(Math.max(LEVEL.gone, level.value + hand.value / (FRONT - TIP)), 0)
+    hand.jump(0)
+    this.held = HOLD_SECONDS
   }
 
   /** A short push, also when the card comes back at once. */
   push() {
-    this.hand.push(-190)
+    this.level.push(-190 / (FRONT - TIP))
   }
 
   jump() {
@@ -159,18 +182,26 @@ export class DeskCards {
     if (out.value === 0 && !wanted.isTaken) {
       const isUp = wanted.state === 'up' || wanted.state === 'sending'
       const mustSink = this.isSlotTaken || !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
-      level.aim(mustSink ? LEVEL.gone : LEVEL[wanted.state])
+      // The slot holds a card that the server reads, so the card never comes up a little before it goes down.
+      const place = wanted.state === 'sending' ? Math.min(LEVEL.sending, level.value) : LEVEL[wanted.state]
+      level.aim(mustSink ? LEVEL.gone : place)
       other.aim(Number(wanted.hasOther && !mustSink && isUp))
     }
     const areUp = [level, other].every((spring) => spring.target === 1 && Math.abs(spring.value - 1) < 0.005)
     if (areUp && Math.abs(hand.value) < 0.5) order.aim(wantedOrder)
     // A card changes its place only while both are above the slot.
     if (order.isAtRest) {
-      level.step(seconds)
+      if (this.held > 0) this.held -= seconds
+      else level.step(seconds)
       other.step(seconds)
     } else order.step(seconds)
     if (!this.isDragged) hand.step(seconds)
     out.step(seconds)
+    if (this.onTurned && order.value === wantedOrder) {
+      const { onTurned } = this
+      this.onTurned = null
+      onTurned()
+    }
   }
 
   apply() {
@@ -303,6 +334,8 @@ export function roundedSheet({ width, height, thickness, corner }: { width: numb
   const position = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
   for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / 1300, position.getY(index) / 325)
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
+  // The cut upper edge takes the light of the lamp, and the lower one is dark. So a sheet in front of another one has a clear outline.
+  const normal = geometry.getAttribute('normal')
+  geometry.setAttribute('tint', new BufferAttribute(Float32Array.from({ length: position.count }, (_, index) => 1 + 0.3 * normal.getY(index)), 1))
   return geometry
 }
