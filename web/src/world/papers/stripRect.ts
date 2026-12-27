@@ -24,8 +24,8 @@ export function stripRect(width: number, height: number, crate: Rect | null): Re
   }
 }
 
-/** The free width between the back posts of the crate. */
-const SPACE_MM = tokens['size.crate-width'] - 2 * (CRATE.board + CRATE.post) - 4
+/** The free width between the back posts of the crate, with air for the crank of the lever above the left one. */
+const SPACE_MM = tokens['size.crate-width'] - 2 * (CRATE.board + CRATE.post) - 9
 /** The strip stands so far behind the books. */
 const AIR_MM = 1.5
 /** It is at least so far in front of the back of the crate. The case of a series leaves 1 mm there. */
@@ -39,7 +39,7 @@ const ABOVE = 8
  * The strip stands in the crate behind the books, below the upper edge of the crate. It has the size there that it has in front of the reader.
  *
  * @param itemId the book that the strip is about, or `null` for all of them
- * @param booksTop the upper edge of the highest book on the window
+ * @param booksTop the upper edge that the highest book will have on the window. The books can still be on their way there.
  */
 export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, booksTop: number): ScreenPose {
   const { room, field } = engine
@@ -51,12 +51,13 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, b
   const free = Math.max(0, SPACE_MM - rect.width * scale * here) / 2
   const x = Math.max(room.crate.x - free, Math.min(room.crate.x + free, middle ?? room.crate.x))
   const half = (rect.height * scale) / 2
+  const heads = field.inCrate.flat().map((corner) => engine.project(corner.x, corner.y, corner.z).y)
   return {
     x: engine.project(x, box.top, z).x,
     y: engine.project(x, box.top - AIR_MM * 3, front).y + half,
     scale,
     angle: 0,
     z,
-    behind: { over: Math.min(rect.top + rect.height, booksTop) - ABOVE - half, end: engine.project(x, room.floor + END_MM, z).y },
+    behind: { over: Math.min(rect.top + rect.height, booksTop, ...heads) - ABOVE - half, end: engine.project(x, room.floor + END_MM, z).y },
   }
 }

@@ -180,6 +180,8 @@ export class LabelRing implements Body {
       twine.castShadow = false
       twine.userData[SOLID] = true
     }
+    this.hookMesh.name = 'the hook and the nail'
+    this.allBrass.name = 'the ring, the hook, and the nail'
     this.leavingPaper.visible = false
     this.placeAll()
   }

@@ -117,9 +117,14 @@ export class Papers {
   private readonly near = new Spring(0, 0.002, { ...tokens['motion.shelf'], duration: tokens['motion.fade'] / 1000 })
   /** Nothing is in front of the shelves. */
   isFrontFree: () => boolean = () => true
-  /** A paper goes back behind the things of the room, and it isn't behind them yet. */
+  /** A paper goes back behind the things of the room, and it isn't at its place there yet. */
   get isPassing(): boolean {
     return [...this.papers].some((paper) => paper.isPassing)
+  }
+
+  /** A paper came from behind the things of the room, and it isn't gone. */
+  get hasPaperFromBehind(): boolean {
+    return [...this.papers].some((paper) => paper.isFromBehind)
   }
 
   /** Papers are behind the things of the room, so the things hide their words. */
@@ -255,7 +260,8 @@ export class Paper {
   private edge: number | null = null
   private isStill = false
   private isInPocket = false
-  private isFromBehind = false
+  /** It stands behind other things of the room when it is at its home. */
+  isFromBehind = false
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -404,9 +410,9 @@ export class Paper {
     return this.isFromBehind && this.way.value < 1
   }
 
-  /** The paper goes back, and it is still above the things that will hide it. */
+  /** The paper goes back behind other things. These things must stay until it is gone, because it slides down close to them. */
   get isPassing(): boolean {
-    return this.isFromBehind && this.way.target === 0 && this.way.value > SLID
+    return this.isFromBehind && this.way.target === 0
   }
 
   uncover(outlines: readonly (readonly Point[])[]) {

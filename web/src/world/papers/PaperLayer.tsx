@@ -79,7 +79,8 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, 
   useLayoutEffect(() => {
     paper.current?.setRect({ left, top, width, height }, unit)
   }, [left, top, width, height, unit])
-  useEffect(() => {
+  // The room gets its new books in a layout effect of a parent. A paper starts on its way before that, so the books can wait for it.
+  useLayoutEffect(() => {
     if (isOpen) paper.current?.open()
     else if (paper.current) paper.current.close(() => latest.current.onGone?.())
     else latest.current.onGone?.()

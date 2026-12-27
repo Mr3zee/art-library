@@ -39,15 +39,22 @@ void test('the twine of a chosen case keeps its length while the case swings up'
   for (const one of rests) assert.ok(Math.hypot(one.x, one.y - RING_LOW) > Math.hypot(casePose(one, 1, 0).x, casePose(one, 1, 0).y - RING_LOW) - 1e-6)
 })
 
-void test('the card leaves its case before the case turns, and it ends level below the case', () => {
+void test('the card leaves its case before the case swings up, it stays above the floor, and it ends level below the case', () => {
   const rest = rests[2]
   const poseAt = (shown: number) => cardPose(rest, 1, shown)
   movesSmoothly(poseAt, 'card')
   assert.equal(poseAt(0).isOut, false)
   for (let step = 0; step <= 100; step++) {
     const shown = step / 100
-    const pose = casePose(rest, 1, shown)
-    if (pose.turn > 0) assert.ok(cardPose(rest, 1, 0.35).y + CARD.long / 2 < casePose(rest, 1, 0).y + CASE_END, String(shown))
+    const [pose, tilted, card] = [casePose(rest, 1, shown), casePose(rest, 1, 0.35), poseAt(shown)]
+    // The case only tilts until the card is out of its open end.
+    if (pose.turn > tilted.turn + 1e-9) {
+      const [dx, dy] = [poseAt(0.35).x - tilted.x, poseAt(0.35).y - tilted.y]
+      assert.ok(dy * Math.cos(tilted.turn) - dx * Math.sin(tilted.turn) + CARD.long / 2 < CASE_END, String(shown))
+    }
+    // The floor of the room of the films is 248 mm below the hook.
+    const low = card.y - (Math.cos(card.turn) * CARD.long + Math.sin(card.turn) * CARD.wide) / 2
+    assert.ok(low > -246, `${String(shown)}: ${low.toFixed(1)}`)
   }
   const [level, card] = [casePose(rest, 1, 1), poseAt(1)]
   assert.ok(Math.abs(card.turn - Math.PI / 2) < 1e-9 && card.open === 1)

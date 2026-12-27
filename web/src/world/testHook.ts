@@ -336,7 +336,7 @@ function createProbe(engine: Engine) {
       const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },
-    /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
+    /** The solid things between the reader and an object of the room. It looks only at places where the reader would see the object, not at the free corners around it. */
     coversOf(name: keyof Engine['objects']): string[] {
       const { group = new Group() } = engine.objects[name] ?? {}
       const { min, max } = solidBox(group)
@@ -346,16 +346,29 @@ function createProbe(engine: Engine) {
       })
       const own = new Set<Object3D>()
       group.traverse((object) => own.add(object))
+      const parts: Mesh[] = []
+      group.traverseVisible((object) => {
+        if (!(object instanceof Mesh)) return
+        // Some objects change their points in place, and a ray uses the sphere around them.
+        const mesh = object as Mesh
+        mesh.geometry.computeBoundingSphere()
+        parts.push(mesh)
+      })
       const { position } = engine.rig.camera
       const covers = new Set<string>()
-      for (const x of [0.01, 0.25, 0.5, 0.75, 0.99]) {
-        for (const y of [0.02, 0.5, 0.98]) {
+      let seen = 0
+      for (const x of COVER_STEPS.across) {
+        for (const y of COVER_STEPS.up) {
           const place = new Vector3(min.x + (max.x - min.x) * x, min.y + (max.y - min.y) * y, max.z)
-          const ray = new Raycaster(position, place.clone().sub(position).normalize(), 0, position.distanceTo(place))
+          const ray = new Raycaster(position, place.clone().sub(position).normalize())
+          const [front] = ray.intersectObjects(parts, false)
+          if (!front) continue
+          seen++
+          ray.far = front.distance
           for (const { object } of ray.intersectObjects(casters, false)) if (!own.has(object)) covers.add(`${object.name || object.parent?.name || 'a thing'} at ${String(x)}, ${String(y)}`)
         }
       }
-      return [...covers]
+      return seen === 0 ? [`${name} isn't there`] : [...covers]
     },
     /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
     get papers() {
@@ -541,6 +554,12 @@ function countLights(engine: Engine): number {
   topOf(engine.papers.group).traverse((object) => { if (object instanceof Light) count++ })
   return count
 }
+
+/** The places where `coversOf` looks, in parts of the box around an object. */
+const COVER_STEPS = {
+  across: [0.01, 0.03, 0.06, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.94, 0.97, 0.99],
+  up: [0.02, 0.06, 0.15, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 0.94, 0.98],
+} as const
 
 /** The box around the things of a group. Their soft shadows are larger. */
 function solidBox(group: Object3D): Box3 {

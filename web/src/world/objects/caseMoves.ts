@@ -30,8 +30,10 @@ const mixPose = (from: Pose, to: Pose, share: number): Pose => ({ x: mix(from.x,
 /** A point of the case in the room of the ring. @param y along the case, from the hole */
 const alongCase = ({ x, y, z, turn }: Pose, along: number, depth: number): Pose => ({ x: x - Math.sin(turn) * along, y: y + Math.cos(turn) * along, z: z + depth, turn })
 
-/** The steps of a chosen case, in parts of the whole way: its card slides down out of the open end, the case swings up, and the card goes below it and opens. */
-const STEPS = { slide: [0, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], opens: [0.84, 1] } as const
+/** The steps of a chosen case, in parts of the whole way: it tilts a little, its card slides out of the open end, the case swings up, and the card goes below it and opens. */
+const STEPS = { tilt: [0, 0.2], slide: [0.04, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], opens: [0.84, 1] } as const
+/** The case tilts by this part of its swing for its card. An upright case with its card out would go down to the floor in the room of the films. */
+const TILT = 0.32
 
 /**
  * @param rest the place in its fan
@@ -39,7 +41,7 @@ const STEPS = { slide: [0, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], open
  * @param shown from 0 for an upright case to 1 for a level one with its card below it
  */
 export function casePose(rest: Pose, front: number, shown: number): Pose {
-  const swung = smooth(...STEPS.swing, shown)
+  const swung = TILT * smooth(...STEPS.tilt, shown) + (1 - TILT) * smooth(...STEPS.swing, shown)
   const angle = SWING * swung
   const twine = reachOf(rest)
   const near: Pose = { x: -Math.sin(angle) * twine, y: RING_LOW - Math.cos(angle) * twine, z: FRONT.z, turn: (Math.PI / 2) * swung }
@@ -54,11 +56,11 @@ export function cardPose(rest: Pose, front: number, shown: number): Pose & { isO
   const slid = alongCase(casePose(rest, front, shown), CARD_Y - out * smooth(...STEPS.slide, shown), CARD_Z)
   const swinging = smooth(...STEPS.swing, shown)
   // Out of the case, the card stays where it is while the case swings away.
-  const upright = swinging > 0 ? alongCase(casePose(rest, 1, 0), CARD_Y - out, CARD_Z) : slid
+  const free = swinging > 0 ? alongCase(casePose(rest, 1, STEPS.swing[0]), CARD_Y - out, CARD_Z) : slid
   const level = casePose(rest, 1, 1)
   const below: Pose = { x: level.x - CASE.eye + CASE.height / 2, y: level.y - CASE.width / 2 - AIR - CARD.wide / 2, z: FRONT.z + CARD_Z, turn: Math.PI / 2 }
   const share = smooth(...STEPS.below, shown)
-  const moved = mixPose(upright, below, share)
+  const moved = mixPose(free, below, share)
   return { ...moved, z: moved.z + 4 * Math.sin(Math.PI * share), isOut: shown > 0, open: smooth(...STEPS.opens, shown) }
 }
 

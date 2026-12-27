@@ -455,6 +455,8 @@ export class Engine {
     }
     this.field.isCardAway = () => this.papers.makeWay()
     this.field.isCardWaiting = () => this.papers.isWaiting
+    this.field.isStripAway = () => !this.papers.hasPaperFromBehind
+    this.field.isStripLeaving = () => this.papers.isPassing
     this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
