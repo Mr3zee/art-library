@@ -17,6 +17,8 @@ const LEGS = [[-CHAIR.width / 2 + 24, 66], [CHAIR.width / 2 - 24, 66], [-CHAIR.w
 /** The chair stands at the left, and the table at the right, both from the middle of the extension. */
 const PLACES = { chair: { x: -40, z: -92 }, table: { x: 154, z: -70 } }
 const TABLE = { height: 196, radius: 57 }
+/** The shadow leaves out the seams, the bevels, and most facets of the turned wood. On the wall, its soft edge is 8 mm wide in the light of the lamp and 15 mm in the light of the moon. */
+const SHADOW_CELL = 4
 /** Two faces with a smaller angle than this, in radians, look like one curve. */
 const CREASE = 0.95
 
@@ -226,11 +228,11 @@ export const readingChair: Extension = {
     const wheels = LEGS.map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(chair)).map(({ x, z }) => shade(x, z, 34, 27, 0.5))
     const shades = joinGeometries([shade(middle + PLACES.chair.x, PLACES.chair.z, 420, 330), shade(middle + PLACES.table.x, PLACES.table.z, 210, 190), ...wheels])
     return [
-      { geometry: packNormals(parts.leather.build()), material: paintNamed(materials, 'leather'), name: 'chair' },
-      { geometry: packNormals(parts.wood.build()), material: wood, name: 'chair' },
+      { geometry: packNormals(parts.leather.build()), material: paintNamed(materials, 'leather'), name: 'chair', shadowCell: SHADOW_CELL },
+      { geometry: packNormals(parts.wood.build()), material: wood, name: 'chair', shadowCell: SHADOW_CELL },
       // The nails, the wheels, and the leaves stand in the shadow of the leather and of the cover, so they need none of their own.
       { geometry: packNormals(parts.brass.build()), material: paintNamed(materials, 'nails'), name: 'chair', castsShadow: false },
-      { geometry: packNormals(cover.build()), material: paintNamed(materials, 'cover'), name: 'chair' },
+      { geometry: packNormals(cover.build()), material: paintNamed(materials, 'cover'), name: 'chair', shadowCell: SHADOW_CELL },
       { geometry: packNormals(pages.build()), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
       { geometry: shades, material: footShade, castsShadow: false, receivesShadow: false },
     ]
