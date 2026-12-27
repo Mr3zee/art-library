@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PlaneGeometry, Vector3 } from 'three'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
-import { CABLE_RADIUS, contactShade, floorCable, ON_FLOOR, PLUG, SOCKET } from './floorCable.ts'
+import { CABLE_RADIUS, contactShade, floorCable, ON_FLOOR, PLUG, SOCKET, SPACE } from './floorCable.ts'
 
 void test('the cable starts in the sleeve of the plug, lies on the floor, and never goes into it', () => {
   const [x, y, z] = ON_FLOOR[0] ?? [0, 0, 0]
@@ -12,6 +12,12 @@ void test('the cable starts in the sleeve of the plug, lies on the floor, and ne
   cable.computeBoundingBox()
   assert.ok((cable.boundingBox?.min.y ?? -1) >= 0, String(cable.boundingBox?.min.y))
   assert.ok(ON_FLOOR.filter((point) => point[1] < CABLE_RADIUS + 0.2).length >= 5)
+})
+
+void test('the cable and its socket stay between the table and the column', () => {
+  const cable = floorCable([[165, 240, -165]])
+  cable.computeBoundingBox()
+  assert.ok(Math.max(cable.boundingBox?.max.x ?? SPACE + 1, SOCKET.x + SOCKET.radius) <= SPACE, String(cable.boundingBox?.max.x))
 })
 
 void test('the cable has no sharp bend on the floor', () => {

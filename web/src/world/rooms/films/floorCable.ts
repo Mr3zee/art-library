@@ -4,17 +4,19 @@ type Point = readonly [x: number, y: number, z: number]
 
 export const CABLE_RADIUS = 2.7
 /** The socket on the floor, and the plug in it: a flat round body whose sleeve leaves at the side, in the direction `turn` around Y. The unit is a millimeter. */
-export const SOCKET = { x: 206, z: -214, radius: 23, height: 4.4, screws: 17.2 } as const
-export const PLUG = { radius: 11.4, height: 12, turn: -0.75, axis: 5.6, sleeve: 27 } as const
+export const SOCKET = { x: 192, z: -214, radius: 23, height: 4.4, screws: 17.2 } as const
+export const PLUG = { radius: 11.4, height: 12, turn: -1.1, axis: 5.6, sleeve: 27 } as const
 
 /** A place on the axis of the sleeve, so far from the middle of the plug. */
 const onSleeve = (far: number, down = 0): Point => [SOCKET.x + Math.cos(PLUG.turn) * far, SOCKET.height + PLUG.axis - down, SOCKET.z - Math.sin(PLUG.turn) * far]
 const LIES = CABLE_RADIUS + 0.1
 
+/** The space for the cable and its socket ends here, from the middle of the table. The column of the room begins 219 mm from it. */
+export const SPACE = 218
 /** The part of the cable on the floor: out of the sleeve, down to the floor, and in a slack curve to the place below the edge of the table. */
-export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(PLUG.sleeve + 2, 0.4), onSleeve(PLUG.sleeve + 13, 4.2), [241, LIES, -174], [243, LIES, -156], [232, LIES, -138], [214, LIES, -132], [200, LIES, -136]]
+export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(PLUG.sleeve + 2, 0.4), onSleeve(PLUG.sleeve + 13, 4.2), [213, LIES, -165], [212, LIES, -150], [206.5, LIES, -139], [198, LIES, -133.4], [189, LIES, -134.6]]
 /** From the floor up to the edge of the table. It hangs by its own weight: a wide soft curve above the floor, and then a slack line that is steeper and steeper. */
-const RISES: readonly Point[] = [[189, 9, -143], [181.5, 25, -150], [177.6, 52, -156], [176.6, 92, -161], [177.2, 142, -165], [177, 196, -167]]
+const RISES: readonly Point[] = [[181.6, 9, -140], [178.6, 25, -148], [177.2, 52, -156], [176.6, 92, -161], [177.2, 142, -165], [177, 196, -167]]
 
 /** A smooth line through the points. Between two of them, the curve can swing below them, and the floor holds it there. */
 const lineOf = (points: readonly Point[]) => {
@@ -42,8 +44,9 @@ export function contactShade(): BufferGeometry {
     const [{ x, y, z }, way] = [line.getPointAt(part / parts), line.getTangentAt(part / parts)]
     const flat = Math.hypot(way.x, way.z) || 1
     const strength = Math.max(0, 1 - (y - LIES) / 9)
+    const half = SHADE.cable * Math.max(0.35, strength)
     for (const side of [-1, 0, 1]) {
-      positions.push(x - (way.z / flat) * side * SHADE.cable, SHADE.above, z + (way.x / flat) * side * SHADE.cable)
+      positions.push(x - (way.z / flat) * side * half, SHADE.above, z + (way.x / flat) * side * half)
       uvs.push(0.5, 0.5 + 0.5 * (side === 0 ? 1 - strength : side))
     }
     if (part === parts) continue
