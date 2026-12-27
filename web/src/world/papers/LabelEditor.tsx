@@ -114,6 +114,9 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
   const index = shelves.labels.findIndex((each) => each.shelfId === shelfId)
   const label = shelves.labels[index]
   const [isChoosing, setIsChoosing] = useState(false)
+  // The books are gone before the paper is, and its question must not change on the way.
+  const [bookCount, setBookCount] = useState(label?.bookCount ?? 0)
+  if (isOpen && label && label.bookCount !== bookCount) setBookCount(label.bookCount)
   const [showsReason, setShowsReason] = useState(false)
   /** The shelf had books, so its label goes to the ring. The server can still refuse it. */
   const [isRemoved, setIsRemoved] = useState(false)
@@ -250,7 +253,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
         />
         <div className="label-tag" style={{ top: holderPx + TAG.gap, insetInline: TAG.inset, height: tag, '--tag-gap': `${String(TAG.gap)}px` } as CSSProperties}>
           <p id="label-note" aria-live="polite" data-problem={!!note}>
-            {note ?? (isChoosing ? `Where ${label?.bookCount === 1 ? 'does its book' : `do its ${String(label?.bookCount ?? 0)} books`} go?` : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
+            {note ?? (isChoosing ? `Where ${bookCount === 1 ? 'does its book' : `do its ${String(bookCount)} books`} go?` : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
           </p>
           {!isNew && !isChoosing && (
             <>
