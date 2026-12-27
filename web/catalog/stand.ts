@@ -79,6 +79,9 @@ export class Stand {
   /** The styles of the page before the stand hid its other parts. */
   private readonly restyled: { element: HTMLElement; name: string; value: string; order: string }[] = []
 
+  /** The size of the element before the pointer came, see `State.pointer`. */
+  private frame: { fitted: Vector3[][]; bounds: Bounds | null } | null = null
+
   /** The camera of a picture that doesn't follow the reader, see `Motion.keepsView`. */
   private view: PerspectiveCamera | null = null
 
@@ -108,6 +111,7 @@ export class Stand {
   /** Chooses the element. The next pictures show only it. */
   select(selection: Selection) {
     this.selection = selection
+    this.frame = null
     this.ids.clear()
     for (const id of selection.items) this.ids.add(id)
   }
@@ -210,7 +214,8 @@ export class Stand {
 
   /** The boxes that the picture must have in it. */
   private get fittedBoxes(): Vector3[][] {
-    const { fit } = this.selection
+    const { frame, selection: { fit } } = this
+    if (frame) return frame.fitted.map((corners) => corners.map((corner) => corner.clone()))
     return fit === undefined ? this.boxes : fit === 'items' ? this.itemBoxes : this.boxesOf(fit.flatMap((path) => this.find(path)))
   }
 
@@ -316,6 +321,11 @@ export class Stand {
     return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((value) => value.toFixed(3)).join(' ')
   }
 
+  /** From now on, the picture has the size of this moment, also when a part of the element moves. The next selection ends it. */
+  keepFrame() {
+    this.frame = { fitted: this.fittedBoxes, bounds: this.bounds }
+  }
+
   /** From now on, the picture has the view of this moment, also when the reader walks away. */
   keepView() {
     const { camera } = this.engine.rig
@@ -326,6 +336,7 @@ export class Stand {
 
   /** The box around the element in millimeters of the room, or `null` when it isn't there. */
   get bounds(): Bounds | null {
+    if (this.frame) return this.frame.bounds
     const { min, max } = new Box3().setFromPoints(this.corners)
     return min.x > max.x ? null : { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] }
   }

@@ -62,7 +62,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-label', name: 'Brass label holder on the shelf', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/objects/ShelfInstances.ts', 'world/objects/engraving.ts'], url: '/', parts: ['objects.labels[0]'], ground: 'air',
-    states: [{ name: 'With a name' }, { name: 'Under the pointer', go: async (page) => { await hovered(await label(page, 'Other worlds'))(page) } }],
+    states: [{ name: 'With a name' }, { name: 'Under the pointer', pointer: async (page) => { await hovered(await label(page, 'Other worlds'))(page) } }],
     motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels'], play: async (page, step) => {
       const [from, to] = [await objectOf(page, await label(page, 'Classics')), await objectOf(page, await label(page, 'Other worlds'))]
       await drag(page, step, from, to)
@@ -70,12 +70,12 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'wall',
-    states: [{ name: 'At rest', near: [0.4, 0.82] }, { name: 'Under the pointer', near: [0.4, 0.82], go: hovered('lever') }],
+    states: [{ name: 'At rest', near: [0.4, 0.82] }, { name: 'Under the pointer', near: [0.4, 0.82], pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
   {
     ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers'], ground: 'air',
-    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
+    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', parts: ['objects.drawers[2]'], near: [0.5, 0.4], pointer: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
     motions: [
       { name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[2]'], play: (page) => press(page, 'drawer-2') },
       { name: 'A drawer shuts', how: 'Press the open drawer.', parts: ['objects.drawers[2]'], before: pressed('drawer-2'), play: (page) => press(page, 'drawer-2') },
@@ -130,7 +130,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-lamp', name: 'Hanging lamp', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LampObject.ts', 'world/objects/filament.ts', 'world/objects/beams.ts'], url: '/', parts: ['objects.lamp'], ground: 'air',
-    states: [{ name: 'Lit or out', near: [0.5, 0.75] }, { name: 'Under the pointer', go: hovered('lamp') }],
+    states: [{ name: 'Lit or out', near: [0.5, 0.75] }, { name: 'Under the pointer', pointer: hovered('lamp') }],
     motions: [
       { name: 'Put out', how: 'Pull the cord of the lit lamp.', play: (page) => press(page, 'lamp') },
       { name: 'The wire cools', how: 'The first second after the cord of the lit lamp.', frames: 70, play: (page) => press(page, 'lamp') },
@@ -140,7 +140,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/rolledHood.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
-    states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'Under the pointer', go: hovered('bell') }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
+    states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'Under the pointer', pointer: hovered('bell') }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
     motions: [
       { name: 'Swings, and gets its hood', how: 'Press the bell.', play: (page) => press(page, 'bell') },
       { name: 'Rings, and the hood goes away', how: 'Press the bell with the hood.', before: pressed('bell'), play: (page) => press(page, 'bell') },
@@ -179,7 +179,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-spare-label', name: 'Spare label holders on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: '/', parts: ['objects.spareLabel'], ground: 'wall',
-    states: [{ name: 'On the nail' }, { name: 'Under the pointer', go: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', parts: ['objects.spareLabel', 'paper:.label-editor'], papers: ['.label-editor'], play: (page) => press(page, 'spare') }],
+    states: [{ name: 'On the nail' }, { name: 'Under the pointer', pointer: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', parts: ['objects.spareLabel', 'paper:.label-editor'], papers: ['.label-editor'], play: (page) => press(page, 'spare') }],
   },
   {
     ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
@@ -216,7 +216,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [
       { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: bound('CLOTH', CLOTH), near: [0.5, 0.2] }, { name: 'Leather', items: bound('LEATHER', 'Dune'), near: [0.4, 0.2] },
       { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.35] },
-      { name: 'Under the pointer', go: hoveredItem(BOOK) },
+      { name: 'Under the pointer', pointer: hoveredItem(BOOK) },
     ],
     motions: [
       { name: 'Turns on its board', how: 'Right-click a book with space around it, or hold it and tap with a second finger.', items: titled('Sapiens'), play: turned(titled('Sapiens')) },

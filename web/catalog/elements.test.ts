@@ -60,6 +60,11 @@ void test('the pointer starts each state and each motion, and never a key', () =
   assert.deepEqual(wrong, [], 'Use a click, a right click, a drag, or the wheel, as in catalog/drives.ts.')
 })
 
+void test('a state under the pointer has the frame of the state at rest', () => {
+  const wrong = ELEMENTS.flatMap(({ id, states }) => states.filter(({ name, pointer }) => name === 'Under the pointer' && !pointer).map(() => id))
+  assert.deepEqual(wrong, [], 'Give the state its `pointer`, and not only `go`.')
+})
+
 void test('each element has its own ID, a room, and a state', () => {
   const ids = ELEMENTS.map(({ id }) => id)
   assert.deepEqual(ids.filter((id, index) => ids.indexOf(id) !== index || !/^[a-z]+(-[a-z]+)*$/.test(id)), [])

@@ -43,7 +43,7 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: BOOK, papers: [], turn: [34, 20],
-    states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Under the pointer', go: hovered('address-book') }, { name: 'Of the films', url: '/?friends=1&room=films' }],
+    states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Under the pointer', pointer: hovered('address-book') }, { name: 'Of the films', url: '/?friends=1&room=films' }],
     motions: [
       { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'address-book') },
       { name: 'Goes back', how: 'Press "Put away".', papers: ['.address-book'], before: openAddressBook, play: word('Put away', '.address-book') },

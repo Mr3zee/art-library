@@ -229,6 +229,17 @@ export async function compose(desk: Page, tiles: readonly Tile[], width: number,
   return Buffer.from(data, 'base64')
 }
 
+/** Brings the room into the state, and chooses the element there. */
+async function enter(page: Page, element: WorldElement, state: State) {
+  await state.go?.(page)
+  await rest(page)
+  await select(page, element, state)
+  if (!state.pointer) return
+  await page.evaluate(() => { window.stand.keepFrame() })
+  await state.pointer(page)
+  await rest(page)
+}
+
 /** Takes the still pictures of one state: from the front, from the side, and near, by day and by night. */
 async function shootState(browser: Browser, server: string, desk: Page, element: WorldElement, state: State, shots: Shots) {
   let page = await openStand(browser, server, { url: state.url ?? element.url, isPage: element.isPage, prepare: state.prepare })
@@ -243,9 +254,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       return
     }
     if (!state.onlyDay) await setLamp(page, true)
-    await state.go?.(page)
-    await rest(page)
-    await select(page, element, state)
+    await enter(page, element, state)
     const hasPapers = (state.papers ?? element.papers).length > 0
     for (const light of ['day', 'night'] as const) {
       if (light === 'night') {
@@ -258,9 +267,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
           await page.context().close()
           page = await openStand(browser, server, { url: state.url ?? element.url, prepare: state.prepare })
           await setLamp(page, false)
-          await state.go?.(page)
-          await rest(page)
-          await select(page, element, state)
+          await enter(page, element, state)
           if (await page.evaluate(() => window.room.isLampOn)) throw new Error(`${state.name}: the lamp doesn't stay off in this state.`)
         }
       }

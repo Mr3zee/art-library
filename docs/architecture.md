@@ -2004,6 +2004,7 @@ the tests load it, so the app has nothing of it.
   need, and the furniture goes over its edge. `itemsOf` shows all items of the cart or of the bookcase, also the ones that come with a scroll.
 - A wall is in the picture with the floor and with all its boards (`walls`), and a floor with the wall and the crate over its trapdoor. A thing that stands on the
   bookcase has the bookcase below it. `fit` also keeps these pictures as near as the element needs.
+- A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
   keeps the view from the start, or the bell seems to slide.
 - A motion never waits for the room to rest, because its clock stands still. The shoot fails after 45 seconds without a step.
