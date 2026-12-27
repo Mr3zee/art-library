@@ -1,7 +1,7 @@
-import { Matrix4, PlaneGeometry, Vector2 } from 'three'
+import { LatheGeometry, Matrix4, PlaneGeometry, Vector2 } from 'three'
 import type { SolidBuilder } from './SolidBuilder.ts'
 import { heightOfSlot, screwHead } from './roundHead.ts'
-import { turned } from './turned.ts'
+import { rounded } from './turned.ts'
 
 /** The depth of the wall behind the furniture. */
 export const WALL_Z = -262
@@ -12,20 +12,30 @@ export const lying = (x: number, y: number, z: number) => at(x, y, z).multiply(n
 export const points = (profile: readonly (readonly [number, number])[]) => profile.map(([x, y]) => new Vector2(x, y))
 
 /**
- * The profile of a turned knob, from its foot to its face, in parts of its radius. The foot is a flat rose. The neck goes in, and
- * the head is flatter than a ball, with a turned face. The back lies on the wood, so it isn't there.
+ * The profile of a turned knob, from its foot to its face, in parts of its radius. The foot is a flat rose with a step. The neck goes in and has a
+ * thin ring, and the head is flatter than a ball, with a turned face. The back lies on the wood, so it isn't there.
  */
 const KNOB = [
-  [1.3, 0.02], [1.24, 0.13], [0.95, 0.2], [0.6, 0.31], [0.38, 0.6], [0.44, 1.19],
-  [0.94, 1.42], [1, 1.57], [0.8, 1.84], [0.62, 1.88], [0, 1.92],
+  [1.3, 0], [1.3, 0.1], [1.22, 0.16], [0.98, 0.17], [0.96, 0.25], [0.88, 0.29], [0.6, 0.31],
+  [0.42, 0.46], [0.36, 0.72], [0.38, 0.96], [0.54, 1.02], [0.58, 1.09], [0.54, 1.16], [0.44, 1.19],
+  [0.7, 1.28], [0.94, 1.42], [1, 1.57], [0.95, 1.73], [0.8, 1.84], [0.62, 1.88], [0.58, 1.86], [0.3, 1.9], [0, 1.92],
 ] as const
+/** The reader opens a drawer near its knob, so the knob has the facets of a form that is so many times larger. */
+const KNOB_NEAR = 2
+/** The closed form for the shadow of a knob. It is inside the knob. */
+const KNOB_SHADOW = [[0, 0.06], [1.2, 0.06], [0.34, 0.5], [0.34, 1.2], [0.92, 1.55], [0.74, 1.8], [0, 1.84]] as const
 
 /** The radius of the rose of a knob, in parts of the radius of the knob. */
 export const KNOB_ROSE = 1.3
 
+const sized = (profile: readonly (readonly [number, number])[], radius: number) => points(profile.map(([r, h]) => [r * radius, h * radius] as const))
+
+/** The plain form that throws the shadow of a knob at the same place. */
+export const knobShadow = (x: number, y: number, z: number, radius: number) => new LatheGeometry(sized(KNOB_SHADOW, radius), 16).applyMatrix4(facing(x, y, z))
+
 /** A turned knob that looks to the reader. Dirt darkens its neck. */
 export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, radius: number) {
-  brass.add(turned(KNOB.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, y, z), (_, height) => 1 - 0.45 * Math.exp(-(((height / radius - 0.7) / 0.34) ** 2)))
+  brass.add(rounded(new LatheGeometry(sized(KNOB, radius), 24), KNOB_NEAR), facing(x, y, z), (_, height) => 1 - 0.45 * Math.exp(-(((height / radius - 0.7) / 0.34) ** 2)))
 }
 
 /**

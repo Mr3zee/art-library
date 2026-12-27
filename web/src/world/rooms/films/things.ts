@@ -11,7 +11,8 @@ import { DRAWER_DEPTH, DRAWER_FREE_MM, NEW_CARDS_MM } from '../../objects/plans.
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
 import { labelPaper, labelSize } from '../../objects/labelForm.ts'
-import { addKnob, addRules, addScrew, at, KNOB_ROSE } from '../../objects/parts.ts'
+import { addKnob, addRules, addScrew, at, KNOB_ROSE, knobShadow } from '../../objects/parts.ts'
+import { barShadows } from '../../objects/plainShadow.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { SOLID } from '../../solids.ts'
@@ -89,8 +90,9 @@ const CARDS: DrawerForm = {
     const label = { x: (width - DRAWER_LABEL.width) / 2, y: height * 0.56, ...DRAWER_LABEL }
     // The tape lies in a brass holder with a lip around it.
     addHolder(brass, label.x - 1.8, label.y - 1.6, 0.9, label.width + 3.6, label.height + 3.2)
+    const holder = barShadows(brass.build())
     addKnob(brass, width / 2, height * 0.28, FACE_MM, KNOB_MM)
-    return { wood: front.build(), brass: brass.build(), paper: paper.build(), label: { ...label, z: 2 } }
+    return { wood: front.build(), brass: brass.build(), brassShadow: [...holder, knobShadow(width / 2, height * 0.28, FACE_MM, KNOB_MM)], paper: paper.build(), label: { ...label, z: 2 } }
   },
   front: (materials) => paintOf(materials, 'white'),
   // The drawer for new cards has the color of the hand.

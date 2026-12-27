@@ -12,7 +12,8 @@ import { AWAY_SHADE, jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
 import { packNormals, roundedMolding } from './roundedMolding.ts'
-import { addFrame, addKnob, addRules, addScrew, at, facing, KNOB_ROSE, lying, WALL_Z } from './parts.ts'
+import { addFrame, addKnob, addRules, addScrew, at, facing, KNOB_ROSE, knobShadow, lying, WALL_Z } from './parts.ts'
+import { barShadows } from './plainShadow.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { frontOfBlock, GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
@@ -196,11 +197,12 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const x = w / 2 - labelWidth / 2
   const y = h * 0.5
   addFrame(brass, x, y - 1, 0, labelWidth, h * 0.38, LABEL_RIM)
+  const bars = barShadows(brass.build())
   const knob = Math.min(3.6, tokens['size.base'] * 0.07)
   addKnob(brass, w / 2, h * 0.27, 0, knob)
   wood.contact({ x: w / 2, y: h * 0.27, z: 0, radius: knob * KNOB_ROSE * 0.97, reach: knob * 0.8, bottom: field.y + field.bevel }, frontOfBlock(field))
   const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2, z: LABEL_Z }
-  return { wood: wood.build(), brass: brass.build(), paper: paper.build(), label }
+  return { wood: wood.build(), brass: brass.build(), brassShadow: [...bars, knobShadow(w / 2, h * 0.27, 0, knob)], paper: paper.build(), label }
 }
 
 /** The wallpaper, the painted boards below it, their rails, and the floor. The plain floor has no trapdoor: it is for a room without a crate. */

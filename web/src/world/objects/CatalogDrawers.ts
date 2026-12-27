@@ -7,6 +7,7 @@ import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { lettersOf } from './drawerLetters.ts'
 import { buildDrawer } from './furniture.ts'
+import { setPlainShadow } from './plainShadow.ts'
 import { DRAWER_FREE_MM, type DrawerPlace } from './plans.ts'
 import { SOLID } from '../solids.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
@@ -26,7 +27,7 @@ export interface DrawerForm {
   /** The thickness of the front of a drawer, with its frame. */
   frontMm: number
   /** The parts of one drawer. The origin is the lower left corner of its front. */
-  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
+  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; /** The plain forms for the shadow of the brass. */ brassShadow: BufferGeometry[]; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
   front: (materials: Materials) => Material
   /** The color of each front, when they differ. The material is white then. */
   colorOf?: (index: number, count: number) => string
@@ -88,6 +89,7 @@ export class CatalogDrawers implements Body {
     this.labels = parts?.label ?? { width: 1, height: 1 }
     this.cards = parts?.paper ? mesh(parts.paper, materials.indexCard) : null
     this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(this.cards ? [this.cards] : [])] : []
+    if (parts && this.meshes[1]) setPlainShadow(this.meshes[1], parts.brassShadow)
     const { colorOf } = form
     if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
     if (parts) {

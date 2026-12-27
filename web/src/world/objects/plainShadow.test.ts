@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Box3, BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferAttribute, type BufferGeometry } from 'three'
 import { buildDome } from './bellForm.ts'
 import { receiverBody } from '../rooms/films/phoneForm.ts'
-import { at } from './parts.ts'
+import { addKnob, at, knobShadow } from './parts.ts'
 import { coarsenShadow, coarseTriangles, shadowBox, turnedShadow, withPlainShadow } from './plainShadow.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
@@ -27,6 +27,15 @@ void test('the shadow of the bell has the size of its dome and is inside of it',
   assert.ok(whole.containsBox(plain))
   assert.ok(whole.max.x - plain.max.x < 1)
   assert.ok(whole.max.y - plain.max.y < 1.5)
+})
+
+void test('the shadow of a knob is inside the knob, and has less than a fifth of its triangles', () => {
+  const brass = new SolidBuilder()
+  addKnob(brass, 3, 4, 5, 3.6)
+  const [knob, plain] = [brass.build(), knobShadow(3, 4, 5, 3.6)]
+  const boxOf = (form: BufferGeometry) => new Box3().setFromBufferAttribute(form.getAttribute('position') as BufferAttribute)
+  assert.ok(boxOf(knob).containsBox(boxOf(plain)))
+  assert.ok((plain.index?.count ?? 0) * 5 < (knob.index?.count ?? 0))
 })
 
 void test('the shadow of the telephone receiver has less than a fifth of its triangles, and the collision check sees only the receiver', () => {
