@@ -56,8 +56,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   /** A tape that the user types on. Paper in the hand has the material of the other papers. */
   const blankTape = tape && createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
 
-  /** Glass that melted on steel: it shines, and it is a little uneven. */
-  const glaze = { roughness: 0.17, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.02, 0.02) }
+  /** Glass that melted on steel. It has a soft gloss, because a harder one shows the moon as a spot that looks like a smudge. */
+  const glaze = { roughness: 0.44, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.02, 0.02) }
   const createWayLamp = () => createSolidMaterial({ color: ways.arrow, roughness: 0.46, emissive: ways.lamp, emissiveIntensity: 0 })
 
   const all = {

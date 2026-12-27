@@ -14,7 +14,7 @@ const PLATE = { width: 46, below: 84, above: 64 }
 /** The axis of the crank, from the left end of the plate and from the axis of the lever. */
 const HUB = { x: 23, y: -10 }
 /** The window of the counter: a drum with the numbers of the shelves turns in it, and only this one number is in the window. So it is large enough to read across the room. */
-const COUNTER = { y: -59, width: 36, size: 22, drum: { radius: 14, half: 0.7 } }
+const COUNTER = { y: -58, width: 36, size: 22, drum: { radius: 16, half: 0.8 } }
 /** The film touches the sprocket. Its loop goes up in front of the plate and behind it. */
 const SPROCKET = { y: 14, z: 0.4, radius: 7, teeth: 12 }
 const FILM = { left: 5, width: 14, front: SPROCKET.z + SPROCKET.radius + 0.25, back: SPROCKET.z - SPROCKET.radius - 0.9 }
