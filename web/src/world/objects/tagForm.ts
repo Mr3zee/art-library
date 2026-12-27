@@ -45,6 +45,9 @@ export function tearAt(seed: number, share: number): number {
 
 type Part = 'whole' | 'stub' | 'body'
 
+/** The card of a tag is a darker paper than the strip on it. */
+const CARD_TONE = 0.8
+
 /** The card of a tag with its real hole, and with its sides. The front is at a depth of 0. @param seed another part of the fibers for each tag */
 export function buildCard({ width, height }: TagSize, blank: Rect, seed: number, part: 'whole' | 'stub' = 'whole'): BufferGeometry {
   const [half, top] = [width / 2, TAG.eye]
@@ -54,6 +57,7 @@ export function buildCard({ width, height }: TagSize, blank: Rect, seed: number,
   const hole = Array.from({ length: 24 }, (_, step) => new Vector2(Math.cos((-step * Math.PI) / 12) * TAG.hole, Math.sin((-step * Math.PI) / 12) * TAG.hole))
   const triangles = ShapeUtils.triangulateShape(points, [hole])
   const paper = new PaperBuilder(blank, seed)
+  paper.tone = CARD_TONE
   for (const side of [1, -1] as const) {
     const start = paper.count
     for (const { x, y } of [...points, ...hole]) paper.push([x, y, side === 1 ? 0 : -TAG.thickness], [0, 0, side], side === 1 ? 1 : EDGE.back)
@@ -75,6 +79,7 @@ export function buildSlits(strip: TagSize, blank: Rect, seed: number): BufferGeo
 }
 
 function addSlit(paper: PaperBuilder, strip: TagSize, side: -1 | 1, seed: number, part: Part, bend: (y: number) => number) {
+  paper.tone = CARD_TONE
   const reach = STRIP.held + SLIT.over
   const [corner, bottom] = [side * (strip.width / 2 + SLIT.over), STRIP_BOTTOM - SLIT.over]
   const columns = 9
@@ -141,6 +146,7 @@ function addLayer(paper: PaperBuilder, { places, seed, part, low, high, front, b
 const across = (width: number) => Array.from({ length: STEPS + 1 }, (_, step) => (step / STEPS - 0.5) * width)
 
 function addStrip(paper: PaperBuilder, { width, height }: TagSize, rect: Rect, seed: number, part: Part, bend: (y: number) => number) {
+  paper.tone = 1
   addLayer(paper, {
     places: across(width), seed, part, bend,
     low: () => STRIP_BOTTOM,
@@ -220,6 +226,7 @@ export function buildTornBody(strip: TagSize, rect: Rect, blank: Rect, seed: num
   const paper = new PaperBuilder(blank, seed)
   const reach = TAG.height / 2 - 4
   const bend = (y: number) => ((y - BODY_MIDDLE) / reach) ** 2
+  paper.tone = CARD_TONE
   // The layers are a little apart, so none of them comes through another one on a weak bend.
   addLayer(paper, { places: across(TAG.width), seed, part: 'body', bend, low: () => TAG.eye - TAG.height, high: (x) => TAG.eye - Math.max(0, Math.abs(x) - TAG.width / 2 + TAG.cut), front: () => 0, hasBack: true })
   addStrip(paper, strip, rect, seed, 'body', bend)
@@ -240,6 +247,8 @@ class PaperBuilder {
   private readonly blank: Rect
   private readonly values: Record<'position' | 'normal' | 'uv' | 'tint' | 'spread' | 'pictureRect', number[]> = { position: [], normal: [], uv: [], tint: [], spread: [], pictureRect: [] }
   private readonly indices: number[] = []
+  /** The brightness of the paper of the next points. */
+  tone = 1
 
   /** @param blank a part of the picture without words */
   constructor(blank: Rect, seed: number) {
@@ -258,7 +267,7 @@ class PaperBuilder {
     position.push(x, y, z)
     normal.push(nx / long, ny / long, nz / long)
     uv.push(ink?.u ?? 0, ink?.v ?? 0)
-    tints.push(tint)
+    tints.push(tint * this.tone)
     spread.push((x + z) / GRAIN_TILE.length + this.own + 1, (y + z) / GRAIN_TILE.width + this.own + 1)
     pictureRect.push(...(ink?.rect ?? this.blank))
   }

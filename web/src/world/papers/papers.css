@@ -674,6 +674,11 @@
 
 .catalog-text [aria-disabled='true'],
 .ribbon-card [aria-disabled='true'],
+/* The cart can throw its shadow on this tag, so all of its words are dark. */
+.old-labels .label-tag :is(p:not([data-problem='true']), [data-quiet]) {
+  color: var(--color-ink-print);
+}
+
 .old-labels .label-tag [aria-disabled='true'] {
   text-decoration: none;
   opacity: 0.6;

@@ -95,7 +95,8 @@ function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, 
     if (!engine) return
     const { oldLabels } = engine.objects
     let isClosing = false
-    let looked = ''
+    // The first look also starts the way back.
+    let looked: string | null = null
     let wanted = 1
     const place = () => {
       const { isOpen, onClose, onGone, count, seenId } = latest.current
@@ -104,7 +105,7 @@ function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, 
       const look = isOpen ? `${String(height)} ${String(oldLabels.bottom)}` : ''
       if (look !== looked) {
         looked = look
-        if (isOpen) wanted = planNearView(oldLabels.bottom, screen, tokens['size.near-margin']).scale
+        wanted = planNearView(oldLabels.bottom, screen, tokens['size.near-margin']).scale
         for (const [name, value] of sizesOf(wanted)) layer.current?.style.setProperty(name, value)
         engine.lookAtRing(isOpen ? height : null)
       }
