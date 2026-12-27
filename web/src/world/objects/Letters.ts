@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -30,6 +30,8 @@ const GRAVITY = 1700
 const FASTEST = 1500
 /** Paper is soft, so it hops up from the brass only a little. It rocks from one corner to the other one, and pushes the others. */
 const LANDING = { rebound: 0.14, least: 45, push: 0.0014, rock: 0.011 }
+/** The shadow of a letter on the brass behind it. The real one is hidden, because the letter almost touches the sheet. The light comes from the upper left. */
+const SHADOW = { around: 5, x: 2.4, y: -3.6, z: -1.2 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
 const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
@@ -50,6 +52,8 @@ interface Entry {
   id: string
   isNew: boolean
   mesh: Mesh
+  /** The shadow on the chute. In the rack, a letter has the shadow that is painted on the one before it. */
+  shadow: Mesh
   /** The place in the row, 0 at the front. */
   slot: Spring
   /** The height above the tray. */
@@ -66,6 +70,7 @@ export class Letters implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   private readonly motor: Motor
+  private readonly shade
   private readonly material
   private readonly plan
   private readonly pile: Mesh
@@ -85,6 +90,7 @@ export class Letters implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.bellPaper
+    this.shade = materials.shade
     this.plan = planRack(room)
     this.pile = this.add(new SolidBuilder().build())
     const { letters, floor } = this.plan
@@ -138,7 +144,10 @@ export class Letters implements Body {
 
   private create(id: string, index: number): Entry {
     const mesh = this.add(buildEnvelope(id))
-    return { id, isNew: true, mesh, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), open: 0, state: 'in' }
+    const { around } = SHADOW
+    const shadow = new Mesh(new PlaneGeometry(ENVELOPE.width + 2 * around, ENVELOPE.height + 2 * around), this.shade)
+    this.group.add(shadow)
+    return { id, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), open: 0, state: 'in' }
   }
 
   private start() {
@@ -277,7 +286,7 @@ export class Letters implements Body {
   }
 
   private place(entry: Entry) {
-    const { id, mesh, slot, lift, askew, isNew } = entry
+    const { id, mesh, shadow, slot, lift, askew, isNew } = entry
     // Only the front letter and one that is above the others have space for an open flap.
     const free = Math.max(1 - slot.value, (lift.value - FREE_MM / 2) / (FREE_MM / 2))
     const open = isNew ? 0 : Math.round(Math.min(1, Math.max(0, free)) * FLAP_STEPS) / FLAP_STEPS
@@ -292,13 +301,17 @@ export class Letters implements Body {
     const up = Math.max(0, -Math.sin(turn)) * ENVELOPE.width
     mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x + shiftOf(id), floor + lift.value + up, this.depthOf(slot.value))
     mesh.rotation.z = turn
+    shadow.position.copy(mesh.position).add(SHADOW_PLACE)
   }
 
-  /** While nothing moves, one mesh has all envelopes, so they cost one draw call and one more for their shadow. */
+  /** While nothing moves, one mesh has all envelopes, so they cost one draw call and one more for their shadow. The one on the chute has a shadow of its own. */
   private show(isMoving: boolean) {
     const inRack = this.entries.filter(({ state }) => state !== 'taken')
     const isPile = !isMoving && inRack.length > 1
-    for (const { mesh, state } of [...this.entries, ...this.leaving]) mesh.visible = !isPile && state !== 'taken'
+    for (const { mesh, shadow, state, lift } of [...this.entries, ...this.leaving]) {
+      mesh.visible = !isPile && state !== 'taken'
+      shadow.visible = state !== 'taken' && lift.value > this.plan.chute.lip - ENVELOPE.height
+    }
     this.pile.visible = isPile
     if (!isPile) return
     this.pile.geometry.dispose()
@@ -307,17 +320,21 @@ export class Letters implements Body {
 
   dispose() {
     this.motor.stop(this.step)
-    for (const { mesh } of [...this.entries, ...this.leaving]) mesh.geometry.dispose()
+    for (const { mesh, shadow } of [...this.entries, ...this.leaving]) for (const each of [mesh, shadow]) each.geometry.dispose()
     this.pile.geometry.dispose()
   }
 }
+
+const SHADOW_PLACE = new Vector3(ENVELOPE.width / 2 + SHADOW.x, ENVELOPE.height / 2 + SHADOW.y, SHADOW.z)
 
 /** A flap that is a little open changes its form in so many steps. */
 const FLAP_STEPS = 24
 /** How far a letter stands beside its place. */
 const shiftOf = (id: string) => (styleOf(id).tint - 0.93) * (UNEVEN / 0.07)
 
-function remove({ mesh }: Entry) {
+function remove({ mesh, shadow }: Entry) {
+  shadow.geometry.dispose()
+  shadow.removeFromParent()
   mesh.geometry.dispose()
   mesh.removeFromParent()
 }

@@ -392,14 +392,14 @@ test('a request that the sender takes back leaves the rack, but never the hand o
   expect(await rack(page)).toHaveLength(1)
 })
 
-test('without a letter, the room has no letters to press, and all letters together cost one draw call and one for their shadow', async ({ page }) => {
+test('without a letter, the room has no letters to press, and all letters together cost one draw call and one for their shadow, and the one on the chute has a shadow of its own', async ({ page }) => {
   await openAt(page, 'friends=0&books=2000')
   expect(await rack(page)).toEqual([])
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
   const empty = await drawsAtRest(page)
-  for (const letters of [1, 200]) {
+  for (const [letters, draws] of [[1, 2], [200, 3]] as const) {
     await openHome(page, `${QUIET}&books=2000&letters=${String(letters)}`)
-    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + 2)
+    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + draws)
   }
 })
 

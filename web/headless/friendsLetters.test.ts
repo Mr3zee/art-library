@@ -16,8 +16,8 @@ type Step = (seconds: number) => boolean
 function letFall(count: number, isNew: boolean) {
   const steps = new Set<Step>()
   const motor = { start: (step: Step) => steps.add(step), stop: (step: Step) => steps.delete(step), lead: () => undefined, redraw: () => undefined }
-  const paper = new MeshStandardMaterial()
-  const letters = new Letters({ materials: { bellPaper: paper }, room, motor } as never)
+  const [paper, shade] = [new MeshStandardMaterial(), new MeshStandardMaterial()]
+  const letters = new Letters({ materials: { bellPaper: paper, shade }, room, motor } as never)
   letters.setLetters(Array.from({ length: count }, (_, index) => ({ id: `letter-${String(index)}`, isNew })))
   const plan = planRack(room)
   const over = { left: 0, right: 0, front: 0, floor: 0 }
@@ -26,7 +26,7 @@ function letFall(count: number, isNew: boolean) {
     for (const step of steps) if (!step(1 / 60)) steps.delete(step)
     letters.group.updateMatrixWorld(true)
     for (const mesh of letters.group.children) {
-      if (!(mesh instanceof Mesh) || !mesh.visible) continue
+      if (!(mesh instanceof Mesh) || !mesh.visible || mesh.material === shade) continue
       const position = (mesh.geometry as BufferGeometry).getAttribute('position')
       for (let index = 0; index < position.count; index++) {
         corner.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld)
