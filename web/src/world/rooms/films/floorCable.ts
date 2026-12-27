@@ -1,5 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Vector3 } from 'three'
-import { tube } from '../../objects/shapes.ts'
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, TubeGeometry, Vector3 } from 'three'
 
 type Point = readonly [x: number, y: number, z: number]
 
@@ -10,15 +9,28 @@ export const PLUG = { radius: 11.4, height: 12, turn: -0.75, axis: 5.6, sleeve: 
 
 /** A place on the axis of the sleeve, so far from the middle of the plug. */
 const onSleeve = (far: number, down = 0): Point => [SOCKET.x + Math.cos(PLUG.turn) * far, SOCKET.height + PLUG.axis - down, SOCKET.z - Math.sin(PLUG.turn) * far]
-const LIES = CABLE_RADIUS + 0.25
+const LIES = CABLE_RADIUS + 0.1
 
 /** The part of the cable on the floor: out of the sleeve, down to the floor, and in a slack curve to the place below the edge of the table. */
-export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(PLUG.sleeve + 2, 0.4), onSleeve(PLUG.sleeve + 13, 4.2), [241, LIES, -174], [243, LIES, -156], [231, LIES, -140], [211, LIES, -136], [193, LIES, -145], [181, LIES + 0.6, -156]]
-/** From the floor up to the edge of the table, where it hangs by its own weight. */
-const RISES: readonly Point[] = [[174.5, 9, -164], [172, 30, -168.5], [171.4, 70, -170], [171, 150, -170]]
+export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(PLUG.sleeve + 2, 0.4), onSleeve(PLUG.sleeve + 13, 4.2), [241, LIES, -174], [243, LIES, -156], [232, LIES, -138], [214, LIES, -132], [200, LIES, -136]]
+/** From the floor up to the edge of the table. It hangs by its own weight: a wide soft curve above the floor, and then a slack line that is steeper and steeper. */
+const RISES: readonly Point[] = [[189, 9, -143], [181.5, 25, -150], [177.6, 52, -156], [176.6, 92, -161], [177.2, 142, -165], [177, 196, -167]]
+
+/** A smooth line through the points. Between two of them, the curve can swing below them, and the floor holds it there. */
+class CableLine extends CatmullRomCurve3 {
+  constructor(points: readonly Point[]) {
+    super(points.map((point) => new Vector3(...point)), false, 'centripetal')
+  }
+
+  override getPoint(share: number, target?: Vector3): Vector3 {
+    const point = super.getPoint(share, target)
+    point.y = Math.max(LIES, point.y)
+    return point
+  }
+}
 
 /** The complete cable. @param end the last points, at the projector */
-export const floorCable = (end: readonly Point[]): BufferGeometry => tube([...ON_FLOOR, ...RISES, ...end], CABLE_RADIUS, 12, 16)
+export const floorCable = (end: readonly Point[]): BufferGeometry => new TubeGeometry(new CableLine([...ON_FLOOR, ...RISES, ...end]), 220, CABLE_RADIUS, 16)
 
 /** How far the soft shadow of a thing on the floor goes, from its middle, and how high it lies above the floor. */
 const SHADE = { cable: 8.5, socket: 15, above: 0.5 } as const
@@ -31,7 +43,7 @@ export function contactShade(): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
-  const line = new CatmullRomCurve3([...ON_FLOOR, ...RISES.slice(0, 1)].map((point) => new Vector3(...point)), false, 'centripetal')
+  const line = new CableLine([...ON_FLOOR, ...RISES.slice(0, 1)])
   const parts = 90
   for (let part = 0; part <= parts; part++) {
     const [{ x, y, z }, way] = [line.getPointAt(part / parts), line.getTangentAt(part / parts)]
