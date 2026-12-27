@@ -160,10 +160,14 @@ for (const { room, isSeries, thing, papers } of [
     release()
     // Nothing else happens in the room: the file is the only reason for a new picture.
     for (const paper of papers) await expect.poll(async () => (await readPictures(page, itemId))[paper] === before[paper], `The paper "${paper}" keeps the letters of the system.`).toBe(false)
-    // The italic letters of the authors are the last file.
+    // The italic letters of the authors can be the last file. With the narrower letters a card can have no more lines, so its words "More below" fade
+    // away, and the page gets its last picture 220 ms after that.
     await page.evaluate(async () => {
+      const wait = (time: number) => new Promise<void>((resolve) => { setTimeout(resolve, time) })
       await document.fonts.ready
-      await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
+      await wait(100)
+      await Promise.allSettled(document.getAnimations().filter(({ effect }) => Number.isFinite(Number(effect?.getComputedTiming().endTime))).map(({ finished }) => finished))
+      await wait(400)
     })
     await rest(page)
     await restTexts(page)

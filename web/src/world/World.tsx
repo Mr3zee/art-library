@@ -248,8 +248,8 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const arrivedFonts = useArrivedFonts()
-  // The picture of an open page in the 3D scene gets the letters that its elements have now. The papers measure their lines first, and that can take
-  // words such as "More below" away.
+  // The picture of an open page in the 3D scene gets the letters that its elements have now. The papers measure their lines and
+  // places first.
   useEffect(() => {
     const request = requestAnimationFrame(() => { page.current?.paint() })
     return () => { cancelAnimationFrame(request) }
