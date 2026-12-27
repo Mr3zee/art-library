@@ -61,6 +61,8 @@ export interface PartOfKind {
   readonly isCloth?: true
   /** The part is there only while the item shows its front, and it unfolds while the item turns. */
   readonly shownOn?: 'front'
+  /** The part is there only while the item shows its front or turns, always with its full size. Nobody sees it on the other items. */
+  readonly isOnlyWithFront?: true
   /**
    * The cover draws the soft shadow of this part, so the part casts none. A thin thing that lies almost on the cover has only spots in the picture of
    * the shadows, where it is a little away from the cover.

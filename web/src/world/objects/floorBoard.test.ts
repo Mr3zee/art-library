@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Vector3 } from 'three'
 import { cellsOf, jointAt, layBoard } from './floorBoard.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -50,4 +51,21 @@ void test('a hole across the complete board shows cut wood, and not the dirt of 
   const deep = Array.from({ length: position.count }, (_, index) => index).filter((index) => [200, 300].includes(position.getX(index)) && position.getY(index) === -18)
   // The two cut ends have seven low points each, which bend the rings. The grooves at the back and at the front end there with their own dark points.
   assert.equal(deep.filter((index) => tint.getX(index) / top > 0.12).length, 14)
+})
+
+void test('no triangle of a knot is a line', () => {
+  let knots = 0
+  for (let seed = 0; seed < 30; seed++) {
+    const floor = new SolidBuilder()
+    layBoard(floor, { left: 0, right: 1080, back: 0, front: 90 }, [], { ...look, seed })
+    const geometry = floor.build()
+    const [position, index] = [geometry.getAttribute('position'), geometry.getIndex()]
+    if (!index) throw new Error('The floor has no triangles.')
+    if (index.count > 600) knots++
+    for (let at = 0; at < index.count; at += 3) {
+      const [a, b, c] = [0, 1, 2].map((corner) => new Vector3().fromBufferAttribute(position, index.getX(at + corner))) as [Vector3, Vector3, Vector3]
+      assert.ok(b.sub(a).cross(c.sub(a)).length() > 1e-5, `seed ${String(seed)}, triangle ${String(at / 3)}`)
+    }
+  }
+  assert.ok(knots > 3)
 })

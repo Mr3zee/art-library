@@ -45,7 +45,7 @@ interface SolidOptions {
   /** Worn edges are pale and smooth, from 0 to 1. */
   wear?: number
   ink?: InkUniforms
-  /** A paper that the user reads. */
+  /** A paper that the user reads, or a thing that belongs to it, such as the cover of the address book. It never gets much brighter than its color, see `MOST_BY_DAY`. */
   night?: NightUniforms
   /** The light of the desk falls on it, see `uOwnLight` in `eye.ts`. */
   isOnDesk?: boolean
@@ -88,7 +88,10 @@ const LIT_AT_NIGHT = '0.15'
  */
 const LESS_BY_DAY = '0.15'
 /** A page that passes near the bulb gets more light than its paper can give back. Without this limit, its folds and its edges are lost in one flat white. */
-const MOST_BY_DAY = '1.0'
+const MOST_BY_DAY = 1
+
+/** Leather, wood, and enamel keep their highlights: this is more light than each of them gets. */
+const NO_LIMIT = 1e6
 
 /** The light comes from the lamp by day, and from the window by night. Both are to the front of a page, and it looks to the reader. */
 const TO_LAMP = 'vec2(0.45, 0.75)'
@@ -97,7 +100,7 @@ const TO_WINDOW = 'vec2(-0.65, 0.6)'
 const lightOnPage = /* glsl */ `
   const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
   float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
-  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : lit > ${MOST_BY_DAY} ? mix(${MOST_BY_DAY}, lit, ${LESS_BY_DAY}) / lit : 1.0);
+  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : lit > uMostByDay ? mix(uMostByDay, lit, ${LESS_BY_DAY}) / lit : 1.0);
   outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);
   // A flat part has no slope, so only a crease changes.
   outgoingLight *= 1.0 + uFolds * dot(normalize(vNormal).xy, mix(${TO_LAMP}, ${TO_WINDOW}, uNight));`
@@ -179,6 +182,7 @@ const fragmentPars = /* glsl */ `
   uniform float uNight;
   uniform vec3 uNightPage;
   uniform float uDayPage;
+  uniform float uMostByDay;
   const float NIGHT_SHEEN = 0.3;
   float worn = 0.0;
   /** 1 on an edge that cuts the fibers of the wood. */
@@ -397,6 +401,7 @@ export function createSolidMaterial(
     uNight: { value: 0 },
     uNightPage: { value: new Color() },
     uDayPage: { value: 0 },
+    uMostByDay: { value: night ? MOST_BY_DAY : NO_LIMIT },
     ...shelf,
     ...ink,
     ...night,

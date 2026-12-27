@@ -101,7 +101,7 @@ const canParts: readonly PartOfKind[] = [
     },
   },
 ]
-const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), frontSticker(anyFrontMarks), travelCase]
+const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), { ...frontSticker(anyFrontMarks), isOnlyWithFront: true }, travelCase]
 
 const canPositions: PositionsOfKind = {
   // The rim is 3 mm down in the groove, so the can goes up before it comes out.

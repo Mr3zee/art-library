@@ -118,7 +118,7 @@ export class ItemInstances {
     const { book } = actor.place
     this.count++
     actor.drawn = this.parts.flatMap(({ rules, part }): DrawnPart[] => {
-      const look = rules.shownOn === 'front' && !actor.hasFront ? null : rules.of(book, actor.size)
+      const look = (rules.shownOn === 'front' || rules.isOnlyWithFront) && !actor.hasFront ? null : rules.of(book, actor.size)
       if (!look) return []
       const index = part.add()
       part.sizes.setXYZ(index, ...look.size)
