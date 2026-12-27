@@ -41,12 +41,11 @@ const archesSource = /* glsl */ `${cloudChunk}
       return vec4(light, 0.94 + 0.06 * weave, age, 0.5 * ink + 0.2 * weave + 0.14 * pulp);
     }`
 
-/** Paint from a wide brush on plaster: strokes that cross, thin and thick places, and the soft unevenness of the plaster below them. */
+/** Paint from a wide brush on plaster: the painter finishes with long strokes from the top to the bottom, which wander a little. Below them is the soft unevenness of the plaster. */
 const plasterSource = /* glsl */ `${cloudChunk}
   vec4 surface(vec2 uv) {
-    float down = clouds(uv, ivec2(110, 3), 2, 71);
-    float across = clouds(uv, ivec2(3, 96), 2, 73);
-    float strokes = mix(down, across, smoothstep(0.42, 0.58, clouds(uv, ivec2(4), 2, 81)));
+    float wander = (clouds(uv, ivec2(5, 3), 2, 73) - 0.5) * 0.06;
+    float strokes = clouds(vec2(uv.x + wander, uv.y), ivec2(97, 3), 2, 71) * 0.6 + clouds(vec2(uv.x - wander, uv.y), ivec2(41, 2), 2, 81) * 0.4;
     float age = clouds(uv, ivec2(3), 4, 75);
     return vec4(0.5 + (age - 0.5) * 0.3 + (strokes - 0.5) * 0.17, 0.86 + (strokes - 0.5) * 0.4, age, strokes * 0.5 + age * 1.4);
   }`

@@ -13,7 +13,7 @@ import type { CrateWords, ThingWord } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
-import { CRATE, CRATE_BOTTOM_MM, isWide, LEAN, type PlacedInCrate } from './crateForm.ts'
+import { CRATE, CRATE_BOTTOM_MM, CRATE_LIFT_MM, isWide, LEAN, POST_BELOW_MM, type PlacedInCrate } from './crateForm.ts'
 import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
@@ -116,7 +116,7 @@ export class CrateObject implements Body {
     this.material = materials.crateTag
     const width = tokens['size.crate-width']
     const height = tokens['size.crate-height']
-    this.group.position.set(room.crate.x, room.floor + 0.8, BACK)
+    this.group.position.set(room.crate.x, room.floor + CRATE_LIFT_MM, BACK)
     const wood = new SolidBuilder()
     const nails = new SolidBuilder()
     const rows = 3
@@ -136,10 +136,10 @@ export class CrateObject implements Body {
         wood.block({ x: side * (width / 2 - BOARD / 2) - BOARD / 2, y: y + jitter(seed), z: BOARD, width: BOARD, height: slat, depth: DEPTH - 2 * BOARD, bevel: 1.1, grain: 'z', seed })
       }
     }
-    // The posts are inside of the corners.
+    // The posts are inside of the corners. They go down through the opening in the floor to its beams.
     for (const x of [-1, 1]) {
       for (const z of [BOARD, DEPTH - BOARD - POST]) {
-        wood.block({ x: x * (width / 2 - BOARD - POST / 2) - POST / 2, y: 0, z, width: POST, height: height - 4, depth: POST, bevel: 1, grain: 'y', seed: 670 + x + z, tint: 0.92 })
+        wood.block({ x: x * (width / 2 - BOARD - POST / 2) - POST / 2, y: -POST_BELOW_MM, z, width: POST, height: height - 4 + POST_BELOW_MM, depth: POST, bevel: 1, grain: 'y', seed: 670 + x + z, tint: 0.92 })
       }
     }
     const boards = trapBoards(room)

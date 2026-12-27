@@ -5,11 +5,13 @@ import type { FloorPart } from '../src/world/objects/floorBoard.ts'
 import './fakeBrowser.ts'
 
 const { cellsOf } = await import('../src/world/objects/floorBoard.ts')
-const { GAP_MM, trapBoards, Trapdoor, trapHoles, TRAP_BOARDS } = await import('../src/world/objects/trapdoor.ts')
+const { CRATE } = await import('../src/world/objects/crateForm.ts')
+const { GAP_MM, trapBoards, Trapdoor, trapOpening, TRAP_BOARDS } = await import('../src/world/objects/trapdoor.ts')
 
 const FRAME = 1 / 60
 const room = { crate: { x: 100 } }
 const boards = trapBoards(room)
+const opening = trapOpening(room)
 const area = ({ left, right, back, front }: FloorPart) => (right - left) * (front - back)
 const onAll = (depth: number, isFalling = false): BookOnTrap[] => [{ left: 40, right: 60, depth, isFalling: false }, { left: 100, right: 130, depth, isFalling }]
 const settle = (trap: InstanceType<typeof Trapdoor>, books: readonly BookOnTrap[], isGap: boolean) => {
@@ -18,28 +20,25 @@ const settle = (trap: InstanceType<typeof Trapdoor>, books: readonly BookOnTrap[
   return frames
 }
 
-void test('each board is inside of a hole of the floor, also when it hangs behind its hinge', () => {
+void test('each board is inside of the opening and beside the posts of the crate, also when it hangs behind its hinge', () => {
   assert.equal(boards.length, TRAP_BOARDS)
   for (const { left, right, back, front } of boards) {
-    assert.ok(trapHoles(room).some((hole) => left >= hole.left && right <= hole.right && back - 5 >= hole.back && front <= hole.front))
+    const isAtPost = left < opening.left + CRATE.post || right > opening.right - CRATE.post
+    const post = isAtPost ? CRATE.post : 0
+    assert.ok(left >= opening.left && right <= opening.right && back - 5 >= opening.back + post && front <= opening.front - post)
   }
 })
 
-void test('a board of the floor keeps its area without the holes', () => {
+void test('a board of the floor keeps its area without the opening', () => {
   const plank = { left: 0, right: 200, back: -150, front: 90 }
-  const holes = trapHoles(room)
-  const parts = cellsOf(plank, holes)
-  const [wide, deep] = holes
-  assert.ok(wide && deep)
-  const both = area({ left: deep.left, right: deep.right, back: wide.back, front: wide.front })
-  assert.ok(Math.abs(parts.reduce((sum, part) => sum + area(part), 0) - (area(plank) - area(wide) - area(deep) + both)) < 1e-6)
-  assert.deepEqual(cellsOf({ left: 300, right: 400, back: 0, front: 90 }, holes), [{ left: 300, right: 400, back: 0, front: 90, ends: { left: true, right: true, back: true, front: true }, corners: [] }])
+  const parts = cellsOf(plank, [opening])
+  assert.ok(Math.abs(parts.reduce((sum, part) => sum + area(part), 0) - (area(plank) - area(opening))) < 1e-6)
+  assert.deepEqual(cellsOf({ left: 300, right: 400, back: 0, front: 90 }, [opening]), [{ left: 300, right: 400, back: 0, front: 90, ends: { left: true, right: true, back: true, front: true }, corners: [] }])
 })
 
 void test('a part of a cut board has a round edge only where the wood ends', () => {
   const board = { left: 0, right: 200, back: -150, front: 90 }
-  const holes = trapHoles(room)
-  const parts = cellsOf(board, holes)
+  const parts = cellsOf(board, [opening])
   const touches = (one: number, two: number) => Math.abs(one - two) < 1e-6
   for (const part of parts) {
     const beside = parts.some((other) => touches(other.right, part.left) && touches(other.back, part.back))

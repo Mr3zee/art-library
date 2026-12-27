@@ -6,6 +6,8 @@ import { CRATE } from './crateForm.ts'
 
 /** The thickness of the boards of the floor. */
 export const FLOOR_MM = 12
+/** The height of the beams around the opening, below the boards. */
+export const JOIST_MM = 72
 /** A book that leans to the right goes a little to the left while it falls. */
 export const SHAFT = { depth: 900, lean: 48, side: 2 } as const
 /** The bottom of the crate is a row of narrow boards. Each one has a hinge at its rear end. */
@@ -13,25 +15,20 @@ export const TRAP_BOARDS = 12
 /** Between a board and the edge of the hole. */
 const PLAY_MM = 0.6
 
-/** The inner sides of the crate. The first hole has the full width, and the second one has the full depth between the posts. */
-export function trapHoles({ crate }: Pick<Room, 'crate'>): FloorPart[] {
+/** The opening in the floor: the inner sides of the crate. The posts of the crate go down through its corners. */
+export function trapOpening({ crate }: Pick<Room, 'crate'>): FloorPart {
   const half = tokens['size.crate-width'] / 2 - CRATE.board
-  const [back, front] = [CRATE.back + CRATE.board, CRATE.back + CRATE.depth - CRATE.board]
-  return [
-    { left: crate.x - half, right: crate.x + half, back: back + CRATE.post, front: front - CRATE.post },
-    { left: crate.x - half + CRATE.post, right: crate.x + half - CRATE.post, back, front },
-  ]
+  return { left: crate.x - half, right: crate.x + half, back: CRATE.back + CRATE.board, front: CRATE.back + CRATE.depth - CRATE.board }
 }
 
-/** The boards of the trapdoor at rest. The posts of the crate stand on the floor beside the short ones. */
+/** The boards of the trapdoor at rest. The ones at the sides are shorter, because the posts of the crate are before and behind them. */
 export function trapBoards(room: Pick<Room, 'crate'>): FloorPart[] {
-  const [wide, deep] = trapHoles(room)
-  if (!wide || !deep) return []
-  const step = (wide.right - wide.left) / TRAP_BOARDS
+  const opening = trapOpening(room)
+  const step = (opening.right - opening.left) / TRAP_BOARDS
   return Array.from({ length: TRAP_BOARDS }, (_, index) => {
-    const [left, right] = [wide.left + index * step + PLAY_MM, wide.left + (index + 1) * step - PLAY_MM]
-    const { back, front } = left < deep.left || right > deep.right ? wide : deep
-    return { left, right, back: back + HINGE_MM, front: front - PLAY_MM }
+    const [left, right] = [opening.left + index * step + PLAY_MM, opening.left + (index + 1) * step - PLAY_MM]
+    const post = left < opening.left + CRATE.post || right > opening.right - CRATE.post ? CRATE.post : 0
+    return { left, right, back: opening.back + post + HINGE_MM, front: opening.front - post - PLAY_MM }
   })
 }
 

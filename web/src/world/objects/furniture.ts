@@ -10,7 +10,8 @@ import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
-import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
+import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
+import { roundEnd } from './roundEnd.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
@@ -22,7 +23,7 @@ const ABOVE = 2600
 /** The height of the painted boards on the lower part of the wall. */
 const WAINSCOT = 300
 /** Between two rows of flowers of the wallpaper, as a part of the height of its tile. The picture rail covers this line, so the paperhanger cut no flower there. */
-const BETWEEN_ROWS = { share: 0.733, tileMm: 240 }
+const BETWEEN_ROWS = { share: 0.731, tileMm: 290 }
 
 /** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
 export function buildCase(room: Room, tokens: Tokens) {
@@ -114,12 +115,17 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
       const y = -(board + 1) * row
       wood.block({ x: left - 4, y, z: -depth - 5, width: bayWidth + 8, height: plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
       // The front edge has a rounded lip, which many hands made smooth.
-      wood.molding(LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), left - 4, left + bayWidth + 4, 251 + bay * 53 + board)
+      const lip = LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const)
+      const [from, to, seed] = [left - 4, left + bayWidth + 4, 251 + bay * 53 + board]
+      wood.molding(lip, from + LIP_ROUND_MM, to - LIP_ROUND_MM, seed)
+      for (const side of [-1, 1] as const) wood.add(roundEnd(lip, side < 0 ? from : to, side, LIP_ROUND_MM), new Matrix4(), 1, seed)
     }
   }
   return { wood: wood.build() }
 }
 
+/** The radius at the ends of the lip. */
+const LIP_ROUND_MM = 1.4
 const LIP = [[-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
 
 /** How far the brass of a post is in the space of the books. */
@@ -239,7 +245,7 @@ export function buildRoom(room: Room) {
   )
 
   const plank = 92
-  const holes = trapHoles(room)
+  const holes = [trapOpening(room)]
   for (let index = 0; index < 22; index++) {
     // The boards have joints at different places.
     const start = left - ((index * 377) % 900)
@@ -257,26 +263,23 @@ export function buildRoom(room: Room) {
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), plainFloor: plainFloor.build(), rail: rail.build() }
 }
 
-/** The beam under the ends of the cut boards. */
-const JOIST = { height: 72, tint: 0.3 }
+/** The brightness of the beams under the ends of the cut boards. */
+const JOIST_TINT = 0.3
 
 /** The dark shaft under the trapdoor of the crate: a frame of beams under the boards, and below it only the dark. Its left side has space for books that lean while they fall. */
 function addShaft(floor: SolidBuilder, room: Room) {
-  const [wide, deep] = trapHoles(room)
-  if (!wide || !deep) return
-  const { left, right } = wide
-  const { back, front } = deep
+  const { left, right, back, front } = trapOpening(room)
   const side = (x: number, z: number, width: number, depth: number) => {
     const grain = width > depth ? 'x' : 'z'
-    const beam = new BoxGeometry(width, JOIST.height, depth)
+    const beam = new BoxGeometry(width, JOIST_MM, depth)
     const [points, normals, uv] = [beam.getAttribute('position'), beam.getAttribute('normal'), beam.getAttribute('uv')]
     for (let index = 0; index < points.count; index++) {
       // As on the cut boards: the lamp shines flat along the beam, and its own direction would give each pore a white streak.
       normals.setXYZ(index, 0, 1, 0)
       uv.setXY(index, (width > depth ? points.getX(index) : points.getZ(index)) / (GRAIN_TILE.length * 0.1), points.getY(index) / (GRAIN_TILE.width * 0.2))
     }
-    floor.add(beam, new Matrix4().makeTranslation(x + width / 2, room.floor - FLOOR_MM - JOIST.height / 2, z + depth / 2), JOIST.tint, 90)
-    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM - JOIST.height, depth, bevel: 0.2, grain, seed: 91, tint: 0.02 })
+    floor.add(beam, new Matrix4().makeTranslation(x + width / 2, room.floor - FLOOR_MM - JOIST_MM / 2, z + depth / 2), JOIST_TINT, 90)
+    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM - JOIST_MM, depth, bevel: 0.2, grain, seed: 91, tint: 0.02 })
   }
   const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
   side(from - 4, back - 4, 4, front - back + 8)

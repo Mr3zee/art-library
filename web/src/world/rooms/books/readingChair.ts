@@ -6,7 +6,7 @@ import { at, facing } from '../../objects/parts.ts'
 import { extrude, slab, tube } from '../../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
-import { addCastor, BUTTONS, chain, FIELD, joinPoints, pad, type Point, puffAt, roundOutline, SEAT, tuftedLeather, turnX, turnY } from './chairForm.ts'
+import { addCastor, BUTTONS, chain, FIELD, joinPoints, pad, type Point, puffAt, roundOutline, SEAT, toButton, tuftedLeather, turnX, turnY } from './chairForm.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 
 /** The body of the chair without its arms, and the height of its lower edge. */
@@ -50,8 +50,9 @@ export function layLeather(geometry: BufferGeometry): BufferGeometry {
 const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 1, 8)
 
 function addTufts(leather: SolidBuilder, place: Matrix4) {
-  leather.add(tuftedLeather(), place, 1.12)
-  for (const [x, y] of BUTTONS) leather.add(turned([[4.2, 0], [4.7, 1.4], [4.6, 2.6], [3.9, 3.9], [2.5, 4.9], [1.1, 5.3], [0, 5.4]]), chain(place, facing(x, y, puffAt(x, y) + 0.7)), 0.94)
+  // Little light gets into the hollow around a button.
+  leather.add(tuftedLeather(), place, (x, y) => 1.12 * (1 - 0.5 * Math.exp(-((toButton(x, y) / 7) ** 2))))
+  for (const [x, y] of BUTTONS) leather.add(turned([[5.2, 0], [5.5, 1.6], [5.3, 2.9], [4.5, 4], [3.1, 4.9], [1.5, 5.4], [0, 5.5]]), chain(place, facing(x, y, puffAt(x, y))), 0.94)
 }
 
 /** The front of an arm: a round scroll above a narrow post. */
@@ -114,7 +115,7 @@ function layTop(geometry: BufferGeometry): BufferGeometry {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint: number | ((x: number, y: number, z: number) => number) = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [1.95, 1.4], [0, 2]], 12), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.45, 0.8], [1.85, 1.45], [1, 1.88], [0, 2]], 14), chain(place, facing(x, y, z))) }
 
   // Its upper edge is in the cushion, which gives way.
   add(soften(slab({ width: width - 34, height: 62 + SUNK, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
@@ -127,15 +128,15 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75), (_, y) => 0.95 + 1.5 * Math.min(1, Math.max(0, (y - roll.height + 40) / 34)) ** 1.5)
+    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75), (_, y) => 0.95 + 0.5 * Math.min(1, Math.max(0, (y - roll.height + 40) / 34)) ** 1.5)
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   const seat = chain(at(0, low + 62 + SEAT.height / 2, 14), turnX(0.02))
   // Leather gets pale and glossy where somebody sits, and it stays dark beside the seams and in its folds.
   add(pad(SEAT), seat, (x, y, z) => {
-    if (y < SEAT.height / 2 - 1) return 1.15
+    if (y < SEAT.height / 2 - 1) return 1.05
     const [across, along] = [Math.abs(x) / (SEAT.width / 2), Math.abs(z) / (SEAT.depth / 2)]
-    return 1.25 + 1.15 * Math.max(0, 1 - Math.max(across, along) ** 2.4) + 0.14 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.07 + 2)
+    return 0.9 + 0.5 * Math.max(0, 1 - Math.max(across, along) ** 2.4) + 0.14 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.07 + 2)
   })
   const seam = roundOutline(SEAT.width - 5, SEAT.depth - 5, SEAT.round - 2.5, 8)
   for (const y of [SEAT.height / 2 - 4, 4 - SEAT.height / 2]) add(cord([...seam, ...seam.slice(0, 1)], (x, z) => [x, y, z], 2.2), seat, 0.95)

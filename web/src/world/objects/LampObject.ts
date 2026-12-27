@@ -357,12 +357,12 @@ export class LampObject implements Body {
     this.motor.start(this.step)
   }
 
-  /** The cord goes down, and the lamp swings. */
+  /** The cord goes down, and the lamp swings. The chain is at the right of the lamp, so a pull brings this side down first. */
   pullCord() {
     playSound('cord')
     if (!prefersReducedMotion()) this.untilClick = CLICK_SECONDS
     this.pull.push(tokens['motion.cord'] * CORD_SPEED)
-    if (!prefersReducedMotion()) this.swing.push(MathUtils.degToRad(tokens['motion.lamp-angle']) * ((2 * Math.PI) / SWING_SECONDS))
+    if (!prefersReducedMotion()) this.swing.push(-MathUtils.degToRad(tokens['motion.lamp-angle']) * ((2 * Math.PI) / SWING_SECONDS))
     this.motor.start(this.step)
   }
 

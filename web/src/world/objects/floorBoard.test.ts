@@ -48,6 +48,6 @@ void test('a hole across the complete board shows cut wood, and not the dirt of 
   const [position, tint] = [geometry.getAttribute('position'), geometry.getAttribute('tint')]
   const top = Math.max(...Array.from({ length: position.count }, (_, index) => tint.getX(index)))
   const deep = Array.from({ length: position.count }, (_, index) => index).filter((index) => [200, 300].includes(position.getX(index)) && position.getY(index) === -18)
-  // The two cut ends have two low points each. The grooves at the back and at the front end there with their own dark points.
-  assert.equal(deep.filter((index) => tint.getX(index) / top > 0.25).length, 4)
+  // The two cut ends have seven low points each, which bend the rings. The grooves at the back and at the front end there with their own dark points.
+  assert.equal(deep.filter((index) => tint.getX(index) / top > 0.12).length, 14)
 })

@@ -9,7 +9,7 @@ import { ABOVE, BANDS, placeCloth } from './roll.ts'
 /** The last way of the knob, or the last lamps of the hem. The shutter starts when they are at the end, so a long last way gets faster. */
 const LAST_WAY_MS = { slow: 340, fast: 150 }
 /** The part of the lift in which the drum above the window stays. Then it follows the rail out of the window. */
-const DRUM_SHARE = 0.66
+const DRUM_SHARE = 0.78
 /** Before the lift, the shutter goes down a little. */
 const DIP = 5
 /** The shadow of the rail. */

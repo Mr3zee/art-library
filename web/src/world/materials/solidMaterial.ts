@@ -65,6 +65,8 @@ interface SolidOptions {
   dirt?: number
   /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
   raised?: number
+  /** Hands polished it: seen flat, it shows the light of the room, broken by its grain. From 0 to 1. */
+  polish?: number
 }
 
 const place = /* glsl */ `
@@ -160,13 +162,17 @@ const fragmentPars = /* glsl */ `
   uniform float uNap;
   uniform float uDirt;
   uniform float uRaised;
+  uniform float uPolish;
   uniform float uInkShare;
   uniform vec4 uInkPlace;
   uniform float uInkTone;
   uniform float uNight;
   uniform vec3 uNightPage;
   uniform float uDayPage;
+  const float NIGHT_SHEEN = 0.3;
   float worn = 0.0;
+  /** 1 on an edge that cuts the fibers of the wood. */
+  float cut = 0.0;
   float scratch = 0.0;`
 
 const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x || vHeight > uRange.y))) discard;'
@@ -191,7 +197,10 @@ const color = /* glsl */ `
     diffuseColor.rgb *= 1.0 + 0.28 * worn;
   }
   if (uHasRoots) {
-    worn = smoothstep(0.06, 0.4, curve) * uWear * (0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4));
+    // Along an edge at the end of a board, each fiber is cut. There, hands rub all of them evenly and less: with the tone of the fibers, the edge would look like a row of beads.
+    vec2 alongGrain = vec2(dFdx(vMapUv.x), dFdy(vMapUv.x));
+    cut = smoothstep(0.5, 0.9, length(dFdx(vNormal) * alongGrain.x + dFdy(vNormal) * alongGrain.y) / max(1e-9, length(alongGrain) * length(vec2(length(dFdx(vNormal)), length(dFdy(vNormal))))));
+    worn = smoothstep(0.06, 0.4, curve) * uWear * mix(0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4), 0.12, cut);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, worn);
   }
   // Fine fibers, and thin and thick places in the felt.
@@ -200,6 +209,8 @@ const color = /* glsl */ `
 const roughness = /* glsl */ `
   float roughnessFactor = roughness * detail.g;
   if (uHasRoots) roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));
+  // Cut fibers drink the varnish, so they shine less.
+  if (uHasRoots) roughnessFactor = mix(roughnessFactor, 1.0, 0.75 * cut);
   if (uIsMetal) roughnessFactor *= 1.0 - 0.3 * worn;`
 
 const relief = /* glsl */ `
@@ -284,6 +295,36 @@ const highlight = /* glsl */ `
 const fuzz = /* glsl */ `
   if (uNap > 0.0) outgoingLight *= 1.0 + uNap * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`
 
+/** Seen flat, polished leather shows the light of the room, and each cell of its grain has an own edge of light. */
+const polished = /* glsl */ `
+  #ifdef USE_ENVMAP
+    if (uPolish > 0.0) {
+      float flatView = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+      // The light of the room is only on the broad parts: a fold has the light of its own form.
+      float broad = 1.0 - smoothstep(0.02, 0.09, length(fwidth(vNormal)) / max(1e-4, length(fwidth(vViewPosition))));
+      // Seen flat, the picture of the grain is soft, so this takes a sharper one. Without the tone around it, there are only the cells and no stains.
+      float cell = smoothstep(-0.16, 0.1, texture2D(uDetail, vNormalMapUv, -1.0).r - texture2D(uDetail, vNormalMapUv, 3.0).r);
+      float seen = uPolish * smoothstep(0.35, 0.85, flatView);
+      outgoingLight *= mix(vec3(1.0), mix(vec3(0.7, 0.64, 0.58), vec3(1.1, 0.98, 0.84), cell), seen);
+      outgoingLight += seen * broad * pow(flatView, 3.0) * cell * getIBLIrradiance(normalize(vNormal)) * vec3(0.16, 0.12, 0.085);
+    }
+  #endif`
+
+/**
+ * By night, the varnish of a dark floor shows a little of the pale window light on the walls. So its boards, their joints, and the edge of the opening keep
+ * their form. A pale floor doesn't need it. `vTint` keeps the joints and the knots dark.
+ */
+const varnish = /* glsl */ `
+  #ifdef USE_ENVMAP
+    if (uDirt > 0.0) {
+      float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight);
+      float isDark = smoothstep(0.32, 0.1, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+      vec3 pale = getIBLIrradiance(normal) * RECIPROCAL_PI;
+      pale = mix(vec3(dot(pale, vec3(0.2126, 0.7152, 0.0722))), pale, 0.4);
+      outgoingLight += uDirt * night * isDark * NIGHT_SHEEN * smoothstep(0.1, 0.75, vTint.r) * (0.3 + 0.7 * vTint.r * vTint.r) * (0.3 + 1.4 * sampledDiffuseColor.g) * pale;
+    }
+  #endif`
+
 /** A material without its own picture reads this one, so all solid things have the same shader. */
 export const blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
 blank.needsUpdate = true
@@ -308,7 +349,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0, polish = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -328,6 +369,7 @@ export function createSolidMaterial(
     uNap: { value: nap },
     uDirt: { value: dirt },
     uRaised: { value: raised },
+    uPolish: { value: polish },
     uEnd: end ?? { value: NO_END },
     uOwnLight: { value: Number(!!night || isOnDesk) },
     uInk: { value: null },
@@ -361,7 +403,7 @@ export function createSolidMaterial(
       .replace('#include <normal_fragment_maps>', relief)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${reflection}`)
       .replace('#include <aomap_fragment>', occlusion)
-      .replace('#include <opaque_fragment>', `${highlight}\n${glow}\n${fuzz}\n${lightOnPage}\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `${highlight}\n${glow}\n${fuzz}\n${varnish}\n${polished}\n${lightOnPage}\n#include <opaque_fragment>`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
   }
   material.customProgramCacheKey = () => 'solid'

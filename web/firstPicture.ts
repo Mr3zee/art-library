@@ -18,6 +18,9 @@ const slats = [
   `var(--wood) 50% 100% / ${String(SLATS.width)}px ${String(SLATS.count * SLATS.height)}px`,
 ].join(', ')
 
+/** The shade of the drum goes so far below it, in pixels. It is higher than the rail, so the rail gets dark from its upper edge down. */
+const SHADE = 170
+
 /** Without the app, the paper with the link to try again comes after this time. */
 const LIMIT_S = 20
 
@@ -113,7 +116,7 @@ function styles(tokens: Tokens): string {
     .first-slats { inset: 0 0 var(--rail); background: radial-gradient(120% 90% at 62% 30%, #0a04002e, #0a040073 55%, #080300cc), ${form}, ${slats}; }
     .first-leaks { inset: 0; opacity: calc(0.15 + 0.6 * var(--first-progress)); }
     .first-leaks > i { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${slat}); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000); opacity: 0.8; }
-    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201f0, #050201b8 18%, #05020173 38%, #05020130 62%, #0000); }
+    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + SHADE)}; background: linear-gradient(#050201f5, #050201c7 14%, #0502018c 30%, #0502014d 50%, #0502011f 74%, #0000); }
     .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
     .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / calc(2080 * var(--u)) calc(${String(SLATS.count * 92)} * var(--u)); box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
     .first-gauge { left: 50%; top: calc(13 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(19 * var(--u)); translate: -50% 0; border-radius: 3px; background:

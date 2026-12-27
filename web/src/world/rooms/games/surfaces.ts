@@ -15,7 +15,7 @@ const rollerSource = /* glsl */ `${cloudChunk}
     float fine = clouds(at, ivec2(190, 150), 2, 95);
     float threads = 1.0 - abs(clouds(at, ivec2(118, 84), 2, 97) * 2.0 - 1.0);
     float thick = clouds(uv, ivec2(9, 5), 3, 99);
-    float height = fine * 0.5 + smoothstep(0.7, 1.0, threads) * 0.34 * smoothstep(0.3, 0.7, thick);
+    float height = fine * 0.5 + smoothstep(0.66, 1.0, threads) * 0.3 * (0.8 + 0.2 * thick);
     float lane = abs(fract(uv.x * 2.0 + (clouds(uv, ivec2(2, 7), 2, 101) - 0.5) * 0.05) - 0.5) * 2.0;
     float edge = smoothstep(0.93, 1.0, lane);
     return vec4(0.5 + (thick - 0.5) * 0.05 + (height - 0.4) * 0.03 + edge * 0.006, 0.95 - 0.05 * thick, thick, height + edge * 0.12);

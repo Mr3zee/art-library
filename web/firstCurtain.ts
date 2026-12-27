@@ -58,7 +58,6 @@ export function curtainStyles(tokens: Tokens): string {
       linear-gradient(90deg, #1a0d02d9, #1a0d0266 14%, #fff0c02e 44%, #1a0d0240 72%, #1a0d02d9),
       repeating-linear-gradient(115deg, #0000 0 2px, #5f421766 2px 3px),
       linear-gradient(#5f4217, #e8c67c 5%, #b98d3e 12%, #5f4217 16%, #a97e36 20%, #c99b4b 45%, #8f6728 80%, #5f4217 84%, #d5ab58 90%, #5f4217); box-shadow: 0 -2px 4px #0009; }
-    .first-hem::after { content: ''; position: absolute; inset: 100% 0 auto; height: 40px; background: linear-gradient(#0009, #0000); }
     .first-glow { inset: auto 0 0; height: calc(var(--hem) + 190 * var(--u)); background: radial-gradient(62% 84% at 50% calc(100% - var(--hem) / 2), #ffb45ca6, #ff8a3c4d 40%, #ff8a3c14 74%, #0000); opacity: clamp(0, var(--lit) * ${String(FOLDS)} - var(--i), 1); mix-blend-mode: screen; mask: linear-gradient(90deg, #0000, #000 30%, #000 70%, #0000); }
     .first-lamp { left: 50%; bottom: calc(var(--hem) / 2); width: calc(18 * var(--u)); aspect-ratio: 1; translate: -50% 50%; border-radius: 50%; background: radial-gradient(circle at 40% 34%, #d9b98c, #6b4a26 40%, #2c1a0a 78%); box-shadow: 0 0 0 calc(3 * var(--u)) #8f6728, 0 0 0 calc(4 * var(--u)) #3d290c, 0 3px 5px calc(3 * var(--u)) #0008; }
     .first-lamp::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 46% 42%, #fff, #fff3cf 34%, #ffcf7d 70%, #f0a040); box-shadow: 0 0 calc(12 * var(--u)) calc(3 * var(--u)) #ffb45ccc; opacity: clamp(0, var(--lit) * ${String(FOLDS)} - var(--i), 1); }

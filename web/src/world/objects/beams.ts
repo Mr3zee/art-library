@@ -181,8 +181,12 @@ export class BeamLight extends SpotLight {
         const atFoot = wanted / Math.max(1e-9, onFront(foot.normalize(), footDistance))
         return own * MathUtils.lerp(1, Math.min(MOST_ON_FLOOR, atFoot), MathUtils.smoothstep(passes, 0, 1))
       }
+      // Between the fronts and the wall, a low ray falls on the floor too. From the wall to the fronts, its help gets as weak as on the floor before them.
+      // One step there would be a straight edge of light on the floor.
+      const onFloor = Number.isFinite(toFloor) ? MathUtils.smoothstep(position.z + direction.z * toFloor, WALL_Z, FRONT_Z) : 0
+      const most = MathUtils.lerp(MOST_FILL, MOST_ON_FLOOR, onFloor)
       // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
-      return own * MathUtils.lerp(1, Math.min(MOST_FILL, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, SOFT_END))
+      return own * MathUtils.lerp(1, Math.min(most, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, MathUtils.lerp(SOFT_END, 1, onFloor)))
     })
   }
 

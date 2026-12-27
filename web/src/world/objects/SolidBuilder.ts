@@ -172,7 +172,9 @@ export class SolidBuilder {
 
   /**
    * Connects the corners of the faces: twelve edges and eight corners. At the end of a board, the bevel has points of its own, and the grain of the long side
-   * goes on in it. Between the grain of the long side and the pores of the end, the picture would be a blurred strip.
+   * goes on in it. Between the grain of the long side and the pores of the end, the picture would be a blurred strip. It gets darker to the end, because cut
+   * fibers drink the varnish. Along a board, the grain of the first side goes on in the bevel too. Otherwise the picture of the wood between the two sides is
+   * pressed into the bevel, and its lines become a row of dots.
    *
    * @param along the axis of the grain, or `null` for a bevel that is too fine to show its picture
    */
@@ -182,6 +184,7 @@ export class SolidBuilder {
     /** The corner of an end with the grain that the corner of a long side has. Both numbers count from `start`. */
     const twin = (end: number, side: number) => {
       if (along === null) return end
+      const isCut = isEnd(end)
       const name = `${String(end)} ${String(side)}`
       const found = twins.get(name)
       if (found !== undefined) return found
@@ -189,8 +192,15 @@ export class SolidBuilder {
       const index = this.positions.length / 3 - start
       const way = (this.positions[to + along] ?? 0) - (this.positions[from + along] ?? 0)
       for (const list of [this.positions, this.normals]) list.push(list[to] ?? 0, list[to + 1] ?? 0, list[to + 2] ?? 0)
-      this.uvs.push((this.uvs[(start + side) * 2] ?? 0) + (flipU * way) / GRAIN_TILE.length, this.uvs[(start + side) * 2 + 1] ?? 0)
-      this.tints.push(this.tints[start + side] ?? 1)
+      const v = this.uvs[(start + side) * 2 + 1] ?? 0
+      let on = 0
+      if (!isCut) {
+        const first = start + Math.floor(side / 4) * 4
+        const middle = [0, 1, 2, 3].reduce((sum, each) => sum + (this.uvs[(first + each) * 2 + 1] ?? 0) / 4, 0)
+        on = Math.sign(v - middle) * Math.hypot(...[0, 1, 2].map((axis) => (this.positions[to + axis] ?? 0) - (this.positions[from + axis] ?? 0))) / GRAIN_TILE.width
+      }
+      this.uvs.push((this.uvs[(start + side) * 2] ?? 0) + (flipU * way) / GRAIN_TILE.length, v + on)
+      this.tints.push(this.tints[start + (isCut ? end : side)] ?? 1)
       twins.set(name, index)
       return index
     }
@@ -215,7 +225,7 @@ export class SolidBuilder {
     const corners = [...groups.values()]
     for (const group of corners) {
       const side = group.find((index) => !isEnd(index)) ?? 0
-      const [a = 0, b = 0, c = 0] = group.map((index) => (isEnd(index) ? twin(index, side) : index))
+      const [a = 0, b = 0, c = 0] = group.map((index) => (index === side ? index : twin(index, side)))
       push(a, b, c)
     }
     for (let first = 0; first < corners.length; first++) {
@@ -230,7 +240,7 @@ export class SolidBuilder {
         const [firstFace, secondFace] = same
         if (same.length !== 2 || !firstFace || !secondFace) continue
         const [long, other] = isEnd(firstFace[0]) ? [secondFace, firstFace] : [firstFace, secondFace]
-        const [left, right] = [long, isEnd(other[0]) ? ([twin(other[0], long[0]), twin(other[1], long[1])] as const) : other]
+        const [left, right] = [long, [twin(other[0], long[0]), twin(other[1], long[1])] as const]
         push(left[0], left[1], right[1])
         push(left[0], right[1], right[0])
       }

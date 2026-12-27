@@ -215,7 +215,8 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float late = smoothstep(0.1, 0.9, ring) * (1.0 - smoothstep(0.86, 1.0, ring)) * (0.45 + 0.55 * ringTone);
       vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06 + 1.0);
       float fibers = strands(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + strands(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
-      float spring = 1.0 - smoothstep(0.02, 0.5, ring);
+      // It starts softly. Where a ring goes across the grain, a hard start would cut all pores at one line.
+      float spring = smoothstep(0.0, 0.2, ring) * (1.0 - smoothstep(0.2, 0.55, ring));
       float tubes = strands(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + strands(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + strands(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
       float pores = smoothstep(0.55, 0.82, tubes) * (0.22 + 0.78 * spring) * ${tokens['texture.oak.pores'].toFixed(3)};
       float rays = smoothstep(0.82, 0.95, noise(uv * vec2(60.0, 110.0), ivec2(60, 110), 61)) * ${tokens['texture.oak.rays'].toFixed(3)};

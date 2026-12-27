@@ -33,12 +33,12 @@ const wallpaperSource = /* glsl */ `${cloudChunk}
       shape = max(shape, min(mix(0.0055, 0.0115, smoothstep(-0.24, -0.06, point.y)) - point.x, 0.13 - abs(point.y + 0.1)));
       shape = max(shape, 0.024 - length(point - vec2(0.0, -0.014)));
       // The stems are thin lines. Each one gets thinner to its ends and stops before a leaf.
-      float free = smoothstep(0.008, 0.034, -shape) * smoothstep(0.09, 0.06, point.y);
+      float free = smoothstep(0.008, 0.034, -shape) * smoothstep(0.09, 0.06, point.y) * step(0.1, point.x);
       shape = max(shape, 0.0048 * free - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(free, 0.02));
       return shape;
     }
     vec4 surface(vec2 uv) {
-      vec2 stretched = vec2(1.0, 1.4);
+      vec2 stretched = vec2(1.0, 1.706);
       vec2 first = (fract(uv) - 0.5) * stretched;
       vec2 second = (fract(uv + 0.5) - 0.5) * stretched;
       float shape = max(ornament(first), ornament(second * vec2(1.0, 1.0)));
@@ -60,5 +60,5 @@ const paintSource = /* glsl */ `${cloudChunk}
     return vec4(0.5 + (strokes - 0.5) * 0.1 + (age - 0.5) * 0.14, 0.86 + (strokes - 0.5) * 0.3, age, strokes * 0.3);
   }`
 
-export const wallpaper: SurfaceRecipe = { source: wallpaperSource, tile: { width: 170, height: 240 }, size: [1024, 1448], strength: 1.5 * tokens['texture.wall.strength'] }
+export const wallpaper: SurfaceRecipe = { source: wallpaperSource, tile: { width: 170, height: 290 }, size: [1024, 1448], strength: 1.5 * tokens['texture.wall.strength'] }
 export const paint: SurfaceRecipe = { source: paintSource, tile: { width: 240, height: 240 }, size: [512, 512], strength: 1.2 * tokens['texture.wall.strength'] }

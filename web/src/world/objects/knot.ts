@@ -36,15 +36,17 @@ const SHARE = 0.34
  * @property turn how far it can turn on the board, in radians
  */
 const KINDS = [
-  { upTo: 0.42, half: [5.4, 11], long: [1.1, 1.75], turn: 1.5, wood: [0.52, 0.76], bark: [0.42, 0.6] },
-  { upTo: 0.66, half: [4, 8.4], long: [1.02, 1.4], turn: 1.5, wood: [0.3, 0.46], bark: [0.16, 0.26] },
-  { upTo: 0.82, half: [3, 5.4], long: [2.8, 4.6], turn: 0.42, wood: [0.46, 0.68], bark: [0.36, 0.5] },
-  { upTo: 1.01, half: [1.5, 2.8], long: [1.05, 1.6], turn: 1.5, wood: [0.34, 0.56], bark: [0.34, 0.5] },
+  { upTo: 0.5, half: [6, 12], long: [1.1, 1.7], turn: 1.5, wood: [0.62, 0.86], bark: [0.44, 0.6] },
+  { upTo: 0.72, half: [5, 9], long: [1.04, 1.4], turn: 1.5, wood: [0.44, 0.6], bark: [0.28, 0.4] },
+  { upTo: 0.86, half: [3.6, 5.8], long: [2.6, 4], turn: 0.42, wood: [0.56, 0.76], bark: [0.42, 0.56] },
+  { upTo: 1.01, half: [3, 4.2], long: [1.05, 1.5], turn: 1.5, wood: [0.58, 0.78], bark: [0.5, 0.64] },
 ] as const
 
-/** The rings of points: from the pith to the bark, and from the bark to the straight grain. */
-const BRANCH = [0, 0.3, 0.58, 0.82, 1] as const
-const AROUND = [0, 0.05, 0.14, 0.3, 0.54, 0.78, 1] as const
+/** The rings of points: from the pith to the bark, and from the bark to the straight grain. Each second one is a dark ring of the branch, or a dark line of the grain. */
+const BRANCH = [0, 0.16, 0.32, 0.48, 0.64, 0.82, 1] as const
+const AROUND = [0, 0.035, 0.08, 0.13, 0.19, 0.26, 0.35, 0.46, 0.6, 0.78, 1] as const
+/** How much darker a ring of the branch is than the wood beside it, and a line of the grain beside the bark. */
+const DARKER = { ring: 0.42, grain: 0.3 }
 /** The grain is straight again so far from the middle, in parts of the size of the knot. */
 const REACH = { along: 5.2, across: 3.1 }
 
@@ -92,16 +94,17 @@ export function knotOf({ left, right, back, front }: FloorPart, seed: number): K
   const [pithX, pithZ] = [pith.x * cos - pith.z * sin, pith.x * sin + pith.z * cos]
   const ring = <Point>(point: (angle: number, side: number) => Point) => Array.from({ length: KNOT_SIDES + 1 }, (_, side) => point(((side % KNOT_SIDES) / KNOT_SIDES) * Math.PI * 2, side))
 
-  const branch = BRANCH.map((way) => ring((angle, side): KnotPoint => {
+  const branch = BRANCH.map((way, index) => ring((angle, side): KnotPoint => {
     const [edgeX, edgeZ] = barkAt(angle)
     const [dx, dz] = [pithX + (edgeX - pithX) * way, pithZ + (edgeZ - pithZ) * way]
     const uneven = 1 + 0.16 * Math.sin(angle + waveB) * way
-    const shade = way === 0 ? wood * 0.78 : way === 1 ? bark : (wood + (bark - wood) * way ** 3 * 0.6) * uneven
+    // The branch is darkest at its pith.
+    const shade = way === 0 ? wood * 0.52 : way === 1 ? bark : wood * (0.84 + 0.3 * way) * (index % 2 === 0 ? 1 - DARKER.ring : 1.12) * uneven
     // The lines of the grain lie around the pith here, so they are the rings of the branch.
     return { x: x + dx, z: z + dz, grain: [x + (side / KNOT_SIDES) * 34, z + 3 + way * Math.min(9, half * 1.7)], shade }
   }))
 
-  const around = AROUND.map((way) => ring((angle): KnotPoint => {
+  const around = AROUND.map((way, index) => ring((angle): KnotPoint => {
     const [edgeX, edgeZ] = barkAt(angle)
     const [endX, endZ] = [Math.cos(angle) * reachX * 0.96, Math.sin(angle) * reachZ * 0.96]
     const [dx, dz] = [edgeX + (endX - edgeX) * way, edgeZ + (endZ - edgeZ) * way]
@@ -109,8 +112,8 @@ export function knotOf({ left, right, back, front }: FloorPart, seed: number): K
     const push = high * 1.05 * Math.exp(-((dx / (wide * 1.7)) ** 2)) * (1 - way ** 3)
     const line = Math.sign(dz) * lineAt(Math.abs(dz), push, high * 1.75)
     // The wood beside a branch is dense and dark, and it runs out along the grain before and behind it.
-    const dense = 0.46 * Math.exp(-((dz / (high * 1.35)) ** 2) - Math.max(0, Math.abs(dx) - wide * 0.7) / (wide * 1.5)) * (1 - way ** 2)
-    return { x: x + dx, z: z + dz, grain: [x + dx, way === 1 ? z + dz : z + line], shade: way === 0 ? bark : 1 - dense }
+    const dense = 0.22 * Math.exp(-((dz / (high * 1.35)) ** 2) - Math.max(0, Math.abs(dx) - wide * 0.7) / (wide * 1.5)) * (1 - way ** 2)
+    return { x: x + dx, z: z + dz, grain: [x + dx, way === 1 ? z + dz : z + line], shade: way === 0 ? bark : 1 - dense - (index % 2 === 0 ? DARKER.grain * (1 - way) ** 1.5 : 0) }
   }))
   return { parts: [branch, around], place: { left: x - reachX, right: x + reachX, back: z - reachZ, front: z + reachZ } }
 }
