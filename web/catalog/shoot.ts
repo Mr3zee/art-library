@@ -24,7 +24,7 @@ async function shoot(elements: readonly WorldElement[], out: string): Promise<st
   const waiting = [...elements]
   const server = await serveRoom()
   const work = async () => {
-    const browser = await launch('firefox')
+    const browser = await launch('firefox', { isSteady: true })
     try {
       const desk = await openDesk(await prepare(await browser.newContext()))
       for (let element = waiting.shift(); element; element = waiting.shift()) {

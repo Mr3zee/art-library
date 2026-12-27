@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { layoutSheet } from './sheet.ts'
 import type { Still } from './shots.ts'
 
-const still = (state: string, view: Still['view'], light: Still['light'], height = 900): Still => ({ state, view, light, file: '', width: 1600, height, zoom: null })
+const still = (state: string, view: Still['view'], light: Still['light'], height = 900): Still => ({ state, view, light, file: '', width: 1600, height, zoom: null, look: '', mask: null })
 
 void test('each picture has its own place, and the night is beside its day', () => {
   // The shooter takes all pictures by day first.

@@ -1,13 +1,15 @@
 import type { Page } from '@playwright/test'
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { launch, prepare } from '../scale/silent.ts'
 import { readAudit, readShared } from './audit.ts'
+import { compareShoots, filesOf, type Shoot } from './compare.ts'
 import { ELEMENTS } from './elements.ts'
 import { motionKey, stillKey, writePage, type Build, type Entry, type Region, type Sheet } from './html.ts'
-import { hasSameShape, isSameMotion, isSamePicture, stampOf, type Pixels, type Timed } from './look.ts'
-import { currentCommit, OUT, readResult, shotOf, type Result } from './results.ts'
+import { nextLook, type Look } from './look.ts'
+import { currentCommit, dateOf, OUT, readResult, shotOf, type Result } from './results.ts'
 import { layoutSheet } from './sheet.ts'
 import { compose, openDesk } from './shots.ts'
+import { STAGED } from './staged.ts'
 
 const HELP = `Builds the page of the catalog from the pictures of pnpm catalog:shoot.
 
@@ -16,20 +18,20 @@ Usage: pnpm catalog:page [--from DIRECTORY] [--to DIRECTORY]
   --from  The pictures. The default is web/catalog/out.
   --to    The page. The default is web/catalog/out/page.
 
-Build into the directory of the last page. It has the last pictures, and an element gets a new stamp only when it looks different now.
+Build into the directory of the last page. Its directory look has the pictures of the last stamps, and an element gets a new
+stamp only when the thing itself looks different now. The command prints these elements. When only the catalog shows one in another way, write it into
+catalog/staged.ts, and build again from a copy of the same last page. Publish index.html and the files of "files" in build.json, and not the directory look.
 The page uses nothing from another host. An element without pictures, or with an error, is red on the page, and the command ends with code 1.
 `
 /** The page must have fewer files and bytes than that. */
 const MOST = { files: 240, bytes: 60 * 1024 * 1024 }
 const QUALITY = 0.8
 
-/** The pictures of an element with their files, before they are on the page. */
+/** The pictures of an element for the page, with their files. */
 interface Draft { sheet: Sheet; files: Map<string, Buffer> }
-/** The draft of now also has the still pictures of the shoot, by the names of `stillKey`. */
-interface NewDraft extends Draft { shots: Map<string, Buffer> }
 
 /** Puts all pictures of an element on one sheet, and gives each motion the file with its frames. Equal pictures of two states have one place. */
-async function draw(desk: Page, from: string, result: Result): Promise<NewDraft> {
+async function draw(desk: Page, from: string, result: Result): Promise<Draft> {
   const { stills, motions, id } = result
   const read = (name: string) => readFileSync(`${from}/${id}/${name}`)
   const pictures = stills.map((still) => ({ still, file: read(still.file) }))
@@ -45,88 +47,28 @@ async function draw(desk: Page, from: string, result: Result): Promise<NewDraft>
     files.set(file, read(motion.sheet))
     sheet.motions[motionKey(motion)] = { file, width: motion.width, height: motion.height, frames: motion.frames }
   }
-  return { sheet, files, shots: new Map(pictures.map(({ still, file }) => [stillKey(still), file])) }
+  return { sheet, files }
 }
 
 const NOWHERE: Region = { x: 0, y: 0, width: 0, height: 0 }
-/** The pictures are compared at this part of their size, see `TOLERANCE`. */
-const SHARE = { still: 1 / 2, motion: 1 / 4 }
-/** The shortest time of a frame in a motion, in milliseconds. */
-const STEP_MS = 50
+/** The last page keeps the pictures of the shoot that gave each element its stamp. They are only for the next build, and nobody publishes them. */
+const LOOKS = 'look'
 
-const pixelsOf = ({ width, height, data }: { width: number; height: number; data: string }): Pixels => ({ width, height, data: Buffer.from(data, 'base64') })
-
-interface Size { width: number; height: number }
-
-/**
- * Reads pictures out of a file.
- *
- * @param size the size of a picture in the file
- * @param wanted the size of the result
- * @param layers one part for each picture, and each picture lies on the one before it
- */
-async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, layers: readonly (Region & { left: number; top: number })[]): Promise<Pixels[]> {
-  const found = await desk.evaluate(async ({ url, size, wanted, layers }) => {
-    const image = new Image()
-    image.src = url
-    await image.decode()
-    const canvas = Object.assign(document.createElement('canvas'), wanted)
-    const whole = Object.assign(document.createElement('canvas'), size).getContext('2d')
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context || !whole) throw new Error('No canvas')
-    context.imageSmoothingQuality = 'high'
-    return layers.map(({ x, y, width, height, left, top }) => {
-      whole.drawImage(image, left, top, width, height, x, y, width, height)
-      context.drawImage(whole.canvas, 0, 0, canvas.width, canvas.height)
-      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
-      let text = ''
-      for (let at = 0; at < data.length; at += 0x8000) text += String.fromCharCode(...data.subarray(at, at + 0x8000))
-      return { width: canvas.width, height: canvas.height, data: btoa(text) }
-    })
-  }, { url: `data:image/webp;base64,${file.toString('base64')}`, size, wanted, layers })
-  return found.map(pixelsOf)
+/** Keeps the pictures of a shoot for the comparison in the next builds. */
+function keepShoot(to: string, { directory, result }: Shoot) {
+  const own = `${to}/${LOOKS}/${result.id}`
+  mkdirSync(own, { recursive: true })
+  const files = new Set(filesOf(result))
+  for (const name of readdirSync(own)) if (!files.has(name)) unlinkSync(`${own}/${name}`)
+  for (const name of files) copyFileSync(`${directory}/${name}`, `${own}/${name}`)
+  writeFileSync(`${own}/result.json`, JSON.stringify(result))
 }
 
-const partOf = ({ width, height }: Size, share: number): Size => ({ width: Math.ceil(width * share), height: Math.ceil(height * share) })
+const NO_CHANGE = { changed: [], added: [], hasOtherView: false }
+/** If the last step of the history is only another staging. */
+const isSameSince = ({ history }: Look) => history.at(-1)?.changed.length === 0 && history.at(-1)?.added.length === 0
 
-/** If both sheets have the same size and each picture at the same place. */
-const hasSamePlaces = (a: Sheet, b: Sheet) => a.width === b.width && a.height === b.height && Object.entries(a.stills).every(([key, { x, y }]) => b.stills[key]?.x === x && b.stills[key].y === y)
-
-/** @returns the names of the pictures and motions that look as in the last build */
-async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<ReadonlySet<string>> {
-  const same = new Set<string>()
-  const fileOf = ({ files }: Draft, name: string) => files.get(name) ?? Buffer.alloc(0)
-  const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [{ x: 0, y: 0, width, height, left: x, top: y }]))[0]
-  const lastSheet = fileOf(before, before.sheet.name)
-  const known = Object.entries(after.sheet.stills).flatMap(([key, place]) => {
-    const last = before.sheet.stills[key]
-    return last && hasSameShape(last, place) ? [{ key, last }] : []
-  })
-  // On a sheet with more or fewer pictures, a picture has another size or lies in other blocks of the compression. So the new pictures lie at the last places for this.
-  const newSheet = hasSamePlaces(after.sheet, before.sheet) ? fileOf(after, after.sheet.name) : await compose(desk, known.map(({ key, last }) => ({ file: after.shots.get(key) ?? Buffer.alloc(0), ...last })), before.sheet.width, before.sheet.height, QUALITY)
-  const isSameSheet = lastSheet.equals(newSheet)
-  for (const { key, last } of known) {
-    const [old, now] = isSameSheet ? [] : [await readStill(lastSheet, last), await readStill(newSheet, last)]
-    if (isSameSheet || (old && now && isSamePicture(old, now))) same.add(key)
-  }
-  const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => (await readPixels(desk, fileOf(draft, file), { width, height }, partOf({ width, height }, SHARE.motion), frames)).map((pixels, index) => ({ pixels, milliseconds: frames[index]?.milliseconds ?? 0 }))
-  for (const [key, motion] of Object.entries(after.sheet.motions)) {
-    const last = before.sheet.motions[key]
-    if (!last) continue
-    if (fileOf(before, last.file).equals(fileOf(after, motion.file)) || isSameMotion(await readMotion(before, last), await readMotion(after, motion), STEP_MS)) same.add(key)
-  }
-  return same
-}
-
-const picturesOf = ({ stills, motions }: Sheet) => [...Object.keys(stills), ...Object.keys(motions)]
-
-/** The files of an element from the last build, or `undefined` when one of them is gone. */
-function readDraft(to: string, sheet: Sheet): Draft | undefined {
-  const names = [sheet.name, ...Object.values(sheet.motions).map(({ file }) => file)]
-  return names.every((name) => existsSync(`${to}/${name}`)) ? { sheet, files: new Map(names.map((name) => [name, readFileSync(`${to}/${name}`)])) } : undefined
-}
-
-async function build(from: string, to: string): Promise<{ red: string[]; files: number; bytes: number }> {
+async function build(from: string, to: string): Promise<{ red: string[]; changed: string[]; staged: string[]; files: number; bytes: number }> {
   mkdirSync(to, { recursive: true })
   const memory = `${to}/build.json`
   const last = existsSync(memory) ? (JSON.parse(readFileSync(memory, 'utf8')) as Build) : null
@@ -134,6 +76,9 @@ async function build(from: string, to: string): Promise<{ red: string[]; files: 
   const entries: Entry[] = []
   const written = new Set<string>()
   const changed: string[] = []
+  const staged: string[] = []
+  const date = new Date().toISOString()
+  const now = `${currentCommit()}, ${dateOf(date)}`
   const elements: Build['elements'] = {}
   const write = (name: string, file: Buffer | string) => {
     writeFileSync(`${to}/${name}`, file)
@@ -147,33 +92,37 @@ async function build(from: string, to: string): Promise<{ red: string[]; files: 
       const row = audit.get(element.id)
       if (!row) throw new Error(`docs/visual-audit.md has no row for ${element.id}.`)
       if (!result || result.stills.length + result.motions.length === 0) {
-        entries.push({ element, audit: row, result, sheet: null, stamp: null })
+        entries.push({ element, audit: row, result, sheet: null, look: null })
         continue
       }
       const draft = await draw(desk, from, result)
+      const shoot = { directory: `${from}/${element.id}`, result }
       const kept = last?.elements[element.id]
-      const before = kept && readDraft(to, kept.sheet)
-      const pictures = picturesOf(draft.sheet)
-      const same = before ? await findSame(desk, before, draft) : new Set<string>()
-      const stamp = stampOf(before && kept, shotOf(result), pictures, same)
-      if (last && stamp !== kept?.stamp) changed.push(element.id)
-      // The same look keeps its files too. So many small differences never add up to a large one without a new stamp.
-      const isKept = before !== undefined && same.size === pictures.length && picturesOf(before.sheet).length === pictures.length && hasSamePlaces(before.sheet, draft.sheet)
-      const { sheet, files } = isKept ? before : draft
-      for (const [name, file] of files) write(name, file)
-      elements[element.id] = { stamp, shot: shotOf(result), sheet }
-      entries.push({ element, audit: row, result, sheet, stamp })
+      const shot = shotOf(result)
+      const old = readResult(`${to}/${LOOKS}`, element.id)
+      if (kept && !old) throw new Error(`${to}/${LOOKS} has no pictures of ${element.id}. Copy the complete directory of the last page.`)
+      const found = kept && old && kept.shot !== shot ? await compareShoots(desk, { directory: `${to}/${LOOKS}/${element.id}`, result: old }, shoot) : NO_CHANGE
+      const look = nextLook(kept, shot, now, found, STAGED.filter(({ id }) => id === element.id))
+      if (look.stamp !== kept?.stamp) {
+        // The comparison is always with the shoot of the stamp, so many small differences never add up to a large one without a new stamp.
+        keepShoot(to, shoot)
+        if (last && look.history.at(-1)?.note !== undefined && isSameSince(look)) staged.push(element.id)
+        else if (last) changed.push(element.id)
+      }
+      for (const [name, file] of draft.files) write(name, file)
+      elements[element.id] = look
+      entries.push({ element, audit: row, result, sheet: draft.sheet, look })
     }
   } finally {
     await browser.close()
   }
-  const now: Build = { commit: currentCommit(), date: new Date().toISOString(), files: [], elements, changed: last ? changed : null, before: last && { commit: last.commit, date: last.date } }
-  write('index.html', writePage(entries, readShared(), now))
+  const page: Build = { commit: currentCommit(), date, files: [], elements, changed: last ? changed : null, before: last && { commit: last.commit, date: last.date } }
+  write('index.html', writePage(entries, readShared(), page))
   // The pictures of an element that is gone stay from the last build. build.json names the files of the build, so only those go.
   for (const name of last?.files ?? []) if (!written.has(name) && existsSync(`${to}/${name}`)) unlinkSync(`${to}/${name}`)
-  writeFileSync(memory, JSON.stringify({ ...now, files: [...written] }))
+  writeFileSync(memory, JSON.stringify({ ...page, files: [...written] }))
   const bytes = [...written, 'build.json'].reduce((sum, name) => sum + statSync(`${to}/${name}`).size, 0)
-  return { red: entries.filter(({ result, sheet }) => !sheet || (result?.errors.length ?? 0) > 0).map(({ element }) => element.id), files: written.size + 1, bytes }
+  return { red: entries.filter(({ result, sheet }) => !sheet || (result?.errors.length ?? 0) > 0).map(({ element }) => element.id), changed, staged, files: written.size + 1, bytes }
 }
 
 const args = process.argv.slice(2)
@@ -184,8 +133,10 @@ else {
     return at < 0 ? undefined : args[at + 1]
   }
   const to = option('--to') ?? `${OUT}page`
-  const { red, files, bytes } = await build(option('--from') ?? OUT, to)
+  const { red, changed, staged, files, bytes } = await build(option('--from') ?? OUT, to)
   console.log(`${to}/index.html: ${String(files)} files, ${(bytes / 1024 / 1024).toFixed(1)} MiB`)
+  if (changed.length > 0) console.log(`Another look: ${changed.join(', ')}`)
+  if (staged.length > 0) console.log(`Only another staging, see catalog/staged.ts: ${staged.join(', ')}`)
   if (red.length > 0) console.error(`Without complete pictures: ${red.join(', ')}`)
   if (files > MOST.files || bytes > MOST.bytes) console.error(`The page is too large. The limits are ${String(MOST.files)} files and ${String(MOST.bytes / 1024 / 1024)} MiB.`)
   process.exitCode = red.length > 0 || files > MOST.files || bytes > MOST.bytes ? 1 : 0
