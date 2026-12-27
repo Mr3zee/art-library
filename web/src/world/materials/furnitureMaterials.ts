@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshPhysicalMaterial, Vector2, Material, type Texture, type WebGLRenderer } from 'three'
+import { Color, DoubleSide, MeshPhysicalMaterial, Vector2, Material, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import ways from '../../design/ways.colors.json' with { type: 'json' }
 import type { Area } from '../books/Actor.ts'
@@ -15,6 +15,20 @@ export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['ma
 
 /** The way from the bulb to the rim along the inner side of a shade. */
 const SHADE_MM = 110
+
+/**
+ * The soft and long light on enamel. A bright wall opposite is in the glaze, and its picture follows the curve of the metal. It is as bright as the light
+ * around the thing, so by night it is dark too.
+ */
+function shineLikeEnamel(shader: WebGLProgramParametersWithUniforms) {
+  shareSides(shader)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+    vec3 facing = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+    float across = (facing.x + 0.3) / 0.3;
+    float along = (facing.y - 0.65) / 0.075;
+    outgoingLight += getIBLIrradiance(normal) * RECIPROCAL_PI * 1.05 * exp(-across * across - along * along) * smoothstep(0.0, 0.3, facing.z);
+    #include <opaque_fragment>`)
+}
 
 /**
  * Creates the materials of the furniture and of the objects of one room, with the pictures that only this room has. They live as long as the
@@ -146,7 +160,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     featherShadow: feathers.shadow,
   }
   for (const material of [all.enamel, all.enamelRim]) {
-    material.onBeforeCompile = shareSides
+    material.onBeforeCompile = shineLikeEnamel
     material.customProgramCacheKey = () => 'enamel'
   }
   /** The counter of a lever with its picture. */

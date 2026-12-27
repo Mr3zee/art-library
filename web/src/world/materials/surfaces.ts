@@ -195,7 +195,7 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float warp = layers(uv, ivec2(2, 3), 2, 7) + 0.06 * noise(uv * vec2(22.0, 40.0), ivec2(22, 40), 9);
       // A large knot and a small one. A branch never is an exact oval.
       float uneven = noise(uv * vec2(70.0, 26.0), ivec2(70, 26), 17) - 0.5;
-      vec2 reaches = vec2(length((uv - vec2(0.71, 0.36)) * vec2(31.0, 9.0)), length((uv - vec2(0.24, 0.83)) * vec2(56.0, 19.0)));
+      vec2 reaches = vec2(length((uv - vec2(0.71, 0.36)) * vec2(46.0, 13.5)), length((uv - vec2(0.24, 0.83)) * vec2(80.0, 27.0)));
       reaches = reaches * (1.0 + 0.5 * uneven) / max(0.05, ${tokens['texture.oak.knots'].toFixed(3)});
       float knotReach = min(reaches.x, reaches.y);
       float knot = exp(-reaches.x * reaches.x * 2.2) + 0.45 * exp(-reaches.y * reaches.y * 2.2);
@@ -219,7 +219,7 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float branch = smoothstep(0.62, 0.54, knotReach);
       float branchRings = 0.5 + 0.5 * sin(knotReach * 46.0 + uneven * 5.0);
       color = mix(color, uDark, 0.55 * exp(-max(0.0, knotReach - 0.55) * 5.0));
-      color = mix(color, mix(uDark, uGrain, 0.2 + 0.4 * branchRings), branch * 0.68);
+      color = mix(color, mix(uBase, uGrain, 0.12 + 0.62 * branchRings), branch * 0.9);
       color = mix(color, uGrain, max(0.62 * exp(-pow((knotReach - 0.58) / 0.06, 2.0)), 0.75 * smoothstep(0.16, 0.05, knotReach)));
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);

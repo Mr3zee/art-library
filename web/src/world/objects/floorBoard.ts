@@ -12,12 +12,12 @@ export interface FloorPart {
 
 /** `SolidBuilder.add` multiplies the texture coordinates of a geometry by these numbers. */
 const OF_ADD = [0.1, 0.2] as const
-const BEVEL_MM = 1.5
+const BEVEL_MM = 2.2
 /** Two boards meet end to end without a groove. The edges are a little worn, and not the same at each joint. */
 const END_BEVEL_MM = { least: 0.25, more: 0.45 }
-/** Dirt fills the groove between two boards, and almost no light gets into it: the brightness at its lip and below it. In a hole, the cut wood is in the shade. */
-const GROOVE = { lip: 0.16, below: 0.05 }
-const CUT = { lip: 0.62, below: 0.3 }
+/** Dirt fills the groove between two boards, and almost no light gets into it: the brightness at the edge of the board, at the lip, and below it. In a hole, the cut wood is in the shade. */
+const GROOVE = { edge: 0.42, lip: 0.12, below: 0.04 }
+const CUT = { edge: 1, lip: 0.62, below: 0.3 }
 
 interface Cell extends FloorPart {
   /** The sides where the board ends. At the other ones, it goes on in the next cell. */
@@ -85,9 +85,9 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       const [[x1, z1], [outX1, outZ1]] = two
       const [low, bottom] = [top - (out[0] === 0 ? bevel : Math.abs(outX0 - x0)), top - thickness]
       const isDirty = isGroove(outX0, outZ0) && isGroove(outX1, outZ1)
-      const { lip, below } = isDirty ? GROOVE : CUT
+      const { edge, lip, below } = isDirty ? GROOVE : CUT
       // The light doesn't turn at the lip. Otherwise each groove would be a line of light, and not a line of shadow.
-      face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [up, up, up, up], [lip, lip, 1, 1])
+      face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [up, up, up, up], [lip, lip, edge, edge])
       // The lamp shines flat along the cut wood of a hole. There, each pore would be a white streak.
       face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], isDirty ? [out, out, out, out] : [up, up, up, up], [below, below, lip, lip])
     }

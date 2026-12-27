@@ -232,7 +232,7 @@ export function buildRoom(room: Room) {
       const seed = 60 + index * 7 + part * 3
       const board = { left: Math.max(first, start + part * 1080), right: Math.min(last, start + part * 1080 + 1079.6), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
-      const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.8 + ((seed * 53) % 40) / 100 }
+      const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.76 + ((seed * 53) % 40) / 83 }
       layBoard(floor, board, holes, look)
       layBoard(plainFloor, board, [], look)
     }
@@ -241,14 +241,19 @@ export function buildRoom(room: Room) {
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), plainFloor: plainFloor.build(), rail: rail.build() }
 }
 
-/** The dark shaft under the trapdoor of the crate. Its left side has space for books that lean while they fall. */
+/** The beam under the ends of the cut boards. */
+const JOIST = { height: 72, tint: 0.24 }
+
+/** The dark shaft under the trapdoor of the crate: a frame of beams under the boards, and below it only the dark. Its left side has space for books that lean while they fall. */
 function addShaft(floor: SolidBuilder, room: Room) {
   const [wide, deep] = trapHoles(room)
   if (!wide || !deep) return
   const { left, right } = wide
   const { back, front } = deep
   const side = (x: number, z: number, width: number, depth: number) => {
-    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM, depth, bevel: 0.2, grain: 'y', seed: 90, tint: 0.07 })
+    const grain = width > depth ? 'x' : 'z'
+    floor.block({ x, y: room.floor - FLOOR_MM - JOIST.height, z, width, height: JOIST.height, depth, bevel: 0.2, grain, seed: 90, tint: JOIST.tint })
+    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM - JOIST.height, depth, bevel: 0.2, grain, seed: 91, tint: 0.02 })
   }
   const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
   side(from - 4, back - 4, 4, front - back + 8)
