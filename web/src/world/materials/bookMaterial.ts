@@ -574,11 +574,13 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           mapN.xy += dent;
           normal = normalize(tbn * mapN);
           // The pressed edge of a letter is thinner than a pixel, and one pixel of it would shine like a star. So its gloss is as wide as its turn.
-          if (foil > 0.0) {
+          // The dent goes on past the gold, over the first threads beside the letter.
+          float gilded = max(min(1.0, 4.0 * foil), vTraits.z * step(0.0001, dot(dent, dent)));
+          if (gilded > 0.0) {
             vec3 toRightSide = dFdx(normal);
             vec3 toUpperSide = dFdy(normal);
-            float turn = dot(toRightSide, toRightSide) + dot(toUpperSide, toUpperSide) + dot(dent, dent);
-            roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + min(1.0, 4.0 * foil) * min(1.0, 8.0 * turn)));
+            float turn = dot(toRightSide, toRightSide) + dot(toUpperSide, toUpperSide) + 4.0 * dot(dent, dent);
+            roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + gilded * min(1.0, 8.0 * turn)));
           }
         } else if (vCan.x > 0.5) {
           // Soft waves along its length. It is almost flat across, so the gloss of the silk is a band over its width and no point of light.
@@ -652,6 +654,12 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
             reflectedLight.directDiffuse *= mix(1.0, occlusion, 0.35);
             reflectedLight.directSpecular *= mix(1.0, occlusion, 0.35);
             sheenSpecularIndirect *= occlusion;
+          }
+          // The gloss of a gold letter goes with the light on the letter. So by night no single pixel of it is a white dot.
+          if (uKind == ${String(COVER)}) {
+            float most = 0.5 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.3, 0.6, 0.1));
+            float gloss = dot(reflectedLight.directSpecular, vec3(0.3, 0.6, 0.1));
+            reflectedLight.directSpecular *= mix(1.0, min(1.0, most / max(gloss, 0.00001)), vTraits.z * min(1.0, 4.0 * max(foil, letter)));
           }
           #if NUM_SPOT_LIGHTS > 0
           // Around a book in the hand, the walls and its own pages give the light of the lamp back, so the side that turns away from the lamp keeps its color.
