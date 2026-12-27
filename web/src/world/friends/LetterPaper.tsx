@@ -8,7 +8,7 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { styleOf } from '../objects/envelopeForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
-import { outlineOf } from '../papers/cutOut.ts'
+import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
@@ -16,7 +16,10 @@ import { fromWall } from '../papers/route.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
+import { planBook } from './bookPlan.ts'
 import { nameIn } from './friendTexts.ts'
+import { useIsRubbing } from './inkRubber.ts'
+import { RubberPaper } from './RubberPaper.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 import type { LettersState } from './useLetters.ts'
 
@@ -97,7 +100,7 @@ interface SheetProps extends LetterPaperProps {
   rect: Rect
 }
 
-function Sheet({ ref, engine, letters, book, signature, announce, held, letter, isListed, rect }: SheetProps) {
+function Sheet({ ref, engine, screen, letters, book, signature, announce, held, letter, isListed, rect }: SheetProps) {
   const { view, model } = letters
   const { phase, slot } = held
   const { width, height } = rect
@@ -165,7 +168,9 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   }, [isGone])
 
   // The sheet goes into its envelope before the envelope moves or tears.
-  const isFolding = isLeaving || phase === 'torn'
+  // Before that, the rubber takes the last mark away.
+  const isRubbing = useIsRubbing(engine)
+  const isFolding = (isLeaving || phase === 'torn') && !isRubbing
   useEffect(() => {
     if (!isFolding) return
     const envelope = envelopeOf(paper.current)
@@ -271,9 +276,13 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
     if (phase === 'away') return { x: rect.left + width / 2, y: window.innerHeight + height, scale: 1, angle: 0.12, z: Z }
     return rackPose(scene, letter.id, rect)
   }
+  const cover = (outline: readonly Point[] | null) => {
+    if (text.current) text.current.style.clipPath = cutOut(rect, { x: rect.left + width / 2, y: rect.top + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
+  }
   const words = { letter, book, question, answer, isGone, problem, signature }
   return (
     <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={Z} home={poseOf} build={build} handleRef={paper} onStill={latest.onStill} onGone={latest.onGone}>
+      <RubberPaper engine={engine} unit={planBook(screen.width, screen.height).unit} z={Z} waits={false} onPlace={cover}>
       <div ref={text} className="letter-text" role="group" tabIndex={-1} aria-label={letter.address === null ? t('friends.letter.plain.spoken') : t('friends.letter.spoken', { name })} aria-busy={answer !== null} inert={phase !== 'open'}>
         {isCard && friend ? (
           <FriendSide card={friend} />
@@ -295,6 +304,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
           />
         )}
       </div>
+      </RubberPaper>
     </PaperLayer>
   )
 }

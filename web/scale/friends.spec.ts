@@ -1530,8 +1530,12 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await page.evaluate(() => {
     const motions: string[] = []
     Object.assign(window, { motions })
+    const nameOf = (target: EventTarget | null) => (target instanceof Element ? target.closest('[data-box]')?.getAttribute('data-box') : null) ?? ''
+    new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof Element && target.getAttribute('data-written') === 'false') motions.push(`rubbed out: ${nameOf(target)}`)
+    }).observe(document.body, { subtree: true, attributeFilter: ['data-written'] })
     document.addEventListener('transitionrun', ({ target, propertyName }) => {
-      if (target instanceof Element && propertyName === 'stroke-dashoffset') motions.push(target.closest('[data-box]')?.getAttribute('data-box') ?? '')
+      if (propertyName === 'stroke-dashoffset') motions.push(`written: ${nameOf(target)}`)
     })
     window.room.failNextChange()
   })
@@ -1539,7 +1543,8 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await expect(slip(page)).toContainText('confirm the change')
   await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'true')
-  expect(await page.evaluate(() => Reflect.get(window, 'motions') as string[])).toEqual(['VIDEO', 'VIDEO'])
+  // The rubber takes the tick away, and then the pen writes it again.
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'motions') as string[])).toEqual(['rubbed out: VIDEO', 'written: VIDEO'])
   expect((await stored(page)).openRooms).toEqual(['BOOKS', 'VIDEO'])
   // The words of the pages have a hole where the slip is.
   const seenThrough = await page.evaluate(() => {
@@ -1563,6 +1568,40 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   expect((await stored(page)).openRooms).toEqual(['BOOKS'])
   // Without the slip, the hole is gone.
   expect(await book(page).locator('.book-side[data-side="right"]').evaluate((side) => (side as HTMLElement).style.clipPath)).toBe('')
+})
+
+test('the rubber takes a tick away, and the book waits for it', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  const seen = () => page.evaluate(() => Reflect.get(window, 'seen') as { isInWords: boolean; lost: string[]; turned: boolean[] })
+  await page.evaluate(() => {
+    const seen = { isInWords: false, lost: [] as string[], turned: [] as boolean[] }
+    Object.assign(window, { seen })
+    const { rubber, objects: { addressBook } } = window.room.engine
+    const look = () => {
+      const side = document.querySelector<HTMLElement>('.book-side[data-side="right"]')
+      if (rubber.group.visible && side?.style.clipPath.startsWith('path(')) seen.isInWords = true
+      requestAnimationFrame(look)
+    }
+    look()
+    const { turnLeaf } = addressBook
+    addressBook.turnLeaf = (...args) => {
+      seen.turned.push([...document.querySelectorAll('[data-box="VIDEO"] [data-written="true"]')].length === 0)
+      turnLeaf.apply(addressBook, args)
+    }
+    new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof Element && target.getAttribute('data-written') === 'false') seen.lost.push(target.closest('[data-box]')?.getAttribute('data-box') ?? '')
+    }).observe(document.body, { subtree: true, attributeFilter: ['data-written'] })
+  })
+  await box(page, 'Your ratings').click()
+  await box(page, FILMS_ROOM).click()
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  // One mark after the other, and then the leaf turns.
+  expect(await seen()).toEqual({ isInWords: true, lost: ['ratings', 'VIDEO'], turned: [true] })
+  expect(await page.evaluate(() => window.room.engine.rubber.group.visible)).toBe(false)
+  await expect(box(page, 'Your ratings')).toHaveCount(0)
 })
 
 test('a room that another device closed shows its state after the next change', async ({ page }) => {

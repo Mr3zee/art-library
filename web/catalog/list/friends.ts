@@ -3,17 +3,21 @@ import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
 const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'both' } as const
-/** The rubber and the ink are motions of the page, so the stand doesn't know when they end. The held clock moves them only with a step. */
-const rubTickOut: WorldElement['motions'][number]['play'] = async (page, step) => {
-  await page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click()
-  const countMoving = () => page.evaluate(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).filter(({ playState }) => playState === 'running' || playState === 'paused').length ?? 0)
-  for (let frames = 0, wasMoving = false; frames < 240; frames++) {
-    await step(1)
-    const isMoving = await countMoving() > 0
-    if (wasMoving && !isMoving) return
-    wasMoving ||= isMoving
+/** The rubber takes a tick away, and the pen writes it again. The held clock moves them only with a step, and the stand doesn't know when they end. */
+const rubAndWrite: WorldElement['motions'][number]['play'] = async (page, step) => {
+  const box = page.locator('.address-book').getByRole('switch', { name: 'Your reviews' })
+  const until = async (isDone: () => boolean) => {
+    for (let frames = 0; frames < 240; frames++) {
+      await step(1)
+      if (await page.evaluate(isDone)) return
+    }
+    throw new Error('The motion of the tick has no end.')
   }
-  throw new Error('The tick has no motion, or the motion has no end.')
+  await box.click()
+  await until(() => document.querySelector('[data-box="reviews"] [data-written="false"]') !== null && !window.room.engine.rubber.group.visible)
+  await box.click()
+  await until(() => (document.querySelector('[data-box="reviews"] [data-written="true"]')?.getAnimations({ subtree: true }) ?? []).some(({ playState }) => playState === 'running' || playState === 'paused'))
+  await until(() => !(document.querySelector('[data-box="reviews"]')?.getAnimations({ subtree: true }) ?? []).some(({ playState }) => playState === 'running' || playState === 'paused'))
 }
 const openAddressBook: Drive = async (page) => {
   await press(page, 'address-book')
@@ -51,7 +55,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }, { name: 'Three fast presses turn three leaves', how: 'Press the right arrow three times.', url: '/?friends=200&each=0', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight', 'ArrowRight', 'ArrowRight') }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: rubTickOut }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick and gets it again', how: 'Press a box two times.', parts: ['objects.addressBook', 'rubber'], before: openAddressBook, play: rubAndWrite }],
   },
   {
     ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: inTurn(openAddressBook, keyed('Home')) }], motions: [],

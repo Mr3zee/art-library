@@ -6,7 +6,7 @@ export const SMEAR = 0.1
 const MOST_STROKES = 4
 
 /** The number of the strokes that the rubber needs for the ink of an element. */
-export function rowsOfInk(element: HTMLElement): number {
+export function rowsOfInk(element: Element): number {
   const row = parseFloat(getComputedStyle(element).lineHeight)
   return Math.min(MOST_STROKES, Math.max(1, Math.round(element.getBoundingClientRect().height / row)))
 }

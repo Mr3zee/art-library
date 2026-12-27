@@ -5,6 +5,8 @@ export const SIDES = ['left', 'right', 'front', 'back'] as const
 export type Side = (typeof SIDES)[number]
 /** A thumb tab stands out of the edge of its leaf. */
 export const TAB = { out: 4.6, most: 9, gap: 0.5, inset: 3 }
+/** The boards go over the tabs too, as on each book with a thumb index. So the shut book hides its tabs, and they never have to come from nowhere. */
+export const COVER_WIDTH = BOOK.width + TAB.out + BOOK.over
 
 const TWO_PAGES_PX = 700
 const MARGIN = { x: 12, y: 21 }
@@ -27,7 +29,7 @@ export interface BookPlan {
 /** A window that is too narrow for two pages shows the right one. The other half of the book is outside of it. */
 export function planBook(width: number, height: number): BookPlan {
   const hasTwoPages = width >= TWO_PAGES_PX
-  const page = BOOK.width + TAB.out
+  const page = COVER_WIDTH
   const unit = Math.min(MAX_UNIT, (height - 2 * MARGIN.y) / BOOK.height, (width - 2 * MARGIN.x) / (hasTwoPages ? 2 * page : page))
   const size = { width: Math.round(BOOK.width * unit), height: Math.round(BOOK.height * unit) }
   return {

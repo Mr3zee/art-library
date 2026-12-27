@@ -77,9 +77,9 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     refusal: message(),
     note: message(),
     bellCard: label(),
-    /** The cover of the address book. */
+    /** The cover of the address book. Its threads are fine, so their relief is low. */
     bookCloth: createSolidMaterial(
-      { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal },
+      { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.3, 0.3) },
       { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile },
     ),
     crateTag: paper(),

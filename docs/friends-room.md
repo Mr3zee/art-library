@@ -313,8 +313,9 @@ A printed form. The reader ticks a box with ink. From the top:
   and a reader without friends reads "Friends see nothing of your library". It has the number of reviews from `reviewCount`.
 - **What confirms the card:** "It is right", and each tick for a fact, because both call `setSwitches`. The question says both. "Send the card", "Write a link", and
   "Accept" confirm it too, because these papers have the same boxes. A tick for a room doesn't confirm it.
-- The question is the last part of the card. Its ink dries up after the confirmation, and no other word moves.
-- **A refused tick** goes back with the same motion. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
+- The question is the last part of the card. The rubber takes it away after the confirmation, and no other word moves.
+- **A tick that goes away** is rubbed out by the rubber of the room, one mark after the other (`inkRubber.ts`). The leaf, the book, and the cards wait for it.
+- **A refused tick** goes back in the same way: the rubber takes it away, or the pen writes it again. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
   letter, and their words have a hole there.
 - **A small page** doesn't have space for the complete card. `BookPages` measures the card when the book opens. When it is too high, the small print and the rooms are on
   the next page, and the boxes for the facts and the question stay together.

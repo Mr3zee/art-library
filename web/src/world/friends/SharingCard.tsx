@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { t } from '../../texts/texts.ts'
 import { alwaysSeen, datesOf, progressOf, roomWord } from './roomWords.ts'
+import { useInk } from './inkRubber.ts'
+import { tickOf } from './tick.ts'
 import type { AddressBookState } from './useAddressBook.ts'
 
 type SharingProps = { sharing: AddressBookState['sharing']; model: AddressBookState['sharingModel'] }
@@ -26,14 +28,17 @@ function boxesOf({ sharing, model }: SharingProps): Box[] {
   ]
 }
 
-/** The pen writes a tick, and the same way back takes it away, also when the server refuses a change. */
+/** The pen writes a tick, and the rubber takes it away, also when the server refuses a change. */
 function InkBox({ box: { name, label, isOn, set } }: { box: Box }) {
+  const tick = useRef<SVGSVGElement>(null)
+  const isWritten = useInk(isOn, tick, true)
+  const { line, width } = tickOf(name)
   return (
     <button type="button" role="switch" aria-checked={isOn} className="ink-box" data-box={name} onClick={() => { set(!isOn) }}>
-      <svg viewBox="0 0 20 20" aria-hidden>
-        <rect x="2.5" y="3.5" width="14" height="14" />
-        <path pathLength={1} d="M5 10.5 C 7 12, 8 14.5, 9 16 C 10.5 10, 14 5, 19 1.5" />
-      </svg>
+      <span className="ink-square" aria-hidden>
+        <svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="14" height="14" /></svg>
+        <svg ref={tick} viewBox="0 0 20 20" data-written={isWritten}><path pathLength={1} d={line} strokeWidth={width} /></svg>
+      </span>
       {label}
     </button>
   )
@@ -106,23 +111,28 @@ export function SharingCard({ sharing, model, part, hasFriends, announce }: Shar
 /** Before the reader confirms the card one time, the server shows nothing to any friend (P-170). It is the last thing on the card, so its end moves no other word. */
 function Question({ sharing, model, hasFriends, onEnd }: SharingProps & { hasFriends: boolean; onEnd: (hadFocus: boolean) => void }) {
   const { mustReview, reviewCount, wings } = sharing
-  const [isThere, setIsThere] = useState(mustReview)
-  if (mustReview && !isThere) setIsThere(true)
   const root = useRef<HTMLDivElement>(null)
-  const isDrying = isThere && !mustReview
+  const isThere = useInk(mustReview, root)
+  const isAnswered = !mustReview
+  /** The question was on the card, so its answer is news. */
+  const isAsked = useRef(false)
   const latestEnd = useRef(onEnd)
   useEffect(() => {
     latestEnd.current = onEnd
   })
   useEffect(() => {
-    if (!isDrying) return
+    if (!isAsked.current || !isAnswered) {
+      isAsked.current = !isAnswered
+      return
+    }
+    isAsked.current = false
     // The words can't have the focus any more, and some engines take it away before this moment.
     const { activeElement } = document
     latestEnd.current(activeElement === null || activeElement === document.body || root.current?.contains(activeElement) === true)
-  }, [isDrying])
+  }, [isAnswered])
   if (!isThere) return null
   return (
-    <div ref={root} className="book-pencil sharing-question" data-dry={isDrying} inert={isDrying} onAnimationEnd={() => { if (isDrying) setIsThere(false) }}>
+    <div ref={root} className="book-pencil sharing-question" inert={isAnswered}>
       <p>{t('friends.sharing.before', { friends: !hasFriends ? 'other' : wings.length > 1 ? 'rooms' : 'room', boxes: boxesOf({ sharing, model }).length })}</p>
       <p>
         {t('friends.sharing.review', { count: reviewCount })}{' '}

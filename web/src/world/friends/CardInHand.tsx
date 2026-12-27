@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
@@ -8,6 +8,8 @@ import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
+import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
+import { RubberPaper } from './RubberPaper.tsx'
 import { halfOf, tearLine } from './tearLine.ts'
 import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
@@ -18,6 +20,10 @@ const LIFT = 14
 /** The thing that lies on the card, on the window. */
 interface Tool {
   outline: readonly Point[] | null
+}
+
+const lay = (tool: Tool, outline: Tool['outline']) => {
+  tool.outline = outline
 }
 
 export interface CardHandle {
@@ -75,18 +81,22 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
     latestRect.current = rect
     latestGone.current = onGone
   })
+  const cover = (outline: readonly Point[] | null) => {
+    lay(tool, outline)
+    const { current } = text
+    if (current) current.style.clipPath = cutOut(latestRect.current, { ...middleOf(latestRect.current), angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
+    const [now] = paper.current?.covered ?? []
+    if (now) engine?.objects.addressBook.setCovered([cornersOf(now), ...(outline ? [outline] : [])])
+  }
+  // The card stays in the hand until the rubber took its last mark away.
+  const isHeld = useIsRubbing(engine)
+  const bookUnit = useContext(RubberPaperContext)?.unit ?? UNIT
   useImperativeHandle(ref, () => ({
     turnOver: (onSide) => {
       if (paper.current) paper.current.turnOver(onSide)
       else onSide()
     },
-    cover: (outline) => {
-      tool.outline = outline
-      const { current } = text
-      if (current) current.style.clipPath = cutOut(latestRect.current, { ...middleOf(latestRect.current), angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
-      const [now] = paper.current?.covered ?? []
-      if (now) engine?.objects.addressBook.setCovered([cornersOf(now), ...(outline ? [outline] : [])])
-    },
+    cover,
   }))
   useEffect(() => {
     if (!isTorn) return
@@ -116,7 +126,8 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
   return (
-    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+      <RubberPaper engine={engine} unit={bookUnit} z={CARD_Z} waits={false} onPlace={cover}>
       <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn}>
         {isTorn
           ? (['left', 'right'] as const).map((side) => (
@@ -126,6 +137,7 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
             ))
           : children}
       </div>
+      </RubberPaper>
     </PaperLayer>
   )
 }
