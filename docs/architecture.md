@@ -1693,6 +1693,11 @@ DOM mirror (T-075):
 
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
   visible, and the scene shows the focus.
+- A mark of the focus shows only while the reader moves with the keyboard (P-215). `watchKeyboard` (`keyboard.ts`) knows it: a key
+  that moves the focus or presses a thing starts it (Tab, the arrow keys, Home, End, Page Up, Page Down, Enter, Space), and a press of the pointer ends
+  it. In a field, only Tab counts. The engine and the bookplate ask `isMovingWithKeyboard`. The styles start with `:where(:root[data-keys])`, which
+  doesn't change their priority, and a rule in `world.css` takes away each outline without it. `:focus-visible` alone isn't enough: the browser also matches it when a script
+  moves the focus after a click.
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
 - Without WebGL 2, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
@@ -1711,8 +1716,6 @@ Papers in front of the reader:
   ends, because `isStill` starts the next step, for example the letter that comes out of its envelope.
 - The marks for the keyboard are strokes of a pen, for all papers in `world.css`: two lines below a word, one line below a field, and one stroke in the
   margin of a field with many lines. A selected text has the ink of a marker. A transparent `outline` stays for the high contrast mode of the system.
-- A mark for the focus shows only while the reader moves with the keyboard. `watchKeyboard` (`keyboard.ts`) sets `data-keys` on the root element with a key that moves
-  the focus, and a press of the pointer removes it. The rules of the marks start with `:where(:root[data-keys])`, which doesn't change their priority.
 - The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
   of their text, and the elements are transparent. The engine changes both in the frame that it draws (`showText` in
   `PulledBook.ts`).

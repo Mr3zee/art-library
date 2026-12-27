@@ -171,12 +171,16 @@ export class Actor {
   readonly handYaw: Spring
   readonly handLean: Spring
   readonly handTip: Spring
-  /** The cell of the cover texture that the sides show: a picture, a drawn title, or `null` for the plain cloth. */
+  /** The cell of the cover texture that the sides show: a picture or a drawn title. It is `null` only until the title is drawn, see `ItemField.print`. */
   picture: string | null = null
   /** How much of the text on the spine is visible. */
   readonly text: Spring
   /** The swing of the cloth that shows the status. */
   readonly cloth: Spring
+  /** How far the book below it in its stack stands out to the reader, for the ribbon that hangs over it. */
+  readonly overhang: Spring
+  /** The way from its foot down to its board. */
+  aboveBoard = 0
   /** The height of the foot over its usual place on the board: in a stack, in the air over a groove, or under the pointer. */
   readonly level: Spring
   readonly weight: number
@@ -277,6 +281,7 @@ export class Actor {
     this.standY = new Spring(0, 0.05, tokens['motion.shelf'])
     this.text = new Spring(0, 0.01, FADE)
     this.cloth = new Spring(0, 0.015, tokens['motion.ribbon'])
+    this.overhang = new Spring(0, 0.05, tokens['motion.settle'])
     this.level = new Spring(0, 0.05, tokens['motion.shelf'])
     this.settle()
   }
@@ -397,6 +402,7 @@ export class Actor {
     this.unseat = this.gripShift = 0
     this.before = { x: this.x.value, lean: this.lean.value }
     this.readShelf()
+    this.aboveBoard = belowOf(this.place)
     this.lastX = this.pose.x
   }
 
@@ -971,6 +977,7 @@ export class Actor {
       }
       isMoving = true
     }
+    this.aboveBoard = Math.max(0, Math.min(MOST_ABOVE_MM, this.pose.y - this.ledge.y - this.rules.rise))
     const isSwinging = this.stepCloth(seconds)
     if (hasLanded) return 'landed'
     return isMoving || isSwinging ? 'moving' : 'rest'
@@ -1202,7 +1209,8 @@ export class Actor {
     this.swing = speed
     if (Math.abs(change) > 0.5) this.cloth.push(-change * RIBBON_PUSH)
     this.cloth.value = Math.max(-MAX_SWING, Math.min(MAX_SWING, this.cloth.value))
-    return this.cloth.step(seconds)
+    const isShifting = this.overhang.step(seconds)
+    return this.cloth.step(seconds) || isShifting
   }
 }
 
@@ -1210,3 +1218,5 @@ export class Actor {
 const FOLDED_BEFORE: ReadonlySet<LegName> = new Set(['in', 'back'])
 const RIBBON_PUSH = 0.012
 const MAX_SWING = 0.7
+/** No ribbon is as long as this. */
+const MOST_ABOVE_MM = 400

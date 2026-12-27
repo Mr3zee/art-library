@@ -2,7 +2,7 @@ import type { BookView } from 'art-library-client'
 import { Color } from 'three'
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
-import type { Binding } from './caseGeometry.ts'
+import { CURVE, type Binding } from './caseGeometry.ts'
 import { colorsOfBook } from './paintSpine.ts'
 
 type BuiltInStatus = 'not_started' | 'in_progress' | 'finished' | 'postponed' | 'dropped' | 'waiting'
@@ -10,6 +10,9 @@ type BuiltInStatus = 'not_started' | 'in_progress' | 'finished' | 'postponed' | 
 export function bindingOf(book: BookView): Binding {
   return book.binding === 'LEATHER' || book.binding === 'PAPER' ? book.binding : 'CLOTH'
 }
+
+/** How far the boards begin behind the middle of the round spine. */
+export const boardsBehind = (book: BookView): number => CURVE[bindingOf(book)] * book.thicknessMm
 
 /** A stable value from 0 to 1 for an edition. Each `purpose` has its own value. */
 export function chance(book: BookView, purpose: number): number {

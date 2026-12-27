@@ -42,7 +42,7 @@ button.bookplate::after {
 }
 
 /* The mark is on the print, so the turning plate keeps it. */
-:where(:root[data-keys]) .bookplate:focus-visible .plate-side {
+:where(:root[data-keys]) .bookplate:focus .plate-side {
   background: linear-gradient(var(--color-ink-pen) 0 0) 50% calc(100% - var(--mm) * 1.2) / 62% calc(var(--mm) * 0.7) no-repeat;
 }
 

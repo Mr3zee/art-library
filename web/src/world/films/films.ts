@@ -4,7 +4,7 @@ import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens as design } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { createItems } from '../books/createItems.ts'
-import { FRONT_STICKER_MM, frontMarksOf, frontParts, type FrontMarks } from '../books/frontMarks.ts'
+import { FRONT_STICKER_MM, frontMarksOf, frontSticker, type FrontMarks } from '../books/frontMarks.ts'
 import type { ItemBox, ItemKind, PartOfKind, PositionsOfKind } from '../books/itemKind.ts'
 import { clearSpine } from '../books/paintSpine.ts'
 import { ratingText } from '../books/text.ts'
@@ -101,7 +101,7 @@ const canParts: readonly PartOfKind[] = [
     },
   },
 ]
-const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), ...frontParts(anyFrontMarks), travelCase]
+const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), { ...frontSticker(anyFrontMarks), isOnlyWithFront: true }, travelCase]
 
 const canPositions: PositionsOfKind = {
   // The rim is 3 mm down in the groove, so the can goes up before it comes out.

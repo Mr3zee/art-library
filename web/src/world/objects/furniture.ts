@@ -12,9 +12,10 @@ import { AWAY_SHADE, jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
 import { packNormals, roundedMolding } from './roundedMolding.ts'
-import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
+import { addFrame, addKnob, addRules, addScrew, at, facing, KNOB_ROSE, knobShadow, lying, WALL_Z } from './parts.ts'
+import { barShadows } from './plainShadow.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
-import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
+import { frontOfBlock, GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 import { wallSheet } from './wallSheet.ts'
 
@@ -160,11 +161,21 @@ export function addOldCards(paper: SolidBuilder, { x, y, width, height }: Drawer
     if (card === cards - 1) paper.block({ x: x + 0.4 + aside, y, z, width: width - 0.8, height: high, depth: thick, bevel: 0.12, grain: 'x', seed: card, tint })
     // Only the upper edge of the other cards is in sight, so they are plain boxes.
     else paper.add(new BoxGeometry(width - 0.8, high, thick), at(x + aside + width / 2, y + high / 2, z + thick / 2), tint, card)
+    // The reader sees the front of the first card.
+    if (card === cards - 1) addRules(paper, { left: x + 1.4 + aside, right: x + width - 1.4 + aside, top: y + high, bottom: y, z: z + thick })
     if (!isGuide) continue
     const tab = (width - 4) / GUIDE.tabs
     paper.block({ x: x + 2 + (Math.floor(card / GUIDE.each) % GUIDE.tabs) * tab, y: y + high - 1, z, width: tab - 1, height: GUIDE.above + height + 1 - high, depth: 0.9, bevel: 0.3, grain: 'x', seed: card, tint })
   }
 }
+
+/** The width of the brass frame around a label, in millimeters. */
+const LABEL_RIM = 1.3
+/**
+ * The label lies close behind the front of its frame. The reader looks at the drawers from above, so a frame far in front of the paper covers
+ * more of its upper part, and the letters in the middle of the paper aren't in the middle of the part that shows.
+ */
+const LABEL_Z = 1.15
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
@@ -174,7 +185,8 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const w = width - 1
   const h = height - 1
   wood.block({ x: 0.5, y: 0.5, z: -13, width: w, height: h, depth: 11, bevel: 1.6, grain: 'x', seed: 41 })
-  wood.block({ x: 5, y: 4, z: -6, width: w - 9, height: h - 7, depth: 6, bevel: 2.4, grain: 'x', seed: 42, tint: 1.04 })
+  const field = { x: 5, y: 4, z: -6, width: w - 9, height: h - 7, depth: 6, bevel: 2.4, grain: 'x', seed: 42, tint: 1.04 } as const
+  wood.block(field)
   const side = h * 0.72
   for (const x of [3, w - 6]) wood.block({ x, y: 1.5, z: -DRAWER_DEPTH, width: 4, height: side, depth: DRAWER_DEPTH - 12, bevel: 0.6, grain: 'z', seed: 43, tint: 0.95 })
   wood.block({ x: 3, y: 1.5, z: -DRAWER_DEPTH, width: w - 5, height: 2.5, depth: DRAWER_DEPTH - 12, bevel: 0.4, grain: 'z', seed: 44, tint: 0.9 })
@@ -184,10 +196,13 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const labelWidth = Math.min(44, w * 0.5)
   const x = w / 2 - labelWidth / 2
   const y = h * 0.5
-  addFrame(brass, x, y - 1, 0, labelWidth, h * 0.38, 1.3)
-  addKnob(brass, w / 2, h * 0.27, 0, Math.min(3.6, tokens['size.base'] * 0.07))
-  const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2 }
-  return { wood: wood.build(), brass: brass.build(), paper: paper.build(), label }
+  addFrame(brass, x, y - 1, 0, labelWidth, h * 0.38, LABEL_RIM)
+  const bars = barShadows(brass.build())
+  const knob = Math.min(3.6, tokens['size.base'] * 0.07)
+  addKnob(brass, w / 2, h * 0.27, 0, knob)
+  wood.contact({ x: w / 2, y: h * 0.27, z: 0, radius: knob * KNOB_ROSE * 0.97, reach: knob * 0.8, bottom: field.y + field.bevel }, frontOfBlock(field))
+  const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2, z: LABEL_Z }
+  return { wood: wood.build(), brass: brass.build(), brassShadow: [...bars, knobShadow(w / 2, h * 0.27, 0, knob)], paper: paper.build(), label }
 }
 
 /** The wallpaper, the painted boards below it, their rails, and the floor. The plain floor has no trapdoor: it is for a room without a crate. */

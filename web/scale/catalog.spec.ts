@@ -1,10 +1,11 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
+import { Box3, BufferGeometry, Float32BufferAttribute, Mesh, Raycaster, Vector3, type InstancedMesh } from 'three'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, START_LIMIT, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -693,3 +694,99 @@ const PICTURE = (() => {
   const rows = Buffer.concat(Array.from({ length: height }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 3, Buffer.from([40, 80, 160]))])))
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 })()
+
+/** The height of the free part of a label in the picture "One drawer, shut" of the element catalog, in pixels. */
+const LABEL_IN_CATALOG = { books: 85, films: 149 }
+
+for (const room of ['books', 'films'] as const) test(`the letters are in the middle of the label of each drawer: ${room}`, async ({ page }) => {
+  await page.goto(`/?room=${room}`)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  const labels = await page.evaluate(() => {
+    const drawers = window.room.engine.objects.drawers
+    const sheet = Reflect.get(drawers, 'sheet') as { texture: { image: HTMLCanvasElement }; rectOf: (index: number) => readonly [number, number, number, number] }
+    const { image } = sheet.texture
+    const context = image.getContext('2d')
+    if (!context) throw new Error('No canvas')
+    return Array.from({ length: drawers.count }, (_, index) => {
+      const [x, y, w, h] = sheet.rectOf(index)
+      const [left, top, width, height] = [x * image.width, (1 - y - h) * image.height, w * image.width, h * image.height] as const
+      const [firstColumn, firstRow, columns, rows] = [Math.floor(left), Math.floor(top), Math.ceil(width), Math.ceil(height)]
+      const { data } = context.getImageData(firstColumn, firstRow, columns, rows)
+      const at = (column: number, row: number) => [0, 1, 2].map((part) => data[(row * columns + column) * 4 + part] ?? 0)
+      const ground = at(3, 3)
+      // How much of each pixel is ink, seen from the strongest one. So a soft edge gives its place between two pixels.
+      const inks = Array.from({ length: columns * rows }, (_, pixel) => Math.hypot(...at(pixel % columns, Math.floor(pixel / columns)).map((value, part) => value - (ground[part] ?? 0))))
+      const strongest = Math.max(...inks)
+      const line = (count: number, isIn: (pixel: number, index: number) => boolean) => {
+        const shares = Array.from({ length: count }, (_, index) => Math.max(...inks.filter((_, pixel) => isIn(pixel, index))) / strongest)
+        const [first, last] = [shares.findIndex((share) => share > 0.1), shares.findLastIndex((share) => share > 0.1)]
+        return { from: first + 1 - (shares[first] ?? 0), to: last + (shares[last] ?? 0) }
+      }
+      const across = line(columns, (pixel, index) => pixel % columns === index)
+      const down = line(rows, (pixel, index) => Math.floor(pixel / columns) === index)
+      return {
+        across: ((across.from + across.to) / 2 + firstColumn - left) / width - 0.5,
+        up: ((down.from + down.to) / 2 + firstRow - top) / height - 0.5,
+        share: (down.to - down.from) / height,
+        top: (down.from + firstRow - top) / height,
+        bottom: (down.to + firstRow - top) / height,
+      }
+    })
+  })
+  expect(labels.length).toBeGreaterThan(1)
+  // On a failure, the message has the numbers of the drawer in parts of its label.
+  for (const [index, { across, up, share }] of labels.entries()) {
+    expect(share, `drawer ${String(index)} has letters`).toBeGreaterThan(0.2)
+    expect(Math.abs(across), `drawer ${String(index)}, from left to right`).toBeLessThan(0.02)
+    expect(Math.abs(up), `drawer ${String(index)}, from top to bottom`).toBeLessThan(0.02)
+  }
+  // The reader looks at the drawers from above, and the frame stands in front of the paper. So the part of the paper that shows comes from the lines of sight.
+  const { eye, brass, paper, places } = await page.evaluate(() => {
+    const { engine } = window.room
+    const { drawers } = engine.objects
+    const meshes = Reflect.get(drawers, 'meshes') as InstancedMesh[]
+    const [frame, label] = [meshes[1], meshes.at(-1)]
+    if (!frame || !label) throw new Error('The drawers have no frame or no label.')
+    const cornersOf = ({ geometry }: InstancedMesh) => {
+      const position = geometry.getAttribute('position')
+      return Array.from(geometry.index?.array ?? Array.from({ length: position.count }, (_, index) => index)).flatMap((index) => [position.getX(index), position.getY(index), position.getZ(index)])
+    }
+    const { camera } = engine.rig
+    camera.updateWorldMatrix(true, false)
+    label.updateWorldMatrix(true, false)
+    return {
+      eye: camera.matrixWorld.elements.slice(12, 15),
+      brass: cornersOf(frame),
+      paper: cornersOf(label),
+      places: Array.from({ length: drawers.count }, (_, index) => [0, 1, 2].map((axis) => (label.matrixWorld.elements[12 + axis] ?? 0) + (label.instanceMatrix.array[index * 16 + 12 + axis] ?? 0))),
+    }
+  })
+  const frame = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(brass, 3)))
+  const { min, max } = new Box3().setFromArray(paper)
+  const middle = new Vector3().addVectors(min, max).divideScalar(2)
+  for (const [index, place] of places.entries()) {
+    const from = new Vector3().fromArray(eye).sub(new Vector3().fromArray(place))
+    const isFree = (y: number) => {
+      const way = new Vector3(middle.x, y, middle.z).sub(from)
+      return new Raycaster(from, way.clone().normalize(), 0, way.length() - 0.001).intersectObject(frame).length === 0
+    }
+    expect(isFree(middle.y), `drawer ${String(index)}, the middle of its label shows`).toBe(true)
+    const endOf = (end: number) => {
+      let [free, covered] = [middle.y, end]
+      for (let step = 0; step < 24; step++) {
+        const y = (free + covered) / 2
+        if (isFree(y)) free = y
+        else covered = y
+      }
+      return free
+    }
+    const [top, bottom] = [endOf(max.y), endOf(min.y)]
+    const ink = labels[index] ?? { top: 0, bottom: 0 }
+    const pixels = LABEL_IN_CATALOG[room] / (top - bottom)
+    const above = (top - (max.y - ink.top * (max.y - min.y))) * pixels
+    const below = (max.y - ink.bottom * (max.y - min.y) - bottom) * pixels
+    expect(Math.abs(above - below), `drawer ${String(index)}, ${above.toFixed(1)} pixels free above the letters and ${below.toFixed(1)} below`).toBeLessThan(1)
+  }
+})

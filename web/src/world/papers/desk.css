@@ -270,9 +270,9 @@
   outline: 0.14em solid transparent;
 }
 
-/* The printed line of the active field is ink from one end to the other. */
-.reader-card header:has(.card-line :focus-visible)::after,
-.reader-card .card-lines .card-line:has(:focus-visible)::after {
+/* The printed line of the active field is ink from one end to the other, while the reader moves with the keyboard. */
+:where(:root[data-keys]) .reader-card header:has(.card-line :focus)::after,
+:where(:root[data-keys]) .reader-card .card-lines .card-line:has(:focus)::after {
   position: absolute;
   right: 0;
   left: 0;
@@ -281,13 +281,13 @@
   content: '';
 }
 
-.reader-card header:has(.card-line :focus-visible)::after {
+:where(:root[data-keys]) .reader-card header:has(.card-line :focus)::after {
   top: calc(var(--u) * 22.15);
   right: calc(var(--u) * 1.2);
   left: calc(var(--u) * 1.2);
 }
 
-.reader-card .card-lines .card-line:has(:focus-visible)::after {
+:where(:root[data-keys]) .reader-card .card-lines .card-line:has(:focus)::after {
   top: calc(var(--u) * 15.35);
 }
 

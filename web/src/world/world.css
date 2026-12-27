@@ -41,6 +41,15 @@ body,
   white-space: nowrap;
 }
 
+/*
+ * A thing with the focus has a mark only while the reader moves with the keyboard, see `keyboard.ts` (P-215). The browser also shows
+ * `:focus-visible` when a script moves the focus after a click. The mark of the bookplate is on its two prints.
+ */
+:root:not([data-keys]) :focus,
+:root:not([data-keys]) :focus .plate-side {
+  outline: none !important;
+}
+
 /* The lists for a browser without WebGL: the index cards of the shelves lie on a table of oak boards, and each thing of the room is a label below them. */
 .mirror-visible {
   --boards: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='800'%3E%3Cfilter id='g0' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .38' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 2.6 0 0 0 -1.05'/%3E%3C/filter%3E%3Cfilter id='f0' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013 .035' numOctaves='3' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .04 0 2.4 0 0 -1'/%3E%3C/filter%3E%3Cfilter id='g1' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .38' numOctaves='3' seed='10' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 2.6 0 0 0 -1.05'/%3E%3C/filter%3E%3Cfilter id='f1' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013 .035' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .04 0 2.4 0 0 -1'/%3E%3C/filter%3E%3Cfilter id='g2' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .38' numOctaves='3' seed='17' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 2.6 0 0 0 -1.05'/%3E%3C/filter%3E%3Cfilter id='f2' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013 .035' numOctaves='3' seed='12' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .04 0 2.4 0 0 -1'/%3E%3C/filter%3E%3Cfilter id='g3' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .38' numOctaves='3' seed='24' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 2.6 0 0 0 -1.05'/%3E%3C/filter%3E%3Cfilter id='f3' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013 .035' numOctaves='3' seed='17' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .04 0 2.4 0 0 -1'/%3E%3C/filter%3E%3Cfilter id='g4' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .38' numOctaves='3' seed='31' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 2.6 0 0 0 -1.05'/%3E%3C/filter%3E%3Cfilter id='f4' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013 .035' numOctaves='3' seed='22' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .04 0 2.4 0 0 -1'/%3E%3C/filter%3E%3Cg transform='translate(0 0)'%3E%3Cpath fill='%237d512c' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23f0)' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23g0)' d='M0 0h1600v160H0z'/%3E%3Cpath fill='%231c0e06' d='M0 157.5h1600v2.5H0zM420 0h2v160h-2z'/%3E%3Cpath fill='%23ffd9a0' fill-opacity='.2' d='M0 0h1600v1.200H0zM422 0h1v160h-1z'/%3E%3C/g%3E%3Cg transform='translate(0 160)'%3E%3Cpath fill='%2371472a' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23f1)' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23g1)' d='M0 0h1600v160H0z'/%3E%3Cpath fill='%231c0e06' d='M0 157.5h1600v2.5H0zM1130 0h2v160h-2z'/%3E%3Cpath fill='%23ffd9a0' fill-opacity='.2' d='M0 0h1600v1.200H0zM1132 0h1v160h-1z'/%3E%3C/g%3E%3Cg transform='translate(0 320)'%3E%3Cpath fill='%23835631' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23f2)' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23g2)' d='M0 0h1600v160H0z'/%3E%3Cpath fill='%231c0e06' d='M0 157.5h1600v2.5H0zM240 0h2v160h-2z'/%3E%3Cpath fill='%23ffd9a0' fill-opacity='.2' d='M0 0h1600v1.200H0zM242 0h1v160h-1z'/%3E%3C/g%3E%3Cg transform='translate(0 480)'%3E%3Cpath fill='%236b4326' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23f3)' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23g3)' d='M0 0h1600v160H0z'/%3E%3Cpath fill='%231c0e06' d='M0 157.5h1600v2.5H0zM890 0h2v160h-2z'/%3E%3Cpath fill='%23ffd9a0' fill-opacity='.2' d='M0 0h1600v1.200H0zM892 0h1v160h-1z'/%3E%3C/g%3E%3Cg transform='translate(0 640)'%3E%3Cpath fill='%23784c29' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23f4)' d='M0 0h1600v160H0z'/%3E%3Cpath filter='url(%23g4)' d='M0 0h1600v160H0z'/%3E%3Cpath fill='%231c0e06' d='M0 157.5h1600v2.5H0zM1430 0h2v160h-2z'/%3E%3Cpath fill='%23ffd9a0' fill-opacity='.2' d='M0 0h1600v1.200H0zM1432 0h1v160h-1z'/%3E%3C/g%3E%3C/svg%3E");
@@ -136,12 +145,12 @@ body,
   --pen-stroke: linear-gradient(var(--color-ink-pen) 0 0) 0 50% / 0.18em 94% no-repeat;
 }
 
-:where(:root[data-keys]) :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
+:where(:root[data-keys]) :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus {
   background: var(--pen-mark);
 }
 
 /* A label of the mirror keeps its card behind the lines of the pen. */
-:where(:root[data-keys]) .mirror-visible > button:focus-visible {
+:where(:root[data-keys]) .mirror-visible > button:focus {
   background: var(--pen-mark), var(--card);
 }
 

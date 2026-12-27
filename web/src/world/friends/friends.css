@@ -98,8 +98,8 @@
 }
 
 /* The page cuts everything outside of it. */
-.book-side .book-card:focus-visible,
-.book-side .ink-box:focus-visible {
+:where(:root[data-keys]) .book-side .book-card:focus,
+:where(:root[data-keys]) .book-side .ink-box:focus {
   outline-offset: -0.14em;
 }
 
@@ -539,7 +539,7 @@
   --row: 1.22em;
 }
 
-:where(:root[data-keys]) .letter-text:focus-visible {
+:where(:root[data-keys]) .letter-text:focus {
   background: var(--pen-stroke);
   background-position-x: 0.55em;
 }

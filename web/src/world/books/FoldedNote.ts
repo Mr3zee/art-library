@@ -5,7 +5,7 @@ import type { Materials } from '../materials/materials.ts'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { InkPicture } from './InkPicture.ts'
-import { notePose } from './noteShape.ts'
+import { notePose, shadeBelow } from './noteShape.ts'
 import type { Sheet } from './spread.ts'
 
 /** The note passes above the stamp, which is 62 mm high at the start of its fall. */
@@ -217,10 +217,10 @@ export class FoldedNote {
       if (object instanceof Mesh && object !== this.shade) object.visible = !isFlat || object === this.outer
     })
     if (this.shade) {
-      const edge = 6
-      const [wide, high] = [size.width * (1 + side), size.height * (1 + upper + lower)]
-      this.shade.scale.set(wide + edge, high + edge, 1)
-      this.shade.position.set(wide / 2 + 0.4, (size.height * (1 + upper - lower)) / 2 - 1.2, -0.9)
+      const wide = size.width * (1 + side)
+      const [low, high] = [-size.height * lower - shadeBelow(this.out.y * rise), size.height * (1 + upper) + 1.8]
+      this.shade.scale.set(wide + 6, high - low, 1)
+      this.shade.position.set(wide / 2 + 0.4, (low + high) / 2, -0.9)
     }
     group.updateMatrixWorld()
   }

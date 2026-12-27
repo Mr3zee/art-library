@@ -305,6 +305,7 @@ export const tokenSchema = {
   'motion.shelf': spring,
   'motion.swing': spring,
   'motion.ribbon': spring,
+  'motion.ribbon-fall': spring,
   /** A paper that comes to the reader. */
   'motion.paper': spring,
   /** A hand takes a paper before it moves: the time until the full force. */
