@@ -71,7 +71,7 @@ function addPulleyFrame(brass: SolidBuilder) {
 /** The flat plate around the slot of the tooth, with two screws. */
 function addCatchPlate(brass: SolidBuilder) {
   const { from, to, z, depth, top } = PLATE
-  brass.block({ x: from, y: top - 0.6, z, width: to - from, height: 0.6, depth, bevel: 0.04, grain: 'x', seed: 897, crown: 0.2 })
+  brass.block({ x: from, y: top - 0.6, z, width: to - from, height: 0.6, depth, bevel: 0.04, grain: 'x', seed: 897, crown: 0.2, tint: 2.6 })
   brass.add(new PlaneGeometry(TOOTH.length + 1.6, TOOTH.depth + 0.6), lookingUp(rail.catch.from + TOOTH.length / 2 + 0.3, top + 0.01, TOOTH.z + TOOTH.depth / 2), DARK)
   for (const [away, turn] of [[2.6, 0.5], [7.8, -0.4]] as const) {
     const screw = lookingUp(from + 5.2, top + 0.01, z + away)

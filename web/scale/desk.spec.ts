@@ -790,6 +790,48 @@ test('the drawer has the bell and the slide, and the next visit remembers them',
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
 })
 
+test('the words of the printed sheet stay behind the front of the drawer while it opens and closes', async ({ page }) => {
+  await open(page, 0)
+  await ringBell(page)
+  // The upper edge of the front board, in the desk's millimeters: 330 mm wide, at Y -12.8, and 180 mm in front of the slot when it is closed.
+  await page.evaluate(() => {
+    const { rig, objects } = window.room.engine
+    const { group, parts } = objects.desk
+    const samples: { slide: number; below: number; shown: number }[] = []
+    let isOn = true
+    const look = () => {
+      const paper = document.querySelector<HTMLElement>('.drawer-list')
+      if (paper) {
+        const slide = parts.drawer.position.z
+        const edge = group.position.clone()
+        edge.set(edge.x + 88, edge.y - 12.8, edge.z + 180 + slide).project(rig.camera)
+        const front = ((1 - edge.y) / 2) * window.innerHeight
+        const { clipPath } = getComputedStyle(paper)
+        const height = paper.offsetHeight
+        const numbers = [...clipPath.matchAll(/-?[\d.]+(?=px)/g)].map(Number)
+        // An inset has its lower part third. A polygon starts with the four corners of the sheet.
+        const [from = 0, to = height] = clipPath === 'none' ? [] : clipPath.startsWith('inset') ? [numbers[0] ?? 0, height - (numbers[2] ?? numbers[0] ?? 0)] : [numbers[1] ?? 0, numbers[5] ?? 0]
+        const box = paper.getBoundingClientRect()
+        const isGone = paper.dataset['gone'] === 'true'
+        samples.push({ slide, below: isGone ? -1 : box.top + (to / height) * box.height - front, shown: isGone ? 0 : (to - from) / height })
+      }
+      if (isOn) requestAnimationFrame(look)
+    }
+    look()
+    Object.assign(window, { stopWords: () => { isOn = false; return samples } })
+  })
+  await press(page, 'desk-drawer')
+  await rest(page)
+  await press(page, 'desk-drawer')
+  await rest(page)
+  const samples = await page.evaluate(() => (Reflect.get(window, 'stopWords') as () => { slide: number; below: number; shown: number }[])())
+  expect(samples.filter(({ slide }) => slide > 0 && slide < 162).length).toBeGreaterThan(10)
+  expect(Math.max(...samples.map(({ shown }) => shown))).toBeGreaterThan(0.9)
+  // The sheet leans by some degrees, so its box is up to 2 px larger than the sheet.
+  expect(samples.filter(({ below }) => below > 2)).toEqual([])
+  expect(samples.filter(({ slide, shown }) => slide === 0 && shown > 0)).toEqual([])
+})
+
 test('the choice of the drawer is stronger than the setting of the device', { tag: NIGHTLY }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, 0)

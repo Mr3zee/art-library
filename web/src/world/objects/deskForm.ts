@@ -86,10 +86,11 @@ function buildNose(): BufferGeometry {
   const nose = bar.build()
   const uv = nose.getAttribute('uv')
   // `add` makes a picture 10 times longer and 5 times wider.
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, uv.getY(index) * FINER.across * 5)
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, (uv.getY(index) * FINER.across + FINER.start) * 5)
   return nose
 }
-const FINER = { along: 7, across: 6 }
+/** `start` turns the only knot of the picture to the lower side of the bar, or it would come again at each step along the edge. */
+const FINER = { along: 7, across: 6, start: 0.52 }
 
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {
