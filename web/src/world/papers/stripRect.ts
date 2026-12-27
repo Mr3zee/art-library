@@ -26,8 +26,10 @@ export function stripRect(width: number, height: number, crate: Rect | null): Re
 
 /** The free width between the back posts of the crate. */
 const SPACE_MM = tokens['size.crate-width'] - 2 * (CRATE.board + CRATE.post) - 4
-/** The strip stands so far behind the books, and at least so far in front of the back of the crate. */
+/** The strip stands so far behind the books. */
 const AIR_MM = 1.5
+/** It is at least so far in front of the back of the crate. The case of a series leaves 1 mm there. */
+const LEAST_AIR_MM = 0.4
 /** The strip ends at this height above the floor. The upper board of the crate hides the edge from each place of the camera. */
 const END_MM = 58
 /** The strip is so far above the books when it comes to the front, in CSS pixels. */
@@ -43,7 +45,7 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, b
   const { room, field } = engine
   const { box, z: front } = crateFront(room)
   const { middle, back } = field.behindCrated(itemId)
-  const z = Math.max(CRATE.back + CRATE.board + AIR_MM, back - AIR_MM)
+  const z = Math.max(CRATE.back + CRATE.board + LEAST_AIR_MM, back - AIR_MM)
   const [here, there] = [z, SLIP_Z].map((depth) => (engine.pointAt(1, 0, depth).x - engine.pointAt(0, 0, depth).x) / window.innerWidth) as [number, number]
   const scale = Math.min(there / here, SPACE_MM / (rect.width * here))
   const free = Math.max(0, SPACE_MM - rect.width * scale * here) / 2

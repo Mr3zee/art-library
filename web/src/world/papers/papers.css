@@ -91,6 +91,13 @@
   font-size: calc(var(--size-slip-text) * 0.86);
 }
 
+/* The words below the title can have two lines, so the title has one. */
+.slip-text p[data-title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .slip-actions {
   display: flex;
   flex-wrap: wrap;
@@ -488,8 +495,8 @@
   font-weight: 600;
 }
 
-/* One label is always the chosen one. */
-.old-label[aria-pressed='true']:not(:only-of-type) span {
+/* In the room, the case of the chosen label is level. The list has a line below its name. */
+.old-labels[data-plain='true'] .old-label[aria-pressed='true']:not(:only-of-type) span {
   text-decoration: underline;
   text-decoration-color: var(--color-ink-pencil);
   text-underline-offset: 0.16em;

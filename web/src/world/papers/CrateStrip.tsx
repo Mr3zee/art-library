@@ -92,7 +92,7 @@ function StripText({ note, words }: { note: StripNote; words: CrateControls['wor
     : crated.origin ? (writing ?? t('crate.strip.empty-card')) : t('crate.strip.shelf-is-gone')
   return (
     <>
-      <p dir="auto">{crated.book.title}</p>
+      <p dir="auto" data-title title={crated.book.title}>{crated.book.title}</p>
       <small>{small}</small>
     </>
   )
