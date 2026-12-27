@@ -11,6 +11,7 @@ import { buildHalfColumn } from './objects/column.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
+import { coarsenShadow } from './objects/plainShadow.ts'
 import type { Body, BodyParts } from './objects/RoomObject.ts'
 import { VisibleRows } from './objects/VisibleRows.ts'
 import type { Piece, RoomDescription } from './rooms/RoomDescription.ts'
@@ -110,13 +111,14 @@ export class StandingRoom {
     return Object.keys(this.description.objects) as Role[]
   }
 
-  private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {
+  private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, shadowCell, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {
     this.geometries.add(geometry)
     this.builds++
     const mesh = new Mesh(geometry, material)
     mesh.name = name
     mesh.renderOrder = order
     mesh.castShadow = castsShadow
+    if (castsShadow && shadowCell !== undefined) coarsenShadow(mesh, shadowCell)
     mesh.receiveShadow = receivesShadow
     if (onlyFor) {
       mesh.visible = (onlyFor === 'guest') === this.isGuest

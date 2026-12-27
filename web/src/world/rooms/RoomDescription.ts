@@ -143,6 +143,8 @@ export interface Piece {
   /** The piece is there only in the own room of the reader, or only in the room of a friend. */
   onlyFor?: 'reader' | 'guest'
   castsShadow?: boolean
+  /** The shadow comes from a coarser form of the piece, without the details that are smaller than this, in millimeters. See `coarsenShadow`. */
+  shadowCell?: number
   receivesShadow?: boolean
 }
 

@@ -213,7 +213,10 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
         for (let ring = 1; ring < rings.length; ring++) {
           for (let side = 0; side < KNOT_SIDES; side++) {
             const [inside, outside] = [start + (ring - 1) * (KNOT_SIDES + 1) + side, start + ring * (KNOT_SIDES + 1) + side]
-            indices.push(inside, inside + 1, outside + 1, inside, outside + 1, outside)
+            // All points of the pith are at one place, so only one triangle is between it and the next ring.
+            const isPith = [0, 2].every((axis) => positions[inside * 3 + axis] === positions[inside * 3 + 3 + axis])
+            if (!isPith) indices.push(inside, inside + 1, outside + 1)
+            indices.push(inside, outside + 1, outside)
           }
         }
       }
