@@ -5,7 +5,7 @@ import type { Engine, RoomExtra } from '../Engine.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
-import { BOARD } from './boardForm.ts'
+import { BOARD, FOOT } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
 import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
@@ -19,17 +19,13 @@ export interface KeeperState {
   tag: KeyTag
 }
 
-/** The hand hangs the key on the hook when it is so near to it, in parts of the walk. The ring has 2 mm around the hook. */
-const NEAR = 0.0015
-/** The desk moves when the hand holds the key this high. */
-const HIGH = 0.6
 /** A shorter move of the hand on the board isn't a drag, in millimeters. */
 const DRAG_MM = 3
 
 /**
  * The 3D part of the keeper's side: the brass key and the walk along the desk. It holds no data of the administration.
  *
- * Invariant: without the role, the key goes into the slot, and only then a card can come up. `join` tells then that
+ * Invariant: without the role, the board with the key goes out of the view, and only then a card can come up. `join` tells then that
  * nothing of the keeper's side is in the room any more.
  */
 export class KeeperSide implements RoomExtra, DeskGuest {
@@ -39,8 +35,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private onGone: () => void = () => undefined
   private readonly engine: Engine
   private stops: readonly number[] = [KEEPER_SIDE.middle]
-  /** The place of the walk in the last step. */
-  private walked = 0
+  /** The place of the board in the last step. */
+  private boardWas: number | null = null
   private state: KeeperState = { isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }
 
   constructor(engine: Engine) {
@@ -57,7 +53,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   /**
    * The desk calls `step` from now on. Returns the function that ends it.
    *
-   * @param onGone the key is in the slot, and the reader isn't at the keeper's side
+   * @param onGone the key is out of the view, and the reader isn't at the keeper's side
    */
   join(onGone: () => void): () => void {
     this.onGone = onGone
@@ -68,9 +64,15 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     }
   }
 
-  /** The window has another size. The reader stays at the same stop, or at the nearest one. */
-  setStops(stops: readonly number[]) {
+  /**
+   * The window has another size. The reader stays at the same stop, or at the nearest one.
+   *
+   * @param away the place of the key board outside of the view
+   */
+  setStops(stops: readonly number[], away: number) {
     this.stops = stops
+    this.key.away = away
+    this.show()
     if (this.state.isAtKeeper) this.desk.walkTo(nearestStop(stops, this.desk.walk.wanted || KEEPER_SIDE.middle), true)
   }
 
@@ -78,7 +80,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     const before = this.state
     this.state = state
     this.key.tag.setTag(state.tag)
-    if (before.isAtKeeper !== state.isAtKeeper) this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
+    if (before.isAtKeeper !== state.isAtKeeper) {
+      // The foot of the board slides on the wood.
+      playSound('slide-out', { weight: 0.2 })
+      this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
+    }
     if (before.isKeeper !== state.isKeeper) this.desk.wakeGuest()
   }
 
@@ -135,13 +141,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     }
   }
 
-  /** The key is at one of its two places when the difference is 0. */
-  private get shareLeft(): number {
-    const { x, wanted } = this.desk.walk
-    return Math.abs(keyShare(this.stops, wanted) - keyShare(this.stops, x))
-  }
-
-  get needsSlot(): boolean {
+  get holdsCards(): boolean {
     const { way } = this.key
     if (!way.isAtRest) return true
     // A new key waits until the card is down. A key that has to go doesn't wait: the card makes way for it.
@@ -149,32 +149,30 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     return way.value === 1
   }
 
-  get isLifted(): boolean {
-    return this.key.way.value === 0 || this.key.lift.value > HIGH || this.shareLeft < NEAR
+  /** The board goes along with the walk from its place beside the card. */
+  get canWalk(): boolean {
+    return this.key.way.isAtRest
   }
 
   get isMoving(): boolean {
-    const { way, lift } = this.key
-    // On the desk top, the lift is 0. So a key in the hand still has to go down.
-    return this.needsSlot || lift.value !== 0 || this.key.isSwinging || (this.shareLeft >= NEAR && way.value === 1)
+    return this.holdsCards || this.key.isSwinging
   }
 
   readonly step = (seconds: number) => {
     const { desk, key } = this
-    const { way, lift } = key
+    const { way } = key
     const goal = Number(this.state.isKeeper)
     if (way.value !== goal || way.target !== goal) {
       // Nobody sees the desk, so the key is at its place when the desk comes.
       if (desk.edge === null || this.engine.isBeforeFirstPicture) {
         way.jump(goal)
-        lift.jump(0)
-      } else if (!way.isAtRest || (desk.cards.isAllGone && desk.walk.isHome && lift.value === 0)) way.aim(goal)
+        this.boardWas = null
+      } else if (!way.isAtRest || (desk.cards.isAllGone && desk.walk.isHome)) way.aim(goal)
     }
     way.step(seconds)
-    key.setLifted(way.value === 1 && this.shareLeft >= NEAR)
-    lift.step(seconds)
-    key.swing(seconds, seconds > 0 ? (desk.walk.x - this.walked) / seconds : 0)
-    this.walked = desk.walk.x
+    // The board has its new place after the last step, see `show`.
+    key.swing(seconds, seconds > 0 && this.boardWas !== null ? (key.boardX - this.boardWas) / seconds : 0)
+    this.boardWas = key.boardX
     if (goal === 0 && way.value === 0 && desk.walk.isHome) this.onGone()
   }
 
@@ -199,7 +197,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get keySpot(): Hotspot {
-    return { ...this.spot(this.key.boardX - BOARD.width / 2 - 4, -2, KEY_PLACE.z - 20, BOARD.width + 8, BOARD.height + 4, 30, 26), onHover: this.answer }
+    return { ...this.spot(this.key.boardX - FOOT.width / 2 - 1, -2, KEY_PLACE.z - 20, FOOT.width + 2, BOARD.height + FOOT.floor + 4, 30, 26), onHover: this.answer }
   }
 
   /** The key swings on its hook under the pointer. */
@@ -215,9 +213,9 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   probe() {
-    const { way, lift, metal, boardX } = this.key
+    const { way, metal, boardX } = this.key
     const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
-    return { stops: this.stops, way: way.value, lift: lift.value, x: boardX, metal: { min: box.min.toArray(), max: box.max.toArray() } }
+    return { stops: this.stops, way: way.value, x: boardX, metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {

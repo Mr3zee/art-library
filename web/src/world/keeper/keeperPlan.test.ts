@@ -4,13 +4,14 @@ import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
 import { DESK, planDesk } from '../deskPlan.ts'
 import type { Framing } from '../framing.ts'
-import { KEEPER_SIDE, keeperStops, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
+import { KEEPER_SIDE, keeperStops, keyAway, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
 const planOf = (width: number, height: number) => planDesk({ width, height } as Framing, tokens)
 const stopsOf = (width: number, height: number) => keeperStops({ width, plan: planOf(width, height) })
-/** The left end of the board, see `DeskObject`. */
+/** The ends of the desk top, see `deskForm.ts`. */
 const BOARD_LEFT = -1800
+const BOARD_RIGHT = 1500
 
 void test('a usual window has one stop, a narrow one two, and a very narrow one three', () => {
   assert.deepEqual(stopsOf(1150, 650), [KEEPER_SIDE.middle])
@@ -53,11 +54,20 @@ void test('the key goes with the walk, and it stays at its place from stop to st
   assert.equal(nearestStop(stops, 0), -800)
 })
 
-void test('the hand is at the hook before the desk stops, and it never jumps or goes back', () => {
-  // With 1 % of the walk left, the ring is nearer than its 2 mm around the hook.
+void test('the board is at its place before the walk ends, and it never jumps or goes back', () => {
   assert.ok((1 - keyShare([-900], -891)) * (KEY_PLACE.atCard - KEY_PLACE.atKeeper) < 1)
   for (let x = 0; x < 900; x++) {
     const step = keyShare([-900], -x - 1) - keyShare([-900], -x)
-    assert.ok(step > 0 && step < 1.2 / 900, `At ${String(x)} mm, the hand moves by ${String(step)}.`)
+    assert.ok(step > 0 && step < 1.2 / 900, `At ${String(x)} mm, the board moves by ${String(step)}.`)
+  }
+})
+
+void test('without the role, the board stands on the desk outside of the view, in each window', () => {
+  for (const [width, height] of [[390, 844], [820, 600], [1150, 650], [3440, 1440], [5120, 1440]] as const) {
+    const plan = planOf(width, height)
+    const away = keyAway({ width, plan })
+    const halfAtBoard = ((width / 2 / plan.unit) * (plan.distance - KEY_PLACE.z)) / plan.distance
+    assert.ok(away - KEY_PLACE.halfWidth > halfAtBoard, `${String(width)}x${String(height)}: the board is in the view.`)
+    assert.ok(away >= KEY_PLACE.atCard && away + KEY_PLACE.halfWidth < BOARD_RIGHT, `${String(width)}x${String(height)}: the desk ends before the board.`)
   }
 })

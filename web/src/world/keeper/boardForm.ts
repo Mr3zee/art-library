@@ -4,15 +4,21 @@ import { at, facing } from '../objects/parts.ts'
 import { extrude, tube } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
+import { KEY_PLACE } from './keeperPlan.ts'
 import { KEY } from './keyForm.ts'
 
 /**
- * The key board: a small frame of wood with felt, and a strut behind it, as a picture on a desk. The key hangs on its
- * hook, and the paper tag hangs on its pin. The lower edge is at the origin, and the felt is in the plane Z = 0.
- *
- * Invariant: with the strut shut, the board and the key fit through the card slot, which is 9.2 mm deep.
+ * The key board: a small frame of wood with felt that leans in a wooden foot. The key hangs on its hook, and the paper
+ * tag hangs on its pin. The lower edge is at the origin, and the felt is in the plane Z = 0.
  */
-export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1, strut: 0.8, hinge: 60 } as const
+export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1 } as const
+/** The board leans back in its foot, in radians. */
+export const LEAN = 0.2
+/**
+ * The foot stands on the desk: a flat slab, a lip in front of the board, and a rail behind it. The board stands on the slab, `floor` above the desk.
+ * The slab is long behind the board, because the board leans to that side. It ends in front of the pen.
+ */
+export const FOOT = { width: 2 * KEY_PLACE.halfWidth, slab: 2.6, back: -23, front: 8, lip: { from: 1.7, height: 6.4 }, rail: { depth: 6, to: -3.6, height: 8 }, floor: 2.75 } as const
 /** The hook, with the thickness of its arm. The ring of the key lies on the arm. */
 export const HOOK = { x: -26, y: 71.2, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0.88 } } as const
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
@@ -50,10 +56,14 @@ export function buildFrame(): BufferGeometry {
 }
 const BEVEL = 0.55
 
-/** The strut hangs from its hinge on the back of the board. It is so short that it stands in front of the pen on the desk. */
-export function buildStrut(): BufferGeometry {
+/** The foot of the board. Its lower side is on the desk, and the lower edge of the board is above Z = 0. */
+export function buildFoot(): BufferGeometry {
   const wood = new SolidBuilder()
-  wood.block({ x: -21, y: -BOARD.hinge, z: -BOARD.strut, width: 42, height: BOARD.hinge, depth: BOARD.strut, bevel: 0.25, grain: 'y', seed: 871, tint: 0.85 })
+  const { width, slab, back, front, lip, rail } = FOOT
+  wood.block({ x: -width / 2, y: 0, z: back, width, height: slab, depth: front - back, bevel: 0.7, grain: 'x', seed: 871 })
+  for (const [z, depth, height, seed] of [[lip.from, front - 1 - lip.from, lip.height, 873], [rail.to - rail.depth, rail.depth, rail.height, 875]] as const) {
+    wood.block({ x: 1 - width / 2, y: slab - 0.3, z, width: width - 2, height: height - slab + 0.3, depth, bevel: 0.9, grain: 'x', seed })
+  }
   return wood.build()
 }
 

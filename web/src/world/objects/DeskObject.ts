@@ -57,12 +57,12 @@ export interface PaperPlace {
 export type PaperName = CardName | 'list'
 type Project = (x: number, y: number, z: number) => { x: number; y: number; scale: number }
 
-/** A thing on the desk top that comes and goes through the card slot. The desk doesn't know what it is. */
+/** A thing on the desk top that comes and goes. The desk doesn't know what it is. */
 export interface DeskGuest {
-  /** It is in the slot, or it waits to go in. No card comes up then. */
-  readonly needsSlot: boolean
-  /** It doesn't stand on the desk top, so the desk can move below it. */
-  readonly isLifted: boolean
+  /** It comes or goes, or it waits to do that. No card comes up then. */
+  readonly holdsCards: boolean
+  /** It is ready for a walk along the desk. */
+  readonly canWalk: boolean
   readonly isMoving: boolean
   /** The desk calls it first in each step of its motion. */
   step: (seconds: number) => void
@@ -341,10 +341,10 @@ export class DeskObject implements Body {
   private readonly step = (seconds: number): boolean => {
     const { cards, guest, walk } = this
     guest?.step(seconds)
-    const isFree = cards.isAllGone && this.slide.value === 0 && (guest?.isLifted ?? true)
+    const isFree = cards.isAllGone && this.slide.value === 0 && (guest?.canWalk ?? true)
     if (walk.step(seconds, isFree)) this.onWalk(walk.x)
     // The slot must be in front of the reader before a card comes up.
-    cards.isSlotTaken = !walk.isHome || (guest?.needsSlot ?? false)
+    cards.isSlotTaken = !walk.isHome || (guest?.holdsCards ?? false)
     cards.step(seconds)
     for (const spring of this.free()) spring.step(seconds)
     this.apply()

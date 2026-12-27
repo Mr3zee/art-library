@@ -6,12 +6,14 @@ import type { DeskPlan } from '../deskPlan.ts'
  */
 export const KEEPER_SIDE = { left: -1200, right: -600, middle: -900 } as const
 
-/** The two key boards on the desk: the middle of the one beside the card, and of the one at the keeper's side. */
-export const KEY_PLACE = { atCard: 139, atKeeper: -654, z: 118, halfWidth: 45 } as const
+/** The two places of the key board on the desk: its middle beside the card, and at the keeper's side. The foot is its widest part. */
+export const KEY_PLACE = { atCard: 139, atKeeper: -654, z: 118, halfWidth: 48 } as const
 
 /** The largest object of the keeper's side is at the middle. When a window can't show it from both ends, it has a stop of its own. */
 const LARGEST_HALF = 120
 const MARGIN = 8
+/** The soft shadow of the board goes so far beyond its foot. */
+const SHADE = 60
 
 /**
  * The places where the reader stops at the keeper's side, from the card to the far end. A wide window has one stop. Each
@@ -29,15 +31,21 @@ export function keeperStops({ width, plan }: { width: number; plan: Pick<DeskPla
   return isLargestAtBoth ? [first, last] : [first, middle, last]
 }
 
+/** The place of the key board at the right of the view, for a reader without the key. Neither the board nor its shadow is in the window there. */
+export function keyAway({ width, plan }: { width: number; plan: Pick<DeskPlan, 'distance' | 'unit'> }): number {
+  const half = width / 2 / plan.unit
+  return Math.max(KEY_PLACE.atCard, half + KEY_PLACE.halfWidth + SHADE)
+}
+
 export const nearestStop = (stops: readonly number[], x: number): number =>
   stops.reduce((best, stop) => (Math.abs(stop - x) < Math.abs(best - x) ? stop : best))
 
-/** The first and the last part of the walk, where the hand gets its speed and loses it. */
+/** The first and the last part of the walk, where the board gets its speed and loses it. */
 const EASE = 0.1
 
 /**
- * The part of the way of the key: 0 beside the card, and 1 at the keeper's side. It stays there at each stop. The hand slows
- * down before the desk does, so it is at the hook when the desk stops, and it doesn't wait in front of it.
+ * The part of the way of the key board: 0 beside the card, and 1 at the keeper's side. It stays there at each stop. It slows down before the walk
+ * does, so it stands when the reader stops.
  */
 export function keyShare(stops: readonly number[], x: number): number {
   const first = stops[0] ?? KEEPER_SIDE.middle
