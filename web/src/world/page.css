@@ -70,12 +70,12 @@
   container-type: inline-size;
 }
 
-.page .page-card:focus-visible {
+.page .page-card:focus {
   outline: 0.14em solid transparent;
 }
 
 /* The card itself has the focus: a stroke of the pen in its margin. */
-:where(:root[data-keys]) .page .page-card:focus-visible {
+:where(:root[data-keys]) .page .page-card:focus {
   background: linear-gradient(var(--color-ink-pen) 0 0) calc(var(--mm) * 1.6) 50% / calc(var(--mm) * 0.8) 90% no-repeat;
 }
 
@@ -510,7 +510,7 @@
 }
 
 /* The marks of the pen are in `world.css`. The words of the book back are invisible, so it keeps its line of light. */
-:where(:root[data-keys]) .page .page-back:focus-visible {
+:where(:root[data-keys]) .page .page-back:focus {
   background: none;
 }
 
@@ -687,7 +687,7 @@
 }
 
 /* A stroke of the pen in the margin. The rows cut off what is outside of them, so the stroke belongs to the rows. */
-:where(:root[data-keys]) .note-rows:has(textarea:focus-visible) {
+:where(:root[data-keys]) .note-rows:has(textarea:focus) {
   box-shadow: calc(var(--line) * -0.17) 0 0 calc(var(--line) * -0.1) var(--color-ink-pen);
 }
 
@@ -696,7 +696,7 @@
 }
 
 /* The pen is on the line. */
-:where(:root[data-keys]) .entry :is(textarea, input):focus-visible {
+:where(:root[data-keys]) .entry :is(textarea, input):focus {
   background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
 }
 
@@ -920,30 +920,53 @@
   }
 }
 
-/* See `PocketPrint`. The name is in the middle of its frame. The ink pad lies on the right end of the print while the reader writes. */
+/* See `PocketPrint`. While the reader writes, the ink pad lies on the field for the stamp, see `padPlace.ts`. */
 .page-pocket {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--mm) * 1.1);
+  --pad: max(calc(var(--mm) * 36.5), calc(16% + var(--mm) * 20.5));
   font-family: var(--font-typewriter);
   font-size: var(--size-page-type);
   line-height: 1.1;
   color: var(--color-ink-faded);
 }
 
-.pocket-frame {
+.pocket-name,
+.pocket-stamp {
   position: absolute;
-  inset: calc(var(--mm) * 2.6);
+  top: calc(var(--mm) * 2.6);
+  bottom: calc(var(--mm) * 2.6);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--mm) * 1.1);
   border: calc(var(--mm) * 0.5) solid;
+}
+
+.pocket-name {
+  left: calc(var(--mm) * 2.6);
+  right: calc(var(--pad) + var(--mm) * 0.4);
   outline: calc(var(--mm) * 0.18) solid;
   outline-offset: calc(var(--mm) * -1.5);
 }
 
+/* A thin frame with the ring of the rating stamp, and no word: the ink pad would lie on it. */
+.pocket-stamp {
+  right: calc(var(--mm) * 2.6);
+  width: calc(var(--pad) - var(--mm) * 3.4);
+  border-width: calc(var(--mm) * 0.18);
+}
+
+.pocket-stamp svg {
+  width: calc(var(--mm) * 18);
+  height: calc(var(--mm) * 18);
+  fill: none;
+  stroke: currentcolor;
+}
+
 .pocket-ornament {
   flex: none;
-  width: calc(var(--mm) * 34);
+  width: min(calc(var(--mm) * 34), 84%);
   height: calc(var(--mm) * 1.8);
   fill: currentcolor;
 }

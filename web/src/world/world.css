@@ -145,12 +145,12 @@ body,
   --pen-stroke: linear-gradient(var(--color-ink-pen) 0 0) 0 50% / 0.18em 94% no-repeat;
 }
 
-:where(:root[data-keys]) :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
+:where(:root[data-keys]) :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus {
   background: var(--pen-mark);
 }
 
 /* A label of the mirror keeps its card behind the lines of the pen. */
-:where(:root[data-keys]) .mirror-visible > button:focus-visible {
+:where(:root[data-keys]) .mirror-visible > button:focus {
   background: var(--pen-mark), var(--card);
 }
 

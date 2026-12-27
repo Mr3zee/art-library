@@ -566,7 +566,7 @@
   --row: 1.22em;
 }
 
-:where(:root[data-keys]) .letter-text:focus-visible {
+:where(:root[data-keys]) .letter-text:focus {
   background: var(--pen-stroke);
   background-position-x: 0.55em;
 }

@@ -288,7 +288,7 @@
 }
 
 /* A shadow would also show a thin line at the sides of the field on the tilted card. */
-:where(:root[data-keys]) .paper .card-line :is(input, .card-ink):focus-visible {
+:where(:root[data-keys]) .paper .card-line :is(input, .card-ink):focus {
   background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--u) * 0.9) no-repeat;
 }
 

@@ -1,16 +1,23 @@
 import type { CSSProperties } from 'react'
 
 /**
- * The print of a library on the pocket of an open book: a double frame, and the name between two ornaments. These are real elements and no
- * pseudo-elements, because `paintInk` draws the same print for the book that moves.
+ * The print of a library on the pocket of an open book: the name between two ornaments in a double frame, and beside it a field for the stamp with
+ * its ring. These are real elements and no pseudo-elements, because `paintInk` draws the same print for the book that moves.
  */
 export function PocketPrint({ place, name }: { place: CSSProperties; name: string }) {
   return (
     <div className="page-pocket" aria-hidden style={place}>
-      <div className="pocket-frame" />
-      <Ornament />
-      <span>{name}</span>
-      <Ornament />
+      <div className="pocket-name">
+        <Ornament />
+        <span>{name}</span>
+        <Ornament />
+      </div>
+      <div className="pocket-stamp">
+        <svg viewBox="-9 -9 18 18">
+          <circle r="8.6" strokeWidth="0.3" />
+          <circle r="7.7" strokeWidth="0.18" />
+        </svg>
+      </div>
     </div>
   )
 }
