@@ -102,14 +102,19 @@ export class Stand {
   /** The camera of a picture that doesn't follow the reader, see `Motion.keepsView`. */
   private view: PerspectiveCamera | null = null
 
-  /** The view of the last picture, for its mask. */
-  private last: { camera: PerspectiveCamera; width: number; height: number } | null = null
+  /** The view of the last picture and the lights that only it had, for its mask. */
+  private last: { camera: PerspectiveCamera; width: number; height: number; lights: readonly Object3D[] } | null = null
+  /** The words of the graphics card about a shader that it doesn't take. three.js draws nothing with such a shader, and goes on. */
+  private shaderError: string | null = null
   /** Only the element itself is in the picture, see `Selection.own`. */
   private isAlone = false
 
   constructor(engine: Engine) {
     this.engine = engine
     this.picture = new Picture(engine.renderer, true)
+    engine.renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+      this.shaderError ??= [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ').trim() || 'The graphics card gives no reason.'
+    }
     const matte = new MeshStandardMaterial({ color: GRAY, roughness: 1, metalness: 0, envMapIntensity: 0.6 })
     this.wall = new Mesh(new PlaneGeometry(WIDE_MM, WIDE_MM), matte.clone())
     this.floor = new Mesh(new PlaneGeometry(WIDE_MM, WIDE_MM).rotateX(-Math.PI / 2), matte)
@@ -485,7 +490,7 @@ export class Stand {
           scene.background = new Color(color)
           wall.material = floor.material = new MeshBasicMaterial({ color, toneMapped: false })
           renderer.toneMappingExposure = before.exposure * light
-          this.draw(last.camera, last.width, last.height, density)
+          this.draw(last.camera, last.width, last.height, density, last.lights)
           // With the strong light, only the pictures with and without the other things are the same.
           if (light === 1) pictures.push(picture.read())
           else strong.push(picture.read())
@@ -547,7 +552,7 @@ export class Stand {
   /** @param more things that are only in this picture */
   private draw(camera: PerspectiveCamera, width: number, height: number, density: number, more: readonly Object3D[] = []) {
     const { engine: { renderer }, scene, canvas } = this
-    this.last = { camera, width, height }
+    this.last = { camera, width, height, lights: more.filter((each) => 'isLight' in each) }
     const before = { ratio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }
     const restore = this.isolate()
     // They are in the room only for this picture, so the product never draws them. Its watcher also gives each mesh the usual layer again.
@@ -560,6 +565,8 @@ export class Stand {
       renderer.setSize(width, height, false)
       this.picture.watch.forget()
       this.picture.draw(scene, camera, true)
+      // Without this error, the picture has a hole where the thing is, and nobody notices it.
+      if (this.shaderError !== null) throw new Error(`A shader doesn't compile, so a part of the element is missing: ${this.shaderError}`)
       Object.assign(canvas, { width: renderer.domElement.width, height: renderer.domElement.height })
       canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0)
       Object.assign(canvas.style, { width: `${String(width)}px`, height: `${String(height)}px` })

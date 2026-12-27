@@ -139,7 +139,28 @@ test('a picture from the side has the words of a paper', async ({ page }) => {
   expect((await compare(page, without, withWords)).count).toBeGreaterThan(1000)
 })
 
-test('another ground and other furniture around a thing are no other look of it', async ({ page }) => {
+for (const id of ['books-duster', 'films-duster']) {
+  test(`the light of a picture from the side takes no part of ${id} away`, async ({ page }) => {
+    const element = find(id)
+    await open(page, element)
+    await select(page, element, {})
+    await setGround(page, element.ground)
+    // The number of pixels of the thing itself, first with the lights of the room only, and then with the light of the stand too.
+    const [plain, lit] = await page.evaluate(() => [true, false].map((isPlain) => {
+      window.stand.turn(34, 20, 800, 650, 1, false, true, isPlain)
+      const mask = window.stand.mask(1)
+      if (!mask) throw new Error('The thing has no mask.')
+      const planes = Uint8Array.from(atob(mask.planes), (character) => character.charCodeAt(0))
+      return planes.subarray(0, planes.length / 2).reduce((sum, byte) => sum + byte.toString(2).replaceAll('0', '').length, 0)
+    }))
+    if (plain === undefined || lit === undefined) throw new Error('There are no two pictures.')
+    // The handle alone has fewer pixels than this.
+    expect(plain).toBeGreaterThan(20_000)
+    expect(Math.abs(lit - plain) / plain).toBeLessThan(0.02)
+  })
+}
+
+test('another ground and other furniture around a thing are no other look of it',async ({ page }) => {
   // It stands on the bookcase.
   const element = find('desk-bell')
   await open(page, element)

@@ -2076,7 +2076,8 @@ the tests load it, so the app has nothing of it.
   motion of the pointer changes what is under it. Without this, Firefox sends the pointer again when the stand enlarges the page, and another word gets its
   color. The random numbers and the date are the same in each shoot. A picture waits for the motions of the page too, because the room doesn't know about them.
 - By day, a picture from the side has a soft light from the camera. The lamps of the rooms leave the sides black that the reader never sees. The other pictures
-  have only the lights of the room.
+  have only the lights of the room. With another number of lights, three.js compiles each shader again. three.js draws nothing with a shader that doesn't compile, and
+  goes on, so the stand gives an error then, and the shoot of the element fails.
 - A wall far behind an element gets no shadow of it. In the room, furniture is there.
 - A state under the pointer needs a thing that looks different while the pointer stays there. A thing that only swings and comes to rest has a motion.
 - A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.

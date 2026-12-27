@@ -79,6 +79,9 @@ const keepBeams = (chunk: string) => {
  * would compute all lights: that was a quarter of the time of a complete picture. The light changes little inside of a plume. Only the angle to a
  * lamp does, at the plumes that the light touches from the side, so each pixel computes this angle itself.
  *
+ * A corner has no neighbor pixels, so `dFdx` and `dFdy` are 0 there. They keep the type of their value: the chunk of three.js for a hemisphere light
+ * takes a `float`, and with another type the shader doesn't compile and the feathers are missing.
+ *
  * The feathers get no shadow, see DusterObject. The duster gets darker near the lamp, see TOO_NEAR_MM there, and so does its shine.
  */
 const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
@@ -91,8 +94,11 @@ const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
       /* glsl */ `#include <common>
       #define ENVMAP_TYPE_PMREM
       #define ENVMAP_MAX_LOD ${envMapMaxLod.toFixed(1)}
-      #define dFdx(x) vec3(0.0)
-      #define dFdy(x) vec3(0.0)
+      float noChange(float value) { return 0.0; }
+      vec2 noChange(vec2 value) { return vec2(0.0); }
+      vec3 noChange(vec3 value) { return vec3(0.0); }
+      #define dFdx(x) noChange(x)
+      #define dFdy(x) noChange(x)
       uniform float roughness;
       uniform float metalness;
       #if NUM_SPOT_LIGHT_MAPS > 0
