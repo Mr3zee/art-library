@@ -32,14 +32,24 @@ const KIM = cardOf('K', 'kim@b.example')
 const takeCalling: Drive = inTurn(openAddressBook, word('Take a calling card', '.address-book'))
 const BOOK = ['objects.addressBook'] as const
 
+/** One letter comes, and the reader opens it and puts it back. It is in front then, so nothing presses its flap flat. */
+const openedLetter: Drive = async (page) => {
+  await page.evaluate(() => {
+    window.room.requestFromMany(1)
+    window.room.askForLetters()
+  })
+  await page.waitForFunction(() => window.room.engine.objects.letters?.standing.some(({ lift }) => lift === 0) === true)
+  await inTurn(pressed('letters'), word('Put it back', '.letter-text'))(page)
+}
+
 /** The things and the papers for friends. The two rooms have the same ones. */
 export const FRIENDS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }, { name: 'Of the films, without a chute', url: '/?friends=1&room=films', near: [0.5, 0.5] }], motions: [],
   },
   {
-    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
-    states: [{ name: 'Nine letters', near: [0.5, 0.4] }],
+    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/objects/envelopeForm.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    states: [{ name: 'Nine letters', near: [0.5, 0.4] }, { name: 'A letter that the reader opened', url: '/?friends=1&each=0', near: [0.5, 0.4], go: openedLetter }],
     motions: [{ name: 'A letter falls down the chute', how: 'Somebody sends a friend request.', url: '/?friends=1&each=0', fit: ['objects.letters', 'objects.friendsRack'], play: (page) => page.evaluate(() => {
       window.room.requestFromMany(1)
       window.room.askForLetters()

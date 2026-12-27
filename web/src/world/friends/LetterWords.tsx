@@ -23,7 +23,8 @@ export interface LetterWordsProps {
   signature: string
   onAsk: (question: LetterQuestion | null) => void
   onAnswer: (answer: LetterAnswer) => void
-  onSigned: () => void
+  /** The signature or the note of the librarian is complete. */
+  onWritten: () => void
   onSharing: () => void
   onPutBack: () => void
   onSink: () => void
@@ -32,7 +33,7 @@ export interface LetterWordsProps {
 
 /** The words of a letter. The complete address is always there, because the sender selects the name (T-101). */
 export function LetterWords(props: LetterWordsProps) {
-  const { letter, question, answer, isGone, problem, signature, onAsk, onAnswer, onSigned, onSink, onPutBack, onDismiss } = props
+  const { letter, question, answer, isGone, problem, signature, onAsk, onAnswer, onWritten, onSink, onPutBack, onDismiss } = props
   const { address, newLock } = letter
   const isSending = !isGone && answer !== null && answer !== 'accept'
   return (
@@ -49,7 +50,7 @@ export function LetterWords(props: LetterWordsProps) {
         {isGone ? (
           <Word text={t('friends.note.leave')} onUse={onSink} />
         ) : answer === 'accept' ? (
-          <p className="letter-sign" onAnimationEnd={onSigned}>{signature}</p>
+          <p className="letter-sign" onAnimationEnd={onWritten}>{signature}</p>
         ) : question ? (
           <>
             <Word text={t('friends.letter.tear')} onUse={() => { onAnswer(question) }} />
@@ -73,7 +74,7 @@ export function LetterWords(props: LetterWordsProps) {
         )}
       </div>
       {/* The printed words stay on the sheet, and the librarian writes a note above them. */}
-      {isSending && <p className="friend-pencil letter-sends">{t('friends.letter.sending')}</p>}
+      {isSending && <p className="friend-pencil letter-sends" onAnimationEnd={onWritten}>{t('friends.letter.sending')}</p>}
     </>
   )
 }

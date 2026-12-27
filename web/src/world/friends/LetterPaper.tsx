@@ -90,7 +90,7 @@ export function LetterPaper(props: LetterPaperProps) {
 }
 
 const nothing = () => undefined
-const NOTHING = { onAsk: nothing, onAnswer: nothing, onSharing: nothing, onPutBack: nothing, onSink: nothing, onDismiss: nothing, onSigned: nothing }
+const NOTHING = { onAsk: nothing, onAnswer: nothing, onSharing: nothing, onPutBack: nothing, onSink: nothing, onDismiss: nothing, onWritten: nothing }
 
 interface SheetProps extends LetterPaperProps {
   held: NonNullable<LettersState['held']>
@@ -107,7 +107,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   const isLeaving = phase === 'back' || phase === 'away'
   const [question, setQuestion] = useState<LetterQuestion | null>(null)
   const [answer, setAnswer] = useState<LetterAnswer | null>(null)
-  const [isSigned, setIsSigned] = useState(false)
+  const [isWritten, setIsWritten] = useState(false)
   const [isShut, setIsShut] = useState(false)
   const [isCard, setIsCard] = useState(false)
   const [isStill, setIsStill] = useState(false)
@@ -119,13 +119,13 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   if (answer !== null && isListed && !letter.isBusy && problem !== null) {
     setAnswer(null)
     setQuestion(null)
-    setIsSigned(false)
+    setIsWritten(false)
   }
   const name = nameIn(letter)
   const friend = book.friends.cards.find(({ address, condition }) => address === letter.address && condition !== 'SENT')
   const isAnswered = answer !== null && !isListed && phase === 'open'
   // The list of the friends can come a moment after the list of the letters.
-  const isGone = !isListed && phase === 'open' && (answer === null || (answer === 'accept' && isSigned && !friend))
+  const isGone = !isListed && phase === 'open' && (answer === null || (answer === 'accept' && isWritten && !friend))
 
   const latest = useLatest({
     onStill: (now: boolean) => {
@@ -154,7 +154,8 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       else letters.sink()
     },
   })
-  const canFinish = isAnswered && (answer !== 'accept' || (isSigned && friend !== undefined))
+  // The pen or the pencil writes its last word before the sheet goes.
+  const canFinish = isAnswered && isWritten && (answer !== 'accept' || friend !== undefined)
   useEffect(() => {
     if (canFinish) latest.finish()
   }, [canFinish, latest])
@@ -179,7 +180,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       return
     }
     playSound('paper')
-    envelope.fold(() => {
+    envelope.fold(phase === 'torn', () => {
       if (phase === 'torn') setIsTearing(true)
       else setIsShut(true)
     })
@@ -243,11 +244,16 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       height: height / UNIT,
       style: styleOf(letter.id),
       seed: letter.id.length + (letter.id.codePointAt(letter.id.length - 1) ?? 0),
+      isSealed: engine.objects.letters?.isSealed(letter.id) ?? true,
       depth: () => depthOf(rect),
       onShow: (outline) => {
         const { current } = text
         if (current) current.style.clipPath = outline === null ? '' : outline.length === 0 ? 'inset(50%)' : `polygon(${outline.map(({ x, y }) => `${(x * UNIT).toFixed(1)}px ${(y * UNIT).toFixed(1)}px`).join(', ')})`
         engine.changeShadows()
+      },
+      onSheet: ({ x, y, z }) => {
+        const place = engine.project(x, y, z)
+        return { x: (place.x - rect.left) / UNIT, y: (place.y - rect.top) / UNIT }
       },
     })
     const own = () => engine.papers.all.find(({ group }) => group === envelope.parts[0]?.parent)
@@ -296,7 +302,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
               if (next === 'accept') playSound('pen')
               send(next, letter, letters, book)
             }}
-            onSigned={() => { setIsSigned(true) }}
+            onWritten={() => { setIsWritten(true) }}
             onSharing={letters.showSharing}
             onPutBack={letters.putBack}
             onSink={letters.sink}

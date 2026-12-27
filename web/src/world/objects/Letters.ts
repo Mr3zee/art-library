@@ -3,35 +3,33 @@ import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { t } from '../../texts/texts.ts'
-import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { backOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
+import { AJAR, backOf, openBackOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
 import { planRack } from './FriendsRack.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm } from './LiveForm.ts'
 import { at } from './parts.ts'
 import { ENVELOPE } from './plans.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
-import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 
 /** The letters stand one behind the other. Each one is a little further to the right, so its edge is visible. */
 const STEP = { x: 1.45, z: 1.75 }
 const FIRST_X = 3.6
+/** No two letters stand at the same distance. */
+const UNEVEN = 0.55
 /** The rack holds so many letters. One more waits on the lip of the chute, and the others are above the window. */
 export const IN_RACK = 8
-/** A letter that nobody read stands on one corner. */
+/** How far a letter rocks when it lands, in radians. */
 const ASKEW = 0.055
 /** Above this height, a letter is free of the others in the rack. */
 const FREE_MM = ENVELOPE.height + 8
 const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
-/**
- * A letter slides down on the ribs of its chute, and the air in the chute holds it. So it soon falls with an even speed, and the reader sees it come.
- * In millimeters and seconds.
- */
-const GRAVITY = 2100
-const FASTEST = 430
-/** It jumps up a little from the brass, and it pushes the others. */
-const LANDING = { rebound: 0.24, least: 60, push: 0.0031 }
+/** A letter slides down on the ribs of its chute and gets faster until it lands. The ribs and the air hold it a little. In millimeters and seconds. */
+const GRAVITY = 1700
+const FASTEST = 1500
+/** It jumps up from the brass two times, rocks from one corner to the other one, and pushes the others. */
+const LANDING = { rebound: 0.26, least: 45, push: 0.0014, rock: 0.011 }
 /** The shadow of a letter on the brass behind it. The light comes from the upper left. */
 const SHADOW = { around: 5, x: 2.4, y: -3.6, z: -1.2 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
@@ -39,6 +37,8 @@ const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
 const NEXT_FALL_MM = 260
 
+/** The size of the fibers, in the texture coordinates before `SolidBuilder.add`. */
+const FIBERS = { along: 16, across: 8 }
 /** `SolidBuilder` gives the block of this seed its own brightness. The flaps need the same one. */
 const SEED_TINT = 0.93 + hash(21, 1, 5) * 0.14
 
@@ -59,6 +59,8 @@ interface Entry {
   /** The height above the tray. */
   lift: Spring
   askew: Spring
+  /** How far its flap is open. The letter before it presses the flap flat. */
+  open: number
   /** `rising`: on its way to the hand. `taken`: a paper in front of the reader shows it. `leaving`: it goes up the chute. */
   state: 'in' | 'rising' | 'taken' | 'leaving'
 }
@@ -97,9 +99,7 @@ export class Letters implements Body {
 
   private add(geometry: BufferGeometry): Mesh {
     const mesh = new Mesh(geometry, this.material)
-    mesh.receiveShadow = true
-    // Its shadow falls behind the rack, and it would cost a draw call in each picture of the shadows.
-    mesh.userData[SOLID] = true
+    mesh.castShadow = mesh.receiveShadow = true
     mesh.visible = false
     this.group.add(mesh)
     return mesh
@@ -148,12 +148,17 @@ export class Letters implements Body {
     const shadow = new Mesh(new PlaneGeometry(ENVELOPE.width + 2 * around, ENVELOPE.height + 2 * around), this.shade)
     shadow.position.set(ENVELOPE.width / 2 + x, ENVELOPE.height / 2 + y, z)
     mesh.add(shadow)
-    return { id, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
+    return { id, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), open: 0, state: 'in' }
   }
 
   private start() {
     this.pile.visible = false
     this.motor.start(this.step)
+  }
+
+  /** Nobody opened the letter yet. */
+  isSealed(id: string): boolean {
+    return this.entries.find((each) => each.id === id)?.isNew ?? true
   }
 
   /** The front letter comes up out of the rack. @param onOut a paper takes its place now, see `placeOf` */
@@ -202,7 +207,7 @@ export class Letters implements Body {
     const { letters, floor, rise } = this.plan
     const entry = this.entries.find((each) => each.id === id)
     const [slot, lift] = entry ? [entry.slot.value, entry.lift.value] : [0, rise]
-    return new Vector3(letters.left + FIRST_X + slot * STEP.x + ENVELOPE.width / 2, floor + lift + ENVELOPE.height / 2, this.depthOf(slot) + ENVELOPE.thickness)
+    return new Vector3(letters.left + FIRST_X + slot * STEP.x + shiftOf(id) + ENVELOPE.width / 2, floor + lift + ENVELOPE.height / 2, this.depthOf(slot) + ENVELOPE.thickness)
   }
 
   private depthOf(slot: number) {
@@ -217,7 +222,7 @@ export class Letters implements Body {
     /** The height of the letter before this one. */
     let before = 0
     entries.forEach((entry, index) => {
-      const { slot, lift, askew, isNew, state } = entry
+      const { slot, lift, askew, state } = entry
       if (state === 'taken') return
       if (!isRowStill) slot.aim(index)
       isMoving = slot.step(seconds) || isMoving
@@ -230,8 +235,6 @@ export class Letters implements Body {
         const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
         if (canFall && (lift.value > rest || lift.velocity !== 0)) this.fall(entry, rest, seconds)
         isMoving ||= lift.value !== rest || lift.velocity !== 0
-        // It stands on its corner only on the tray.
-        askew.aim(isNew && rest === 0 && lift.value === 0 && lift.velocity === 0 ? 1 : 0)
       }
       isMoving = askew.step(seconds) || isMoving
       before = lift.value
@@ -264,7 +267,7 @@ export class Letters implements Body {
   }
 
   /** One frame of the fall. The letter lands with its speed, and the ones beside it feel it. */
-  private fall({ lift, slot }: Entry, rest: number, seconds: number) {
+  private fall({ lift, slot, askew }: Entry, rest: number, seconds: number) {
     if (prefersReducedMotion()) {
       lift.jump(rest)
       return
@@ -278,14 +281,27 @@ export class Letters implements Body {
       return
     }
     for (const other of this.entries) if (other.state === 'in' && other.lift.value === 0 && other.slot !== slot) other.askew.push(velocity * LANDING.push)
+    askew.push(-velocity * LANDING.rock * (slot.target % 2 === 0 ? 1 : -1))
     if (-velocity * LANDING.rebound < LANDING.least) lift.jump(rest)
     else lift.hold(rest + 0.01, -velocity * LANDING.rebound)
   }
 
-  private place({ mesh, shadow, slot, lift, askew }: Entry) {
+  private place(entry: Entry) {
+    const { id, mesh, shadow, slot, lift, askew, isNew } = entry
+    // Only the front letter and one that is above the others have space for an open flap.
+    const free = Math.max(1 - slot.value, (lift.value - FREE_MM / 2) / (FREE_MM / 2))
+    const open = isNew ? 0 : Math.round(Math.min(1, Math.max(0, free)) * FLAP_STEPS) / FLAP_STEPS
+    if (open !== entry.open) {
+      entry.open = open
+      mesh.geometry.dispose()
+      mesh.geometry = buildEnvelope(id, open * AJAR)
+    }
     const { letters, floor } = this.plan
-    mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x, floor + lift.value, this.depthOf(slot.value))
-    mesh.rotation.z = askew.value * ASKEW
+    const turn = askew.value * ASKEW
+    // It stands on its lower corner, which is the right one when it leans to the right.
+    const up = Math.max(0, -Math.sin(turn)) * ENVELOPE.width
+    mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x + shiftOf(id), floor + lift.value + up, this.depthOf(slot.value))
+    mesh.rotation.z = turn
     shadow.visible = lift.value > this.plan.chute.lip - ENVELOPE.height
   }
 
@@ -293,11 +309,13 @@ export class Letters implements Body {
   private show(isMoving: boolean) {
     const inRack = this.entries.filter(({ state }) => state !== 'taken')
     const isPile = !isMoving && inRack.length > 1
-    for (const { mesh, state } of [...this.entries, ...this.leaving]) mesh.visible = !isPile && state !== 'taken'
+    // The letter on the lip of the chute stays apart, because it has its shadow on the brass.
+    const piled = inRack.filter((entry) => entry !== this.entries[IN_RACK])
+    for (const entry of [...this.entries, ...this.leaving]) entry.mesh.visible = entry.state !== 'taken' && !(isPile && piled.includes(entry))
     this.pile.visible = isPile
     if (!isPile) return
     this.pile.geometry.dispose()
-    this.pile.geometry = mergeEnvelopes(inRack.map(({ mesh }) => mesh))
+    this.pile.geometry = mergeEnvelopes(piled.map(({ mesh }) => mesh))
   }
 
   dispose() {
@@ -307,6 +325,11 @@ export class Letters implements Body {
   }
 }
 
+/** A flap that is a little open changes its form in so many steps. */
+const FLAP_STEPS = 24
+/** How far a letter stands beside its place. */
+const shiftOf = (id: string) => (styleOf(id).tint - 0.93) * (UNEVEN / 0.07)
+
 function remove({ mesh, shadow }: Entry) {
   shadow.geometry.dispose()
   mesh.geometry.dispose()
@@ -314,16 +337,18 @@ function remove({ mesh, shadow }: Entry) {
 }
 
 /** The back of an envelope with its flaps. Its lower left back corner is the origin. */
-function buildEnvelope(id: string): BufferGeometry {
+function buildEnvelope(id: string, turn = 0): BufferGeometry {
   const { width, height, thickness } = ENVELOPE
   const style = styleOf(id)
   const paper = new SolidBuilder()
   paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.4, grain: 'x', seed: 21, tint: PAPER_TINT.body * style.tint / SEED_TINT })
-  // `SolidBuilder.add` makes the pattern of the paper larger.
-  const flaps = new LiveForm(backOf(style, thickness), 8).geometry
+  const flaps = new LiveForm(turn > 0 ? openBackOf(style, thickness, turn) : backOf(style, thickness)).geometry
+  // The rows of a flap follow its edge, so a pattern along them would smear. The fibers of the paper lie flat over the whole envelope.
+  const [uv, position] = [flaps.getAttribute('uv'), flaps.getAttribute('position')]
+  for (let point = 0; point < uv.count; point++) uv.setXY(point, (position.getX(point) / GRAIN_TILE.length) * FIBERS.along, (position.getY(point) / GRAIN_TILE.width) * FIBERS.across)
   const [tint, normal] = [flaps.getAttribute('tint'), flaps.getAttribute('normal')]
   // The steps between the papers are low, and the brightness of the paper shows them. With normals of their own, they are black by night.
-  for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1)
+  if (turn === 0) for (let point = 0; point < normal.count; point++) normal.setXYZ(point, 0, 0, 1)
   let index = 0
   paper.add(flaps, at(0, 0, 0), () => tint.getX(index++), 22)
   flaps.dispose()

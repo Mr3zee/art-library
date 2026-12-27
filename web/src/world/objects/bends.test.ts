@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
-import { backOf, pointAt, styleOf } from './envelopeForm.ts'
+import { AJAR, backOf, bendOf, layFlap, openBackOf, pointAt, styleOf } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -85,4 +85,30 @@ void test('the words of the folded card cover its whole front, and its other sid
   assert.ok(Math.abs(upLeft.point.distanceTo(left.point) - height) < 0.01, 'the front is as long as the picture')
   // The other points show the ground just below the upper edge.
   assert.ok(above.every(({ y }) => y > 0.89 && y < 0.9))
+})
+
+void test('the flap of an opened envelope stands off the paper, and it keeps its length', () => {
+  const long = 20
+  assert.equal(layFlap(bendOf(0), long, long).z, 0)
+  const end = layFlap(bendOf(AJAR), long, long)
+  assert.ok(end.z > long * 0.2 && end.y < 0)
+  // The steps along the paper are as long as the paper.
+  const points = Array.from({ length: 41 }, (_, step) => layFlap(bendOf(AJAR), (long * step) / 40, long))
+  const way = points.slice(1).reduce((sum, { y, z }, index) => sum + Math.hypot(y - (points[index]?.y ?? 0), z - (points[index]?.z ?? 0)), 0)
+  assert.ok(Math.abs(way - long) < 0.3, String(way))
+})
+
+void test('an opened envelope is as wide and as high as a shut one, and only its flap comes forward', () => {
+  const style = styleOf('a')
+  const boxOf = (geometry: BufferGeometry) => {
+    geometry.computeBoundingBox()
+    const { min, max } = geometry.boundingBox ?? assert.fail('The geometry has no size.')
+    return { min, max }
+  }
+  const shut = boxOf(new LiveForm(backOf(style, 0)).geometry)
+  const open = boxOf(new LiveForm(openBackOf(style, 0, AJAR)).geometry)
+  for (const axis of ['x', 'y'] as const) {
+    assert.ok(Math.abs(shut.min[axis] - open.min[axis]) < 0.2 && Math.abs(shut.max[axis] - open.max[axis]) < 0.2, axis)
+  }
+  assert.ok(open.max.z > shut.max.z + 2)
 })

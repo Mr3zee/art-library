@@ -1,20 +1,17 @@
-import { Group, Mesh, PlaneGeometry, type Object3D } from 'three'
+import { Group, Mesh, PlaneGeometry, Vector3, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { smooth } from '../books/pose.ts'
-import { PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm.ts'
+import { AJAR, bendOf, layFlap, MOUTH, PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
-import { ENVELOPE } from '../objects/plans.ts'
 import type { Point } from '../papers/cutOut.ts'
 import type { Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
 
 /** The envelope is larger than its sheet by this at each side, in units of the sheet. */
 export const MARGIN = 3.4
-/** The opening for the sheet goes down to this part of the height in the middle. The flap covers it. */
-const MOUTH = ENVELOPE.flap - 0.12
 /**
  * The motion in seconds. The flap opens, and just before it lies behind the sheet, the hand lets the envelope go. The envelope falls faster and faster
  * until it is below the window, and the sheet stays. On its way back, the envelope comes up fast and slows down around the sheet.
@@ -23,12 +20,14 @@ const FLAP = (tokens['motion.open'] / 1000) * 0.62
 const FALL = (tokens['motion.open'] / 1000) * 0.66
 const LETS_GO = FLAP * 0.9
 const WHOLE_WAY = LETS_GO + FALL
+/** The time at which `smooth` gives `AJAR`. */
+const AT_AJAR = FLAP * 0.2444
 /** The inner side has a darker lining, and the strip of the gum at the edge of the flap is bare. */
 const TINT = { lining: 0.72, gum: 0.95 }
 const GUM = 0.9
 const WHOLE: readonly Point[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
-/** The places along an edge, close at the middle, where it is round. */
-const PLACES = [0.005, 0.2, 0.36, 0.42, 0.45, 0.47, 0.485, 0.5, 0.515, 0.53, 0.55, 0.58, 0.64, 0.8, 0.995]
+/** The places along an edge. They are close at the middle, where it is round. Between them, no corner shows while the flap turns. */
+const PLACES = [0.005, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.34, 0.38, 0.41, 0.435, 0.455, 0.47, 0.485, 0.5, 0.515, 0.53, 0.545, 0.565, 0.59, 0.62, 0.66, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.995]
 const flapOf = ({ flap, tip }: EnvelopeStyle, out: number): Point[] => {
   const edge = PLACES.map((x) => ({ x, y: 0.005 + (flap + out) * pointAt(x, tip) }))
   return edge.reverse()
@@ -74,10 +73,14 @@ interface EnvelopeParts {
   height: number
   style: EnvelopeStyle
   seed: number
+  /** Nobody opened it yet, so its flap is shut. */
+  isSealed: boolean
   /** How far the envelope goes until it is below the window, in units. */
   depth: () => number
   /** The part of the sheet that the reader sees, as a `clip-path` in units from its upper left corner. `null` is all of it. */
   onShow: (outline: readonly Point[] | null) => void
+  /** The place of a point of the room on the sheet, as the reader sees it, in units from its upper left corner. */
+  onSheet: (point: Vector3) => Point
 }
 
 /** An envelope with a sheet in it. The flap opens, and the envelope goes down and leaves the sheet in front of the reader. */
@@ -89,11 +92,11 @@ export class Envelope3D {
   private readonly flap: LiveForm
   private readonly flapMesh: Mesh
   /** The turn of the flap at its fold and at its end, in radians. */
-  private readonly bent = { fold: 0, end: 0 }
+  private bent = bendOf(0)
   private readonly sheet: Mesh
   private readonly shade: Mesh
   /** The time of the motion, from 0 for a shut envelope. */
-  private readonly open = { now: 0, target: 0 }
+  private readonly open: { now: number; target: number }
   private onEnd: (() => void) | null = null
   private readonly size
 
@@ -102,6 +105,7 @@ export class Envelope3D {
     const { materials, motor, width, height, seed, style } = spec
     const size = { width: width + 2 * MARGIN, height: height + 2 * MARGIN }
     this.size = size
+    this.open = { now: spec.isSealed ? 0 : AT_AJAR, target: 0 }
     const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.indexCard)
@@ -122,6 +126,8 @@ export class Envelope3D {
     for (const layer of [...lining, ...pocket]) layer.dispose()
     this.flap = this.buildFlap()
     const flap = mesh(this.flap.geometry)
+    // The other parts have one side, so they throw no shadow on the room. The flap has two, and its shadow alone would go over the wall as a triangle.
+    flap.castShadow = false
     flap.position.set(0, size.height / 2, 0)
     this.envelope.add(back, front, flap)
     this.flapMesh = flap
@@ -133,20 +139,9 @@ export class Envelope3D {
 
   /** The flap hangs from its fold at y = 0. It has two sides, and it bends while a finger lifts its end. */
   private buildFlap(): LiveForm {
-    const { size: { width, height }, bent, spec: { style } } = this
+    const { size: { width, height }, spec: { style } } = this
     const rows = 11
-    /** The place of a point of the flat flap. @param down from the fold, in units */
-    const lay = (down: number) => {
-      const long = height * style.flap
-      let [y, z] = [0, 0]
-      const steps = 8
-      for (let step = 0; step < steps; step++) {
-        const angle = bent.fold + (bent.end - bent.fold) * ((step + 0.5) / steps) * (down / long)
-        y -= Math.cos(angle) * (down / steps)
-        z += Math.sin(angle) * (down / steps)
-      }
-      return { y, z, angle: bent.fold + (bent.end - bent.fold) * (down / long) }
-    }
+    const lay = (down: number) => layFlap(this.bent, down, height * style.flap)
     const side = (out: number, reach: (long: number) => readonly [number, number], tint: number, over: number, count = rows): Patch => ({
       columns: PLACES.length, rows: count, out: [0, 0, out],
       at: (column, row, spot) => {
@@ -157,7 +152,7 @@ export class Envelope3D {
       },
     })
     return new LiveForm([
-      ...SHADOW.map(([out, light], index) => side(1, (long): [number, number] => [Math.max(0, long - 1), long + (long > 0.4 ? out * height * Math.max(0, 1 - bent.end / 1.1) : 0)], PAPER_TINT.body * light, -0.2 + 0.03 * index, 2)),
+      ...SHADOW.map(([out, light], index) => side(1, (long): [number, number] => [Math.max(0, long - 1), long + (long > 0.4 ? out * height * Math.max(0, 1 - this.bent.end / 1.1) : 0)], PAPER_TINT.body * light, -0.2 + 0.03 * index, 2)),
       side(1, (long) => [0, long], PAPER_TINT.flap, 0.08),
       // The cut edge catches the light, so the flap has an outline in each place of its turn.
       side(1, (long) => [Math.max(0, long - 0.35), long], PAPER_TINT.flap * 1.12, 0.14, 2),
@@ -173,10 +168,10 @@ export class Envelope3D {
     this.spec.motor.start(this.step)
   }
 
-  /** The sheet goes in, and the flap shuts. */
-  fold(onEnd: () => void) {
+  /** The sheet goes in. @param isForTear the hand presses the flap flat, and in the other case it stays a little open */
+  fold(isForTear: boolean, onEnd: () => void) {
     this.onEnd = onEnd
-    this.open.target = 0
+    this.open.target = isForTear ? 0 : AT_AJAR
     this.spec.motor.start(this.step)
   }
 
@@ -213,8 +208,7 @@ export class Envelope3D {
     this.envelope.position.y = -down
     this.envelope.visible = !isOut
     // The finger lifts the end of the flap, and its fold follows. A flat flap lies on the envelope, and an open one is behind the sheet.
-    const lead = 0.17 * Math.sin(Math.PI * turn)
-    Object.assign(this.bent, { fold: Math.PI * (turn - lead * 0.6), end: Math.PI * (turn + lead * 0.9) })
+    this.bent = bendOf(turn)
     this.flap.update()
     this.flapMesh.position.z = 0.75 - 0.95 * turn
     const { width, height } = this.size
@@ -222,11 +216,30 @@ export class Envelope3D {
     const y = (share: number) => share * height - MARGIN + down
     const middle = { x: x(0.5), y: y(MOUTH) }
     if (isOut) this.spec.onShow(null)
+    else if (turn <= AJAR) this.spec.onShow([])
     else if (turn < 1) {
-      // The flap still covers the upper part of the opening.
-      const edge = Math.max(0, Math.cos(this.bent.fold)) * this.spec.style.flap
-      this.spec.onShow(edge >= MOUTH ? [] : [{ x: x(0), y: y(0) }, { x: x(0.5), y: y(edge) }, { x: x(1), y: y(0) }, middle])
+      // The words end at the edge of the flap and at the edge of the opening.
+      const edge = this.flapEdge().map((point) => {
+        const across = Math.max(x(0), Math.min(x(1), point.x))
+        const mouth = y(0) + (middle.y - y(0)) * (1 - Math.abs(across - middle.x) / (middle.x - x(0)))
+        return { x: across, y: Math.max(y(0), Math.min(mouth, point.y)) }
+      })
+      this.spec.onShow([...edge, middle])
     } else this.spec.onShow([{ x: x(0), y: -MARGIN }, { x: x(1), y: -MARGIN }, { x: x(1), y: y(0) }, middle, { x: x(0), y: y(0) }])
+  }
+
+  /** The lowest points of the flap as the reader sees it, from left to right. A flap that stands off the envelope looks larger than a flat one. */
+  private flapEdge(): Point[] {
+    const { size: { width, height }, spec: { style, onSheet }, flapMesh } = this
+    const long = height * style.flap
+    flapMesh.updateWorldMatrix(true, false)
+    return PLACES.map((x) => {
+      const points = [0, 0.4, 0.7, 1].map((share) => {
+        const { y, z } = layFlap(this.bent, long * pointAt(x, style.tip) * share, long)
+        return onSheet(flapMesh.localToWorld(new Vector3((x - 0.5) * width, y, z)))
+      })
+      return points.reduce((lowest, point) => (point.y > lowest.y ? point : lowest))
+    })
   }
 
   dispose() {
