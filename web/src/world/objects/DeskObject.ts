@@ -8,14 +8,16 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { addSmallBell, SEAM_BEHIND } from './bellForm.ts'
-import { addDesk, addField, addNib, addRail, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, fades, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
 import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
 import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { buildFeltSheet, capPose, capSeam, bellSkin, feltCap, roundShade, shadeBell } from './feltCap.ts'
+import { buildFeltSheet, capFibers, capPose, capSeam, bellSkin, feltCap, roundShade, shadeBell } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
+import { RailRun } from './RailRun.ts'
+import { addRail } from './railForm.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
@@ -45,6 +47,10 @@ const LABEL_WIDEST = 200
 const OUT = 0.9
 /** The light of the desk comes from a lamp behind the reader. */
 const LIGHT = { x: -210, y: 430, z: 560, power: 4.4, reach: 1300 }
+/** The desk top keeps the light off the back of an open drawer. The shadow ends at its round front edge, and its own edge is soft. */
+const ROOF = { edge: DESK.front - 2, slope: LIGHT.y / (LIGHT.z - DESK.front + 2), soft: 7 }
+/** The outline of the knob of the slide as [distance to its axis, y]. */
+const KNOB = [[3.6, 0], [2.2, 1.3], [2, 2.2], [4.8, 3.7], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1]] as const
 
 /** Where a paper of the desk is on the window. */
 export interface PaperPlace {
@@ -57,6 +63,8 @@ export interface PaperPlace {
   /** The hidden parts at the upper and at the lower edge, in millimeters. */
   hiddenTop: number
   hiddenBottom: number
+  /** The outline of a small thing in front of the paper, in millimeters from its upper left corner. */
+  cover?: readonly (readonly [x: number, y: number])[]
 }
 
 export type PaperName = CardName | 'list'
@@ -88,6 +96,8 @@ export class DeskObject implements Body {
   project: Project = () => ({ x: 0, y: 0, scale: 1 })
   readonly cards: DeskCards
   readonly walk = new DeskWalk()
+  /** The cord and the catch of the rail. */
+  readonly rail: RailRun
   /** The engine sets it. The camera goes a small part of the walk. */
   onWalk: (x: number) => void = () => undefined
   private guest: DeskGuest | null = null
@@ -107,6 +117,10 @@ export class DeskObject implements Body {
   private readonly drawerShade: Mesh
   /** The shadow of the desk top on the front of the drawer. It stays behind when the drawer comes out. */
   private drawerShadow = new Mesh()
+  /** The shadow of the desk top on the printed card. Its edge goes up over the card when the drawer comes out into the light. */
+  private readonly listShade = new Mesh(new PlaneGeometry(LIST.width - 0.8, 1, 1, 2))
+  /** The same shadow on the felt. It stays below the desk top. */
+  private readonly feltShade: Mesh
   private readonly paints: Record<'ebonite' | 'ink' | 'cork' | 'glass', Material> = { ebonite: createEbonite(true), ink: createInk(), cork: createCork(), glass: createGlass() }
   /** What the closed drawer hides. */
   private readonly inside = new Group()
@@ -135,19 +149,21 @@ export class DeskObject implements Body {
     furniture.add(new Mesh(withoutBack(fineGrain(wood.build())), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
     // The things on the desk top throw no shadow on the room, and a guest must not go through them.
     for (const mesh of furniture.children) mesh.userData[SOLID] = true
-    furniture.add(new Mesh(buildTopShadow(), materials.footShade))
+    this.rail = new RailRun(materials)
+    furniture.add(new Mesh(buildTopShadow(), materials.footShade), this.rail.group)
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
     // The shadows of the inkwell and of the pen fall away from the light.
     furniture.add(flatShade(materials.footShade, -140, 0.2, 18, 92, 66, 0.4), flatShade(materials.shade, INK_PLACE.x + 0.6, 0.25, INK_PLACE.z - 0.6, 42, 42, INK_PLACE.turn), flatShade(materials.shade, INK_PLACE.x, 0.3, INK_PLACE.z, 38.5, 38.5, INK_PLACE.turn))
-    furniture.add(flatShade(materials.footShade, 180, 0.2, 52, 138, 26, 0.5), flatShade(materials.footShade, 177, 0.25, 57, 122, 13, 0.5))
+    furniture.add(flatShade(materials.footShade, PEN_X + 2, 0.2, 52, 138, 26, 0.5), flatShade(materials.footShade, PEN_X - 1, 0.25, 57, 122, 13, 0.5))
     this.drawerShade = new Mesh(new PlaneGeometry(DRAWER.width + 30, 420).translate(0, -210, 0), materials.shade)
-    this.drawerShade.position.set(4, DRAWER.top + 2, FRONT + 5)
+    // It is only on the front below the drawer. The things in the drawer go through its plane, so it must not be before them.
+    this.drawerShade.position.set(4, DRAWER.bottom + 1, FRONT + 5)
     furniture.add(this.drawerShade)
 
     this.cap = new Mesh(feltCap(), materials.deskFelt)
-    this.cap.add(new Mesh(capSeam(), materials.deskFelt))
+    this.cap.add(new Mesh(capSeam(), materials.deskFelt), new Mesh(capFibers(), materials.deskFelt))
     this.cap.scale.setScalar(BELL.size)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
     this.capFoot = new Mesh(roundShade(20, 6), materials.footShade)
@@ -156,6 +172,14 @@ export class DeskObject implements Body {
     this.capOnBell.position.set(BELL.x, FELT, BELL.z)
     this.capOnBell.scale.setScalar(BELL.size)
     this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
+    this.listShade.material = materials.footShade
+    this.listShade.position.z = LIST.thickness / 2 + 0.06
+    this.list.add(this.listShade)
+    const [inner, lit] = [DRAWER.width / 2 - 7, ROOF.edge + FELT / ROOF.slope]
+    this.feltShade = new Mesh(fades([{ dark: [[inner, FELT + 0.25, lit - 14], [-inner, FELT + 0.25, lit - 14]], clear: [[inner, FELT + 0.25, lit + 14], [-inner, FELT + 0.25, lit + 14]] }, { dark: [[inner, FELT + 0.25, DRAWER.back], [-inner, FELT + 0.25, DRAWER.back]], clear: [[inner, FELT + 0.25, lit - 14], [-inner, FELT + 0.25, lit - 14]] }]), materials.footShade)
+    const picture = this.feltShade.geometry.getAttribute('uv')
+    for (let index = 4; index < 8; index++) picture.setY(index, 0.5)
+    furniture.add(this.feltShade)
     this.buildDrawer(materials)
 
     this.light = new PointLight(tokens['color.light'], 0, LIGHT.reach, 2)
@@ -303,6 +327,10 @@ export class DeskObject implements Body {
 
   setGuest(guest: DeskGuest | null) {
     this.guest = guest
+    if (guest === null) {
+      this.rail.release(this.edge !== null)
+      this.rail.apply()
+    }
     if (this.edge !== null) this.start()
   }
 
@@ -379,7 +407,9 @@ export class DeskObject implements Body {
     const { cards, guest, walk } = this
     guest?.step(seconds)
     const isFree = cards.isAllGone && this.slide.value === 0 && (guest?.canWalk ?? true)
-    if (walk.step(seconds, isFree)) this.onWalk(walk.x)
+    // The catch lets go first, and then the weight pulls.
+    const isLetGo = this.rail.step(seconds, isFree && walk.wanted !== 0)
+    if (walk.step(seconds, isFree && (isLetGo || walk.x !== 0))) this.onWalk(walk.x)
     // The slot must be in front of the reader before a card comes up.
     cards.isSlotTaken = !walk.isHome || (guest?.holdsCards ?? false)
     cards.step(seconds)
@@ -406,9 +436,11 @@ export class DeskObject implements Body {
   private apply() {
     this.cards.apply()
     this.guest?.show()
+    this.rail.apply()
     const slide = this.slide.value
     this.drawer.position.z = slide * DRAWER.travel
-    this.inside.visible = slide > 0
+    this.inside.visible = this.feltShade.visible = slide > 0
+    this.shadeList()
     this.drawerShade.visible = slide > 0.02
     this.drawerShade.scale.y = Math.max(0.01, slide)
     const covered = 1 - smooth(0, 0.16, slide)
@@ -426,6 +458,24 @@ export class DeskObject implements Body {
     this.knob.position.x = this.notch.value
     // The lamp is behind the reader, so it goes along the desk too.
     this.light.position.x = LIGHT.x + this.walk.x
+  }
+
+  /** Moves the edge of the shadow of the desk top over the printed card. */
+  private shadeList() {
+    const { list, listShade } = this
+    const edge = (list.position.z + this.drawer.position.z - ROOF.edge) * ROOF.slope - list.position.y
+    const { soft } = ROOF
+    const [top, bottom] = [LIST.height / 2 - 0.5, 0.5 - LIST.height / 2]
+    listShade.visible = edge - soft < top
+    if (!listShade.visible) return
+    const [position, uv] = [listShade.geometry.getAttribute('position'), listShade.geometry.getAttribute('uv')]
+    const rows = [top, edge + soft, edge - soft].map((y) => Math.min(top, Math.max(bottom, y)))
+    for (let index = 0; index < position.count; index++) {
+      const y = rows[Math.floor(index / 2)] ?? bottom
+      position.setY(index, y)
+      uv.setXY(index, 0.5, 0.5 + Math.min(0.5, Math.max(0, (edge + soft - y) / (4 * soft))))
+    }
+    position.needsUpdate = uv.needsUpdate = true
   }
 
   /** The shadow of the cap goes away from the lamp when the cap goes up. It falls on the felt and on the bell. The lamp is high, so it ends in front of the back of the drawer. */
@@ -477,7 +527,27 @@ export class DeskObject implements Body {
     const { x, y, z } = this.group.position
     const edge = this.project(x, y - TOP, z + DESK.front)
     const isShut = this.drawer.position.z === 0
-    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0 }
+    if (isShut) return { ...place, hiddenTop: LIST.height, hiddenBottom: 0 }
+    const inList = (length: number) => Math.max(0, Math.min(LIST.height, length))
+    // The front board and the slide stand in front of the card, and the words are hidden with it.
+    const inDrawer = (dx: number, dy: number, dz: number) => this.project(x + dx, y + dy, z + dz + this.drawer.position.z)
+    const rails = FELT + SLIDE.height + 1
+    const upper = Math.min(...[[DRAWER.top, FRONT + 4], [DRAWER.top, APRON.z + 4], [rails, SLIDE.z - 9], [rails, SLIDE.z + 3]].map(([dy = 0, dz = 0]) => inDrawer(LIST.x, dy, dz).y))
+    return { ...place, hiddenTop: inList((edge.y - top.y) / place.down[1]), hiddenBottom: inList((bottom.y - upper) / place.down[1]), ...this.knobBefore(place, inDrawer) }
+  }
+
+  /** The outline of the knob of the slide on the printed card, when the knob is in front of it. */
+  private knobBefore({ x, y, right, down }: Pick<PaperPlace, 'x' | 'y' | 'right' | 'down'>, inDrawer: (x: number, y: number, z: number) => { x: number; y: number }): Pick<PaperPlace, 'cover'> {
+    const { position } = this.knob
+    const size = right[0] * down[1] - right[1] * down[0]
+    const outline = [...KNOB.map(([r, h]) => [r, h] as const), ...[...KNOB].reverse().map(([r, h]) => [-r, h] as const)]
+    const cover = outline.map(([r, h]) => {
+      const point = inDrawer(position.x + r, position.y + h, position.z)
+      const [dx, dy] = [point.x - x, point.y - y]
+      return [LIST.width / 2 + (dx * down[1] - dy * down[0]) / size, LIST.height / 2 + (dy * right[0] - dx * right[1]) / size] as const
+    })
+    const isBefore = cover.some(([left, high]) => left > 0 && left < LIST.width && high > 0 && high < LIST.height)
+    return isBefore ? { cover } : {}
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -520,7 +590,7 @@ export class DeskObject implements Body {
   }
 
   get isMoving(): boolean {
-    return this.cards.isMoving || this.walk.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return this.cards.isMoving || this.walk.isMoving || this.rail.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
   /** For the tests: the solid parts that move. */
@@ -555,9 +625,10 @@ function addScrewOn(brass: SolidBuilder, pose: Matrix4, x: number, y: number) {
   brass.add(screw.build(), pose.clone().multiply(at(x, y, 1.2)), 1)
 }
 
-/** The pen lies on the desk top, a little turned. */
+/** The pen lies on the desk top, a little turned. It is at the right of the place where a key board can stand, so nothing hides a part of it. */
+const PEN_X = 252
 function penPose(): Matrix4 {
-  return at(178, 3.1, 58).multiply(new Matrix4().makeRotationY(0.5)).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - 0.012))
+  return at(PEN_X, 3.1, 58).multiply(new Matrix4().makeRotationY(0.5)).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - 0.012))
 }
 
 /** The bottle of ink stands at the left of the card, and the reader sees two of its sides. */

@@ -192,7 +192,8 @@ function Form({ card, form, model, desk, isActive, announce }: FormProps) {
     if (isTyping && !isRefused) return
     const next = inputs.find((input) => input.name === wrongField) ?? inputs.find((input) => input.value === '') ?? inputs[0]
     next?.focus({ preventScroll: true })
-    if (kind === 'DISPLAY_NAME') next?.select()
+    // The pen goes behind the old name.
+    if (kind === 'DISPLAY_NAME') next?.setSelectionRange(next.value.length, next.value.length)
     // Only the answer of the server moves the pen, and not a note that comes or goes while the user types.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, isSending, kind])

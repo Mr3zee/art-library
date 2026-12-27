@@ -87,9 +87,11 @@ export class DeskCards {
     long.position.x = 12
     short.position.x = 4
     const wide = CARD.width / 2 - 0.8
-    const soft = (height: number) => new Mesh(fades([{ dark: [[-wide, 0, 0], [wide, 0, 0]], clear: [[-wide, height, 0], [wide, height, 0]] }]), materials.footShade)
+    // The corners go from the right to the left, so the shadows look to the reader.
+    const soft = (...heights: number[]) => new Mesh(fades(heights.map((height) => ({ dark: [[wide, 0, 0], [-wide, 0, 0]], clear: [[wide, height, 0], [-wide, height, 0]] }))), materials.footShade)
     this.foot = soft(FOOT_SHADE)
-    this.between = soft(EDGE_SHADE)
+    // Near the edge of the front card, the shadow has a narrow dark core.
+    this.between = soft(EDGE_SHADE, EDGE_SHADE / 4)
     this.shades.add(long, short, front, this.foot, this.between)
   }
 
@@ -330,6 +332,8 @@ export function roundedSheet({ width, height, thickness, corner }: { width: numb
   const position = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
   for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / 1300, position.getY(index) / 325)
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
+  // The cut upper edge takes the light of the lamp, and the lower one is dark. So a sheet in front of another one has a clear outline.
+  const normal = geometry.getAttribute('normal')
+  geometry.setAttribute('tint', new BufferAttribute(Float32Array.from({ length: position.count }, (_, index) => 1 + 0.3 * normal.getY(index)), 1))
   return geometry
 }

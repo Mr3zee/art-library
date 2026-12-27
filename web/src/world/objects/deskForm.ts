@@ -66,14 +66,14 @@ function addStave(wood: SolidBuilder, from: number, to: number, back: number, fr
 }
 
 /** A half of the narrow joint between the ends of two boards, and its floor, which is wider because the reader looks into the joint from the side. */
-const JOINT = { half: 0.35, wide: 5, behind: 14, deep: 0.5 }
+const JOINT = { half: 0.22, wide: 5, behind: 14, deep: 0.5 }
 function addJoint(wood: SolidBuilder, x: number, back: number, front: number) {
   const far = Math.max(DESK.back, back - JOINT.behind)
   const floor = new PlaneGeometry(2 * JOINT.wide, front - far).rotateX(-Math.PI / 2)
   const position = floor.getAttribute('position')
   // At the back edge of the desk, the floor goes up to the top, or the wall would show through the joint.
   if (far === DESK.back) for (let index = 0; index < position.count; index++) if (position.getZ(index) < 0) position.setY(index, JOINT.deep - 0.03)
-  wood.add(floor, at(x, -JOINT.deep, (far + front) / 2), 0.22)
+  wood.add(floor, at(x, -JOINT.deep, (far + front) / 2), 0.5)
 }
 
 /**
@@ -89,7 +89,7 @@ function buildNose(): BufferGeometry {
   for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, uv.getY(index) * FINER.across * 5)
   return nose
 }
-const FINER = { along: 4.3, across: 2.6 }
+const FINER = { along: 7, across: 6 }
 
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {
@@ -162,7 +162,9 @@ const LIP: readonly (readonly [number, number])[] = [
  */
 export function addThroat(brass: SolidBuilder) {
   const { width, depth, round } = SLOT
-  const shine = (x: number, y: number) => (y < -0.4 ? 0.5 * Math.exp((y + 0.4) / 1.6) : y > SLOT.height ? 1 + 0.16 * Math.exp(-((x / 80) ** 2)) : 1)
+  // The ends look to the dark sides of the room. The cards rub there the most, so the brass is bright.
+  const atEnd = (x: number) => 1 + 2.4 * Math.min(1, Math.max(0, (Math.abs(x) - width + round) / 4))
+  const shine = (x: number, y: number) => (y < -0.4 ? 0.5 * Math.exp((y + 0.4) / 1.6) : y > SLOT.height ? atEnd(x) + 0.16 * Math.exp(-((x / 80) ** 2)) : atEnd(x))
   const add = (columns: number, wayOf: (share: number) => { x: number; z: number; nx: number; nz: number }) => {
     const patch: Patch = {
       columns, rows: LIP.length, out: [0, 1, 0],
@@ -186,30 +188,6 @@ export function addThroat(brass: SolidBuilder) {
       const z = way < arc ? straight : way < arc + 2 * straight ? straight - (way - arc) : -straight
       return { x: side * (width - round + round * Math.sin(turn)), z: z + round * Math.cos(turn), nx: side * Math.sin(turn), nz: Math.cos(turn) }
     })
-  }
-}
-
-/** The end of the rail: a high part and a flat foot. */
-const BRACKET = { height: 4.6, foot: 15 }
-/** One side of the rail as [distance to its middle, y]: a flat strip on the wood, and a round bead on it for the shoe that runs there. */
-const STRIP = [[DESK.rail.base, -0.05], [DESK.rail.base, 0.25], [4.7, 0.4]] as const
-const BEAD_ON_STRIP = [[DESK.rail.bead, 0.4], [DESK.rail.bead, 0.8], [1.42, 1.15], [0.95, 1.52], [0, DESK.rail.height]] as const
-
-/** The rail along the desk top. A bracket with a screw holds each of its ends, and the high part of the bracket stops what runs on the rail. */
-export function addRail(brass: SolidBuilder) {
-  const { left, right, z, base, stop } = DESK.rail
-  // Two pieces: the collision check sees each one as solid from its front to its back.
-  for (const side of [STRIP, BEAD_ON_STRIP]) {
-    const front = side.map(([away, y]) => [z + away, y] as const)
-    const back = side.filter(([away]) => away > 0).map(([away, y]) => [z - away, y] as const)
-    brass.molding([...front, ...back.reverse()], left - stop, right + stop, 887)
-  }
-  const wide = 2 * base + 3
-  for (const [end, side] of [[left, -1], [right, 1]] as const) {
-    const [high, flat] = [end + (side * stop) / 2, end + side * (stop + BRACKET.foot / 2 - 1)]
-    brass.block({ x: high - stop / 2, y: 0, z: z - wide / 2, width: stop, height: BRACKET.height, depth: wide, bevel: 1.4, grain: 'z', seed: 889, crown: 0.3 })
-    brass.block({ x: flat - BRACKET.foot / 2, y: 0, z: z - wide / 2, width: BRACKET.foot, height: 1.3, depth: wide, bevel: 0.5, grain: 'z', seed: 889, crown: 0.3 })
-    addScrewOnTop(brass, flat + side, 1.3, z, 2.2, 0.6)
   }
 }
 

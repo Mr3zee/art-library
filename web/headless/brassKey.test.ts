@@ -136,8 +136,13 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   const origin = desk.group.position.clone()
   // The desk top is at Y = 0, and the card slot at Z = 0. The things in the drawer are below the top.
   const things = solidsOf(desk.group, (mesh) => mesh.userData[SOLID] === true).map((box) => box.translate(origin.clone().negate())).filter(({ max }) => max.y > 0.01)
-  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && max.y < 8 && max.y > 0.01
-  const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box))]
+  // The pulley of the cord is behind the left stop, where the shoe never comes.
+  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && (max.y < 5 || max.x < rail.left)
+  // The plate of the catch is as high as the wood. The shoe goes over it.
+  const isOfCatch = ({ min, max }: Box3) => min.x > rail.catch.from - 12 && max.x < rail.catch.to + 5 && max.y < 0.2
+  const plate = things.filter(isOfCatch)
+  assert.ok(plate.length > 0 && plate.every(({ max }) => max.y < SHOE.lip.bottom), 'The shoe rubs on the plate of the catch.')
+  const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box) && !isOfCatch(box))]
   assert.ok(track.length > 10 && others.length > 5)
   // A card that is up leans back from the slot, and its front is the nearest thing to the board.
   others.push(...Object.values(desk.cards.groups).flatMap((card) => solidsOf(card, () => true)).map((box) => new Box3(new Vector3(box.min.x, 0, box.min.z), box.max)).map((box) => box.translate(origin.clone().negate())))

@@ -34,6 +34,16 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
+    ...DESK, id: 'desk-rail', name: 'Rail of the desk with its cord, its pulley, and its catch', files: ['world/objects/RailRun.ts', 'world/objects/railForm.ts', 'world/objects/DeskWalk.ts'], parts: ['objects.desk.furniture', ...BOARD], turn: [30, 24],
+    context: 'Each desk has the rail, the cord, and the catch. Only the desk of an administrator has the board that runs on the rail.',
+    states: [
+      { name: 'The catch holds the board beside the card', fit: ['objects.desk.rail.pieces.tooth', 'extras.keeper.key.board.group'], near: [0.12, 0.96], go: atDesk },
+      { name: 'The cord goes over the wheel and down', fit: ['objects.desk.rail.pieces.wheel', 'extras.keeper.key.board.group'], near: [0.08, 0.93], go: atKeeper },
+      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], go: inTurn(atDesk, loseRole) },
+    ],
+    motions: [],
+  },
+  {
     ...DESK, id: 'desk-key-tag', name: 'Paper tag of the brass key', files: ['world/keeper/KeyTagPaper.ts', 'world/keeper/refusedStamp.ts', 'world/keeper/words.ts', 'world/keeper/boardForm.ts'], parts: ['extras.keeper.key.tag'], turn: [36, 22],
     states: [
       { name: "The way to the keeper's side", go: atDesk }, { name: 'No copy of the key', url: '/?domain=1', go: atDesk },

@@ -1,10 +1,11 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, LatheGeometry, MathUtils, Matrix4, TubeGeometry, Vector2, Vector3 } from 'three'
+import { hash } from '../../design/noise.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
-/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell: a rolled edge, a low dome, and a soft bump over the button. */
+/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell: a rolled edge and one round dome, which is high enough for the button. */
 const OUTLINE = [
-  [21.8, 1], [22.8, 0.5], [24.2, 1.4], [24.9, 3.2], [24.4, 5.2], [22.9, 6.4], [22.7, 8.2], [22.4, 12], [21.3, 16.5], [18.9, 21], [15.3, 24.7],
-  [11.5, 27.1], [8.7, 28.6], [7.2, 29.9], [6.6, 31.1], [6, 32.4], [4.7, 33.6], [2.6, 34.3], [0, 34.45],
+  [21.8, 1], [22.8, 0.5], [24.2, 1.4], [24.9, 3.2], [24.4, 5.2], [22.9, 6.4], [22.7, 8.2], [22.4, 12], [21.6, 16.5], [20.1, 21], [17.7, 25],
+  [14.4, 28.4], [10.4, 31.2], [6, 33.3], [2.8, 34.2], [0, 34.45],
 ] as const
 /** The parts around the cap. */
 const ROUND = 80
@@ -56,7 +57,7 @@ export function capSeam(): BufferGeometry {
     thread.add(new TubeGeometry(new CatmullRomCurve3([...points], false, 'centripetal'), parts, radius, 6), new Matrix4())
   }
   const half = outline().filter(({ y }, index) => index > 10 && y > 6.4)
-  // From the edge at one side over the bump to the edge at the other side.
+  // From the edge at one side over the top to the edge at the other side.
   const over = [...half, ...half.slice(0, -1).reverse().map(({ x, y }) => new Vector3(-x, y, 0))]
   const way = new CatmullRomCurve3(over, false, 'centripetal')
   const place = (at: number, side: number, out: number) => {
@@ -70,6 +71,40 @@ export function capSeam(): BufferGeometry {
     add([[-1.4, -0.3], [-0.9, 0.12], [0, 0.32], [0.9, 0.12], [1.4, -0.3]].map(([side = 0, out = 0]) => place(at, side, out)), 8, 0.26)
   }
   return thread.build()
+}
+
+/** Short fibers stand out of the felt in all directions, so its surface is matte, and its outline is soft. */
+const FIBERS = { count: 1500, long: 1.1, wide: 0.1, out: 0.32 }
+export function capFibers(): BufferGeometry {
+  const way = new CatmullRomCurve3(OUTLINE.slice(1).map(([r, y]) => new Vector3(r, y, 0)), false, 'centripetal')
+  const { count, long, wide, out } = FIBERS
+  const [positions, normals, tints, indices]: [number[], number[], number[], number[]] = [[], [], [], []]
+  for (let fiber = 0; fiber < count; fiber++) {
+    const [first, second, third, fourth] = [hash(fiber, 1, 71), hash(fiber, 2, 71), hash(fiber, 3, 71), hash(fiber, 4, 71)] as const
+    // More fibers are where the cap is wide.
+    const at = 1 - Math.sqrt(first)
+    const [point, along] = [way.getPointAt(at), way.getTangentAt(at)]
+    const turn = new Matrix4().makeRotationY(second * Math.PI * 2)
+    const normal = new Vector3(along.y, -along.x, 0)
+    const lie = along.clone().multiplyScalar(Math.cos(third * Math.PI * 2)).add(new Vector3(0, 0, Math.sin(third * Math.PI * 2)))
+    const side = lie.clone().cross(normal).multiplyScalar(wide / 2)
+    const root = point.clone().addScaledVector(normal, -0.05)
+    const tip = root.clone().addScaledVector(lie, long * (0.5 + 0.5 * fourth)).addScaledVector(normal, out * (0.4 + fourth))
+    const start = positions.length / 3
+    for (const corner of [root.clone().add(side), root.clone().sub(side), tip]) positions.push(...corner.applyMatrix4(turn).toArray())
+    const out3 = normal.clone().applyMatrix4(turn).toArray()
+    for (let corner = 0; corner < 3; corner++) normals.push(...out3)
+    tints.push(...[0, 0, 0].map(() => 0.85 + 0.75 * fourth))
+    // The reader sees a fiber from both sides.
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 1)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array((positions.length / 3) * 2).fill(0.5), 2))
+  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(tints), 1))
+  geometry.setIndex(indices)
+  return geometry
 }
 
 /**

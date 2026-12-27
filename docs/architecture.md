@@ -1833,6 +1833,8 @@ Front desk:
   goes the same way back. The words of a session change only while the cards are out of the view (`renewCard`), and also the words of the own card and of its two forms.
 - The hand pushes a card into the slot or pulls it out (`useHand` in `ReaderCard.tsx`). Enter and the invisible buttons
   do the same. Without a session, the desk holds the card.
+- `RailRun` has the moving parts of the rail: the cord, the wheel, and the catch. It belongs to the desk and knows only the two ends of the thing that runs there. `DeskObject` asks it
+  before a walk starts, so the catch lets go first. `DeskWalk` moves as the weight does: faster to the left, even to the right.
 - `DeskObject.free` decides which parts can move now. The drawer waits for the felt cap.
 - While the reader is at the desk or signed out, the slip and the labels that the user types on go away. The slip
   comes back after that. The text of a label stays in its view model for the same reader.

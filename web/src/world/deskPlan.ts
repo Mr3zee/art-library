@@ -22,9 +22,12 @@ export const DESK = {
   slide: { left: -22, right: 134, z: 92, front: 107, text: 9.6 },
   /**
    * The brass rail on the desk top, in front of the pen and the ink, with a stop at each end. Things that go along the desk run on it. Its right end is
-   * outside of each view.
+   * outside of each view. A weight behind the desk pulls the cord above the rail to the left: `cord` is the height of its middle: the reader sees
+   * it in front of the wood between the slot and the rail. `hook` is the place
+   * of its empty hook. The hook holds a ring, which is `ring` millimeters in front of the thing that runs. The catch keeps this thing beside the card: its
+   * tooth goes from `catch.from` to its high face at `catch.to`.
    */
-  rail: { left: -702.5, right: 1400, z: 110.5, bead: 1.5, base: 5, height: 1.65, stop: 7 },
+  rail: { left: -702.5, right: 1400, z: 110.5, bead: 1.5, base: 5, height: 1.65, stop: 7, cord: 5.8, hook: -703.9, ring: 1.9, catch: { from: 79, to: 90.9 } },
   /** The label on the front of the drawer. */
   label: { width: 64, height: 9.6, text: 6.6 },
 } as const

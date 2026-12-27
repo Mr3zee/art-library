@@ -48,10 +48,10 @@ const buttonParts = (times = 1) => [nearTurned([[1.55, 20], [1.55, 28.7], [1.9, 
 const polish = (x: number, y: number, z: number) => {
   const { radius, rim, top } = BELL.dome
   if (y < rim + 1.3) return Math.hypot(x, z) > radius - 0.6 ? POLISHED : 1
-  return y > top - 0.6 ? POLISHED : 1 + (CLEAN - 1) * Math.min(1, (y - rim - 1.3) / (0.6 * (top - rim)))
+  return y > top - 0.6 ? POLISHED : 1 + (CLEAN - 1) * Math.min(1, (y - rim - 1.3) / (0.5 * (top - rim)))
 }
 const POLISHED = 2.6
-const CLEAN = 3.6
+const CLEAN = 7
 
 function buildParts(parts: readonly BufferGeometry[]): SolidBuilder {
   const builder = new SolidBuilder()

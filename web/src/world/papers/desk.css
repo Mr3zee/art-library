@@ -191,6 +191,7 @@
 }
 
 .card-line {
+  position: relative;
   display: flex;
   gap: calc(var(--u) * 4);
   align-items: baseline;
@@ -270,8 +271,28 @@
 }
 
 .paper .card-line :is(input, .card-ink):focus-visible {
-  border-color: var(--color-ink-pen);
   outline: none;
+}
+
+/* The printed line of the active field is ink from one end to the other. */
+.reader-card header:has(.card-line :focus-visible)::after,
+.reader-card .card-lines .card-line:has(:focus-visible)::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 0.9);
+  background: var(--color-ink-pen);
+  content: '';
+}
+
+.reader-card header:has(.card-line :focus-visible)::after {
+  top: calc(var(--u) * 22.15);
+  right: calc(var(--u) * 1.2);
+  left: calc(var(--u) * 1.2);
+}
+
+.reader-card .card-lines .card-line:has(:focus-visible)::after {
+  top: calc(var(--u) * 15.35);
 }
 
 /* The browser paints a filled field in its own color. The paper stays visible. */
