@@ -176,6 +176,8 @@ export class OpenCase implements OpenItem {
   private item: BookView | null = null
   /** The print of a case that was folded on its board. */
   private print: CanvasTexture | null = null
+  /** The case that has this print. */
+  private printedCase = 0
   private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
   /** The width on the board, where a wide case can be folded. */
   private folded = 0
@@ -900,18 +902,24 @@ export class OpenCase implements OpenItem {
     return picture?.front ?? 0
   }
 
-  /** The texts on the front. A folded case has no print for its real width, so it gets one here, before it unfolds. @returns the place in the texture */
+  /** The texts on the front. A folded case has no print for its real width, so it gets one here, and it shows that one while it is wider than on its board. @returns the place in the texture */
   private printOf(item: BookView): readonly number[] | null {
     const { materials: { casePrint }, parts, folded, active } = this
     const width = this.widthOf(active)
-    if (folded === width) {
+    if (folded !== width && (!this.print || this.printedCase !== active)) {
+      this.print?.dispose()
+      this.print = paintWhole(item, width, this.cases[active]?.cans ?? 1)
+      this.printedCase = active
+      // The case shows it in the middle of its way, and no frame may wait for it there.
+      parts.renderer.initTexture(this.print)
+    }
+    if (!this.print || this.size.thickness === folded) {
       casePrint.value = parts.materials.book.uAtlas.value
       const text = this.atlas.find(this.home(item))
       return text?.isPainted ? text.rect : null
     }
-    this.print ??= paintWhole(item, width, this.cases[active]?.cans ?? 1)
     casePrint.value = this.print
-    return [0, 1, 1, -1]
+    return [0, 0, 1, 1]
   }
 
   private inActive(cans: readonly CanPrint[]): readonly CanPrint[] {
@@ -1001,6 +1009,8 @@ function paintWhole(item: BookView, width: number, cans: number): CanvasTexture 
   if (context) paintCase(context, view)
   const texture = new CanvasTexture(canvas)
   texture.premultiplyAlpha = true
+  // The picture starts at its upper edge, as the cells of the atlas. `prepareCell` can't read a cell that goes up.
+  texture.flipY = false
   return texture
 }
 

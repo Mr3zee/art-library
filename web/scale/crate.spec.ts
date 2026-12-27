@@ -128,6 +128,37 @@ test('the strip and the tag call a can a can, and a case a case', async ({ page 
   }
 })
 
+for (const room of ['books', 'films']) test(`the furniture cuts nothing that comes back from the crate: ${room}`, async ({ page }) => {
+  await openCrate(page, 3, 0, room)
+  for (const itemId of await idsOf(page)) {
+    await group(page).locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+    await rest(page)
+    await page.evaluate((itemId) => {
+      const seen = { frames: 0, cut: 0, isOver: false }
+      Object.assign(window, { seen })
+      const look = () => {
+        const own = window.room.engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+        // In front of the furniture, the item is a whole thing.
+        if (own?.mode === 'flight' && own.pose.z > 60) {
+          seen.frames++
+          if (own.cut !== 2) seen.cut++
+        }
+        if (!seen.isOver) requestAnimationFrame(look)
+      }
+      look()
+    }, itemId)
+    await strip(page).getByRole('button', { name: /^Put it back on / }).press('Enter')
+    await rest(page)
+    const { frames, cut } = await page.evaluate(() => {
+      const { seen } = window as unknown as { seen: { frames: number; cut: number; isOver: boolean } }
+      seen.isOver = true
+      return seen
+    })
+    expect(frames, itemId).toBeGreaterThan(3)
+    expect(cut, itemId).toBe(0)
+  }
+})
+
 test('two quick clicks at the ring are only the first pull', async ({ page }) => {
   await openCrate(page, 3)
   const { x, y } = await objectOf(page, 'crate-ring')

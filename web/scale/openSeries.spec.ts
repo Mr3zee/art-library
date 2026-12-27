@@ -106,6 +106,21 @@ for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as cons
   })
 }
 
+test('a folded case of the trolley opens with its texts, and the print is as wide as the case', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 13, 'cart')
+  const { rect, print, width } = await page.evaluate(() => {
+    const { pulled } = window.room.engine
+    const own = (pulled as unknown as { case: { print: { image: HTMLCanvasElement } | null; body: { mesh: { geometry: { getAttribute: (name: string) => { array: ArrayLike<number> } } } }; size: { thickness: number } } }).case
+    return { rect: Array.from(own.body.mesh.geometry.getAttribute('atlasRect').array), print: own.print && { width: own.print.image.width, height: own.print.image.height }, width: own.size.thickness }
+  })
+  // The shader can't read a cell that goes up: the front has no texts then.
+  expect(rect).toEqual([0, 0, 1, 1])
+  // The paper has 1.5 mm of the case at each side, and its height is 156 mm.
+  expect(((print?.width ?? 0) / (print?.height ?? 1)) * 156 + 3).toBeCloseTo(width, 0)
+  await closeSeries(page)
+})
+
 test('a can goes back into the case with nothing at its sides: its card and its reel are away before', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 5)
