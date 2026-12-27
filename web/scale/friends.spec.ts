@@ -1566,7 +1566,8 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
   await expect(slip(page)).toHaveCount(0)
   expect((await stored(page)).openRooms).toEqual(['BOOKS'])
-  // Without the slip, the hole is gone.
+  // The rubber takes the tick away again, and it has a hole in the words too. Without the slip and the rubber, no hole is there.
+  await rest(page)
   expect(await book(page).locator('.book-side[data-side="right"]').evaluate((side) => (side as HTMLElement).style.clipPath)).toBe('')
 })
 
