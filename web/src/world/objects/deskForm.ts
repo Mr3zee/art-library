@@ -65,6 +65,21 @@ function addStave(wood: SolidBuilder, from: number, to: number, back: number, fr
   wood.add(stave, STILL, 0.93 + hash(seed, 1, 5) * 0.14, seed)
 }
 
+/**
+ * The bar around the front edge. The light falls flat over its round side, and there the open pores of the wood look like cracks. So this bar has
+ * finer wood, with thin and short pores.
+ */
+function buildNose(): BufferGeometry {
+  const bar = new SolidBuilder()
+  bar.molding(NOSE, ENDS.left, ENDS.right, 859)
+  const nose = bar.build()
+  const uv = nose.getAttribute('uv')
+  // `add` makes a picture 10 times longer and 5 times wider.
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, uv.getY(index) * FINER.across * 5)
+  return nose
+}
+const FINER = { along: 1.7, across: 2.6 }
+
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {
   let seed = 811
@@ -80,7 +95,7 @@ export function addDesk(wood: SolidBuilder) {
   for (const [from, to] of [...boardsOf(left, -SLOT.width, 0.2), ...boardsOf(SLOT.width, right, 0.7)]) stave(from, to, -20, 20)
   for (const [back, front] of [[-20, -SLOT.depth], [SLOT.depth, 20]] as const) stave(-SLOT.width, SLOT.width, back, front)
   // The bars are narrow, so nobody sees the grain start again, and a joint would show.
-  wood.molding(NOSE, left, right, 859)
+  wood.add(buildNose(), STILL, 1, 859)
 
   const posts = postsOf()
   for (const x of posts) wood.block({ x: x - POST.width / 2, y: FLOOR, z: APRON.z - 14, width: POST.width, height: -TOP - FLOOR, depth: FRONT + POST.proud - APRON.z + 14, bevel: 0.9, grain: 'y', seed: seed++ })
@@ -95,9 +110,9 @@ export function addDesk(wood: SolidBuilder) {
     }
     wood.block({ x: from, y: APRON.bottom - 6, z: APRON.z - 14, width, height: DESK.drawer.bottom - 1.4 - APRON.bottom + 6, depth: APRON.depth + 14, bevel: 0.5, grain: 'x', seed: seed++ })
     wood.block({ x: from, y: FLOOR + 32, z: APRON.z - 2, width, height: 34, depth: APRON.depth + 1, bevel: 0.7, grain: 'x', seed: seed++ })
-    // The panel is from three upright boards.
+    // The panel is from three upright boards. The seam between two of them is wide enough for a clear line, also from the side.
     const board = width / 3
-    for (let index = 0; index < 3; index++) wood.block({ x: from + index * board, y: FLOOR + 60, z: APRON.z - 6, width: board, height: APRON.bottom - FLOOR - 62, depth: 8, bevel: 0.2, grain: 'y', seed: seed++, tint: 0.94 })
+    for (let index = 0; index < 3; index++) wood.block({ x: from + index * board, y: FLOOR + 60, z: APRON.z - 6, width: board, height: APRON.bottom - FLOOR - 62, depth: 8, bevel: 1, grain: 'y', seed: seed++, tint: 0.94 })
   }
   wood.molding(BEAD, left, right, 861)
   wood.molding(FOOT, left, right, 863)

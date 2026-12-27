@@ -1,6 +1,7 @@
 import { BufferAttribute, Matrix4, Path, Shape, ShapeGeometry, SphereGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry, type Curve } from 'three'
 import { layFelt } from '../objects/feltCap.ts'
 import { at, facing } from '../objects/parts.ts'
+import { nearTurned } from '../objects/nearTurned.ts'
 import { extrude, tube } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
@@ -77,7 +78,7 @@ export function buildFelt(): BufferGeometry {
 export function buildFittings(): BufferGeometry {
   const brass = new SolidBuilder()
   const rose = [[3.1, 0], [3.1, 0.35], [2.7, 0.7], [1.9, 0.8], [1.5, 1.05], [0, 1.1]] as const
-  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(turned(rose), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
+  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(nearTurned(rose, 3), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
   const { arm, tip } = HOOK
   brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 5, 14), at(HOOK.x, HOOK.y, 0))
   brass.add(new SphereGeometry(tip.radius, 16, 10), at(HOOK.x, HOOK.y + tip.y, tip.z))
@@ -90,7 +91,7 @@ export function buildFittings(): BufferGeometry {
 export function buildEyelet(): BufferGeometry {
   const brass = new SolidBuilder()
   const hole = TAG.hole.radius
-  brass.add(turned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]]), facing(0, -TAG.hole.below, TAG.thickness))
+  brass.add(nearTurned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]], 3), facing(0, -TAG.hole.below, TAG.thickness))
   return brass.build()
 }
 

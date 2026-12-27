@@ -13,11 +13,11 @@ import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
 import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { buildFeltSheet, capPose, feltCap } from './feltCap.ts'
+import { buildFeltSheet, capPose, feltCap, roundShade } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
@@ -31,6 +31,8 @@ const CAP = { x: -66 }
 /** The slide: a dark block with a sloped plate at its front. */
 const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
 const PLATE = { depth: 1.2, bevel: 0.4, round: 1.6 }
+/** How much the light turns over the plate. Rolled brass is never flat, and a flat one has one tone, as paper. */
+const PLATE_BEND = 0.3
 /** The three places of the knob: calm, as the device, and lively. */
 export const NOTCHES = [2, 57, 112] as const
 const LABEL = DESK.label
@@ -93,6 +95,7 @@ export class DeskObject implements Body {
   private readonly drawer = new Group()
   private readonly cap: Mesh
   private readonly capShade: Mesh
+  private readonly capFoot: Mesh
   private readonly knob = new Group()
   private readonly list: Mesh
   private readonly light: PointLight
@@ -111,7 +114,7 @@ export class DeskObject implements Body {
   private readonly motor: Motor
   private readonly slide = new Spring(0, 0.0006, tokens['motion.travel'])
   /** 0: the felt cap lies beside the bell, and 1: it is on the bell. */
-  private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
+  private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.travel'].duration * 1.5, bounce: 0 })
   private readonly notch = new Spring(NOTCHES[1], 0.02, tokens['motion.pull'])
   private readonly glow = new Spring(0, 0.004, { duration: tokens['motion.light'] / 1000, bounce: 0 })
   private readonly listeners = new Map<PaperName, (place: PaperPlace) => void>()
@@ -140,6 +143,8 @@ export class DeskObject implements Body {
 
     this.cap = new Mesh(feltCap(), materials.deskFelt)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
+    this.capFoot = new Mesh(roundShade(20, 6), materials.footShade)
+    this.capFoot.position.set(CAP.x, FELT + 0.35, BELL.z - 1.6)
     this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
     this.buildDrawer(materials)
 
@@ -210,7 +215,7 @@ export class DeskObject implements Body {
     this.drawerShadow = new Mesh(buildDrawerShadow(), materials.footShade)
     this.drawerShadow.position.set(0, SHADOW.start, SHADOW.drawer)
     this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), new Mesh(metal.build(), materials.deskBrass), this.cap, this.knob, list)
-    this.inside.add(this.capShade, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
+    this.inside.add(this.capShade, this.capFoot, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
     drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.drawerShadow, this.inside)
     this.furniture.add(drawer)
   }
@@ -385,6 +390,9 @@ export class DeskObject implements Body {
     cap.scale.set(pose.wide, pose.high, pose.wide)
     cap.rotation.y = pose.turn
     this.capShade.position.x = cap.position.x
+    // The lamp is at the left. The dark edge goes away below the cap before the reader sees the felt there. The soft shadow stays.
+    this.capFoot.position.x = cap.position.x + 1.8
+    this.capFoot.scale.setScalar(Math.max(0.01, 1 - smooth(3, 12, pose.y)))
     this.knob.position.x = this.notch.value
     const { x, y, z, power } = LIGHT
     // The lamp is behind the reader, so it goes along the desk too.
@@ -425,11 +433,11 @@ export class DeskObject implements Body {
       const hidden = this.edge === null ? { top: 0, bottom: CARD.height } : this.cards.hiddenOf(name)
       return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom }
     }
-    // The desk top hides the card until the drawer is out.
+    // The front edge of the desk top hides the card and its words down to the same line, on the complete way of the drawer.
     const { x, y, z } = this.group.position
     const edge = this.project(x, y - TOP, z + DESK.front)
-    const isUnder = this.drawer.position.z + LIST.z > DESK.front
-    return { ...place, hiddenTop: isUnder ? Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])) : LIST.height, hiddenBottom: 0 }
+    const isShut = this.drawer.position.z === 0
+    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0 }
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -524,7 +532,13 @@ function plateFace(width: number, height: number, round: number): BufferGeometry
   shape.absarc(round - x, round - y, round, Math.PI, Math.PI * 1.5).absarc(x - round, round - y, round, Math.PI * 1.5, Math.PI * 2)
   const geometry = new ShapeGeometry(shape, 6)
   const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
-  for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / width + 0.5, position.getY(index) / height + 0.5)
+  const normal = geometry.getAttribute('normal')
+  for (let index = 0; index < position.count; index++) {
+    const [across, up] = [position.getX(index) / width, position.getY(index) / height]
+    uv.setXY(index, across + 0.5, up + 0.5)
+    const { x: nx, y: ny, z: nz } = crownNormal(across, up, PLATE_BEND)
+    normal.setXYZ(index, nx, ny, nz)
+  }
   geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
   geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: position.count }, () => [0, 0, 1, 1]).flat()), 4))
   return geometry
