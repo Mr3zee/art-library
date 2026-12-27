@@ -80,6 +80,8 @@ export class RatingWheel {
     const context = this.canvas.getContext('2d')
     if (!context) return
     context.setTransform(DENSITY, 0, 0, DENSITY, 0, 0)
+    // The last pixels at the edge are only a part of the wheel, so a second print would add to the first one there.
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height)
     const step = (2 * Math.PI * WHEEL.radius) / 4
     context.fillStyle = tokens['color.paper.light']
     context.fillRect(0, 0, WHEEL.width, 4 * step)

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { strokesOf, type Row } from './penStroke.ts'
 
 /** Two parts of the same row have their middles nearer to each other than this part of the height of a letter. */
@@ -7,6 +8,8 @@ const SAME_ROW = 0.6
 export function PenStrokes() {
   const picture = useRef<SVGSVGElement>(null)
   const [drawn, setDrawn] = useState<{ width: number; height: number; rows: readonly Row[] } | null>(null)
+  // The words can have the full width of the line, so their box stays the same with the letters of another font.
+  const arrivedFonts = useArrivedFonts()
   useLayoutEffect(() => {
     const words = picture.current?.parentElement
     if (!words) return
@@ -26,7 +29,7 @@ export function PenStrokes() {
     const observer = new ResizeObserver(measure)
     observer.observe(words)
     return () => { observer.disconnect() }
-  }, [])
+  }, [arrivedFonts])
   return (
     <svg ref={picture} className="crossed-strokes" viewBox={`0 0 ${String(drawn?.width ?? 1)} ${String(drawn?.height ?? 1)}`} aria-hidden>
       {drawn?.rows.flatMap((row, index) => strokesOf(row, index).map(({ path, width }) => <path key={`${String(index)} ${String(width)}`} d={path} strokeWidth={width} />))}
