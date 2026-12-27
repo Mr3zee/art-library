@@ -14,7 +14,7 @@ const STRIP = { above: 1.5, held: 7, air: 0.05 }
 /** The card at a slit goes over the strip. */
 const SLIT = { over: 1.2, front: STRIP.air + PAPER_MM.slip + 0.12 }
 /** The way of the tear, below the upper edge of the tag: from below the eyelet at the left, down through the strip at the right. */
-const TEAR = { left: 11, right: 30 }
+const TEAR = { left: 11, right: 32 }
 
 export type Rect = readonly [number, number, number, number]
 export interface TagSize {

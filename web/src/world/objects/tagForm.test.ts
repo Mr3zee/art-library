@@ -14,11 +14,14 @@ const pointsOf = (geometry: BufferGeometry) => {
 }
 
 /** The sum of the areas of all triangles that look to the reader, as the reader sees them. */
-function areaOf(geometry: BufferGeometry): number {
+function areaOf(geometry: BufferGeometry, part: 'all' | 'paper' | 'fibers' = 'all'): number {
   const [points, index] = [pointsOf(geometry), geometry.getIndex()]
+  const tint = geometry.getAttribute('tint')
   let sum = 0
   for (let corner = 0; corner < (index?.count ?? 0); corner += 3) {
     const [a, b, c] = [0, 1, 2].map((each) => points[index?.getX(corner + each) ?? 0] ?? new Vector3()) as [Vector3, Vector3, Vector3]
+    // Only the white fibers are brighter than each cut edge.
+    if (part !== 'all' && [0, 1, 2].some((each) => tint.getX(index?.getX(corner + each) ?? 0) > 1.12) !== (part === 'fibers')) continue
     sum += Math.max(0, ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2)
   }
   return sum
@@ -47,10 +50,11 @@ void test('the stub and the large part of a torn tag are together the whole tag 
     const stub = buildCard(TAG, BLANK, seed, 'stub')
     const rest = buildStripRest(strip, WORDS, BLANK, seed)
     const slits = areaOf(buildSlits(strip, BLANK, seed))
-    const all = areaOf(body) + areaOf(stub) + areaOf(rest)
+    const [paper, fibers] = (['paper', 'fibers'] as const).map((part) => [body, stub, rest].reduce((sum, each) => sum + areaOf(each, part), 0)) as [number, number]
     const wanted = TAG.width * TAG.height - TAG.cut ** 2 - Math.PI * TAG.hole ** 2 + strip.width * strip.height + slits
-    // The fibers reach over the line at both sides.
-    assert.ok(all > wanted - 8 && all < wanted + 190, `${String(seed)}: ${String(all)} for ${String(wanted)}`)
+    assert.ok(Math.abs(paper - wanted) < 12, `${String(seed)}: ${String(paper)} for ${String(wanted)}`)
+    // The fibers reach over the line at both sides of the card and of the strip. Their mean length is less than 0.6 mm.
+    assert.ok(fibers > 60 && fibers < 2 * (TAG.width + strip.width) * 0.6, `${String(seed)}: ${String(fibers)} of fibers`)
     assert.ok(pointsOf(body).every(({ y }) => y + BODY_MIDDLE < -TAG.eyelet + 5), String(seed))
   }
 })
