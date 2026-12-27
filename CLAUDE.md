@@ -200,6 +200,9 @@ The disk is small: remove your images after each smoke test.
   in one browser.
 - Before your report, run one time: `tools/verify.sh --only package,ids,site,web`, the Gradle tests of the modules you touched, and
   `pnpm test:quick` with the specs you touched and the ones that your brief names. The first command has lint, typecheck, and the unit tests.
+- If your change can add geometry, a material, or a shadow to a room, add the part `budgets`: `tools/verify.sh --only package,ids,site,web,budgets`.
+  It counts the draw calls and the triangles of a frame in WebKit (`pnpm test:budgets`, the list is `web/scale/counts.ts`). The complete check
+  doesn't have this part, because its part `room` runs the same tests.
 - Don't run the complete `tools/verify.sh`: it refuses in a worktree. Run `tools/verify.sh --only room` only when your brief names it.
 - Don't run the complete browser suite in three browsers, `slowTest`, `timingTest`, a smoke stack, or a repeat of a whole
   suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
@@ -218,7 +221,7 @@ The disk is small: remove your images after each smoke test.
 
 - A failure of the merge tier is a real failure, also on a busy machine. Don't run it again to get another result: find the cause.
 - A new room test runs in the merge tier in Firefox. When it depends on the browser engine, add its title to `web/scale/engines.ts`.
-- `web/scale/engines.ts` and `web/scale/notInCi.ts` name tests by the start of their titles. The part `web` of `tools/verify.sh` checks both lists with `pnpm test:names`.
+- `web/scale/engines.ts`, `web/scale/notInCi.ts`, and `web/scale/counts.ts` name tests by the start of their titles. The part `web` of `tools/verify.sh` checks the lists with `pnpm test:names`.
 
 ### Tests that measure
 
