@@ -37,7 +37,7 @@ const CHUTE = { sheet: 1.4, lip: { bottom: 60.2, height: 3.8 }, top: 560, bands:
 const ROD_FACETS = 12
 /** The sheet is as wide as the space for the letters with its two wires. */
 const SHEET_WIDTH = LETTERS_MM + 2 * WIRE
-/** A box in a round wire is so much smaller at each side, in parts of the wire. */
+/** A box in a round wire is so much smaller at each side, in parts of its thickness. */
 const ROUND = 0.15
 /** A piece that isn't larger, such as the round end of a wire, throws no shadow of its own. */
 const SMALL_MM = 3
@@ -103,7 +103,7 @@ export class FriendsRack implements Body {
     const wires = brass.build()
     for (const box of boxesOf(wires)) {
       const size = box.getSize(new Vector3())
-      if (Math.max(size.x, size.y, size.z) > SMALL_MM) casters.push(box.expandByVector(size.multiplyScalar(-ROUND)))
+      if (Math.max(size.x, size.y, size.z) > SMALL_MM) casters.push(box.expandByScalar(-ROUND * Math.min(size.x, size.y, size.z)))
     }
     const mesh = withPlainShadow(joinGeometries([wires, small.build()]), casters.map(shadowBox), materials.brass)
     mesh.receiveShadow = true
