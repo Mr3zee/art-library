@@ -360,7 +360,9 @@
   border: none;
   border-radius: 0;
   background: none;
-  color: var(--color-ink-print);
+  /* The ink has the light of the wall when the label is there. The paper gets it on the same part of the way. */
+  --wall-ink: color-mix(in srgb, var(--color-paper-base) 14%, var(--color-ink-print));
+  color: color-mix(in srgb, var(--color-ink-print) calc(100% * clamp(0, var(--way, 1) * 2, 1)), var(--wall-ink));
   caret-color: var(--color-ink-pen);
   font-family: var(--font-label);
   font-weight: 600;
@@ -371,6 +373,10 @@
 :where(:root[data-keys]) .paper.label-editor input:focus-visible {
   background-position: 50% 94%;
   background-size: 44% 0.05em;
+}
+
+.label-editor[data-night='true'] input {
+  --wall-ink: black;
 }
 
 .label-editor input::placeholder {

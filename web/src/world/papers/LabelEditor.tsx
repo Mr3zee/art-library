@@ -71,6 +71,12 @@ export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, 
   useLayoutEffect(() => {
     onCount(length)
   }, [length, onCount])
+  // The words of a label leave the page at once, and the canvas would show the name on the wall only one frame later.
+  const shown = useRef(0)
+  useLayoutEffect(() => {
+    if (length < shown.current) engine?.draw()
+    shown.current = length
+  }, [engine, length])
   return sessions.map((session) => (
     <Label
       key={session.key}
