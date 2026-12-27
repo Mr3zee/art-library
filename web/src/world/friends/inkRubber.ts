@@ -142,7 +142,7 @@ export function useIsRubbing(engine: Engine | null): boolean {
 }
 
 /**
- * Whether a mark is on the paper. A new mark is there at once, so the pen can write it. An old mark stays until the rubber took it away.
+ * Whether a mark is on the paper. A new mark is there in the next frame, so the pen can write it. An old mark stays until the rubber took it away.
  *
  * @param isOneLine the mark is as high as one stroke of the rubber
  */
@@ -151,7 +151,7 @@ export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine 
   const [isThere, setIsThere] = useState(isWanted)
   const job = useRef<Job | null>(null)
   const waits = paper?.waits === true
-  if (isThere !== isWanted && !waits && (isWanted || !paper)) setIsThere(isWanted)
+  if (isThere !== isWanted && !waits && !paper) setIsThere(isWanted)
   useEffect(() => {
     const { current: element } = ink
     if (!paper || !element) return
@@ -159,7 +159,10 @@ export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine 
     if (isWanted) {
       // A mark that still waits for its turn stays. In the other case, the rubber ends its work, and the pen writes the mark again.
       if (job.current && queue.cancel(job.current)) job.current = null
-      return
+      if (isThere || waits) return
+      // The paper is empty for one frame, so the pen has a place to write, also directly after the rubber.
+      const frame = requestAnimationFrame(() => { setIsThere(true) })
+      return () => { cancelAnimationFrame(frame) }
     }
     if (!isThere || waits || job.current) return
     const next: Job = {
