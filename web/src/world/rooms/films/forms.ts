@@ -191,9 +191,12 @@ export class Coil extends Curve<Vector3> {
   private readonly line: Curve<Vector3>
   private readonly turns: number
   private readonly radius: number
+  private readonly lead: number
 
-  constructor(line: Curve<Vector3>, turns: number, radius: number) {
+  /** @param lead the part of the line at each end where the cord is straight, because a plug holds it */
+  constructor(line: Curve<Vector3>, turns: number, radius: number, lead = 0) {
     super()
+    this.lead = lead
     this.line = line
     this.turns = turns
     this.radius = radius
@@ -203,29 +206,94 @@ export class Coil extends Curve<Vector3> {
     const along = this.line.getTangentAt(share)
     const side = new Vector3(0, 0, 1).addScaledVector(along, -along.z).normalize()
     const angle = share * this.turns * Math.PI * 2
-    // The last half turn goes to the middle, where the plug holds the cord.
-    const reach = this.radius * Math.min(1, Math.min(share, 1 - share) * this.turns * 2)
+    // The last turn goes to the middle, where the plug holds the cord.
+    const free = Math.min(1, Math.max(0, Math.min(share, 1 - share) - this.lead) * this.turns)
+    const reach = this.radius * free * free * (3 - 2 * free)
     return target.copy(this.line.getPointAt(share)).addScaledVector(side, Math.cos(angle) * reach).addScaledVector(along.cross(side), Math.sin(angle) * reach)
   }
 }
 
-/** A flat strip that follows points of [x, y] and is `width` wide along Z. Its middle is at z = 0. */
-export function ribbon(line: Curve<Vector3>, parts: number, width: number, thickness: number): BufferGeometry {
+/** A place on the way of a strip, and the direction of the way there, with the length 1. */
+export interface StripPoint {
+  x: number
+  y: number
+  alongX: number
+  alongY: number
+}
+
+/** A flat strip that follows a line of [x, y] and is `width` wide along Z. Its middle is at z = 0. */
+export const ribbon = (line: Curve<Vector3>, parts: number, width: number, thickness: number): BufferGeometry =>
+  ribbonAlong(Array.from({ length: parts + 1 }, (_, part) => {
+    const [{ x, y }, along] = [line.getPointAt(part / parts), line.getTangentAt(part / parts)]
+    return { x, y, alongX: along.x, alongY: along.y }
+  }), width, thickness)
+
+/**
+ * A flat strip through points. A bend has as many of them as it needs to look round.
+ *
+ * @param width one number, or the width at a point
+ */
+export function ribbonAlong(points: readonly StripPoint[], width: number | ((point: number) => number), thickness: number): BufferGeometry {
   const surface = new Surface()
-  const [half, thin] = [width / 2, thickness / 2]
-  const section = [[-half, thin, 0, 1], [half, thin, 0, 1], [half, thin, 1, 0], [half, -thin, 1, 0], [half, -thin, 0, -1], [-half, -thin, 0, -1], [-half, -thin, -1, 0], [-half, thin, -1, 0]] as const
-  const length = line.getLength()
-  for (let part = 0; part <= parts; part++) {
-    const { x, y } = line.getPointAt(part / parts)
-    const { x: alongX, y: alongY } = line.getTangentAt(part / parts)
-    for (const [z, up, side, out] of section) surface.push([x - alongY * up, y + alongX * up, z], [-alongY * out, alongX * out, side], (part / parts) * length, z + up)
-  }
-  for (let part = 0; part < parts; part++) {
+  const thin = thickness / 2
+  const halfAt = (point: number) => (typeof width === 'number' ? width : width(point)) / 2
+  // The four sides of the strip: which edge on Z, which face, and the direction of the light.
+  const section = [[-1, thin, 0, 1], [1, thin, 0, 1], [1, thin, 1, 0], [1, -thin, 1, 0], [1, -thin, 0, -1], [-1, -thin, 0, -1], [-1, -thin, -1, 0], [-1, thin, -1, 0]] as const
+  let length = 0
+  points.forEach(({ x, y, alongX, alongY }, part) => {
+    const before = points[part - 1]
+    if (before) length += Math.hypot(x - before.x, y - before.y)
+    const half = halfAt(part)
+    // Where the strip gets narrower, its two edges look a little along the way.
+    const [from, to] = [points[Math.max(0, part - 1)], points[Math.min(points.length - 1, part + 1)]]
+    const way = from && to ? Math.hypot(to.x - from.x, to.y - from.y) : 0
+    const lean = way > 0 ? (halfAt(Math.max(0, part - 1)) - halfAt(Math.min(points.length - 1, part + 1))) / way : 0
+    for (const [edge, up, side, out] of section) {
+      const along = side === 0 ? 0 : lean
+      surface.push([x - alongY * up, y + alongX * up, edge * half], [-alongY * out + alongX * along, alongX * out + alongY * along, side], length, edge * half + up)
+    }
+  })
+  for (let part = 0; part < points.length - 1; part++) {
     for (let face = 0; face < section.length; face += 2) {
       const [a, b] = [part * section.length + face, (part + 1) * section.length + face]
       surface.indices.push(a, a + 1, b + 1, a, b + 1, b)
     }
   }
+  for (const [part, side] of [[0, -1], [points.length - 1, 1]] as const) {
+    const point = points[part]
+    if (!point) continue
+    const { x, y, alongX, alongY } = point
+    const [start, half] = [surface.count, halfAt(part)]
+    for (const [z, up] of [[-half, -thin], [half, -thin], [half, thin], [-half, thin]] as const) surface.push([x - alongY * up, y + alongX * up, z], [alongX * side, alongY * side, 0], up, z)
+    surface.indices.push(...(side === 1 ? [start, start + 2, start + 1, start, start + 3, start + 2] : [start, start + 1, start + 2, start, start + 2, start + 3]))
+  }
+  return surface.build()
+}
+
+/**
+ * A closed body along a way: each place has a ring of points around it. The normals come from the neighbors of a point.
+ *
+ * @param places the places of the rings, in rising order
+ * @param pointAt the point at a place and at a part of the ring from 0 to 1. Seen from outside, the ring goes to the right while the way goes up
+ */
+export function loft(places: readonly number[], columns: number, pointAt: (place: number, around: number) => Point): BufferGeometry {
+  const surface = new Surface()
+  const [first, last] = [places[0] ?? 0, places.at(-1) ?? 0]
+  const step = 1e-3
+  const between = (from: Point, to: Point) => new Vector3(...to).sub(new Vector3(...from))
+  let way = 0
+  places.forEach((place, row) => {
+    const before = places[row - 1]
+    if (before !== undefined) way += between(pointAt(before, 0), pointAt(place, 0)).length()
+    for (let column = 0; column <= columns; column++) {
+      const around = column / columns
+      const along = between(pointAt(Math.max(first, place - step), around), pointAt(Math.min(last, place + step), around))
+      const across = between(pointAt(place, around - step), pointAt(place, around + step))
+      const { x, y, z } = across.cross(along)
+      surface.push(pointAt(place, around), [x, y, z], way, around * 40)
+    }
+  })
+  surface.grid(0, places.length, columns + 1)
   return surface.build()
 }
 
@@ -236,9 +304,10 @@ export const plain = (geometry: BufferGeometry): BufferGeometry => {
   return copy
 }
 
-/** The largest distance between a facet of a far thing and the real curve, in millimeters. It is less than a half of a pixel in a room with 3 pixels for a millimeter. */
-const FAR_CHORD = 0.15
-export const farFacets = (radius: number) => Math.max(12, Math.ceil(Math.PI / Math.acos(1 - FAR_CHORD / Math.max(1, radius))))
+/** The largest distance between a facet of a far thing and the real curve, in millimeters: a half of a pixel in a picture with 4 times the size of the room. */
+const FAR_CHORD = 0.05
+/** A number of facets with a corner at each of the four sides, so a round piece has its full width there. */
+export const farFacets = (radius: number) => 4 * Math.max(4, Math.ceil(Math.PI / Math.acos(1 - FAR_CHORD / Math.max(1, radius)) / 4))
 /** Two parts of a profile with a larger angle between them have an edge. It is a cosine. */
 const FAR_EDGE = 0.45
 
@@ -266,6 +335,8 @@ export interface DrilledDisc {
   bevel?: number
   /** A circle of holes: the distance from the middle of the disc, the radius, the angle of the first one, and the angle to the next one. */
   holes: { reach: number; radius: number; first: number; step: number; count: number }
+  /** How much the light turns from the middle of the front to its edge. A pressed disc is never flat, so a line of light goes over it. */
+  crown?: number
   /** The parts of a hole, and of the outline between two holes. */
   parts?: number
   /** The parts of the outline. */
@@ -276,7 +347,7 @@ export interface DrilledDisc {
  * A round plate with a circle of holes and soft edges. Its middle is the origin, and its back is at z = 0. Each hole has a cell of its own: a part of
  * the ring between two angles. Straight lines go from the edge of the hole to the edge of its cell, so no triangle can cross another hole.
  */
-export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts = 32, around: sides = 72 }: DrilledDisc): BufferGeometry {
+export function drilledDisc({ radius, inner, depth, bevel = 0.35, crown = 0, holes, parts = 32, around: sides = 72 }: DrilledDisc): BufferGeometry {
   const surface = new Surface()
   const { reach, step, first, count } = holes
   const [outline, half, edge] = [radius - bevel, step / 2, holes.radius + bevel]
@@ -289,7 +360,7 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts =
   const faces = (outer: readonly (readonly [number, number])[], within: readonly (readonly [number, number])[]) => {
     for (const [z, front, rows] of [[depth, 1, [outer, within]], [0, -1, [within, outer]]] as const) {
       const start = surface.count
-      for (const [x, y] of rows.flat()) surface.push([x, y, z], [0, 0, front], y, x)
+      for (const [x, y] of rows.flat()) surface.push([x, y, z], [(x / radius) * crown, (y / radius) * crown, front], y, x)
       surface.grid(start, 2, outer.length)
     }
   }

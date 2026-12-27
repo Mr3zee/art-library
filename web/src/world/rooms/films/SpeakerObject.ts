@@ -7,8 +7,9 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
-import { hoop, softPlate } from './forms.ts'
+import { addSoftBlock, hoop, softPlate } from './forms.ts'
 import { paintOf } from './paints.ts'
+import { THREAD, weave } from './weave.ts'
 
 const CASE = { width: 84, height: 50, depth: 46, front: -8 }
 /** From the right end of the cabinet to the middle of the case. */
@@ -20,7 +21,7 @@ const TURN = 2.2
 /** Under the pointer, the knob turns by this part of its way to the other position. */
 const PEEK = 0.09
 
-/** The loudspeaker of a small cinema on the cabinet: the switch for the sounds. Its knob turns, and a black slide closes the cloth behind the openings when the room is silent. */
+/** The loudspeaker of a small cinema on the cabinet: the switch for the sounds. Its knob turns, and a slide of dark walnut closes the cloth behind the openings when the room is silent. */
 class SpeakerObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
@@ -44,11 +45,13 @@ class SpeakerObject implements Body {
     const [left, wall] = [-width / 2, 4]
     // A case of walnut, open at the front, on two feet of rubber.
     // One bent strip, so the grain goes around the corners.
-    wood.add(hoop({ width, height, depth, wall, round: 6, bevel: 1.2 }), at(left, 2, -depth), 1, 53)
+    wood.add(hoop({ width, height, depth, wall, round: 6, bevel: 1.2 }), at(left, 2, -depth), 1, 71)
     cloth.block({ x: left + 2, y: 4, z: -depth, width: width - 4, height: height - 4, depth: depth - 12, bevel: 0.4, grain: 'x', seed: 1, tint: 0.08 })
     // The cloth of the loudspeaker, behind the slide.
-    cloth.block({ x: SLOTS.left - 4, y: 7, z: -9.4, width: SLOTS.count * SLOTS.pitch + 5, height: height - 9, depth: 1.4, bevel: 0.2, grain: 'x', seed: 2 })
-    for (const x of [-30, 24]) cloth.block({ x, y: 0, z: -30, width: 6, height: 2.4, depth: 22, bevel: 0.6, grain: 'x', seed: 1, tint: 0.12 })
+    const [wide, tall] = [SLOTS.count * SLOTS.pitch + 5, height - 9]
+    cloth.block({ x: SLOTS.left - 4, y: 7, z: -9.4, width: wide, height: tall, depth: 1.2, bevel: 0.2, grain: 'x', seed: 2, tint: 0.16 })
+    cloth.add(weave(Math.floor(wide / THREAD.warp), Math.floor(tall / THREAD.weft)), at(SLOTS.left - 4, 7, -8.2))
+    for (const x of [-30, 24]) addSoftBlock(cloth, { x, y: 0, z: -30, width: 6, height: 2.6, depth: 22, bevel: 1, grain: 'x', seed: 1, tint: 0.1 })
     // The front of brass sheet with upright openings.
     const [low, high] = [9, height - 5]
     for (let slot = 0; slot <= SLOTS.count; slot++) {
@@ -60,8 +63,8 @@ class SpeakerObject implements Body {
     brass.plate({ x: 11, y: 5.8, z: -5, width: 26.4, height: height - 7.6, depth: 2.6, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
     for (const y of [11.4, height - 6.4]) addScrew(brass, KNOB.x - 1, y, -2.4, 1.4, y)
     const slide = new SolidBuilder()
-    for (let slot = 0; slot < SLOTS.count; slot++) slide.block({ x: SLOTS.left + slot * SLOTS.pitch + 0.1, y: low - 1, z: -6.6, width: SLOTS.width - 0.2, height: high - low + 2, depth: 1.4, bevel: 0.3, grain: 'y', seed: 6 })
-    this.slide = new Mesh(slide.build(), paintOf(materials, 'black'))
+    for (let slot = 0; slot < SLOTS.count; slot++) slide.block({ x: SLOTS.left + slot * SLOTS.pitch + 0.1, y: low - 1, z: -6.6, width: SLOTS.width - 0.2, height: high - low + 2, depth: 1.4, bevel: 0.45, grain: 'y', seed: 21 + slot, tint: 0.62, crown: 0.22 })
+    this.slide = new Mesh(slide.build(), materials.wood)
     const knob = new SolidBuilder()
     knob.add(turned([[9.6, 0], [10, 1], [9.6, 2.4], [8, 3], [7.6, 8.4], [7.2, 9.6], [6, 10.3], [0, 10.5]], 72, 2), facing(0, 0, 0))
     // The mark is a dark line in the lacquer.

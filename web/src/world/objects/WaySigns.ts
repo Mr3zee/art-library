@@ -12,7 +12,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { NO_WAYS, SIDES, type Side, type Ways } from '../ways.ts'
 import { COLUMN_DEPTH } from './column.ts'
 import { createPaper } from './paperSheet.ts'
-import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
+import { addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
@@ -35,6 +35,8 @@ const NEAR = { scale: 0.75, z: 78, down: 12, inward: { left: 34, right: 232 }, t
 /** The least space above the picture rail. */
 const ABOVE_RAIL_MM = 21
 const DEPTH = 3
+/** The width of the brass around the enamel. */
+const RIM = 2.4
 /** The words are a thick layer of enamel. Much nearer to the plate, the two flicker from the side. */
 const WORDS_MM = 0.35
 /** The light behind the arrow when the next room is ready. */
@@ -157,8 +159,8 @@ export class WaySigns implements Body {
     const enamel = new SolidBuilder()
     enamel.plate({ x: -width / 2, y: -height / 2, z: 1, width, height, depth: DEPTH, bevel: 1.2, round: 3, corners: 4 })
     const brass = new SolidBuilder()
-    addFrame(brass, -width / 2 - 1.6, -height / 2 - 1.6, 0, width + 3.2, height + 3.2, 3)
-    brass.block({ x: -width / 2 - 1, y: -height / 2 - 1, z: 0, width: width + 2, height: height + 2, depth: 1.4, bevel: 0.4, grain: 'x', seed: 3 })
+    // One cast plate behind the enamel. Its wide round edge is the frame, and it catches the light on each side in another way.
+    brass.plate({ x: -width / 2 - RIM, y: -height / 2 - RIM, z: 0, width: width + 2 * RIM, height: height + 2 * RIM, depth: 3.6, bevel: 2.2, round: 3 + RIM, corners: 12 })
     for (const end of [-1, 1]) addScrew(brass, end * (width / 2 - 6), 0, 1 + DEPTH, 2, end)
     const arrow = new SolidBuilder()
     const out = side === 'left' ? -1 : 1

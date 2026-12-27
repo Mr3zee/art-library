@@ -1,20 +1,21 @@
-import { CatmullRomCurve3, CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, type BufferGeometry } from 'three'
 import { hash } from '../../../design/noise.ts'
-import { at, facing, WALL_Z } from '../../objects/parts.ts'
+import { at, facing } from '../../objects/parts.ts'
 import { tube } from '../../objects/shapes.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
-import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, ribbon, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
+import { filmWay, GATE, handwriting, REEL, ROLLER, TOOTHED } from './filmWay.ts'
+import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, ribbonAlong, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
 import { paintOf } from './paints.ts'
 
 /** The table: the height of its upper side, its size, and the places of its legs. */
 const TABLE = { height: 262, width: 330, depth: 200, back: -236, legs: [[-138, -56], [138, -56], [-138, -214], [138, -214]] } as const
 /** The front of the body of the projector. */
 const FRONT = -66
-const REEL = { radius: 78, film: [0.88, 0.5], places: [[-78, 322], [92, 316]], z: FRONT + 23 } as const
+/** The front of a reel. The film between its two discs is in line with the wheels. */
+const REEL_Z = FRONT + 19.4
 /** The arms of the reels start here. */
 const ARMS = [[-46, 218], [40, 218]] as const
-
 const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
 const turnZ = (angle: number) => new Matrix4().makeRotationZ(angle)
 const turnX = (angle: number) => new Matrix4().makeRotationX(angle)
@@ -41,11 +42,10 @@ const block = (x: number, y: number, z: number, width: number, height: number, d
 /** A can of tinned steel for a reel: the lid goes over the body, and a paper label is on its rim. */
 function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, turn: number) {
   steel.add(farTurned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]]), place)
-  // The label lies around the rim of the lid, and its two lines are the writing.
-  const label = (high: number, middle: number, out: number, wide: number) => new CylinderGeometry(radius + 1.25 + out, radius + 1.25 + out, high, 24, 1, true, turn - wide / 2, wide).translate(0, middle, 0)
-  ivory.add(label(4.6, 9.2, 0, 0.72), place)
-  dark.add(label(0.5, 10.3, 0.06, 0.5), place)
-  dark.add(label(0.35, 8.4, 0.06, 0.58), place)
+  // The label lies around the rim of the lid, with a line of handwriting.
+  const [out, wide] = [radius + 1.25, 0.72]
+  ivory.add(new CylinderGeometry(out, out, 4.6, 24, 1, true, turn - wide / 2, wide).translate(0, 9.2, 0), place)
+  dark.add(handwriting([7, 3, 8, 5], { radius: out + 0.08, y: 8.35, from: turn - wide * 0.36 }, 1.25, Math.round(radius)), place)
 }
 
 /** A walnut table with thin legs and a lower board. */
@@ -70,8 +70,10 @@ function addTable(parts: Parts, place: Matrix4, middle: number, floor: number) {
 function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   const { radius } = REEL
   const holes = { reach: radius * 0.6, radius: radius * 0.255, first: 0.31, step: (Math.PI * 2) / 5, count: 5 }
+  // The front is pressed sheet, so a line of light goes over it.
+  const crown = 0.22
   for (const z of [0, -17]) {
-    steel.add(drilledDisc({ radius, inner: radius * 0.2, depth: 1.6, holes, bevel: 0.5, parts: z === 0 ? 28 : 20, around: farFacets(radius) }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 52 : 36, around: farFacets(radius) }), chain(place, at(0, 0, z - 1.6)))
     steel.add(ring(radius - 0.8, 1.5), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.
@@ -121,28 +123,28 @@ function addBody(parts: Parts, place: Matrix4) {
   add(orange, farTurned([[13.6, 0], [13.6, 1.4], [12, 2.2], [11.8, 8.6], [11, 10.6], [9, 11.4], [0, 11.8]]), facing(84, 50, FRONT + 3))
   add(ivory, front({ width: 1.8, height: 8, depth: 1.2, round: 0.7, bevel: 0.3, corners: 4, steps: 2 }), at(83.1, 51.4, FRONT + 15.2))
   for (const x of [66, 100]) add(steel, cap(4.6, 7), facing(x, 68, FRONT + 3))
-  add(steel, front({ width: 15, height: 72, depth: 8, round: 3, bevel: 1.2 }), at(-52, 80, FRONT + 9))
-  add(steel, front({ width: 11, height: 30, depth: 4, round: 2, bevel: 0.8 }), at(-50, 101, FRONT + 12.4))
-  add(orange, cap(6, 9), facing(-44.6, 90, FRONT + 9))
+  // The film goes through the slit between a fixed block and a plate that presses it. The small knob opens the plate.
+  const { x: slit, low, high } = GATE
+  add(steel, front({ width: 9, height: high - low, depth: 14.4, round: 2.4, bevel: 1 }), at(slit - 0.4 - 9, low, FRONT + 17.2))
+  add(steel, front({ width: 10, height: 46, depth: 14.4, round: 2.4, bevel: 1 }), at(slit + 0.4, 97, FRONT + 17.2))
+  for (const y of [103, 137]) add(dark, farTurned([[1.5, 0], [1.3, 0.6], [0, 0.8]]), facing(slit + 5.4, y, FRONT + 17.1))
+  add(orange, cap(4, 7), facing(slit + 5.4, 120, FRONT + 17))
 }
 
 /** The film goes from the left reel over wheels and rollers through the gate to the right one. */
 function addFilmWay({ film, steel, dark }: Parts, place: Matrix4) {
   const add = (to: SolidBuilder, geometry: BufferGeometry, step: Matrix4) => { to.add(geometry, chain(place, step)) }
-  for (const [x, y] of [[-8, 182], [-8, 74]] as const) {
-    add(steel, rod(13, 14), facing(x, y, FRONT + 10))
-    add(steel, cap(15.4, 4), facing(x, y, FRONT + 17))
+  for (const [x, y] of TOOTHED.places) {
+    add(steel, rod(TOOTHED.radius, 14), facing(x, y, FRONT + 10))
+    add(steel, cap(TOOTHED.radius + 0.7, 4), facing(x, y, FRONT + 17))
   }
-  for (const [x, y] of [[-34, 196], [14, 198], [16, 60], [-30, 56], [26, 88]] as const) {
-    add(dark, rod(6, 15), facing(x, y, FRONT + 11))
-    add(steel, cap(7.2, 3), facing(x, y, FRONT + 18))
+  for (const [x, y] of [...ROLLER.guides, ...ROLLER.pressers]) {
+    const isGuide = ROLLER.guides.some((guide) => guide[0] === x && guide[1] === y)
+    add(dark, rod(ROLLER.radius, 15), facing(x, y, FRONT + 10.5))
+    // The caps of a wheel and of the roller on it don't touch.
+    add(steel, cap(isGuide ? 7.2 : 5.3, 3), facing(x, y, FRONT + 18))
   }
-  const [[leftX, leftY], [rightX, rightY]] = REEL.places
-  const { radius } = REEL
-  const way = [[leftX - radius * 0.62, leftY - 8], [leftX - radius * 0.5, leftY - 34], [-54, 240], [-41, 204], [-30, 189.6], [-18, 192], [-7, 196], [5, 189], [6, 176], [-4, 168], [-22, 172], [-40, 168], [-45, 152], [-45, 122], [-45, 88], [-42, 72], [-34, 62], [-26, 62], [-16, 63], [-7, 60], [4, 66], [10, 55], [18, 53], [23, 62], [32, 84], [54, 170], [80, 262], [rightX - 14, rightY - radius * 0.5]] as const
-  const line = new CatmullRomCurve3(way.map(([x, y]) => new Vector3(x, y, 0)), false, 'centripetal')
-  line.arcLengthDivisions = 600
-  add(film, ribbon(line, 200, 12.6, 0.4), at(0, 0, FRONT + 10))
+  add(film, ribbonAlong(filmWay(), 12.6, 0.4), at(0, 0, FRONT + 10))
 }
 
 function addReels(parts: Parts, place: Matrix4) {
@@ -153,7 +155,7 @@ function addReels(parts: Parts, place: Matrix4) {
     sage.add(front({ width: 22, height: Math.hypot(wide, high) + 22, depth: 9, round: 11, bevel: 2.6, corners: 16 }).translate(-11, -11, 0), chain(place, at(fromX, fromY, FRONT - 12), turnZ(-Math.atan2(wide, high))))
     steel.add(cap(9.6, 5), chain(place, facing(fromX, fromY, FRONT - 12)))
     steel.add(rod(5, 44), chain(place, facing(x, y, FRONT)))
-    addReel(parts, chain(place, at(x, y, REEL.z), turnZ(index === 0 ? 0.2 : -0.5)), REEL.film[index] ?? 0.5)
+    addReel(parts, chain(place, at(x, y, REEL_Z), turnZ(index === 0 ? 0.2 : -0.5)), REEL.film[index] ?? 0.5)
   })
 }
 
@@ -166,15 +168,19 @@ export const projector: Extension = {
     addBody(parts, place)
     addFilmWay(parts, place)
     addReels(parts, place)
-    // The cable goes over the edge of the table to the wall.
+    // The cable goes over the edge of the table, lies on the floor, and its plug stands in a socket there.
     const top = floor + TABLE.height
-    parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 4.4, -188], [208, floor + 4, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 10, 10), new Matrix4())
+    parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -172], [173, floor + 34, -170], [178, floor + 8, -165], [189, floor + 2.8, -160], [203, floor + 2.8, -164], [212, floor + 4, -178], [215, floor + 14, -192], [214, floor + 32, -201], [211, floor + 45, -211], [207.4, floor + 45, -219.4], [206, floor + 36, -222], [206, floor + 24, -222]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 14, 16), new Matrix4())
+    const socket = at(middle + 206, floor, -222)
+    parts.ivory.add(farTurned([[17, 0], [17, 5], [16.2, 8], [14, 9.4], [10.6, 10], [10.2, 8.6], [0, 8.6]]), socket)
+    for (const side of [-1, 1]) parts.dark.add(farTurned([[1.6, 0], [1.4, 0.6], [0, 0.8]]), socket.clone().multiply(at(side * 13.2, 9.3, 0)))
+    parts.dark.add(farTurned([[9.4, 0], [9.4, 6], [9.1, 7.6], [8.3, 8.9], [7, 10], [5.8, 11.2], [5.1, 12.8], [4.7, 15], [4.5, 20.6], [4.1, 21.6], [3.4, 22], [0, 22]]), socket.clone().multiply(at(0, 8.4, 0)))
     const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
     // A narrow window doesn't show the projector. The graphics card has a part before the window gets wider only when the part has a shadow. The
     // brass is on the legs of the table, which each window shows.
     return [
-      ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
+      ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'steel')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
         .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: builder !== brass })),
       shade,
     ]

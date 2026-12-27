@@ -21,6 +21,8 @@ const FILM = { left: 5, width: 14, front: SPROCKET.z + SPROCKET.radius + 0.25, b
 /** The two ends of the loop turn into the cabinet over bars this far below the upper end. */
 const TURNS = { high: 26, low: 74 }
 const BAR = { radius: 2.8, half: 12.4 }
+/** The rod of the pointer, and the half of the length of the collar on it. */
+const RAIL = { x: 37.2, z: -5.4, radius: 1.1, collar: 4.4 }
 
 /**
  * The lever of the films: a crank turns a sprocket, and the sprocket moves a loop of film. Both ends of the loop go over a bar at 45 degrees
@@ -114,22 +116,26 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   crank.add(new Mesh(arm.build(), paintOf(materials, 'chrome')), new Mesh(ball.build(), paintOf(materials, 'orange')))
   ivory.add(new TorusGeometry(17, 0.6, 8, isSmall ? 48 : 96), at(HUB.x, HUB.y, 2.2))
 
+  // The pointer slides on a rod beside the scale. The rod stands in the edge of the plate, and a bracket on the long plate holds its upper end.
+  const [rodFrom, rodTo] = [above + 1, way - 12]
+  chrome.add(turned([[0, 0], [RAIL.radius, 0], [RAIL.radius, rodTo - rodFrom], [RAIL.radius - 0.4, rodTo - rodFrom + 0.4], [0, rodTo - rodFrom + 0.4]], 24, 1), at(RAIL.x, rodFrom, RAIL.z))
+  chrome.add(softPlate({ width: 13, height: 2.4, depth: 5.4, bevel: 0.6, round: 1.1, corners: 6, steps: 3 }), at(RAIL.x + 2.4 - 13, way - 14.3, -8.8))
   const pointer = new SolidBuilder()
-  pointer.add(turned([[0, -2.6], [3.4, -2.6], [3.6, -1.8], [1, 4.6], [0, 5.2]], 20, 1), at(37, 0, -5.4).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)))
-  pointer.block({ x: 34, y: -1.4, z: -9.6, width: 6, height: 2.8, depth: 3, bevel: 0.6, grain: 'x', seed: 8 })
+  pointer.add(turned([[RAIL.radius, -RAIL.collar], [2.2, -RAIL.collar], [2.5, 0.4 - RAIL.collar], [2.5, RAIL.collar - 0.4], [2.2, RAIL.collar], [RAIL.radius, RAIL.collar]], 28, 1), at(RAIL.x, 0, RAIL.z))
+  pointer.add(turned([[0, -2.4], [2.6, -2.4], [3, -1.6], [1, 4.6], [0, 5.2]], 28, 1), at(RAIL.x, 0, RAIL.z).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)))
   const arrow = new Mesh(pointer.build(), paintOf(materials, 'orange'))
 
   // The counter on its plate.
   chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
   const film = joinGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
-  // The film is thin, and it lies in front of the plate that has its shadow.
-  const strip = [film, print.geometry].map((geometry) => new Mesh(geometry, paintOf(materials, 'film')))
+  // The film has a shadow on the plate and on the wall. The pictures on it don't need one of their own.
+  const [strip, pictures] = [new Mesh(film, paintOf(materials, 'film')), new Mesh(print.geometry, paintOf(materials, 'film'))]
   return {
     parts: [
-      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, ...strip,
+      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, strip, pictures,
     ],
-    flat: [...flat, ...strip],
+    flat: [...flat, pictures],
     counter: { ...COUNTER, geometry: createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(4 + COUNTER.width / 2, -50 + COUNTER.height, 3.7) },
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {

@@ -15,6 +15,8 @@ export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['ma
 
 /** The way from the bulb to the rim along the inner side of a shade. */
 const SHADE_MM = 110
+/** The tool presses the letters out of a tape. */
+const EMBOSSED_MM = 0.3
 
 /**
  * Creates the materials of the furniture and of the objects of one room, with the pictures that only this room has. They live as long as the
@@ -46,7 +48,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   const { tape, metal } = look.label
   /** The words on a label. The picture has the color of the tape, so the material is white. */
   const label = (shelf?: ShelfUniforms) =>
-    tape ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, ...(shelf ? { shelf } : {}) }) : paper(shelf)
+    tape ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.2, 0.2) }, { hasPictures: true, tile: surfaces.paper.tile, raised: EMBOSSED_MM, ...(shelf ? { shelf } : {}) }) : paper(shelf)
   const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
 
   /** A tape that the user types on. Paper in the hand has the material of the other papers. */

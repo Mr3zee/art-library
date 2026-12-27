@@ -10,12 +10,12 @@ import { lettersOf } from '../../objects/drawerLetters.ts'
 import { DRAWER_DEPTH, DRAWER_FREE_MM, NEW_CARDS_MM } from '../../objects/plans.ts'
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
-import { labelSize } from '../../objects/labelForm.ts'
+import { labelPaper, labelSize } from '../../objects/labelForm.ts'
 import { addKnob, addScrew, at } from '../../objects/parts.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { SOLID } from '../../solids.ts'
-import { softPlate } from './forms.ts'
+import { hoop, softPlate } from './forms.ts'
 import { DRAWERS } from './layout.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'
 
@@ -142,11 +142,13 @@ class FilmCrate extends CrateObject {
 
 export const crate = defineObject({ ...woodenCrate, create: (parts) => new FilmCrate(parts) })
 
-/** A flat holder of chrome with two screws. The tape lies on it. */
+/** A flat holder of chrome with two screws. The tape lies on it, inside of a low rim. */
 export function buildTapeHolder() {
   const holder = new SolidBuilder()
   const { width, height } = labelSize()
-  holder.add(softPlate({ width, height: height + 1.2, depth: 0.9, bevel: 0.4, round: 2.8, corners: 8, steps: 3 }), at(-width / 2, -height / 2 - 0.6, -0.3))
+  holder.add(softPlate({ width, height: height + 1.2, depth: 0.9, bevel: 0.4, round: 2.8, corners: 12, steps: 3 }), at(-width / 2, -height / 2 - 0.6, -0.3))
+  const [tape, wall] = [labelPaper(), 0.8]
+  holder.add(hoop({ width: tape.width + 2 * wall - 0.2, height: tape.height + 2 * wall - 0.2, depth: 1.5, wall, round: 1.1, bevel: 0.35, corners: 6 }), at(-tape.width / 2 - wall + 0.1, -tape.height / 2 - wall + 0.1, 0.1))
   for (const side of [-1, 1]) addScrew(holder, side * (width / 2 - 4.4), 0, 0.6, 1.9, side * 0.6)
   return holder.build()
 }

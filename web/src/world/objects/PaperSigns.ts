@@ -6,7 +6,8 @@ import { addFrame, addScrew, at, facing, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper } from './paperSheet.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { slab } from './shapes.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
@@ -45,10 +46,14 @@ export class CartSign implements Body {
     const brass = new SolidBuilder()
     const pins = new SolidBuilder()
     const { width, height } = SIGN
-    wood.block({ x: -width / 2, y: -height / 2, z: -2, width, height, depth: 4, bevel: 1.2, grain: 'x', seed: 501 })
+    const board = slab({ width, height, depth: 4, round: 2.6, bevel: 1.2, steps: 4 })
+    // The grain goes along the board, in its real size.
+    const grain = board.getAttribute('uv')
+    for (let index = 0; index < grain.count; index++) grain.setXY(index, (grain.getX(index) * 10) / GRAIN_TILE.length, (grain.getY(index) * 5) / GRAIN_TILE.width)
+    wood.add(board, at(-width / 2, -height / 2, 2), 1, 501)
     for (const z of [2, -3.6]) addFrame(brass, -width / 2 + 2, -height / 2 + 2, z, width - 4, height - 4, 1.4)
     for (const side of [-1, 1]) {
-      addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
+      addScrew(brass, side * (width / 2 - 5.7), 0, 2, 1.6, side)
       // The two pins that hold the sign on the rail. They don't turn with it.
       pins.add(turned(FOOT, 24, 2), at(side * width * 0.36, -height / 2 - PIN, 0))
     }

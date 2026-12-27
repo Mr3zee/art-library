@@ -43,9 +43,10 @@ export const PAINTS = {
     createSolidMaterial({ color: colors.graphite, roughness: 0.34, normalMap: leather.normal, normalScale: new Vector2(0.3, 0.3) }, { tile: leather.tile }),
   /** Glass with the violet coat of a projection lens. */
   glass: { color: colors.glass, metalness: 0.75, roughness: 0.06 },
-  /** The cloth in front of the loudspeaker. */
-  grille: ({ surfaces: { cloth } }: SharedMaterials) =>
-    createSolidMaterial({ color: colors.grille, roughness: 0.95, normalMap: cloth.normal }, { detail: cloth.detail, tile: cloth.tile }),
+  /** The threads of the cloth in front of the loudspeaker, see `weave`, and its rubber feet. */
+  grille: { color: colors.grille, metalness: 0, roughness: 0.95 },
+  /** Bare metal without the spots of a patina: the reels and the wheels of the projector. */
+  steel: { color: colors.chrome, metalness: 0.92, roughness: 0.3, isMetal: true },
 } as const satisfies Record<string, PaintLook | ((shared: SharedMaterials) => Material)>
 
 type Paint = keyof typeof PAINTS
