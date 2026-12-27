@@ -59,7 +59,7 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Unfolded and empty', near: [0.6, 0.12], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.2], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), written('Lent to a friend in May.')) }],
     motions: [
       { name: 'Comes out and unfolds', atNight: true, how: 'Press the corner of the note in the pocket.', parts: ['pulled.card', 'pulled.note'], papers: ['.page-card', '.note-layer'], before: openBook('Neuromancer'), play: clicked('.note-corner') },
-      { name: 'Folds and goes back', atNight: true, how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
+      { name: 'Folds and goes back', atNight: true, how: 'Press "Fold it back".', parts: ['pulled.card', 'pulled.note'], papers: ['.page-card', '.note-layer'], before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
     ],
   },
   {
@@ -93,7 +93,7 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Where the books go', go: inTurn(openLabel('Classics'), word('Take the shelf away')) }], motions: [],
   },
   {
-    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels from near', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
+    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels from near', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['objects.oldLabels'], papers: ['.old-labels'], ground: 'wall',
     states: [
       { name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) },
       { name: 'Five labels', url: '/?books=300', go: inTurn(removeShelves(5), pressed('old-labels')) },
@@ -101,7 +101,7 @@ export const PAPERS: readonly WorldElement[] = [
       { name: 'The question before a tear', go: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')) },
     ],
     motions: [
-      { name: 'The reader goes near', how: 'Press the ring.', parts: ['objects.oldLabels', 'paper:.old-labels'], before: removeShelf('Ideas'), play: pressed('old-labels') },
+      { name: 'The reader goes near', how: 'Press the ring.', before: removeShelf('Ideas'), play: (page) => press(page, 'old-labels') },
       { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
       { name: 'Hung up again', how: 'Press "Hang it up again".', before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
     ],
