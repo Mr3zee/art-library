@@ -1,4 +1,31 @@
-import type { BufferGeometry, Mesh } from 'three'
+import { Mesh, type BufferGeometry, type Material } from 'three'
+import { joinGeometries } from './joinGeometries.ts'
+import type { SolidPart } from './SolidBuilder.ts'
+
+/** The reader sees the first `count` corners of the geometry, and the lights see all others. It costs no other drawing. */
+function splitShadow(mesh: Mesh, count: number) {
+  const { geometry } = mesh
+  geometry.setDrawRange(0, count)
+  mesh.onBeforeShadow = () => { geometry.setDrawRange(count, Infinity) }
+  mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }
+}
+
+/**
+ * A mesh that throws the shadow of a simple form. A shadow is soft, so nobody sees the small parts in it, and each light draws it again. For a piece without a
+ * simple form of its own, see `coarsenShadow`.
+ *
+ * @param rough lies inside of `fine`, so it throws no shadow on it
+ */
+export function withRoughShadow(fine: BufferGeometry, rough: BufferGeometry, material: Material): Mesh {
+  const mesh = new Mesh(joinGeometries([fine, rough]), material)
+  // The reader never sees the simple form, so the collision check doesn't look at it.
+  mesh.geometry.userData['parts'] = fine.userData['parts'] as SolidPart[] | undefined
+  mesh.castShadow = true
+  splitShadow(mesh, (fine.index ?? fine.getAttribute('position')).count)
+  fine.dispose()
+  rough.dispose()
+  return mesh
+}
 
 /**
  * The triangles of a coarser form of a geometry, for its shadow. The room is a grid of cubes, and all points in one cube become one of them: the one nearest
@@ -38,13 +65,10 @@ export function coarseTriangles(geometry: BufferGeometry, cell: number): number[
   return [...coarse.values()].flat()
 }
 
-/** Gives a mesh a coarser form for its shadow. The picture of the mesh stays as it is, and it costs no other drawing. See `coarseTriangles`. */
+/** Lets a mesh throw the shadow of its own coarser form. Its picture stays as it is. See `coarseTriangles`. */
 export function coarsenShadow(mesh: Mesh, cell: number) {
   const { geometry } = mesh
   const own = geometry.index ? [...geometry.index.array] : Array.from({ length: geometry.getAttribute('position').count }, (_, point) => point)
-  const coarse = coarseTriangles(geometry, cell)
-  geometry.setIndex([...own, ...coarse])
-  geometry.setDrawRange(0, own.length)
-  mesh.onBeforeShadow = () => { geometry.setDrawRange(own.length, coarse.length) }
-  mesh.onAfterShadow = () => { geometry.setDrawRange(0, own.length) }
+  geometry.setIndex([...own, ...coarseTriangles(geometry, cell)])
+  splitShadow(mesh, own.length)
 }

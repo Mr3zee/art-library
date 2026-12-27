@@ -10,13 +10,13 @@ import { defineObject, type Body, type BodyParts, type Hotspot } from '../../obj
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { TextSheet } from '../../objects/TextSheet.ts'
 import { turned } from '../../objects/turned.ts'
+import { withRoughShadow } from '../../objects/shadowForm.ts'
 import { behind } from '../../room.ts'
 import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
 import { Coil, drilledDisc, softPlate } from './forms.ts'
 import { paintOf, TAPE } from './paints.ts'
 import { HOOK, hookStrip, liftOf, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
-import { withRoughShadow } from './roughShadow.ts'
 
 const WIDTH = 82
 /** The plate with the words. They are large, because at one pixel for each point of the screen, the plate is only 75 pixels wide. */
