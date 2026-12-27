@@ -177,7 +177,8 @@ function pagesSource(tokens: Tokens) {
 
 /**
  * Oak with the grain along U: broad tones, growth rings that bend to flames, dark pores of all lengths, and bright rays.
- * The texture has the color, because the tones have different hues.
+ * The texture has the color, because the tones have different hues. It has no knots: all pieces show parts of the same picture, so each knot would be
+ * there many times. A cabinet maker takes clear boards. The boards of a floor have their own knots, see `knotOf`.
  * The fibers bend a little with the rings, as they grew. The pores are open tubes. The saw cuts each one at another angle, so some are short dots and
  * some are long lines. Most of them are in the wood of the spring, right after the dark edge of a ring.
  */
@@ -193,13 +194,7 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float broad = layers(uv, ivec2(2, 5), 2, 23);
       // The rings are far apart in the middle of a board and close at its edges, and they bend slowly to flames.
       float warp = layers(uv, ivec2(2, 3), 2, 7) + 0.06 * noise(uv * vec2(22.0, 40.0), ivec2(22, 40), 9);
-      // A large knot and a small one. A branch never is an exact oval.
-      float uneven = noise(uv * vec2(70.0, 26.0), ivec2(70, 26), 17) - 0.5;
-      vec2 reaches = vec2(length((uv - vec2(0.71, 0.36)) * vec2(46.0, 13.5)), length((uv - vec2(0.24, 0.83)) * vec2(80.0, 27.0)));
-      reaches = reaches * (1.0 + 0.5 * uneven) / max(0.05, ${tokens['texture.oak.knots'].toFixed(3)});
-      float knotReach = min(reaches.x, reaches.y);
-      float knot = exp(-reaches.x * reaches.x * 2.2) + 0.45 * exp(-reaches.y * reaches.y * 2.2);
-      float ringAt = (uv.y + (warp - 0.5) * 0.42 + knot * 0.12) * ${figure.toFixed(1)};
+      float ringAt = (uv.y + (warp - 0.5) * 0.42) * ${figure.toFixed(1)};
       float ring = fract(ringAt);
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
       // Late wood has a soft side and a dark edge.
@@ -215,12 +210,6 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       color = mix(color, uGrain, smoothstep(0.45, 0.9, fibers) * ${(strength * 0.4).toFixed(3)});
       color = mix(color, uLight, rays * 0.3);
       color = mix(color, uGrain, pores * 0.95);
-      // The branch has rings of its own around a dark pith, and a dark bark around them. The wood beside it is darker too.
-      float branch = smoothstep(0.62, 0.54, knotReach);
-      float branchRings = 0.5 + 0.5 * sin(knotReach * 46.0 + uneven * 5.0);
-      color = mix(color, uDark, 0.55 * exp(-max(0.0, knotReach - 0.55) * 5.0));
-      color = mix(color, mix(uBase, uGrain, 0.12 + 0.62 * branchRings), branch * 0.9);
-      color = mix(color, uGrain, max(0.62 * exp(-pow((knotReach - 0.58) / 0.06, 2.0)), 0.75 * smoothstep(0.16, 0.05, knotReach)));
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`

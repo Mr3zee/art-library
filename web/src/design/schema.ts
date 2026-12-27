@@ -180,7 +180,6 @@ export const tokenSchema = {
   'texture.oak.figure': number('ratio', 0.002, 0.03),
   'texture.oak.pores': number('ratio', 0, 1),
   'texture.oak.rays': number('ratio', 0, 1),
-  'texture.oak.knots': number('ratio', 0, 1.6),
   'texture.cloth.strength': number('ratio', 0, 1),
   'texture.cloth.weave': number('mm', 0.4, 2),
   'texture.cloth.slub': number('ratio', 0, 1),

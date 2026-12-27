@@ -234,7 +234,8 @@ export function buildRoom(room: Room) {
       if (board.right <= board.left) continue
       const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.76 + ((seed * 53) % 40) / 83 }
       layBoard(floor, board, holes, look)
-      layBoard(plainFloor, board, [], look)
+      // This floor goes to the graphics card while the door to a friend is open, so it is as light as possible.
+      layBoard(plainFloor, board, [], { ...look, isClear: true })
     }
   }
   addShaft(floor, room)
