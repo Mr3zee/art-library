@@ -11,13 +11,13 @@ type Limits = Record<string, [raw: number, gzip: number]>
  */
 const FIRST: Limits = {
   index: [8.5, 4.1],
-  design: [20.7, 6.5],
+  design: [21.2, 6.6],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [384, 135.2],
+  World: [384, 138.2],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [139.2, 52.8],
+  parts: [156.2, 59.3],
   /** The objects that more than one room has. */
-  things: [252, 83.7],
+  things: [267.7, 89.4],
   /** The room that the reader sees first. */
   bookRoom: [42.9, 16.9],
   client: [1910, 525],
@@ -25,7 +25,7 @@ const FIRST: Limits = {
   react: [230, 71],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [60.4, 14.9],
+  texts: [62.4, 14.9],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each

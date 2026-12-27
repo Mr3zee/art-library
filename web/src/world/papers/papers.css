@@ -510,7 +510,7 @@
   inset: var(--size-near-margin) var(--size-near-margin) auto auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25em;
   width: var(--size-near-label);
   max-height: calc(100% - 2 * var(--size-near-margin));
   overflow: auto;

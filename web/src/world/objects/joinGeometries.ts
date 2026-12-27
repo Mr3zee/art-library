@@ -14,6 +14,8 @@ const NEUTRAL: Readonly<Record<string, readonly number[]>> = {
   soft: [0],
   /** A place without a picture. */
   pictureRect: [0, 0, 0, 0],
+  /** A place without ink, and with the grain of `uv`, see `solidMaterial.ts`. */
+  spread: [0, -1000],
 }
 
 /**

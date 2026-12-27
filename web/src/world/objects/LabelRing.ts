@@ -165,7 +165,7 @@ export class LabelRing implements Body {
       group: new Group().add(parts.card, parts.strip, parts.eyelet),
       height: new Spring(planTags([]).question.y, 0.05, tokens['motion.settle']),
       sway: new Spring(0, 0.002, tokens['motion.swing']),
-      tucked: new SoftSpring(1, 0.004, { duration: 0.8, bounce: 0 }, tokens['motion.take']),
+      tucked: new SoftSpring(1, 0.004, tokens['motion.tuck'], tokens['motion.take']),
     }
   }
 
