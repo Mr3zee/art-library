@@ -9,6 +9,8 @@ import type { CardsState } from './objects/DeskCards.ts'
 /** What the objects of the front desk know and do. */
 export interface DeskControls {
   view: DeskView
+  /** The reader wants the desk. It can still wait for a thing that goes back to its place. */
+  isCalled: boolean
   /** Nobody is signed in: the reader is at the desk, and the bookcase is empty. */
   isOut: boolean
   /** The card stands above the desk. */
@@ -42,11 +44,11 @@ export interface DeskControls {
 const create = () => createReaderCardViewModel(gateway)
 
 /** The front desk: the session, the cards, and the drawer. */
-export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound }: {
+export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSound }: {
   /** An open book or a label is still on its way back to the shelves. */
   isRoomBusy: boolean
-  /** The address book is on its way into its rack. The desk waits for it. */
-  isBookLeaving: boolean
+  /** The address book is on its way into its rack, or the reader comes back from the ring of old labels. The desk waits for it. */
+  isThingLeaving: boolean
   onHome: (item: string) => void
   /** The card gets a push from the hand. */
   onPush: () => void
@@ -93,7 +95,7 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
     }
   }, [cardModel])
 
-  const isHere = (isOut && !isRoomBusy) || (isCalled && !isBookLeaving)
+  const isHere = (isOut && !isRoomBusy) || (isCalled && !isThingLeaving)
   const view = !isHere ? 'library' : isDrawerOpen ? 'drawer' : 'desk'
   const isAtKeeper = view === 'desk' && isKeeper && wantsKeeper
   const isSending = form?.isSending === true
@@ -148,6 +150,7 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
     cardModel,
     desk: {
       view,
+      isCalled,
       isOut,
       isCardUp: view === 'desk' && !isAtKeeper && phase !== 'UNKNOWN',
       isSending,

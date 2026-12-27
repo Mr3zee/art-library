@@ -16,11 +16,6 @@
   white-space: nowrap;
 }
 
-.desk-paper a:focus-visible {
-  outline: 0.14em solid var(--color-ink-pen);
-  outline-offset: 0.1em;
-}
-
 
 /* Without the 3D scene, the papers lie on the lower edge of the window, over the list. */
 .desk-paper[data-plain='true'] {
@@ -127,9 +122,10 @@
   font: inherit;
 }
 
+/* Its letters are not visible, so the lines have the size of the card. */
 .desk-paper .card-tab:focus-visible {
-  outline: calc(var(--u) * 1.2) solid var(--color-ink-pen);
-  outline-offset: calc(var(--u) * -2.4);
+  background-position: 0 calc(100% - var(--u) * 2.4), 0 100%;
+  background-size: 100% calc(var(--u) * 1.1), 86% calc(var(--u) * 0.9);
 }
 
 @media (hover: hover) {
@@ -287,9 +283,13 @@
   }
 }
 
+.paper .card-line :is(input, .card-ink):focus-visible {
+  outline: 0.14em solid transparent;
+}
+
+/* A shadow would also show a thin line at the sides of the field on the tilted card. */
 :where(:root[data-keys]) .paper .card-line :is(input, .card-ink):focus-visible {
-  outline: none;
-  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--u) * 0.9) no-repeat;
 }
 
 /* The browser paints a filled field in its own color. The paper stays visible. */

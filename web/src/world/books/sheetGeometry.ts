@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three'
+import { buildSheet, PAPER_MM } from '../objects/paperSheet.ts'
 import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
 
 const TILE = { width: 1300, height: 325 }
@@ -10,7 +11,9 @@ const TILE = { width: 1300, height: 325 }
  * @param isPage the sheet lies on the pages, so it goes down into the fold with them
  */
 export function createSheet({ left, top, width, height }: Record<'left' | 'top' | 'width' | 'height', number>, fold: 'left' | 'right' | 'none', isPage = false): BufferGeometry {
-  const columns = fold === 'none' ? [0, 0.02, 0.98, 1] : ACROSS_PAGE
+  // A loose card or slip has cut edges of its own. The other sheets are pages in their book.
+  if (fold === 'none') return buildSheet({ width, height, thickness: PAPER_MM.slip, corner: 1.1, ink: { left, top } })
+  const columns = ACROSS_PAGE
   const positions: number[] = []
   const normals: number[] = []
   const uvs: number[] = []
@@ -19,13 +22,13 @@ export function createSheet({ left, top, width, height }: Record<'left' | 'top' 
   const indices: number[] = []
   for (const column of fold === 'right' ? columns.map((share) => 1 - share).reverse() : columns) {
     const toFold = fold === 'right' ? 1 - column : column
-    const bend = fold === 'none' ? 0 : Math.exp(-toFold * 17)
+    const bend = Math.exp(-toFold * 17)
     const tilt = bend * (isPage ? 0.5 : 0.75) * (fold === 'right' ? 1 : -1)
     for (const row of [0, 1]) {
       positions.push(column * width, row * height, isPage ? -gutterAt(toFold * width) : 0)
       normals.push(tilt, 0, Math.sqrt(1 - tilt * tilt))
       uvs.push((left + column * width) / TILE.width, (row * height) / TILE.height)
-      tints.push(fold === 'none' ? 1 : 1 - (isPage ? 0.78 : 0.6) * bend - 0.04 * toFold)
+      tints.push(1 - (isPage ? 0.78 : 0.6) * bend - 0.04 * toFold)
       spread.push(left + column * width, top + (1 - row) * height)
     }
   }

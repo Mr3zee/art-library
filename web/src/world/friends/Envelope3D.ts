@@ -6,7 +6,9 @@ import { PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
+import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
 
@@ -77,6 +79,7 @@ export class Envelope3D {
   private readonly bent = { fold: 0, end: 0 }
   private readonly sheet: Mesh
   private readonly shade: Mesh
+  private readonly crop: SheetCrop
   private readonly open = new Spring(0, 0.002, OPEN)
   private onEnd: (() => void) | null = null
   private readonly size
@@ -89,10 +92,12 @@ export class Envelope3D {
     const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.indexCard)
-      made.castShadow = made.receiveShadow = true
+      made.receiveShadow = true
+      made.userData[SOLID] = true
       return made
     }
     this.sheet = mesh(cutPaper(WHOLE, width, height, 1))
+    this.crop = new SheetCrop(this.sheet.geometry)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
     const body = PAPER_TINT.body * style.tint
     // The lining is darker below the mouth, where less light comes in.
@@ -111,6 +116,14 @@ export class Envelope3D {
     for (const part of this.torn.parts) part.visible = false
     this.parts = [this.shade, this.sheet, this.envelope, ...this.torn.parts]
     this.place()
+  }
+
+  /** The sheet goes into the slits of a page, and only this upper part of it is out, from 0 to 1. */
+  peek(share: number) {
+    const { height } = this.spec
+    this.crop.show((0.5 - share) * height, Infinity)
+    this.shade.scale.y = share
+    this.shade.position.y = (height * (1 - share)) / 2
   }
 
   /** The flap hangs from its fold at y = 0. It has two sides, and it bends while a finger lifts its end. */

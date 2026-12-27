@@ -1,4 +1,5 @@
 import { BufferAttribute, type BufferGeometry } from 'three'
+import { addGrain } from './paperSheet.ts'
 import { slab } from './shapes.ts'
 
 /** The thickness of the card of a tag. */
@@ -19,5 +20,5 @@ export function createTagCard(width: number, height: number, rect: readonly [num
   for (let index = 0; index < points.count; index++) uv.setXY(index, inside(points.getX(index) / width), inside(points.getY(index) / height))
   card.setAttribute('tint', new BufferAttribute(new Float32Array(points.count).fill(1), 1))
   card.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: points.count }, () => rect).flat()), 4))
-  return card.translate(-width / 2, -height, 0)
+  return addGrain(card).translate(-width / 2, -height, 0)
 }

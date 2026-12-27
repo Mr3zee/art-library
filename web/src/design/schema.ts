@@ -66,6 +66,7 @@ export const tokenSchema = {
   'color.twine': color,
   'color.pad.felt': color,
   'color.pad.tin': color,
+  'color.pad.steel': color,
   'color.leather.light': color,
   /**
    * The strongest color of a cloth or leather spine, as the chroma of OKLCH. A dye can't be as strong as a screen. A printed cover keeps its color.
@@ -308,6 +309,10 @@ export const tokenSchema = {
   'motion.ribbon-fall': spring,
   /** A paper that comes to the reader. */
   'motion.paper': spring,
+  /** A hand takes a paper before it moves: the time until the full force. */
+  'motion.take': number('ms', 80, 500),
+  /** The strip of an old label goes into the slits of its tag. */
+  'motion.tuck': spring,
   /** The folded note comes out of its pocket and unfolds. */
   'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */
@@ -316,6 +321,8 @@ export const tokenSchema = {
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),
   'motion.fade': number('ms', 60, 400),
+  /** The stamp gets up beside its pad and takes its ink. */
+  'motion.ink': number('ms', 200, 1200),
   /** The time until the stamp hits the paper. */
   'motion.stamp': number('ms', 120, 600),
   /** A line of the library card gets its space, and a removed line is struck through and goes away. */

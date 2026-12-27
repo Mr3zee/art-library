@@ -6,7 +6,7 @@ import { restOfInk, rowsOfInk, SMEAR } from './rubbing.ts'
  * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this
  * picture while it moves, and the elements take its place when it is at rest.
  *
- * It knows text, solid borders, the circles and paths of an SVG picture, the ruled lines of `data-rules`, and the strokes of `data-strokes`. An element with `data-clip` cuts its content. A field
+ * It knows text, solid borders, the circles and paths of an SVG picture, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content. A field
  * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture. An element with `data-rubbed` loses its ink, see `rubbing.ts`.
  *
  * The canvas stays in the memory of the graphics card where the browser can do that. Chromium needed 20 ms on a slow computer to send a page
@@ -74,7 +74,6 @@ function paintInside(context: CanvasRenderingContext2D, element: HTMLElement, st
   paintBorders(context, box, style)
   if (style.outlineStyle === 'solid') paintOutline(context, box, style)
   if (element.dataset['rules'] !== undefined) paintRules(context, element, box, style)
-  if (element.dataset['strokes'] !== undefined) paintStrokes(context, box, style)
   if (element instanceof HTMLInputElement) paintValue(context, element, box, style)
   for (const child of element.childNodes) {
     if (child instanceof HTMLElement) paintElement(context, child)
@@ -98,7 +97,7 @@ function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement)
   for (const shape of picture.children) {
     const path = new Path2D(shape instanceof SVGPathElement ? (shape.getAttribute('d') ?? '') : undefined)
     if (shape instanceof SVGCircleElement) path.arc(shape.cx.baseVal.value, shape.cy.baseVal.value, shape.r.baseVal.value, 0, Math.PI * 2)
-    const { fill, stroke, strokeWidth } = getComputedStyle(shape)
+    const { fill, stroke, strokeWidth, strokeLinecap, strokeDasharray, strokeDashoffset } = getComputedStyle(shape)
     if (fill !== 'none') {
       context.fillStyle = fill
       context.fill(path)
@@ -106,6 +105,9 @@ function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement)
     if (stroke === 'none') continue
     context.strokeStyle = stroke
     context.lineWidth = parseFloat(strokeWidth)
+    context.lineCap = strokeLinecap === 'round' ? 'round' : 'butt'
+    context.setLineDash(strokeDasharray === 'none' ? [] : strokeDasharray.split(',').map(parseFloat))
+    context.lineDashOffset = parseFloat(strokeDashoffset)
     context.stroke(path)
   }
   context.restore()
@@ -183,16 +185,6 @@ function paintRules(context: CanvasRenderingContext2D, element: HTMLElement, box
     context.fillRect(box.left, box.top + y - thickness, box.width, thickness)
   }
 }
-
-/** The strokes through the rows of a crossed-out text, see `.crossed-strokes` in `page.css`. */
-function paintStrokes(context: CanvasRenderingContext2D, box: DOMRect, style: CSSStyleDeclaration) {
-  const step = parseFloat(style.lineHeight)
-  context.fillStyle = style.color
-  for (let y = step * STROKE.at; y < box.height; y += step) context.fillRect(box.left, box.top + y, box.width, step * STROKE.thick)
-}
-
-/** The stroke through a row, in parts of its height. */
-export const STROKE = { at: 0.52, thick: 0.05 }
 
 /** The thickness of a ruled line, in parts of the height of a line. */
 export const RULE_SHARE = 0.045

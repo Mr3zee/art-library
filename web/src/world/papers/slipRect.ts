@@ -1,10 +1,17 @@
 import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Framing } from '../framing.ts'
+import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 
 /** In front of the open book with its papers, and of the last lane where a book moves. */
 export const SLIP_Z = 1180
+
+/**
+ * A paper that the librarian puts in front of the reader comes from below the window, in its real size. It lies a little askew in the hand,
+ * and it gets straight when the hand lays it down.
+ */
+export const fromHand = (rect: Rect) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: SLIP_Z })
 
 export interface SlipPlace {
   /** The right edge of the open book, or `null`. */

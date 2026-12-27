@@ -70,8 +70,20 @@
   container-type: inline-size;
 }
 
-.page .page-card:focus-visible,
+.page .page-card:focus-visible {
+  outline: 0.14em solid transparent;
+}
+
+/* The card itself has the focus: a stroke of the pen in its margin. */
+:where(:root[data-keys]) .page .page-card:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) calc(var(--mm) * 1.6) 50% / calc(var(--mm) * 0.8) 90% no-repeat;
+}
+
 .page .page-back:focus {
+  outline: 0.14em solid transparent;
+}
+
+:where(:root[data-keys]) .page .page-back:focus {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
 }
@@ -269,12 +281,8 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.5),
-    var(--color-ink-pen) calc(var(--line) * 0.5) calc(var(--line) * 0.55),
-    transparent calc(var(--line) * 0.55) var(--line)
-  );
+  background: var(--color-ink-pen);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 11C20 8 36 12.4 55 10.6S86 8.6 100 9.6' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E") 0 0 / 100% var(--line) repeat-y;
   animation: stroke calc(var(--motion-strike) * 0.45) ease-out both;
 }
 
@@ -355,7 +363,7 @@
   white-space: nowrap;
 }
 
-.crossed-ink > :not(.crossed-start, p, .crossed-strokes) + .crossed-start {
+.crossed-ink > :not(.crossed-start, p) + .crossed-start {
   margin-inline-start: calc(var(--mm) * 2.5);
 }
 
@@ -366,13 +374,12 @@
 .crossed-strokes {
   position: absolute;
   inset: 0;
-  color: var(--color-ink-pen);
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.52),
-    currentcolor calc(var(--line) * 0.52) calc(var(--line) * 0.57),
-    transparent calc(var(--line) * 0.57) var(--line)
-  );
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-pen);
+  stroke-linecap: round;
   pointer-events: none;
 }
 
@@ -385,12 +392,8 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.52),
-    var(--color-ink-pen) calc(var(--line) * 0.52) calc(var(--line) * 0.57),
-    transparent calc(var(--line) * 0.57) var(--line)
-  );
+  background: var(--color-ink-pen);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 11C20 8 36 12.4 55 10.6S86 8.6 100 9.6' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E") 0 0 / 100% var(--line) repeat-y;
   animation: stroke-lifts calc(var(--motion-strike) * 0.7) ease-in both;
 }
 
@@ -506,15 +509,9 @@
   }
 }
 
-.page button:focus-visible {
-  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
-  outline-offset: calc(var(--mm) * -0.7);
-}
-
-/* The text that the user selects, as if a pen marked it. */
-.page ::selection,
-.paper ::selection {
-  background: color-mix(in srgb, var(--color-ink-pen) 28%, transparent);
+/* The marks of the pen are in `world.css`. The words of the book back are invisible, so it keeps its line of light. */
+:where(:root[data-keys]) .page .page-back:focus-visible {
+  background: none;
 }
 
 /* The private note. Its layer is as large as the pages, so its picture has the same places. */
@@ -685,10 +682,22 @@
   line-height: var(--line);
 }
 
-.entry input:focus-visible,
-.note-sheet textarea:focus-visible,
-.entry textarea:focus-visible {
-  outline: none;
+.note-sheet textarea:focus-visible {
+  outline: 0.14em solid transparent;
+}
+
+/* A stroke of the pen in the margin. The rows cut off what is outside of them, so the stroke belongs to the rows. */
+:where(:root[data-keys]) .note-rows:has(textarea:focus-visible) {
+  box-shadow: calc(var(--line) * -0.17) 0 0 calc(var(--line) * -0.1) var(--color-ink-pen);
+}
+
+.entry :is(textarea, input):focus-visible {
+  outline: 0.14em solid transparent;
+}
+
+/* The pen is on the line. */
+:where(:root[data-keys]) .entry :is(textarea, input):focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
 }
 
 .entry ::placeholder {
@@ -761,7 +770,8 @@
 .page-hint.entry-no-date {
   position: absolute;
   top: 0;
-  right: 0;
+  /* The last letter of the handwriting leans out of its box, and the card cuts what is outside of its lines. */
+  right: 0.2em;
   font-size: min(var(--size-page-pencil), 8cqi);
   line-height: var(--line);
   transition: opacity var(--motion-write), visibility var(--motion-write);
@@ -778,10 +788,17 @@
 
 .entry-actions {
   display: flex;
-  gap: calc(var(--mm) * 2) calc(var(--mm) * 4);
+  /* On a narrow card, the last words take a ruled line of their own. */
+  flex-wrap: wrap;
+  gap: 0 calc(var(--mm) * 4);
   align-items: center;
-  height: var(--line);
+  min-height: var(--line);
   font-size: calc(var(--size-page-type) * 0.92);
+}
+
+.entry-actions .paper-word {
+  height: var(--line);
+  white-space: nowrap;
 }
 
 .page-rating {
@@ -903,13 +920,14 @@
   }
 }
 
-/* See `PocketPrint`. */
+/* See `PocketPrint`. The words are in the middle of the free part: the ink pad and its stamp lie on the right end, see `padPlace.ts`. */
 .page-pocket {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: calc(var(--mm) * 1.1);
+  padding-right: calc(var(--mm) * 36.5);
   font-family: var(--font-typewriter);
   font-size: var(--size-page-type);
   line-height: 1.1;
@@ -1024,8 +1042,8 @@
 }
 
 .page-format[data-open='true'] .page-stamp[data-set='false'] {
-  border-color: var(--color-ink-faded);
-  border-style: dashed;
+  /* The stamp isn't on the paper yet: only its light outline in pencil. */
+  border-color: color-mix(in srgb, var(--color-ink-pencil) 45%, transparent);
   color: var(--color-ink-pencil);
 }
 
@@ -1052,7 +1070,7 @@
 }
 
 /* Only the keyboard reaches the button. Safari doesn't see that when a click opened the book. */
-.page .page-back:focus {
+:where(:root[data-keys]) .page .page-back:focus {
   outline-width: calc(var(--mm) * 1.3);
 }
 

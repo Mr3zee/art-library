@@ -1,14 +1,12 @@
-/** The keys that move the focus. Letters, Enter, and Escape also come from a reader who otherwise uses the pointer. */
-const MOVING_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
+/** The keys that move the focus or press a thing with it. */
+const KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', ' '])
+
+const isField = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
 
 let isMoving = false
 const listeners = new Set<(isMoving: boolean) => void>()
 
-/**
- * The reader moves with the keyboard right now: the last key that moves the focus came after the last press of the pointer. Each mark of the
- * focus asks this (P-215). The styles ask `:root[data-keys]`. `:focus-visible` isn't enough: a browser also shows it after a click, when a
- * script moves the focus.
- */
+/** The reader moves with the keyboard right now. Each mark of the focus asks this (P-215), also the ones in the 3D scene. */
 export const isMovingWithKeyboard = (): boolean => isMoving
 
 /** Calls `listener` when the reader changes from the pointer to the keyboard, or back. Returns the function that ends it. */
@@ -19,21 +17,18 @@ export function onKeyboardChange(listener: (isMoving: boolean) => void): () => v
   }
 }
 
-/** Starts to watch the keys and the pointer. The page calls it one time, before its first element. */
+/**
+ * Starts to watch the keys and the pointer. `data-keys` is on the root element while the reader moves with the keyboard. The marks for the
+ * focus show only then. `:focus-visible` isn't enough: a browser also matches it when a script moves the focus after a press of the pointer,
+ * and on each field with a text.
+ */
 export function watchKeyboard() {
-  // No element can hide an event from the window here.
-  window.addEventListener('keydown', (event) => {
-    if (movesFocus(event)) change(true)
-  }, true)
-  window.addEventListener('pointerdown', () => {
-    change(false)
-  }, true)
-}
-
-/** In a text field, the arrow keys move the caret. On a Mac, Safari goes to a button with Option and Tab. */
-function movesFocus({ key, ctrlKey, metaKey, altKey, target }: KeyboardEvent): boolean {
-  if (ctrlKey || metaKey || !MOVING_KEYS.has(key)) return false
-  return key === 'Tab' || !altKey && !(target instanceof HTMLElement && target.matches('input, textarea, [contenteditable]'))
+  const events = { capture: true, passive: true }
+  window.addEventListener('keydown', ({ key, target }) => {
+    // In a field, all keys except Tab belong to the text.
+    if (KEYS.has(key) && (key === 'Tab' || !isField(target))) change(true)
+  }, events)
+  window.addEventListener('pointerdown', () => { change(false) }, events)
 }
 
 function change(next: boolean) {

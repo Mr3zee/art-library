@@ -1693,9 +1693,10 @@ DOM mirror (T-075):
 
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
   visible, and the scene shows the focus.
-- A mark of the focus shows only while the reader moves with the keyboard (P-215). `keyboard.ts` knows it: Tab, an arrow key, Home, or End
-  starts it, and a press of the pointer ends it. The engine and the bookplate ask `isMovingWithKeyboard`. The styles ask `:where(:root[data-keys])`,
-  and a rule in `world.css` takes away each outline without it. `:focus-visible` alone isn't enough: the browser also matches it when a script
+- A mark of the focus shows only while the reader moves with the keyboard (P-215). `watchKeyboard` (`keyboard.ts`) knows it: a key
+  that moves the focus or presses a thing starts it (Tab, the arrow keys, Home, End, Page Up, Page Down, Enter, Space), and a press of the pointer ends
+  it. In a field, only Tab counts. The engine and the bookplate ask `isMovingWithKeyboard`. The styles start with `:where(:root[data-keys])`, which
+  doesn't change their priority, and a rule in `world.css` takes away each outline without it. `:focus-visible` alone isn't enough: the browser also matches it when a script
   moves the focus after a click.
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
 - Without WebGL 2, the mirror is a visible list.
@@ -1705,6 +1706,16 @@ Papers in front of the reader:
 
 - `PaperLayer` connects a 3D paper with the DOM text on it. Both take their place from one rectangle of the window in CSS
   pixels, and each frame of a motion moves both. A paper has a home, for example the place of a label on its shelf.
+- `buildSheet` (`paperSheet.ts`) makes each sheet: a front, a fine cut edge that is bright at the top and dark at the bottom, the sides, and a blank back. A
+  slip is 0.28 mm thick, and a card 0.55 mm (`PAPER_MM`). A picture on a sheet keeps the fibers at their real size, because the geometry has them in `spread`.
+- A paper keeps its real size. It comes nearer, so it gets larger as a thing in front of the camera does. It comes in one of three ways:
+  - From the hand of the librarian, below the window (`fromHand` in `slipRect.ts`).
+  - Out of a pocket or slits (`ScreenPose.peek`): the first half of the way is a slide, and `SheetCrop` hides the part that is still inside.
+  - From its own place in the room, for example a label from its shelf.
+- Each way starts from rest: `SoftSpring` moves its target in the time of `motion.take`. The paper leans back a little on its way, but not a card in a drawer beside other cards, and not the ink pad with its stamp. The lean is exactly 0 at both
+  ends, because `isStill` starts the next step, for example the letter that comes out of its envelope.
+- The marks for the keyboard are strokes of a pen, for all papers in `world.css`: two lines below a word, one line below a field, and one stroke in the
+  margin of a field with many lines. A selected text has the ink of a marker. A transparent `outline` stays for the high contrast mode of the system.
 - The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
   of their text, and the elements are transparent. The engine changes both in the frame that it draws (`showText` in
   `PulledBook.ts`).
@@ -1716,26 +1727,36 @@ Papers in front of the reader:
   read. The inks change when the lamp has a quarter of its light.
 - A paper that closes gives the focus back to its object in the same render (`giveBack` in `useFocus.ts`), so the next key
   finds it. An open book does it when it is back on its board.
-- `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `StampTool` presses the stamp on a point of the window. The rating stamp lies on its side beside its pad (`padPlace.ts`). It gets up, takes its ink from the felt in
+  `motion.ink`, and falls on the paper. The ink appears at the contact, `motion.stamp` later. Then the stamp lies down again. `stampForm.ts` has the forms of the stamp and
+  of the tin with the felt. The stamp for the words has no pad and comes from outside of the window.
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
   the control for the wheel.
 - `FoldedNote` is the private note in the pocket. It isn't one of the `papers`: it is a part of the open book, so it moves with the book.
   `noteShape.ts` gives its places and folds. `PrivateNote` has its text. While the note moves, a picture of its own is on its panels, with the
   same shader as the pages. The picture goes away with the book. The cover of the book waits until the note is in its pocket.
+  A crease is a steep slope at both sides of a fold. The light on a page is even, so `folds` of its material gives the light and the shadow of the creases back.
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `CrossedLine` is a crossed-out line of the card and of the note. `lines.ts` finds the same line again after a change, because its ID changes when the user
   crosses it out or writes it again. Only one line of the open book is open at a time (`crossedLines.ts`).
+- `PenStrokes` draws the strokes through a crossed-out line. It measures the rows, so each stroke ends with its words.
 - `RubberTool` rubs a text out. While it moves, the pages show the picture of the text, and `inkPainter.ts` leaves the rubbed part out (`data-rubbed`,
   `rubbing.ts`). The rubber waits at the place of the ink pad, so the pad comes only after the rubber is away. On the note, it waits beside the head of the sheet.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
-  The pin of the ring is always in the wall, also without a ring. `ringForm.ts` has the forms of the pin, of the ring, and of all strings, so the ring on
-  the wall, the ring in front of the reader, and the spare labels hang in the same way.
+  The hook of the ring is always in the wall, also without a ring (`tagRing.ts`). The ring has ten tags of card, and each tag hangs on a short loop of string.
+  An old label is the paper strip that it was on its shelf. It is tucked into two slits of a tag and never changes its form (`tagForm.ts`). `planTags`
+  (`ringPlan.ts`) gives the places of the tags: each strip is visible below the tag in front of it. The words about the
+  chosen label are on a taller card behind all tags, on its own shorter loop. At rest, the ring is two drawings: the brass with
+  the nail of the spare labels, and the papers with their strings.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
-- `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
+- `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the
+  words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
+  and the camera goes to the label with the focus. A tear goes through a tag and its strip below the eyelet. The large part bends, turns, and falls
+  (`tornTag.ts`), and the stub stays on its loop. The empty ring then leaves up with its stubs. A later ring has new tags.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
@@ -1826,6 +1847,9 @@ Front desk:
 - In the library view, the desk is completely below the window. The bell on the bookcase (`DeskBell`) calls it. The
   camera goes down only so far that this bell stays in the view, and the desk comes up for the rest. The desk follows
   the camera to each side, so the card is in the middle at each stop.
+- The place of the desk is only right at a usual place of the camera (`CameraRig.isAtUsualPlace`). In a near view of the wall, and on the way to it and
+  back, the desk isn't in the scene. The rig keeps the order: the near view ends completely before the desk comes, and the desk goes down completely
+  before a near view starts. `scale/views.spec.ts` goes into each view and out of it with the collision check. A new view needs its way there.
 - The floor of the room ends at the desk (`Engine.floorEnd`). The desk is lower than the floor on the window, and the
   floor would cover its front.
 - `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes

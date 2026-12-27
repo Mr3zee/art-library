@@ -520,12 +520,12 @@ test('a mark of the focus shows only for the keyboard, also when a script moves 
   await page.mouse.move(3, 3)
   await rest(page)
   expect(await focusMarks(page), 'the book on its board').toEqual([])
-  // The browser takes each key as the keyboard, so its `:focus-visible` matches on the card of this book.
+  // Enter presses a thing with the keyboard, so the card of this book has its mark.
   await page.keyboard.press('Enter')
   await expect(page.locator('.page[data-ready="true"]')).toHaveCount(1)
   await rest(page)
   await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
-  expect(await focusMarks(page), 'the book that the key Enter opened').toEqual([])
+  expect(await focusMarks(page), 'the book that the key Enter opened').toEqual(['page-card'])
   await page.keyboard.press('Escape')
   await expect(item(page, 'Dune')).toBeFocused()
   await rest(page)
