@@ -282,10 +282,11 @@ export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: n
 }
 
 /** The shadow of a case is soft, so nobody sees its hole or its layers there: two plain faces. */
-export function buildCaseShadow(): BufferGeometry {
+export function buildCaseShadow(seed: number, part: 'whole' | 'stub'): BufferGeometry {
   const paper = new PaperBuilder(0)
-  paper.face(outlineOf(0), [], 0, 1, 1)
-  paper.face(outlineOf(0), [], -CASE_DEPTH, -1, 1)
+  const outline = part === 'stub' ? tornOutlineOf('stub', 0, seed, false).outline : outlineOf(0)
+  paper.face(outline, [], 0, 1, 1)
+  paper.face(outline, [], -CASE_DEPTH, -1, 1)
   return paper.build()
 }
 

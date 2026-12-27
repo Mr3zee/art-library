@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
-import { BODY_MIDDLE, buildCase, CASE, CASE_END, LABEL_Z, tearAt, WINDOW, type CaseFilling } from './caseForm.ts'
+import { BODY_MIDDLE, buildCase, buildCaseShadow, CASE, CASE_END, LABEL_Z, tearAt, WINDOW, type CaseFilling } from './caseForm.ts'
 
 /** The paper of a shelf label. */
 const strip = { width: 93, height: 14.4 }
@@ -77,4 +77,16 @@ void test('the stub and the part that falls are together the whole case with its
 void test('a case has few triangles, because ten of them hang in the room', () => {
   const count = trianglesOf(build(1, { label: NAME, hasCard: true })).length
   assert.ok(count < 900, String(count))
+})
+
+void test('the shadow of a torn case ends at the tear', () => {
+  for (const seed of [1, 2, 3]) {
+    const lowest = (geometry: BufferGeometry) => {
+      const places = geometry.getAttribute('position')
+      return Math.min(...Array.from({ length: places.count }, (_, index) => places.getY(index)))
+    }
+    assert.ok(Math.abs(lowest(buildCaseShadow(seed, 'whole')) - CASE_END) < 0.01)
+    const edge = Array.from({ length: 201 }, (_, step) => tearAt(seed, (step / 200 - 0.5) * CASE.width))
+    assert.ok(lowest(buildCaseShadow(seed, 'stub')) >= Math.min(...edge) - 0.5)
+  }
 })

@@ -629,10 +629,9 @@ export class LabelRing implements Body {
     const cases = this.hung.flatMap(({ mesh, twine }) => [mesh, twine].map((each) => placed(each.geometry, each)))
     const cards: BufferGeometry[] = []
     if (this.card.visible) this.card.traverse((object) => { if (object instanceof Mesh) cards.push(placed((object as Mesh).geometry, object)) })
-    const shadow = buildCaseShadow()
-    const shadows = this.hung.map(({ mesh }) => placed(shadow, mesh))
+    const shadows = this.hung.map(({ mesh, seed, isStub }) => buildCaseShadow(seed, isStub ? 'stub' : 'whole').applyMatrix4(matrixIn(this.swinging, mesh)))
     replace(this.allPapers, joinWithShadow(cases, cards, shadows))
-    for (const part of [shadow, ...cases, ...cards, ...shadows]) part.dispose()
+    for (const part of [...cases, ...cards, ...shadows]) part.dispose()
   }
 
   touch(strength = 1) {
