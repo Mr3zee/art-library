@@ -8,13 +8,13 @@ import { GRAIN_TILE, type SolidBuilder } from './SolidBuilder.ts'
  * A tag of the ring in millimeters: a card with two cut corners and a brass eyelet at its upper end. The middle of the eyelet is the origin. Two slits
  * near its lower edge hold the paper strip with the name of a shelf, as an album holds a photo.
  */
-export const TAG = { width: 102, height: 40, cut: 8, eye: 5, hole: 1.5, eyelet: 2.6, thickness: PAPER_MM.card } as const
+export const TAG = { width: 102, height: 36, cut: 8, eye: 5, hole: 1.5, eyelet: 2.6, thickness: PAPER_MM.card } as const
 /** The strip is so far above the lower edge of its tag, and the slits hold it at this part of its corners. */
 const STRIP = { above: 1.5, held: 7, air: 0.05 }
 /** The card at a slit goes over the strip. */
 const SLIT = { over: 1.2, front: STRIP.air + PAPER_MM.slip + 0.12 }
 /** The way of the tear, below the upper edge of the tag: from below the eyelet at the left, down through the strip at the right. */
-const TEAR = { left: 11, right: 34 }
+const TEAR = { left: 11, right: 30 }
 
 export type Rect = readonly [number, number, number, number]
 export interface TagSize {

@@ -3,7 +3,7 @@ import { behind, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
 
 /** The height of the ring with its first tag below the hook, in millimeters. The other tags can go down behind the crate. */
-export const RING_HANG_MM = 64
+export const RING_HANG_MM = 65
 /** The spare label holders take this much space below their place, and the plate of the hook needs a little more. */
 const BELOW_SPARE_MM = 21
 /** The nail of the spare label holders is so far above their place. */

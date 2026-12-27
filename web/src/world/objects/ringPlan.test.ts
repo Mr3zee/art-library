@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LEAST_AIR_MM, planNearView, planTags, QUESTION, RING_TAGS, STEP_MM, viewOn, type TagState } from './ringPlan.ts'
+import { LEAST_AIR_MM, planNearView, planTags, QUESTION, RING_LOW, RING_TAGS, STEP_MM, viewOn, type TagState } from './ringPlan.ts'
 import { TAG } from './tagForm.ts'
 
 const ringOf = (count: number): TagState[] => Array.from({ length: RING_TAGS }, (_, index) => (index < count ? 'label' : 'blank'))
@@ -15,10 +15,11 @@ void test('each name is visible below the tag in front of it, and a blank tag sh
       assert.ok(front.z - back.z > TAG.thickness)
       assert.ok(Math.abs(front.y - back.y - (index < count ? STEP_MM : 0)) < 0.01, `${String(count)}: ${String(index)}`)
     }
-    // The complete tag of the question is below the last tag, and its words are below its eyelet.
+    // The words of the question are below the last tag. With one label, the eyelet of the question is above the name.
     const last = Math.min(...places.map(({ y }) => y)) + TAG.eye - TAG.height
-    assert.ok(Math.abs(last - (question.y + TAG.eye) - QUESTION.below) < 0.01)
-    assert.ok(TAG.eye - QUESTION.height + QUESTION.words < -TAG.eyelet - 1)
+    assert.ok(Math.abs(last - (question.y + TAG.eye - QUESTION.height) - QUESTION.visible) < 0.01)
+    assert.ok(question.y < (places[0]?.y ?? 0) + (count === 1 ? 8.51 : 0) && question.y < RING_LOW - 7.9)
+    if (count === 1) assert.ok(question.y - TAG.eyelet > (places[0]?.y ?? 0) + TAG.eye + 0.8)
   }
 })
 

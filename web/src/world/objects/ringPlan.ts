@@ -12,8 +12,8 @@ export const RING_MIDDLE = RING.hook + RING.wire - RING.radius
 /** The loops lie on the wire at its lowest place. */
 export const RING_LOW = RING_MIDDLE - RING.radius
 export const STRING_MM = 0.35
-/** The shortest loop, from the wire of the ring to the eyelet. The reader sees its two strands above the card. */
-const LOOP = 12
+/** The shortest loops, from the wire of the ring to the eyelet: of the card with the question, and of the first name in front of it. */
+const LOOP = { question: 8, name: 16.5 } as const
 /** The complete strip is visible below the tag in front of it, and the tag has room for a strip that bends on its way into the slits. */
 export const STEP_MM = 16.2
 /** From one tag to the next one behind it: the card, the strip in its slits, and the string. */
@@ -21,10 +21,11 @@ const PITCH_MM = 1.5
 const FIRST_Z = 4
 
 /**
- * The tag with the words of the question. Its loop comes down behind all other tags, and the complete tag with its eyelet is visible below the lowest one.
- * So it is a tag of its own and not a part of the name above it. `below` is the free place between the two, where the reader sees the loop.
+ * The card with the words of the question. It is behind all other tags, wider and taller, so the reader sees its sides beside them. With one label on the
+ * ring, its eyelet and its loop are visible above the name. The lowest `visible` millimeters are below all names. The camera can look down at the ring, and
+ * then the lowest tag covers a little more of the card, so there is a free part above the words.
  */
-export const QUESTION = { width: 106, height: 54, below: 4, words: 44 } as const
+export const QUESTION = { width: 110, height: 94.5, visible: 50, words: 44 } as const
 
 /** What a tag carries: the strip of a shelf, nothing, or only its stub is on the ring because the reader tore it off. */
 export type TagState = 'label' | 'blank' | 'stub'
@@ -48,10 +49,10 @@ export function planTags(tags: readonly TagState[]): { places: TagPlace[]; quest
   let low = -1
   const places = tags.map((state, index) => {
     if (state === 'label' || (state === 'blank' && low < 0)) low++
-    return { x: jitterOf(index), y: RING_LOW - LOOP - Math.max(0, low) * STEP_MM, z: FIRST_Z - index * PITCH_MM }
+    return { x: jitterOf(index), y: RING_LOW - LOOP.name - Math.max(0, low) * STEP_MM, z: FIRST_Z - index * PITCH_MM }
   })
-  const last = RING_LOW - LOOP - Math.max(0, low) * STEP_MM + TAG.eye - TAG.height
-  const bottom = last - QUESTION.below - QUESTION.height
+  const last = RING_LOW - LOOP.name - Math.max(0, low) * STEP_MM + TAG.eye - TAG.height
+  const bottom = last - QUESTION.visible
   return { places, question: { x: jitterOf(tags.length), y: bottom + QUESTION.height - TAG.eye, z: FIRST_Z - tags.length * PITCH_MM }, bottom }
 }
 
@@ -61,6 +62,7 @@ const jitterOf = (index: number) => [0, 0.7, -0.6, 0.3, -0.9, 0.8, -0.2, 0.5, -0
 /** The deepest part of the ring with all its tags is so far in front of the wall. */
 export const LEAST_AIR_MM = RING.out + FIRST_Z - RING_TAGS * PITCH_MM - TAG.thickness
 
+if (LOOP.name - LOOP.question < TAG.eye + TAG.eyelet) throw new Error('The first name covers the eyelet of the question.')
 if (PITCH_MM < TAG.thickness + TAG_FRONT) throw new Error('The tags of the ring are too near to each other.')
 
 /** The part of the wall that the reader sees near the ring, in millimeters from the origin of the ring. */
