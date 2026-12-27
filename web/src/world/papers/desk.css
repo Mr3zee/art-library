@@ -72,21 +72,6 @@
   font-size: var(--print);
 }
 
-/* The words change on a card at rest, so the new ones come softly. */
-.reader-card > [data-ink='new'] {
-  animation: card-ink var(--motion-fade) ease-out;
-}
-
-@keyframes card-ink {
-  from {
-    opacity: 0;
-  }
-}
-
-[data-motion='reduced'] .reader-card > [data-ink='new'] {
-  animation: none;
-}
-
 /* The hand takes the card where it has no line to write on. */
 .reader-card {
   cursor: grab;

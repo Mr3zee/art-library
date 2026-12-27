@@ -9,7 +9,7 @@ export const DESK = {
   card: { width: 200, height: 140 },
   inSlot: 20,
   /** The card behind stands higher, so its title is above the one in front. */
-  inSlotBehind: 7.4,
+  inSlotBehind: 8.4,
   /** The cards lean back, in radians. */
   lean: 0.06,
   /** The front board of the drawer, and how far the drawer comes out. */

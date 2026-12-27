@@ -129,6 +129,7 @@ the part of the same board from about 600 mm to 1,200 mm left of the slot.
 - On the walk, the board runs along with the reader. It starts and stops softly, and the key and the tag swing on their hooks.
 - It is there when the account has the role `ADMINISTRATOR`. It arrives after the sign-in: it runs in on the rail from the right, from outside of the view, so it doesn't appear abruptly (P-038). It leaves on the same way.
   The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
+  When the board leaves, the card comes up again as soon as the board is outside of the view.
 - A press starts the walk. At the keeper's side, a press on the key leads back.
 - When something needs attention, the tag has a red edge and another word. The room has no sign for it in the library view, except the letter about the key.
 

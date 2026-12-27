@@ -46,9 +46,9 @@ const STILL_PX = 5
 export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
   const { isCardUp, isOut, cards } = desk
   const isKnown = card.phase !== 'UNKNOWN'
-  /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, and the end of a session. */
+  /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, the end of a session, and a press on a line of the own card. */
   const [shown, setShown] = useState(card)
-  const isSame = (shown.account === null) === (card.account === null) && (shown.phase === 'UNKNOWN') === !isKnown
+  const isSame = (shown.account === null) === (card.account === null) && (shown.phase === 'UNKNOWN') === !isKnown && (card.account === null || shown.form?.kind === card.form?.kind)
   /** The card that goes behind the other one. It keeps its words until the other card covers them. */
   const [leaving, setLeaving] = useState<ReaderCardView | null>(null)
   if (isSame && shown !== card) {
@@ -94,7 +94,7 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
     <DeskPaper engine={engine} name={name} className="reader-card card-behind" size={DESK.card} unit={plan.unit} isInert={!isActive || !cards.hasOther || leaving !== null}>
       <Rules />
       {leaving?.form && isNewCard(leaving) === (name === 'new') ? (
-        <Form key={leaving.form.kind} card={leaving} form={leaving.form} model={null} isActive={false} isPrinted desk={desk} announce={announce} />
+        <Form key={leaving.form.kind} card={leaving} form={leaving.form} model={null} isActive={false} desk={desk} announce={announce} />
       ) : (
         <Blank title={title} library={library} lines={lines} userName={userName} />
       )}
@@ -108,7 +108,7 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
   const isShownOut = shown.account === null
   const hasOther = shown.phase === 'SIGNED_OUT' && !shown.registerRefusal
   const newLines = [t('desk.card.field.display-name'), t('desk.card.field.password'), ...(shown.needsInvite ? [t('desk.card.field.invite')] : [])]
-  const own = form ? <Form key={form.kind} {...side} form={form} isPrinted={leaving !== null} desk={desk} /> : <Account {...side} desk={desk} />
+  const own = form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />
   return (
     <>
       {isShownOut && (isNewFront && form ? front('new', own) : hasOther && behind('new', t('desk.card.title.new'), newLines))}
@@ -171,12 +171,9 @@ interface FormProps extends Omit<SideProps, 'model'> {
   form: ReaderFormView
   /** `null`: the card goes behind the other one, and nobody writes on it. */
   model: ReaderCardViewModel | null
-  /** The words were on the card before, so they don't come as new ink. */
-  isPrinted: boolean
 }
 
-function Form({ card, form, model, desk, isActive, isPrinted, announce }: FormProps) {
-  const [ink] = useState(isPrinted ? 'printed' : 'new')
+function Form({ card, form, model, desk, isActive, announce }: FormProps) {
   const { kind, fields, isSending } = form
   const root = useRef<HTMLFormElement>(null)
   const noteId = useId()
@@ -220,7 +217,7 @@ function Form({ card, form, model, desk, isActive, isPrinted, announce }: FormPr
   const { account } = card
   const title = t(kind === 'REGISTER' ? 'desk.card.title.new' : 'desk.card.title')
   return (
-    <form ref={root} data-ink={ink} aria-label={title} aria-busy={isSending} onSubmit={onSubmit} noValidate>
+    <form ref={root} aria-label={title} aria-busy={isSending} onSubmit={onSubmit} noValidate>
       <header>
         {kind === 'PASSWORD' ? <Written label={t('desk.card.field.reader')} text={account?.displayName ?? ''} /> : name && line(name)}
         <Title text={title} library={card.instance?.name ?? null} />
@@ -346,7 +343,7 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
   }, [code])
   const displayName = account?.displayName ?? ''
   return (
-    <div ref={root} className="card-side" data-ink="new" role="group" aria-label={t('desk.card.title')}>
+    <div ref={root} className="card-side" role="group" aria-label={t('desk.card.title')}>
       <header>
         <div className="card-line">
           <span>{t('desk.card.field.display-name')}</span>
