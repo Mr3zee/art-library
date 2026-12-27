@@ -161,10 +161,15 @@ function addReels(parts: Parts, place: Matrix4) {
   })
 }
 
+/** The cable leaves the side of the lamp house here, through a sleeve of rubber. */
+const EXIT = { x: 110, y: TABLE.height + 44, z: -147 } as const
+/** From the edge of the table up to the lamp house. The cable stays free of the round edge. */
+const OVER_EDGE = [[172.5, TABLE.height - 16, -166], [168.5, TABLE.height + 3, -163], [158, TABLE.height + 22, -157], [141, TABLE.height + 37, -151], [122, EXIT.y - 0.6, -147.4], [EXIT.x - 4, EXIT.y, EXIT.z]] as const
+
 /** The cable goes over the edge of the table and lies on the floor in a slack curve. Its plug is in a socket that two screws hold on the boards. */
 function addCable({ dark, steel, ivory }: Parts, place: Matrix4) {
-  const { height: top } = TABLE
-  dark.add(floorCable([[169, top - 16, -167], [156, top + 5, -162], [134, top + 21, -156], [106, top + 30, -146]]), place)
+  dark.add(floorCable(OVER_EDGE), place)
+  dark.add(farTurned([[6, -1], [6, 1.4], [5.2, 2.2], [4.5, 3], [4.1, 10], [3.6, 11.6], [CABLE_RADIUS, 12]]), chain(place, at(EXIT.x, EXIT.y, EXIT.z), turnZ(-Math.PI / 2)))
   const { radius, height, screws } = SOCKET
   const socket = chain(place, at(SOCKET.x, 0, SOCKET.z))
   ivory.add(farTurned([[radius, 0], [radius, height * 0.4], [radius - 0.7, height * 0.75], [radius - 2.2, height], [PLUG.radius + 2.6, height], [PLUG.radius + 2, height + 1.2], [PLUG.radius + 1, height + 1.2], [PLUG.radius + 0.6, height - 1], [0, height - 1]]), socket)
