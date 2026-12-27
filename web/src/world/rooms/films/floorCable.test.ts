@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Vector3 } from 'three'
+import { PlaneGeometry, Vector3 } from 'three'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { CABLE_RADIUS, contactShade, floorCable, ON_FLOOR, PLUG, SOCKET } from './floorCable.ts'
 
 void test('the cable starts in the sleeve of the plug, lies on the floor, and never goes into it', () => {
@@ -19,6 +20,10 @@ void test('the cable has no sharp bend on the floor', () => {
     const [from, middle, to] = [points[index - 1], points[index], points[index + 1]] as [Vector3, Vector3, Vector3]
     assert.ok(middle.clone().sub(from).angleTo(to.clone().sub(middle)) < 0.95, String(index))
   }
+})
+
+void test('the shadow joins the one of the table in one draw call', () => {
+  assert.doesNotThrow(() => joinGeometries([new PlaneGeometry(430, 330), contactShade()]))
 })
 
 void test('the shadow on the floor looks up', () => {
