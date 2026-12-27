@@ -291,6 +291,43 @@ test('the label touches nothing on its way to the ring and back, with books in t
   })
 })
 
+test('a label whose shelf is taken away at once comes to the reader first, and goes to the ring without a jump', { tag: NIGHTLY }, async ({ page }) => {
+  for (const frames of [2, 4, 5, 6, 7, 10, 16]) {
+    await open(page, 0)
+    const label = await labelOf(page, 'Ideas')
+    await page.evaluate(() => {
+      window.holdClock?.(true)
+      window.room.watchCollisions()
+    })
+    await page.locator(`[data-object="${label}"]`).press('Enter')
+    for (let frame = 0; frame < frames; frame++) await page.evaluate(() => window.stepClock?.())
+    await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    await page.locator('.targets').getByRole('button', { name: 'Other worlds' }).press('Enter')
+    /** The way of the label to the side in each frame in which it is behind the fronts of the furniture, in millimeters. In front of them, it flies. */
+    const { count, longest } = await page.evaluate(async () => {
+      const place = () => window.room.engine.papers.all.find(({ element }) => element.matches('.label-editor'))?.group.position.clone()
+      const steps: number[] = []
+      let count = 0
+      let last = place()
+      for (let frame = 0; frame < 200 && last; frame++) {
+        await window.stepClock?.()
+        const now = place()
+        if (now) count++
+        if (now && Math.min(now.z, last.z) < 0) steps.push(Math.abs(now.x - last.x))
+        last = now
+      }
+      window.holdClock?.(false)
+      return { count, longest: Math.max(0, ...steps) }
+    })
+    await rest(page)
+    // From the shelf to the ring, it is 800 mm.
+    expect.soft(count, `the frames of the way after ${String(frames)} frames`).toBeGreaterThan(20)
+    expect.soft(longest, `the longest step after ${String(frames)} frames`).toBeLessThan(100)
+    expect.soft(await page.evaluate(() => window.room.stopCollisions()?.collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`)), `after ${String(frames)} frames`).toEqual([])
+    await expect(page.locator(RING)).toHaveCount(1)
+  }
+})
+
 test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await removeShelf(page, 'Ideas', 'Other worlds')
