@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
+import { PICTURE_TYPES, readOwnPicture } from './ownPicture.ts'
 
 /** The print of a line on a card by hand. */
 export interface LineForm {
@@ -94,9 +95,9 @@ export function Picture({ cover, isSaving, words, onGlue, onRetry, onRemove }: P
     if (!file || isSaving) return
     setIsReading(true)
     try {
-      const content = await file.arrayBuffer()
+      const { content, type } = await readOwnPicture(file)
       playSound('paper')
-      onGlue(content, file.type)
+      onGlue(content, type)
     } catch {
       // The file is gone, or the browser can't read it. An empty picture shows the reason on the card.
       onGlue(new ArrayBuffer(0), file.type)
@@ -122,7 +123,7 @@ export function Picture({ cover, isSaving, words, onGlue, onRetry, onRemove }: P
         ref={input}
         type="file"
         hidden
-        accept="image/jpeg,image/png,image/webp"
+        accept={PICTURE_TYPES.join(',')}
         onChange={(event) => {
           void glue(event.target.files?.[0])
           // The same file can come again.

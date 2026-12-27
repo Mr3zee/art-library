@@ -201,6 +201,89 @@ test('a book by hand has its own cover, and the card explains a wrong file', asy
   await expect.poll(() => page.evaluate(() => window.room.books.find(({ title }) => title === 'The Winter Garden')?.hasPicture)).toBe(true)
 })
 
+/**
+ * A photo as a phone makes it: larger than the server takes, lying on its side, and with a text in its metadata.
+ * The upper half of the upright photo is red, and the lower half is noise.
+ */
+async function photoOfAPhone(page: Page, secret: string): Promise<Buffer> {
+  const address = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    Object.assign(canvas, { width: 3000, height: 2400 })
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No canvas')
+    const image = context.createImageData(3000, 2400)
+    for (let index = 0; index < image.data.length; index += 4) {
+      const isRed = (index / 4) % 3000 < 1500
+      image.data.set(isRed ? [220, 20, 20, 255] : [Math.random() * 255, Math.random() * 255, Math.random() * 255, 255], index)
+    }
+    context.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/jpeg', 0.95)
+  })
+  const jpeg = Buffer.from(address.slice(address.indexOf(',') + 1), 'base64')
+  // Two fields of EXIF: the description, which has the secret text after the fields, and the orientation 6, which means a quarter turn to the right.
+  const description = Buffer.from(`${secret}\0`)
+  const fields = Buffer.alloc(38)
+  fields.write('MM\0*', 'latin1')
+  fields.writeUInt32BE(8, 4)
+  fields.writeUInt16BE(2, 8)
+  fields.writeUInt32BE(0x010e0002, 10)
+  fields.writeUInt32BE(description.length, 14)
+  fields.writeUInt32BE(fields.length, 18)
+  fields.writeUInt32BE(0x01120003, 22)
+  fields.writeUInt32BE(1, 26)
+  fields.writeUInt16BE(6, 30)
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), fields, description])
+  const head = Buffer.from([0xff, 0xe1, 0, 0])
+  head.writeUInt16BE(exif.length + 2, 2)
+  return Buffer.concat([jpeg.subarray(0, 2), head, exif, jpeg.subarray(2)])
+}
+
+/** The numbers of all fields in the EXIF data of a JPEG, with the ones of the inner list of the camera (0x8769). */
+function exifFields(jpeg: Buffer): number[] {
+  const start = jpeg.indexOf('Exif\0\0', 0, 'latin1') + 6
+  if (start < 6) return []
+  const tiff = jpeg.subarray(start)
+  const isLittle = tiff.toString('latin1', 0, 2) === 'II'
+  const short = (at: number) => (isLittle ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at))
+  const long = (at: number) => (isLittle ? tiff.readUInt32LE(at) : tiff.readUInt32BE(at))
+  const list = (at: number): number[] => Array.from({ length: short(at) }, (_, index) => at + 2 + index * 12)
+    .flatMap((field) => [short(field), ...(short(field) === 0x8769 ? list(long(field + 8)) : [])])
+  return list(long(4))
+}
+
+/** Safari writes its own EXIF data into each JPEG: the resolution, the orientation, the color space, and the size. Nothing of it comes from the photo. */
+const HARMLESS_FIELDS = [0x0112, 0x011a, 0x011b, 0x0128, 0x0213, 0x8769, 0x9000, 0x9101, 0xa000, 0xa001, 0xa002, 0xa003, 0xa406]
+
+test('a large photo from a phone gets small and upright before the upload, and its metadata stays on the device', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  const photo = await photoOfAPhone(page, 'canary of the place')
+  expect(photo.length).toBeGreaterThan(2 * 1024 * 1024)
+  expect(photo.includes('canary of the place')).toBe(true)
+  expect(exifFields(photo)).toEqual([0x010e, 0x0112])
+  await card(page).locator('input[type=file]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo })
+  const picture = card(page).getByRole('img', { name: 'The cover on the card' })
+  await expect(picture).toBeVisible()
+  // The server in the memory of the page gives back the bytes of the upload.
+  const sent = await picture.evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    Object.assign(canvas, { width: 10, height: 10 })
+    const context = canvas.getContext('2d')
+    context?.drawImage(image, 0, 0, 10, 10)
+    return { address: image.src, width: image.naturalWidth, height: image.naturalHeight, top: [...(context?.getImageData(5, 1, 1, 1).data ?? [])] }
+  })
+  expect(sent.address).toMatch(/^data:image\/jpeg;base64,/)
+  const bytes = Buffer.from(sent.address.slice(sent.address.indexOf(',') + 1), 'base64')
+  expect(bytes.length).toBeLessThanOrEqual(2 * 1024 * 1024)
+  expect(bytes.includes('canary')).toBe(false)
+  expect(exifFields(bytes).filter((field) => !HARMLESS_FIELDS.includes(field))).toEqual([])
+  expect([sent.width, sent.height]).toEqual([1600, 2000])
+  expect(sent.top[0]).toBeGreaterThan(180)
+  expect(sent.top[1]).toBeLessThan(60)
+})
+
 /** Adds a book by hand to the shelf Ideas, and opens it. */
 async function openOwnBook(page: Page, title: string) {
   await openDrawer(page)

@@ -37,7 +37,7 @@ Use this for a book that the catalog doesn't know.
 1. Press a drawer, and then the tab "By hand".
 2. Write the title. All other lines are optional. Put commas between the authors.
 3. "Turn it over" shows the other side, with the subtitle, the ISBN, the pages, the language, and the size of the book. With the size, the book in the room has the measures of your real one.
-4. "Glue a picture" adds a cover from your computer: a JPEG, PNG, or WebP picture with at most 2 MiB.
+4. "Glue a picture" adds a cover from your computer: a JPEG, PNG, or WebP picture. Your browser makes a large photo smaller before it sends it, and leaves out the place and the time of the photo.
 5. Press "Write it down", and choose the place of the book.
 
 "Tear it up" forgets the card.
