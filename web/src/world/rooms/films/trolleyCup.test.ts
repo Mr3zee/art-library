@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3, type BufferAttribute } from 'three'
-import { tokens } from '../../../design/design.ts'
+import design from '../../../design/warm-study.design.json' with { type: 'json' }
 import { trolleyCup } from './trolleyCup.ts'
 
 /** The post stands in the middle of its place, and the things begin where this place ends. */
-const WAY = tokens['size.cart-post'] / 2
+const WAY = design.tokens['size.cart-post'] / 2
 
 void test('there is air between a cup and the things that go past it, and its other sides are round', () => {
   for (const up of [1, -1] as const) {
