@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { writePage, type Entry } from '../catalog/html.ts'
 import type { Result } from '../catalog/results.ts'
 import type { Step } from '../catalog/review.ts'
+import type { Terms } from '../catalog/terms.ts'
 import { test } from './silent.ts'
 
 /** The page of the catalog, opened from the disk as a reader can do it. It has one element, whose motion is a white box that goes to the right. */
@@ -27,6 +28,16 @@ const FRAMES = [
   { x: 200, y: 80, width: 80, height: 40, left: 8, top: 296, milliseconds: 1400 },
 ]
 
+const TERMS: Terms = {
+  things: [
+    { name: 'White box', also: ["the box's ring"], text: 'A box that goes to the right.', where: 'Zone', elements: ['box'] },
+    { name: 'Lid', text: 'The upper side of the box.', where: 'On the box', shownIn: ['box', 'gone'] },
+    { name: 'Lift', text: 'It carries a box.', where: 'Zone', planned: ['P-1'] },
+  ],
+  motions: [{ name: 'Goes', text: 'It moves to the right.', shownIn: ['other'] }],
+  work: [{ name: 'Ring road', text: 'A word of the work.' }],
+}
+
 /** @param marks the marks in the database, or `null` for a page without one */
 async function openPage(page: Page, directory: (name: string) => string, marks: Record<string, { pictures: string; at: string }> | null) {
   const still = { state: 'At rest', light: 'day', view: 'front', file: '', ...SIZE, zoom: 1, look: '', mask: null } as const
@@ -41,7 +52,7 @@ async function openPage(page: Page, directory: (name: string) => string, marks: 
     sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames: FRAMES } } },
   })
   writeFileSync(directory('box.webp'), Buffer.from(BOX, 'base64'))
-  writeFileSync(directory('index.html'), writePage(['box', 'other', 'third'].map(entry), [], { commit: 'aaaaaaaa', date: result.date, files: [], elements: {}, changed: null, before: null }))
+  writeFileSync(directory('index.html'), writePage(['box', 'other', 'third'].map(entry), [], { commit: 'aaaaaaaa', date: result.date, files: [], elements: {}, changed: null, before: null }, TERMS))
   if (marks) {
     await page.addInitScript((start) => {
       const store = new Map(Object.entries(start))
@@ -196,5 +207,38 @@ test('the page of the catalog has a second review button below the last picture'
   await expect(buttons).toHaveText(['Undo', 'Undo'])
   await buttons.last().click()
   await expect(page.locator('#box .review .badge')).toHaveText(['Not reviewed yet', 'Not reviewed yet'])
+  expect(errors).toEqual([])
+})
+
+test('the page of the catalog has a dictionary with a search', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const errors = await openPage(page, (name) => info.outputPath(name), null)
+  await page.getByRole('link', { name: 'Dictionary of names' }).click()
+  const field = page.getByRole('searchbox', { name: 'Find a name' })
+  await expect(field).toBeInViewport()
+  const shown = () => page.locator('.term:visible h4').allTextContents()
+  expect(await shown()).toEqual(['White box', 'Lid', 'Lift Planned, P-1', 'Goes', 'Ring road'])
+  // The small picture is a part of the sheet of the element.
+  await expect.poll(() => placesOf(page, '#term-white-box canvas')).not.toEqual([])
+  await expect(page.locator('#term-lift canvas')).toHaveCount(0)
+
+  // A phone writes this apostrophe.
+  await field.fill('The Box’s RING')
+  expect(await shown()).toEqual(['White box'])
+  await field.fill('ring')
+  await expect(page.locator('#found')).toHaveText('2 of 5 entries')
+  await field.fill('upper')
+  expect(await shown()).toEqual(['Lid'])
+  await field.fill('zebra')
+  await expect(page.locator('#no-term')).toBeVisible()
+
+  // A link to an entry that the search hides shows all entries again.
+  await page.locator('#box').getByRole('link', { name: 'White box' }).click()
+  await expect(page.locator('#term-white-box')).toBeInViewport()
+  await expect(field).toHaveValue('')
+  await expect(page.locator('#term-lid .links a')).toHaveText(['box'])
+  await page.locator('#term-goes .links a').click()
+  await expect(page.locator('#other h3')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(errors).toEqual([])
 })

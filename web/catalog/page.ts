@@ -4,12 +4,14 @@ import { launch, prepare } from '../scale/silent.ts'
 import { readAudit, readShared } from './audit.ts'
 import { compareShoots, filesOf, type Shoot } from './compare.ts'
 import { ELEMENTS } from './elements.ts'
-import { motionKey, stillKey, writePage, type Build, type Entry, type Region, type Sheet } from './html.ts'
+import { motionKey, writePage, type Build, type Entry, type Region, type Sheet } from './html.ts'
 import { nextLook, type Look } from './look.ts'
+import { stillKey } from './markup.ts'
 import { currentCommit, dateOf, OUT, readResult, shotOf, type Result } from './results.ts'
 import { layoutSheet } from './sheet.ts'
 import { compose, openDesk } from './shots.ts'
 import { STAGED } from './staged.ts'
+import { TERMS } from './terms.ts'
 
 const HELP = `Builds the page of the catalog from the pictures of pnpm catalog:shoot.
 
@@ -117,7 +119,7 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
     await browser.close()
   }
   const page: Build = { commit: currentCommit(), date, files: [], elements, changed: last ? changed : null, before: last && { commit: last.commit, date: last.date } }
-  write('index.html', writePage(entries, readShared(), page))
+  write('index.html', writePage(entries, readShared(), page, TERMS))
   // The pictures of an element that is gone stay from the last build. build.json names the files of the build, so only those go.
   for (const name of last?.files ?? []) if (!written.has(name) && existsSync(`${to}/${name}`)) unlinkSync(`${to}/${name}`)
   writeFileSync(memory, JSON.stringify({ ...page, files: [...written] }))

@@ -1,8 +1,11 @@
 import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from './audit.ts'
+import { DICTIONARY_SCRIPT, DICTIONARY_STYLES, writeDictionary, writeNames } from './dictionary.ts'
 import { chooseSteps, type Frame } from './frames.ts'
 import type { Look } from './look.ts'
+import { escape, stillKey } from './markup.ts'
 import { dateOf, type Result } from './results.ts'
 import { reasonOf } from './review.ts'
+import type { Terms } from './terms.ts'
 import type { WorldElement } from './types.ts'
 
 export interface Region { x: number; y: number; width: number; height: number }
@@ -26,7 +29,6 @@ export interface Sheet {
   motions: Record<string, { file: string; width: number; height: number; frames: Frame[] }>
 }
 
-export const stillKey = ({ state, view, light }: Pick<Result['stills'][number], 'state' | 'view' | 'light'>) => `${state}, ${view}, ${light}`
 export const motionKey = ({ motion, light }: Pick<Result['motions'][number], 'motion' | 'light'>) => `${motion}, ${light}`
 
 export interface Build {
@@ -59,7 +61,6 @@ const MEANINGS: Readonly<Record<AuditState, string>> = {
   Passed: 'The critic and the coordinator found nothing more.',
 }
 
-const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const keyOf = (text: string) => text.toLowerCase().replaceAll(/[^a-z]+/g, '-')
 
 /** One picture of a sheet. It is cut out of the sheet, so an element has only one file. */
@@ -96,7 +97,7 @@ function motionsOf({ result, sheet }: Entry): string {
 /** The mark of the reader. The script shows it when the page has its database. */
 const REVIEW = ' <span class="review" hidden><span class="badge"></span> <button type="button">Mark as reviewed</button> <span class="review-error" role="status"></span></span>'
 
-function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFault & { key: string })[]): string {
+function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFault & { key: string })[], terms: Terms): string {
   const { element, audit, result, sheet, look } = entry
   const stamp = look?.stamp ?? null
   const errors = sheet ? (result?.errors ?? []) : ['There are no pictures.', ...(result?.errors ?? [])]
@@ -111,7 +112,7 @@ function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFa
   ] as const
   return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}" data-history="${escape(JSON.stringify(look?.history ?? []))}"`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
 <h3><a href="#${element.id}">${escape(element.name)}</a> <code>${element.id}</code></h3>
-<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>${stamp === null ? '' : '<p class="reason" hidden></p>'}
+<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>${stamp === null ? '' : '<p class="reason" hidden></p>'}${writeNames(element.id, terms)}
 ${audit.findings.length > 0 ? `<ul class="findings">${audit.findings.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
 ${shared.length > 0 ? `<p class="shared">Also in many elements: ${shared.map(({ key, name }) => `<a href="#${key}">${escape(name)}</a>`).join(', ')}</p>` : ''}
 ${errors.length > 0 ? `<ul class="errors">${errors.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
@@ -123,7 +124,7 @@ ${notes.length > 0 ? `<ul class="notes">${notes.map((each) => `<li>${escape(each
 }
 
 /** The complete page. It has its styles and its script in it, and it uses only the pictures beside it. */
-export function writePage(entries: readonly Entry[], shared: readonly SharedFault[], build: Build): string {
+export function writePage(entries: readonly Entry[], shared: readonly SharedFault[], build: Build, terms: Terms): string {
   const faults = shared.map((fault) => ({ ...fault, key: `fault-${keyOf(fault.name).replaceAll(/^-|-$/g, '')}` }))
   const nameOf = new Map(entries.map(({ element }) => [element.id, element.name]))
   const count = (state: string) => entries.filter(({ audit }) => audit.state === state).length
@@ -137,11 +138,12 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
   const changed = build.changed === null ? 'This is the first build.' : build.changed.length === 0 ? 'No element has other pictures than in the last build.' : `${String(build.changed.length)} ${build.changed.length === 1 ? 'element has' : 'elements have'} other pictures than in the last build.`
   const others = entries.filter(isChanged)
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Catalog of the world elements</title><meta name="claude:search" content="A catalog of every object of a 3D library app, each shown alone on a neutral ground: bookcase, books, film cans, desk, lamps, papers, and more. Each entry has views by day and at night, a near crop, its states, each motion as a frame strip and a looping picture, and its state in a visual audit with the open findings. Filter by room and by state; click a picture for full size.">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Catalog of the world elements</title><meta name="claude:search" content="A catalog of every object of a 3D library app, each shown alone on a neutral ground: bookcase, books, film cans, desk, lamps, papers, and more. Each entry has views by day and at night, a near crop, its states, each motion as a frame strip and a looping picture, and its state in a visual audit with the open findings. Filter by room and by state; click a picture for full size. A dictionary with a search explains each name.">
 <style>${STYLES}</style></head><body>
-<header><h1>Catalog of the world elements</h1>
+<header id="top"><h1>Catalog of the world elements</h1>
 <p>Each element of the rooms, alone, drawn by the product itself. ${String(entries.length)} elements, ${String(entries.reduce((sum, { result }) => sum + (result?.motions.length ?? 0), 0))} recorded motions.</p>
 <p class="stamp">Commit <code>${build.commit}</code>, ${dateOf(build.date)}. ${build.before ? `The last build was <code>${build.before.commit}</code>, ${dateOf(build.before.date)}. ` : ''}${changed}</p>${others.length > 0 ? `<details class="stamp"><summary>New pictures</summary><ul>${others.map(link).join('')}</ul></details>` : ''}
+<p><a class="way" href="#dictionary">Dictionary of names</a></p>
 <form id="filters"><fieldset><legend>State</legend><label><input type="radio" name="state" value="" checked> All ${String(entries.length)}</label>${AUDIT_STATES.map((state) => `<label><input type="radio" name="state" value="${keyOf(state)}"> ${escape(state)} ${String(count(state))}</label>`).join('')}</fieldset>
 <fieldset><legend>Room</legend><label><input type="radio" name="room" value="" checked> All</label>${groups.map(({ room, name, own }) => `<label><input type="radio" name="room" value="${room}"> ${name} ${String(own.length)}</label>`).join('')}</fieldset>
 <fieldset id="reviews" hidden><legend>Your review</legend>${REVIEWS.map(([value, text]) => `<label><input type="radio" name="review" value="${value}"${value === '' ? ' checked' : ''}> ${text} <span></span></label>`).join('')}</fieldset><p id="no-reviews" class="stamp" role="status">Your review marks load.</p></form></header>
@@ -155,8 +157,9 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
 <section class="faults"><h2>The same in many elements <small>${String(faults.length)}</small></h2><p>One change of a shared material or motion can repair many elements.</p>${faults.map(({ key, name, look, elements }) => `<article id="${key}" class="fault"><h3>${escape(name)} <small>${String(elements.length)} elements</small></h3><p>${escape(look)}</p><details><summary>The elements</summary><ul>${elements.map((id) => `<li><a href="#${id}">${escape(nameOf.get(id) ?? id)}</a></li>`).join('')}</ul></details></article>`).join('')}</section>
 <div class="urgent">${urgent.join('')}</div>
 <nav aria-label="Contents"><details><summary>Contents</summary>${groups.map(({ name, zones }) => `<h2>${name}</h2>${zones.map(({ zone, own }) => `<h3>${escape(zone)} <small>${String(own.length)}</small></h3><ul>${own.map(link).join('')}</ul>`).join('')}`).join('')}</details></nav>
-${groups.map(({ name, zones }) => `<section class="room"><h2>${name}</h2>${zones.map(({ zone, own }) => `<section class="zone"><h2>${escape(zone)}</h2>${own.map((entry) => writeEntry(entry, isChanged(entry), faults.filter(({ elements }) => elements.includes(entry.element.id)))).join('\n')}</section>`).join('')}</section>`).join('')}
-<p id="nothing" hidden>No element has this state in this room.</p></main>
+${groups.map(({ name, zones }) => `<section class="room"><h2>${name}</h2>${zones.map(({ zone, own }) => `<section class="zone"><h2>${escape(zone)}</h2>${own.map((entry) => writeEntry(entry, isChanged(entry), faults.filter(({ elements }) => elements.includes(entry.element.id)), terms)).join('\n')}</section>`).join('')}</section>`).join('')}
+<p id="nothing" hidden>No element has this state in this room.</p>
+${writeDictionary(terms, entries)}</main>
 <dialog id="full" aria-label="Picture in full size"><button type="button" id="shut">Close</button><div></div></dialog>
 <script>${SCRIPT}</script></body></html>
 `
@@ -192,7 +195,7 @@ button{font:inherit}.stepper button,.review button{font-size:14px;color:inherit;
 #full svg,#full canvas{display:block;max-width:none;height:auto;margin:auto}#shut{position:fixed;right:12px;top:12px;font:inherit;padding:8px 14px;z-index:1}
 [hidden]{display:none!important}
 @media(max-width:700px){.pair,.motion-pictures{grid-template-columns:1fr}dt{flex-basis:92px}.states div{display:block}}
-`
+${DICTIONARY_STYLES}`
 
 const SCRIPT = `
 const make=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node}
@@ -320,7 +323,9 @@ const full=document.getElementById('full')
 let large=null
 document.addEventListener('click',(event)=>{
   const link=event.target.closest('a[href^="#"]')
-  if(link&&document.getElementById(link.hash.slice(1))?.hidden){form.reset();filter()}
+  const goal=link&&document.getElementById(link.hash.slice(1))
+  if(goal?.hidden&&goal.matches('.term')){words.value='';search()}
+  else if(goal?.hidden){form.reset();filter()}
   const picture=event.target.closest('.picture')
   if(!picture)return
   const host=picture.closest('.player')
@@ -342,6 +347,7 @@ document.addEventListener('click',(event)=>{
 full.addEventListener('close',()=>{large?.load(false);large=null;full.lastElementChild.replaceChildren()})
 document.getElementById('shut').addEventListener('click',()=>full.close())
 
+${DICTIONARY_SCRIPT}
 const reasonOf=${reasonOf.toString()}
 
 // The marks of the reader: the collection "reviews" has one document for each element, { pictures, at }.
