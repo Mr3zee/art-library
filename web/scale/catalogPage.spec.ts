@@ -123,6 +123,8 @@ test('the page of the catalog draws the steps of a motion beside each other from
   await steps.scrollIntoViewIfNeeded()
   for (const step of [0, 1, 2, 3, 4]) await expect.poll(() => placesOf(page, '#box .strip canvas', inStep(step))).toEqual([step + 1])
 
+  // The full size has 2400 pixels, and a picture of the browser shows only the part in the window.
+  await page.setViewportSize({ width: 2500, height: 800 })
   await steps.click()
   for (const step of [0, 2, 4]) await expect.poll(() => placesOf(page, '#full canvas', inStep(step))).toEqual([step + 1])
   await expect(page.locator('#full .stepper')).toHaveCount(0)
