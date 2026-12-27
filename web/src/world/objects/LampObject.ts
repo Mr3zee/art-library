@@ -136,7 +136,7 @@ export class LampObject implements Body {
   private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
-  private readonly sway = new Spring(0, 0.002, { duration: 0.62, bounce: 0.7 })
+  private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   private readonly filament = new Filament(tokens['motion.light'] / 700)
   /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
   private eye = 1

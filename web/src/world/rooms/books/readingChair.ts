@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Euler, Matrix4, PlaneGeometry, Quaternion, Shape, Vector3 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { paintNamed } from '../../materials/paintNamed.ts'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
 import { extrude, slab, tube } from '../../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
@@ -10,6 +11,8 @@ import type { Extension, Piece } from '../RoomDescription.ts'
 
 /** The body of the chair without its arms, and the height of its lower edge. */
 const CHAIR = { width: 262, low: 46, turn: 0.2 }
+/** The legs, from the middle of the chair. */
+const LEGS = [[-CHAIR.width / 2 + 24, 66], [CHAIR.width / 2 - 24, 66], [-CHAIR.width / 2 + 34, -66], [CHAIR.width / 2 - 34, -66]] as const
 /** The chair stands at the left, and the table at the right, both from the middle of the extension. */
 const PLACES = { chair: { x: -40, z: -92 }, table: { x: 154, z: -70 } }
 const TABLE = { height: 196, radius: 57 }
@@ -140,7 +143,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   add(pad(FIELD), chain(at(0, low + 24.5, 80), turnX(Math.PI / 2)), 1.06)
   for (let index = 0; index <= 30; index++) nail(-90 + index * 6, low + 9.4, 84.7)
 
-  for (const [x, z] of [[-width / 2 + 24, 66], [width / 2 - 24, 66], [-width / 2 + 34, -66], [width / 2 - 34, -66]] as const) {
+  for (const [x, z] of LEGS) {
     wood.addTurned(turned([[0, 16], [6, 16], [8, 20], [6.6, 23.4], [11, 31], [13, 39], [11, 48], [0, 48]]), chain(place, at(x, 0, z)), Math.round(x + 200))
     addCastor(brass, chain(place, at(x, 0, z), turnY(0.5 + ((x * 0.031 + z * 0.017) % 0.8))))
   }
@@ -214,7 +217,10 @@ export const readingChair: Extension = {
     const table = at(middle + PLACES.table.x, floor, PLACES.table.z)
     addTable(parts.wood, table)
     addOpenBook(cover, pages, parts.brass, chain(table, at(-2, TABLE.height, 4), turnY(0.5)))
-    const shade = (x: number, z: number, width: number, depth: number): Piece => ({ geometry: new PlaneGeometry(width, depth).rotateX(-Math.PI / 2).translate(x, floor + 0.35, z), material: footShade, castsShadow: false, receivesShadow: false })
+    const shade = (x: number, z: number, width: number, depth: number, height = 0.35) => new PlaneGeometry(width, depth).rotateX(-Math.PI / 2).translate(x, floor + height, z)
+    // The wheels stand on the floor, so a small and dark shade is under each of them.
+    const wheels = LEGS.map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(chair)).map(({ x, z }) => shade(x, z, 34, 27, 0.5))
+    const shades = joinGeometries([shade(middle + PLACES.chair.x, PLACES.chair.z, 420, 330), shade(middle + PLACES.table.x, PLACES.table.z, 210, 190), ...wheels])
     return [
       { geometry: parts.leather.build(), material: paintNamed(materials, 'leather'), name: 'chair' },
       { geometry: parts.wood.build(), material: wood, name: 'chair' },
@@ -222,8 +228,7 @@ export const readingChair: Extension = {
       { geometry: parts.brass.build(), material: brass, name: 'chair', castsShadow: false },
       { geometry: cover.build(), material: paintNamed(materials, 'cover'), name: 'chair' },
       { geometry: pages.build(), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
-      shade(middle + PLACES.chair.x, PLACES.chair.z, 420, 330),
-      shade(middle + PLACES.table.x, PLACES.table.z, 210, 190),
+      { geometry: shades, material: footShade, castsShadow: false, receivesShadow: false },
     ]
   },
 }
