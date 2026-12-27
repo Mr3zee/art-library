@@ -1,5 +1,6 @@
 import { Group, Mesh, PlaneGeometry, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { smooth } from '../books/pose.ts'
 import { PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm.ts'
@@ -7,17 +8,21 @@ import { joinGeometries } from '../objects/joinGeometries.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import type { Point } from '../papers/cutOut.ts'
-import { Spring, type Motor } from '../springs.ts'
+import type { Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
 
 /** The envelope is larger than its sheet by this at each side, in units of the sheet. */
 export const MARGIN = 3.4
 /** The opening for the sheet goes down to this part of the height in the middle. The flap covers it. */
 const MOUTH = ENVELOPE.flap - 0.12
-/** The flap opens in this part of the motion. Then the envelope goes down, and the sheet stays. */
-const FLAP = 0.4
-const SHUT = 0.01
-const OPEN = { duration: (tokens['motion.open'] / 1000) * 1.5, bounce: 0 }
+/**
+ * The motion in seconds. The flap opens, and just before it lies behind the sheet, the hand lets the envelope go. The envelope falls faster and faster
+ * until it is below the window, and the sheet stays. On its way back, the envelope comes up fast and slows down around the sheet.
+ */
+const FLAP = (tokens['motion.open'] / 1000) * 0.62
+const FALL = (tokens['motion.open'] / 1000) * 0.66
+const LETS_GO = FLAP * 0.9
+const WHOLE_WAY = LETS_GO + FALL
 /** The inner side has a darker lining, and the strip of the gum at the edge of the flap is bare. */
 const TINT = { lining: 0.72, gum: 0.95 }
 const GUM = 0.9
@@ -51,6 +56,16 @@ const layersOf = (style: EnvelopeStyle): Layer[] => {
   ]
 }
 
+/** The sheet was folded one time, so a soft crease goes over its middle: it is dark where the paper goes in, and light where it comes out again. */
+const CREASE = [[-2.6, 1], [-1.1, 0.975], [-0.35, 0.93], [0, 0.86], [0.3, 1.05], [1, 1.025], [2.4, 1]] as const
+const creaseOf = (width: number, height: number) => new LiveForm([{
+  columns: 2, rows: CREASE.length, out: [0, 0, 1],
+  at: (column, row, spot) => {
+    const [y, tint] = CREASE[row] ?? CREASE[0]
+    Object.assign(spot, { x: (column - 0.5) * width, y: y + height * 0.02, z: 0.03, tint })
+  },
+}]).geometry
+
 interface EnvelopeParts {
   materials: Materials
   motor: Motor
@@ -77,7 +92,8 @@ export class Envelope3D {
   private readonly bent = { fold: 0, end: 0 }
   private readonly sheet: Mesh
   private readonly shade: Mesh
-  private readonly open = new Spring(0, 0.002, OPEN)
+  /** The time of the motion, from 0 for a shut envelope. */
+  private readonly open = { now: 0, target: 0 }
   private onEnd: (() => void) | null = null
   private readonly size
 
@@ -92,7 +108,9 @@ export class Envelope3D {
       made.castShadow = made.receiveShadow = true
       return made
     }
-    this.sheet = mesh(cutPaper(WHOLE, width, height, 1))
+    const [flat, crease] = [cutPaper(WHOLE, width, height, 1), creaseOf(width, height)]
+    this.sheet = mesh(joinGeometries([flat, crease]))
+    for (const part of [flat, crease]) part.dispose()
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
     const body = PAPER_TINT.body * style.tint
     // The lining is darker below the mouth, where less light comes in.
@@ -151,14 +169,14 @@ export class Envelope3D {
   /** The sheet comes out. */
   unfold() {
     this.onEnd = null
-    this.open.aim(1)
+    this.open.target = WHOLE_WAY
     this.spec.motor.start(this.step)
   }
 
   /** The sheet goes in, and the flap shuts. */
   fold(onEnd: () => void) {
     this.onEnd = onEnd
-    this.open.aim(0)
+    this.open.target = 0
     this.spec.motor.start(this.step)
   }
 
@@ -171,15 +189,15 @@ export class Envelope3D {
 
   /** For the tests: from 0 for a shut envelope to 1 for a sheet without its envelope. */
   get openness(): number {
-    return this.open.value
+    return this.open.now / WHOLE_WAY
   }
 
   private readonly step = (seconds: number): boolean => {
-    // The last part of the way shows no change, and the next motion waits for its end.
-    const isMoving = this.open.step(seconds) && !(this.open.target === 0 && this.open.value < SHUT)
-    if (!isMoving) this.open.jump(this.open.target)
+    const { open } = this
+    const left = open.target - open.now
+    open.now = prefersReducedMotion() || Math.abs(left) <= seconds ? open.target : open.now + Math.sign(left) * seconds
     this.place()
-    if (isMoving) return true
+    if (open.now !== open.target) return true
     const { onEnd } = this
     this.onEnd = null
     onEnd?.()
@@ -187,12 +205,13 @@ export class Envelope3D {
   }
 
   private place() {
-    const { value } = this.open
-    const turn = smooth(0, FLAP, value)
-    const sunk = Math.max(0, (value - FLAP * 0.92) / (1 - FLAP * 0.92))
-    const down = sunk ** 1.6 * this.spec.depth()
+    const { now } = this.open
+    const isOut = now === WHOLE_WAY
+    const turn = smooth(0, FLAP, now)
+    // A thing that falls has twice the way of its first half in its second one, and more.
+    const down = Math.max(0, (now - LETS_GO) / FALL) ** 2 * this.spec.depth()
     this.envelope.position.y = -down
-    this.envelope.visible = value < 1
+    this.envelope.visible = !isOut
     // The finger lifts the end of the flap, and its fold follows. A flat flap lies on the envelope, and an open one is behind the sheet.
     const lead = 0.17 * Math.sin(Math.PI * turn)
     Object.assign(this.bent, { fold: Math.PI * (turn - lead * 0.6), end: Math.PI * (turn + lead * 0.9) })
@@ -202,7 +221,7 @@ export class Envelope3D {
     const x = (share: number) => share * width - MARGIN
     const y = (share: number) => share * height - MARGIN + down
     const middle = { x: x(0.5), y: y(MOUTH) }
-    if (value === 1) this.spec.onShow(null)
+    if (isOut) this.spec.onShow(null)
     else if (turn < 1) {
       // The flap still covers the upper part of the opening.
       const edge = Math.max(0, Math.cos(this.bent.fold)) * this.spec.style.flap
