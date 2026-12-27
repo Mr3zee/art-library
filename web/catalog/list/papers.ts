@@ -146,7 +146,7 @@ export const PAPERS: readonly WorldElement[] = [
       if (!box) throw new Error('The card has no upper edge.')
       const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       await drag(page, step, from, { x: from.x, y: from.y + 90 }, 30)
-    } }],
+    } }, { name: 'The card comes back with other words', how: 'Press the line with the password on your own card.', url: '/', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: inTurn(pressed('desk-call'), takePointerAway), play: word('Write a new password') }],
   },
   {
     ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell', 'piece:bookcase'], fit: ['objects.deskBell'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20],

@@ -4,7 +4,7 @@ import { SolidBuilder } from './SolidBuilder.ts'
 /** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell: a rolled edge, a low dome, and a soft bump over the button. */
 const OUTLINE = [
   [21.8, 1], [22.8, 0.5], [24.2, 1.4], [24.9, 3.2], [24.4, 5.2], [22.9, 6.4], [22.7, 8.2], [22.4, 12], [21.3, 16.5], [18.9, 21], [15.3, 24.7],
-  [11.5, 27.1], [8.7, 28.6], [7.2, 29.9], [6.6, 31.4], [6, 33], [4.7, 34.5], [2.6, 35.3], [0, 35.45],
+  [11.5, 27.1], [8.7, 28.6], [7.2, 29.9], [6.6, 31.1], [6, 32.4], [4.7, 33.6], [2.6, 34.3], [0, 34.45],
 ] as const
 /** The parts around the cap. */
 const ROUND = 80

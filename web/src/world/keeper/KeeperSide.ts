@@ -142,9 +142,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get holdsCards(): boolean {
-    const { way, boardX, away } = this.key
-    // Without the role, the card comes when the board is out of the view, also when the board isn't at the end of its way.
-    if (!this.state.isKeeper && way.target === 0 && isOutOfView(boardX, away)) return false
+    const { way } = this.key
     if (!way.isAtRest) return true
     // A new key waits until the card is down. A key that has to go doesn't wait: the card makes way for it.
     if (this.state.isKeeper) return way.value === 0 && this.desk.cards.isAllGone && this.desk.walk.isHome
@@ -157,7 +155,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || !this.key.way.isAtRest || this.key.isSwinging
+    return this.holdsCards || this.key.isSwinging
   }
 
   readonly step = (seconds: number) => {
@@ -172,6 +170,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
       } else if (!way.isAtRest || (desk.cards.isAllGone && desk.walk.isHome)) way.aim(goal)
     }
     way.step(seconds)
+    // Nobody sees the rest of the way, and the card comes only when the key and its board are gone.
+    if (goal === 0 && !way.isAtRest && way.target === 0 && isOutOfView(key.boardX, key.away)) way.jump(0)
     // The board has its new place after the last step, see `show`.
     key.swing(seconds, seconds > 0 && this.boardWas !== null ? (key.boardX - this.boardWas) / seconds : 0)
     this.boardWas = key.boardX
