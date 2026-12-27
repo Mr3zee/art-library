@@ -12,8 +12,8 @@ export const KEY_PLACE = { atCard: 139, atKeeper: -654, z: 118, halfWidth: 48 } 
 /** The largest object of the keeper's side is at the middle. When a window can't show it from both ends, it has a stop of its own. */
 const LARGEST_HALF = 120
 const MARGIN = 8
-/** The soft shadow of the board goes so far beyond its foot. */
-const SHADE = 60
+/** The board gets slower at the end of its way. This part is outside of the view, so the board doesn't stop at the edge of the window. */
+const BEYOND = 300
 
 /**
  * The places where the reader stops at the keeper's side, from the card to the far end. A wide window has one stop. Each
@@ -34,7 +34,7 @@ export function keeperStops({ width, plan }: { width: number; plan: Pick<DeskPla
 /** The place of the key board at the right of the view, for a reader without the key. Neither the board nor its shadow is in the window there. */
 export function keyAway({ width, plan }: { width: number; plan: Pick<DeskPlan, 'distance' | 'unit'> }): number {
   const half = width / 2 / plan.unit
-  return Math.max(KEY_PLACE.atCard, half + KEY_PLACE.halfWidth + SHADE)
+  return Math.max(KEY_PLACE.atCard, half + KEY_PLACE.halfWidth + BEYOND)
 }
 
 export const nearestStop = (stops: readonly number[], x: number): number =>

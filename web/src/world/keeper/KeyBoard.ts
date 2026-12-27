@@ -52,7 +52,7 @@ export class KeyBoard {
     for (const mesh of [foot, frame, felt]) mesh.userData[SOLID] = true
     this.body.position.y = FOOT.floor
     this.body.rotation.x = -LEAN
-    const onFelt: Mesh<BufferGeometry>[] = OF_KEY.map(([x, y, width, height]) => new Mesh(new PlaneGeometry(width, height).translate(HANG.x + x, HANG.y + y, 0.04), footShade))
+    const onFelt: Mesh[] = OF_KEY.map(([x, y, width, height]) => new Mesh(new PlaneGeometry(width, height).translate(HANG.x + x, HANG.y + y, 0.04), footShade))
     onFelt.push(new Mesh(sheetShade(OF_TAG).translate(0, 0, 0.02), footShade))
     this.body.add(frame, felt, ...onFelt, new Mesh(buildFittings(), deskBrass))
     const onDesk = ON_DESK.map((shade, index) => new Mesh(sheetShade(shade).rotateX(-Math.PI / 2).translate(0, 0.2 + index * 0.05, 0), footShade))
