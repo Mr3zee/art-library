@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { removeShelves } from '../catalog/drives.ts'
 import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -337,6 +338,59 @@ test('the ring isn’t in front of the spare label holder, and nothing is in fro
   await rest(page)
   expect(await page.evaluate(() => [window.room.coversOf('spareLabel'), window.room.coversOf('oldLabels')])).toEqual([[], []])
 })
+
+/** The windows of the check below: usual ones, a low one, a small one, a phone, and a tall one with three boards. */
+const WINDOWS = [[1440, 900], [1920, 1080], [1150, 650], [1000, 760], [390, 844], [1150, 1200]] as const
+
+// In the room of the films, the wall below the hook is only high enough for the upper five.
+for (const [room, count] of [['books', 10], ['films', 5]] as const) {
+  test(`in the room of the ${room}, nothing is in front of ${String(count)} old labels or of the spare label, in each window`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?books=300${room === 'films' ? '&room=films' : ''}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    for (let index = 0; index < count; index++) {
+      await removeShelves(1)(page)
+      await rest(page)
+    }
+    await expect(page.locator(RING)).toHaveAccessibleName(`Ring with ${String(count)} old labels`)
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height })
+      await rest(page)
+      // A narrow window goes to the wall between the bookcase and the trolley.
+      await page.evaluate(() => {
+        const { rig, room } = window.room.engine
+        rig.reveal(room.opening.right, room.cart.left)
+      })
+      await rest(page)
+      const { covers, air } = await page.evaluate(() => {
+        const { engine } = window.room
+        const { oldLabels, crate } = engine.objects
+        /** The upper and the lower end of an object in the window, in pixels. */
+        const endsOf = (group: typeof crate.group) => {
+          const ends = { top: Infinity, bottom: -Infinity }
+          group.updateWorldMatrix(true, true)
+          group.traverseVisible((object) => {
+            if (!('isMesh' in object)) return
+            const { position } = (object as unknown as { geometry: { attributes: { position?: { count: number; getX: (at: number) => number; getY: (at: number) => number; getZ: (at: number) => number } } } }).geometry.attributes
+            const point = object.position.clone()
+            for (let at = 0; at < (position?.count ?? 0); at++) {
+              point.set(position?.getX(at) ?? 0, position?.getY(at) ?? 0, position?.getZ(at) ?? 0).applyMatrix4(object.matrixWorld)
+              const { y } = engine.project(point.x, point.y, point.z)
+              ends.top = Math.min(ends.top, y)
+              ends.bottom = Math.max(ends.bottom, y)
+            }
+          })
+          return ends
+        }
+        return { covers: [window.room.coversOf('spareLabel'), window.room.coversOf('oldLabels')], air: endsOf(crate.group).top - endsOf(oldLabels.group).bottom }
+      })
+      const size = `${String(width)} × ${String(height)}`
+      if (process.env['BUDGET_LOG']) console.log(room, size, air.toFixed(1), JSON.stringify(covers))
+      expect.soft(covers, size).toEqual([[], []])
+      expect.soft(air, `${size}: the air between the lowest label and the crate`).toBeGreaterThan(0)
+    }
+  })
+}
 
 test('with reduced motion, each step works, and all books are at their places after it', { tag: NIGHTLY }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -115,14 +115,14 @@ class CordBuilder {
 /** The way from the hole of a case to its edge in a direction of the case. @param across to the right side @param up to the upper end */
 const toEdge = (across: number, up: number) => Math.min(up > 0 ? CASE.eye / up : Infinity, CASE.width / 2 / Math.max(0.001, Math.abs(across)))
 
-const HANG_PIECES = 6
+/** The points of a hanging twine, from the hitch to the wire. The short pieces are at the wire, where it goes back to its case. */
+const HANG_SHARES = [0, 0.2, 0.4, 0.6, 0.8, 0.9, 1] as const
 
 /** A cord with a fixed length between two points. If it is longer than the way, it hangs down. */
 function hang(from: Vector3, to: Vector3, length: number): Vector3[] {
-  const pointsFor = (sag: number) => Array.from({ length: HANG_PIECES + 1 }, (_, index) => {
-    const share = index / HANG_PIECES
-    // The twine goes behind the case at once.
-    const z = to.z + (from.z - to.z) * (1 - share) ** 3
+  const pointsFor = (sag: number) => HANG_SHARES.map((share) => {
+    // The twine of a chosen case goes behind it at once. Each other twine stays at the depth of its case, so it is behind the cases in front of that one.
+    const z = from.z > to.z ? to.z + (from.z - to.z) * (1 - share) ** 3 : from.z + (to.z - from.z) * share ** 24
     return new Vector3(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share - sag * 4 * share * (1 - share), z)
   })
   const longOf = (points: readonly Vector3[]) => points.reduce((sum, point, index) => sum + (index === 0 ? 0 : point.distanceTo(points[index - 1] ?? point)), 0)

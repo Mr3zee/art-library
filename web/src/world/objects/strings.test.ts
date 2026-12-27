@@ -54,7 +54,7 @@ const areaOf = (geometry: BufferGeometry) => {
 }
 
 void test('each twine goes around the wire of the ring and through the hole of its case', () => {
-  for (const [index, place] of planCases(RING_CASES).places.entries()) {
+  for (const [index, place] of planCases(RING_CASES, 250).places.entries()) {
     const twine = buildTwine(place.on, place, twineLength(place.on, place), STRANDS)
     const points = pointsOf(twine)
     const wire = RING_MIDDLE - Math.sqrt(RING.radius ** 2 - place.on ** 2)
@@ -67,8 +67,30 @@ void test('each twine goes around the wire of the ring and through the hole of i
   }
 })
 
+void test('no twine crosses the name of another case', () => {
+  for (let count = 1; count <= RING_CASES; count++) {
+    const { places } = planCases(count, 250)
+    for (const [index, place] of places.entries()) {
+      const twine = buildTwine(place.on, place, twineLength(place.on, place), STRANDS)
+      const [points, corners] = [pointsOf(twine), twine.getIndex()]
+      // The pieces are long, so the points between their ends count too.
+      const all = Array.from({ length: (corners?.count ?? 0) - 1 }, (_, corner) => [corners?.getX(corner) ?? 0, corners?.getX(corner + 1) ?? 0] as const)
+        .flatMap(([a, b]) => Array.from({ length: 9 }, (_, step) => (points[a] ?? new Vector3()).clone().lerp(points[b] ?? new Vector3(), step / 8)))
+      for (const [other, { x, y, z, turn }] of places.entries()) {
+        if (other === index) continue
+        const isCrossed = all.some((point) => {
+          const [dx, dy] = [point.x - x, point.y - y]
+          const [across, along] = [dx * Math.cos(turn) + dy * Math.sin(turn), dy * Math.cos(turn) - dx * Math.sin(turn)]
+          return point.z > z - CASE_DEPTH && Math.abs(across) < WINDOW.width / 2 && Math.abs(along - WINDOW.y) < WINDOW.height / 2
+        })
+        assert.ok(!isCrossed, `${String(count)}: the twine of ${String(index)} on ${String(other)}`)
+      }
+    }
+  }
+})
+
 void test('the twine keeps its length when its case comes nearer to the ring', () => {
-  for (const [index, place] of planCases(RING_CASES).places.entries()) {
+  for (const [index, place] of planCases(RING_CASES, 250).places.entries()) {
     const length = twineLength(place.on, place)
     const hanging = areaOf(buildTwine(place.on, place, length, STRANDS))
     const level = buildTwine(place.on, casePose(restOf(place), 1, 1), length, STRANDS)

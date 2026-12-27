@@ -217,6 +217,47 @@ test('one book stands higher with its strip, and it falls alone', async ({ page 
   expect(await stateOf(page)).toMatchObject({ isShut: true, tag: 'Give away' })
 })
 
+/** Runs an action, and gives the widths and the upper edges of the strip on the window in each frame until rest. */
+async function watchStrip(page: Page, action: () => Promise<void>) {
+  await page.evaluate(() => {
+    const watched = window as unknown as { seen: { width: number; top: number }[]; isWatching: boolean }
+    watched.seen = []
+    watched.isWatching = true
+    const look = () => {
+      const sheet = window.room.papers.find(({ name }) => name.includes('crate-strip'))?.sheet
+      if (sheet) watched.seen.push({ width: sheet.right - sheet.left, top: sheet.top })
+      if (watched.isWatching) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await action()
+  await rest(page)
+  return page.evaluate(() => {
+    const watched = window as unknown as { seen: { width: number; top: number }[]; isWatching: boolean }
+    watched.isWatching = false
+    return watched.seen
+  })
+}
+
+test('the strip comes from behind the books at its full size, and it goes back there', async ({ page }) => {
+  await openCrate(page, 'full')
+  const rim = await page.evaluate(() => {
+    const { engine } = window.room
+    return engine.project(engine.room.crate.x, engine.room.floor + 58, 0).y
+  })
+  const book = at(await crated(page), 1)
+  const comes = await watchStrip(page, () => page.mouse.click(book.x, book.y))
+  const goes = await watchStrip(page, () => page.keyboard.press('Escape'))
+  await expect(strip(page)).toHaveCount(0)
+  for (const [name, frames, hidden] of [['comes', comes, at(comes, 0)], ['goes', goes, at(goes, -1)]] as const) {
+    const widths = frames.map(({ width }) => width)
+    if (process.env['BUDGET_LOG']) console.log(name, frames.length, Math.min(...widths).toFixed(1), Math.max(...widths).toFixed(1), hidden.top.toFixed(1), 'rim', rim.toFixed(1), 'book', book.y.toFixed(1))
+    expect(frames.length, name).toBeGreaterThan(5)
+    expect(Math.min(...widths) / Math.max(...widths), `${name}: the size`).toBeGreaterThan(0.95)
+    expect(hidden.top, `${name}: the hidden end is below the heads of the books`).toBeGreaterThan(book.y)
+  }
+})
+
 test('the strip puts a book back on its shelf', async ({ page }) => {
   await openCrate(page, 5)
   const before = await crated(page)

@@ -5,7 +5,9 @@ import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Pose } fr
 import { planCases, RING_CASES, RING_LOW } from './ringPlan.ts'
 
 const LABEL_MM = 93
-const rests = planCases(RING_CASES).places.map(restOf)
+/** The free wall below the hook in the room of the books. */
+const FREE = 250
+const rests = planCases(RING_CASES, FREE).places.map(restOf)
 const farOf = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
 /** No step of a motion is a jump. */
@@ -34,18 +36,18 @@ void test('the twine of a chosen case keeps its length while the case swings up'
   }
   for (let step = 0; step <= 50; step++) assert.ok(Math.abs(long(step / 50) - long(0)) < 1e-6)
   // The twine is long enough to come to the front from each place of the upper fan.
-  for (const one of rests.slice(0, 5)) assert.ok(Math.hypot(one.x, one.y - RING_LOW) > long(0) - 1)
+  for (const one of rests) assert.ok(Math.hypot(one.x, one.y - RING_LOW) > Math.hypot(casePose(one, 1, 0).x, casePose(one, 1, 0).y - RING_LOW) - 1e-6)
 })
 
 void test('the card leaves its case before the case turns, and it ends level below the case', () => {
   const rest = rests[2]
-  const poseAt = (shown: number) => cardPose(casePose(rest, 1, shown), shown)
+  const poseAt = (shown: number) => cardPose(rest, 1, shown)
   movesSmoothly(poseAt, 'card')
   assert.equal(poseAt(0).isOut, false)
   for (let step = 0; step <= 100; step++) {
     const shown = step / 100
     const pose = casePose(rest, 1, shown)
-    if (pose.turn > 0) assert.ok(cardPose(casePose(rest, 1, 0.35), 0.35).y + CARD.long / 2 < casePose(rest, 1, 0).y + CASE_END, String(shown))
+    if (pose.turn > 0) assert.ok(cardPose(rest, 1, 0.35).y + CARD.long / 2 < casePose(rest, 1, 0).y + CASE_END, String(shown))
   }
   const [level, card] = [casePose(rest, 1, 1), poseAt(1)]
   assert.ok(Math.abs(card.turn - Math.PI / 2) < 1e-9 && card.open === 1)

@@ -21,7 +21,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
-import { planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
+import { besideHook, planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
@@ -708,9 +708,9 @@ export class Engine {
   /**
    * Goes near to the ring of old labels, or back.
    *
-   * @param at the height that the reader looks at, from the hook, or `null` for the way back
+   * @param at the place that the reader looks at, from the hook, or `null` for the way back
    */
-  lookAtRing(at: number | null) {
+  lookAtRing(at: { x: number; y: number } | null) {
     const { oldLabels } = this.objects
     if (at === null) {
       this.rig.goNear(null)
@@ -723,9 +723,9 @@ export class Engine {
     const view = planNearView(oldLabels.bottom, { width, height }, tokens['size.near-margin'])
     const { x, y, z } = oldLabels.middle
     const distance = height / 2 / LENS / view.scale
-    const middle = y + viewOn(view, at)
+    const middle = y + viewOn(view, at.y)
     const rise = riseOver(distance, z, middle - this.room.floor, y + oldLabels.bottom - this.room.floor)
-    this.rig.goNear({ x, y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
+    this.rig.goNear({ x: x + besideHook(at.x, width / view.scale), y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
   }
 
   /** The reader is at the usual place again, so the names on the wall give their extra pixels back. */

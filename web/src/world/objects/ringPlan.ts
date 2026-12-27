@@ -17,9 +17,15 @@ export const TWINE_MM = 0.5
 
 /** From one case of a fan to the next one. The window of each case is free beside the case in front of it. */
 const STEP_MM = 20
-/** The way from the wire to the hole of the middle case, how much higher the outer ones hang, and how much more each one turns, in degrees. */
-const UPPER = { drop: 57, rise: 2, turn: 4.5, z: 8 } as const
-const LOWER = { drop: UPPER.drop - CASE_END + 4, rise: 1, turn: 3.5, z: -1 } as const
+/** The longest and the shortest way from the wire to the hole of a middle case. Between them, the twine is as long as the wall above the crate allows. */
+const DROP = { most: 57, least: 24 } as const
+/** The outer cases of a fan hang higher, by this part of the way to the hole, and they turn more, in degrees. */
+const RISE = 0.035
+const TURN = 4.5
+/** From the holes of the upper fan to the ones of the lower fan. The windows of the lower cases start right below the upper cases. */
+const LOWER_MM = 99.5
+/** The fans hang near to the wall, so a chosen case with a short twine can come in front of them. */
+const Z = { upper: 0, lower: -8 } as const
 /** Every second case of a fan is so far behind the other ones. */
 const BEHIND_MM = CASE_DEPTH + 1
 
@@ -38,27 +44,28 @@ export interface CasePlace {
 /** Things that a hand hung up are never exactly in one line. In degrees. */
 const jitterOf = (index: number) => [0.4, -0.3, 0.2, -0.4, 0.3, -0.2, 0.4, -0.4, 0.3, 0.1][index % RING_CASES] ?? 0
 
-/** The places of the cases. They stay in their order when a new one comes. @param count the cases on the ring */
-export function planCases(count: number): { places: CasePlace[]; bottom: number } {
+/** The places of the cases. They stay in their order when a new one comes. @param count the cases on the ring @param free how far they can hang down from the hook */
+export function planCases(count: number, free: number): { places: CasePlace[]; bottom: number } {
+  const fans = count > FAN ? LOWER_MM : 0
+  const drop = Math.max(DROP.least, Math.min(DROP.most, free + RING_LOW - fans + CASE_END - CARD.out))
   const places = Array.from({ length: count }, (_, index): CasePlace => {
     const isLower = index >= FAN
-    const { drop, rise, turn, z } = isLower ? LOWER : UPPER
     const size = isLower ? count - FAN : Math.min(FAN, count)
     const step = (index % FAN) - (size - 1) / 2
     return {
       x: step * STEP_MM,
-      y: RING_LOW - drop + rise * step ** 2,
-      z: z - ((index % FAN) % 2) * BEHIND_MM,
+      y: RING_LOW - drop - (isLower ? LOWER_MM : 0) + RISE * drop * step ** 2,
+      z: (isLower ? Z.lower : Z.upper) - ((index % FAN) % 2) * BEHIND_MM,
       // One case alone turns a little too.
-      turn: ((count === 1 ? -2.4 : step * turn + jitterOf(index)) * Math.PI) / 180,
+      turn: ((count === 1 ? -2.4 : step * TURN + jitterOf(index)) * Math.PI) / 180,
       on: step * (4 * TWINE_MM + 0.3) + (isLower ? 1 : -1) * (TWINE_MM + 0.07),
     }
   })
-  return { places, bottom: RING_LOW - (count > FAN ? LOWER : UPPER).drop + CASE_END - CARD.out }
+  return { places, bottom: RING_LOW - drop - fans + CASE_END - CARD.out }
 }
 
 /** The deepest part of the ring with all its cases is so far in front of the wall. */
-export const LEAST_AIR_MM = RING.out + LOWER.z - BEHIND_MM - CASE_DEPTH - 2 * TWINE_MM
+export const LEAST_AIR_MM = RING.out + Z.lower - BEHIND_MM - CASE_DEPTH - 2 * TWINE_MM
 
 /** The part of the wall that the reader sees near the ring, in millimeters from the origin of the ring. */
 export interface NearView {
@@ -105,6 +112,12 @@ export function riseOver(distance: number, z: number, middle: number, bottom: nu
   const share = (distance + z - CRATED.z) / distance
   const camera = (CRATED.top - bottom * share) / (1 - share)
   return Math.max(0, Math.min(STEEPEST * distance, camera - middle))
+}
+
+/** How far the view goes to the side in a narrow window, so the reader sees a level case from end to end. @param middle the middle of the case @param wide the width of the view */
+export function besideHook(middle: number, wide: number): number {
+  const most = Math.max(0, wide / 2 - CASE.height / 2 - 1)
+  return middle - Math.max(-most, Math.min(most, middle))
 }
 
 /** The middle of the view for a case at this height, between the two ends. */

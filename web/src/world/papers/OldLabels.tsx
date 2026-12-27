@@ -123,13 +123,13 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
     const place = () => {
       const { isOpen, onClose, onGone, count, seenId } = latest.current
       // The ring has another length after a label came or went.
-      const height = oldLabels.heightOf(seenId)
-      const look = isOpen ? `${String(height)} ${String(oldLabels.bottom)}` : ''
+      const at = oldLabels.middleOf(seenId)
+      const look = isOpen ? [at.x, at.y, oldLabels.bottom].join(' ') : ''
       if (look !== looked) {
         looked = look
         wanted = planNearView(oldLabels.bottom, screen, tokens['size.near-margin']).scale
         for (const [name, value] of sizesOf(wanted, engine.description.look.label.letters)) layer.current?.style.setProperty(name, value)
-        engine.lookAtRing(isOpen ? height : null)
+        engine.lookAtRing(isOpen ? at : null)
       }
       const lay = (element: HTMLElement, id: string | null) => {
         const box = oldLabels.boxOf(id)

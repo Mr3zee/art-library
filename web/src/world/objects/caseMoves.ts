@@ -10,9 +10,11 @@ export interface Pose {
 }
 
 /** A case that the reader chose, or whose label moves, hangs on its twine in front of all other ones. */
-const FRONT = { z: 18, twine: 57 } as const
+const FRONT = { z: 5, twine: 57 } as const
+/** The twine of a case in the lower fan is longer, and then it hangs in a bow. */
+const reachOf = ({ x, y }: Pose) => Math.min(FRONT.twine, Math.sqrt(x ** 2 + (y - RING_LOW) ** 2 - FRONT.z ** 2))
 /** The case swings up around the ring by this angle until it is level. Its twine goes over its edge beside the window, and not over the name. */
-const SWING = Math.acos(38 / FRONT.twine)
+const SWING = Math.acos(38 / 57)
 /** The label in front of its case, before it goes in: level, and nearer to the reader. */
 export const LOOSE: Readonly<Pose> = { x: 0, y: -99, z: FRONT.z + 9, turn: 0 }
 /** The air between two papers one above the other. */
@@ -39,20 +41,21 @@ const STEPS = { slide: [0, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], open
 export function casePose(rest: Pose, front: number, shown: number): Pose {
   const swung = smooth(...STEPS.swing, shown)
   const angle = SWING * swung
-  const near: Pose = { x: -Math.sin(angle) * FRONT.twine, y: RING_LOW - Math.cos(angle) * FRONT.twine, z: FRONT.z, turn: (Math.PI / 2) * swung }
+  const twine = reachOf(rest)
+  const near: Pose = { x: -Math.sin(angle) * twine, y: RING_LOW - Math.cos(angle) * twine, z: FRONT.z, turn: (Math.PI / 2) * swung }
   const share = smooth(0.25, 1, front)
   // The case comes off the other ones first.
   return { ...mixPose(rest, near, share), z: mix(rest.z, near.z, smooth(0, 0.45, front)) }
 }
 
-/** The card with the question. Its long middle line is upright while `turn` is 0. @param shown see `casePose` */
-export function cardPose(pose: Pose, shown: number): Pose & { isOut: boolean; open: number } {
+/** The card with the question. Its long middle line is upright while `turn` is 0. The parameters are the ones of `casePose`. */
+export function cardPose(rest: Pose, front: number, shown: number): Pose & { isOut: boolean; open: number } {
   const out = CARD.long + AIR - CARD.out
-  const slid = alongCase(pose, CARD_Y - out * smooth(...STEPS.slide, shown), CARD_Z)
+  const slid = alongCase(casePose(rest, front, shown), CARD_Y - out * smooth(...STEPS.slide, shown), CARD_Z)
   const swinging = smooth(...STEPS.swing, shown)
   // Out of the case, the card stays where it is while the case swings away.
-  const upright = swinging > 0 ? alongCase({ x: 0, y: RING_LOW - FRONT.twine, z: FRONT.z, turn: 0 }, CARD_Y - out, CARD_Z) : slid
-  const level = casePose(pose, 1, 1)
+  const upright = swinging > 0 ? alongCase(casePose(rest, 1, 0), CARD_Y - out, CARD_Z) : slid
+  const level = casePose(rest, 1, 1)
   const below: Pose = { x: level.x - CASE.eye + CASE.height / 2, y: level.y - CASE.width / 2 - AIR - CARD.wide / 2, z: FRONT.z + CARD_Z, turn: Math.PI / 2 }
   const share = smooth(...STEPS.below, shown)
   const moved = mixPose(upright, below, share)
