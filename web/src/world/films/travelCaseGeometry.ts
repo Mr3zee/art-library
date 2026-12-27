@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three'
+import { Vector3, type BufferGeometry } from 'three'
 import { ShapeBuilder } from './canGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
 import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
@@ -27,6 +27,7 @@ class CaseBuilder {
 }
 
 const AXES = [0, 1, 2] as const
+const BOTH = [0, 1] as const
 
 /** A block with straight faces. Only the wanted faces are there. @param low, high share and distance for each axis */
 function addBlock(builder: CaseBuilder, low: At, high: At, part: number, sides: readonly (readonly [axis: 0 | 1 | 2, side: 0 | 1])[]) {
@@ -39,13 +40,10 @@ function addBlock(builder: CaseBuilder, low: At, high: At, part: number, sides: 
       from[axis] = side === 1 ? high : low
       from[u] = a === 1 ? high : low
       from[v] = b === 1 ? high : low
-      const point: At = {
-        share: AXES.map((each) => from[each]?.share[each] ?? 0) as unknown as Triple,
-        offset: AXES.map((each) => from[each]?.offset[each] ?? 0) as unknown as Triple,
-      }
+      const pick = (name: keyof At) => from.map((end, each) => end[name][each]) as unknown as Triple
+      const point: At = { share: pick('share'), offset: pick('offset') }
       // The place on the plate, from 0 to 1. On the front, X goes to the right and Y goes up.
-      const local = axis === 2 ? [a, b] : axis === 0 ? [b, a] : [b, a]
-      return { point, local: [local[0] ?? 0, local[1] ?? 0] as const }
+      return { point, local: axis === 2 ? [a, b] as const : [b, a] as const }
     })
     // The depth looks to the back, so the order of the corners is the other way around than in the room.
     const ordered = side === 1 ? [...corners].reverse() : corners
@@ -72,43 +70,38 @@ function addLeather(builder: CaseBuilder, ends: Ends = WHOLE) {
   }
   const normalOf = (axis: 0 | 1 | 2, side: 0 | 1): Triple => AXES.map((each) => (each === axis ? (side === 1 ? 1 : -1) : 0)) as unknown as Triple
   const add = (points: { point: At; normal: Triple }[], out: Triple) => {
-    const place = ({ share, offset }: At): [number, number, number] => AXES.map((each) => share[each] * 100 + offset[each]) as [number, number, number]
-    const [a, b, c] = points.map(({ point }) => place(point))
+    const [a, b, c] = points.map(({ point: { share, offset } }) => new Vector3(...share).multiplyScalar(100).add(new Vector3(...offset)))
     if (!a || !b || !c) return
-    const [p, q] = [AXES.map((each) => b[each] - a[each]), AXES.map((each) => c[each] - a[each])] as [number[], number[]]
-    const cross = [(p[1] ?? 0) * (q[2] ?? 0) - (p[2] ?? 0) * (q[1] ?? 0), (p[2] ?? 0) * (q[0] ?? 0) - (p[0] ?? 0) * (q[2] ?? 0), (p[0] ?? 0) * (q[1] ?? 0) - (p[1] ?? 0) * (q[0] ?? 0)]
     // The third axis is turned around in the room.
-    const isOut = AXES.reduce<number>((sum, each) => sum + (cross[each] ?? 0) * out[each], 0) < 0
+    const isOut = b.sub(a).cross(c.sub(a)).dot(new Vector3(...out)) < 0
     const ordered = isOut ? points : [...points].reverse()
     const indices = ordered.map(({ point, normal }) => builder.corner(point, normal, CASE_PART.leather))
     const [first = 0, ...rest] = indices
     for (let index = 0; index + 1 < rest.length; index++) builder.shape.face(first, rest[index] ?? 0, rest[index + 1] ?? 0)
   }
-  const both = [0, 1] as const
   const sidesOf = (values: Partial<Record<0 | 1 | 2, 0 | 1>>) => AXES.map((each) => values[each] ?? 0) as unknown as readonly [0 | 1, 0 | 1, 0 | 1]
   for (const axis of AXES) {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [0 | 1 | 2, 0 | 1 | 2]
-    for (const side of both) {
+    for (const side of BOTH) {
       const normal = normalOf(axis, side)
       if (!(axis === 2 && ends.open === (side === 0 ? 'front' : 'back'))) add(([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => ({ point: pointOn(axis, sidesOf({ [axis]: side, [u]: a, [v]: b })), normal })), normal)
       // The round edge between this face and the next one, along the third axis.
-      for (const other of both) {
+      for (const other of BOTH) {
         const [n, m] = [normalOf(axis, side), normalOf(u, other)]
-        const ends = both.map((end) => sidesOf({ [axis]: side, [u]: other, [v]: end }))
+        const ends = BOTH.map((end) => sidesOf({ [axis]: side, [u]: other, [v]: end }))
         const [low, high] = ends as [readonly [0 | 1, 0 | 1, 0 | 1], readonly [0 | 1, 0 | 1, 0 | 1]]
         add([{ point: pointOn(axis, low), normal: n }, { point: pointOn(axis, high), normal: n }, { point: pointOn(u, high), normal: m }, { point: pointOn(u, low), normal: m }],
           AXES.map((each) => n[each] + m[each]) as unknown as Triple)
       }
     }
   }
-  for (const x of both) for (const y of both) for (const z of both) {
+  for (const x of BOTH) for (const y of BOTH) for (const z of BOTH) {
     const sides = [x, y, z] as const
     const normals = AXES.map((axis) => normalOf(axis, sides[axis]))
     add(AXES.map((axis) => ({ point: pointOn(axis, sides), normal: normals[axis] ?? [0, 0, 0] })), AXES.map((each) => normals[each]?.[each] ?? 0) as unknown as Triple)
   }
 }
 
-const BOTH = [0, 1] as const
 const STRAP_MIDDLE = (STRAP.from + STRAP.to) / 2
 
 /** The plates of metal on four corners. @param side 0 for the corners at the front of the case, and 1 for the ones at its back @param from, depth their place from this end */
@@ -121,11 +114,18 @@ function addCorners(builder: CaseBuilder, side: 0 | 1, from = 0, depth: number =
   }
 }
 
-function addStrap(builder: CaseBuilder, from: readonly [number, number], to: readonly [number, number], ends: readonly (0 | 1)[]) {
-  addBlock(
-    builder, { share: [0, 0, from[0]], offset: [0.2, STRAP.from, from[1]] }, { share: [1, 0, to[0]], offset: [-0.2, STRAP.to, to[1]] }, CASE_PART.strap,
-    [[0, 0], [0, 1], [1, 0], [1, 1], ...ends.map((side) => [2, side] as const)],
-  )
+type Plane = readonly [share: number, offset: number]
+
+/** One plate of the strap. */
+function addStrap(builder: CaseBuilder, [left, right]: readonly [Plane, Plane], [front, back]: readonly [Plane, Plane], ...sides: (readonly [axis: 0 | 2, side: 0 | 1])[]) {
+  addBlock(builder, { share: [left[0], 0, front[0]], offset: [left[1], STRAP.from, front[1]] }, { share: [right[0], 0, back[0]], offset: [right[1], STRAP.to, back[1]] }, CASE_PART.strap, [[1, 0], [1, 1], ...sides])
+}
+const STRAP_SIDES: readonly [Plane, Plane] = [[0, 0.2], [1, -0.2]]
+
+/** The strap on the two sides of an open part. It stays outside of the leather, so it doesn't go through the cans or through the tray. */
+function addStrapSides(builder: CaseBuilder, ...depth: readonly [Plane, Plane]) {
+  addStrap(builder, [[0, 0.2], [0, LEATHER.side + 0.1]], depth, [0, 0], [2, 0], [2, 1])
+  addStrap(builder, [[1, -LEATHER.side - 0.1], [1, -0.2]], depth, [0, 1], [2, 0], [2, 1])
 }
 
 /** Both buckles are in the middle, and the shader moves them apart, see `caseVertex`. So all cases on the shelves are one draw call. */
@@ -182,7 +182,7 @@ export function createTravelCase(): BufferGeometry {
   const builder = new CaseBuilder()
   addLeather(builder)
   for (const side of BOTH) addCorners(builder, side)
-  addStrap(builder, [0, STRAP.front], [1, -STRAP.front], BOTH)
+  addStrap(builder, STRAP_SIDES, [[0, STRAP.front], [1, -STRAP.front]], [0, 0], [0, 1], [2, 0], [2, 1])
   addFront(builder)
   addSidePoster(builder)
   return builder.shape.build()
@@ -195,7 +195,7 @@ export function createOpenCase(): BufferGeometry {
   addLining(builder, CASE_WALL_MM - 0.4, [0, FRONT_WALL_MM], [1, -4], 0)
   addCorners(builder, 0, FRONT_WALL_MM, CORNER_MM - FRONT_WALL_MM)
   addCorners(builder, 1)
-  addStrap(builder, [0, FRONT_WALL_MM], [1, -STRAP.front], [1])
+  addStrapSides(builder, [0, FRONT_WALL_MM], [1, -STRAP.front])
   addSidePoster(builder)
   return builder.shape.build()
 }
@@ -205,12 +205,9 @@ export function createFrontWall(): BufferGeometry {
   const builder = new CaseBuilder()
   addLeather(builder, { front: WHOLE.front, back: [0, FRONT_WALL_MM], open: 'back' })
   addLining(builder, TRAY.wall, [0, FRONT_WALL_MM], [0, FRONT_WALL_MM - TRAY.depth], 1)
-  for (const x of BOTH) for (const y of BOTH) {
-    const low: At = { share: [x, y, 0], offset: [x * -CORNER_MM, y * -CORNER_MM, 0] }
-    const high: At = { share: [x, y, 0], offset: [(1 - x) * CORNER_MM, (1 - y) * CORNER_MM, FRONT_WALL_MM + 0.2] }
-    addBlock(builder, low, high, CASE_PART.corner + (x + 2 * y) / 8, [[0, x], [1, y], [2, 0]])
-  }
-  addStrap(builder, [0, STRAP.front], [0, FRONT_WALL_MM], [0])
+  addCorners(builder, 0, 0, FRONT_WALL_MM + 0.2)
+  addStrap(builder, STRAP_SIDES, [[0, STRAP.front], [0, LEATHER.front + 0.1]], [2, 0])
+  addStrapSides(builder, [0, STRAP.front], [0, FRONT_WALL_MM])
   addFront(builder)
   return builder.shape.build()
 }

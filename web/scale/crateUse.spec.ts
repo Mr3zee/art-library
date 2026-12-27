@@ -296,7 +296,7 @@ test('a fall that the server doesn’t save: the books stay, and the note says i
   await expectSolid(page, 'the second pull', () => press(page, 'crate-ring'))
   expect(await idsOf(page)).toEqual(before)
   expect(await page.evaluate(() => window.room.crate)).toMatchObject({ isShut: true, ring: 0 })
-  await expect(announced(page)).toContainText('The books are still in the crate.')
+  await expect(announced(page)).toContainText('3 books are still in the crate.')
   await press(page, 'note')
   await rest(page)
   await expect(page.locator('[data-object="note"]')).toHaveCount(0)
