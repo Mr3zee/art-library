@@ -2009,7 +2009,7 @@ the tests load it, so the app has nothing of it.
 | `pick.ts` | The words for the items of a picture, for example a stack of three cans, or four items in the crate. A choice fails when the room doesn't have it. |
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
-| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. |
+| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangles that changed, and two things far from each other have two of them. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
 | `look.ts` | The rule that says when an element looks different than in the last build |
 
@@ -2034,6 +2034,8 @@ the tests load it, so the app has nothing of it.
   fails without them.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
+- Two states of an element with equal pictures have one place on its sheet. A sheet with many pictures makes them smaller, because a WebP has at most
+  16383 pixels in each direction. The build then draws the new picture at the size of the last one, and compares these two.
 - The page has limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
 
@@ -2056,7 +2058,8 @@ The stamp changes only when the look changes:
   of the same thing are never equal in each bit, because the compression works in blocks, and an edge can lie a part of a pixel beside its old place.
   The graphics card can also round a value in another way after a new load of the page, and the compression makes 8 to 15 of 255 of that over an area.
 - A motion is the same when it takes the same time, and each frame has the same frame at most one step of 50 ms earlier or later.
-- When nothing changed, the page keeps the old files too. So many small differences never add up to a large one without a new stamp.
+- When nothing changed, the page keeps the old files too. So many small differences never add up to a large one without a new stamp. The page takes the new
+  files only when the pictures have other places on the sheet, and the stamp stays.
 
 ## Federation (milestone 2)
 

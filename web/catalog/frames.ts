@@ -24,14 +24,14 @@ const SAME_COLOR = 3
 const MARGIN = 8
 /** The compression works in squares of this size. */
 const BLOCK = 16
-/** The numbers of a rectangle on the page take about as many bytes as so many pixels. */
-const PIXELS_OF_NUMBERS = 1024
+/** One more rectangle has its own edge and numbers. They cost about as many bytes as so many pixels: 17 motions had the smallest files with this value. */
+const COST_OF_ONE = 8192
 
 type Size = Pick<Region, 'width' | 'height'>
 
 /** The length on the sheet that a rectangle needs in one direction. */
 const roomOf = (length: number) => Math.ceil((length + 2 * MARGIN) / BLOCK) * BLOCK
-const costOf = ({ width, height }: Size) => roomOf(width) * roomOf(height) + PIXELS_OF_NUMBERS
+const costOf = ({ width, height }: Size) => roomOf(width) * roomOf(height) + COST_OF_ONE
 
 function around(a: Region, b: Region): Region {
   const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)]

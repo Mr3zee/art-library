@@ -26,9 +26,11 @@ const QUALITY = 0.8
 
 /** The pictures of an element with their files, before they are on the page. */
 interface Draft { sheet: Sheet; files: Map<string, Buffer> }
+/** The draft of now also has the still pictures of the shoot, by the names of `stillKey`. */
+interface NewDraft extends Draft { shots: Map<string, Buffer> }
 
 /** Puts all pictures of an element on one sheet, and gives each motion the file with its frames. Equal pictures of two states have one place. */
-async function draw(desk: Page, from: string, result: Result): Promise<Draft> {
+async function draw(desk: Page, from: string, result: Result): Promise<NewDraft> {
   const { stills, motions, id } = result
   const read = (name: string) => readFileSync(`${from}/${id}/${name}`)
   const pictures = stills.map((still) => ({ still, file: read(still.file) }))
@@ -44,7 +46,7 @@ async function draw(desk: Page, from: string, result: Result): Promise<Draft> {
     files.set(file, read(motion.sheet))
     sheet.motions[motionKey(motion)] = { file, width: motion.width, height: motion.height, frames: motion.frames }
   }
-  return { sheet, files }
+  return { sheet, files, shots: new Map(pictures.map(({ still, file }) => [stillKey(still), file])) }
 }
 
 const NOWHERE: Region = { x: 0, y: 0, width: 0, height: 0 }
@@ -89,16 +91,21 @@ async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, pi
 const partOf = ({ width, height }: Size, share: number): Size => ({ width: Math.ceil(width * share), height: Math.ceil(height * share) })
 
 /** @returns the names of the pictures and motions that look as in the last build */
-async function findSame(desk: Page, before: Draft, after: Draft): Promise<ReadonlySet<string>> {
+async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<ReadonlySet<string>> {
   const same = new Set<string>()
   const fileOf = ({ files }: Draft, name: string) => files.get(name) ?? Buffer.alloc(0)
-  const readStill = async (draft: Draft, { x, y, width, height }: Region, wanted: Size) => (await readPixels(desk, fileOf(draft, draft.sheet.name), { width, height }, wanted, [[{ x: 0, y: 0, width, height, left: x, top: y }]]))[0]
+  const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [[{ x: 0, y: 0, width, height, left: x, top: y }]]))[0]
+  // A sheet with more pictures makes them smaller. Then the new picture gets the size of the last one from the shoot, because another size is another sharpness.
+  const readNew = async (key: string, last: Region, place: Region) => {
+    if (last.width === place.width && last.height === place.height) return readStill(fileOf(after, after.sheet.name), place)
+    const size = { width: last.width, height: last.height }
+    return readStill(await compose(desk, [{ file: after.shots.get(key) ?? Buffer.alloc(0), x: 0, y: 0, ...size }], size.width, size.height, QUALITY), { x: 0, y: 0, ...size })
+  }
   const isSameSheet = fileOf(before, before.sheet.name).equals(fileOf(after, after.sheet.name))
   for (const [key, place] of Object.entries(after.sheet.stills)) {
     const last = before.sheet.stills[key]
     if (!last || !hasSameShape(last, place)) continue
-    const wanted = partOf(last.width < place.width ? last : place, SHARE.still)
-    const [old, now] = isSameSheet ? [] : [await readStill(before, last, wanted), await readStill(after, place, wanted)]
+    const [old, now] = isSameSheet ? [] : [await readStill(fileOf(before, before.sheet.name), last), await readNew(key, last, place)]
     if (isSameSheet || (old && now && isSamePicture(old, now))) same.add(key)
   }
   const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => {

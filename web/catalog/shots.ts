@@ -173,13 +173,13 @@ export function stayInWindow({ left, top, width, height, zoom: wanted }: Frame):
 }
 
 /** Takes a picture of a part of the window with the element. */
-export async function crop(page: Page, { left, top, width, height, zoom }: Frame, density: number, hasPapers: boolean, quality: number): Promise<Buffer> {
+export async function crop(page: Page, { left, top, width, height, zoom }: Frame, density: number, hasPapers: boolean, quality: number | null): Promise<Buffer> {
   await page.evaluate(([left, top, width, height, zoom, density]) => { window.stand.crop({ left, top }, width, height, zoom, density) }, [left, top, width, height, zoom, density] as const)
   return take(page, width, height, hasPapers, quality)
 }
 
 /** The picture of the stand. The words of the page are only in a picture of the browser. */
-async function take(page: Page, width: number, height: number, hasPapers: boolean, quality: number): Promise<Buffer> {
+async function take(page: Page, width: number, height: number, hasPapers: boolean, quality: number | null): Promise<Buffer> {
   if (!hasPapers) {
     const data = await page.evaluate((quality) => window.stand.toFile(quality), quality)
     await page.evaluate(() => { window.stand.showPage() })
@@ -395,7 +395,8 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const page = await startMotion(browser, server, element, motion, light)
   try {
     if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
-    await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, QUALITY)) }, every)
+    // The frames compare these pictures. The noise of a compression would be a change in each of them, and the file would keep it.
+    await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, null)) }, every)
   } finally {
     await page.context().close()
   }
