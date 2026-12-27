@@ -22,6 +22,22 @@ const CUT = { edge: 1, lip: 0.62, below: 0.3 }
 interface Cell extends FloorPart {
   /** The sides where the board ends. At the other ones, it goes on in the next cell. */
   ends: Readonly<Record<keyof FloorPart, boolean>>
+  /** Where the round edge of a side runs against wood at an inner corner of a hole. The wood shows there. */
+  corners: readonly { side: keyof FloorPart; at: keyof FloorPart }[]
+}
+
+/** The way to the next cell on each side, in columns and lines. */
+const WAYS = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1] } as const
+const ACROSS = { left: ['back', 'front'], right: ['back', 'front'], back: ['left', 'right'], front: ['left', 'right'] } as const
+const SIDES = ['front', 'back', 'left', 'right'] as const
+
+/** A joint between two boards keeps this distance to a hole, as a carpenter does it. Otherwise the reader sees the end of a board in the hole. */
+const JOINT_MM = 40
+
+/** The place of a joint along the boards. It moves away from the edge of a hole. */
+export function jointAt(x: number, holes: readonly FloorPart[]): number {
+  const edges = holes.flatMap(({ left, right }) => [left, right]).sort((a, b) => a - b)
+  return edges.reduce((place, edge) => Math.abs(place - edge) < JOINT_MM ? edge + JOINT_MM : place, x)
 }
 
 const cutsOf = (from: number, to: number, edges: readonly number[]) => [...new Set([from, ...edges.filter((edge) => edge > from + 0.1 && edge < to - 0.1), to])].sort((a, b) => a - b)
@@ -38,7 +54,14 @@ export function cellsOf(board: FloorPart, allHoles: readonly FloorPart[]): Cell[
     return !holes.some((hole) => x > hole.left && x < hole.right && z > hole.back && z < hole.front)
   }
   return xs.slice(1).flatMap((right, column) => zs.slice(1).flatMap((front, line) => isWood(column, line)
-    ? [{ left: xs[column] ?? 0, right, back: zs[line] ?? 0, front, ends: { left: !isWood(column - 1, line), right: !isWood(column + 1, line), back: !isWood(column, line - 1), front: !isWood(column, line + 1) } }]
+    ? [{
+        left: xs[column] ?? 0, right, back: zs[line] ?? 0, front,
+        ends: { left: !isWood(column - 1, line), right: !isWood(column + 1, line), back: !isWood(column, line - 1), front: !isWood(column, line + 1) },
+        corners: SIDES.flatMap((side) => ACROSS[side].flatMap((at) => {
+          const [[x, z], [alongX, alongZ]] = [WAYS[side], WAYS[at]]
+          return !isWood(column + x, line + z) && isWood(column + alongX, line + alongZ) && isWood(column + x + alongX, line + z + alongZ) ? [{ side, at }] : []
+        })),
+      }]
     : []))
 }
 
@@ -53,8 +76,7 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
   const [middleX, middleZ] = [(board.left + board.right) / 2, (board.back + board.front) / 2]
   // Each board lies as the carpenter took it: some of them are turned around, so the same knot is never in the same place.
   const [turnU, turnV] = [hash(seed, 12, 5) < 0.5 ? -1 : 1, hash(seed, 13, 5) < 0.5 ? -1 : 1]
-  const isGroove = (x: number, z: number) => x === board.left || x === board.right || z === board.back || z === board.front
-  for (const { left, right, back, front, ends } of cellsOf(board, holes)) {
+  for (const { left, right, back, front, ends, corners } of cellsOf(board, holes)) {
     const positions: number[] = []
     const normals: number[] = []
     const uvs: number[] = []
@@ -84,12 +106,26 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       const [[x0, z0], [outX0, outZ0]] = one
       const [[x1, z1], [outX1, outZ1]] = two
       const [low, bottom] = [top - (out[0] === 0 ? bevel : Math.abs(outX0 - x0)), top - thickness]
-      const isDirty = isGroove(outX0, outZ0) && isGroove(outX1, outZ1)
+      // A side of the board itself is in a groove. All others are cut wood in a hole.
+      const isDirty = out[0] === 0 ? outZ0 === (out[2] > 0 ? board.front : board.back) : outX0 === (out[0] > 0 ? board.right : board.left)
       const { edge, lip, below } = isDirty ? GROOVE : CUT
       // The light doesn't turn at the lip. Otherwise each groove would be a line of light, and not a line of shadow.
       face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [up, up, up, up], [lip, lip, edge, edge])
+      // The reader is always in front of the floor, so the lower part of a rear side is never visible.
+      if (out[2] === -1 && isDirty && ends.front) continue
       // The lamp shines flat along the cut wood of a hole. There, each pore would be a white streak.
       face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], isDirty ? [out, out, out, out] : [up, up, up, up], [below, below, lip, lip])
+    }
+    const outer = { left, right, back, front }
+    for (const { side, at } of corners) {
+      const isAlongX = side === 'left' || side === 'right'
+      const place = (across: number, y: number) => isAlongX ? [across, y, outer[at]] as const : [outer[at], y, across] as const
+      const low = top - Math.abs(outer[side] - inner[side])
+      const [a, b, c] = [place(inner[side], top), place(outer[side], low), place(outer[side], top)]
+      // The wood of the next cell looks to this one.
+      const turn = isAlongX ? (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) : (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])
+      const isOut = turn > 0 === (at === 'back' || at === 'left')
+      face(isOut ? [a, b, c, c] : [a, c, b, b], [up, up, up, up], [CUT.edge, CUT.lip, CUT.lip, CUT.lip])
     }
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))

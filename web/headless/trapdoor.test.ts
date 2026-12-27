@@ -33,7 +33,7 @@ void test('a board of the floor keeps its area without the holes', () => {
   assert.ok(wide && deep)
   const both = area({ left: deep.left, right: deep.right, back: wide.back, front: wide.front })
   assert.ok(Math.abs(parts.reduce((sum, part) => sum + area(part), 0) - (area(plank) - area(wide) - area(deep) + both)) < 1e-6)
-  assert.deepEqual(cellsOf({ left: 300, right: 400, back: 0, front: 90 }, holes), [{ left: 300, right: 400, back: 0, front: 90, ends: { left: true, right: true, back: true, front: true } }])
+  assert.deepEqual(cellsOf({ left: 300, right: 400, back: 0, front: 90 }, holes), [{ left: 300, right: 400, back: 0, front: 90, ends: { left: true, right: true, back: true, front: true }, corners: [] }])
 })
 
 void test('a part of a cut board has a round edge only where the wood ends', () => {

@@ -8,7 +8,7 @@ import {
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
-import { layBoard } from './floorBoard.ts'
+import { jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
@@ -230,7 +230,7 @@ export function buildRoom(room: Room) {
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      const board = { left: Math.max(first, start + part * 1080), right: Math.min(last, start + part * 1080 + 1079.6), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      const board = { left: Math.max(first, jointAt(start + part * 1080, holes)), right: Math.min(last, jointAt(start + (part + 1) * 1080, holes) - 0.4), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
       const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.76 + ((seed * 53) % 40) / 83 }
       layBoard(floor, board, holes, look)
