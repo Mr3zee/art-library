@@ -288,6 +288,8 @@ Each step also updates the documents and the pages of the site, and the rows of 
 
 ## 7. Questions for the stakeholder
 
+Answered on 2026-12-27 (P-234): questions 1, 2, 4 and 5 are A, and question 3 is A by the coordinator.
+
 **1. How does a wheel with 3 or 4 trays hold a long pile?** The order of the pile, the pointer, and the counter stay as today in all options.
 
 | Option | What it costs |

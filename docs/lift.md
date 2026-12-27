@@ -271,6 +271,8 @@ Each step also updates the documents and the pages of the site, and the rows of 
 
 ## 7. Questions for the stakeholder
 
+Answered on 2026-12-27 (P-233): question 1 is B, questions 2, 3 and 5 are A, and question 4 is A by the coordinator. With B for question 1, a list of new books doesn't use the lift: it waits for the delivery crate of P-095, which must be designed and built before the old way out of the drawer is removed for lists.
+
 **1. How does a list of several new books look?** A list can have 40 books and more.
 
 | Option | What it costs |
