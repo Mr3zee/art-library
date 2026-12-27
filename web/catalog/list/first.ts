@@ -2,14 +2,17 @@ import type { Drive, WorldElement } from '../types.ts'
 
 const PAGE = { room: 'both', zone: 'Before the room', isPage: true, parts: [], items: [], ground: 'none', turn: null } as const
 const DAY = 'The page is there before the lamp.'
-/** The clock stands still when the knob is on its way. */
-const halfway: Drive = async (page) => {
-  await page.waitForFunction(() => Number(document.getElementById('first')?.style.getPropertyValue('--first-progress') ?? 0) > 0.4)
-  await page.evaluate(() => { window.holdClock?.(true) })
+/** Only the library is missing. The other parts load in the real time, so a picture before that would have the knob at another place each time. */
+const waitsForLibrary: Drive = async (page) => {
+  await page.waitForFunction(() => Math.abs(Number(document.getElementById('first')?.style.getPropertyValue('--first-progress') ?? 0) - 0.85) < 0.001)
+  await page.evaluate(async () => {
+    window.holdClock?.(true)
+    while (document.getAnimations().some((motion) => motion instanceof CSSTransition)) await window.stepClock?.()
+  })
 }
 /** The held clock starts with the lift. The answers of the library come in the real time. */
 const beforeLift: Drive = async (page) => {
-  await halfway(page)
+  await waitsForLibrary(page)
   await page.evaluate(async () => {
     const end = Date.now() + 60_000
     while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock?.()
@@ -25,13 +28,13 @@ const files = ['world/first/shutter.ts', 'world/first/progress.ts'] as const
 /** What the reader sees before the room, or in place of it. */
 export const FIRST: readonly WorldElement[] = [
   {
-    ...PAGE, id: 'shutter-slats', name: 'Shutter of oak slats', room: 'books', files: [...files, 'world/first/roll.ts', 'world/first/looks.ts'], url: '/?hold=9000', papers: ['#first'],
-    states: [{ name: 'While the library loads', onlyDay: DAY, go: halfway }],
+    ...PAGE, id: 'shutter-slats', name: 'Shutter of oak slats', room: 'books', files: [...files, 'world/first/roll.ts', 'world/first/looks.ts'], url: '/?hold=20000', papers: ['#first'],
+    states: [{ name: 'While the library loads', onlyDay: DAY, go: waitsForLibrary }],
     motions: [{ name: 'Rolls up', how: 'The library is loaded.', before: beforeLift, play: (page, step) => untilGone(page, step) }],
   },
   {
-    ...PAGE, id: 'shutter-curtain', name: 'Curtain of velvet', room: 'films', files: [...files, 'world/first/curtain.ts'], url: '/?room=films&hold=9000', papers: ['#first'],
-    states: [{ name: 'While the library loads', onlyDay: DAY, go: halfway }],
+    ...PAGE, id: 'shutter-curtain', name: 'Curtain of velvet', room: 'films', files: [...files, 'world/first/curtain.ts'], url: '/?room=films&hold=20000', papers: ['#first'],
+    states: [{ name: 'While the library loads', onlyDay: DAY, go: waitsForLibrary }],
     motions: [{ name: 'Goes up', how: 'The library is loaded.', before: beforeLift, play: (page, step) => untilGone(page, step) }],
   },
   {

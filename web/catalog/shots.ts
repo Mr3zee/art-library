@@ -6,6 +6,7 @@ import { idsOf } from './drives.ts'
 import type { Bounds, Ground, Rect, Stand } from './stand.ts'
 import type { Chosen, Drive, Motion, State, WorldElement } from './types.ts'
 import { drawFrames, type Frame as MotionFrame } from './frames.ts'
+import { steadyPage } from './steadyPage.ts'
 
 declare global {
   interface Window {
@@ -31,6 +32,9 @@ const LEAST_NEAR = 0.05
 const TURN = [34, 20] as const
 /** The page gets its frames so many times faster than a screen, while nobody records. */
 const SPEED = 8
+
+/** The papers say dates such as the last day of an invitation, so each shoot has the same day. */
+const DATE = Date.UTC(2026, 11, 1, 10)
 
 const MOTION = { width: 480, density: 2, heights: [270, 480] } as const
 /** One picture for each 3 frames of the product: 20 in a second. A long motion has fewer. */
@@ -83,7 +87,8 @@ const slug = (text: string) => text.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')
 /** Opens the demo, and puts the stand into the page. */
 export async function openStand(browser: Browser, server: string, { url, isPage, prepare: change }: { url: string; isPage?: boolean | undefined; prepare?: Drive | undefined }): Promise<Page> {
   const context = await prepare(await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY, locale: 'en-US', timezoneId: 'UTC' }))
-  await context.addInitScript(fastClock, { speed: SPEED, frame: SCREEN_FRAME })
+  await context.addInitScript(fastClock, { speed: SPEED, frame: SCREEN_FRAME, date: DATE })
+  await context.addInitScript(steadyPage)
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
   await change?.(page)
