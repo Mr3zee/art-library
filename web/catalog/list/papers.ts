@@ -1,4 +1,4 @@
-import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, word, written } from '../drives.ts'
+import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, removeShelves, word, written } from '../drives.ts'
 import { inCrate, neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -37,12 +37,16 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [{ name: 'The stamp prints the rating', how: 'Press a number on the ink pad.', before: inTurn(openBook('Hyperion'), writeLine), parts: ['pulled.card', 'paper:.ink-pad', 'stamp'], papers: ['.page-card', '.ink-pad'], play: rate }],
   },
   {
-    ...FLAT, id: 'paper-ink-pad', name: 'Ink pad and rating stamp with its brass wheel', zone: 'Papers of a book', files: ['world/papers/InkPad.tsx', 'world/papers/StampTool.ts', 'world/papers/RatingStamp.ts', 'world/papers/RatingWheel.ts', 'world/papers/wheelShape.ts'], url: '/', parts: ['paper:.ink-pad', 'stamp'], papers: ['.ink-pad'],
+    ...FLAT, id: 'paper-ink-pad', name: 'Ink pad and rating stamp with its brass wheel', zone: 'Papers of a book', files: ['world/papers/InkPad.tsx', 'world/papers/StampTool.ts', 'world/papers/RatingStamp.ts', 'world/papers/RatingWheel.ts', 'world/papers/wheelShape.ts', 'world/papers/stampForm.ts', 'world/papers/padPlace.ts'], url: '/', parts: ['paper:.ink-pad', 'stamp'], papers: ['.ink-pad'],
     states: [{ name: 'Ready', near: [0.8, 0.5], go: inTurn(openBook('Hyperion'), writeLine) }],
-    motions: [{ name: 'The wheel turns to a quarter', how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') }],
+    motions: [
+      { name: 'The wheel turns to a quarter', atNight: true, how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') },
+      { name: 'Takes ink and prints', atNight: true, how: 'Press a number on the card.', before: inTurn(openBook('Hyperion'), writeLine), parts: ['pulled.card', 'paper:.ink-pad', 'stamp'], papers: ['.page-card', '.ink-pad'], play: rate },
+      { name: 'Comes', atNight: true, how: 'Press "Write a line".', before: openBook('Hyperion'), play: writeLine },
+    ],
   },
   {
-    ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],
+    ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/PenStrokes.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],
     states: [{ name: 'Crossed out', near: [0.4, 0.3], go: crossOut }, { name: 'Open, with the question', near: [0.4, 0.3], go: openCrossed }],
     motions: [{ name: 'The pen crosses a line out', how: 'Open a line, and press "Cross out".', before: inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click()), play: word(/^Cross out/, '.page') }, { name: 'The rubber rubs a line out', how: 'Press "Rub it out", and then "Rub all of it out".', before: openCrossed, play: async (page, step) => {
       await word(/^Rub it out/, '.page')(page)
@@ -54,8 +58,8 @@ export const PAPERS: readonly WorldElement[] = [
     ...FLAT, id: 'paper-private-note', name: 'Private note', zone: 'Papers of a book', files: ['world/papers/PrivateNote.tsx', 'world/books/FoldedNote.ts', 'world/books/noteShape.ts'], url: '/', parts: ['pulled.note'], papers: ['.note-sheet'],
     states: [{ name: 'Unfolded and empty', near: [0.6, 0.12], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.2], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), written('Lent to a friend in May.')) }],
     motions: [
-      { name: 'Comes out and unfolds', how: 'Press the corner of the note in the pocket.', parts: ['pulled.card', 'pulled.note'], papers: ['.page-card', '.note-layer'], before: openBook('Neuromancer'), play: clicked('.note-corner') },
-      { name: 'Folds and goes back', how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
+      { name: 'Comes out and unfolds', atNight: true, how: 'Press the corner of the note in the pocket.', parts: ['pulled.card', 'pulled.note'], papers: ['.page-card', '.note-layer'], before: openBook('Neuromancer'), play: clicked('.note-corner') },
+      { name: 'Folds and goes back', atNight: true, how: 'Press "Fold it back".', parts: ['pulled.card', 'pulled.note'], papers: ['.page-card', '.note-layer'], before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
     ],
   },
   {
@@ -89,17 +93,26 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Where the books go', go: inTurn(openLabel('Classics'), word('Take the shelf away')) }], motions: [],
   },
   {
-    ...FLAT, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/papers/LabelFan3D.ts', 'world/papers/fan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
-    states: [{ name: 'One label', go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
-    motions: [{ name: 'Torn', how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
+    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels from near', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['objects.oldLabels'], papers: ['.old-labels'], ground: 'wall',
+    states: [
+      { name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) },
+      { name: 'Five labels', url: '/?books=300', go: inTurn(removeShelves(5), pressed('old-labels')) },
+      { name: 'Ten labels', url: '/?books=300', go: inTurn(removeShelves(10), pressed('old-labels')) },
+      { name: 'The question before a tear', go: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')) },
+    ],
+    motions: [
+      { name: 'The reader goes near', how: 'Press the ring.', before: removeShelf('Ideas'), play: (page) => press(page, 'old-labels') },
+      { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
+      { name: 'Hung up again', how: 'Press "Hang it up again".', before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
+    ],
   },
   {
-    ...FLAT, id: 'paper-crate-strip', name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
+    ...FLAT, id: 'paper-crate-strip', isWide: true, name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
     states: [{ name: 'About one book', go: pressedInCrate }, { name: 'Above the open floor', go: pressed('crate-ring') }],
     motions: [{ name: 'Comes', how: 'Press a book in the crate.', parts: ['paper:.crate-strip', 'objects.crate'], items: inCrate(4), play: pressedInCrate }],
   },
   {
-    ...FLAT, id: 'paper-problem-slip', name: 'Paper slip with a problem', zone: 'Papers of the room', files: ['world/papers/ProblemSlip.tsx', 'world/papers/slipRect.ts', 'world/useProblem.ts'], url: '/', parts: ['paper:.slip'], papers: ['.slip'],
+    ...FLAT, id: 'paper-problem-slip', isWide: true, name: 'Paper slip with a problem', zone: 'Papers of the room', files: ['world/papers/ProblemSlip.tsx', 'world/papers/slipRect.ts', 'world/useProblem.ts'], url: '/', parts: ['paper:.slip'], papers: ['.slip'],
     states: [{ name: 'A change that failed', go: moveShelfFails }], motions: [{ name: 'Comes', how: 'A change fails.', play: moveShelfFails }],
   },
   {

@@ -547,3 +547,29 @@ test('nothing covers the ribbon of the open book, from the head of the page to i
   await openBook(page, 'Foundation')
   await check('lamp off')
 })
+
+test('the mark for the focus shows only while the reader moves with the keyboard', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  /** The marks on the thing with the focus: the picture behind it, its shadow, and an outline that isn't transparent. */
+  const marks = () =>
+    page.evaluate(() => {
+      const element = document.activeElement
+      if (!element || element === document.body) return null
+      const { backgroundImage, boxShadow, outlineStyle, outlineColor } = getComputedStyle(element)
+      return { hasPen: backgroundImage !== 'none' || boxShadow !== 'none', hasLine: outlineStyle !== 'none' && !/(, 0\)|transparent)$/.test(outlineColor) }
+    })
+  const back = book.locator('.page-back')
+  await back.focus()
+  expect(await marks(), 'the book after a press of the pointer').toEqual({ hasPen: false, hasLine: false })
+  const write = book.getByRole('button', { name: 'Write a line' })
+  await write.click()
+  await expect(book.getByRole('textbox', { name: 'Date read' })).toBeFocused()
+  expect(await marks(), 'the field after a press of the pointer').toEqual({ hasPen: false, hasLine: false })
+  await page.keyboard.press('Tab')
+  expect((await marks())?.hasPen, 'after the key Tab').toBe(true)
+  await page.mouse.move(2, 2)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page.locator('html')).not.toHaveAttribute('data-keys')
+})

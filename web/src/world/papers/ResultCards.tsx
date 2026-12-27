@@ -3,9 +3,9 @@ import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { CatalogModel, CatalogState } from './catalogKind.ts'
-import { CardSheet } from './CardSheet3D.ts'
-import { CARD_Z, type CardPlace } from './catalogRect.ts'
-import { standIn, UNIT } from './standIn.ts'
+import { CardSheet, PILE_STEP } from './CardSheet3D.ts'
+import type { CardPlace } from './catalogRect.ts'
+import { FOUND_Z, standIn, UNIT } from './standIn.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import { PER_PAGE, STRIP, type Cards, type ResultPage } from './resultPages.ts'
 import { useKept } from './useKept.ts'
@@ -38,9 +38,9 @@ export function ResultCards({ engine, isOpen, label, catalog, model, place, draw
   const rise = parts.count * STRIP
   const rect = { left: card.left + 3, top: card.top - rise, width, height: rise + HIDDEN }
   // The lower edges of the cards are behind the first one, so only their middle moves.
-  const { home, stands } = standIn(engine, drawer, { ...place, rect })
+  const { home, stands } = standIn(engine, drawer, { ...place, rect }, { depth: FOUND_Z })
   return (
-    <PaperLayer engine={engine} className="catalog-results" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z - 1.2} home={home} stands={stands} build={parts.build}>
+    <PaperLayer engine={engine} className="catalog-results" isOpen={isOpen} rect={rect} unit={UNIT} z={FOUND_Z} home={home} stands={stands} build={parts.build}>
       <ol aria-label={label} key={page.first}>
         {cards.slice(page.first, page.first + PER_PAGE).map((each, index) => (
           <li key={page.first + index} style={{ height: STRIP }}>
@@ -71,7 +71,7 @@ const builder = (count: number, width: number, tilt: number) => (materials: Mate
     for (const part of parts.parts) {
       part.position.x += (((index * 37) % 5) - 2) * 0.4
       part.position.y += (own - height) / 2 / UNIT
-      part.position.z += (index - count) * 0.62
+      part.position.z += (index - count) * PILE_STEP
     }
     return parts
   })
