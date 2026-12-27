@@ -31,6 +31,8 @@ const HEIGHT = { front: 11, post: 34, back: 46 }
  * @property bands the heights of the bands that hold it at the wall
  */
 const CHUTE = { sheet: 1.4, lip: { bottom: 60.2, height: 3.8 }, top: 560, bands: [84, 230, 376, 522], ear: 9, rib: { height: 0.8, width: 2.6 }, foot: { radius: 11, thickness: 1.6, screw: 7.4 } }
+/** A rod that carries a band is thin, and the band covers most of it. */
+const ROD_FACETS = 12
 /** The sheet is as wide as the space for the letters with its two wires. */
 const SHEET_WIDTH = LETTERS_MM + 2 * WIRE
 const INNER_BOOK = COVER_WIDTH + BOOK.over + 2 * FREE
@@ -134,7 +136,10 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
       addScrew(brass, x, top + y + 4, behind, 2.1, x)
       // A turned rod carries the band. Its foot is a round plate with two screws in the wall.
       const long = behind - 1.6 - WALL_Z
-      brass.add(turned([[0, 0], [plate.radius, 0], [plate.radius, plate.thickness], [3.6, plate.thickness], [3.6, 6], [2.4, 6.6], [2.4, long - 5], [3.2, long - 4.4], [3.2, long], [0, long]]), facing(x, top + y + 4, WALL_Z))
+      // They are two pieces: with the plate, the thin rod would get the facets of a wide one.
+      const place = facing(x, top + y + 4, WALL_Z)
+      brass.add(turned([[plate.radius, 0], [plate.radius, plate.thickness], [0, plate.thickness]]), place)
+      brass.add(turned([[3.6, plate.thickness], [3.6, 6], [2.4, 6.6], [2.4, long - 5], [3.2, long - 4.4], [3.2, long]], ROD_FACETS), place)
       for (const side of [-1, 1]) addScrew(brass, x, top + y + 4 + side * plate.screw, WALL_Z + plate.thickness, 1.9, x + side)
     }
   }
