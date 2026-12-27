@@ -23,6 +23,20 @@ const SAME_COLOR = 3
 const MARGIN = 8
 /** The compression works in squares of this size. */
 const BLOCK = 16
+/** The compression leaves marks beside a sharp edge. When the edge moves on, the next picture must cover them, so its rectangle is larger by this on each side. */
+const MARKS = 16
+
+/**
+ * Chooses the pictures for the steps of a motion, at equal times from its start to its last picture.
+ *
+ * @param times the time of each picture, in milliseconds
+ * @returns the index of the picture for each step. A picture that stays for long can have more than one step.
+ */
+export function chooseSteps(times: readonly number[], count: number): number[] {
+  const starts = times.map((_, index) => times.slice(0, index).reduce((sum, time) => sum + time, 0))
+  const last = starts.at(-1) ?? 0
+  return Array.from({ length: count }, (_, step) => starts.findLastIndex((start) => start <= (last * step) / Math.max(1, count - 1)))
+}
 
 /** Puts rectangles on a sheet that is about as wide as high: from the left to the right, and row by row. */
 export function pack(sizes: readonly Pick<Region, 'width' | 'height'>[]): { places: { left: number; top: number }[]; width: number; height: number } {
@@ -48,7 +62,7 @@ export function pack(sizes: readonly Pick<Region, 'width' | 'height'>[]): { plac
  * @param pause the time of the last picture, in milliseconds
  */
 export async function drawFrames(desk: Page, urls: readonly string[], size: { width: number; height: number }, milliseconds: number, pause: number): Promise<FrameSheet> {
-  const regions = await desk.evaluate(async ({ urls, size: { width, height }, limit }) => {
+  const regions = await desk.evaluate(async ({ urls, size: { width, height }, limit, marks }) => {
     const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('No canvas')
     context.imageSmoothingQuality = 'high'
@@ -66,12 +80,13 @@ export async function drawFrames(desk: Page, urls: readonly string[], size: { wi
         const [x, y] = [(at >> 2) % width, Math.floor((at >> 2) / width)]
         ;[left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)]
       }
+      if (right > left) [left, top, right, bottom] = [Math.max(0, left - marks), Math.max(0, top - marks), Math.min(width, right + marks), Math.min(height, bottom + marks)]
       found.push(right > left ? { x: left, y: top, width: right - left, height: bottom - top } : null)
       if (!shown) shown = now
       else for (let y = top; y < bottom; y++) shown.data.set(now.data.subarray((y * width + left) * 4, (y * width + right) * 4), (y * width + left) * 4)
     }
     return found
-  }, { urls, size, limit: SAME_COLOR })
+  }, { urls, size, limit: SAME_COLOR, marks: MARKS })
   const frames: (Frame & { url: string })[] = []
   for (const [index, region] of regions.entries()) {
     const last = frames.at(-1)
