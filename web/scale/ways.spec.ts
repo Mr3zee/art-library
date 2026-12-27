@@ -113,6 +113,33 @@ test('an old label goes away for good in two steps, and the first one can be tak
   await expectStill(page)
 })
 
+test('a torn part never goes up again', async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await openRing(page)
+  await word(page, 'Throw it away').click()
+  await rest(page)
+  await page.evaluate(() => {
+    const body = window.room.engine.objects.oldLabels
+    const { onMove } = body
+    const heights: number[] = []
+    Object.assign(window, { heights })
+    body.onMove = () => {
+      const [part] = body.fallen
+      if (part) heights.push(part.reduce((sum, { y }) => sum + y, 0) / part.length)
+      onMove()
+    }
+  })
+  await word(page, 'Tear it up').click()
+  await rest(page)
+  const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights)
+  expect(heights.length).toBeGreaterThan(5)
+  const rises = heights.map((height, index) => height - Math.min(...heights.slice(0, index + 1)))
+  // The part turns a little while it falls, so its middle isn't exactly the middle of its outline.
+  expect(Math.max(...rises)).toBeLessThan(1)
+})
+
 test('the ring of the film room speaks of titles and of the cabinet', async ({ page }) => {
   await page.goto('/?room=films')
   await page.waitForFunction(() => 'room' in window, null, { timeout: START_LIMIT })

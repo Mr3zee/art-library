@@ -17,7 +17,7 @@ import { SolidBuilder } from './SolidBuilder.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, QUESTION_TONE, STRIP_BOTTOM, STRIP_FRONT, TAG, tornOutline, type Rect } from './tagForm.ts'
 import { buildHook, buildLoops, buildRing, loopPlace } from './tagRing.ts'
-import { tornPose } from './tornTag.ts'
+import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
 /** A label in the hand is in front of the books and of the crate. */
 const HAND_Z = 82
@@ -59,8 +59,8 @@ interface RingTag {
   /** From 0 for a strip in front of its slits to 1 for a strip in them. */
   tucked: SoftSpring
   onFree: (() => void) | null
-  /** The part that falls, and the time since the tear began, in seconds. */
-  torn: { label: OldLabel; seconds: number; body: Mesh; onGone: () => void } | null
+  /** The part that falls, the time since the tear began, in seconds, and the place of the tag when the part came off. */
+  torn: { label: OldLabel; seconds: number; body: Mesh; from: Vector3 } | null
   group: Group
   card: Mesh
   strip: Mesh
@@ -233,7 +233,9 @@ export class LabelRing implements Body {
   }
 
   private get plan() {
-    return planTags(this.tags.map(({ isStub, label, isExpected }) => (isStub ? 'stub' : label || isExpected ? 'label' : 'blank')))
+    // The hand holds a tag in its place until the tear is through.
+    const isHeld = ({ torn }: RingTag) => torn !== null && torn.seconds < RIP_SECONDS
+    return planTags(this.tags.map((tag) => (tag.label || tag.isExpected || isHeld(tag) ? 'label' : tag.isStub ? 'stub' : 'blank')))
   }
 
   private stripPlace(tag: RingTag | null, tucked: number): Vector3 {
@@ -324,7 +326,7 @@ export class LabelRing implements Body {
     this.swinging.add(body)
     tag.label = null
     tag.isStub = true
-    tag.torn = { label, seconds: 0, body, onGone: () => undefined }
+    tag.torn = { label, seconds: 0, body, from: tag.group.position.clone() }
     this.motor.start(this.step)
   }
 
@@ -646,14 +648,19 @@ export class LabelRing implements Body {
       }
     }
     if (!torn) return isMoving
+    const wasHeld = torn.seconds < RIP_SECONDS
+    if (wasHeld) torn.from.copy(tag.group.position)
     torn.seconds += seconds
     const { x, y, z, angle, tilt, bend } = tornPose(torn.seconds, tag.index % 2 === 0 ? 1 : -1)
-    const from = tag.group.position
+    const { from } = torn
     torn.body.position.set(from.x + x, from.y + BODY_MIDDLE + y, from.z + z)
     torn.body.rotation.set(tilt, 0, angle, 'ZXY')
     torn.body.scale.z = bend
-    // The stub springs up when the paper lets it go.
-    if (torn.seconds - seconds < 0.34 && torn.seconds >= 0.34) sway.push(1.6 * (tag.index % 2 === 0 ? 1 : -1))
+    // The stub springs up when the paper lets it go, and the other tags take the free place.
+    if (wasHeld && torn.seconds >= RIP_SECONDS) {
+      sway.push(1.6 * (tag.index % 2 === 0 ? 1 : -1))
+      this.build()
+    }
     if (from.y + y > -GONE_MM) return true
     this.swinging.remove(torn.body)
     torn.body.geometry.dispose()
