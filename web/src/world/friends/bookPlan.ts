@@ -8,6 +8,12 @@ export const TAB = { out: 4.6, most: 9, gap: 0.5, inset: 3 }
 /** The boards go over the tabs too, as on each book with a thumb index. So the shut book hides its tabs, and they never have to come from nowhere. */
 export const COVER_WIDTH = BOOK.width + TAB.out + BOOK.over
 
+/** The upper edge and the height of a tab on the edge of the page, in parts of the height of the page. */
+export function placeTab(index: number, count: number, pageMm: number): { top: number; height: number } {
+  const step = Math.min(TAB.most, (pageMm - 2 * TAB.inset) / Math.max(1, count))
+  return { top: (TAB.inset + index * step) / pageMm, height: (step - TAB.gap) / pageMm }
+}
+
 const TWO_PAGES_PX = 700
 const MARGIN = { x: 12, y: 21 }
 /** On a large window, the pages stay as large as a real book in the hand. */

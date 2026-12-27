@@ -1,15 +1,8 @@
-import type { BufferGeometry } from 'three'
-import { BLOCK, GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
+import { GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
-import { isAtRight, pagesOfSpread, placeTab, type AddressPages, type Leaf } from './addressPages.ts'
-import { BOOK, TAB, type BookPlan, type Side } from './bookPlan.ts'
-
-interface Sheet {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import { isAtRight, pagesOfSpread, type AddressPages, type Leaf } from './addressPages.ts'
+import { BOOK, placeTab, TAB, type BookPlan, type Side } from './bookPlan.ts'
+import { range, slab, tintOfTab, type Sheet } from './paperSlab.ts'
 
 /** The paper on one side of a page, in millimeters from the fold and from the lower edge of the page. */
 export interface Face {
@@ -100,67 +93,14 @@ function papersOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, tak
 /** The lamp is at the right, so the right page has so much light that a paper needs a darker tone there to be as clear as on the left one. */
 const SOFT = { left: 0.36, right: 0.62 }
 /** All papers of a page have one material, so the brightness makes them different: a white card on a page of cream. */
-const TINT = { card: 1.07, corner: { left: 0.5, right: 0.33 }, pocket: 0.82, blank: 1.08, tab: 1.05 }
+const TINT = { card: 1.07, corner: { left: 0.5, right: 0.33 }, pocket: 0.82, blank: 1.08 }
 /** The heights over the page. A shadow lies on what is below it. */
 const Z = { shade: 0.05, card: 0.3, corner: 0.42, blanks: 0.12, blankStep: 0.16, pocket: 1.05 }
-const CHAMFER = 0.16
 /** The legs of a paper corner. The words on a card begin beside it. */
 const CORNER = { leg: 1.45, over: 0.16 }
 /** The edge of the pocket is folded over, and it has a round cut for the thumb. */
 const HEM = 2.2
 const THUMB = { fromRight: 11, radius: 5.8 }
-
-const range = (from: number, to: number, most: number) => {
-  const count = Math.max(1, Math.ceil((to - from) / most))
-  return Array.from({ length: count + 1 }, (_, index) => from + ((to - from) * index) / count)
-}
-
-interface Slab extends Sheet {
-  z: number
-  depth: number
-  tint: number
-  /** The radius of the corners at the left and at the right. */
-  round?: readonly [left: number, right: number]
-  /** How much is cut off the upper edge at a place. `at` has the places where the cut bends. */
-  cut?: { at: readonly number[]; depth: (x: number) => number }
-  /** The paper is so much darker at its left or right end. */
-  dark?: (x: number) => number
-}
-
-/** A piece of paper or card with a cut edge. The light comes from above, so its upper edge is the lightest part and its lower one the darkest. */
-function slab({ x, y, width, height, z, depth, tint, round = [0, 0], cut, dark }: Slab): Patch[] {
-  const right = x + width
-  const bends = (radius: number, from: number, sign: number) => (radius === 0 ? [] : [0.03, 0.13, 0.3, 0.55, 0.8, 1].map((share) => from + sign * radius * share))
-  const places = [...new Set([...range(x, right, 5), ...bends(round[0], x, 1), ...bends(round[1], right, -1), ...(cut?.at ?? [])])].sort((a, b) => a - b)
-  const inset = (at: number) => {
-    const [radius, from] = at - x < right - at ? [round[0], at - x] : [round[1], right - at]
-    return from >= radius ? 0 : radius - Math.sqrt(radius ** 2 - (radius - from) ** 2)
-  }
-  const top = (at: number) => y + height - inset(at) - (cut?.depth(at) ?? 0)
-  const bottom = (at: number) => y + inset(at)
-  const high = z + depth
-  const bright = (at: number) => tint * (dark?.(at) ?? 1)
-  /** The rows of a strip along the outline: how far it is inside of the edge, its height, and its brightness. */
-  const edge = (isTop: boolean): Patch => ({
-    columns: places.length, rows: 3, out: [0, isTop ? 1 : -1, 0.5],
-    at: (column, row, spot) => {
-      const at = places[column] ?? x
-      const inside = row === 0 ? CHAMFER : 0
-      Object.assign(spot, { x: at, y: isTop ? top(at) - inside : bottom(at) + inside, z: row === 2 ? z : row === 1 ? high - CHAMFER * 0.5 : high, tint: bright(at) * (isTop ? [1, 1.06, 0.9] as const : [1, 0.74, 0.5] as const)[row as 0] })
-    },
-  })
-  const end = (at: number, out: number): Patch => ({
-    columns: 2, rows: 2, out: [out, 0, 0],
-    at: (column, row, spot) => { Object.assign(spot, { x: at, y: column === 0 ? bottom(at) : top(at), z: row === 0 ? high - CHAMFER * 0.5 : z, tint: bright(at) * 0.72 }) },
-  })
-  return [
-    { columns: places.length, rows: 2, out: [0, 0, 1], at: (column, row, spot) => {
-      const at = places[column] ?? x
-      Object.assign(spot, { x: at, y: row === 0 ? bottom(at) + CHAMFER : top(at) - CHAMFER, z: high, tint: bright(at) })
-    } },
-    edge(true), edge(false), end(x, -1), end(right, 1),
-  ]
-}
 
 /** The soft shadow of a sheet on the paper below it. Its outer edge has the brightness of this paper. @param soft how dark it is at the middle of its reach */
 function shade({ x, y, width, height }: Sheet, z: number, reach: number, dark: number, ground: (x: number) => number, soft = 0.36): Patch {
@@ -257,24 +197,12 @@ function patchesOf({ cards, slots, pocket, tabs }: Face, isLeftHand: boolean): P
     ...cards.flatMap((card) => [shade(card, Z.shade, 1.2, 0.82, ground, SOFT[hand]), ...slab({ ...card, z: 0, depth: Z.card, tint: TINT.card })]),
     ...slots.flatMap(({ x, y, width, height }) => ([[x, 1], [x + width, -1]] as const).flatMap(([at, sideX]) => [...paperCorner(at, y, sideX, 1, TINT.corner[hand]), ...paperCorner(at, y + height, sideX, -1, TINT.corner[hand])])),
     // A tab is pasted on the back of its leaf, so it comes out from under the edge.
-    ...tabs.flatMap(({ y, height }, index) => slab({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width - 1.6, y, width: TAB.out + 1.6, height, z: -0.32, depth: 0.26, tint: TINT.tab - 0.015 * (index % 2), round: out, dark: (at) => 1 - 0.34 * Math.exp(-Math.max(0, Math.abs(at) - BOOK.width) / 0.7) })),
+    ...tabs.flatMap(({ y, height }, index) => slab({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width - 1.6, y, width: TAB.out + 1.6, height, z: -0.32, depth: 0.26, tint: tintOfTab(index), round: out, dark: (at) => 1 - 0.34 * Math.exp(-Math.max(0, Math.abs(at) - BOOK.width) / 0.7) })),
   ]
 }
 
 /** How high the papers of a side are over their page. A leaf that lies down comes to rest on them. */
 export const thicknessOf = (face: Face | null) => (face?.pocket ? Z.pocket + 0.1 : face?.slots.length ? Z.card + Z.corner - 0.2 : 0)
-
-/** One step of the stair of tabs in the shut book. */
-const SHUT_TABS = 13
-
-/** The tabs at the fore edge of the shut book: each leaf is below the one before it, so they make a stair. The back of the pages is the plane z = 0. */
-export function buildShutTabs(): BufferGeometry {
-  const steps = Array.from({ length: SHUT_TABS }, (_, index) => {
-    const { top, height } = placeTab(index, SHUT_TABS, BOOK.height)
-    return slab({ x: BOOK.width - 2, y: BOOK.height * (1 - top - height), width: TAB.out + 2, height: BOOK.height * height, z: BLOCK * (1 - (index + 1) / (SHUT_TABS + 1)), depth: 0.26, tint: TINT.tab - 0.015 * (index % 2), round: [0, 1.3] })
-  })
-  return new LiveForm(steps.flat(), PAPER_FINENESS).geometry
-}
 
 /** The papers on the two pages that lie. */
 export const buildFace = (face: Face | null, isLeftHand: boolean): LiveForm | null => {

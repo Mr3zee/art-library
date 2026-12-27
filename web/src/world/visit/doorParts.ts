@@ -29,10 +29,10 @@ export const RAIL = { bottom: HALF - 46, height: 13, z: 6, depth: 4, length: DOO
 export const WHEEL = { radius: 12.5, groove: 1.2, /** The rims at both sides are so much higher. */ rim: 1.6, z: 3.4, depth: 9.2 } as const
 export const WHEEL_Y = RAIL.bottom + RAIL.height + WHEEL.radius - WHEEL.groove
 const STRAP = { width: 20, z: 14, depth: 3.2, bottom: HALF - 76 }
-/** The first wheel is behind the part of the door that stays in the window during a visit. So nothing hangs there without its rail. */
-const FIRST_HANGER = 46
-/** The two parts of the rail meet this far from the edge of the open door: beside the window, and before the first wheel. */
-export const RAIL_JOINT = 31
+/** The first wheel is on the part of the door that stays in the window during a visit, so the reader sees what carries the door. */
+const FIRST_HANGER = 15
+/** The mounted part of the rail comes out so far beside the edge of the open door. Its first arm is there, in front of the room. */
+export const MOUNT = { out: 17, arm: 8.5 } as const
 /** The places of the wheels along the door. */
 export const HANGERS = Array.from({ length: Math.ceil(DOOR.modules / 2) }, (_, index) => (index === 0 ? FIRST_HANGER : DOOR.first - DOOR.stile / 2 + index * 2 * DOOR.module))
 
@@ -258,9 +258,10 @@ const STOP = { width: 6, over: 5 }
 /**
  * The flat bar with the arms that carry it.
  *
- * @param wheel the place of the first wheel of the shut door on this bar. A block stops the wheel there. The other part of the rail has none.
+ * @param wheel the place of the first wheel of the shut door on this bar. A block stops the wheel there. The mounted part of the rail has none.
+ * @param firstArm the place of the first arm
  */
-export function buildRail(length: number, wheel: number | null): BufferGeometry {
+export function buildRail(length: number, wheel: number | null, firstArm: number = ARM.first): BufferGeometry {
   const brass = new SolidBuilder()
   const { bottom, height, z, depth } = RAIL
   const flat = bar(0, bottom, z, length, height, depth)
@@ -273,7 +274,7 @@ export function buildRail(length: number, wheel: number | null): BufferGeometry 
   // The wheel touches the upper edge of the block with its rim.
   const touch = Math.sqrt((WHEEL.radius + WHEEL.rim) ** 2 - (WHEEL.radius - WHEEL.groove - STOP.over) ** 2)
   if (wheel !== null) brass.block({ x: wheel - touch - STOP.width, y: bottom - 2, z: z - 1.4, width: STOP.width, height: height + 2 + STOP.over, depth: depth + 2.6, bevel: 1.2, grain: 'y', seed: 72 })
-  for (let x = ARM.first; x < length - ARM.width; x += ARM.every) {
+  for (let x = firstArm; x < length - ARM.width; x += ARM.every) {
     // The wheels and their straps go past in front of the arm.
     brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.3, tint: 1.1 })
     brass.add(between(4.6, z - ARM.z - ARM.depth + 0.4), facing(x, bottom + height / 2, (z + ARM.z + ARM.depth) / 2))
@@ -282,7 +283,10 @@ export function buildRail(length: number, wheel: number | null): BufferGeometry 
   return fine(brass.build(), 1.5)
 }
 
-/** The shadow of the rail is the first one in `buildDoorShades`. It goes up with the rail. @param up how far the rail is above its place */
+/** The mounted part of the rail always has its shadow on this part of the door. */
+const MOUNTED_SHADE = 36
+
+/** The shadow of the rail over the window is the first one in `buildDoorShades`. It goes up with the rail. @param up how far the rail is above its place */
 export function liftRailShade(shades: BufferGeometry, up: number) {
   const position = shades.getAttribute('position')
   const [low, high] = [position.getY(0), RAIL.bottom - 11 + up]
@@ -296,8 +300,10 @@ export function buildDoorShades(): BufferGeometry {
   const z = 0.35
   const top = WHEEL_Y + 11
   const { bottom, width } = STRAP
+  const rail = { y: RAIL.bottom - 11, z, height: RAIL.height + 9, soft: 7 }
   const boxes: ShadeBox[] = [
-    { x: 0, y: RAIL.bottom - 11, z, width: DOOR.first + DOOR.modules * DOOR.module, height: RAIL.height + 9, soft: 7 },
+    { ...rail, x: MOUNTED_SHADE - rail.soft, width: DOOR.first + DOOR.modules * DOOR.module - MOUNTED_SHADE + rail.soft },
+    { ...rail, x: 0, width: MOUNTED_SHADE },
     { x: BOLT_PLATE.x - 1, y: BOLT_PLATE.y - 5, z: z - 0.1, width: BOLT_PLATE.width + 6, height: BOLT_PLATE.height + 5, soft: 4 },
     { x: HANDLE.x - 1, y: HANDLE.bottom - 11, z, width: 22, height: HANDLE.height + 6, soft: 9 },
   ]

@@ -379,8 +379,9 @@ The door is one leaf of oak with two rows of panels and a flat rail between them
 - It is a thing in the place of the reader. Its distance from the camera is fixed, and it is nearer than each lane of a book.
 - It is longer than each window, and the panels repeat from its left edge. So a resize creates no texture (T-078). Only the part of the rail over the
   window has the length of the window.
-- The rail has two parts. The first one always holds the door at the edge of the window. The second one hangs on flat arms from the beam above the window:
-  it comes down before the wheels roll on it, and it goes up after them. The wheels wait at the edge until it is there.
+- The rail hangs on flat arms from the beam above the window, and it has two parts. The mounted part carries the edge of the door that stays in the window
+  during a visit. Its end, its first arm, and the first wheel are in view, so the edge never hangs on nothing. It comes down before the door comes, and it
+  goes up after the door is away. The part over the window is there only while the wheels roll on it, and the wheels wait at the edge until it is there.
 - The light on the door is a part of its shader and throws no shadows. So the brass, the card, the note, and the pin have their own soft ones (`softShade.ts`).
 - The holder slides along the rail to the middle of the window after a resize.
 - The card in the holder has the size of the reader's card at the front desk, at most the window without 28 px. A long address goes on in the next line, and

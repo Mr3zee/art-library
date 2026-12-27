@@ -7,7 +7,7 @@ import { PatientCompiler } from '../materials/patience.ts'
 import { roundedSheet } from '../objects/DeskCards.ts'
 import type { Hotspot } from '../objects/RoomObject.ts'
 import { Spring } from '../springs.ts'
-import { BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, liftRailShade, RAIL, RAIL_JOINT, WHEEL, WHEEL_Y } from './doorParts.ts'
+import { BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, liftRailShade, MOUNT, RAIL, WHEEL, WHEEL_Y } from './doorParts.ts'
 import { CARD, DOOR, NOTE, type DoorPlan } from './doorPlan.ts'
 import type { PassageGoal, PassagePlace } from './passage.ts'
 import { buildShades } from './softShade.ts'
@@ -40,18 +40,18 @@ export interface DoorPaperPlace {
  * The door between the own room and the room of a friend. It belongs to the place of the reader, as the front desk does: it is always at
  * the same distance from the camera, and in front of all other things.
  *
- * The door follows a hand that starts softly, so it is heavy. A part of the rail always holds the door beside the window. The other part hangs on
- * its arms from the beam above the window. It comes down before the wheels roll on it, and it goes up after them. The two parts meet beside the
- * window, so no piece of a rail stays on the open door.
+ * The door follows a hand that starts softly, so it is heavy. Its rail hangs on arms from the beam above the window, and it has two parts. The
+ * mounted part carries the edge of the door that stays in the window during a visit: its end with an arm and the first wheel are in view. It comes
+ * down before the door comes, and it goes up after the door is away. The part over the window is there only while the wheels roll on it.
  */
 export class SlidingDoor implements RoomExtra {
   readonly group = new Group()
   readonly kind = 'mover'
   private readonly engine: Engine
   private readonly leaf = new Group()
-  /** The part over the window, and the part beside it. */
+  /** The part over the window, and the part at the edge of the open door. */
   private readonly rail = new Group()
-  private readonly parked = new Group()
+  private readonly mounted = new Group()
   private railMesh: Mesh | null = null
   private readonly bolt = new Group()
   private readonly holder = new Group()
@@ -63,6 +63,7 @@ export class SlidingDoor implements RoomExtra {
   private readonly hand = new Spring(AWAY, STILL, tokens['motion.door'])
   private readonly way = new Spring(AWAY, STILL, tokens['motion.door'])
   private readonly guide = new Spring(1, STILL, tokens['motion.door-fast'])
+  private readonly mount = new Spring(1, STILL, tokens['motion.door-fast'])
   private readonly shot = new Spring(0, 0.004, { ...tokens['motion.settle'], bounce: 0 })
   private readonly shake = new Spring(0, 0.004, { ...tokens['motion.swing'], duration: tokens['motion.shake'] / 1000 })
   private readonly pinned = new Spring(0, 0.002, { ...tokens['motion.paper'], bounce: 0 })
@@ -91,7 +92,7 @@ export class SlidingDoor implements RoomExtra {
     mesh(buildDoorWood(), door.wood, this.leaf)
     mesh(buildDoorBrass(), door.brass, this.leaf)
     mesh(buildBolt(), door.brass, this.bolt)
-    mesh(buildRail(RAIL.length, null), door.brass, this.parked)
+    mesh(buildRail(RAIL.length, null, MOUNT.arm), door.brass, this.mounted)
     this.shades = [mesh(buildDoorShades(), shade, this.leaf), mesh(cardShade(), shade, this.holder), mesh(noteShade(), shade, this.holder), mesh(pinShade(), shade, this.note)]
     for (const each of this.shades) each.castShadow = false
     mesh(buildHolder(), door.brass, this.holder)
@@ -107,7 +108,7 @@ export class SlidingDoor implements RoomExtra {
     this.card.position.z = CARD_Z
     this.holder.add(this.card, this.note)
     this.leaf.add(this.wheels, this.bolt, this.holder)
-    this.group.add(this.leaf, this.rail, this.parked)
+    this.group.add(this.leaf, this.rail, this.mounted)
     this.group.visible = false
     this.note.visible = false
   }
@@ -132,7 +133,7 @@ export class SlidingDoor implements RoomExtra {
     this.plan = plan
     this.railMesh?.geometry.dispose()
     this.railMesh?.removeFromParent()
-    this.railMesh = new Mesh(buildRail(plan.edge - plan.shut + RAIL_AHEAD + RAIL_JOINT, RAIL_AHEAD + (HANGERS[0] ?? 0)), this.engine.materials.door.brass)
+    this.railMesh = new Mesh(buildRail(plan.edge - plan.shut + RAIL_AHEAD - MOUNT.out, RAIL_AHEAD + (HANGERS[0] ?? 0)), this.engine.materials.door.brass)
     this.railMesh.castShadow = true
     this.railMesh.renderOrder = DRAW_ORDER.door
     this.rail.add(this.railMesh)
@@ -150,6 +151,7 @@ export class SlidingDoor implements RoomExtra {
     if (isInstant) {
       for (const each of [this.hand, this.way]) each.jump(this.target)
       this.guide.jump(this.target < EDGE ? 0 : 1)
+      this.mount.jump(this.target < AWAY ? 0 : 1)
     }
     this.start()
   }
@@ -216,26 +218,27 @@ export class SlidingDoor implements RoomExtra {
   }
 
   private get isInView(): boolean {
-    return this.way.value < AWAY || this.hand.value < AWAY || this.guide.value < 1
+    return this.way.value < AWAY || this.hand.value < AWAY || this.mount.value < 1
   }
 
   private readonly step = (seconds: number): boolean => {
-    const { hand, way, guide, shot, shake, pinned, goal } = this
+    const { hand, way, guide, mount, shot, shake, pinned, goal } = this
     const isShut = goal.kind === 'shut'
     // The bolt and the note are away before the door moves.
     const isLocked = !isShut && way.value === 0 && (shot.value > 0 || pinned.value > 0)
     if (!isShut) this.wantsBolt = false
     const before = hand.isAtRest && way.isAtRest
     const wish = Math.max(0, this.target - (this.pulled ?? 0))
-    // The wheels wait at the edge until the rail is there.
-    const waits = wish < EDGE && guide.value > 0
-    const target = waits ? Math.max(EDGE, wish) : wish
+    // The door waits outside of the window until its mounted rail is there, and at the edge until the other part is there.
+    const target = Math.max(wish, mount.value > 0 ? Math.min(AWAY, way.value) : guide.value > 0 ? EDGE : 0)
+    const waits = target > wish
     const stop = this.pulled !== null || way.value === target ? null : target === 0 ? 0 : goal.kind === 'open' ? EDGE : null
     if (!isLocked) hand.aim(stop === null ? target : target + Math.sign(target - way.value) * OVER)
     if (before && hand.value !== hand.target) playSound('door')
     // The rail comes down with weight, so it doesn't slow down before it lands.
     const needsRail = wish < EDGE || way.value < EDGE - STILL
-    guide.aim(needsRail ? (guide.value > 0 ? -OVER * 3 : 0) : 1)
+    const needsMount = wish < AWAY || way.value < AWAY - STILL
+    for (const [part, isNeeded] of [[guide, needsRail], [mount, needsMount]] as const) part.aim(isNeeded ? (part.value > 0 ? -OVER * 3 : 0) : 1)
     const wasShut = way.isAtRest && way.value === 0
     let isMoving = hand.step(seconds)
     way.aim(hand.value)
@@ -250,11 +253,10 @@ export class SlidingDoor implements RoomExtra {
     const wasShot = shot.target
     shot.aim(Number(this.wantsBolt && isAtWall))
     if (shot.target !== wasShot) playSound('ratchet')
-    for (const each of [guide, shot, shake, pinned]) isMoving = each.step(seconds) || isMoving
-    if (needsRail && guide.value <= 0 && guide.target < 0) {
-      guide.jump(0)
-      playSound('thud', { weight: 0.3 })
-    }
+    for (const each of [guide, mount, shot, shake, pinned]) isMoving = each.step(seconds) || isMoving
+    const landed = [guide, mount].filter((part) => part.value <= 0 && part.target < 0)
+    for (const part of landed) part.jump(0)
+    if (landed.length > 0) playSound('thud', { weight: 0.3 })
     if (pinned.value === 0 && pinned.target === 0) this.note.visible = false
     this.group.visible = this.isInView
     this.place()
@@ -264,7 +266,8 @@ export class SlidingDoor implements RoomExtra {
 
   private report(isStill: boolean) {
     const { kind } = this.goal
-    const place: PassagePlace = !isStill || this.pulled !== null || this.way.value !== this.target ? 'between' : kind === 'ajar' ? 'open' : kind
+    const isLeaving = kind === 'away' && this.mount.value < 1
+    const place: PassagePlace = !isStill || isLeaving || this.pulled !== null || this.way.value !== this.target ? 'between' : kind === 'ajar' ? 'open' : kind
     if (place === this.reported) return
     this.reported = place
     this.onPlace(place)
@@ -276,7 +279,7 @@ export class SlidingDoor implements RoomExtra {
   }
 
   place() {
-    const { plan, group, leaf, rail, parked, bolt, holder, note, way, guide } = this
+    const { plan, group, leaf, rail, mounted, bolt, holder, note, way, guide, mount } = this
     if (!plan) return
     const { x, y, distance } = this.engine.rig.view
     group.position.set(x, y, distance - plan.distance)
@@ -284,7 +287,8 @@ export class SlidingDoor implements RoomExtra {
     leaf.position.set(left, 0, 0)
     rail.position.set(plan.shut - RAIL_AHEAD, RAIL.drop * guide.value, 0)
     rail.visible = guide.value < 1
-    parked.position.set(Math.max(left, plan.edge) + RAIL_JOINT, 0, 0)
+    mounted.position.set(plan.edge - MOUNT.out, RAIL.drop * mount.value, 0)
+    mounted.visible = mount.value < 1
     const [brassShade] = this.shades
     if (brassShade) liftRailShade(brassShade.geometry, RAIL.drop * guide.value)
     bolt.position.set(BOLT.x - BOLT.travel * this.shot.value + this.shake.value, BOLT.y, BOLT.z)
