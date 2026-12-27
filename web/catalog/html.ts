@@ -1,5 +1,5 @@
 import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from './audit.ts'
-import { chooseSteps, groupFrames, type Frame } from './frames.ts'
+import { chooseSteps, type Frame } from './frames.ts'
 import type { Look } from './look.ts'
 import { dateOf, type Result } from './results.ts'
 import type { WorldElement } from './types.ts'
@@ -85,7 +85,7 @@ function motionsOf({ result, sheet }: Entry): string {
     const name = motionKey(motion)
     const own = sheet.motions[name]
     if (!own) return ''
-    const times = groupFrames(own.frames).map((parts) => parts.at(-1)?.milliseconds ?? 0)
+    const times = own.frames.map(({ milliseconds }) => milliseconds)
     const steps = chooseSteps(times, Math.min(STEPS.count, 1 + Math.round(times.slice(0, -1).reduce((sum, time) => sum + time, 0) / SHORTEST_MS)))
     const frames = own.frames.map(({ x, y, width, height, left, top, milliseconds }) => [x, y, width, height, left, top, milliseconds])
     return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames="${JSON.stringify(frames)}" data-name="${escape(name)}"></div><button type="button" class="picture strip" data-steps="${steps.join(',')}" aria-label="${escape(`Steps of: ${name}`)}. Show it in full size."></button></div></section>`
@@ -194,17 +194,11 @@ const make=(tag,props={},...children)=>{const node=Object.assign(document.create
 const all=[...document.querySelectorAll('article:not(.fault)')]
 const stills=matchMedia('(prefers-reduced-motion: reduce)')
 
-// The rectangles of each frame. The time stands at the last one of a frame, and the others have 0.
-const readFrames=(text)=>{
-  const list=[[]]
-  for(const each of JSON.parse(text)){list.at(-1).push(each);if(each[6])list.push([])}
-  return list.slice(0,-1)
-}
-const draw=(pen,image,parts)=>{for(const [x,y,w,h,left,top] of parts)pen.drawImage(image,left,top,w,h,x,y,w,h)}
+const draw=(pen,image,[x,y,w,h,left,top])=>pen.drawImage(image,left,top,w,h,x,y,w,h)
 
 // Shows the steps of a motion beside each other. It draws them from the frames, so the page has no second picture of them.
 const createStrip=(host,{sheet,size,frames},canvas)=>{
-  const list=readFrames(frames)
+  const list=JSON.parse(frames)
   const steps=host.dataset.steps.split(',').map(Number)
   const [width,height]=size.split(',').map(Number)
   const [wide,high]=[${String(STEPS.wide)},Math.round(${String(STEPS.wide)}*height/width)]
@@ -233,9 +227,9 @@ const createStrip=(host,{sheet,size,frames},canvas)=>{
   }
 }
 
-// Plays the frames of a motion. A frame has only the rectangles that changed, so a step back draws from the first frame on.
+// Plays the frames of a motion. A frame has only the rectangle that changed, so a step back draws from the first frame on.
 const createPlayer=(host,{sheet,size,frames,name},canvas,start=null)=>{
-  const list=readFrames(frames)
+  const list=JSON.parse(frames)
   const pen=canvas.getContext('2d')
   const [width,height]=size.split(',').map(Number)
   Object.assign(canvas,{width,height})
@@ -257,7 +251,7 @@ const createPlayer=(host,{sheet,size,frames,name},canvas,start=null)=>{
   const next=()=>{
     clearTimeout(timer)
     if(!isPlaying||!isSeen||!image?.naturalWidth)return
-    timer=setTimeout(()=>{show(wanted+1);next()},list[wanted].at(-1)[6])
+    timer=setTimeout(()=>{show(wanted+1);next()},list[wanted][6])
   }
   const stop=()=>{isPlaying=false;clearTimeout(timer);label()}
   const step=(by)=>()=>{stop();show(wanted+by)}

@@ -4,7 +4,6 @@ import { launch, prepare } from '../scale/silent.ts'
 import { readAudit, readShared } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
 import { motionKey, stillKey, writePage, type Build, type Entry, type Region, type Sheet } from './html.ts'
-import { groupFrames } from './frames.ts'
 import { hasSameShape, isSameMotion, isSamePicture, stampOf, type Pixels, type Timed } from './look.ts'
 import { currentCommit, OUT, readResult, shotOf, type Result } from './results.ts'
 import { layoutSheet } from './sheet.ts'
@@ -64,10 +63,10 @@ interface Size { width: number; height: number }
  *
  * @param size the size of a picture in the file
  * @param wanted the size of the result
- * @param pictures the parts of each picture, and each picture lies on the one before it
+ * @param layers one part for each picture, and each picture lies on the one before it
  */
-async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, pictures: readonly (readonly (Region & { left: number; top: number })[])[]): Promise<Pixels[]> {
-  const found = await desk.evaluate(async ({ url, size, wanted, pictures }) => {
+async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, layers: readonly (Region & { left: number; top: number })[]): Promise<Pixels[]> {
+  const found = await desk.evaluate(async ({ url, size, wanted, layers }) => {
     const image = new Image()
     image.src = url
     await image.decode()
@@ -76,15 +75,15 @@ async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, pi
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context || !whole) throw new Error('No canvas')
     context.imageSmoothingQuality = 'high'
-    return pictures.map((parts) => {
-      for (const { x, y, width, height, left, top } of parts) whole.drawImage(image, left, top, width, height, x, y, width, height)
+    return layers.map(({ x, y, width, height, left, top }) => {
+      whole.drawImage(image, left, top, width, height, x, y, width, height)
       context.drawImage(whole.canvas, 0, 0, canvas.width, canvas.height)
       const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
       let text = ''
       for (let at = 0; at < data.length; at += 0x8000) text += String.fromCharCode(...data.subarray(at, at + 0x8000))
       return { width: canvas.width, height: canvas.height, data: btoa(text) }
     })
-  }, { url: `data:image/webp;base64,${file.toString('base64')}`, size, wanted, pictures })
+  }, { url: `data:image/webp;base64,${file.toString('base64')}`, size, wanted, layers })
   return found.map(pixelsOf)
 }
 
@@ -97,7 +96,7 @@ const hasSamePlaces = (a: Sheet, b: Sheet) => a.width === b.width && a.height ==
 async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<ReadonlySet<string>> {
   const same = new Set<string>()
   const fileOf = ({ files }: Draft, name: string) => files.get(name) ?? Buffer.alloc(0)
-  const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [[{ x: 0, y: 0, width, height, left: x, top: y }]]))[0]
+  const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [{ x: 0, y: 0, width, height, left: x, top: y }]))[0]
   const lastSheet = fileOf(before, before.sheet.name)
   const known = Object.entries(after.sheet.stills).flatMap(([key, place]) => {
     const last = before.sheet.stills[key]
@@ -110,10 +109,7 @@ async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<Rea
     const [old, now] = isSameSheet ? [] : [await readStill(lastSheet, last), await readStill(newSheet, last)]
     if (isSameSheet || (old && now && isSamePicture(old, now))) same.add(key)
   }
-  const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => {
-    const pictures = groupFrames(frames)
-    return (await readPixels(desk, fileOf(draft, file), { width, height }, partOf({ width, height }, SHARE.motion), pictures)).map((pixels, index) => ({ pixels, milliseconds: pictures[index]?.at(-1)?.milliseconds ?? 0 }))
-  }
+  const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => (await readPixels(desk, fileOf(draft, file), { width, height }, partOf({ width, height }, SHARE.motion), frames)).map((pixels, index) => ({ pixels, milliseconds: frames[index]?.milliseconds ?? 0 }))
   for (const [key, motion] of Object.entries(after.sheet.motions)) {
     const last = before.sheet.motions[key]
     if (!last) continue

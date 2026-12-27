@@ -15,9 +15,7 @@ const BOX = 'UklGRtICAABXRUJQVlA4IMYCAACwLwCdASpQAWABPpFEnEmlpCKhKkgAsBIJZ27hc9U
 const FRAMES = [
   { x: 0, y: 0, width: 320, height: 200, left: 8, top: 8, milliseconds: 50 },
   { x: 20, y: 80, width: 80, height: 40, left: 8, top: 232, milliseconds: 50 },
-  // This picture has two rectangles.
-  { x: 80, y: 80, width: 40, height: 40, left: 104, top: 232, milliseconds: 0 },
-  { x: 120, y: 80, width: 40, height: 40, left: 144, top: 232, milliseconds: 50 },
+  { x: 80, y: 80, width: 80, height: 40, left: 104, top: 232, milliseconds: 50 },
   { x: 140, y: 80, width: 80, height: 40, left: 200, top: 232, milliseconds: 50 },
   { x: 200, y: 80, width: 80, height: 40, left: 8, top: 296, milliseconds: 1400 },
 ]

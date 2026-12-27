@@ -2009,7 +2009,7 @@ the tests load it, so the app has nothing of it.
 | `pick.ts` | The words for the items of a picture, for example a stack of three cans, or four items in the crate. A choice fails when the room doesn't have it. |
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
-| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangles that changed, and two things far from each other have two of them. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
+| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed. The frames come from pictures without a compression, or its noise would be a change in each frame. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
 | `look.ts` | The rule that says when an element looks different than in the last build |
 

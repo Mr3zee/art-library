@@ -395,7 +395,7 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const page = await startMotion(browser, server, element, motion, light)
   try {
     if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
-    // The frames compare these pictures. The noise of a compression would be a change in each of them, and the file would keep it.
+    // Each frame has only its changes, and the noise of a compression would be a change too.
     await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, null)) }, every)
   } finally {
     await page.context().close()
