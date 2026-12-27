@@ -59,5 +59,6 @@ void test('a motion that starts one step later is the same motion, and a longer 
 void test('a picture that is smaller on a full sheet has the same shape, and a higher one has another shape', () => {
   assert.ok(hasSameShape({ width: 1215, height: 987 }, { width: 1404, height: 1141 }))
   assert.ok(hasSameShape({ width: 1600, height: 1300 }, { width: 1215, height: 987 }))
+  assert.ok(hasSameShape({ width: 1215, height: 760 }, { width: 1404, height: 877 }), 'Both are 1600 x 1000 on a full sheet.')
   assert.ok(!hasSameShape({ width: 1600, height: 1300 }, { width: 1600, height: 1304 }))
 })

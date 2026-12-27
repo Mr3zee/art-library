@@ -30,10 +30,10 @@ const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */
 const STEPS_BESIDE = 1
 
-/** If two pictures can show the same: one can be larger, and its height is rounded. A sheet with many pictures makes them all smaller. */
+/** If two pictures can show the same: one can be larger, because a sheet with many pictures makes them all smaller. All sizes are rounded, so the height can be 2 pixels beside. */
 export function hasSameShape(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
   const [small, large] = a.width < b.width ? [a, b] : [b, a]
-  return Math.abs((large.height * small.width) / large.width - small.height) <= 1
+  return Math.abs((large.height * small.width) / large.width - small.height) <= 2
 }
 
 /** If the color of a pixel is far from all colors at its place in the other picture. */
