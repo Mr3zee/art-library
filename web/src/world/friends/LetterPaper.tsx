@@ -132,7 +132,11 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       setIsStill(now)
       if (now && !isCard && !isLeaving) envelopeOf(paper.current)?.unfold()
     },
-    onGone: letters.onGone,
+    onGone: () => {
+      // The rack shows the letter from this frame on.
+      envelopeOf(paper.current)?.hide()
+      letters.onGone()
+    },
     onWay: (value: number) => {
       engine?.objects.letters?.bringNear(value)
     },

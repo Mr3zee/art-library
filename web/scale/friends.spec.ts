@@ -693,7 +693,12 @@ test('the words of a turning page are the ones of the page at rest, in each fram
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   const seen = await page.evaluate(async () => {
-    const wordsOf = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s+/g, ' ')
+    /** Without the letters at the edge: most of them stay with the other leaves. */
+    const wordsOf = (element: Element | null | undefined) => {
+      const copy = element?.cloneNode(true) as Element | undefined
+      for (const tab of copy?.querySelectorAll('.book-tab') ?? []) tab.remove()
+      return (copy?.textContent ?? '').replace(/\s+/g, ' ')
+    }
     const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((each) => getComputedStyle(each).visibility === 'visible')
     const strips = () => shown('.book-strip')
     const pages = () => shown('.address-book .book-side').filter((each) => !each.closest('.book-strip'))

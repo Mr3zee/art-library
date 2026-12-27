@@ -152,6 +152,11 @@ export class Envelope3D {
     this.place()
   }
 
+  /** Another thing shows the letter now. */
+  hide() {
+    for (const part of this.parts) part.visible = false
+  }
+
   /** The sheet goes into the slits of a page, and only this upper part of it is out, from 0 to 1. */
   peek(share: number) {
     const { height } = this.spec
