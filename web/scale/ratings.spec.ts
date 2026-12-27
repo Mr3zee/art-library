@@ -135,6 +135,31 @@ test('a whole rating is one press, and the wheel of the stamp adds the quarters'
   await expectStill(page)
 })
 
+test('the wheel of the stamp shows a number on each of its faces', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Hyperion')
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await rest(page)
+  // The picture that the material of the wheel has on the graphics card. The stamp with a word has the same materials.
+  const faces = await page.evaluate(() => {
+    const { materials, renderer } = window.room.engine
+    const { map } = materials.wheelFace
+    if (!map) throw new Error('The wheel has no picture.')
+    const { width, height } = map.image as HTMLCanvasElement
+    const context = (map.image as HTMLCanvasElement).getContext('2d')
+    if (!context) throw new Error('The picture of the wheel has no context.')
+    const isSent = (renderer.properties.get(map) as { __version?: number }).__version === map.version
+    return [0, 1, 2, 3].map((face) => {
+      // The groove at the edge of a face is dark too, so it stays out.
+      const { data } = context.getImageData(0, Math.round((face + 0.1) * (height / 4)), width, Math.round(height / 5))
+      const reds = Array.from({ length: data.length / 4 }, (_, pixel) => ((data[pixel * 4 + 3] ?? 0) === 255 ? data[pixel * 4] ?? 0 : null)).filter((red) => red !== null)
+      const share = (count: number) => count / (data.length / 4)
+      return { isSent, hasPaper: share(reds.filter((red) => red > 200).length) > 0.5, hasInk: share(reds.filter((red) => red < 100).length) > 0.02 }
+    })
+  })
+  expect(faces).toEqual(Array.from({ length: 4 }, () => ({ isSent: true, hasPaper: true, hasInk: true })))
+})
+
 test('a press on the stamped number removes the rating, and the wheel goes back to .00', { tag: NIGHTLY }, async ({ page }) => {
   const title = "The Hitchhiker's Guide to the Galaxy"
   await open(page, 0)

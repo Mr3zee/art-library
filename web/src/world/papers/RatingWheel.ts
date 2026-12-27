@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Shape, SRGBColorSpace } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
@@ -144,5 +145,6 @@ function createRim(): BufferGeometry {
     else shape.lineTo(x, y)
   }
   shape.closePath()
-  return new ExtrudeGeometry(shape, { depth: RIM - 0.24, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1 })
+  // The triangles share their equal points, so fewer bytes go to the graphics card when the stamp comes.
+  return mergeVertices(new ExtrudeGeometry(shape, { depth: RIM - 0.24, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1 }))
 }

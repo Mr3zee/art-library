@@ -1,10 +1,12 @@
 import { BoxGeometry, CatmullRomCurve3, CylinderGeometry, Matrix4, PlaneGeometry, Shape, TubeGeometry, Vector3, type BufferGeometry } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { hash } from '../../design/noise.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
+import { withoutBack } from '../objects/withoutBack.ts'
 import { PAD_MM, PAD_PARTS } from './padPlace.ts'
 import { RatingWheel } from './RatingWheel.ts'
 import type { StampFoot } from './StampTool.ts'
@@ -17,6 +19,12 @@ const on = (z: number) => new Matrix4().makeTranslation(0, 0, z).multiply(OUTWAR
 const HANDLE = [[0, 0], [2.5, 0], [2.75, 0.5], [2.5, 1.1], [1.75, 2], [1.5, 3.6], [1.7, 6], [2.5, 8.8], [3.7, 11.6], [4.4, 14], [4.35, 15.8], [3.5, 17.3], [1.9, 18], [0, 18.2]] as const
 const RING = [[0, 0], [3.1, 0], [3.2, 0.3], [2.9, 0.7], [2.6, 0.9], [2.6, 1.9], [0, 1.9]] as const
 
+/**
+ * The facets of the turned parts, and the rings between two points of their profile. The stamp is near the reader, so it has twice the facets that
+ * its size needs.
+ */
+const TURNED = [48, 3] as const
+
 /** A stamp of an office: the rubber, a mount, and a turned handle. The one for the ratings has a brass frame with its wheel between the mount and the handle. */
 export function buildStamp(foot: StampFoot): Record<'wood' | 'rubber' | 'brass', BufferGeometry> {
   const [wood, rubber, brass] = [new SolidBuilder(), new SolidBuilder(), new SolidBuilder()]
@@ -26,15 +34,15 @@ export function buildStamp(foot: StampFoot): Record<'wood' | 'rubber' | 'brass',
     rubber.add(new CylinderGeometry(3.6, 3.7, STAMP.rubber, 48), on(STAMP.rubber / 2))
     const { radius } = STAMP
     const tall = STAMP.mount - STAMP.rubber
-    mount = buildMount(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]], 64, 4))
+    mount = buildMount(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]], ...TURNED))
     RatingWheel.addHolder(brass)
     start = STAMP.frame
   } else {
     rubber.add(new BoxGeometry(31, 1.6, 9.4), on(0.8))
     wood.block({ x: -17, y: -6, z: 1.6, width: 34, height: 12, depth: 6, bevel: 1, grain: 'x', seed: 11, tint: 0.7 })
   }
-  brass.add(turned(RING, 64, 4), on(start))
-  wood.addTurned(turned(HANDLE, 64, 5), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
+  brass.add(turned(RING, ...TURNED), on(start))
+  wood.addTurned(turned(HANDLE, ...TURNED), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
   const turnedWood = wood.build()
   return { wood: mount ? joinGeometries([turnedWood, mount]) : turnedWood, rubber: rubber.build(), brass: brass.build() }
 }
@@ -84,6 +92,20 @@ const LOW = 2.6
  */
 const WORN = [[0, 0.004, 0.075], [0, 0.315, 0.4], [0, 0.505, 0.585], [0, 0.835, 0.915], [1, 0, 0.08], [1, 0.335, 0.39], [1, 0.52, 0.575], [1, 0.85, 0.93]] as const
 
+/** The points of the way around the tin, and the parts of its rolled edge between two of them. The parts are short in the corners and long at the straight sides. */
+const EDGE = { points: 36, parts: 2 }
+
+/** The rolled edge has its rings at the points of its way, and not at equal distances. So the straight sides need only a few. */
+class RolledEdge extends CatmullRomCurve3 {
+  override getPointAt(share: number, target?: Vector3): Vector3 {
+    return this.getPoint(share, target)
+  }
+
+  override getTangentAt(share: number, target?: Vector3): Vector3 {
+    return this.getTangent(share, target)
+  }
+}
+
 /** The middle of the rolled edge, all around. */
 function edgeOf(width: number, height: number, radius: number, z: number): CatmullRomCurve3 {
   const [x, y] = [width / 2 - radius, height / 2 - radius]
@@ -108,9 +130,10 @@ export function buildPad(): Record<'tin' | 'steel' | 'felt' | 'wet', BufferGeome
     tin.plate({ x: place.x - wide / 2, y: y - high / 2, z: 0, width: wide, height: high, depth: floor, bevel: 0.08, round: CORNER, corners: 8, crown: 0.03 })
     const side = roundRect(new Shape(), wide, high, CORNER)
     side.holes.push(roundRect(new Shape(), wide - 2 * wall, high - 2 * wall, CORNER - wall))
-    tin.add(extrude(side, tall - bead, 0.04, 1), at(place.x, y, 0))
+    // The triangles share their equal points, so fewer bytes go to the graphics card when the pad comes.
+    tin.add(mergeVertices(extrude(side, tall - bead, 0.04, 1)), at(place.x, y, 0))
     const edge = edgeOf(width - 2 * bead, height - 2 * bead, CORNER - bead, tall - bead)
-    tin.add(new TubeGeometry(edge, 176, bead, 16, true), at(place.x, y, 0), 1.5)
+    tin.add(new TubeGeometry(new RolledEdge(edge.points, true, 'centripetal'), EDGE.points * EDGE.parts, bead, 16, true), at(place.x, y, 0), 1.5)
     return edge
   })
   // Two flat steps are pressed into the lid, so the thin metal is stiff.
@@ -131,9 +154,9 @@ export function buildPad(): Record<'tin' | 'steel' | 'felt' | 'wet', BufferGeome
       const share = step / 24
       return edge.getPointAt(from + (to - from) * share).add(new Vector3(0, 0, 0.02 + 0.026 * Math.sin(Math.PI * share) * (1 + 0.25 * Math.sin(share * 17 + from * 50))))
     })
-    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 20, bead - 0.03, 14), at(place.x, y, 0))
+    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 14, bead - 0.03, 14), at(place.x, y, 0))
   }
-  return { tin: tin.build(), steel: steel.build(), ...buildFelt() }
+  return { tin: tin.build(), steel: withoutBack(steel.build()), ...buildFelt() }
 }
 
 /** The places where the felt is soaked, from the middle of the tin. */
@@ -154,7 +177,7 @@ function wetness(x: number, y: number): number {
 function buildFelt(): Record<'felt' | 'wet', BufferGeometry> {
   const { tin: place, size: { width, height } } = PAD_PARTS
   const [halfWide, halfHigh, round] = [width / 2 - INSIDE, height / 2 - INSIDE, CORNER - INSIDE + 0.3]
-  const cushion = new PlaneGeometry(2 * halfWide, 2 * halfHigh, 72, 48)
+  const cushion = new PlaneGeometry(2 * halfWide, 2 * halfHigh, 64, 43)
   const points = cushion.getAttribute('position')
   const wet: number[] = []
   for (let index = 0; index < points.count; index++) {
@@ -183,7 +206,8 @@ function buildFelt(): Record<'felt' | 'wet', BufferGeometry> {
       return isWet === [0, 1, 2].every((next) => (wet[all[first + next] ?? 0] ?? 0) > 0.6)
     }))
     const felt = new SolidBuilder()
-    felt.add(own, at(place.x, place.y, 0), (x, y) => (0.94 + hash(Math.round(x * 9), Math.round(y * 9), 5) * 0.14) * (1 - 0.58 * wetness(x, y)))
+    // Each piece has only its own points.
+    felt.add(mergeVertices(own), at(place.x, place.y, 0), (x, y) => (0.94 + hash(Math.round(x * 9), Math.round(y * 9), 5) * 0.14) * (1 - 0.58 * wetness(x, y)))
     const geometry = felt.build()
     // The fibers are as long in both directions, and finer than the ones of a paper.
     const uv = geometry.getAttribute('uv')

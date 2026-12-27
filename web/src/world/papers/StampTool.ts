@@ -57,8 +57,8 @@ export class StampTool {
   private readonly foot: StampFoot
   /** The hand takes this stamp only when the other one is at its place. */
   private other: StampTool | null = null
-  /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. */
-  private readonly wheel: RatingWheel
+  /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. The stamp with a word has none. */
+  private readonly wheel: RatingWheel | null
   private readonly turning = new Spring(0, 0.002, tokens['motion.wheel'])
   private readonly stage: PaperStage
   /** The middle of the pad, with the stamp beside it, or `null` when the stamp comes from outside of the window. */
@@ -83,11 +83,11 @@ export class StampTool {
   constructor(stage: PaperStage, foot: StampFoot) {
     this.stage = stage
     this.foot = foot
-    this.wheel = new RatingWheel(stage.materials)
+    this.wheel = foot === 'rating' ? new RatingWheel(stage.materials) : null
     const { materials } = stage
     const { wood, rubber, brass } = buildStamp(foot)
     this.tool.add(new Mesh(wood, materials.toolWood), new Mesh(rubber, foot === 'rating' ? materials.padInk : materials.rubber), new Mesh(brass, materials.toolBrass))
-    if (foot === 'rating') this.tool.add(this.wheel.group)
+    if (this.wheel) this.tool.add(this.wheel.group)
     // The light of the lamp is almost level here. A real shadow falls far beside the stamp and looks like another thing.
     this.tool.traverse((object) => {
       object.castShadow = false
@@ -129,11 +129,11 @@ export class StampTool {
 
   /** Does the slow work for the first line of the reader. */
   prepare() {
-    this.wheel.print()
+    this.wheel?.print()
   }
 
   lettersChanged() {
-    this.wheel.lettersChanged()
+    this.wheel?.lettersChanged()
   }
 
   /** The stamp lies beside its pad while the reader writes a line. @param rest the middle of their place, or `null` without a pad */
@@ -143,7 +143,7 @@ export class StampTool {
     if (!rest) this.ground = PAGE_Z
     if (this.target) return
     if (rest) {
-      this.wheel.print()
+      this.wheel?.print()
       this.show(this.away())
     } else this.group.visible = false
     this.stage.onChange()
@@ -195,7 +195,7 @@ export class StampTool {
     if (next === this.turning.target) return
     if (!this.group.visible) {
       this.turning.jump(next)
-      this.wheel.turnTo(next)
+      this.wheel?.turnTo(next)
       return
     }
     playSound('ratchet')
@@ -217,7 +217,7 @@ export class StampTool {
 
   private readonly stepWheel = (seconds: number): boolean => {
     const isTurning = this.turning.step(seconds)
-    this.wheel.turnTo(this.turning.value)
+    this.wheel?.turnTo(this.turning.value)
     this.stage.onChange()
     return isTurning
   }
@@ -356,7 +356,7 @@ export class StampTool {
   dispose() {
     this.stage.motor.stop(this.step)
     this.stage.motor.stop(this.stepWheel)
-    this.wheel.dispose()
+    this.wheel?.dispose()
     this.shade.material.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
