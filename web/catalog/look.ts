@@ -25,8 +25,8 @@ export interface Look {
  * only when it has more than `pixels` of them. In two shoots of the same 50 elements, 395 of 396 still pictures had at most 20 of them, and one had 88.
  */
 export const TOLERANCE = { color: 16, pixels: 100 } as const
-/** The frames of a motion have a lower quality than the still pictures, so the compression changes their colors more. 12 motions from two shoots had at most 59 other pixels. */
-export const MOTION_TOLERANCE = { color: 20, pixels: 100 } as const
+/** The frames of a motion have a lower quality than the still pictures, so the compression changes their colors more. In two shoots, 102 of 104 motions had at most 43 other pixels, one had 86, and one was really another one. */
+export const MOTION_TOLERANCE = { color: 24, pixels: 100 } as const
 /** At its edge, a picture mixes with the ground of the sheet, so the outermost pixels don't count. */
 const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */
