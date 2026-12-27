@@ -30,8 +30,8 @@ const GRAVITY = 1700
 const FASTEST = 1500
 /** Paper is soft, so it hops up from the brass only a little. It rocks from one corner to the other one, and pushes the others. */
 const LANDING = { rebound: 0.14, least: 45, push: 0.0014, rock: 0.011 }
-/** The shadow of a letter on the brass behind it. The real one is hidden, because the letter almost touches the sheet. The light comes from the upper left. */
-const SHADOW = { around: 5, x: 2.4, y: -3.6, z: -1.2 }
+/** The shadow of a letter on the brass behind it. The real one is hidden, because the letter almost touches the sheet. The lamp is at the upper right of the rack. */
+const SHADOW = { around: 5, x: -2.4, y: -3.6, z: -1.2 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
 const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
