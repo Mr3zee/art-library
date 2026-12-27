@@ -6,6 +6,7 @@ import type { ItemKind, Position } from '../../src/world/books/itemKind.ts'
 import { spaceOf, type Unit } from '../../src/world/books/positions.ts'
 import type { Sides } from '../../src/world/books/rowSpace.ts'
 import type { Engine } from '../../src/world/Engine.ts'
+import { packNormals } from '../../src/world/objects/roundedMolding.ts'
 import { SolidBuilder } from '../../src/world/objects/SolidBuilder.ts'
 import type { RoomDescription } from '../../src/world/rooms/RoomDescription.ts'
 import type { Room } from '../../src/world/room.ts'
@@ -103,7 +104,7 @@ export function createCanRoom(first: RoomDescription) {
     // The cabinet of the films has its groove already.
     furniture: ownsCans ? furniture : {
       ...furniture,
-      boards: (own, rows, tokens) => mergeBoards([furniture.boards(own, rows, tokens), strips(own.bays, rows, own)]),
+      boards: (own, rows, tokens) => mergeBoards([furniture.boards(own, rows, tokens), packNormals(strips(own.bays, rows, own))]),
       cartBoards: (own, rows, tokens) => mergeBoards([furniture.cartBoards(own, rows, tokens), strips([{ left: own.cart.boardLeft, right: own.cart.boardLeft + own.cart.boardWidth }], rows, own)]),
     },
   }
