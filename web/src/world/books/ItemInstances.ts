@@ -192,7 +192,7 @@ export class ItemInstances {
     for (const { part, rules, look, index } of actor.drawn) {
       const { array } = part.mesh.instanceMatrix
       const shown = isAway ? 0 : !rules.shownOn ? 1 : actor.hasFront ? frontShown(pose) : 0
-      const around = rules.around?.(look, actor.size, frontShown(pose))
+      const around = rules.around?.(actor.place.book, frontShown(pose))
       if (around) {
         writePose(array, index, pose, shown, around.x, look.offset[1], around.z)
         turnPart(array, index, around)

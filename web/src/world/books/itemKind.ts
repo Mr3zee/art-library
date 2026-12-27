@@ -62,7 +62,7 @@ export interface PartOfKind {
   /** The part is there only while the item shows its front, and it unfolds while the item turns. */
   readonly shownOn?: 'front'
   /** The part goes around the head of the item while the item turns its front to the reader. @param turned how far it is turned, from 0 to 1 */
-  readonly around?: (look: PartOfItem, size: ItemSize, turned: number) => { x: number; z: number; angle: number; deep: number }
+  readonly around?: (item: BookView, turned: number) => { x: number; z: number; angle: number; deep: number }
   /** The last two numbers of the attribute `shares` when they change with the turn. */
   readonly sharesAt?: (look: PartOfItem, turned: number) => readonly [number, number]
   /** The item stands on this part while it shows its front. */

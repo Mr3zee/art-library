@@ -6,6 +6,7 @@ import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, formatName, statusName, surnames } from './books/text.ts'
 import type { Engine } from './Engine.ts'
+import { PocketPrint } from './PocketPrint.tsx'
 import { StillLines } from './papers/StillLines.tsx'
 import { Bookplate } from './papers/Bookplate.tsx'
 import { partAround } from './papers/partAround.ts'
@@ -167,9 +168,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
             </header>
             <StillLines lines={lines} list={list} openLine={openLine} onToggle={toggle} folded={folded} onUnfold={() => { setFolded(new Set()) }} long={long} />
           </div>
-          <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
-            <span>{t('page.pocket')}</span>
-          </div>
+          <PocketPrint place={at(pages.pocket)} name={t('page.pocket')} />
           {sign && <p className="page-sign" style={at({ ...signSheet(pages), height: NOTE_CORNER_MM })}>{sign}</p>}
           <div
             ref={titlePage}

@@ -1,6 +1,8 @@
 import type { BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
+import { printStart } from './bookForm.ts'
+import { boardsBehind } from './bookStyle.ts'
 import { colorsOfBook, rimEmoji } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { surnames } from './text.ts'
@@ -20,12 +22,14 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   context.scale(pixelWidth / width, pixelHeight / height)
   context.strokeStyle = ink
   context.fillStyle = ink
+  // The frame is in the middle of the board that the reader sees, beside the round spine and the ribbon.
+  const aside = printStart(boardsBehind(book), tokens['size.ribbon']) - 8
   for (const [inset, line] of [[8, 0.9], [10.4, 0.35]] as const) {
     context.lineWidth = line
-    context.strokeRect(inset + 5, inset, width - 2 * inset - 5, height - 2 * inset)
+    context.strokeRect(inset + aside, inset, width - 2 * inset - aside, height - 2 * inset)
   }
-  const middle = (width + 5) / 2
-  const room = width - 38
+  const middle = (width + aside) / 2
+  const room = width - 33 - aside
   const setFont = (text: string, size: number) => {
     context.font = `600 ${String(size)}px "${font}", ${fontFamilies[font]}`
     context.direction = directionOf(text)

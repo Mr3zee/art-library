@@ -353,8 +353,8 @@ ${caseVertex}
  * `shadeOf` is the soft shadow of a thin thing on a cover: 1 in the open, and less near its box. The light comes from the upper right.
  *
  * `shadeOfRibbon` is the one of a ribbon of silk. It has the form of the ribbon: where the ribbon is far from the cover, its shadow is further to the side,
- * softer, and less dark, and where the ribbon turns its edge to the reader, the shadow is as narrow as the ribbon. `below` is the way from the middle of
- * the fold at the head to the point. A ribbon that bends (`bend`) is a part of a ring with a straight end.
+ * softer, and less dark. It is always a little beside the ribbon, so the reader sees one shadow along the whole ribbon and no spots. `below` is the way from
+ * the middle of the fold at the head to the point. A ribbon that bends (`bend`) is a part of a ring with a straight end.
  */
 const partFragmentPars = /* glsl */ `
   uniform int uKind;
@@ -399,8 +399,8 @@ const partFragmentPars = /* glsl */ `
   float shadeOfSilk(float across, float along, vec2 range, float wide, float drop, float id) {
     float free = clamp(along / drop, 0.0, 1.0);
     float gap = silkOut(free, drop, id);
-    float soft = 0.7 + 0.4 * gap;
-    vec2 away = vec2(abs(across + 0.3 + 0.28 * gap) - 0.5 * wide * cos(silkTwist(free, drop, id)), max(range.x - along, along - range.y - 0.3 * gap));
+    float soft = 1.0 + 0.2 * gap;
+    vec2 away = vec2(abs(across + 0.85 + 0.08 * gap) - 0.5 * wide, max(range.x - along, along - range.y - 0.3 * gap));
     float reach = length(max(away, 0.0)) + min(max(away.x, away.y), 0.0);
     return 1.0 - 0.62 / (1.0 + 0.14 * gap) * smoothstep(soft, -0.5 * soft, reach);
   }
@@ -523,7 +523,7 @@ ${caseColor}
         float corner = ${glsl(AROUND_HEAD.corner)} * ribbon;
         float around = vCan.z * (onSpine + corner + ${glsl(AROUND_HEAD.onFront)});
         float isAround = clamp((around - onSpine) / corner, 0.0, 1.0);
-        float across = vPart < 0.5 ? vInBook.x - place - min(around, onSpine) : -vInBook.z - ${glsl(AROUND_HEAD.onFront)};
+        float across = vPart < 0.5 ? vInBook.x - place - min(around, onSpine) : -vInBook.z - uCase.x * vBookSize.x - ${glsl(AROUND_HEAD.onFront)};
         float share = vPart < 0.5 ? 1.0 - 2.0 * isAround : 2.0 * isAround - 1.0;
         if (share > 0.0) diffuseColor.rgb *= mix(1.0, shadeOfRibbon(vec2(across - 0.5 * ribbon, vBookSize.y - vInBook.y), vCan.x, ribbon, vShares.w, vTraits.x), share);
       }
