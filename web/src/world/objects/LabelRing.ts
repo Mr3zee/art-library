@@ -68,6 +68,12 @@ interface RingTag {
 }
 
 /**
+ * The form of a part before it has one. It has normals as all papers have: three.js compiles an own shader for a form without them, also when it is empty,
+ * and nobody ever sees it.
+ */
+const nothingYet = () => new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(), 3)).setAttribute('normal', new BufferAttribute(new Float32Array(), 3))
+
+/**
  * The labels of the removed shelves on a brass ring. The ring hangs on a hook in the wall, and it is there only while it has a label. It has ten tags, and
  * each tag can hold the strip of one label in its slits. A label comes from its shelf, and the user can pull the newest one back to a shelf. The tag at
  * the back has the words of the question that the reader sees from near.
@@ -128,13 +134,13 @@ export class LabelRing implements Body {
     const pin = sparePin(room).sub(this.hook)
     this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
     this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
-    this.allBrass = new Mesh(new BufferGeometry(), materials.ringBrass)
-    this.allPapers = new Mesh(new BufferGeometry(), materials.oldLabel)
-    this.leavingPaper = new Mesh(new BufferGeometry(), materials.oldLabel)
-    this.twine = new Mesh(new BufferGeometry(), materials.oldLabel)
+    this.allBrass = new Mesh(nothingYet(), materials.ringBrass)
+    this.allPapers = new Mesh(nothingYet(), materials.oldLabel)
+    this.leavingPaper = new Mesh(nothingYet(), materials.oldLabel)
+    this.twine = new Mesh(nothingYet(), materials.oldLabel)
     const start = planTags([])
     this.tags = Array.from({ length: RING_TAGS }, (_, index) => this.createTag(index))
-    const question = { card: new Mesh(new BufferGeometry(), materials.oldLabel), eyelet: this.createEyelet() }
+    const question = { card: new Mesh(nothingYet(), materials.oldLabel), eyelet: this.createEyelet() }
     this.question = { ...question, group: new Group().add(question.card, question.eyelet), height: new Spring(start.question.y, 0.05, tokens['motion.settle']) }
     this.swinging.add(this.ringMesh, this.twine, this.allPapers, ...this.tags.map(({ group }) => group), this.question.group)
     this.onHook.add(this.hookMesh, this.allBrass, this.swinging)
@@ -159,7 +165,7 @@ export class LabelRing implements Body {
   }
 
   private createTag(index: number): RingTag {
-    const parts = { card: new Mesh(new BufferGeometry(), this.materials.oldLabel), strip: new Mesh(new BufferGeometry(), this.materials.oldLabel), eyelet: this.createEyelet() }
+    const parts = { card: new Mesh(nothingYet(), this.materials.oldLabel), strip: new Mesh(nothingYet(), this.materials.oldLabel), eyelet: this.createEyelet() }
     return {
       ...parts, index, seed: index + 1, isStub: false, label: null, isExpected: false, torn: null, onFree: null,
       group: new Group().add(parts.card, parts.strip, parts.eyelet),
@@ -321,7 +327,7 @@ export class LabelRing implements Body {
 
   /** The tear goes through the card and through its strip. */
   private tear(tag: RingTag, label: OldLabel) {
-    const body = new Mesh(new BufferGeometry(), this.materials.oldLabel)
+    const body = new Mesh(nothingYet(), this.materials.oldLabel)
     body.castShadow = body.receiveShadow = true
     this.swinging.add(body)
     tag.label = null

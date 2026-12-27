@@ -126,12 +126,12 @@ export function buildPad(): Record<'tin' | 'steel' | 'felt' | 'wet', BufferGeome
   for (const [tray, from, to] of WORN) {
     const [edge, y] = [edges[tray], trays[tray]?.y ?? 0]
     if (!edge) continue
-    // Only the crest of this wire is above the paint, and its ends go under it.
+    // Only the crest of this wire is above the paint, and its ends go under it. It is half a millimeter wide, so it needs few faces.
     const points = Array.from({ length: 25 }, (_, step) => {
       const share = step / 24
       return edge.getPointAt(from + (to - from) * share).add(new Vector3(0, 0, 0.02 + 0.026 * Math.sin(Math.PI * share) * (1 + 0.25 * Math.sin(share * 17 + from * 50))))
     })
-    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 40, bead - 0.03, 20), at(place.x, y, 0))
+    steel.add(new TubeGeometry(new CatmullRomCurve3(points), 20, bead - 0.03, 14), at(place.x, y, 0))
   }
   return { tin: tin.build(), steel: steel.build(), ...buildFelt() }
 }

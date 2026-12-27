@@ -36,7 +36,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine decides if the app draws a field again between two listeners of the same key.',
-    tests: ['keeps each letter of each script'],
+    tests: ['the field for'],
   },
   {
     reason: 'One contact check for each engine shows that the check itself works there.',
