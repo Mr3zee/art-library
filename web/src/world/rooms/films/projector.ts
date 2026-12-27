@@ -1,10 +1,11 @@
-import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, type BufferGeometry } from 'three'
+import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, type BufferGeometry } from 'three'
 import { hash } from '../../../design/noise.ts'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
-import { tube } from '../../objects/shapes.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 import { filmWay, GATE, handwriting, REEL, ROLLER, TOOTHED } from './filmWay.ts'
+import { CABLE_RADIUS, contactShade, floorCable, PLUG, SOCKET } from './floorCable.ts'
 import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, ribbonAlong, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
 import { paintOf } from './paints.ts'
 
@@ -18,6 +19,7 @@ const REEL_Z = FRONT + 19.4
 const ARMS = [[-46, 218], [40, 218]] as const
 const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
 const turnZ = (angle: number) => new Matrix4().makeRotationZ(angle)
+const turnY = (angle: number) => new Matrix4().makeRotationY(angle)
 const turnX = (angle: number) => new Matrix4().makeRotationX(angle)
 /** Along X, from the right to the left. */
 const toLeft = (x: number, y: number, z: number) => at(x, y, z).multiply(turnZ(Math.PI / 2))
@@ -159,6 +161,25 @@ function addReels(parts: Parts, place: Matrix4) {
   })
 }
 
+/** The cable goes over the edge of the table and lies on the floor in a slack curve. Its plug is in a socket that two screws hold on the boards. */
+function addCable({ dark, steel, ivory }: Parts, place: Matrix4) {
+  const { height: top } = TABLE
+  dark.add(floorCable([[169, top - 16, -167], [156, top + 5, -162], [134, top + 21, -156], [106, top + 30, -146]]), place)
+  const { radius, height, screws } = SOCKET
+  const socket = chain(place, at(SOCKET.x, 0, SOCKET.z))
+  ivory.add(farTurned([[radius, 0], [radius, height * 0.4], [radius - 0.7, height * 0.75], [radius - 2.2, height], [PLUG.radius + 2.6, height], [PLUG.radius + 2, height + 1.2], [PLUG.radius + 1, height + 1.2], [PLUG.radius + 0.6, height - 1], [0, height - 1]]), socket)
+  for (const side of [-1, 1]) {
+    const screw = chain(socket, turnY(0.5), at(side * screws, height, 0))
+    steel.add(farTurned([[2.9, 0], [2.8, 0.6], [1.9, 1.3], [0, 1.6]]), screw)
+    dark.add(new BoxGeometry(5, 0.5, 0.8), chain(screw, at(0, 1.5, 0)))
+  }
+  // The body of the plug is flat, and its sleeve goes out at the side, so the cable is on the floor at once.
+  const plug = chain(socket, at(0, height, 0))
+  const { radius: wide, height: high, axis, sleeve } = PLUG
+  dark.add(farTurned([[wide, -0.8], [wide, high * 0.62], [wide - 0.8, high * 0.82], [wide - 2.6, high * 0.95], [wide - 5, high], [0, high * 1.02]]), plug)
+  dark.add(farTurned([[5.4, 0], [5.2, wide], [4.6, wide + 4], [4.3, sleeve - 2], [3.9, sleeve - 0.6], [CABLE_RADIUS, sleeve]]), chain(plug, at(0, axis, 0), turnY(PLUG.turn), turnZ(-Math.PI / 2)))
+}
+
 /** The end of the film room: a projector for 16 mm film on its table. It looks to the left. */
 export const projector: Extension = {
   build: (middle, { floor }, materials): Piece[] => {
@@ -168,14 +189,9 @@ export const projector: Extension = {
     addBody(parts, place)
     addFilmWay(parts, place)
     addReels(parts, place)
-    // The cable goes over the edge of the table, lies on the floor, and its plug stands in a socket there.
-    const top = floor + TABLE.height
-    parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -172], [173, floor + 34, -170], [178, floor + 8, -165], [189, floor + 2.8, -160], [203, floor + 2.8, -164], [212, floor + 4, -178], [215, floor + 14, -192], [214, floor + 32, -201], [211, floor + 45, -211], [207.4, floor + 45, -219.4], [206, floor + 36, -222], [206, floor + 24, -222]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 14, 16), new Matrix4())
-    const socket = at(middle + 206, floor, -222)
-    parts.ivory.add(farTurned([[17, 0], [17, 5], [16.2, 8], [14, 9.4], [10.6, 10], [10.2, 8.6], [0, 8.6]]), socket)
-    for (const side of [-1, 1]) parts.dark.add(farTurned([[1.6, 0], [1.4, 0.6], [0, 0.8]]), socket.clone().multiply(at(side * 13.2, 9.3, 0)))
-    parts.dark.add(farTurned([[9.4, 0], [9.4, 6], [9.1, 7.6], [8.3, 8.9], [7, 10], [5.8, 11.2], [5.1, 12.8], [4.7, 15], [4.5, 20.6], [4.1, 21.6], [3.4, 22], [0, 22]]), socket.clone().multiply(at(0, 8.4, 0)))
-    const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
+    addCable(parts, at(middle, floor, 0))
+    const table = new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(0, 0.35, -136)
+    const shade: Piece = { geometry: joinGeometries([table, contactShade()]).translate(middle, floor, 0), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
     // A narrow window doesn't show the projector. The graphics card has a part before the window gets wider only when the part has a shadow. The
     // brass is on the legs of the table, which each window shows.

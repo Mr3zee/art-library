@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
 import { hash } from '../../design/noise.ts'
 import { facetsOf } from './roundness.ts'
 import { rounded } from './turned.ts'
@@ -44,7 +44,7 @@ const ENDS = { least: 16, flat: 5, below: 70, rings: 3.4, column: 18, most: 4 }
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
 
-/** A small turned piece is from wood with a fine grain. */
+/** A small turned piece is from wood with a fine grain. A piece that is longer than the tile stretches it, so no streak comes twice. */
 const FINE_GRAIN = { length: 520, width: 95 }
 
 /** The cosine of the largest angle between two facets that look like one curve. */
@@ -282,9 +282,12 @@ export class SolidBuilder {
     const form = rounded(geometry, Math.cbrt(Math.abs(matrix.determinant())))
     const position = form.getAttribute('position')
     const angle = hash(seed, 7, 5) * Math.PI
+    form.computeBoundingBox()
+    const { min, max } = form.boundingBox ?? new Box3()
+    const length = Math.max(FINE_GRAIN.length, max.y - min.y)
     const places = Array.from({ length: position.count }, (_, index) => {
       const across = position.getX(index) * Math.cos(angle) + position.getZ(index) * Math.sin(angle)
-      return [position.getY(index) / FINE_GRAIN.length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
+      return [position.getY(index) / length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
     })
     this.add(form, matrix, tint)
     places.forEach(([u, v], index) => {

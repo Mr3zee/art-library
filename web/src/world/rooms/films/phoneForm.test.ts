@@ -35,3 +35,10 @@ void test('the ring starts and ends at rest, and one end of the receiver always 
   }
   assert.ok(most > 2.5, `Nobody sees a move of ${String(most)} mm.`)
 })
+
+void test('the receiver comes to rest in its first place without a last jump', () => {
+  const last = rockAfter(ROCK.seconds - 1 / 60)
+  // At the end of the receiver, this is less than a hundredth of a millimeter.
+  assert.ok(Math.abs(last.angle) * 60 < 0.01, String(last.angle))
+  assert.deepEqual([rockAfter(ROCK.seconds).angle, rockAfter(ROCK.seconds).lift], [0, 0])
+})

@@ -50,7 +50,11 @@ class SpeakerObject implements Body {
     // The cloth of the loudspeaker, behind the slide.
     const [wide, tall] = [SLOTS.count * SLOTS.pitch + 5, height - 9]
     cloth.block({ x: SLOTS.left - 4, y: 7, z: -9.4, width: wide, height: tall, depth: 1.2, bevel: 0.2, grain: 'x', seed: 2, tint: 0.16 })
-    cloth.add(weave(Math.floor(wide / THREAD.warp), Math.floor(tall / THREAD.weft)), at(SLOTS.left - 4, 7, -8.2))
+    cloth.add(weave(Math.floor(wide / THREAD.warp), Math.floor(tall / THREAD.weft)), at(SLOTS.left - 4, 7, -8.2), (x) => {
+      // The bars keep the light away from the cloth beside them, so a soft sheen goes down the middle of each opening.
+      const across = (((x - 4) % SLOTS.pitch) + SLOTS.pitch) % SLOTS.pitch / SLOTS.width
+      return across < 1 ? 0.5 + 0.75 * Math.sin(across * Math.PI) : 0.5
+    })
     for (const x of [-30, 24]) addSoftBlock(cloth, { x, y: 0, z: -30, width: 6, height: 2.6, depth: 22, bevel: 1, grain: 'x', seed: 1, tint: 0.1 })
     // The front of brass sheet with upright openings.
     const [low, high] = [9, height - 5]

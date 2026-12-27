@@ -44,7 +44,7 @@ export const PAINTS = {
   /** Glass with the violet coat of a projection lens. */
   glass: { color: colors.glass, metalness: 0.75, roughness: 0.06 },
   /** The threads of the cloth in front of the loudspeaker, see `weave`, and its rubber feet. */
-  grille: { color: colors.grille, metalness: 0, roughness: 0.95 },
+  grille: { color: colors.grille, metalness: 0, roughness: 0.7 },
   /** Bare metal without the spots of a patina: the reels and the wheels of the projector. */
   steel: { color: colors.chrome, metalness: 0.92, roughness: 0.3, isMetal: true },
 } as const satisfies Record<string, PaintLook | ((shared: SharedMaterials) => Material)>
