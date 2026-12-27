@@ -44,7 +44,7 @@ function shineLikeEnamel(shader: WebGLProgramParametersWithUniforms) {
  * room stands. `finish` draws the pictures, when the shaders are ready.
  */
 export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens, look: RoomLook, shared: SharedMaterials, compiler: PatientCompiler) {
-  const { surfaces, recipes, floorEnd } = shared
+  const { surfaces, recipes, floorEnd, bookNight, night } = shared
   const baker = new Baker(renderer)
   const [upper, lower] = [bakeSurface(baker, look.wall.surface), bakeSurface(baker, look.lowerWall.surface)]
   const grain = look.wood === 'as the desk' ? surfaces.oak : bakeOak(baker, tokens, look.wood)
@@ -77,6 +77,13 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
           { hasPictures: true, tile: surfaces.paper.tile, raised: EMBOSSED_MM, ...(shelf ? { shelf } : {}), ...(light ? { night: light } : {}) },
         )
       : paper(shelf, false, light)
+  /** The night light of the card beside the bell. It is weaker than on a paper in the hand, so the card doesn't glow beside the other things of the room. */
+  const dimPage = new Color()
+  const bellNight: NightUniforms = {
+    uNight: night.uNight,
+    uNightPage: { get value() { return dimPage.copy(night.uNightPage.value).multiplyScalar(0.5) } },
+    uDayPage: night.uDayPage,
+  }
   /** The old labels hang on the wall, and the reader comes to them. From 0 for the light of the wall to 1 for the light of a page in the hand. */
   const near = { value: 0 }
   // By night, only a part of the light of the wall changes. So the papers keep their shadows and the tone of the night, and they don't glow.
@@ -144,12 +151,15 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     /** The back of the sign. It has the picture of `sign`. */
     refusal: message(),
     note: message(),
-    bellCard: label(),
-    /** The cover of the address book. */
+    /** The card beside the bell. By night, it keeps enough light to show its fold and its cut edges. */
+    bellCard: label(undefined, bellNight),
+    /** The cover of the address book. Its threads are fine, so their relief is low. */
     bookCloth: createSolidMaterial(
-      { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal },
-      { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile },
+      { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.3, 0.3) },
+      { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile, night: bookNight },
     ),
+    /** The word on its cover. It has the picture of `bellCard`. */
+    bookCard: label(undefined, bookNight),
     crateTag: paper(),
     spareLabel: label(),
     /** The papers of the ring. They have the picture of `spareLabel`. */

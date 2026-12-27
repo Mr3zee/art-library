@@ -6,6 +6,7 @@ import { deskBell, type DeskBell } from '../../objects/DeskBell.ts'
 import { addScrew, at, facing, WALL_Z } from '../../objects/parts.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { createPaper } from '../../objects/paperSheet.ts'
+import { withPlainShadow } from '../../objects/plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { TextSheet } from '../../objects/TextSheet.ts'
@@ -16,7 +17,6 @@ import { Spring, type Motor } from '../../springs.ts'
 import { Coil, drilledDisc, softPlate } from './forms.ts'
 import { paintOf, TAPE } from './paints.ts'
 import { HOOK, hookStrip, liftOf, receiverBody, ROCK, rockAfter } from './phoneForm.ts'
-import { withRoughShadow } from './roughShadow.ts'
 
 const WIDTH = 82
 /** The plate with the words. They are large, because at one pixel for each point of the screen, the plate is only 75 pixels wide. */
@@ -123,7 +123,7 @@ class PhoneObject implements Body {
     // A screw at each end holds the plate on the wall.
     for (const side of [-1, 1]) addScrew(chrome, side * (PLATE.width / 2 - 4), PLATE.low + PLATE.height / 2, 3, 1.7, side * 0.7)
 
-    const [plate, body, ear] = [withRoughShadow(chrome.build(), plateShadow.build(), paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), withRoughShadow(receiver.build(), receiverShadow.build(), paintOf(materials, 'orange'))]
+    const [plate, body, ear] = [withPlainShadow(chrome.build(), [plateShadow.build()], paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), withPlainShadow(receiver.build(), [receiverShadow.build()], paintOf(materials, 'orange'))]
     this.receiver.add(ear)
     this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.receiver, this.cord)
     this.group.traverse((object) => {

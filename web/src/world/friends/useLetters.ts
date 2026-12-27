@@ -6,9 +6,11 @@ import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
 import type { Engine } from '../Engine.ts'
 import { useLateScript } from '../lateScript.ts'
+import { formOf } from '../objects/envelopeForm.ts'
 import type { WaitingLetter } from '../objects/Letters.ts'
 import type { Rect } from '../papers/rect.ts'
 import { bookScript } from './bookScript.ts'
+import { orderLetters } from './letterOrder.ts'
 import type { AddressBookState } from './useAddressBook.ts'
 
 const createLetters = () => createLettersViewModel(gateway)
@@ -56,13 +58,17 @@ export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack,
   /** What the reader wants after the letter is in the rack again. */
   const next = useRef<(() => void) | null>(null)
 
-  // The rack changes only while no letter is in the hand. A new letter goes behind the others.
+  // The rack changes only while no letter is in the hand.
   const ids = view.letters.map(({ id }) => id)
-  const wanted = held ? order : [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id))]
+  const wanted = held ? order : orderLetters(order, view.letters)
   if (wanted.length !== order.length || wanted.some((id, index) => id !== order[index])) setOrder(wanted)
-  const mark = order.map((id) => `${id} ${String(view.letters.find((letter) => letter.id === id)?.isRead === true)}`).join('\n')
+  const mark = JSON.stringify(order.map((id): WaitingLetter => {
+    const letter = view.letters.find((each) => each.id === id)
+    // A letter that the reader answered isn't in the list, but it is in the hand.
+    return { id, form: letter ? formOf(letter) : id, isNew: letter?.isRead !== true }
+  }))
   // The same letters give the same list, so the rack has nothing to do.
-  const waiting = useMemo((): WaitingLetter[] => (mark === '' ? [] : mark.split('\n').map((line) => ({ id: line.slice(0, line.lastIndexOf(' ')), isNew: line.endsWith('false') }))), [mark])
+  const waiting = useMemo(() => JSON.parse(mark) as WaitingLetter[], [mark])
 
   const hadLetters = useRef<ReadonlySet<string> | null>(null)
   const key = ids.join('\n')

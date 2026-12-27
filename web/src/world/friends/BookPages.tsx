@@ -1,23 +1,27 @@
 import type { AddressCardView, InviteLinkView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { tokens } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
+import { PAGE_Z } from '../papers/StampTool.ts'
 import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
-import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
+import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
 import { BLANK, buildFace, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
-import { BOOK, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
+import { BOOK, placeTab, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
 import { CallingCard } from './CallingCard.tsx'
 import { EmptyCard } from './EmptyCard.tsx'
 import { FriendCard, type Farewell } from './FriendCard.tsx'
 import { focusOfInvite, nameOnCard, sortNameOf, speakCard, stateOf, writtenState } from './friendTexts.ts'
 import { HiddenPage } from './HiddenPage.tsx'
+import { useIsRubbing } from './inkRubber.ts'
 import { PocketPage } from './PocketPage.tsx'
-import { transformTo } from './quad.ts'
+import { pointOn, transformTo } from './quad.ts'
+import { RubberPaper } from './RubberPaper.tsx'
 import { SharingCard, type SharingPart } from './SharingCard.tsx'
 import { STRIPS, TurningLeaf } from './TurningLeaf.ts'
 import type { AddressBookState } from './useAddressBook.ts'
@@ -220,6 +224,20 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const [hasOpened, setHasOpened] = useState(!engine)
   const [lastFound, setLastFound] = useState<string | null>(null)
   const isNight = useNight(engine)
+  /** The rubber works on a page. The leaf, the book, and the cards wait until the ink is gone. */
+  const isRubbing = useIsRubbing(engine)
+  const waitingStep = useRef<(() => void) | null>(null)
+  /** @returns `true` when the step waits for the rubber */
+  const mustWait = (step: () => void) => {
+    if (isRubbing) waitingStep.current = step
+    return isRubbing
+  }
+  useEffect(() => {
+    if (isRubbing) return
+    const { current: step } = waitingStep
+    waitingStep.current = null
+    step?.()
+  }, [isRubbing])
 
   const cardOf = (id: string) => friends.cards.find((card) => card.id === id)
   /** The request is gone, or the answer of the server isn't there yet. When the other person was faster, the card is a friend now. */
@@ -252,15 +270,17 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     if (!engine || !body) return
     const faces = facesOf(turned, low, high, plan, missing)
     const isTurning = faces.front !== null || faces.back !== null
-    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.slip) : null, to / Math.max(1, last))
+    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.bookPaper) : null, to / Math.max(1, last))
   }, [engine, body, turned, low, high, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return
     body.turnLeaf(turn.isForward, turn.to / Math.max(1, last), () => {
       const { to: lying } = turn
       const { spread: wanted, isLeafByLeaf: isOneByOne } = wish.current
-      // The next leaf begins at once, from the pages that lie open now.
-      setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
+      // The next leaf begins at once, from the pages that lie open now. The page below the leaf gets its new words in the same picture.
+      flushSync(() => {
+        setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
+      })
     })
     // The number of the pages can change during a turn. The leaf goes on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,6 +304,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   }
   /** @param aim the page that the reader wants. Without it, it is the next page in the direction of the turn. */
   const goTo = (next: number, aim?: number) => {
+    if (mustWait(() => { steps.goTo(next, aim) })) return
     const target = Math.max(0, Math.min(last, next))
     setIsLeafByLeaf(Math.abs(target - spread) === 1 && (turn === null || isLeafByLeaf || turn.to === spread))
     if (target === spread) return
@@ -313,7 +334,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
           if (!isVisible) continue
           const [corner] = quad
           element.style.transform = isStill ? `translate(${String(Math.round(corner.x))}px, ${String(Math.round(corner.y))}px)` : transformTo(width, height, quad)
-          const clip = cutOut({ width, height }, { x: corner.x + width / 2, y: corner.y + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holes)
+          // The page turns and comes nearer, so the holes have to be on the page and not on the window.
+          const onPage = pointOn(width, height, quad)
+          const clip = cutOut({ width, height }, { x: width / 2, y: height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holes.map((hole) => hole.map(onPage)))
           if (element.style.clipPath !== clip) element.style.clipPath = clip
         }
       },
@@ -326,8 +349,8 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   useEffect(() => {
     if (isOpen) body?.open()
     // The card that is out goes into its slits first.
-    else if (!isTaken) body?.close()
-  }, [body, isOpen, isTaken])
+    else if (!isTaken && !isRubbing) body?.close()
+  }, [body, isOpen, isTaken, isRubbing])
 
   // The first card, or the first box, gets the focus when the book is open.
   const root = useRef<HTMLDivElement>(null)
@@ -348,19 +371,24 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     setTaken({ ...taken, isOpen: false, asks: null })
   }
   const take = (card: AddressCardView) => {
+    if (mustWait(() => { steps.take(card) })) return
     if (!isTaken) setTaken({ id: card.id, card, asks: null, isTorn: false, isRubbed: false, isOpen: true })
   }
   if (!isOpen && taken?.isOpen && !taken.isTorn && !taken.isRubbed) setTaken({ ...taken, isOpen: false, asks: null })
   const takeEmpty = () => {
+    if (mustWait(() => { steps.takeEmpty() })) return
     if (isTaken || isSending) return
     friendsModel.clearDraft()
     setLoose({ kind: 'empty', isOpen: true })
   }
   const takeCalling = (invite: InviteLinkView | null) => {
+    if (mustWait(() => { steps.takeCalling(invite) })) return
     if (isTaken) return
     invitesModel.dismissProblem()
     setLoose({ kind: 'calling', invite, asks: false, isTorn: false, isOpen: true })
   }
+  /** The steps as they are when the rubber is done. */
+  const steps = useLatest({ goTo, take, takeEmpty, takeCalling })
   const putLooseBack = () => {
     if (!loose || (loose.kind === 'calling' && loose.isTorn)) return
     wantsFocus.current = loose.kind === 'empty' ? EMPTY_CARD : loose.invite ? focusOfInvite(loose.invite.id) : CALLING_CARD
@@ -409,9 +437,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: null }, isForward: spreadOfPage(at, hasTwoPages) >= spread })
   }
   const isPlaceOpen = arriving !== null && hasPlace && turn === null
-  const isAnswered = isSending && hasOpened && isOpen && !isTaken && turn === null && friends.draft.phase !== 'SENDING'
+  const isAnswered = isSending && hasOpened && isOpen && !isTaken && !isRubbing && turn === null && friends.draft.phase !== 'SENDING'
   /** The reader looks at the place of a room that is there now. */
-  const isListReady = waiting !== null && hasOpened && isOpen && !isTaken && !isCardOut && !isSending && turn === null
+  const isListReady = waiting !== null && hasOpened && isOpen && !isTaken && !isCardOut && !isRubbing && !isSending && turn === null
   const latest = useLatest({
     makePlace,
     showList: () => {
@@ -664,7 +692,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     return leaf?.kind === 'cards' && leaf.cards.some((card) => card.id === id)
   }))
   const problem = friends.problem ?? invites.problem
+  const paper = { engine, unit: plan.unit, z: PAGE_Z, waits: isTaken || isCardOut || turn !== null || !hasOpened }
   return (
+    <RubberPaper {...paper} onPlace={(outline) => { body?.setCovered(outline ? [outline] : []) }}>
     <div ref={root} className="address-book" role="group" aria-label={t('friends.book.open.spoken')} data-plain={!engine} data-open={hasOpened && isOpen} style={stylesOf(plan)}>
       {SIDES.map(sideOf)}
       {engine && LEAF_SIDES.map((side) => <div key={`strips ${side}`} aria-hidden ref={(host) => { strips.current[side] = host && new WordStrips(host) }} />)}
@@ -742,5 +772,6 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
         />
       )}
     </div>
+    </RubberPaper>
   )
 }

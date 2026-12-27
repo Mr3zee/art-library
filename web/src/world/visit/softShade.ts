@@ -15,6 +15,9 @@ export interface ShadeDot {
 
 const AROUND = 20
 
+/** The points of one box in the geometry. */
+export const SHADE_POINTS = 16
+
 export interface ShadeBox {
   x: number
   y: number

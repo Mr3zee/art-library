@@ -1,23 +1,32 @@
-import type { BufferGeometry } from 'three'
+import { Box3, Vector3, type BufferAttribute, type BufferGeometry } from 'three'
 import { hash } from '../../design/noise.ts'
-import { BOOK } from '../friends/bookPlan.ts'
+import { smooth } from '../books/pose.ts'
+import { BOOK, COVER_WIDTH } from '../friends/bookPlan.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { shadowBox } from './plainShadow.ts'
+import { GRAIN_TILE } from './SolidBuilder.ts'
+
+/** The pattern of the paper of the pages is so much smaller than on a wall or a box. By night, a large pattern looks like stains. */
+export const PAPER_FINENESS = 2.4
 
 /** The pages of the book between its boards. */
 export const BLOCK = BOOK.thickness - 2 * BOOK.board
 /** The words and the cards begin beside the curve of the page at the fold. */
 export const GUTTER = 5
 /** Bookcloth has finer threads than the linen on the large books. */
-const THREADS = 1.8
+const THREADS = 2.3
 /** The cloth between a board and the spine lies in a groove, so the board can turn. */
 const JOINT = { width: 2.6, depth: 0.7, cloth: 0.45 }
 /** How far the round spine comes out of the boards, for the handles of its curve. */
 const BULGE = 1.55
 const SPINE = { joint: 6, arc: 10 }
-/** One visible edge has a few pages. */
-const LAYER = BLOCK / 26
+/** One visible edge is a sheet or two. */
+const LAYER = BLOCK / 44
+/** The page is darker than the cards on it. */
+const PAGE = 0.9
+/** The wall of the fold looks aside, and there it would have only the cold light of the window. So it keeps this part of its own direction. */
+const AT_FOLD = 0.25
 /** The pages at the back come further out at the fore edge of an open book. A shut book has a hollow there. */
 const FORE = { fan: 0.7, hollow: 0.5 }
 
@@ -34,20 +43,77 @@ export const foldDepth = (left: number, right: number, opened: number) => opened
  * Less light comes into the fold. The light on the pages in the hand is even, so their color has it. The page is darker than its material, because
  * near the lamp a paper that is brighter would lose its shadows.
  */
-export const pageTint = (s: number, opened: number) => 1 - opened * (0.46 * Math.exp(-s / 1.6) + 0.04 * Math.exp(-s / 8))
+export const pageTint = (s: number, opened: number) => PAGE - opened * (0.4 * Math.exp(-s / 1.6) + 0.04 * Math.exp(-s / 8))
 
-/** A board in its cloth. */
-function buildBoard(z: number, seed: number): BufferGeometry {
-  const cloth = new SolidBuilder()
-  cloth.block({ x: JOINT.width - 0.4, y: -over, z, width: width + over - JOINT.width + 0.4, height: height + 2 * over, depth: board, bevel: 0.55, grain: 'y', seed, crown: 0.05 })
-  const geometry = cloth.build()
-  const uv = geometry.getAttribute('uv')
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * THREADS, uv.getY(index) * THREADS)
+/** The label on the cover, in the middle between the joint and the fore edge. `x` is its middle, and `top` is from the upper edge of the pages. */
+export const LABEL = { width: 54, height: 21, top: 14, x: (JOINT.width + COVER_WIDTH) / 2, /** The sheet and its paste are so thick. */ thick: 0.5, /** The frame around the picture. */ frame: 1.5 }
+/** The edge of a board. The cloth goes around it in a soft curve, and hands made the two corners at the fore edge round. */
+const EDGE = { bevel: 0.6, round: 3.4, corner: 10 }
+/** The outer side of the edge, from the front of the board to its back: how far it is inside of the outline, and its place in the depth. */
+const RIM = [[1, 1], [0.62, 0.86], [0.29, 0.62], [0.08, 0.32], [0, 0]].map(([inside = 0, high = 0]) => ({ inside: inside * EDGE.bevel, high: high * EDGE.bevel }))
+
+/** The shadow of the label on the cloth. The light comes from above, so it is longer below the label. */
+function belowLabel(x: number, y: number): number {
+  const half = LABEL.width / 2 + LABEL.frame
+  const [upper, lower] = [height - LABEL.top + LABEL.frame, height - LABEL.top - LABEL.height - LABEL.frame]
+  const aside = Math.max(0, Math.abs(x - LABEL.x) - half) / 1.1
+  const away = y < lower ? (lower - y) / 2 : Math.max(0, y - upper) / 0.5
+  return 1 - 0.5 * (1 - smooth(0, 1, Math.hypot(aside, away)))
+}
+
+/** A board in its cloth. Its inner corners are at the joint, where the cloth of the spine begins. */
+function buildBoard(z: number, hasLabel: boolean, hasInside: boolean): BufferGeometry {
+  const { bevel, round, corner } = EDGE
+  const [left, right, low, high] = [JOINT.width - 0.4, COVER_WIDTH, -over, height + over]
+  const turns = Array.from({ length: corner + 1 }, (_, step) => ((step / corner) * Math.PI) / 2)
+  const inner = round - bevel
+  const near = (at: number, steps: readonly number[]) => (hasLabel ? steps.map((step) => at + step) : [])
+  const half = LABEL.width / 2 + LABEL.frame
+  const xs = [left, ...near(LABEL.x - half, [-1.1, -0.7, -0.35, 0]), ...near(LABEL.x + half, [0, 0.35, 0.7, 1.1]), ...turns.map((turn) => right - round + inner * Math.sin(turn))].sort((a, b) => a - b)
+  const [labelTop, labelEnd] = [height - LABEL.top + LABEL.frame, height - LABEL.top - LABEL.height - LABEL.frame]
+  const ys = [low + bevel, ...near(labelEnd, [-2, -1.4, -0.9, -0.45, 0]), ...near(labelTop, [0, 0.25, 0.5]), high - bevel].sort((a, b) => a - b)
+  /** How much the round corners take away from the lower and from the upper end. */
+  const less = (x: number) => inner - Math.sqrt(Math.max(0, inner ** 2 - Math.max(0, x - right + round) ** 2))
+  const face = (isOuter: boolean): Patch => ({
+    columns: xs.length, rows: ys.length, out: [0, 0, isOuter ? 1 : -1],
+    at: (column, row, spot) => {
+      const x = xs[column] ?? left
+      const y = Math.max(low + bevel + less(x), Math.min(high - bevel - less(x), ys[row] ?? low))
+      Object.assign(spot, { x, y, z: z + (isOuter ? board : 0), tint: hasLabel && isOuter ? belowLabel(x, y) : 1 })
+    },
+  })
+  // From the lower end of the joint around the fore edge to its upper end.
+  const outline = [
+    { x: left, y: low, outX: 0, outY: -1 },
+    ...turns.map((turn) => ({ x: right - round + round * Math.sin(turn), y: low + round - round * Math.cos(turn), outX: Math.sin(turn), outY: -Math.cos(turn) })),
+    ...turns.map((turn) => ({ x: right - round + round * Math.cos(turn), y: high - round + round * Math.sin(turn), outX: Math.cos(turn), outY: Math.sin(turn) })),
+    { x: left, y: high, outX: 0, outY: 1 },
+  ]
+  const rows = [...RIM.map(({ inside, high: up }) => ({ inside, z: board - bevel + up })), ...[...RIM].reverse().map(({ inside, high: up }) => ({ inside, z: bevel - up }))]
+  const rim: Patch = {
+    columns: outline.length, rows: rows.length, out: [1, 0, 0],
+    at: (column, row, spot) => {
+      const { x = 0, y = 0, outX = 0, outY = 0 } = outline[column] ?? {}
+      const { inside = 0, z: deep = 0 } = rows[row] ?? {}
+      // Hands polish the edge, so its threads are a little lighter there.
+      Object.assign(spot, { x: x - outX * inside, y: y - outY * inside, z: z + deep, tint: 1.1 - 0.1 * (inside / bevel) })
+    },
+  }
+  const { geometry } = new LiveForm([face(true), ...(hasInside ? [face(false)] : []), rim])
+  // One piece of cloth goes over the whole board, so the threads are straight everywhere.
+  const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
+  const flat = (hasInside ? 2 : 1) * xs.length * ys.length
+  for (let index = 0; index < uv.count; index++) {
+    // Around an edge, the cloth goes on straight: the way through the thickness counts only across this edge.
+    const { outX, outY } = index < flat ? { outX: 0, outY: 0 } : (outline[(index - flat) % outline.length] ?? { outX: 0, outY: 0 })
+    const deep = position.getZ(index) - z
+    uv.setXY(index, ((position.getY(index) + deep * outY) / GRAIN_TILE.length) * THREADS, ((position.getX(index) + deep * outX) / GRAIN_TILE.width) * THREADS)
+  }
   return geometry
 }
 
-/** Both boards: the back one lies on z = 0, and the inner side of the front one is z = 0 in the cover. */
-export const buildBoards = () => ({ back: buildBoard(0, 11), front: buildBoard(0, 12) })
+/** Both boards: the back one lies on z = 0, and the inner side of the front one is z = 0 in the cover. In a shut book, nobody sees the inner side of the front one. */
+export const buildBoards = (isShut = false) => ({ back: buildBoard(0, false, true), front: buildBoard(0, true, !isShut) })
 
 /** The cloth from board to board: the two joints and the round spine. */
 export class Spine {
@@ -109,6 +175,13 @@ export class Spine {
         point.x = a * from.x + b * (from.x - BULGE) + c * (to.x - BULGE * cos) + d * to.x
         point.z = a * from.z + b * from.z + c * (to.z - BULGE * sin) + d * to.z
       }
+      // In an open book, the cloth lies behind the pages. It goes in a slope from board to board, on the side with fewer pages.
+      const flat = Math.max(0, -cos)
+      const across = JOINT.width * (1 - (2 * index) / last)
+      const share = to.z < from.z ? across / JOINT.width : 1 + across / JOINT.width
+      const slope = Math.max(0, Math.min(1, share))
+      point.x += (across - point.x) * flat
+      point.z += (to.z + (from.z - to.z) * slope * slope * (3 - 2 * slope) - point.z) * flat
     })
     line.forEach((point, index) => {
       const [before, after] = [line[Math.max(0, index - 1)] ?? point, line[Math.min(last, index + 1)] ?? point]
@@ -124,21 +197,38 @@ export class Spine {
   }
 }
 
+/** The space between the round spine and the pages is shut with a band of cloth, sewn in light and dark stripes, as at both ends of a bound book. */
+function buildHeadbands(): BufferGeometry {
+  const stripes = 24
+  const band = (y: number, out: number): Patch => ({
+    columns: stripes, rows: 5, out: [0, out, 0],
+    at: (column, row, spot) => {
+      const share = column / (stripes - 1)
+      const [behind, across] = [-BULGE * 0.72 * Math.sin(Math.PI * share), row / 4]
+      Object.assign(spot, { x: behind + (0.9 - behind) * across, y: y + out * 0.8 * Math.sin(Math.PI * across), z: board + BLOCK * share, tint: column % 2 === 0 ? 1.5 : 0.75 })
+    },
+  })
+  return new LiveForm([band(height - 0.1, 1), band(0.1, -1)], THREADS).geometry
+}
+
 /** The cloth of the shut book in one geometry. */
-export function buildShut(): BufferGeometry {
-  const { back, front } = buildBoards()
+export function buildShut(): { cloth: BufferGeometry; casters: BufferGeometry[] } {
+  const { back, front } = buildBoards(true)
   const spine = new Spine()
-  const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry]
-  const merged = joinGeometries(parts)
+  const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry, buildHeadbands()]
+  const cloth = joinGeometries(parts)
+  const pages = new Box3(new Vector3(0, 0, board), new Vector3(width, height, board + BLOCK))
+  // The two boards, the spine, and the pages between them, each a little smaller than the piece itself.
+  const casters = [...[back, front, spine.geometry].map((part) => new Box3().setFromBufferAttribute(part.getAttribute('position') as BufferAttribute)), pages].map((box) => shadowBox(box.expandByScalar(-0.3)))
   for (const part of parts) part.dispose()
-  return merged
+  return { cloth, casters }
 }
 
 /** The places over the page, from the fold to the fore edge. They are close at the fold, where the page bends. */
 const ACROSS = [0, 0.25, 0.7, 1.3, 2.1, 3.1, GUTTER, 8, ...Array.from({ length: 13 }, (_, index) => 12 + index * 4), 61.4, width]
 const LAYERS = Math.ceil(BLOCK / LAYER) + 1
-/** A few pages together are a little lighter or darker, and some edges are in the shadow of the next one. */
-const layerTint = (layer: number) => (layer % 6 === 5 ? 0.66 : 0.8 + 0.2 * hash(layer, 3, 41))
+/** Each edge is a little lighter or darker, and some sheets lie a hair back in the shadow of the next one. */
+const layerTint = (layer: number) => (hash(layer, 7, 41) < 0.2 ? 0.7 : 0.82 + 0.16 * hash(layer, 3, 41))
 
 /** The pages at one side of the book. They have the thickness of their number, and their edges never stretch. */
 export class PageStack {
@@ -185,7 +275,7 @@ export class PageStack {
       } },
       end(0, -1),
       end(height, 1),
-    ])
+    ], PAPER_FINENESS)
   }
 
   get geometry() {
@@ -200,6 +290,12 @@ export class PageStack {
     if (this.pages !== pages || this.opened !== opened || this.depth !== depth) {
       Object.assign(this, { pages, opened, depth })
       this.form.update()
+      const normal = this.form.geometry.getAttribute('normal')
+      for (let index = 0; index < 2 * ACROSS.length; index++) {
+        const [x, z] = [normal.getX(index) * AT_FOLD, normal.getZ(index)]
+        const length = Math.hypot(x, z) || 1
+        normal.setXYZ(index, x / length, 0, z / length)
+      }
     }
     this.form.dim(light)
   }
@@ -227,7 +323,8 @@ export function buildRibbon({ x, width: wide, height: long }: { x: number; width
  * The label on the cover: a sheet with a cut edge, and the two printed lines of its frame. The picture with the word lies in it.
  * The middle of the upper edge of the picture is the origin.
  */
-export function buildLabel({ width: wide, height: high }: { width: number; height: number }): BufferGeometry {
+export function buildLabel(): BufferGeometry {
+  const { width: wide, height: high } = LABEL
   /** A frame around the picture. */
   const ring = (from: number, to: number, z: readonly [number, number], tints: readonly [number, number], isEdge = false): Patch => ({
     columns: 5, rows: 2, out: [0, 0, 1],
@@ -238,12 +335,15 @@ export function buildLabel({ width: wide, height: high }: { width: number; heigh
       Object.assign(spot, { x: sideX * (wide / 2 + away), y: -high / 2 + sideY * (high / 2 + away), z: z[row as 0], tint: tints[row as 0] * (isEdge && row === 1 ? (sideY > 0 ? 1.1 : 0.7) : 1) })
     },
   })
-  const flat = -0.02
+  const flat = 0
   return new LiveForm([
-    ring(-0.4, 1.3, [flat, flat], [1, 1]),
-    ring(1.3, 1.5, [flat, -0.12], [1, 1], true),
-    ring(1.5, 1.5001, [-0.12, -0.34], [0.8, 0.6], true),
-    ring(0.02, 0.2, [flat + 0.01, flat + 0.01], [0.2, 0.2]),
-    ring(0.5, 1, [flat + 0.01, flat + 0.01], [0.17, 0.17]),
+    // The printed lines have their own places in the sheet, so nothing lies on something else at the same depth.
+    ring(0, 0.04, [flat, flat], [1, 1]),
+    ring(0.04, 0.22, [flat, flat], [0.2, 0.2]),
+    ring(0.22, 0.5, [flat, flat], [1, 1]),
+    ring(0.5, 1, [flat, flat], [0.17, 0.17]),
+    ring(1, LABEL.frame - 0.22, [flat, flat], [1, 1]),
+    ring(LABEL.frame - 0.22, LABEL.frame, [flat, -0.14], [1, 1.06], true),
+    ring(LABEL.frame, LABEL.frame + 0.02, [-0.14, -LABEL.thick], [0.86, 0.6], true),
   ]).geometry
 }

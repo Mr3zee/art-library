@@ -2,6 +2,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
+import { drawFibers } from './fibers.ts'
 
 export interface PaperText {
   text: string
@@ -10,6 +11,8 @@ export interface PaperText {
   height: number
   size: number
   font: 'font.label' | 'font.typewriter' | 'font.handwriting' | 'font.print'
+  /** The typewriter has one weight. With 600, the browser paints its letters two times, and they lose their worn edges. Without a value, it is 600. */
+  weight?: 400 | 600
   color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen' | 'color.ink.pencil' | 'color.night-ink.print' | 'color.night-ink.pen'
   /** The colors of an embossed tape. Without them, the text is a print on paper. */
   tape?: { ground: string; ink: string } | null
@@ -23,6 +26,8 @@ export interface PaperText {
   edge?: 'color.ink.stamp' | undefined
   /** The two upper corners of the paper are cut off by this length, as on a luggage tag. */
   cut?: number
+  /** The paper is near enough to show its fibers. So many millimeters at its upper edge have none, because a fold takes the color of this edge. */
+  fibersBelow?: number
   /** Small words in pencil below the text, on lines of their own. */
   below?: { text: string; size: number; lines: number }
 }
@@ -83,18 +88,18 @@ const EDGE = { width: 1.1, inset: 1.2 }
 /** Letters with this part of their size look the same on the paper. */
 const SMALLER = 0.85
 
-const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number) => {
+const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number, weight: PaperText['weight'] = 600) => {
   const family = tokens[font]
-  context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+  context.font = `${String(weight)} ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
 }
 
 /** The size of a paper that is as small as its text allows, but not wider than `width`. */
-export function fitPaper({ text, width, size, font, lines, head = 0, below }: Omit<PaperText, 'height'>): { width: number; height: number } {
+export function fitPaper({ text, width, size, font, weight, lines, head = 0, below }: Omit<PaperText, 'height'>): { width: number; height: number } {
   const context = document.createElement('canvas').getContext('2d')
   let [widest, height] = [0, head + size * SIDES]
   for (const part of [{ text, size, lines }, ...(below ? [below] : [])]) {
     if (!context) break
-    setFont(context, font, part.size)
+    setFont(context, font, part.size, weight)
     const measure = (words: string) => context.measureText(words).width
     const shown = breakLines(part.text, width - size * SIDES * 2, part.lines, measure)
     widest = Math.max(widest, ...shown.map(measure))
@@ -108,10 +113,10 @@ export function fitPaper({ text, width, size, font, lines, head = 0, below }: Om
  *
  * @param least the width for a short text. @param most the widest paper
  */
-export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' | 'font'>, least: number, most: number): number {
+export function widthFor({ text, size, font, weight }: Pick<PaperText, 'text' | 'size' | 'font' | 'weight'>, least: number, most: number): number {
   const context = document.createElement('canvas').getContext('2d')
   if (!context) return least
-  setFont(context, font, size)
+  setFont(context, font, size, weight)
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
@@ -123,10 +128,11 @@ function onTape(context: CanvasRenderingContext2D, line: string, y: number, heig
   return Math.max(above + least, Math.min(height - below - least, y))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
+  if (fibersBelow !== undefined && !tape) drawFibers(context, width, height, fibersBelow)
   if (edge) {
     const inset = EDGE.inset + EDGE.width / 2
     context.strokeStyle = tokens[edge]
@@ -151,7 +157,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
   const room = width - size * (below ? 2 * SIDES : SIDES)
   const small: string[] = []
   if (below) {
-    setFont(context, font, below.size)
+    setFont(context, font, below.size, weight)
     small.push(...breakLines(below.text, room, below.lines, measure))
   }
   // The lines stay off the colored line of the edge.
@@ -161,7 +167,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
   let used = size
   let shown: string[] = []
   for (; used > size * 0.66; used *= 0.94) {
-    setFont(context, font, used)
+    setFont(context, font, used, weight)
     shown = breakLines(text, room, lines, measure)
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
@@ -171,7 +177,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
   })
   if (!below) return
   context.fillStyle = tokens['color.night-ink.pencil']
-  setFont(context, font, below.size)
+  setFont(context, font, below.size, weight)
   small.forEach((line, index) => {
     context.fillText(line, width / 2, head + free + (index + 0.55) * below.size * LINE)
   })

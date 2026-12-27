@@ -181,7 +181,7 @@
 
 .book-foot {
   position: absolute;
-  inset: auto calc(var(--mm) * 3) 0.48em;
+  inset: auto calc(var(--mm) * 4.2) 0.48em;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
@@ -292,45 +292,39 @@
   cursor: pointer;
 }
 
-.ink-box svg {
+.ink-square {
+  position: relative;
   width: 1.4em;
   height: 1.4em;
   flex: none;
+}
+
+.ink-square svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   fill: none;
   stroke: var(--color-ink-print);
   stroke-width: 1.2;
 }
 
-/*
- * The pen writes a tick in one line. A rubber takes it away: the line breaks into pieces, and they get smaller and paler. The line itself goes back to
- * its start at the end of that, when nobody sees it. When the library refuses the change, the pen closes the pieces again.
- */
-.ink-box path {
+/* The pen writes a tick in one line. The rubber takes it away, see `useInk`. */
+.ink-square path {
   /* The empty part begins before the line does, because a round end would leave a dot. */
-  opacity: 0;
+  visibility: hidden;
   stroke: var(--color-ink-pen);
-  stroke-dasharray: .012 .088 .012 .088 .012 .088 .012 .088 .012 .088 .012 .088 .012 .088 .012 .088 .012 .088 .012 2.088;
+  stroke-dasharray: 1 2;
   stroke-dashoffset: 1.1;
   stroke-linecap: round;
-  stroke-width: 1.5;
-  transition:
-    stroke-dashoffset calc(var(--motion-rub) * 1.2) cubic-bezier(1, 0, 1, 0),
-    stroke-dasharray calc(var(--motion-rub) * 1.2) cubic-bezier(0.45, 0, 0.7, 1),
-    stroke-width calc(var(--motion-rub) * 1.2) ease-in,
-    opacity calc(var(--motion-rub) * 1.2) cubic-bezier(0.6, 0, 0.75, 1);
 }
 
-.ink-box[aria-checked='true'] path {
-  opacity: 1;
-  stroke-dasharray: .1 0 .1 0 .1 0 .1 0 .1 0 .1 0 .1 0 .1 0 .1 0 .1 2;
+.ink-square [data-written='true'] path {
+  /* Not `visible`: the tick of a hidden page would hang in the air. */
+  visibility: inherit;
   stroke-dashoffset: 0;
-  stroke-width: 2.4;
-  transition:
-    stroke-dashoffset calc(var(--motion-write) * 1.25) cubic-bezier(0.5, 0, 0.3, 1),
-    stroke-dasharray calc(var(--motion-rub) * 0.4) ease-out,
-    stroke-width calc(var(--motion-rub) * 0.4) ease-out,
-    opacity calc(var(--motion-rub) * 0.4) ease-out;
+  transition: stroke-dashoffset calc(var(--motion-write) * 1.25) cubic-bezier(0.5, 0, 0.3, 1);
 }
 
 .sharing-facts {
@@ -353,30 +347,8 @@
   padding-top: 0;
 }
 
-/* The ink of an answered question dries away in the direction of the writing, with a soft edge that leans as a hand does. */
-.sharing-question[data-dry='true'] {
-  mask: linear-gradient(105deg, transparent 40%, black 60%) 100% 0 / 300% 100% no-repeat;
-  animation: question-dries calc(var(--motion-write) * 3.5) ease-in-out both;
-}
-
-@keyframes question-dries {
-  from {
-    mask-position: 100% 0;
-  }
-
-  to {
-    mask-position: 0 0;
-  }
-}
-
-[data-motion='reduced'] {
-  .ink-box path {
-    transition: none;
-  }
-
-  .sharing-question[data-dry='true'] {
-    animation-duration: calc(var(--motion-write) * 0);
-  }
+[data-motion='reduced'] .ink-square [data-written='true'] path {
+  transition: none;
 }
 
 .friend-card-text {
@@ -475,7 +447,7 @@
   flex-direction: column;
   align-items: flex-start;
   margin-top: auto;
-  padding: calc(var(--mm) * 2.6) calc(var(--mm) * 3) calc(var(--mm) * 1.5);
+  padding: calc(var(--mm) * 3.2) calc(var(--mm) * 3) calc(var(--mm) * 1.5);
 }
 
 .pocket .paper-word {
@@ -553,6 +525,7 @@
 }
 
 .letter-text {
+  position: relative;
   display: flex;
   height: 100%;
   box-sizing: border-box;
@@ -631,6 +604,17 @@
   font-family: var(--font-handwriting);
   font-size: 1.5em;
   line-height: 1.1;
+  animation: letter-signs calc(var(--motion-write) * 2) ease-in-out;
+}
+
+.letter-text .letter-sends {
+  position: absolute;
+  right: 1.2em;
+  bottom: 2.1em;
+  font-family: var(--font-handwriting);
+  font-size: 1.4em;
+  line-height: 1.1;
+  rotate: -2deg;
   animation: letter-signs calc(var(--motion-write) * 2) ease-in-out;
 }
 

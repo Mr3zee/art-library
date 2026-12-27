@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { BOOKS, labelOf, open, openBook, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { goHome, visit } from './visits.ts'
 
 /** The files with the letters of other scripts than Latin. */
 const OTHER_SCRIPTS = /-(cyrillic|greek|vietnamese)/
@@ -80,6 +81,41 @@ test('a label gets the letters of its font when the file comes late', async ({ p
     labels.print((labels as unknown as { density: number }).density)
   })
   expect(await labels(page)).toBe(late)
+})
+
+/** The prints (PNG) of the two folded cards on the bookcase: "Front desk" at the bell, and the name of a friend in a visit. */
+const foldedCards = (page: Page) => page.evaluate(() => {
+  const { bellCard, nameCard } = window.room.engine.materials
+  return [bellCard, nameCard].map(({ map }) => (map?.image as HTMLCanvasElement | undefined)?.toDataURL() ?? '')
+})
+
+test('the folded cards at the bell and in a visit get the letters of their font when all files come late', async ({ page }) => {
+  const release = await holdFonts(page, /\.woff2/)
+  const start = async () => {
+    await page.goto('/?friends=1', { waitUntil: 'commit' })
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    await visit(page, 'mila', 'Mila Stern')
+    await rest(page)
+  }
+  await start()
+  const early = await foldedCards(page)
+  // The files come during the visit, so the card at the bell gets its letters while the reader is away.
+  release()
+  await expect.poll(async () => (await foldedCards(page))[1] === early[1], 'The name card keeps the letters of the system.').toBe(false)
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  const lateName = (await foldedCards(page))[1]
+  await goHome(page)
+  await rest(page)
+  const lateBell = (await foldedCards(page))[0]
+  // The prints are the same as the ones of a reader whose files are there from the start.
+  await start()
+  const [usualBell, usualName] = await foldedCards(page)
+  for (const [name, before, late, usual] of [['bell', early[0], lateBell, usualBell], ['name', early[1], lateName, usualName]] as const) {
+    expect(await differ(page, before, usual), `The card "${name}" had the letters of the system first.`).toBeGreaterThan(0.002)
+    expect(await differ(page, late, usual), `The card "${name}" has other letters than usual.`).toBeLessThan(0.0002)
+  }
 })
 
 /**

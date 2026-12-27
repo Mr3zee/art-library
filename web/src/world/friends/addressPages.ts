@@ -1,5 +1,4 @@
 import type { BlockView, HiddenItemView, HiddenRoomView } from 'art-library-client'
-import { TAB } from './bookPlan.ts'
 
 /** What the layout needs to know about a card. */
 export interface CardText {
@@ -211,12 +210,6 @@ export function followCards(tabs: readonly Tab[], letters: readonly Tab[], compa
 function thinOut(tabs: readonly Tab[], most: number): readonly Tab[] {
   const each = Math.ceil(tabs.length / Math.max(1, most))
   return each <= 1 ? tabs : tabs.filter((_, index) => index % each === 0)
-}
-
-/** The upper edge and the height of a tab on the edge of the page, in parts of the height of the page. */
-export function placeTab(index: number, count: number, pageMm: number): { top: number; height: number } {
-  const step = Math.min(TAB.most, (pageMm - 2 * TAB.inset) / Math.max(1, count))
-  return { top: (TAB.inset + index * step) / pageMm, height: (step - TAB.gap) / pageMm }
 }
 
 /** The two pages in front of the reader, or one page in a narrow window. */
