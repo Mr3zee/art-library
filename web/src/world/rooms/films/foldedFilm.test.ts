@@ -44,13 +44,15 @@ void test('a strip without a way around the sprocket goes down to its axis, on a
 void test('the frames follow the film, the holes keep their distance, and the print fills the strip up to the slot', () => {
   const print = new FilmPrint([WAY])
   const places = () => Array.from(print.geometry.getAttribute('position').array)
-  const isHole = Array.from(print.geometry.getAttribute('tint').array).map((tint) => tint < 0.1)
+  // The film between two holes has the tone of the strip, and each picture has a darker one.
+  const isBridge = Array.from(print.geometry.getAttribute('tint').array).map((tint) => tint === 1)
+  assert.ok(isBridge.filter(Boolean).length > 100)
   const first = places()
   print.move([2])
   assert.ok(places().some((value, index) => Math.abs(value - (first[index] ?? 0)) > 1.9))
   const moved = places()
   print.move([2 + FRAME_MM * 3])
-  places().forEach((value, index) => { if (isHole[Math.floor(index / 3)]) assert.ok(Math.abs(value - (moved[index] ?? 0)) < 0.001) })
+  places().forEach((value, index) => { if (isBridge[Math.floor(index / 3)]) assert.ok(Math.abs(value - (moved[index] ?? 0)) < 0.001) })
   const position = print.geometry.getAttribute('position')
   const xs = Array.from({ length: position.count }, (_, index) => position.getX(index))
   assert.ok(Math.min(...xs) < WAY.end + FRAME_MM, String(Math.min(...xs)))

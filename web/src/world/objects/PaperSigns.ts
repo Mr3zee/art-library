@@ -7,13 +7,18 @@ import { addFrame, addScrew, at, facing, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper, PAPER_MM } from './paperSheet.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { slab } from './shapes.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
+import { createTagCard } from './tagCard.ts'
 import { turned } from './turned.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 
 const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
+/** The thickness of an embossed tape, and the slope of its light at its two long edges. */
+const TAPE_MM = 1
+const TAPE_BEND = 0.4
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 7
 /** The form of such a pin, from the rail up, as points of [radius, height]: a collar on the rail, a round neck, and a collar below the wood. */
@@ -46,14 +51,19 @@ export class CartSign implements Body {
     const brass = new SolidBuilder()
     const pins = new SolidBuilder()
     const { width, height } = SIGN
-    wood.block({ x: -width / 2, y: -height / 2, z: -2, width, height, depth: 4, bevel: 1.2, grain: 'x', seed: 501 })
+    const board = slab({ width, height, depth: 4, round: 2.6, bevel: 1.2, steps: 4 })
+    // The grain goes along the board, in its real size.
+    const grain = board.getAttribute('uv')
+    for (let index = 0; index < grain.count; index++) grain.setXY(index, (grain.getX(index) * 10) / GRAIN_TILE.length, (grain.getY(index) * 5) / GRAIN_TILE.width)
+    wood.add(board, at(-width / 2, -height / 2, 2), 1, 501)
     for (const z of [2, -3.6]) addFrame(brass, -width / 2 + 2, -height / 2 + 2, z, width - 4, height - 4, 1.4)
     for (const side of [-1, 1]) {
-      addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
+      addScrew(brass, side * (width / 2 - 5.7), 0, 2, 1.6, side)
       // The two pins that hold the sign on the rail. They don't turn with it.
       pins.add(turned(FOOT, 24, 2), at(side * width * 0.36, -height / 2 - PIN, 0))
     }
-    this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.brass))
+    // One pore of the open grain is as long as a third of the narrow rail and looks like a scratch there.
+    this.board.add(new Mesh(wood.build(), this.tape ? materials.veneer : materials.wood), new Mesh(brass.build(), materials.plainBrass))
     this.group.add(this.board, new Mesh(pins.build(), materials.brass))
     this.group.traverse((object) => {
       object.castShadow = true
@@ -78,7 +88,8 @@ export class CartSign implements Body {
     for (const paper of this.papers.splice(0)) this.board.remove(paper)
     for (const geometry of this.geometries.splice(0)) geometry.dispose()
     texts.forEach((_, index) => {
-      const geometry = createPaper(size.width, size.height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, size.height / 2, 2.4)
+      const rect = this.sheet?.rectOf(index) ?? [0, 0, 1, 1]
+      const geometry = this.tape && index === 0 ? this.buildTape(size, rect) : createPaper(size.width, size.height, rect).translate(0, size.height / 2, 2.4)
       // The back is upside down, because the sign turns around its long side.
       if (index === 1) geometry.rotateX(Math.PI)
       const paper = new Mesh(geometry, this.sides[index === 0 ? 0 : 1])
@@ -88,6 +99,14 @@ export class CartSign implements Body {
       this.board.add(paper)
     })
     this.showBack()
+  }
+
+  /** The tape is a thick strip that lies on the wood. It bends a little across its length, so a lamp is a soft line on it. */
+  private buildTape({ width, height }: { width: number; height: number }, rect: readonly [number, number, number, number]): BufferGeometry {
+    const tape = createTagCard(width, height, rect, null, TAPE_MM).translate(0, height / 2, 2 + TAPE_MM - 0.02)
+    const [position, normal] = [tape.getAttribute('position'), tape.getAttribute('normal')]
+    for (let index = 0; index < position.count; index++) if (normal.getZ(index) > 0.9) normal.setXYZ(index, normal.getX(index), (position.getY(index) / height) * 2 * TAPE_BEND, 1)
+    return tape
   }
 
   /** The board hides the words on its back until it turns. */

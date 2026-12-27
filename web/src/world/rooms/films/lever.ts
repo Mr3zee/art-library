@@ -1,26 +1,28 @@
-import { Box3, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3 } from 'three'
+import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3 } from 'three'
 import type { LeverBuilder } from '../../objects/LeverObject.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { leverOf, MAX_ANGLE } from '../../objects/LeverObject.ts'
 import { addScrew, at, facing, lying } from '../../objects/parts.ts'
-import { createPaper } from '../../objects/paperSheet.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
-import { FilmPrint, foldedFilm, slotHeight, type FilmWay } from './foldedFilm.ts'
-import { softPlate } from './forms.ts'
+import { AROUND, FilmPrint, FIRST_HOLE, foldedFilm, HOLE_ROWS, slotHeight, type FilmWay } from './foldedFilm.ts'
+import { hoop, softPlate } from './forms.ts'
 import { CART_LEVER_OUT_MM, LEVER_OUT_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 
-const PLATE = { width: 46, below: 64, above: 64 }
+const PLATE = { width: 46, below: 84, above: 64 }
 /** The axis of the crank, from the left end of the plate and from the axis of the lever. */
 const HUB = { x: 23, y: -10 }
-const COUNTER = { width: 38, height: 14 }
+/** The window of the counter: a drum with the numbers of the shelves turns in it, and only this one number is in the window. So it is large enough to read across the room. */
+const COUNTER = { y: -58, width: 36, size: 22, drum: { radius: 16, half: 0.8 } }
 /** The film touches the sprocket. Its loop goes up in front of the plate and behind it. */
-const SPROCKET = { y: 14, z: 0.4, radius: 7 }
+const SPROCKET = { y: 14, z: 0.4, radius: 7, teeth: 12 }
 const FILM = { left: 5, width: 14, front: SPROCKET.z + SPROCKET.radius + 0.25, back: SPROCKET.z - SPROCKET.radius - 0.9 }
 /** The two ends of the loop turn into the cabinet over bars this far below the upper end. */
 const TURNS = { high: 26, low: 74 }
 const BAR = { radius: 2.8, half: 12.4 }
+/** The rod of the pointer, and the half of the length of the collar on it. */
+const RAIL = { x: 37.2, z: -5.4, radius: 1.3, collar: 4.4 }
 
 /**
  * The lever of the films: a crank turns a sprocket, and the sprocket moves a loop of film. Both ends of the loop go over a bar at 45 degrees
@@ -41,7 +43,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   petrol.add(softPlate({ width: 35, height: way - above - 6, depth: 3, bevel: 1, round: 5 }), at(-0.5, above - 6, -11.4))
   // The film leaves the front of the plate through this opening.
   petrol.add(softPlate({ width: FILM.width + 3, height: 19, depth: 0.12, bevel: 0.05, round: 1.6, corners: 6, steps: 1 }), at(FILM.left - 1.5, 4.5, 2), 0.1)
-  for (const x of [5.5, width - 5.5]) for (const y of [57, -57.5]) addScrew(chrome, x, y, 2, 2.4, x + y)
+  for (const x of [5.5, width - 5.5]) for (const y of [57, -77.5]) addScrew(chrome, x, y, 2, 2.4, x + y)
 
   // The scale: a wedge of marks on an ivory strip. The marks get longer to the end of the library.
   const marks = { bottom: 72, height: way - 91 }
@@ -97,9 +99,11 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   // The sprocket. Its teeth are in the holes of the film.
   const sprocket = new SolidBuilder()
   sprocket.add(new CylinderGeometry(SPROCKET.radius, SPROCKET.radius, 15, 48), lying(0, 0, 0))
-  for (const x of [-6.6, 6.6]) for (let tooth = 0; tooth < 12; tooth++) {
-    const angle = (tooth / 12) * Math.PI * 2
-    sprocket.block({ x: x - 0.45, y: Math.sin(angle) * 7.4 - 0.55, z: Math.cos(angle) * 7.4 - 0.55, width: 0.9, height: 1.1, depth: 1.1, bevel: 0.2, grain: 'x', seed: 4 })
+  // The first tooth is in the first hole of the front strip, and both go on together.
+  const aroundFilm = SPROCKET.radius + 0.25
+  for (const row of HOLE_ROWS(FILM.width)) for (let tooth = 0; tooth < SPROCKET.teeth; tooth++) {
+    const angle = AROUND - FIRST_HOLE / aroundFilm - (tooth / SPROCKET.teeth) * Math.PI * 2
+    sprocket.add(turned([[0.72, -0.4], [0.7, 0.5], [0.45, 1.05], [0, 1.2]], 10, 1), at(row - FILM.width / 2, 0, 0).multiply(at(0, 0, 0).makeRotationX(angle + Math.PI / 2)).multiply(at(0, SPROCKET.radius - 0.1, 0)))
   }
   const wheel = new Mesh(sprocket.build(), paintOf(materials, 'chrome'))
   wheel.position.set(FILM.left + 7, SPROCKET.y, SPROCKET.z)
@@ -114,27 +118,35 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   crank.add(new Mesh(arm.build(), paintOf(materials, 'chrome')), new Mesh(ball.build(), paintOf(materials, 'orange')))
   ivory.add(new TorusGeometry(17, 0.6, 8, isSmall ? 48 : 96), at(HUB.x, HUB.y, 2.2))
 
+  // The pointer slides on a rod beside the scale. The rod stands in the edge of the plate, and a bracket on the long plate holds its upper end.
+  const [rodFrom, rodTo] = [above + 1, way - 12]
+  chrome.add(turned([[0, 0], [RAIL.radius, 0], [RAIL.radius, rodTo - rodFrom], [RAIL.radius - 0.4, rodTo - rodFrom + 0.4], [0, rodTo - rodFrom + 0.4]], 24, 1), at(RAIL.x, rodFrom, RAIL.z))
+  chrome.add(softPlate({ width: 13, height: 2.4, depth: 5.4, bevel: 0.6, round: 1.1, corners: 6, steps: 3 }), at(RAIL.x + 2.4 - 13, way - 14.3, -8.8))
   const pointer = new SolidBuilder()
-  pointer.add(turned([[0, -2.6], [3.4, -2.6], [3.6, -1.8], [1, 4.6], [0, 5.2]], 20, 1), at(37, 0, -5.4).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)))
-  pointer.block({ x: 34, y: -1.4, z: -9.6, width: 6, height: 2.8, depth: 3, bevel: 0.6, grain: 'x', seed: 8 })
+  pointer.add(turned([[RAIL.radius, -RAIL.collar], [2, -RAIL.collar], [2.5, 0.3 - RAIL.collar], [2.8, 0.9 - RAIL.collar], [2.8, RAIL.collar - 0.9], [2.5, RAIL.collar - 0.3], [2, RAIL.collar], [RAIL.radius, RAIL.collar]], 44, 3), at(RAIL.x, 0, RAIL.z))
+  // The tip starts in the collar, so nothing of it stands out at the other side.
+  pointer.add(turned([[2, 0], [1.9, 2.4], [0.5, 7], [0, 7.2]], 32, 2), at(RAIL.x, 0, RAIL.z).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)))
   const arrow = new Mesh(pointer.build(), paintOf(materials, 'orange'))
 
   // The counter on its plate.
-  chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
+  const { radius, half } = COUNTER.drum
+  const window = { width: COUNTER.width, height: 2 * radius * Math.sin(half) }
+  const deep = radius * (1 - Math.cos(half))
+  chrome.add(hoop({ width: window.width + 4, height: window.height + 4, depth: deep + 1.4, wall: 2.2, round: 2.6, bevel: 0.7 }), at(2, COUNTER.y - window.height / 2 - 2, 2))
   const film = joinGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
-  // The film is thin, and it lies in front of the plate that has its shadow.
-  const strip = [film, print.geometry].map((geometry) => new Mesh(geometry, paintOf(materials, 'film')))
+  // The film has a shadow on the plate and on the wall. The pictures on it don't need one of their own.
+  const [strip, pictures] = [new Mesh(film, paintOf(materials, 'film')), new Mesh(print.geometry, paintOf(materials, 'film'))]
   return {
     parts: [
-      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, ...strip,
+      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, strip, pictures,
     ],
-    flat: [...flat, ...strip],
-    counter: { ...COUNTER, geometry: createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(4 + COUNTER.width / 2, -50 + COUNTER.height, 3.7) },
+    flat: [...flat, pictures],
+    counter: { width: COUNTER.width, height: 2 * radius * half, size: COUNTER.size, drum: { ...COUNTER.drum, x: 4 + COUNTER.width / 2, y: COUNTER.y, z: 2.2 - radius * Math.cos(half) }, geometry: new BufferGeometry() },
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {
       crank.rotation.z = tilt * MAX_ANGLE
-      wheel.rotation.x = -position / (SPROCKET.radius * size)
+      wheel.rotation.x = -position / ((SPROCKET.radius + 0.25) * size)
       // The front of the loop goes up with the boards, and its back comes down.
       print.move([position / size, -position / size])
       arrow.position.y = marks.bottom + marks.height * (1 - share)

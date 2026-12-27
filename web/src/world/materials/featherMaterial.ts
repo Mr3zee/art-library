@@ -22,22 +22,22 @@ const source = /* glsl */ `
     float reach = abs(x);
     float along = uv.y;
     float wave = noise(vec2(along * 11.0, reach * 2.5 + float(side) * 9.0), ivec2(512), 5) - 0.5;
-    float from = along - 0.17 * pow(reach, 1.35) + wave * 0.16 * reach;
-    float lockAt = from * 17.0 + 2.2 * noise(vec2(from * 9.0 + 9.0, float(side) * 7.0), ivec2(512), 15) + 40.0 + hash(ivec2(side, 1), 9);
+    float from = along - 0.17 * pow(reach, 1.35) + wave * 0.05 * reach;
+    float lockAt = from * 10.0 + 2.2 * noise(vec2(from * 9.0 + 9.0, float(side) * 7.0), ivec2(512), 15) + 40.0 + hash(ivec2(side, 1), 9);
     float lock = hash(ivec2(int(floor(lockAt)), side), 3);
     float edge = abs(fract(lockAt) - 0.5) * 2.0;
-    float barbAt = from * 118.0 + 200.0;
+    float barbAt = from * 210.0 + 300.0;
     float barb = hash(ivec2(int(floor(barbAt)), side), 7);
     float thread = 0.5 - 0.5 * cos(fract(barbAt) * 6.28318);
     float outline = pow(max(0.0, sin(clamp(0.05 + from * 0.98, 0.0, 1.0) * 3.14159)), 0.5) * smoothstep(-0.05, 0.3, from);
-    float length_ = 0.93 * outline * (0.62 + 0.38 * lock) * (0.8 + 0.2 * barb) * (1.0 - 0.3 * edge * edge);
+    float length_ = 0.93 * outline * (0.74 + 0.26 * lock) * (0.7 + 0.3 * barb) * (1.0 - 0.14 * edge * edge);
     float share = reach / max(0.02, length_);
     float alpha = 1.0 - smoothstep(0.55, 1.0, share);
     alpha *= mix(1.0, 0.35 + 0.65 * thread, smoothstep(0.25, 0.8, share));
-    alpha *= 1.0 - 0.75 * smoothstep(0.7, 1.0, edge) * smoothstep(0.15, 0.6, share);
+    alpha *= 1.0 - 0.45 * smoothstep(0.7, 1.0, edge) * smoothstep(0.15, 0.6, share);
     float shaft = (1.0 - smoothstep(0.01, 0.035, reach)) * (1.0 - smoothstep(0.8, 0.95, along));
     alpha = max(alpha, shaft) * smoothstep(0.0, 0.02, along) * (1.0 - smoothstep(0.96, 0.995, along));
-    float tone = 0.4 + 0.24 * lock + 0.22 * thread + 0.14 * barb - 0.16 * smoothstep(0.55, 1.0, edge) + 0.05 * shaft;
+    float tone = 0.5 + 0.2 * lock + 0.09 * thread + 0.12 * barb - 0.14 * smoothstep(0.55, 1.0, edge) + 0.05 * shaft;
     return vec4(vec3(tone), alpha);
   }`
 
@@ -142,7 +142,7 @@ const lightCorners = (shader: WebGLProgramParametersWithUniforms) => {
  * transparent, so a barb can be thinner than a pixel.
  */
 export function createFeatherMaterials(baker: Baker, tokens: Tokens) {
-  const map = baker.drawLook({ width: 512, height: 512, source })
+  const map = baker.drawLook({ width: 512, height: 1024, source })
   const bend: IUniform<number> = { value: 0 }
   const look = new MeshStandardMaterial({
     map,
