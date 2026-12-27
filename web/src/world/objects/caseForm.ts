@@ -64,7 +64,7 @@ function outlineOf(inset: number): Vector2[] {
   return [...arc(round - half, Math.PI), ...arc(half - round, Math.PI * 1.5), new Vector2(half, top - corner), new Vector2(half - corner, top), new Vector2(corner - half, top), new Vector2(-half, top - corner)]
 }
 
-const HOLE_POINTS = 16
+const HOLE_POINTS = 12
 const circle = (radius: number) => Array.from({ length: HOLE_POINTS }, (_, step) => new Vector2(Math.cos((step / HOLE_POINTS) * Math.PI * 2) * radius, Math.sin((step / HOLE_POINTS) * Math.PI * 2) * radius))
 
 /** The window, against the clock from its right side. */
@@ -174,17 +174,21 @@ interface Layer {
   seed: number
   part: Part
   hasWindow: boolean
+  /** The label lies in front of it, so nobody sees its front. */
+  isCovered?: boolean
 }
 
 /** One layer of card with its cut sides. The bevel at its edges catches the light. */
-function addLayer(paper: PaperBuilder, { front, tone, seed, part, hasWindow }: Layer) {
+function addLayer(paper: PaperBuilder, { front, tone, seed, part, hasWindow, isCovered = false }: Layer) {
   const back = front - CASE.layer
   const punched = part === 'body' ? [] : [circle(CASE.hole)]
   const [bevel, side] = [(nx: number, ny: number) => tone * (0.74 + 0.5 * lit(nx, ny)), (nx: number, ny: number) => tone * (0.5 + 0.4 * lit(nx, ny))]
   if (part === 'whole') {
     const [outer, face] = [outlineOf(0), outlineOf(0.3)]
-    paper.face(face, [...punched, ...(hasWindow ? [windowOf(0.3)] : [])], front, 1, tone)
-    paper.band(outer, face, [front - 0.18, front], bevel, 0.8)
+    if (!isCovered) {
+      paper.face(face, [...punched, ...(hasWindow ? [windowOf(0.3)] : [])], front, 1, tone)
+      paper.band(outer, face, [front - 0.18, front], bevel, 0.8)
+    }
     paper.band(outer, outer, [back, front - 0.18], side, SIDE)
     // Nobody sees the back of the front layer.
     if (!hasWindow) paper.face(outer, punched, back, -1, tone * 0.9)
@@ -257,7 +261,7 @@ export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: n
   const paper = new PaperBuilder(seed)
   const tone = TONE + 0.05 * Math.sin(seed * 2.3)
   paper.color = card
-  addLayer(paper, { front: -CASE.layer - CASE.gap, tone: tone * 0.9, seed, part, hasWindow: false })
+  addLayer(paper, { front: -CASE.layer - CASE.gap, tone: tone * 0.9, seed, part, hasWindow: false, isCovered: label !== null })
   addLayer(paper, { front: 0, tone, seed, part, hasWindow: true })
   if (part === 'whole') {
     // The cut edge of the window: its lower side has the light, and its upper side is dark.
@@ -274,6 +278,14 @@ export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: n
   if (label) addLabel(paper, strip, label, seed, part)
   paper.color = blank
   if (hasCard && part !== 'stub') addCardEnd(paper)
+  return paper.build()
+}
+
+/** The shadow of a case is soft, so nobody sees its hole or its layers there: two plain faces. */
+export function buildCaseShadow(): BufferGeometry {
+  const paper = new PaperBuilder(0)
+  paper.face(outlineOf(0), [], 0, 1, 1)
+  paper.face(outlineOf(0), [], -CASE_DEPTH, -1, 1)
   return paper.build()
 }
 

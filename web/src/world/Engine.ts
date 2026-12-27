@@ -1333,8 +1333,8 @@ export class Engine {
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
-    // The strip of the crate goes back behind the books before one of them leaves.
-    if (this.papers.isPassing) return false
+    // The strip of the crate is in front of the reader or behind the books before one of them leaves.
+    if (this.papers.hasPaperBehind) return false
     const placed = view.lastPlaced ?? null
     const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
     for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
@@ -1519,7 +1519,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.isPassing || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.hasPaperBehind || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
     if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)

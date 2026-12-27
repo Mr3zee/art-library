@@ -24,16 +24,16 @@ export function stripRect(width: number, height: number, crate: Rect | null): Re
   }
 }
 
-/** The free width between the back posts of the crate, with air for the crank of the lever above the left one. */
-const SPACE_MM = tokens['size.crate-width'] - 2 * (CRATE.board + CRATE.post) - 9
+/** The free width between the back posts of the crate. */
+const SPACE_MM = tokens['size.crate-width'] - 2 * (CRATE.board + CRATE.post) - 4
 /** The strip stands so far behind the books. */
 const AIR_MM = 1.5
 /** It is at least so far in front of the back of the crate. The case of a series leaves 1 mm there. */
 const LEAST_AIR_MM = 0.4
 /** The strip ends at this height above the floor. The upper board of the crate hides the edge from each place of the camera. */
 const END_MM = 58
-/** The strip is so far above the books when it comes to the front, in CSS pixels. */
-const ABOVE = 8
+/** The strip is so far above the books when it comes to the front. The crank of the lever is not much higher. */
+const ABOVE_MM = 4
 
 /**
  * The strip stands in the crate behind the books, below the upper edge of the crate. It has the size there that it has in front of the reader.
@@ -58,6 +58,6 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, b
     scale,
     angle: 0,
     z,
-    behind: { over: Math.min(rect.top + rect.height, booksTop, ...heads) - ABOVE - half, end: engine.project(x, room.floor + END_MM, z).y },
+    behind: { over: Math.min(rect.top + rect.height, booksTop, ...heads) - ABOVE_MM * engine.project(x, box.top, front).scale - half, end: engine.project(x, room.floor + END_MM, z).y },
   }
 }

@@ -21,7 +21,7 @@ import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
-import { crateFront } from './objects/crateForm.ts'
+import { crateFront, raiseOf } from './objects/crateForm.ts'
 import { planDesk } from './deskPlan.ts'
 import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/dusterActions.ts'
@@ -708,7 +708,7 @@ export default function World() {
     canPan: framing.stops.length > 1,
   }
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId)
-  const highest = Math.max(0, ...crate.books.map(({ book }) => book.heightMm), (raised?.book.heightMm ?? 0) + 60)
+  const highest = Math.max(0, ...crate.books.map(({ book }) => book.heightMm), raised ? raised.book.heightMm + raiseOf(room, raised.book.heightMm) : 0)
   const fullCrate = hasScene ? placeOnWindow(framing, { ...front.box, top: Math.max(front.box.top, front.box.bottom + highest) }, front.z, engine?.rig.targetX) : null
   const strip = stripRect(screen.width, screen.height, fullCrate)
   const deskPlan = planDesk(framing, tokens)

@@ -33,7 +33,7 @@ export const HOOK = { x: -26, y: 71.2, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
 export const HANG = { x: HOOK.x, y: HOOK.y + HOOK.arm - KEY.ring.hole - KEY.ring.y, z: KEY.thickHalf + 0.1 } as const
 /** The paper tag with the hole for its string. */
-export const TAG = { x: 14.5, z: 0.5, top: 63.5, width: 48, height: 42, cut: 7, thickness: 0.55, hole: { below: 4.6, radius: 1.5 } } as const
+export const TAG = { x: 14.5, z: 1, top: 63.5, width: 48, height: 42, cut: 7, thickness: 0.55, hole: { below: 4.6, radius: 1.5 } } as const
 export const PIN = { y: 71.5, radius: 0.8, front: 3.4 } as const
 /** The string touches the pin here, so the tag swings around this height above its upper edge. */
 export const TAG_HANG = PIN.y + PIN.radius - TAG.top
@@ -184,7 +184,9 @@ export function buildString(): BufferGeometry {
   const eye = top - hole.below
   const front = thickness + 0.75
   const knot = [x, top + 1.5, 0.95] as const
-  addTwine(string, [[x, eye + 2.2, 0.2], [x, eye + 0.7, 0.05], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
+  // From the knot it goes over the edge of the tag, down behind it, through the hole, and up in front, so no end of it is in the hole.
+  const back = -0.3
+  addTwine(string, [knot, [x + 0.6, top + 0.65, 0.3], [x + 0.6, top - 0.8, back], [x + 0.3, eye + 1.7, back], [x, eye + 0.6, 0], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
   const over = PIN.y + PIN.radius + 0.55
   addTwine(string, [knot, [x - 1.1, top + 4, 1.1], [x - 1.35, PIN.y - 0.6, 1.4], [x - 0.95, over - 0.45, 1.5], [x, over, 1.5], [x + 0.95, over - 0.45, 1.5], [x + 1.35, PIN.y - 0.6, 1.4], [x + 1.1, top + 4, 1.1], knot])
   string.add(new TorusKnotGeometry(0.72, 0.36, 40, 6, 2, 3), at(...knot))

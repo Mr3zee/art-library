@@ -1,10 +1,10 @@
-import { Box3, BufferAttribute, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3, type Object3D } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, MathUtils, Matrix4, Mesh, Vector3, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
-import { BODY_MIDDLE, buildCase, CARD, CASE, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
+import { BODY_MIDDLE, buildCase, buildCaseShadow, CARD, CASE, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
 import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
@@ -15,7 +15,7 @@ import { freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
 import { planCases, RING_CASES, RING_LOW, RING_MIDDLE } from './ringPlan.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import type { SpareLabel } from './SpareLabel.ts'
-import { buildHook, buildRing, buildTwine, twineLength } from './tagRing.ts'
+import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twineLength } from './tagRing.ts'
 import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
 /** A label in the hand is in front of the books and of the crate. */
@@ -157,10 +157,12 @@ export class LabelRing implements Body {
     const half = CASE.width * 1.5
     this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, RING_MIDDLE, 8)))
     const pin = sparePin(room).sub(this.hook)
-    this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
+    const hook = joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)])
+    const hookShadow = [...buildHookShadow(), new BoxGeometry(2, 2, 6).translate(pin.x, pin.y, pin.z - 3)]
+    this.hookMesh = withOwnShadow(new Mesh(joinWithShadow([hook], [], hookShadow), materials.ringBrass))
     this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
-    this.allBrass = new Mesh(joinGeometries([this.hookMesh.geometry, this.ringMesh.geometry]), materials.ringBrass)
-    this.allPapers = new Mesh(nothingYet(), materials.oldLabel)
+    this.allBrass = withOwnShadow(new Mesh(joinWithShadow([this.ringMesh.geometry, hook], [], [buildRingShadow(), ...hookShadow]), materials.ringBrass))
+    this.allPapers = withOwnShadow(new Mesh(joinWithShadow([], [], []), materials.oldLabel))
     this.leavingPaper = new Mesh(nothingYet(), materials.oldLabel)
     this.cases = Array.from({ length: RING_CASES }, (_, index) => this.createCase(index + 1))
     this.leaf.position.x = -CARD.wide / 2
@@ -623,14 +625,14 @@ export class LabelRing implements Body {
   private join(isApart: boolean) {
     this.isApart = isApart
     if (isApart) return
-    const parts: BufferGeometry[] = []
-    const add = (object: Object3D) => {
-      if (object instanceof Mesh) parts.push((object as Mesh).geometry.clone().applyMatrix4(matrixIn(this.swinging, object)))
-    }
-    for (const { mesh, twine } of this.hung) for (const each of [mesh, twine]) add(each)
-    if (this.card.visible) this.card.traverse(add)
-    replace(this.allPapers, parts.length > 0 ? joinGeometries(parts) : nothingYet())
-    for (const part of parts) part.dispose()
+    const placed = (geometry: BufferGeometry, object: Object3D) => geometry.clone().applyMatrix4(matrixIn(this.swinging, object))
+    const cases = this.hung.flatMap(({ mesh, twine }) => [mesh, twine].map((each) => placed(each.geometry, each)))
+    const cards: BufferGeometry[] = []
+    if (this.card.visible) this.card.traverse((object) => { if (object instanceof Mesh) cards.push(placed((object as Mesh).geometry, object)) })
+    const shadow = buildCaseShadow()
+    const shadows = this.hung.map(({ mesh }) => placed(shadow, mesh))
+    replace(this.allPapers, joinWithShadow(cases, cards, shadows))
+    for (const part of [shadow, ...cases, ...cards, ...shadows]) part.dispose()
   }
 
   touch(strength = 1) {
@@ -822,6 +824,30 @@ export class LabelRing implements Body {
 }
 
 const NO_POSE: Pose = { x: 0, y: 0, z: 0, turn: 0 }
+
+/**
+ * One geometry for the picture and for its shadow, see `withOwnShadow`. The shadow is soft, so simple forms are enough for it.
+ *
+ * @param seen parts only for the picture @param both parts for the picture and for the shadow @param shadows parts only for the shadow
+ */
+function joinWithShadow(seen: readonly BufferGeometry[], both: readonly BufferGeometry[], shadows: readonly BufferGeometry[]): BufferGeometry {
+  const parts = [...seen, ...both]
+  const whole = parts.length > 0 ? joinGeometries([...parts, ...shadows]) : nothingYet()
+  const lengthOf = (some: readonly BufferGeometry[]) => some.reduce((sum, part) => sum + (part.getIndex() ?? part.getAttribute('position')).count, 0)
+  whole.userData['shown'] = { start: lengthOf(seen), end: lengthOf(parts) }
+  // The collision check looks only at the parts of the picture.
+  if (parts.length > 0) whole.userData['parts'] = joinGeometries(parts).userData['parts'] as unknown
+  whole.setDrawRange(0, lengthOf(parts))
+  return whole
+}
+
+/** The shadow of the mesh has its own part of a geometry of `joinWithShadow`. */
+function withOwnShadow(mesh: Mesh): Mesh {
+  const shown = () => mesh.geometry.userData['shown'] as { start: number; end: number }
+  mesh.onBeforeShadow = () => { mesh.geometry.setDrawRange(shown().start, Infinity) }
+  mesh.onAfterShadow = () => { mesh.geometry.setDrawRange(0, shown().end) }
+  return mesh
+}
 
 const springsOf = ({ rest, sway, front, shown, out }: RingCase): readonly Spring[] => [rest.x, rest.y, rest.z, rest.turn, sway, front, shown, out]
 

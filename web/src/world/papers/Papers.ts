@@ -407,7 +407,7 @@ export class Paper {
 
   /** The paper is on its way from behind other things or back. */
   get isBehind(): boolean {
-    return this.isFromBehind && this.way.value < 1
+    return this.isFromBehind && (this.way.value < 1 || this.way.target === 0)
   }
 
   /** The paper goes back behind other things. These things must stay until it is gone, because it slides down close to them. */

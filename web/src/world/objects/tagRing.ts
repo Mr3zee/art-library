@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { CASE, CASE_DEPTH } from './caseForm.ts'
 import { addScrew, at } from './parts.ts'
 import { RING, RING_MIDDLE, TWINE_MM } from './ringPlan.ts'
@@ -26,9 +26,16 @@ export function buildHook(): BufferGeometry {
 /** The ring at its place on the hook. */
 export function buildRing(): BufferGeometry {
   const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(RING.radius, RING.wire, 14, 72), at(0, RING_MIDDLE, 0))
+  brass.add(new TorusGeometry(RING.radius, RING.wire, 10, 48), at(0, RING_MIDDLE, 0))
   return brass.build()
 }
+
+/** The soft shadows of the hook and of the ring show no more than these forms. */
+export const buildHookShadow = (): BufferGeometry[] => [
+  new BoxGeometry(PLATE.width, PLATE.top - PLATE.bottom, PLATE.depth).translate(0, (PLATE.top + PLATE.bottom) / 2, PLATE.depth / 2 - RING.out),
+  new BoxGeometry(2 * RING.hook, 2 * RING.hook, RING.out).translate(0, 0, -RING.out / 2),
+]
+export const buildRingShadow = (): BufferGeometry => new TorusGeometry(RING.radius, RING.wire, 5, 24).translate(0, RING_MIDDLE, 0)
 
 /** A case on its twine, in the room of the ring. */
 export interface LoopEnd {
@@ -166,8 +173,8 @@ export function buildTwine(on: number, to: LoopEnd, length: number, rect: readon
   twine.add([...up, ...over, ...down, at(edge, back), at(0.6, back), at(0, to.z - CASE_DEPTH / 2), at(0.6, front), at(edge, front)], true)
   // The hitch: one thick turn around both sides, and two short ends.
   const side = new Vector3(way.y, -way.x, 0)
-  const turnAround = Array.from({ length: 8 }, (_, step) => {
-    const angle = (step / 8) * 2 * Math.PI
+  const turnAround = Array.from({ length: 6 }, (_, step) => {
+    const angle = (step / 6) * 2 * Math.PI
     return knot.clone().addScaledVector(side, Math.cos(angle) * 1.35).addScaledVector(way, Math.cos(angle) * 0.35).add(new Vector3(0, 0, Math.sin(angle) * 1.15))
   })
   twine.add(turnAround, true, TWINE_MM * 1.25)
