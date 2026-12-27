@@ -149,7 +149,7 @@ export function buildHalfColumn({ ends, floor }: Room, side: Side): BufferGeomet
   add(rowsOf(BASE, ([out, y]) => [at(JOINT, y, COLUMN_DEPTH + out), at(HALF + out, y, COLUMN_DEPTH + out)], ([out, up]) => new Vector3(0, up, out), dirt), 303, 1.04)
   add(rowsOf(BASE, ([out, y]) => [at(HALF + out, y, COLUMN_DEPTH + out), at(HALF + out, y, 0)], ([out, up]) => new Vector3(out * sign, up, 0), dirt), 303, 0.98)
   // The strip is a flat arch, and its edge is thin: nobody stumbles over it.
-  const arch: Point[] = [[STRIP.half, -1], [STRIP.half, 0.7], [STRIP.half - 0.8, 1.3], [STRIP.half - 4, 2.3], [STRIP.half - 9, 3], [JOINT, 3.3]]
+  const arch: Point[] = [[STRIP.half, -0.8], [STRIP.half, 0.7], [STRIP.half - 0.8, 1.3], [STRIP.half - 4, 2.3], [STRIP.half - 9, 3], [JOINT, 3.3]]
   const [near, far] = [COLUMN_DEPTH + 8.4, COLUMN_DEPTH + STRIP.front]
   add(rowsOf(arch, ([x, y]) => [at(x, y, far), at(x, y, near)], ([out, up]) => new Vector3(out * sign, up, 0)), 305, 1.1)
   return wood.build()
