@@ -140,7 +140,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/rolledHood.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
-    states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'Under the pointer', pointer: hovered('bell') }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
+    states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
     motions: [
       { name: 'Swings, and gets its hood', how: 'Press the bell.', play: (page) => press(page, 'bell') },
       { name: 'Rings, and the hood goes away', how: 'Press the bell with the hood.', before: pressed('bell'), play: (page) => press(page, 'bell') },
@@ -206,7 +206,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-column', name: 'Column between two rooms', room: 'both', zone: 'Walls and floors', files: ['world/objects/column.ts'], url: '/', parts: ['piece:column'], ground: 'floor', isWide: true, turn: [-34, 12], states: [{ name: 'At rest', near: [0.5, 0.87] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.57] }], motions: [],
+    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [24, 8], states: [{ name: 'At rest', near: [0.3, 0.57] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['walls', 'objects.crate'], fit: ['piece:floor'], context: 'The wall and the crate. The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],

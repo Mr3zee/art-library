@@ -8,7 +8,7 @@ export type Drive = (page: Page) => Promise<unknown>
 export type Step = (frames: number) => Promise<void>
 
 /** What stays in the picture. The items are in words and never by their IDs, because the demo data changes. */
-export interface Chosen extends Omit<Selection, 'items'> {
+export interface Chosen extends Omit<Selection, 'items' | 'own'> {
   items: readonly [] | Pick
 }
 
