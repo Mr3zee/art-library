@@ -1,4 +1,5 @@
 import { Matrix4, Shape, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -41,17 +42,17 @@ const nearTo = (lines: readonly number[], y: number) => Math.max(...lines.map((l
 
 export function buildKey(): BufferGeometry {
   const brass = new SolidBuilder()
-  brass.add(nearTurned(SHAFT, 3), at(0, 0, 0), (_, y) => 1 - 0.62 * nearTo(GROOVES, y) + 0.3 * nearTo(RIDGES, y))
+  brass.add(nearTurned(SHAFT, 1.6), at(0, 0, 0), (_, y) => 1 - 0.62 * nearTo(GROOVES, y) + 0.3 * nearTo(RIDGES, y))
   for (const angle of [0, BOW.angle, -BOW.angle]) {
     const [x, y] = [BOW.away * Math.sin(angle), BOW.away * Math.cos(angle)]
     // The polish also stays where the three rings meet.
-    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 14, 48), at(x, JOINT + y, 0), (u, v) => 1 - 0.55 * Math.exp(-((Math.hypot(u + x, v + y) / 2.6) ** 4)))
+    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 12, 48), at(x, JOINT + y, 0), (u, v) => 1 - 0.55 * Math.exp(-((Math.hypot(u + x, v + y) / 2.6) ** 4)))
   }
   // Two rings only touch. The smith closed the place between them with a drop of brass, so no wire goes into the other one.
   for (const [one, two] of [[0, BOW.angle], [0, -BOW.angle], [BOW.angle, Math.PI * 2 - BOW.angle]] as const) {
     const [middle, half] = [(one + two) / 2, (two - one) / 2]
     const away = BOW.away * Math.cos(half)
-    brass.add(nearTurned(DROP, 4), at(away * Math.sin(middle), JOINT + away * Math.cos(middle), 0).multiply(new Matrix4().makeRotationZ(-middle)), 0.9)
+    brass.add(nearTurned(DROP, 2), at(away * Math.sin(middle), JOINT + away * Math.cos(middle), 0).multiply(new Matrix4().makeRotationZ(-middle)), 0.9)
   }
   brass.add(new SphereGeometry(2.6, 20, 10).scale(1, 1, 0.95), at(0, JOINT, 0))
   brass.add(crowned(extrude(bitOutline(0.5), BIT.web, 0.25, 1), 4.4, 0.07), at(0, BIT.bottom, -BIT.web / 2), 0.72)
@@ -76,7 +77,8 @@ function crowned(geometry: BufferGeometry, middle: number, crown: number): Buffe
     turned.set((position.getX(index) - middle) * crown, (position.getY(index) - BIT.height / 2) * 0.075, side).normalize()
     normal.setXYZ(index, turned.x, turned.y, turned.z)
   }
-  return geometry
+  // The triangles share their equal points, so fewer bytes go to the graphics card when the desk comes.
+  return mergeVertices(geometry)
 }
 
 /** The part of the bit at the shaft. */

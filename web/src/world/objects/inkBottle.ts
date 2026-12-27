@@ -27,11 +27,11 @@ const INK: readonly (readonly Ring[])[] = [[[FILLED - 0.5, FLOOR - 0.4, SQUARE],
 export const CORK = [[7.3, 29.6], [7.5, 34], [8.3, 39.2], [8.2, 40.3], [7.6, 41.1], [6.6, 41.5], [0, 41.6]] as const
 
 /** The points around the bottle. */
-const AROUND = 64
+const AROUND = 48
 /** The samples between two rings, before the ones that nobody sees go away. */
 const SAMPLES = 6
 /** The bottle is near to the reader: the largest distance of its outline to the real curve in millimeters, and the largest turn between two rings. */
-const FINE = { chord: 0.02, turn: 0.3 }
+const FINE = { chord: 0.03, turn: 0.42 }
 /** The picture of the cork covers a square of this size, in millimeters. */
 const CORK_TILE = 24
 
@@ -70,8 +70,9 @@ function smoothRings(rings: readonly Ring[]): readonly Ring[] {
     const way = wayOf(start, next)
     const isEven = samples.slice(from + 1, index + 1).every(([x, y]) => Math.abs((x - start[0]) * Math.sin(way) - (y - start[1]) * Math.cos(way)) < FINE.chord)
     const turn = Math.abs(wayOf(start, samples[from + 1] ?? next) - wayOf(ring, next))
-    // The glass gets thicker only between two of the given rings.
-    if (isEven && Math.min(turn, Math.PI * 2 - turn) < FINE.turn && start[3] === next[3]) return
+    // Between two of the given rings, the glass gets thicker evenly, so it needs no ring there. Each given ring with another thickness stays.
+    const isEvenGlass = start[3] === next[3] || Math.floor(from / SAMPLES) === Math.floor(index / SAMPLES)
+    if (isEven && Math.min(turn, Math.PI * 2 - turn) < FINE.turn && isEvenGlass) return
     kept.push(ring)
     from = index
   })

@@ -78,7 +78,7 @@ export function buildFelt(): BufferGeometry {
 export function buildFittings(): BufferGeometry {
   const brass = new SolidBuilder()
   const rose = [[3.1, 0], [3.1, 0.35], [2.7, 0.7], [1.9, 0.8], [1.5, 1.05], [0, 1.1]] as const
-  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(nearTurned(rose, 3), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
+  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(nearTurned(rose, 1.6), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
   const { arm, tip } = HOOK
   brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 5, 14), at(HOOK.x, HOOK.y, 0))
   brass.add(new SphereGeometry(tip.radius, 16, 10), at(HOOK.x, HOOK.y + tip.y, tip.z))
@@ -151,7 +151,7 @@ export function buildString(): BufferGeometry {
   addTwine(string, [[x, eye + 2.2, 0.2], [x, eye + 0.7, 0.05], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
   const over = PIN.y + PIN.radius + 0.55
   addTwine(string, [knot, [x - 1.1, top + 4, 1.1], [x - 1.35, PIN.y - 0.6, 1.4], [x - 0.95, over - 0.45, 1.5], [x, over, 1.5], [x + 0.95, over - 0.45, 1.5], [x + 1.35, PIN.y - 0.6, 1.4], [x + 1.1, top + 4, 1.1], knot])
-  string.add(new TorusKnotGeometry(0.72, 0.36, 56, 7, 2, 3), at(...knot))
+  string.add(new TorusKnotGeometry(0.72, 0.36, 40, 6, 2, 3), at(...knot))
   for (const [side, far] of [[-1, 3.1], [1, 2.4]] as const) addTwine(string, [knot, [x + side * 1.3, top + 1.6, 1.15], [x + side * far, top + 0.3, 1.05]])
   return string.build().translate(-TAG.x, -TAG.top, 0)
 }
