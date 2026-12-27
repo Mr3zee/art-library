@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { t } from '../../../texts/texts.ts'
 import { allThings } from '../../objects/crateMixes.ts'
-import { thingsOf, wordOf } from '../../objects/crateWords.ts'
+import { thingsOf } from '../../objects/crateWords.ts'
 import { bookWords as books } from '../books/crateWords.ts'
 import { canWords as cans } from './crateWords.ts'
 
@@ -16,7 +16,7 @@ void test('the crate of each room counts the things of that room', () => {
 })
 
 void test('a text about one thing says can, case, or book', () => {
-  const [can, inCase, book] = [wordOf(cans, false), wordOf(cans, true), wordOf(books, false)]
+  const [can, inCase, book] = [cans.wordOf(false), cans.wordOf(true), books.wordOf(false)]
   assert.deepEqual([can, inCase, book].map((word) => t('crate.tag.no-space', word)), ['No space for this can', 'No space for this case', 'No space for this book'])
   assert.deepEqual([can, inCase, book].map((word) => t('crate.strip.book-gone', word)), ['The can is gone for good.', 'The case is gone for good.', 'The book is gone for good.'])
   assert.match(t('film.papers.lost', { thing: 'other' }), /^The can doesn’t open now\. Check/)

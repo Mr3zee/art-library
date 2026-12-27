@@ -10,14 +10,14 @@ export interface CrateWords {
   readonly hasCases: boolean
   /** The number of the things with their nouns, for example "4 cans", or "2 cans and 1 case" for three things with one case. */
   readonly things: (count: number, cases: number) => string
+  /** The word for one thing, in a text about it. */
+  readonly wordOf: (isCase: boolean) => ThingWord
 }
 
 /** For a text about one thing. `other` is a book. */
 export interface ThingWord {
   readonly thing: 'can' | 'case' | 'other'
 }
-
-export const wordOf = ({ kind }: CrateWords, isCase: boolean): ThingWord => ({ thing: kind.wing !== 'VIDEO' ? 'other' : isCase ? 'case' : 'can' })
 
 /** The words for some things of the crate. */
 export const thingsOf = (words: CrateWords, itemIds: readonly string[], books: readonly CrateBookView[]): string =>

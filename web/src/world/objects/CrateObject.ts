@@ -9,7 +9,7 @@ import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { allThings } from './crateMixes.ts'
-import { wordOf, type CrateWords, type ThingWord } from './crateWords.ts'
+import type { CrateWords, ThingWord } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
@@ -54,7 +54,7 @@ const noSpace = (word: ThingWord) => t('crate.tag.no-space', word)
 /** All texts of the tag, with the size of the letters. */
 const tagTexts = (words: CrateWords) => [
   ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, size: LETTERS.name })),
-  ...[...(words.hasCases ? [false, true] : [false]).map((isCase) => noSpace(wordOf(words, isCase))), ...allThings(words).map(willFall)].map((text) => ({ text, size: LETTERS.words })),
+  ...[...(words.hasCases ? [false, true] : [false]).map((isCase) => noSpace(words.wordOf(isCase))), ...allThings(words).map(willFall)].map((text) => ({ text, size: LETTERS.words })),
 ]
 
 /** A wooden crate for the books that the user gives away. Its bottom is a trapdoor with a brass ring. */
@@ -287,7 +287,7 @@ export class CrateObject implements Body {
 
   /** The book in the hand is over the crate and doesn't fit. The tag says it. `null` takes the words back. */
   refuse(book: Pick<BookView, 'case'> | null) {
-    this.refused = book && wordOf(this.crateWords, Boolean(book.case))
+    this.refused = book && this.crateWords.wordOf(Boolean(book.case))
     this.say()
   }
 

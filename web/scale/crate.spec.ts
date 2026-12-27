@@ -122,7 +122,7 @@ test('the strip and the tag call a can a can, and a case a case', async ({ page 
     await page.mouse.move(x, y, { steps: 10 })
     await expect.poll(async () => (await stateOf(page)).tag).toBe(`No space for this ${kind}`)
     await page.mouse.up()
-    await expect(announced(page)).toHaveText(new RegExp(`^(The crate is full\\. Empty it|No space for this ${kind}\\. Empty the crate), or take a can or a case out\\.$`))
+    await expect(announced(page)).toHaveText(new RegExp(`^(The crate is full\\. Empty it, or take a can or a case out|No space for this ${kind}\\. Take something out of the crate)\\.$`))
     await expect.poll(async () => (await stateOf(page)).tag).toMatch(/^(Full|Give away)$/)
     await rest(page)
   }
