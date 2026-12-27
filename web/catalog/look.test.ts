@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hasSameShape, isSameMotion, isSamePicture, MOTION_TOLERANCE, stampOf, TOLERANCE, type Pixels, type Timed } from './look.ts'
+import { isSameMotion, isSamePicture, MOTION_TOLERANCE, nextLook, TOLERANCE, type Look, type Pixels, type Timed } from './look.ts'
+import type { Mask } from './mask.ts'
+import type { Seen } from './review.ts'
 
 const SIZE = { width: 54, height: 40 }
 /** A gray picture. @param others the number of the pixels with another color, not at the edge, and `by` the difference of the color */
@@ -11,7 +13,7 @@ const picture = (others = 0, by = 100, size = SIZE): Pixels => {
   return { ...size, data }
 }
 const timed = (milliseconds: number, others = 0): Timed => ({ milliseconds, pixels: picture(others) })
-const LAST = { stamp: 'aaaaaaaa, 2026-12-26 10:00 UTC', shot: 'bbbbbbbb, 2026-12-26 11:00 UTC' }
+const LAST: Look = { stamp: 'aaaaaaaa, 2026-12-26 10:00 UTC', shot: 'bbbbbbbb, 2026-12-26 11:00 UTC', history: [{ stamp: 'aaaaaaaa, 2026-12-26 10:00 UTC', build: 'the first one', changed: [], added: [] }] }
 const SHOT = 'cccccccc, 2026-12-26 12:00 UTC'
 
 void test('the noise of a shoot gives the same picture, and a real change another one', () => {
@@ -34,17 +36,38 @@ void test('an edge that moved by one pixel is the same picture, and a thin line 
   assert.ok(isSamePicture(drawn(99, true), drawn(1, true), tolerance), 'The outermost pixels show the ground of the sheet.')
 })
 
-void test('an element keeps its stamp while each of its pictures looks the same', () => {
-  const pictures = ['At rest, front, day', 'Opens, day']
-  assert.equal(stampOf(LAST, SHOT, pictures, new Set(pictures)), LAST.stamp)
-  assert.equal(stampOf(LAST, SHOT, pictures, new Set(['Opens, day'])), SHOT, 'One picture is another one.')
-  assert.equal(stampOf(LAST, SHOT, [...pictures, 'Shuts, day'], new Set(pictures)), SHOT, 'A new motion needs a look.')
-  assert.equal(stampOf(LAST, SHOT, pictures.slice(0, 1), new Set(pictures)), LAST.stamp, 'A picture that is gone needs no look.')
+const seen = (of: string): Seen => ({ of, view: 'front', light: 'day' })
+const next = (found: { changed?: Seen[]; added?: Seen[]; hasOtherView?: boolean }, staged: Parameters<typeof nextLook>[4] = [], last: Look | undefined = LAST) => nextLook(last, SHOT, 'now', { changed: [], added: [], hasOtherView: false, ...found }, staged)
+
+void test('an element gets a new stamp only when it looks different or has something new', () => {
+  assert.deepEqual(next({}), { ...LAST, shot: SHOT })
+  const other = next({ changed: [seen('Open')], added: [seen('Shut')] })
+  assert.equal(other.stamp, SHOT)
+  assert.deepEqual(other.history, [...LAST.history, { stamp: SHOT, build: 'now', changed: [seen('Open')], added: [seen('Shut')] }])
+  assert.equal(next({ changed: [seen('Open')], hasOtherView: true }).history.at(-1)?.note, 'another view')
 })
 
-void test('an element that nobody shot again keeps its stamp, and a new one gets the stamp of its shoot', () => {
-  assert.equal(stampOf(LAST, LAST.shot, ['At rest, front, day'], new Set()), LAST.stamp)
-  assert.equal(stampOf(undefined, SHOT, [], new Set()), SHOT)
+void test('an element that nobody shot again stays as it is, and a new one gets the stamp of its shoot', () => {
+  assert.deepEqual(nextLook(LAST, LAST.shot, 'now', { changed: [seen('Open')], added: [], hasOtherView: false }, []), LAST)
+  assert.deepEqual(nextLook(undefined, SHOT, 'now', { changed: [], added: [], hasOtherView: false }, []), { stamp: SHOT, shot: SHOT, history: [{ stamp: SHOT, build: 'now', changed: [], added: [] }] })
+})
+
+void test('another staging is a step without a change, but only for the states and the stamp that it names', () => {
+  const staged = [{ since: LAST.stamp, of: ['Open'], why: 'The rack is around it' }]
+  assert.deepEqual(next({ changed: [seen('Open')] }, staged).history.at(-1), { stamp: SHOT, build: 'now', changed: [], added: [], note: 'The rack is around it' })
+  assert.deepEqual(next({ changed: [seen('Open'), seen('Shut')] }, staged).history.at(-1)?.changed, [seen('Shut')])
+  assert.deepEqual(next({ added: [seen('Open')] }, staged).history.at(-1)?.added, [seen('Open')], 'A new state needs a look.')
+  assert.deepEqual(next({ changed: [seen('Open')] }, [{ since: 'another stamp', of: ['Open'], why: '' }]).history.at(-1)?.changed, [seen('Open')])
+})
+
+void test('only the pixels of the element count, in the old and in the new picture', () => {
+  const [first, second] = [picture(), picture(1000)]
+  const mask = (isIn: boolean, isHidden = false): Mask => ({ width: 27, height: 20, bits: new Uint8Array(68).fill(isIn ? 255 : 0), others: new Uint8Array(68).fill(isHidden ? 255 : 0) })
+  assert.ok(!isSamePicture(first, second))
+  assert.ok(isSamePicture({ ...first, mask: mask(false) }, { ...second, mask: mask(false) }), 'Only the ground is another one.')
+  assert.ok(!isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false) }), 'A part of the element is gone.')
+  assert.ok(!isSamePicture({ ...first, mask: mask(false) }, { ...second, mask: mask(true) }), 'A part of the element is new.')
+  assert.ok(isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false, true) }), 'Another thing stands in front of it.')
 })
 
 void test('a motion that starts one step later is the same motion, and a longer one is another one', () => {
@@ -54,13 +77,6 @@ void test('a motion that starts one step later is the same motion, and a longer 
   assert.ok(!isSameMotion(motion, [timed(300), ...motion.slice(1)], 50), 'It starts later.')
   assert.ok(!isSameMotion(motion, [...motion.slice(0, 3), timed(1600, 600)], 50), 'It ends later.')
   assert.ok(!isSameMotion(motion, [timed(100), timed(50, 200), timed(50, 800), timed(1400, 600)], 50), 'One frame is another one.')
-})
-
-void test('a picture that is smaller on a full sheet has the same shape, and a higher one has another shape', () => {
-  assert.ok(hasSameShape({ width: 1215, height: 987 }, { width: 1404, height: 1141 }))
-  assert.ok(hasSameShape({ width: 1600, height: 1300 }, { width: 1215, height: 987 }))
-  assert.ok(hasSameShape({ width: 1215, height: 760 }, { width: 1404, height: 877 }), 'Both are 1600 x 1000 on a full sheet.')
-  assert.ok(!hasSameShape({ width: 1600, height: 1300 }, { width: 1600, height: 1304 }))
 })
 
 void test('the lower quality of the frames is no other motion, and a real change is one', () => {
