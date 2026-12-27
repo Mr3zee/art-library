@@ -69,7 +69,9 @@ export class StandingRoom {
   private readonly sets: { finish?: () => void; dispose: () => void }[]
   private boards: { mesh: Mesh; rows: number } | null = null
   private cartBoards: { mesh: Mesh; rows: number } | null = null
+  private cartCarrier: Mesh | null = null
   private readonly rows: Record<Area, VisibleRows | null> = { bookcase: null, cart: null }
+  private carrierRows: VisibleRows | null = null
 
   constructor(description: RoomDescription, shape: Shape, { renderer, shared, motor, rig, compiler, desk, createTravel, before }: Parts) {
     this.description = description
@@ -130,7 +132,8 @@ export class StandingRoom {
     for (const piece of furniture.cabinet(room, materials, tokens)) this.add(piece)
     this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
-    this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
+    const spare = this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
+    this.addCarrier(cart.rows, spare)
     for (const piece of furniture.shades(room, materials, tokens)) this.add(piece)
   }
 
@@ -165,12 +168,19 @@ export class StandingRoom {
   }
 
   /** @param geometry the boards from the top of the first shelf down */
-  private addSpares(area: Area, geometry: BufferGeometry, rows: number) {
+  private addSpares(area: Area, geometry: BufferGeometry, rows: number): Mesh {
     const mesh = this.addBoards(area, geometry)
     // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
     mesh.position.set(0, rows * this.room.row - 0.3, -0.4)
     mesh.visible = false
     this.spares.push({ mesh, rows })
+    return mesh
+  }
+
+  /** Its parts lie close to the posts, so nobody sees a shadow of it. */
+  private addCarrier(rows: number, parent: Object3D): Mesh | null {
+    const geometry = this.description.furniture.cartCarrier?.(this.room, rows, tokens)
+    return geometry ? this.add({ geometry, material: this.materials.cartCarrier, name: 'cart carrier', castsShadow: false }, parent) : null
   }
 
   /** The boards depend only on their number. */
@@ -187,6 +197,9 @@ export class StandingRoom {
       this.remove(this.cartBoards?.mesh)
       this.cartBoards = { rows: cart.boards, mesh: this.addBoards('cart', furniture.cartBoards(room, cart.boards, tokens), 'cart boards') }
       this.rows.cart = new VisibleRows(this.cartBoards.mesh.geometry, room.row)
+      this.remove(this.cartCarrier ?? undefined)
+      this.cartCarrier = this.addCarrier(cart.boards, this.contents.cart)
+      this.carrierRows = this.cartCarrier && new VisibleRows(this.cartCarrier.geometry, room.row)
       this.showRows('cart')
     }
   }
@@ -201,6 +214,7 @@ export class StandingRoom {
     const { value: [bottom, top] } = this.materials.shelves[area].uRange
     const { y } = this.contents[area].position
     this.rows[area]?.show(bottom - y, top - y)
+    if (area === 'cart') this.carrierRows?.show(bottom - y, top - y)
   }
 
   private remove(mesh: Mesh | undefined) {
