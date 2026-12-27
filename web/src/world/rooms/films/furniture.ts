@@ -254,12 +254,11 @@ export const furniture: FurnitureBuilders = {
   },
   cartBoards: buildTrolleyBoards,
   shades: (room, { shade, footShade }, tokens) => {
-    const { flat, round, own } = buildFootShades(room, tokens)
+    const { flat, ofReader, ofGuest } = buildFootShades(room, tokens, [phoneShade(room)])
     return [
       { ...FLAT, geometry: flat, material: shade },
-      { ...FLAT, geometry: round, material: footShade },
-      { ...FLAT, geometry: own, material: footShade, onlyFor: 'reader' },
-      { ...FLAT, geometry: phoneShade(room), material: footShade, onlyFor: 'reader' },
+      { ...FLAT, geometry: ofReader, material: footShade, onlyFor: 'reader' },
+      { ...FLAT, geometry: ofGuest, material: footShade, onlyFor: 'guest' },
     ]
   },
 }
