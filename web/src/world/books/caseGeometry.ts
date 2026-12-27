@@ -35,7 +35,7 @@ export const BANDS = [0.1, 0.2, 0.8, 0.9] as const
 export const FAN_MM = 0.4
 
 /** The forms of the silk ribbon, as the second number of the attribute `part`. The other cloths have 1 there. */
-export const SILK = { head: 2, front: 3, open: 4 } as const
+export const SILK = { head: 2, open: 3 } as const
 
 /** The second number of the attribute `part` for the case of a book: its distances through the thickness get smaller for a thin book. */
 export const CASE = -1

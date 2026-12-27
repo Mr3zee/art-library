@@ -7,8 +7,10 @@ import { surnames } from './text.ts'
 import { breakLines, directionOf, remember, shareForWords, shorten } from './textFit.ts'
 import { toCapitals } from '../../texts/Formats.ts'
 
-/** A long word makes the title smaller, down to this part of its size. Only a longer one loses letters. */
+/** A long word makes the title smaller, down to this part of its size. */
 const LEAST_TITLE = 0.6
+/** A longer word breaks at a syllable, so the title needs less to be smaller. */
+const BROKEN_TITLE = 0.75
 
 /** Draws the front of a book without a picture: a frame with the title and the author. The cloth isn't a part of it. */
 export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pixelWidth: number, pixelHeight: number) {
@@ -33,8 +35,9 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   context.textBaseline = 'middle'
   const title = isUppercase ? toCapitals(book.title) : book.title
   const usual = tokens['size.cover-title']
-  const size = usual * shareForWords(title, room, LEAST_TITLE, setFont(title, usual))
-  const lines = breakLines(title, room, 5, setFont(title, size), true)
+  const share = shareForWords(title, room, 0, setFont(title, usual))
+  const size = usual * (share < LEAST_TITLE ? BROKEN_TITLE : share)
+  const lines = breakLines(title, room, 5, setFont(title, size), true, true)
   lines.forEach((line, index) => {
     context.save()
     rimEmoji(context, line)

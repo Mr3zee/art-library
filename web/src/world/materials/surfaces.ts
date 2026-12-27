@@ -53,6 +53,8 @@ export interface Surfaces {
   paper: Surface
   brass: Surface
   pages: Surface
+  /** Paint from a wide brush: long lines. U goes across them. */
+  brush: Surface
 }
 
 const linear = (color: string) => ({ value: new Color(color) })
@@ -70,7 +72,8 @@ export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
     leather: relief(leatherSource(tokens), LEATHER_TILE, [1024, 1024], 2.4 * tokens['texture.leather.strength']),
     paper: relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength']),
     brass: relief(brassSource(tokens), BRASS_TILE, [512, 512], 0.5 * tokens['texture.brass.strength']),
-    pages: relief(pagesSource(tokens), PAGES_TILE, [512, 256], 0.16 * tokens['texture.pages.strength']),
+    pages: relief(pagesSource(tokens), PAGES_TILE, [1024, 128], 0.1 * tokens['texture.pages.strength']),
+    brush: relief(brushSource(tokens), PAGES_TILE, [512, 256], 0.16 * tokens['texture.pages.strength']),
   }
 }
 
@@ -167,11 +170,25 @@ function pagesSource(tokens: Tokens) {
   const strength = tokens['texture.pages.strength']
   return /* glsl */ `
     vec4 surface(vec2 uv) {
-      // Each sheet is a straight line over the whole edge. Only its tone changes a little along it.
-      float sheets = mix(noise(vec2(uv.x * 190.0, 0.5), ivec2(190, 1), 43), noise(uv * vec2(190.0, 5.0), ivec2(190, 5), 53), 0.18);
-      float groups = noise(vec2(uv.x * 26.0, 0.5), ivec2(26, 1), 47);
-      float gap = smoothstep(0.2, 0.04, sheets);
-      return vec4(0.5 + ${strength.toFixed(3)} * ((sheets - 0.5) * 0.3 + (groups - 0.5) * 0.3 - gap * 0.3), 1.0, 0.0, sheets * 0.35 + groups * 0.3);
+      // Each sheet is a straight line over the whole edge, with one tone. The sheets are sewn in groups of the same thickness, and a fine dark line is between two groups.
+      float sheets = hash(ivec2(int(uv.x * 300.0), 1), 43);
+      float inSheet = fract(uv.x * 300.0);
+      float inGroup = abs(fract(uv.x * 15.0) - 0.5);
+      float gap = smoothstep(0.47, 0.5, inGroup);
+      float dust = layers(uv, ivec2(3, 9), 3, 53);
+      return vec4(0.5 + ${strength.toFixed(3)} * ((sheets - 0.5) * 0.2 - smoothstep(0.3, 0.5, abs(inSheet - 0.5)) * 0.1 - gap * 0.2 + (dust - 0.5) * 0.12), 1.0, 0.0, sheets * 0.3 - gap * 0.4);
+    }`
+}
+
+/** The hairs of the brush leave lines of paint, thick and thin ones, and each stroke has its own tone. */
+function brushSource(tokens: Tokens) {
+  const strength = tokens['texture.pages.strength']
+  return /* glsl */ `
+    vec4 surface(vec2 uv) {
+      float hairs = mix(noise(vec2(uv.x * 190.0, 0.5), ivec2(190, 1), 43), noise(uv * vec2(190.0, 5.0), ivec2(190, 5), 53), 0.3);
+      float strokes = noise(vec2(uv.x * 26.0, 0.5), ivec2(26, 1), 47);
+      float gap = smoothstep(0.2, 0.04, hairs);
+      return vec4(0.5 + ${strength.toFixed(3)} * ((hairs - 0.5) * 0.42 + (strokes - 0.5) * 0.4 - gap * 0.4), 1.0, 0.0, hairs * 0.35 + strokes * 0.3);
     }`
 }
 

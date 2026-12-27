@@ -144,37 +144,114 @@ for (const room of ROOMS) for (const way of ['key', 'right click', 'second finge
   await expect(page.locator('.page')).toHaveCount(0)
 })
 
-for (const room of ROOMS) test(`a cover keeps its print while the item turns its front away: ${room}`, async ({ page }) => {
-  await openRoom(page, room)
-  // A real picture is always on its cover. The drawn title comes with the angle, so it is the one that could go away again.
-  const drawn = await page.evaluate(() => window.room.engine.field.places.flatMap(({ book }) => (book.smallCoverUrl || book.mediumCoverUrl ? [] : [book.itemId])))
+/** An item with a drawn title that never showed its front. */
+async function neverShown(page: Page, room: RoomName): Promise<string> {
+  const drawn = await page.evaluate(() => window.room.engine.field.places.flatMap(({ book, position = 'standing' }) => (position !== 'standing' || book.smallCoverUrl || book.mediumCoverUrl ? [] : [book.itemId])))
   const { itemId } = (await seek(page, { ...WIDE[room], hasCases: false })).find((each) => drawn.includes(each.itemId)) ?? {}
   if (itemId === undefined) throw new Error('The board has no item without a picture.')
+  return itemId
+}
+
+for (const room of ROOMS) test(`the first turn of an item has the print on its cover in each frame: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const itemId = await neverShown(page, room)
+  // In each frame of the motion, the picture has to change when the print goes away. So the test also finds a print that is there and that nobody sees.
+  await page.evaluate((itemId) => {
+    const { engine } = window.room
+    const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: { part: { mesh: import('three').InstancedMesh; shares: import('three').InstancedBufferAttribute }; rules: { hasPictures?: true }; index: number }[] }>
+    const seen: { facing: number; front: number; most: number }[] = []
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      const body = actors.get(itemId)?.drawn.find(({ rules }) => rules.hasPictures)
+      if (!body) return
+      const { part: { mesh, shares }, index } = body
+      const front = shares.getX(index)
+      const read = (value: number) => {
+        shares.setX(index, value)
+        shares.clearUpdateRanges()
+        shares.needsUpdate = true
+        return engine.takePicture().read()
+      }
+      const without = read(0)
+      const most = read(front).reduce((most, value, at) => Math.max(most, Math.abs(value - (without[at] ?? 0))), 0)
+      // Z of the side of the item: 0 when the reader sees it from its edge, and 1 from its front.
+      seen.push({ facing: mesh.instanceMatrix.array[index * 16 + 2] ?? 0, front, most })
+    }
+    Object.assign(window, { seen })
+  }, itemId)
+  await turn(page, itemId, 2)
+  expect(await positionOf(page, itemId)).toBe('face-out')
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { facing: number; front: number; most: number }[])
+  expect(seen.length).toBeGreaterThan(20)
+  expect(Math.min(...seen.map(({ front }) => front)), 'the print on the front').toBeGreaterThan(0)
+  const turned = seen.filter(({ facing }) => facing > 0.01)
+  expect(turned.length).toBeGreaterThan(5)
+  expect(Math.min(...turned.map(({ most }) => most)), 'the print in the picture').toBeGreaterThan(60)
+})
+
+for (const room of ROOMS) test(`a cover keeps its print while the item turns its front away: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const itemId = await neverShown(page, room)
   await turn(page, itemId, 2)
   expect(await positionOf(page, itemId)).toBe('face-out')
   // It looks at each frame that the room draws, until the item stands and is at rest.
   await page.evaluate((itemId) => {
     const { engine } = window.room
-    const seen: { front: number; edge: number; marks: number }[] = []
+    const seen: { front: number; edge: number; ribbon: number[] | null }[] = []
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
       const found = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
-      if (found) seen.push({ ...found.prints, marks: Math.max(0, ...found.marksOnFront) })
+      if (found) seen.push({ ...found.prints, ribbon: found.ribbon })
     }
     Object.assign(window, { seen })
   }, itemId)
   await turn(page, itemId)
   expect(await positionOf(page, itemId)).toBe('standing')
-  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { front: number; edge: number; marks: number }[])
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { front: number; edge: number; ribbon: number[] | null }[])
   expect(seen.length).toBeGreaterThan(10)
-  // More than 1 is a print that doesn't fade with the angle, see `KEPT_TITLE`.
-  expect(Math.min(...seen.map(({ front }) => front)), 'the print on the front').toBeGreaterThan(1)
+  expect(Math.min(...seen.map(({ front }) => front)), 'the print on the front').toBeGreaterThan(0)
   expect(new Set(seen.map(({ front }) => front)).size, 'the print on the front stays the same').toBe(1)
   expect(Math.min(...seen.map(({ edge }) => edge)), 'the text on the edge').toBe(1)
-  // The ribbon and the sticker fold away one time, and they don't come back at the end.
-  expect(seen.at(-1)?.marks).toBe(0)
-  for (const [index, { marks }] of seen.entries()) if (index > 0) expect(marks).toBeLessThanOrEqual((seen[index - 1]?.marks ?? 1) + 0.001)
+  // The ribbon has its complete width and length in each frame: it goes around the head, and none folds away or grows.
+  const ribbons = seen.flatMap(({ ribbon }) => (ribbon ? [ribbon] : []))
+  for (const ribbon of ribbons) for (const column of [0, 4]) expect(Math.hypot(...ribbon.slice(column, column + 3))).toBeCloseTo(1, 3)
+})
+
+test('a book has one ribbon, which goes around the head of the book while the book turns', async ({ page }) => {
+  await openRoom(page, 'books')
+  const board = await seek(page, { ...WIDE.books, hasCases: false })
+  const itemId = await page.evaluate((ids) => window.room.engine.field.places.find(({ book, position = 'standing' }) => position === 'standing' && ids.includes(book.itemId) && book.ribbon)?.book.itemId ?? null, board.map(({ itemId }) => itemId))
+  if (itemId === null) throw new Error('No book of the board has a ribbon.')
+  await turn(page, itemId)
+  // The place of the ribbon in its book, in each frame: how far it is around the head.
+  await page.evaluate((itemId) => {
+    const { engine } = window.room
+    const seen: { angle: number; x: number; z: number; thickness: number }[] = []
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      const found = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+      if (!found?.ribbon) return
+      const { matrix, ribbon, size } = found
+      const dot = (a: number, b: number) => [0, 1, 2].reduce((sum, row) => sum + (ribbon[a + row] ?? 0) * (matrix[b + row] ?? 0), 0)
+      const inBook = (axis: number) => [0, 1, 2].reduce((sum, row) => sum + ((ribbon[12 + row] ?? 0) - (matrix[12 + row] ?? 0)) * (matrix[axis + row] ?? 0), 0)
+      seen.push({ angle: Math.atan2(-dot(0, 8), dot(0, 0)), x: inBook(0), z: inBook(8), thickness: size[0] })
+    }
+    Object.assign(window, { seen })
+  }, itemId)
+  await turn(page, itemId)
+  expect(await positionOf(page, itemId)).toBe('face-out')
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { angle: number; x: number; z: number; thickness: number }[])
+  expect(seen.length).toBeGreaterThan(10)
+  expect(seen[0]?.angle).toBeCloseTo(0, 3)
+  const last = seen.at(-1)
+  if (!last) throw new Error('No frame.')
+  expect(last.angle).toBeCloseTo(Math.PI / 2, 2)
+  expect(last.x).toBeCloseTo(last.thickness, 1)
+  expect(last.z).toBeLessThan(0)
+  expect(seen.some(({ angle }) => angle > 0.2 && angle < 1.3), 'a frame with the ribbon at the corner').toBe(true)
 })
 
 for (const room of ROOMS) test(`the light on an item comes from its place, so it doesn't jump when the item lands: ${room}`, async ({ page }) => {

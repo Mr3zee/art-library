@@ -15,8 +15,8 @@ const lacquer = (color: string, roughness: number) => ({ surfaces: { paper } }: 
 /** The marks of a wide brush: long fine lines across the front. */
 const STROKES = { width: 130, height: 620 }
 /** Oil paint from a brush on wood. The hand rubs it thin at the edges. */
-const brushed = (color: string, wear: number) => ({ surfaces: { pages } }: SharedMaterials) =>
-  createSolidMaterial({ color, roughness: 0.36, normalMap: pages.normal, normalScale: new Vector2(1.6, 0.3) }, { detail: pages.detail, tile: STROKES, hasRoots: true, wear })
+const brushed = (color: string, wear: number) => ({ surfaces: { brush } }: SharedMaterials) =>
+  createSolidMaterial({ color, roughness: 0.36, normalMap: brush.normal, normalScale: new Vector2(1.3, 0.3) }, { detail: brush.detail, tile: STROKES, hasRoots: true, wear })
 
 export const PAINTS = {
   chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true, isMetal: true },

@@ -7,7 +7,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
-import { KEPT_TITLE, ribbonTraits } from './bookForm.ts'
+import { ribbonTraits } from './bookForm.ts'
 import { smooth, writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
@@ -157,7 +157,7 @@ export class ItemInstances {
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
-      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.ledge.value, actor.aboveBoard), number)
+      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.ledge.value, actor.aboveBoard, rules.around ? frontShown(actor.pose) : 0), number)
       else traits.setXYZW(index, ...look.traits, number + (rules.hasPictures && actor.hasFocus ? FOCUS : 0))
     }
   }
@@ -180,18 +180,23 @@ export class ItemInstances {
 
   writeShares(actor: Actor) {
     if (actor.drawn.length === 0) return
-    const { part, look, index } = bodyOf(actor)
+    const { part, rules, look, index } = bodyOf(actor)
     const hasText = this.atlas.find(actor.printed)?.isPainted === true
-    const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : actor.hasShownFront ? KEPT_TITLE : 1
-    part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(look.shares ?? [0, 0]))
+    const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : 1
+    part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(rules.sharesAt?.(look, frontShown(actor.pose)) ?? look.shares ?? [0, 0]))
     for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXYZW(each.index, hasText ? 1 : 0, 0, ...(each.look.shares ?? [0, 0]))
   }
 
   writeMatrices(actor: Actor) {
     const { pose, isAway } = actor
     for (const { part, rules, look, index } of actor.drawn) {
-      const shown = isAway ? 0 : !rules.shownOn ? 1 : shownOf(rules.shownOn, actor.hasFront ? frontShown(pose) : 0)
-      writePose(part.mesh.instanceMatrix.array, index, pose, shown, ...look.offset)
+      const { array } = part.mesh.instanceMatrix
+      const shown = isAway ? 0 : !rules.shownOn ? 1 : actor.hasFront ? frontShown(pose) : 0
+      const around = rules.around?.(look, actor.size, frontShown(pose))
+      if (around) {
+        writePose(array, index, pose, shown, around.x, look.offset[1], around.z)
+        turnPart(array, index, around)
+      } else writePose(array, index, pose, shown, ...look.offset)
     }
   }
 
@@ -214,7 +219,7 @@ export class ItemInstances {
   }
 
   /** The matrix, the size, and the solid parts of the item that the graphics card draws. */
-  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; stand: { matrix: number[]; box: ItemBox } | null; cut: number; prints: { front: number; edge: number }; marksOnFront: number[] } {
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; stand: { matrix: number[]; box: ItemBox } | null; cut: number; prints: { front: number; edge: number }; ribbon: number[] | null } {
     const { part: { mesh, sizes, traits, shares }, index } = bodyOf(actor)
     const size: [number, number, number] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
     return {
@@ -222,8 +227,8 @@ export class ItemInstances {
       cut: traits.getW(index) & 3,
       // What is on the front, see `shares` in `bookMaterial.ts`, and how much of the text on the edge is there.
       prints: { front: shares.getX(index), edge: shares.getY(index) },
-      // How large the ribbon and the sticker on the front are now, from 0 to 1.
-      marksOnFront: actor.drawn.filter(({ rules }) => rules.shownOn === 'front').map(({ part: { mesh: { instanceMatrix } }, index }) => Math.hypot(...instanceMatrix.array.slice(index * 16, index * 16 + 3))),
+      // The matrix of the ribbon.
+      ribbon: actor.drawn.filter(({ rules }) => rules.around).map(({ part: { mesh: { instanceMatrix } }, index }) => Array.from(instanceMatrix.array.slice(index * 16, index * 16 + 16)))[0] ?? null,
       matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)),
       size,
       boxes: this.kind.boxesOf({ thickness: size[0], height: size[1], depth: size[2] }),
@@ -328,8 +333,15 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
   })
 }
 
-/** The marks on the front fold away while the ones on the edge unfold. */
-const shownOf = (side: 'front' | 'edge', front: number) => (side === 'front' ? front : 1 - front)
+/** Turns a part around the upright axis of its item, at its own origin. @param deep the size of the part from the back to the front */
+function turnPart(array: { [index: number]: number }, index: number, { angle, deep }: { angle: number; deep: number }) {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+  for (let row = index * 16; row < index * 16 + 3; row++) {
+    const [across, out] = [array[row] ?? 0, array[row + 8] ?? 0]
+    array[row] = cos * across - sin * out
+    array[row + 8] = (sin * across + cos * out) * deep
+  }
+}
 
-/** How much of the stand and of the marks on the front is there: they unfold while the item turns its front to the reader. */
+/** How far an item turned its front to the reader, from 0 to 1. The stand unfolds with it, and the ribbon goes around the head. */
 const frontShown = ({ yaw }: Pick<Pose, 'yaw'>) => smooth(0.5, 1, Math.sin(-yaw))

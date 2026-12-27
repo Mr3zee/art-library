@@ -3,7 +3,7 @@ import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
 import { BANDS, BOARD_MM, CASE, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
 
 /** The triangles of one book, for the budget of its room. */
-export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 38, frontRibbon: 22 }
+export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 38 }
 
 interface OutlinePoint {
   /** x = share * thickness + offset */
@@ -319,25 +319,22 @@ interface SilkPoint {
   free: number
 }
 
-/** A strip of silk. For `front`, the width goes along the depth of the book, and otherwise along its thickness. */
+/** A strip of silk. Its width goes along the thickness of the book. */
 function createSilk(kind: number, path: readonly SilkPoint[]): BufferGeometry {
   const [anchors, offsets, normals, parts, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []]
-  const isFront = kind === SILK.front
   path.forEach(({ up, out, free }, index) => {
     const [before, after] = [path[Math.max(0, index - 1)] ?? path[0], path[Math.min(path.length - 1, index + 1)] ?? path[0]]
     const dUp = (after?.up ?? 0) - (before?.up ?? 0) - 25 * ((after?.free ?? 0) - (before?.free ?? 0))
     const dOut = (after?.out ?? 0) - (before?.out ?? 0)
     const length = Math.hypot(dUp, dOut) || 1
     for (const across of [0, 1]) {
-      if (isFront) anchors.push(0, 1 - free, across, 0)
-      else anchors.push(across, -free, 0, 0)
-      offsets.push(isFront ? out : 0, up, isFront ? 0 : out)
-      normals.push(isFront ? -dUp / length : 0, dOut / length, isFront ? 0 : -dUp / length)
+      anchors.push(across, -free, 0, 0)
+      offsets.push(0, up, out)
+      normals.push(0, dOut / length, -dUp / length)
       parts.push(PART.edge, kind, free)
     }
     if (index === 0) return
     const at = index * 2
-    // Across a front, the numbers go to the spine, and across an edge they go to the right. So one order is right for both.
     indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
   })
   return toGeometry(anchors, offsets, normals, parts, indices)
@@ -346,7 +343,10 @@ function createSilk(kind: number, path: readonly SilkPoint[]): BufferGeometry {
 const freeSteps = (steps: number, at: (free: number) => { up: number; out: number }) =>
   Array.from({ length: steps }, (_, index) => ({ free: (index + 1) / steps, ...at((index + 1) / steps) }))
 
-/** The ribbon of a closed book: out of the pages at the head, over the headband and the end of the spine, and down. The shader bends the free part to the floor. */
+/**
+ * The ribbon of a closed book: out of the pages at the head, over the headband and the end of the spine, and down. The shader bends the free part to the
+ * floor. On a book that shows its front, it goes over the upper edge of the board, see `aroundHead`.
+ */
 export const createHeadRibbon = (): BufferGeometry => createSilk(SILK.head, [
   { up: -4.5, out: -10, free: 0 },
   { up: -0.6, out: -6, free: 0 },
@@ -355,17 +355,6 @@ export const createHeadRibbon = (): BufferGeometry => createSilk(SILK.head, [
   { up: 0.35, out: 1.1, free: 0 },
   { up: -0.6, out: 1.5, free: 0 },
   ...freeSteps(14, () => ({ up: -0.6, out: 1.5 })),
-])
-
-/** The ribbon of a book that shows its front: over the upper edge of the board, and down on the cover. It ends at the foot of its box. */
-export const createFrontRibbon = (): BufferGeometry => createSilk(SILK.front, [
-  { up: -5.6, out: -4, free: 0 },
-  { up: -1.4, out: -3.2, free: 0 },
-  { up: -0.05, out: -2, free: 0 },
-  { up: 0.1, out: -0.6, free: 0 },
-  { up: -0.3, out: 0.35, free: 0 },
-  { up: -1.3, out: 0.75, free: 0 },
-  ...freeSteps(6, (free) => ({ up: -1.3 * (1 - free), out: 0.7 - 0.35 * Math.sin(free * Math.PI) })),
 ])
 
 /** The ribbon in the open book: from the head along the fold, over the lower edge of the pages, and down. `bookSize.z` is the part of it that lies on the page. */

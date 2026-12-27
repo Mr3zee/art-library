@@ -18,9 +18,9 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { gutterAt, KEPT_TITLE, ribbonTraits } from './bookForm.ts'
+import { gutterAt, ribbonTraits } from './bookForm.ts'
 import { createCase, createHeadRibbon, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
-import { bookParts, frontMarks, headRibbon, marksOnCase, ribbonOut, ribbonPlace } from './bookParts.ts'
+import { bookParts, headRibbon, marksOnCase, ribbonAround, turnedMarks } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { boardOf, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
@@ -116,7 +116,10 @@ export class PulledBook {
   /** The end of the same ribbon on the spine of the closed book. It goes back into the book when the other end comes out. */
   private head: Mesh | null = null
   /** The ribbon on the front of a book that showed it. */
-  private frontCloth: Mesh | null = null
+  /** The book showed its front on its board, so its ribbon hangs there. */
+  private wasFront = false
+  /** The numbers of the cover that has the shadow of the ribbon. */
+  private caseShares: InstancedBufferAttribute[] = []
   private picture: CoverPicture | null = null
   private readonly text: PageText
   private start: Pose | null = null
@@ -449,12 +452,7 @@ export class PulledBook {
       this.tail.visible = length > 1
       if (this.tailShade) this.tailShade.visible = length >= onPage
       setDrop(this.head, ribbonLength(book) * (1 - smooth(0, 0.5, this.opened)))
-      if (this.frontCloth) {
-        const [, [, end]] = frontMarks.cloth(book, sizeOf(book))
-        const drop = end - book.heightMm + ribbonLength(book) * (1 - smooth(0, OUT_WAY, this.way.value))
-        setDrop(this.frontCloth, drop)
-        this.frontCloth.position.y = end - drop
-      }
+      this.turnRibbon(book)
     }
     this.group.updateMatrixWorld()
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
@@ -464,6 +462,27 @@ export class PulledBook {
       y: pose.y,
       isMoving: this.isMoving,
     })
+  }
+
+  /** The ribbon goes back around the head to the spine while the book comes to the reader, because the cover opens there. */
+  private turnRibbon(book: BookView) {
+    const { head } = this
+    if (!head) return
+    const turned = this.wasFront ? 1 - smooth(0, 1, this.way.value) : 0
+    const { x, z, angle, deep } = ribbonAround(book, turned)
+    head.position.set(x, book.heightMm, z)
+    head.rotation.y = angle
+    head.scale.z = deep
+    const traits = head.geometry.getAttribute('traits')
+    const { ledge, aboveBoard } = this.field.ribbonRest(book.itemId)
+    traits.setX(0, ribbonTraits(headRibbon(book).threads, 0, ledge, aboveBoard, turned)[0])
+    traits.needsUpdate = true
+    const [place, length] = turnedMarks(marksOnCase(book), turned)
+    for (const shares of this.caseShares) {
+      shares.setZ(0, place)
+      shares.setW(0, length)
+      shares.needsUpdate = true
+    }
   }
 
   /** How far the book goes back from its origin, with its rotation of now. @param thickness and the other sizes: how large the book is now */
@@ -543,7 +562,9 @@ export class PulledBook {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 0, 1, 1]), 4))
-      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([picture.image ? 2 : this.field.hasShownFront(book.itemId) ? KEPT_TITLE : 1, 1, ...marksOnCase(book)]), 4))
+      const shares = new InstancedBufferAttribute(new Float32Array([picture.image ? 2 : 1, 1, ...marksOnCase(book)]), 4)
+      geometry.setAttribute('shares', shares)
+      this.caseShares.push(shares)
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
     group.add(coverPart('without-front'))
@@ -581,7 +602,8 @@ export class PulledBook {
     this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
     if (this.isCrated) {
       const sign = signSheet(pages)
-      this.front.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.pastedown))
+      // The paper of a slip has the light of the open book by night, as the card behind it.
+      this.front.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.slip))
     }
     // The place of the pages, seen from the open cover.
     const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top + liftOf(book), 0, -fold).invert()
@@ -600,14 +622,15 @@ export class PulledBook {
     group.add(this.front)
 
     this.ribbons = []
-    this.tail = this.tailShade = this.head = this.frontCloth = null
-    this.addFrontMarks(book, single)
+    this.tail = this.tailShade = this.head = null
+    this.addSticker(book, single)
+    const place = this.field.placeOf(book.itemId)
+    this.wasFront = place !== undefined && positionOf(place) === 'face-out'
     const ribbon = ribbonColor(book, new Color())
     if (ribbon) {
       const { size, threads } = headRibbon(book)
       const { ledge, aboveBoard } = this.field.ribbonRest(book.itemId)
       const head = single(createHeadRibbon(), materials.ribbon, size, [...ribbonTraits(threads, 0, ledge, aboveBoard), 2], ribbon)
-      head.position.set(ribbonPlace(book), height, ribbonOut(book))
       const tail = single(createOpenRibbon(), materials.ribbon, [tokens['size.ribbon'], height, 0.99], [threads, 0, 0, 2], ribbon)
       // It lies on the slope of the page beside the fold.
       const [near, far] = [gutterAt(FROM_FOLD_MM), gutterAt(FROM_FOLD_MM + tokens['size.ribbon'])]
@@ -629,30 +652,20 @@ export class PulledBook {
     group.visible = true
   }
 
-  /** The marks on the front of a book that showed it: the sticker stays on the cover, and the ribbon goes back into the pages. */
-  private addFrontMarks(book: BookView, single: Single) {
-    const place = this.field.placeOf(book.itemId)
-    if (!place || positionOf(place) !== 'face-out') return
+  /** The sticker with the rating stays on the cover. */
+  private addSticker(book: BookView, single: Single) {
     for (const rules of bookParts) {
-      const look = rules.shownOn === 'front' ? rules.of(book, sizeOf(book)) : null
-      if (!look) continue
+      const look = rules.printOf ? rules.of(book, sizeOf(book)) : null
+      if (!rules.printOf || !look) continue
       const geometry = rules.createGeometry()
-      const cell = rules.printOf ? this.atlas.find(book) : undefined
-      if (rules.printOf) {
-        const rect = cell?.isPainted ? cellOf({ width: book.thicknessMm, height: book.heightMm }, rules.printOf(book), cell.rect) : [0, 0, 0, 0]
-        geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(4), 4))
-        geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array(rect), 4))
-        geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([cell?.isPainted ? 1 : 0, 0, ...(look.shares ?? [0, 0])]), 4))
-      }
+      const cell = this.atlas.find(book)
+      const rect = cell?.isPainted ? cellOf({ width: book.thicknessMm, height: book.heightMm }, rules.printOf(book), cell.rect) : [0, 0, 0, 0]
+      geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(4), 4))
+      geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array(rect), 4))
+      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([cell?.isPainted ? 1 : 0, 0, ...(look.shares ?? [0, 0])]), 4))
       const mesh = single(geometry, rules.materialOf(this.materials), look.size, [...look.traits, 2], look.color)
-      mesh.position.set(...look.offset)
-      if (rules.printOf) {
-        mesh.position.sub(this.front.position)
-        this.front.add(mesh)
-      } else {
-        this.group.add(mesh)
-        this.frontCloth = mesh
-      }
+      mesh.position.set(...look.offset).sub(this.front.position)
+      this.front.add(mesh)
     }
   }
 
@@ -724,7 +737,8 @@ export class PulledBook {
     this.group.visible = false
     this.ribbons = []
     this.ribbonMeshes = []
-    this.tail = this.tailShade = this.head = this.frontCloth = null
+    this.caseShares = []
+    this.tail = this.tailShade = this.head = null
     for (const each of this.owned.splice(0)) each.dispose()
   }
 

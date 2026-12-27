@@ -903,6 +903,7 @@
   }
 }
 
+/* The pocket has the print of a library: a double frame, and the name between two ornaments. */
 .page-pocket {
   display: flex;
   align-items: center;
@@ -910,6 +911,32 @@
   font-family: var(--font-typewriter);
   font-size: var(--size-page-type);
   color: var(--color-ink-faded);
+}
+
+.page-pocket::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--mm) * 2.6);
+  border: calc(var(--mm) * 0.5) solid;
+  outline: calc(var(--mm) * 0.18) solid;
+  outline-offset: calc(var(--mm) * -1.5);
+}
+
+.page-pocket span {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--mm) * 1.1);
+  line-height: 1.1;
+}
+
+/* A line that is thin at its ends, with a lozenge in its middle. */
+.page-pocket span::before,
+.page-pocket span::after {
+  content: '';
+  width: calc(var(--mm) * 34);
+  height: calc(var(--mm) * 1.8);
+  background: currentcolor;
+  clip-path: polygon(0 50%, 44% 42%, 50% 0, 56% 42%, 100% 50%, 56% 58%, 50% 100%, 44% 58%);
 }
 
 /* The words on the slip in the pocket of a book that isn't on its shelf. */

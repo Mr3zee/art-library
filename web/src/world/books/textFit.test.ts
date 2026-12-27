@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { breakLines, directionOf, shareForWords, shorten } from './textFit.ts'
+import { breakLines, directionOf, shareForWords, shorten, syllablesOf } from './textFit.ts'
 
 const measure = (text: string) => Array.from(text).length
 
@@ -21,6 +21,29 @@ void test('makes a title smaller for its longest word, and not for a short one o
   assert.equal(shareForWords('Мастер и Маргарита', 3, 0.6, measure), 0.6)
   assert.equal(shareForWords('Dune', 8, 0.6, measure), 1)
   assert.equal(shareForWords('銀河鉄道の夜銀河鉄道の夜', 8, 0.6, measure), 1)
+})
+
+void test('finds the syllables of a word, and leaves no single letter at its start or its end', () => {
+  const broken = (word: string) => syllablesOf(word).join('-')
+  assert.equal(broken('Преступление'), 'Прес-ту-пле-ние')
+  assert.equal(broken('объявление'), 'объ-я-вле-ние')
+  assert.equal(broken('Extraordinary'), 'Ex-traor-di-na-ry')
+  assert.equal(broken('Mythology'), 'My-tho-lo-gy')
+  assert.equal(broken('Dune'), 'Du-ne')
+  assert.equal(broken('Area'), 'Area')
+  assert.equal(broken('三体'), '三体')
+})
+
+void test('breaks a word that is wider than a line at a syllable with a hyphen, and loses no letter', () => {
+  assert.deepEqual(breakLines('Преступление и наказание', 8, 5, measure, true, true), ['Престу-', 'пление и', 'наказа-', 'ние'])
+  assert.deepEqual(breakLines('Dune', 8, 5, measure, true, true), ['Dune'])
+  // Without the request, the word loses its end.
+  assert.deepEqual(breakLines('Преступление', 8, 5, measure, true), ['Преступ…'])
+  for (const title of ['Преступление и наказание', 'Extraordinary Mythology', 'Donaudampfschifffahrt']) {
+    const lines = breakLines(title, 9, 9, measure, true, true)
+    assert.ok(lines.every((line) => measure(line) <= 9), lines.join(' | '))
+    assert.equal(lines.map((line, index) => (line.endsWith('-') ? line.slice(0, -1) : `${line}${index < lines.length - 1 ? ' ' : ''}`)).join(''), title)
+  }
 })
 
 void test('never cuts a letter that has several characters', () => {

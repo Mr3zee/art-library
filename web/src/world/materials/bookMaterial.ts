@@ -11,7 +11,7 @@ import {
 import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, THIN_BOOK_MM, type Binding } from '../books/caseGeometry.ts'
-import { FRONT_MARKS } from '../books/bookForm.ts'
+import { AROUND_HEAD, FRONT_MARKS } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canPars, canVertex } from '../films/canShader.ts'
 import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
@@ -165,11 +165,12 @@ const isHeadSilk = `part.y > ${glsl(SILK.head - 0.5)} && part.y < ${glsl(SILK.he
  * A ribbon of silk over the head of a spine. Its upper end is fixed, and the free part hangs to the floor in each position of the book: the matrix
  * of the book gives the direction. On a lying book, it bends down after a short way. Its end lies on what is below: on the edge of the lower book
  * of a stack, or on the board, and it hangs on over the edge of both. `traits.z` is the way from the book to the board, and `traits.x` also has the
- * depth of the edge below, see `ribbonTraits`.
+ * depth of the edge below, see `ribbonTraits`. On a front, the ribbon hangs in the joint beside the print, so it hangs straight there (`lean`).
  *
- * - `silkBend`: the angle of the free end from the way to the foot of the book. No ribbon hangs quite straight.
- * - `overEdge`: the part of a way that is over an edge. It begins softly.
- * - `layOn`: the silk comes down on an edge, lies on it to the front, and the rest hangs down again. It gives how flat the silk lies.
+ * - `silkBend`: the angle of the free end from the way to the foot of the book. On a spine, no ribbon hangs quite straight.
+ * - `layOn`: silk is a little stiff, so it doesn't follow a step of the edge below. It leaves the spine some millimeters above the step, goes over it at a slant,
+ *   and the rest hangs down again. The reader looks at the step from its edge, so a flat part would be out of sight, and the ribbon would look cut in two. It
+ *   gives how much the silk looks up.
  * - `hangSilk` gives the normal of the silk before its small waves. Silk doesn't bend like a hose: in the bow of a lying book it stands almost on its lower
  *   edge, and its upper edge comes to the reader (`tilt`). When the head comes to the reader, the silk hangs straight down in front of the spine.
  */
@@ -180,30 +181,28 @@ const silkVertexPars = /* glsl */ `
     float size = length(down);
     return size > 1e-4 ? down / size : vec3(0.0, -1.0, 0.0);
   }
-  float silkBend(vec3 down, float id) {
-    return atan(down.x, max(1e-4, -down.y)) + silkLean(id) * max(0.0, -down.y);
-  }
-  float overEdge(float way) {
-    return way > 0.0 ? way * way / (way + 1.5) : 0.0;
+  float silkBend(vec3 down, float lean) {
+    return atan(down.x, max(1e-4, -down.y)) + lean * max(0.0, -down.y);
   }
   float layOn(float edge, float room, inout float fallen, inout float front) {
-    float lies = overEdge(fallen - edge);
-    float beyond = overEdge(lies - max(0.0, room));
-    float turned = clamp((fallen - edge) / 3.0, 0.0, 1.0) * (1.0 - clamp((lies - max(0.0, room)) / 3.0, 0.0, 1.0));
-    fallen -= lies - beyond;
-    front += lies - beyond;
-    return turned;
+    float reach = max(0.0, room);
+    float down = min(max(0.5, edge), 4.0 + 1.1 * reach);
+    float slant = length(vec2(reach, down));
+    float way = clamp((fallen - edge + down) / slant, 0.0, 1.0);
+    fallen -= way * (slant - down);
+    front += reach * way * way * (3.0 - 2.0 * way);
+    return reach / slant * 4.0 * way * (1.0 - way);
   }
   vec3 hangSilk(inout vec3 inBook) {
     float free = part.z;
     float drop = bookSize.y;
     float id = fract(traits.x);
     vec3 down = downInBook();
-    float still = silkBend(down, id);
+    float still = silkBend(down, silkLean(id) * (1.0 - floor(traits.x / 256.0) / 60.0));
     float bend = still + traits.y * free;
     float bow = silkBow(still, drop);
     float isLying = smoothstep(0.6, 0.98, -down.x);
-    float tilt = 1.05 * isLying * smoothstep(0.0, 0.45, free / bow) * (1.0 - smoothstep(0.8, 1.9, free / bow));
+    float tilt = 0.75 * isLying * smoothstep(0.0, 0.45, free / bow) * (1.0 - smoothstep(0.8, 1.9, free / bow));
     float twist = silkTwist(free, drop, id) * (1.0 - isLying) + tilt;
     float inBow = min(free, bow);
     float turn = bend * inBow / bow;
@@ -218,7 +217,7 @@ const silkVertexPars = /* glsl */ `
     if (isLying <= 0.0) return normal;
     vec3 tilted = normal * cos(tilt) - vec3(cos(turn), sin(turn), 0.0) * sin(tilt);
     float below = 100.0 * bookSize.z;
-    float ledge = floor(traits.x) / 8.0 - 16.0;
+    float ledge = mod(floor(traits.x), 256.0) / 8.0 - 16.0;
     float fallen = -inBook.x;
     float front = inBook.z;
     float flatness = layOn(below - 0.4, ledge - front, fallen, front);
@@ -285,7 +284,7 @@ const RIBBON_MM = tokens['size.ribbon']
  * - `vFacing`: an item that shows its front has the light of the room on its complete side. Below 0, a book lies on its side: its foot isn't on the board,
  *   so the dark corner there goes away.
  * - Cover: one piece of cloth goes around the book, along the curve of the spine and on over the joint to both sides. A mark has its own paper. `vCan.y` is 1 at
- *   the head and at the foot. The shadow of the ribbon on the spine bends with the ribbon.
+ *   the head and at the foot. The shadow of the ribbon on the spine bends with the ribbon, and `vCan.z` is how far the ribbon is around the head.
  * - Pages: the ones of a paperback are cut straight, and they have glue and no headband.
  * - Ribbon of silk: `vCan` has its kind (1, 2 for one on a spine, 3 for one in the open book), the way to its cut end, its length, and its number for the
  *   threads. In the open book, half of the points are on the short part that hangs, so its bend over the edge of the pages is round.
@@ -314,7 +313,9 @@ ${caseVertex}
     float around = part.x > 500.0 ? -inBook.z : part.z * bookSize.x + sign(part.z) * max(0.0, -inBook.z - uCase.x * bookSize.x);
     vNormalMapUv = vec2(around, inBook.y) / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17));
     vCan.y = abs(normal.y);
-    if (shares.w > 0.0) vCan.x = silkBend(downInBook(), traits.x);
+    vShares.w = mod(shares.w, 256.0);
+    vCan.z = floor(shares.w / 256.0) / 1000.0;
+    if (shares.w > 0.0) vCan.x = silkBend(downInBook(), silkLean(traits.x) * (1.0 - vCan.z));
   } else if (uKind == ${String(PAGES)}) {
     if (traits.y > 0.5 && traits.z < 0.5) {
       inBook.y = clamp(inBook.y, 0.0, bookSize.y);
@@ -331,9 +332,7 @@ ${caseVertex}
       inBook.y = position.y - free * drop;
     }
     vCan = vec4(part.y > ${glsl(SILK.open - 0.5)} ? 3.0 : 1.0, (1.0 - free) * drop, drop, fract(traits.x));
-    vAcross = part.y > ${glsl(SILK.front - 0.5)} && part.y < ${glsl(SILK.front + 0.5)} ? anchor.z : anchor.x;
-    float wide = part.y > ${glsl(SILK.front - 0.5)} && part.y < ${glsl(SILK.front + 0.5)} ? bookSize.z : bookSize.x;
-    vNormalMapUv = vec2(vAcross * wide, free * drop) / 10.0;
+    vNormalMapUv = vec2(vAcross * bookSize.x, free * drop) / 10.0;
     if (part.y < ${glsl(SILK.head + 0.5)}) {
       vCan.x = 2.0;
       silkNormal = hangSilk(inBook);
@@ -350,7 +349,13 @@ ${caseVertex}
     inBook.z += (traits.z * along * along - 0.04 * bookSize.z * sin(along * 5.0)) * min(bookSize.y, 40.0);
   }`
 
-/** `shadeOf` is the soft shadow of a thin thing on a cover: 1 in the open, and less near its box. The light comes from the upper right. */
+/**
+ * `shadeOf` is the soft shadow of a thin thing on a cover: 1 in the open, and less near its box. The light comes from the upper right.
+ *
+ * `shadeOfRibbon` is the one of a ribbon of silk. It has the form of the ribbon: where the ribbon is far from the cover, its shadow is further to the side,
+ * softer, and less dark, and where the ribbon turns its edge to the reader, the shadow is as narrow as the ribbon. `below` is the way from the middle of
+ * the fold at the head to the point. A ribbon that bends (`bend`) is a part of a ring with a straight end.
+ */
 const partFragmentPars = /* glsl */ `
   uniform int uKind;
   uniform sampler2D uAtlas;
@@ -368,7 +373,7 @@ const partFragmentPars = /* glsl */ `
   uniform vec3 uFocus;
   uniform vec3 uBand[2];
   uniform vec3 uCase;
-  uniform vec4 uFrontMarks;
+  uniform vec3 uFrontMarks;
   varying vec3 vInBook;
   varying vec3 vBookSize;
   varying vec4 vAtlas;
@@ -390,14 +395,35 @@ const partFragmentPars = /* glsl */ `
     vec2 away = abs(point - middle - vec2(-0.5, -0.5) * soft) - halfSize;
     float reach = length(max(away, 0.0)) + min(max(away.x, away.y), 0.0);
     return 1.0 - 0.7 * smoothstep(soft, -0.5 * soft, reach);
+  }
+  float shadeOfSilk(float across, float along, vec2 range, float wide, float drop, float id) {
+    float free = clamp(along / drop, 0.0, 1.0);
+    float gap = silkOut(free, drop, id);
+    float soft = 0.7 + 0.4 * gap;
+    vec2 away = vec2(abs(across + 0.3 + 0.28 * gap) - 0.5 * wide * cos(silkTwist(free, drop, id)), max(range.x - along, along - range.y - 0.3 * gap));
+    float reach = length(max(away, 0.0)) + min(max(away.x, away.y), 0.0);
+    return 1.0 - 0.62 / (1.0 + 0.14 * gap) * smoothstep(soft, -0.5 * soft, reach);
+  }
+  float shadeOfRibbon(vec2 below, float bend, float wide, float drop, float id) {
+    if (abs(bend) < 0.03) return shadeOfSilk(below.x, below.y, vec2(0.0, drop), wide, drop, id);
+    float bow = silkBow(bend, drop);
+    float round = bow * drop / abs(bend);
+    float side = sign(bend);
+    vec2 fromMiddle = below - vec2(side * round, 0.0);
+    float turned = atan(fromMiddle.y, -side * fromMiddle.x);
+    float onRing = shadeOfSilk(side * (round - length(fromMiddle)), turned * round, vec2(0.0, bow * drop + 1.5), wide, drop, id);
+    vec2 way = vec2(sin(bend), cos(bend));
+    vec2 fromBow = fromMiddle + round * vec2(side * way.y, -abs(way.x));
+    float onEnd = shadeOfSilk(dot(fromBow, vec2(way.y, -way.x)), bow * drop + dot(fromBow, way), vec2(bow * drop - 1.5, drop), wide, drop, id);
+    return min(onRing, bow < 0.999 ? onEnd : 1.0);
   }`
 
 /**
  * The places in the atlases, and the ways to the pixels beside, come before all branches: see `readCell`. `isAtEdge` also has the round ends of the
  * spine (`toEnd`): their triangles are smaller than a pixel, and the card finds wrong ways there too.
  *
- * A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge. Such a title has few pixels, and its
- * soft edges keep their form only with a mix in the tones that the eye sees. It doesn't go away again, see `KEPT_TITLE`. The sticker of a can keeps its look.
+ * A title that the reader sees almost from its edge has few pixels, and its soft edges keep their form only with a mix in the tones that the eye sees.
+ * The sticker of a can keeps its look.
  *
  * - `letter` is the part of the ink that is a letter, a line, or the label. The panel behind a title is only a tint of the cloth, with its threads.
  * - `bare` is the part without the grain of the texture.
@@ -405,8 +431,8 @@ const partFragmentPars = /* glsl */ `
  * - `isOutside`: the open book shows the lining of its spine, and the text is only on the outside.
  * - The sticker is paper with round corners, and one corner is loose. No threads go through it, also on a cloth of its color, see `stickerOf`.
  * - `crease`: a paperback that was read has thin pale lines in its spine.
- * - `place`: the shadow of the ribbon and of the sticker. A ribbon that bends is a part of a ring with a straight end (`fromBow`). The marks of the front fold
- *   away while it turns to the side, see `frontShown`, and their shadows go with them.
+ * - `place`: the shadow of the ribbon on the spine. The ribbon goes around the head (`around`, in the way of `aroundHead`), and its shadow goes with it from the
+ *   spine to the joint of the front.
  * - The threads of the headband go around its core. When they are thinner than a pixel, the band has the color between both.
  * - The glue of a paperback goes some tenths of a millimeter between the pages.
  * - `leaf`: the leaves of the open book are steps at the edge that opens. Each one has a bright upper edge and a shadow below.
@@ -469,7 +495,7 @@ ${caseColor}
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
-      print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.1 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
+      print = image.a * min(1.0, vShares.x);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
       vec3 soft = mix(sqrt(diffuseColor.rgb), sqrt(color), print);
@@ -490,33 +516,18 @@ ${caseColor}
         float isWorn = smoothstep(0.35, 0.8, vTraits.y) * smoothstep(0.35, 0.6, detail.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + 0.035, clamp(crease, 0.0, 1.0) * isWorn * 0.6 * (1.0 - letter));
       }
-      float place = mod(vShares.z, 100.0);
-      if (vPart < 0.5 && vShares.w > 0.0) {
+      if (vPart < 1.5 && vShares.w > 0.0) {
+        float place = mod(vShares.z, 100.0);
         float ribbon = min(${glsl(RIBBON_MM)}, vBookSize.x * 0.5);
-        vec2 below = vec2(vInBook.x - place - 0.5 * ribbon, vBookSize.y - vInBook.y);
-        if (abs(vCan.x) < 0.03) diffuseColor.rgb *= shadeOf(below, vec2(0.0, 0.5 * vShares.w + 0.9), 0.5 * vec2(ribbon, vShares.w), 1.3);
-        else {
-          float bow = silkBow(vCan.x, vShares.w);
-          float round = bow * vShares.w / abs(vCan.x);
-          vec2 fromMiddle = below + vec2(0.6, -0.4) - vec2(sign(vCan.x) * round, 0.0);
-          float turned = atan(fromMiddle.y, -sign(vCan.x) * fromMiddle.x);
-          vec2 away = vec2(abs(length(fromMiddle) - round) - 0.5 * ribbon, max(-turned, turned - abs(vCan.x)) * round);
-          float reach = length(max(away, 0.0)) + min(max(away.x, away.y), 0.0);
-          vec2 way = vec2(sin(vCan.x), cos(vCan.x));
-          vec2 fromBow = fromMiddle + round * vec2(sign(vCan.x) * way.y, -abs(way.x));
-          float onWay = dot(fromBow, way);
-          away = vec2(abs(dot(fromBow, vec2(way.y, -way.x))) - 0.5 * ribbon, max(-onWay, onWay - (1.0 - bow) * vShares.w));
-          reach = min(reach, length(max(away, 0.0)) + min(max(away.x, away.y), 0.0));
-          diffuseColor.rgb *= 1.0 - 0.7 * smoothstep(1.3, -0.65, reach);
-        }
+        float onSpine = vBookSize.x - ribbon - place;
+        float corner = ${glsl(AROUND_HEAD.corner)} * ribbon;
+        float around = vCan.z * (onSpine + corner + ${glsl(AROUND_HEAD.onFront)});
+        float isAround = clamp((around - onSpine) / corner, 0.0, 1.0);
+        float across = vPart < 0.5 ? vInBook.x - place - min(around, onSpine) : -vInBook.z - ${glsl(AROUND_HEAD.onFront)};
+        float share = vPart < 0.5 ? 1.0 - 2.0 * isAround : 2.0 * isAround - 1.0;
+        if (share > 0.0) diffuseColor.rgb *= mix(1.0, shadeOfRibbon(vec2(across - 0.5 * ribbon, vBookSize.y - vInBook.y), vCan.x, ribbon, vShares.w, vTraits.x), share);
       }
-      if (vPart > 0.5 && vPart < 1.5 && vFacing > 0.0 && uFrontMarks.x > 0.0) {
-        vec2 onFront = vec2(vInBook.z, vInBook.y);
-        float shade = 1.0;
-        if (vShares.w > 0.0) shade *= shadeOf(onFront, vec2(-vBookSize.z + uFrontMarks.x, vBookSize.y - 0.5 * vShares.w), vec2(0.5 * uFrontMarks.y, 0.5 * vShares.w), 1.6);
-        if (vShares.z >= 100.0) shade *= shadeOf(onFront, vec2(-vBookSize.z + uFrontMarks.x, uFrontMarks.z), vec2(0.5 * uFrontMarks.w), 1.1);
-        diffuseColor.rgb *= mix(1.0, shade, smoothstep(0.5, 1.0, vFacing));
-      }
+      if (vPart > 0.5 && vPart < 1.5 && uFrontMarks.x > 0.0 && vShares.z >= 100.0) diffuseColor.rgb *= shadeOf(vec2(vInBook.z, vInBook.y), vec2(-vBookSize.z + uFrontMarks.x, uFrontMarks.y), vec2(0.5 * uFrontMarks.z), 1.1);
     }
   } else if (uKind == ${String(PAGES)}) {
     diffuseColor.rgb *= 0.5 + detail.r;
@@ -628,7 +639,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
     uCover: { value: null },
     uBand: { value: [new Color(), new Color()] },
     uCase: { value: [0, 0, 0] },
-    uFrontMarks: { value: [0, 0, 0, 0] },
+    uFrontMarks: { value: [0, 0, 0] },
     ...uniforms,
     ...own,
   }
@@ -774,7 +785,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
  * the cart, and 2 is free space; 4 more means that the book has the focus, and 8 more that it flies to a hidden board). `coverRect` is the
- * picture on the front cover, and `shares` has the front (0 is none, 1 is a drawn title, `KEPT_TITLE`, and 2 is a real picture), the visible part of the text, and
+ * picture on the front cover, and `shares` has the front (0 is none, 1 is a drawn title, and 2 is a real picture), the visible part of the text, and
  * for a book the place of the ribbon on the spine (100 more with a rating) and its length, for their shadows. On a sticker, the third number is the
  * radius of its corners.
  *
@@ -817,7 +828,7 @@ export function createCoverMaterial(
     uTone: { value: 1.2 },
     uWear: { value: tokens['texture.wear.strength'] },
     uCase: { value: [CURVE[binding], JOINT_MM[binding], binding === 'PAPER' ? 1 : 0] },
-    uFrontMarks: { value: !hasFrontMarks ? [0, 0, 0, 0] : [FRONT_MARKS.fromEdge + FRONT_MARKS.sticker / 2, FRONT_MARKS.ribbon, FRONT_MARKS.foot + FRONT_MARKS.sticker / 2, FRONT_MARKS.sticker] },
+    uFrontMarks: { value: !hasFrontMarks ? [0, 0, 0] : [FRONT_MARKS.fromEdge + FRONT_MARKS.sticker / 2, FRONT_MARKS.foot + FRONT_MARKS.sticker / 2, FRONT_MARKS.sticker] },
     uCover,
   }
   sharePartShader(material, COVER, uniforms, own)

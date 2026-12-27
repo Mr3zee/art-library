@@ -11,11 +11,36 @@ export const facing = (x: number, y: number, z: number) => at(x, y, z).multiply(
 export const lying = (x: number, y: number, z: number) => at(x, y, z).multiply(new Matrix4().makeRotationZ(Math.PI / 2))
 export const points = (profile: readonly (readonly [number, number])[]) => profile.map(([x, y]) => new Vector2(x, y))
 
-/** A turned knob that looks to the reader. Its foot is a rosette on the wood, which is wider than the head, and dirt darkens its neck. */
+/**
+ * The profile of a turned knob, from its foot to its face, in parts of its radius. The foot is a flat rose with a step. The neck goes in, a ring is around its
+ * end, and the head is flatter than a ball, with a turned face.
+ */
+const KNOB = [
+  [0, 0], [1.3, 0], [1.3, 0.1], [1.22, 0.16], [0.98, 0.17], [0.96, 0.25], [0.88, 0.29], [0.6, 0.31],
+  [0.42, 0.46], [0.36, 0.72], [0.38, 0.96], [0.54, 1.02], [0.58, 1.09], [0.54, 1.16], [0.44, 1.19],
+  [0.7, 1.28], [0.94, 1.42], [1, 1.57], [0.95, 1.73], [0.8, 1.84], [0.62, 1.88], [0.58, 1.86], [0.3, 1.9], [0, 1.92],
+] as const
+
+/** The radius of the rose of a knob, in parts of the radius of the knob. */
+export const KNOB_ROSE = 1.3
+
+/** A turned knob that looks to the reader. Dirt darkens its neck. */
 export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, radius: number) {
-  const profile = [[0, 0], [1.28, 0], [1.3, 0.07], [1.16, 0.17], [0.86, 0.2], [0.62, 0.3], [0.44, 0.52], [0.44, 0.8], [0.7, 1], [0.98, 1.28], [1, 1.52], [0.86, 1.84], [0.5, 2.06], [0, 2.14]] as const
-  brass.add(turned(profile.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, y, z), (_, height) => 1 - 0.4 * Math.exp(-(((height / radius - 0.5) / 0.3) ** 2)))
+  brass.add(turned(KNOB.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, y, z), (_, height) => 1 - 0.45 * Math.exp(-(((height / radius - 0.7) / 0.34) ** 2)))
 }
+
+/**
+ * The printed lines of an index card: a strong one below its head, and thin ones for the words.
+ *
+ * @param z the front of the card
+ */
+export function addRules(paper: SolidBuilder, { left, right, top, bottom, z }: { left: number; right: number; top: number; bottom: number; z: number }) {
+  for (let y = top - RULES.head, index = 0; y > bottom + 1; y -= RULES.step, index++) {
+    const isHead = index === 0
+    paper.add(new PlaneGeometry(right - left, isHead ? 0.55 : 0.3), at((left + right) / 2, y, z + 0.08), isHead ? 0.42 : 0.62)
+  }
+}
+const RULES = { head: 6, step: 4 }
 
 /** A screw with a slot, which goes over the round of its head. */
 export function addScrew(brass: SolidBuilder, x: number, y: number, z: number, radius: number, angle: number) {
