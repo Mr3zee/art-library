@@ -594,6 +594,7 @@ const paleCover = /* glsl */ `
     const float MOST = 0.32;
     if (light > 0.4) outgoingLight *= mix(1.0, (0.4 + MOST * (1.0 - exp(-(light - 0.4) / MOST))) / light * (1.0 + (detail.r - 0.5) * 1.8 * smoothstep(0.4, 1.0, light)), 1.0 - max(letter, print));
   }`
+
 const metalHighlight = /* glsl */ `
   if (uKind >= ${String(CAN_KIND)} && foil > 0.0) {
     float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
