@@ -1,8 +1,8 @@
 import { Mesh, type MeshStandardMaterial } from 'three'
 import { smooth } from '../books/pose.ts'
-import { curveAt, GUTTER, pageTint } from '../objects/bookForms.ts'
+import { curveAt, GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
 import { LiveForm, type Patch, type Spot } from '../objects/LiveForm.ts'
-import { patchesOfLeaf, type Faces } from './bookFaces.ts'
+import { patchesOfLeaf, thicknessOf, type Faces } from './bookFaces.ts'
 import { BOOK } from './bookPlan.ts'
 
 const { width, height } = BOOK
@@ -15,6 +15,8 @@ export const STRIPS = 7
 /** A page that stands has less light. The light on the pages in the hand is even, so the color of the leaf has it. */
 const STANDING = 0.36
 const THROUGH = 0.3
+/** Beside the fold, the leaf comes up to the height of the papers below it on so many millimeters. */
+const REST = 4
 
 interface Place {
   x: number
@@ -28,8 +30,11 @@ export class TurningLeaf {
   private readonly form: LiveForm
   private readonly line: Place[] = Array.from({ length: STEPS + 1 }, () => ({ x: 0, z: 0, angle: 0 }))
   private depth = 0
+  /** The papers below the leaf at the left and at the right of the fold. */
+  private readonly below: { left: number; right: number }
 
   constructor(faces: Faces, material: MeshStandardMaterial) {
+    this.below = { left: thicknessOf(faces.left), right: thicknessOf(faces.right) }
     this.bend(0, 0)
     const across = [0, 0.3, 0.9, 1.8, 3, GUTTER, ...Array.from({ length: 19 }, (_, index) => 8 + index * 3), width]
     const sheet = (side: number): Patch => ({
@@ -47,10 +52,11 @@ export class TurningLeaf {
       ...front.map((patch) => ({ patch: raised(patch, HALF_SHEET), isBack: false })),
       ...back.map((patch) => ({ patch: raised(patch, HALF_SHEET), isBack: true })),
     ]
-    this.form = new LiveForm(flat.map(({ patch, isBack }) => this.onLeaf(patch, isBack)))
+    this.form = new LiveForm(flat.map(({ patch, isBack }) => this.onLeaf(patch, isBack)), PAPER_FINENESS)
     this.mesh = new Mesh(this.form.geometry, material)
-    // The sheet is thin, so the cards on its other side would throw their shadows through it. `STANDING` shows its own shadow.
-    this.mesh.castShadow = true
+    // The leaf is so near to the pages that a shadow map draws steps and dashes on it. `STANDING` shows the shade on the leaf, and the address book
+    // draws the shadow on the pages below.
+    this.mesh.castShadow = false
   }
 
   /** @param isBack the patch is on a page at the left of the fold, and looks to the reader there */
@@ -88,7 +94,10 @@ export class TurningLeaf {
     const share = (s / width) * STEPS - step
     // A tab goes straight on from the edge.
     const mix = (key: keyof Place) => from[key] + (to[key] - from[key]) * (key === 'angle' ? Math.min(1, share) : share)
-    return { x: mix('x'), z: mix('z') - this.depth * curveAt(Math.max(0, s)), angle: mix('angle') }
+    const x = mix('x')
+    // The leaf rests on the cards and on the pocket below it, and doesn't go through them.
+    const rest = (x < 0 ? this.below.left : this.below.right) * smooth(0, REST, Math.abs(x))
+    return { x, z: mix('z') + rest - this.depth * curveAt(Math.max(0, s)), angle: mix('angle') }
   }
 
   private bend(turn: number, depth: number) {

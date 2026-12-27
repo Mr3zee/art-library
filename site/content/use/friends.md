@@ -133,7 +133,7 @@ When you close your room for friends, the list stays. The books in it stay hidde
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
-When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. A letter that you didn't open yet stands on one corner.
+When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. The flap of a letter that you didn't open yet is shut. After you open it, the flap stands a little open.
 
 1. Press the letters. The front one comes to you, and its envelope opens.
 2. Read who asks. The name is only what this person wrote, so check the complete address below it.

@@ -1,5 +1,5 @@
 import { cutOut, type Point } from '../papers/cutOut.ts'
-import { isFront, transformTo, type Quad } from './quad.ts'
+import { isFront, pointOn, transformTo, type Quad } from './quad.ts'
 
 /** The tabs are outside of the page. */
 const BESIDE = 80
@@ -50,9 +50,12 @@ export class WordStrips {
       strip.style.height = `${String(height)}px`
       strip.style.transform = [transformTo(wide, height, quad), `translateX(${(-left).toFixed(2)}px)`].join(' ')
       strip.style.clipPath = `inset(0 ${index === quads.length - 1 ? String(-BESIDE) : right.toFixed(2)}px 0 ${index === 0 ? String(-BESIDE) : left.toFixed(2)}px)`
-      const [a, b, c] = quad
-      const [scaleX, scaleY] = [Math.max(0.001, (b.x - a.x) / wide), (c.y - a.y) / height]
-      words.style.clipPath = cutOut({ width, height }, { x: a.x + (width / 2 - left) * scaleX, y: a.y + (height / 2) * scaleY, angle: 0, scaleX, scaleY }, holes) || 'none'
+      const onStrip = pointOn(wide, height, quad)
+      const holesOnPage = holes.map((hole) => hole.map((point) => {
+        const { x, y } = onStrip(point)
+        return { x: x + left, y }
+      }))
+      words.style.clipPath = cutOut({ width, height }, { x: width / 2, y: height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holesOnPage) || 'none'
     }
   }
 }

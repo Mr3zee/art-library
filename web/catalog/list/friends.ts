@@ -1,19 +1,23 @@
-import { clicked, goTo, inTurn, press, pressed, word } from '../drives.ts'
+import { clicked, goTo, inTurn, press, pressed, rest, word } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
 const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'both' } as const
-/** The rubber and the ink are motions of the page, so the stand doesn't know when they end. The held clock moves them only with a step. */
-const rubTickOut: WorldElement['motions'][number]['play'] = async (page, step) => {
-  await page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click()
-  const countMoving = () => page.evaluate(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).filter(({ playState }) => playState === 'running' || playState === 'paused').length ?? 0)
-  for (let frames = 0, wasMoving = false; frames < 240; frames++) {
-    await step(1)
-    const isMoving = await countMoving() > 0
-    if (wasMoving && !isMoving) return
-    wasMoving ||= isMoving
+/** The rubber takes a tick away, and the pen writes it again. The held clock moves them only with a step, and the stand doesn't know when they end. */
+const rubAndWrite: WorldElement['motions'][number]['play'] = async (page, step) => {
+  const box = page.locator('.address-book').getByRole('switch', { name: 'Your reviews' })
+  const until = async (isDone: () => boolean) => {
+    for (let frames = 0; frames < 240; frames++) {
+      await step(1)
+      if (await page.evaluate(isDone)) return
+    }
+    throw new Error('The motion of the tick has no end.')
   }
-  throw new Error('The tick has no motion, or the motion has no end.')
+  await box.click()
+  await until(() => document.querySelector('[data-box="reviews"] [data-written="false"]') !== null && !window.room.engine.rubber.group.visible)
+  await box.click()
+  await until(() => (document.querySelector('[data-box="reviews"] [data-written="true"]')?.getAnimations({ subtree: true }) ?? []).some(({ playState }) => playState === 'running' || playState === 'paused'))
+  await until(() => !(document.querySelector('[data-box="reviews"]')?.getAnimations({ subtree: true }) ?? []).some(({ playState }) => playState === 'running' || playState === 'paused'))
 }
 const openAddressBook: Drive = async (page) => {
   await press(page, 'address-book')
@@ -28,14 +32,26 @@ const KIM = cardOf('K', 'kim@b.example')
 const takeCalling: Drive = inTurn(openAddressBook, word('Take a calling card', '.address-book'))
 const BOOK = ['objects.addressBook'] as const
 
+/** One letter comes, and the reader opens each letter and puts it back. An unopened letter would be in front, and it would press the flaps flat. */
+const openedLetter: Drive = async (page) => {
+  await page.evaluate(() => {
+    window.room.requestFromMany(1)
+    window.room.askForLetters()
+  })
+  await page.waitForFunction(() => window.room.engine.objects.letters?.standing.some(({ lift }) => lift === 0) === true)
+  await rest(page)
+  const isUnopened = () => page.evaluate(() => window.room.engine.objects.letters?.standing.some(({ isNew }) => isNew) === true)
+  while (await isUnopened()) await inTurn(pressed('letters'), word('Put it back', '.letter-text'))(page)
+}
+
 /** The things and the papers for friends. The two rooms have the same ones. */
 export const FRIENDS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }, { name: 'Of the films, without a chute', url: '/?friends=1&room=films', near: [0.5, 0.5] }], motions: [],
   },
   {
-    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
-    states: [{ name: 'Nine letters', near: [0.5, 0.4] }],
+    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/objects/envelopeForm.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    states: [{ name: 'Nine letters', near: [0.5, 0.4] }, { name: 'A letter that the reader opened', url: '/?friends=1&each=0', near: [0.5, 0.4], go: openedLetter }],
     motions: [{ name: 'A letter falls down the chute', how: 'Somebody sends a friend request.', url: '/?friends=1&each=0', fit: ['objects.letters', 'objects.friendsRack'], play: (page) => page.evaluate(() => {
       window.room.requestFromMany(1)
       window.room.askForLetters()
@@ -55,7 +71,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'A page turns', how: 'Press "Turn the page".', before: openAddressBook, play: pageTurned }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick', how: 'Press a box with a tick.', before: openAddressBook, play: rubTickOut }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts', 'world/friends/inkRubber.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick and gets it again', how: 'Press a box two times.', parts: ['objects.addressBook', 'rubber'], before: openAddressBook, play: rubAndWrite }],
   },
   {
     ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: openAddressBook }], motions: [],
@@ -75,7 +91,11 @@ export const FRIENDS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'friends-letter', name: 'Friend request', files: ['world/friends/LetterPaper.tsx', 'world/friends/LetterWords.tsx', 'world/friends/OpenLetter.tsx'], url: HOME, parts: ['paper:.letter'], papers: ['.letter'],
     states: [{ name: 'In the hand', near: [0.4, 0.3], go: pressed('letters') }, { name: 'The question before "Decline"', near: [0.4, 0.3], go: inTurn(pressed('letters'), word('Decline', '.letter-text')) }],
-    motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
+    motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: async (page, step) => {
+      await word('Tear the letter', '.letter-text')(page)
+      // The pencil writes, and the room is at rest in this time.
+      await step(120)
+    } }],
   },
   {
     ...FLAT, id: 'friends-clasp-slip', isWide: true, name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
@@ -97,13 +117,20 @@ export const FRIENDS: readonly WorldElement[] = [
 async function visitMila(page: Parameters<Drive>[0]) {
   await goTo(page, 'mila')
   await page.getByRole('heading', { name: 'Library of Mila Stern' }).waitFor({ state: 'attached' })
-  await page.waitForFunction(() => {
-    const door = window.room.engine.extras.get('door')
-    return door !== undefined && 'progress' in door && door.progress === 1
-  })
+  await doorIsAt(page, 1)
 }
 
 async function nobodyAnswers(page: Parameters<Drive>[0]) {
   await goTo(page, 'lee')
   await page.locator('.door-note [role="alert"]').waitFor()
+  // The first door waits for its shaders, and the room is at rest in this time.
+  await doorIsAt(page, 0)
+}
+
+/** @param place 0 for the shut door, and 1 for the open one */
+async function doorIsAt(page: Parameters<Drive>[0], place: number) {
+  await page.waitForFunction((wanted) => {
+    const door = window.room.engine.extras.get('door')
+    return door !== undefined && 'progress' in door && door.progress === wanted
+  }, place)
 }

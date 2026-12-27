@@ -428,8 +428,9 @@ export class Engine {
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
-    const { addressBook, deskBell, letters } = this.objects
+    const { addressBook, deskBell, friendsRack, letters } = this.objects
     addressBook.view = () => this.rig.view
+    friendsRack.hotspot.onHover = (isHovered) => { addressBook.peek(isHovered) }
     addressBook.project = (x, y, z) => this.project(x, y, z)
     // The way of the book goes through the lanes of the other books and through the place of the cards.
     const canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
