@@ -150,7 +150,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
       catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
       desk: {
-        view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, hasForm: false, hasLostName: false,
+        view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, hasForm: false, hasLostName: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, toggleSound: none,
       },
       isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, addressBook: { isOpen: false, isClasped: false, open: () => undefined },

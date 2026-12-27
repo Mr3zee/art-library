@@ -1842,6 +1842,9 @@ Front desk:
 - In the library view, the desk is completely below the window. The bell on the bookcase (`DeskBell`) calls it. The
   camera goes down only so far that this bell stays in the view, and the desk comes up for the rest. The desk follows
   the camera to each side, so the card is in the middle at each stop.
+- The place of the desk is only right at a usual place of the camera (`CameraRig.isAtUsualPlace`). In a near view of the wall, and on the way to it and
+  back, the desk isn't in the scene. The rig keeps the order: the near view ends completely before the desk comes, and the desk goes down completely
+  before a near view starts. `scale/views.spec.ts` goes into each view and out of it with the collision check. A new view needs its way there.
 - The floor of the room ends at the desk (`Engine.floorEnd`). The desk is lower than the floor on the window, and the
   floor would cover its front.
 - `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes

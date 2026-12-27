@@ -255,7 +255,7 @@ export class DeskObject implements Body {
   /**
    * The place of the desk top in front of the camera. The walk moves the desk to the side.
    *
-   * @param isAway the reader is near a thing on the wall, so the desk isn't in front of the camera
+   * @param isAway the camera isn't at a usual place, so the desk isn't in front of it
    */
   place(x: number, y: number, z: number, isAway: boolean) {
     this.group.position.set(x - this.walk.x, y, z)

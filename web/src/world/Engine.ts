@@ -759,14 +759,14 @@ export class Engine {
   }
 
   /**
-   * The desk belongs to the place of the reader, so it is always at the same distance from the camera. Near a thing on the wall, it would stand in the
-   * furniture. It is below the window at both ends of that way, so nobody sees that it goes.
+   * The desk belongs to the place of the reader, so it is always at the same distance from the camera. When the camera isn't at a usual place, the
+   * desk would stand in the furniture. It is below the window when the camera leaves its usual place and when it comes back, so nobody sees that it goes.
    */
   private placeDesk() {
     if (!this.deskPlan) return
     const { x, y, distance } = this.rig.view
     const { desk } = this.objects
-    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack, this.rig.nearShare > 0 && this.deskView === 'library')
+    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack, !this.rig.isAtUsualPlace)
     this.materials.floorEnd.value = desk.edge === null ? NO_END : desk.group.position.z
     this.papers.cutBelow(desk.edge)
     this.placeFocusLine()

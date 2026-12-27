@@ -15,6 +15,15 @@ export interface NearLook {
   shift: number
 }
 
+/** How the camera looks at the desk, or at the library. */
+interface DeskLook {
+  isDesk: boolean
+  rise: number
+  lift: number
+  shift: number
+  back: number
+}
+
 const REST_MS = 170
 /** A finger that waited longer has no speed anymore. */
 const FINGER_MS = 80
@@ -52,6 +61,10 @@ export class CameraRig {
   private stopBefore = 0
   /** The height of the near view until the end of the way back, and 0 without one. */
   private nearHeight = 0
+  /** The reader wants to look at the desk, and the camera first ends its way back from the wall. */
+  private next: DeskLook | null = null
+  /** The reader wants to go near to a thing on the wall, and the desk first goes down. */
+  private nextNear: NearLook | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   /** The camera goes from one room to the next one. All springs have the values for the new room already. */
   private way: { from: View; time: number; seconds: number; onEnd: () => void } | null = null
@@ -149,11 +162,17 @@ export class CameraRig {
   }
 
   /**
-   * Looks at the desk, or at the library again. The desk is in front of the camera at each place of the room.
+   * Looks at the desk, or at the library again. The desk is in front of the camera at each usual place. From a near view, the camera goes back first.
    *
    * @param isInstant the room isn't visible yet, or the window has a new size
    */
-  look({ isDesk, rise, lift, shift, back }: { isDesk: boolean; rise: number; lift: number; shift: number; back: number }, isInstant: boolean) {
+  look(look: DeskLook, isInstant: boolean) {
+    const { isDesk, rise, lift, shift, back } = look
+    if (!this.isAtUsualPlace) {
+      this.next = isDesk ? look : null
+      if (isDesk) this.goNear(null)
+      return
+    }
     clearTimeout(this.timer)
     this.isHeld = isDesk
     const x = this.framing ? nearestStop(this.framing, this.x.target) : this.x.target
@@ -166,11 +185,12 @@ export class CameraRig {
     this.motor.start(this.step)
   }
 
-  /** Goes near to a thing on the wall, or back to the place where the camera was. */
+  /** Goes near to a thing on the wall, or back to the place where the camera was. A desk that is still in the view goes down first. */
   goNear(near: NearLook | null) {
     clearTimeout(this.timer)
     const { framing } = this
-    if (!framing || (!near && !this.near)) return
+    this.nextNear = near && this.isAtUsualPlace && !this.isDeskDown ? near : null
+    if (!framing || this.nextNear || (!near && !this.near)) return
     // The stop stays the target of `nearestStop` for the way back.
     if (near && !this.near) this.stopBefore = this.x.target
     this.near = near
@@ -184,6 +204,18 @@ export class CameraRig {
   /** The camera is near a thing on the wall, or on its way there or back. */
   get isNear(): boolean {
     return this.near !== null || (this.framing !== null && this.size.value < (this.framing.height / this.framing.scale) * 0.98)
+  }
+
+  /**
+   * The camera looks at the library or at the desk from the place of the reader. It isn't there during a near view, and on the way to it and back.
+   * The place of the desk is only right at the usual place.
+   */
+  get isAtUsualPlace(): boolean {
+    return this.nearHeight === 0
+  }
+
+  private get isDeskDown(): boolean {
+    return [this.rise, this.lift, this.shift, this.back].every(({ isAtRest, value }) => isAtRest && value === 0)
   }
 
   /** From 0 at the usual place to 1 near the thing on the wall. */
@@ -310,14 +342,20 @@ export class CameraRig {
     const isRisen = this.rise.step(seconds)
     const isShifting = this.shift.step(seconds)
     const isLeaning = [this.back.step(seconds), this.lift.step(seconds)].includes(true)
-    this.apply()
     const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
-    if (!isMoving) {
-      // The way back is over. A new size of the window is no near view.
-      if (!this.near) this.nearHeight = 0
-      this.onStill()
+    // The way back is over.
+    if (!isMoving && !this.near) this.nearHeight = 0
+    this.apply()
+    if (isMoving) return true
+    const { next, nextNear } = this
+    this.next = null
+    if (this.isAtUsualPlace && (next ?? nextNear)) {
+      if (next) this.look(next, false)
+      else this.goNear(nextNear)
+      return true
     }
-    return isMoving
+    this.onStill()
+    return false
   }
 
   private apply() {

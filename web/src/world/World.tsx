@@ -225,7 +225,7 @@ export default function World() {
   const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || addressBook.isThere || letters.isThere
   const { card, cardModel, desk } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
-    isBookLeaving: addressBook.isThere || letters.isThere,
+    isThingLeaving: addressBook.isThere || letters.isThere || oldLabels.isInFront,
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
@@ -241,7 +241,7 @@ export default function World() {
   const isAtDesk = desk.view !== 'library'
   // The card of the catalog goes back into its drawer. The text on it stays in its view model.
   if (catalog.isOpen && (isOut || isVisiting || desk.view !== 'library')) catalog.close()
-  if (oldLabels.isOpen && (isOut || isVisiting || desk.view !== 'library')) oldLabels.close()
+  if (oldLabels.isOpen && (isOut || isVisiting || desk.isCalled)) oldLabels.close()
   if (isSignedOut !== isOut) setIsSignedOut(isOut)
   const isFree = !isRoomBusy && !openBook.card && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
