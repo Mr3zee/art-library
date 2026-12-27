@@ -25,6 +25,8 @@ export interface Look {
  * only when it has more than `pixels` of them. In two shoots of the same 50 elements, 395 of 396 still pictures had at most 20 of them, and one had 88.
  */
 export const TOLERANCE = { color: 16, pixels: 100 } as const
+/** The frames of a motion have a lower quality than the still pictures, so the compression changes their colors more. 12 motions from two shoots had at most 59 other pixels. */
+export const MOTION_TOLERANCE = { color: 20, pixels: 100 } as const
 /** At its edge, a picture mixes with the ground of the sheet, so the outermost pixels don't count. */
 const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */
@@ -69,7 +71,7 @@ export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: 
 }
 
 /** Two motions are the same when they take the same time, and when each picture of one has the same picture in the other one at almost the same time. */
-export function isSameMotion(before: readonly Timed[], after: readonly Timed[], step: number, tolerance: { color: number; pixels: number } = TOLERANCE): boolean {
+export function isSameMotion(before: readonly Timed[], after: readonly Timed[], step: number, tolerance: { color: number; pixels: number } = MOTION_TOLERANCE): boolean {
   const [old, now] = [before, after].map((frames) => frames.flatMap(({ pixels, milliseconds }) => Array.from({ length: Math.max(1, Math.round(milliseconds / step)) }, () => pixels)))
   if (!old || !now || Math.abs(old.length - now.length) > STEPS_BESIDE) return false
   const isIn = (all: readonly Pixels[], at: number, wanted: Pixels) => all.slice(Math.max(0, Math.min(all.length - 1, at) - STEPS_BESIDE), at + STEPS_BESIDE + 1).some((each) => each === wanted || isSamePicture(each, wanted, tolerance))

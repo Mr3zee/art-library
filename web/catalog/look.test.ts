@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hasSameShape, isSameMotion, isSamePicture, stampOf, TOLERANCE, type Pixels, type Timed } from './look.ts'
+import { hasSameShape, isSameMotion, isSamePicture, MOTION_TOLERANCE, stampOf, TOLERANCE, type Pixels, type Timed } from './look.ts'
 
 const SIZE = { width: 54, height: 40 }
 /** A gray picture. @param others the number of the pixels with another color, not at the edge, and `by` the difference of the color */
@@ -61,4 +61,10 @@ void test('a picture that is smaller on a full sheet has the same shape, and a h
   assert.ok(hasSameShape({ width: 1600, height: 1300 }, { width: 1215, height: 987 }))
   assert.ok(hasSameShape({ width: 1215, height: 760 }, { width: 1404, height: 877 }), 'Both are 1600 x 1000 on a full sheet.')
   assert.ok(!hasSameShape({ width: 1600, height: 1300 }, { width: 1600, height: 1304 }))
+})
+
+void test('the lower quality of the frames is no other motion, and a real change is one', () => {
+  const motion = (by: number): Timed[] => [{ milliseconds: 1400, pixels: picture(1800, by) }]
+  assert.ok(isSameMotion(motion(0), motion(MOTION_TOLERANCE.color), 50))
+  assert.ok(!isSameMotion(motion(0), motion(MOTION_TOLERANCE.color + 1), 50))
 })
