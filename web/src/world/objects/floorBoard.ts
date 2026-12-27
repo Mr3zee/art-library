@@ -113,8 +113,8 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [up, up, up, up], [lip, lip, edge, edge])
       // The reader is always in front of the floor, so the lower part of a rear side is never visible.
       if (out[2] === -1 && isDirty && ends.front) continue
-      // The lamp shines flat along the cut wood of a hole. There, each pore would be a white streak.
-      face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], isDirty ? [out, out, out, out] : [up, up, up, up], [below, below, lip, lip])
+      // The lamp shines flat along the sides, so with their own direction each pore would be a white streak. A hole shows the ends of the grooves too.
+      face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], [up, up, up, up], [below, below, lip, lip])
     }
     const outer = { left, right, back, front }
     for (const { side, at } of corners) {

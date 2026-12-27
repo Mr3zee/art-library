@@ -18,8 +18,8 @@ void test('a groove between two boards is a line of shadow', () => {
     const isEdge = x < 0.01 || x > 599.99 || z < 0.01 || z > 89.99
     const share = tint.getX(index) / top
     assert.ok(share < (isEdge ? 0.2 : 0.7), `${String(share)} at ${[x, y, z].join()}`)
-    // The light on the slope of an edge would turn to the reader, and the groove would be bright.
-    if (y > -5) assert.ok(normal.getY(index) > 0.99 || share < 0.2)
+    // The light on another direction would turn to the reader: a bright groove, or white dots in a hole.
+    assert.ok(normal.getY(index) > 0.99)
   }
 })
 
