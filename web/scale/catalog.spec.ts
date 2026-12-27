@@ -736,4 +736,30 @@ for (const room of ['books', 'films'] as const) test(`the letters are in the mid
     expect(Math.abs(across), `drawer ${String(index)}, from left to right`).toBeLessThan(0.02)
     expect(Math.abs(up), `drawer ${String(index)}, from top to bottom`).toBeLessThan(0.02)
   }
+  // The reader looks at the drawers from above. A frame far in front of the paper covers more of its upper part, and the letters look too high.
+  const offsets = await page.evaluate(() => {
+    const { engine } = window.room
+    const { drawers } = engine.objects
+    const meshes = Reflect.get(drawers, 'meshes') as import('three').InstancedMesh[]
+    const [brass, label] = [meshes[1]?.geometry, meshes.at(-1)?.geometry]
+    if (!brass || !label) throw new Error('The drawers have no frame or no label.')
+    label.computeBoundingBox()
+    const { min, max } = label.boundingBox ?? {}
+    if (!min || !max) throw new Error('The label has no size.')
+    const [middle, half] = [(min.y + max.y) / 2, (max.y - min.y) / 2]
+    const position = brass.getAttribute('position')
+    // The frame is beside the label, and the knob is below it.
+    const around = Array.from({ length: position.count }, (_, index) => ({ y: position.getY(index), z: position.getZ(index) })).filter(({ y }) => Math.abs(y - middle) < half + 2)
+    const front = Math.max(...around.map(({ z }) => z))
+    const lip = around.filter(({ z }) => z > front - 0.6)
+    const low = lip.filter(({ y }) => y < middle - half / 2).reduce((a, b) => (b.y > a.y ? b : a))
+    const high = lip.filter(({ y }) => y > middle + half / 2).reduce((a, b) => (b.y < a.y ? b : a))
+    const x = (min.x + max.x) / 2
+    return drawers.hotspots.map(({ box }) => {
+      const seen = (y: number, z: number) => engine.project(box.min.x + x, box.min.y + y, z).y
+      const [below, above] = [seen(low.y, low.z), seen(high.y, high.z)]
+      return (seen(middle, min.z) - (below + above) / 2) / (below - above)
+    })
+  })
+  for (const [index, offset] of offsets.entries()) expect(Math.abs(offset), `drawer ${String(index)}, in the opening of its frame`).toBeLessThan(0.012)
 })

@@ -149,6 +149,14 @@ export function addOldCards(paper: SolidBuilder, { x, y, width, height }: Drawer
   }
 }
 
+/** The width of the brass frame around a label, in millimeters. */
+const LABEL_RIM = 1.3
+/**
+ * The label lies close behind the front of its frame. The reader looks at the drawers from above, so a frame far in front of the paper covers
+ * more of its upper part, and the letters in the middle of the paper aren't in the middle of the part that shows.
+ */
+const LABEL_Z = 1.15
+
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const wood = new SolidBuilder()
@@ -168,11 +176,11 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const labelWidth = Math.min(44, w * 0.5)
   const x = w / 2 - labelWidth / 2
   const y = h * 0.5
-  addFrame(brass, x, y - 1, 0, labelWidth, h * 0.38, 1.3)
+  addFrame(brass, x, y - 1, 0, labelWidth, h * 0.38, LABEL_RIM)
   const knob = Math.min(3.6, tokens['size.base'] * 0.07)
   addKnob(brass, w / 2, h * 0.27, 0, knob)
   wood.contact({ x: w / 2, y: h * 0.27, z: 0, radius: knob * KNOB_ROSE * 0.97, reach: knob * 0.8, bottom: field.y + field.bevel }, frontOfBlock(field))
-  const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2 }
+  const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2, z: LABEL_Z }
   return { wood: wood.build(), brass: brass.build(), paper: paper.build(), label }
 }
 
