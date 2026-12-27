@@ -10,16 +10,16 @@ type Limits = Record<string, [raw: number, gzip: number]>
  * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
  */
 const FIRST: Limits = {
-  index: [8.5, 4.1],
+  index: [8.9, 4.3],
   design: [22.2, 7.1],
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [404.7, 144.4],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [166.2, 63.5],
+  parts: [176.5, 67.2],
   /** The objects that more than one room has. */
-  things: [274.1, 91],
+  things: [284.4, 95.6],
   /** The room that the reader sees first. */
-  bookRoom: [45, 17.4],
+  bookRoom: [49.5, 19.4],
   client: [1910, 525],
   three: [980, 255],
   react: [230, 71],
