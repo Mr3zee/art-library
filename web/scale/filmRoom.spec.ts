@@ -314,13 +314,14 @@ test.describe('the curtain', () => {
           const width = innerWidth / 12
           const sides = folds.map((fold) => {
             const matrix = new DOMMatrix(getComputedStyle(fold).transform)
-            // The two corners of the fold at the hem, without the part of it that lies under the next fold. The fold turns around a point in it.
+            // The seams are the sides of the fold at the height of its axis, and they move to the side too. The fold leans, so a corner of its hem
+            // slides along the hem under the next fold. The hem has one line when both folds have the same height at the seam.
             const pivot = parseFloat(getComputedStyle(fold).transformOrigin.split(' ')[1] ?? '')
             const below = fold.offsetHeight - pivot
-            const corner = (side: number) => matrix.transformPoint(new DOMPoint(side, below))
-            const [left, right] = [corner(-width / 2), corner(width / 2)]
+            const heightAt = (x: number) => pivot + matrix.b * ((x - matrix.c * below - matrix.e) / matrix.a) + matrix.d * below + matrix.f
+            const [from, to] = [matrix.e - (matrix.a * width) / 2, matrix.e + (matrix.a * width) / 2]
             const middle = fold.offsetLeft + fold.offsetWidth / 2
-            return { left: pivot + left.y, right: pivot + right.y, leftX: middle + left.x, rightX: middle + right.x }
+            return { left: heightAt(from), right: heightAt(to), leftX: middle + from, rightX: middle + to }
           })
           sides.forEach(({ left, leftX }, index) => {
             const before = sides[index - 1]
