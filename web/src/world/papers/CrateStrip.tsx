@@ -11,7 +11,7 @@ import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
-import { SLIP_Z } from './slipRect.ts'
+import { fromHand, SLIP_Z } from './slipRect.ts'
 import { STRIP } from './stripRect.ts'
 import { useKept } from './useKept.ts'
 
@@ -58,7 +58,7 @@ export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStrip
   const [isFalling, setIsFalling] = useState(false)
   if (gap?.isFinal && !isFalling) setIsFalling(true)
   if (isOpen && isFalling) setIsFalling(false)
-  const home = (): ScreenPose => ({ x: rect.left + rect.width / 2, y: isFalling ? -rect.height : rect.top + rect.height + 40, scale: isFalling ? 1 : 0.3, angle: 0.08, z: SLIP_Z })
+  const home = (): ScreenPose => (isFalling ? { x: rect.left + rect.width / 2, y: -rect.height, scale: 1, angle: 0.08, z: SLIP_Z } : fromHand(rect)())
   return (
     <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build} onStill={onStill}>
       {kept && (

@@ -523,10 +523,6 @@
   cursor: pointer;
 }
 
-.stub:focus-visible {
-  outline-offset: -0.14em !important;
-}
-
 @media (hover: hover) {
   .stub:hover {
     text-decoration: underline;
@@ -570,8 +566,9 @@
   --row: 1.22em;
 }
 
-.letter-text:focus-visible {
-  box-shadow: inset 0 0 0 0.12em var(--color-ink-pen);
+:where(:root[data-keys]) .letter-text:focus-visible {
+  background: var(--pen-stroke);
+  background-position-x: 0.55em;
 }
 
 .letter-text p {

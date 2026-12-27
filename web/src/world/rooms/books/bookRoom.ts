@@ -25,6 +25,7 @@ import { createRoom } from '../../room.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { bookWords } from './crateWords.ts'
+import { bookShelfWords } from './shelfWords.ts'
 import { furniture } from './furniture.ts'
 import { readingChair } from './readingChair.ts'
 import { paint, wallpaper } from './surfaces.ts'
@@ -39,6 +40,7 @@ export const room: RoomDescription = {
   items: books,
   ...onlyItems(false),
   crateWords: bookWords,
+  shelfWords: bookShelfWords,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },

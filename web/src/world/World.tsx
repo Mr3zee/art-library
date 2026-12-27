@@ -191,7 +191,7 @@ export default function World() {
   )
   /** The item whose card comes out of its drawer as soon as the item is back on its board. */
   const [correctedId, setCorrectedId] = useState<string | null>(null)
-  const oldLabels = useOldLabels(oldShelvesModel, announce, focus.giveBack)
+  const oldLabels = useOldLabels(oldShelvesModel, description.shelfWords, announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
@@ -226,7 +226,7 @@ export default function World() {
   const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || addressBook.isThere || letters.isThere
   const { card, cardModel, desk } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
-    isBookLeaving: addressBook.isThere || letters.isThere,
+    isThingLeaving: addressBook.isThere || letters.isThere || oldLabels.isInFront,
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
@@ -242,7 +242,7 @@ export default function World() {
   const isAtDesk = desk.view !== 'library'
   // The card of the catalog goes back into its drawer. The text on it stays in its view model.
   if (catalog.isOpen && (isOut || isVisiting || desk.view !== 'library')) catalog.close()
-  if (oldLabels.isOpen && (isOut || isVisiting || desk.view !== 'library')) oldLabels.close()
+  if (oldLabels.isOpen && (isOut || isVisiting || desk.isCalled)) oldLabels.close()
   if (isSignedOut !== isOut) setIsSignedOut(isOut)
   const isFree = !isRoomBusy && !openBook.card && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
@@ -556,11 +556,12 @@ export default function World() {
   const isHeld = !!view.heldItemId
   const isReadingBook = shown !== null || visit.book !== null || addressBook.isThere || letters.isThere
   const isBusy = isReadingBook || isDusterInHand || isHeld || isBlocked || isGoing
-  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || isBlocked || isGoing }, {
+  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || oldLabels.isInFront || isBlocked || isGoing }, {
     go: way.go,
     prepare: way.prepare,
     leaveDesk: () => {
       if (isAtDesk) desk.leave()
+      else oldLabels.close()
     },
     open: (itemId) => {
       if (!isFriendRoom && isCrated(itemId)) {
@@ -888,6 +889,7 @@ export default function World() {
       <DoorPapers engine={hasScene ? engine : null} door={door} visit={visit} framing={framing} />
       <LabelEditor
         engine={hasScene ? engine : null}
+        words={description.shelfWords}
         shelves={shelves}
         model={shelvesModel}
         screen={screen}
@@ -898,6 +900,7 @@ export default function World() {
       />
       <OldLabels
         engine={hasScene ? engine : null}
+        words={description.shelfWords}
         isOpen={oldLabels.isOpen}
         view={oldLabels.view}
         model={oldLabels.model}
