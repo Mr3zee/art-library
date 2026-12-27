@@ -146,7 +146,7 @@ void test('a worktree refuses the complete merge check and the complete run as i
     for (const args of [[], ['--nightly']]) {
       const refused = tree.run(process.execPath, 'tools/verify.mjs', ...args)
       assert.equal(refused.status, 2)
-      assert.match(refused.stderr, /belongs to the coordinator[\s\S]*--only package,ids,site,web\n[\s\S]*pnpm test:quick/)
+      assert.match(refused.stderr, /belongs to the coordinator[\s\S]*--only package,ids,site,web,budgets\n[\s\S]*pnpm test:quick/)
       assert.deepEqual(main.run(process.execPath, 'tools/verify.mjs', ...args), { status: 1, stderr: '' })
     }
     assert.deepEqual(tree.run(process.execPath, 'tools/verify.mjs', '--only', 'gradle'), { status: 1, stderr: '' })
