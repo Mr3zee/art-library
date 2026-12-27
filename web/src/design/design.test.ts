@@ -61,7 +61,8 @@ const styles = globSync(`${source}**/*.css`).map((path) => ({ path, text: readFi
 void test('style sheets have no colors, pixels, durations, or font names', () => {
   assert.ok(styles.length >= 2)
   for (const { path, text } of styles) {
-    const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/\.visually-hidden,.*?\}/s, '')
+    // A `@font-face` gives a name to a file. It isn't a use of a font.
+    const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/@font-face \{[^}]*\}/g, '').replace(/\.visually-hidden,.*?\}/s, '')
     const found = rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|\b(?!0px)[\d.]+px\b|\b[\d.]+m?s\b|font-family: (?!var)[^;]*|font-size: calc\(var\(--mm\)[^;]*/gi)
     // One pixel between two layers of a book has no visible size.
     assert.deepEqual((found ?? []).filter((value) => value !== '1px'), [], path)

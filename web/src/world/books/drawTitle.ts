@@ -5,6 +5,7 @@ import { colorsOfBook } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { surnames } from './text.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** Draws the front of a book without a picture: a frame with the title and the author. The cloth isn't a part of it. */
 export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pixelWidth: number, pixelHeight: number) {
@@ -27,7 +28,7 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   }
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  const title = isUppercase ? book.title.toUpperCase() : book.title
+  const title = isUppercase ? toCapitals(book.title) : book.title
   const size = tokens['size.cover-title']
   const lines = breakLines(title, room, 5, setFont(title, size))
   lines.forEach((line, index) => {

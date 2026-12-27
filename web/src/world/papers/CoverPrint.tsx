@@ -4,6 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { drawTitle } from '../books/drawTitle.ts'
 import { colorsOfBook } from '../books/paintSpine.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 
 /** The place on the card, in CSS pixels. */
 const MOST = { width: 94, height: 136 }
@@ -24,13 +25,14 @@ const BOOK_COVER: PrintLook = { sizeOf: ({ widthMm: width, heightMm: height }) =
 export function CoverPrint({ book, look = BOOK_COVER }: { book: BookView; look?: PrintLook }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [isLoaded, setIsLoaded] = useState(false)
+  const arrivedFonts = useArrivedFonts()
   const size = look.sizeOf(book)
   const scale = Math.min(MOST.width / size.width, MOST.height / size.height)
   const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)]
   useLayoutEffect(() => {
     const context = canvas.current?.getContext('2d')
     if (context) look.paint(context, book, width * SHARP, height * SHARP)
-  }, [book, look, width, height])
+  }, [book, look, width, height, arrivedFonts])
   const url = book.mediumCoverUrl ?? book.coverUrl ?? null
   return (
     <div className="catalog-cover" aria-hidden style={{ width, height }}>
