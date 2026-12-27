@@ -113,6 +113,47 @@ test('an old label goes away for good in two steps, and the first one can be tak
   await expectStill(page)
 })
 
+test('the ring of the film room speaks of titles and of the cabinet', async ({ page }) => {
+  await page.goto('/?room=films')
+  await page.waitForFunction(() => 'room' in window, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await removeLabel(page, await labelOf(page, 'Long evenings'))
+  await openRing(page)
+  await expect(fan(page).locator('button.old-label')).toHaveAccessibleName(/^Long evenings, \d+ titles$/)
+  const title = fan(page).locator('.label-tag strong')
+  await expect(title).toHaveText(/^Long evenings, \d+ titles$/)
+  await expect(fan(page).locator('.label-tag p')).toHaveText('Long evenings comes back with its titles, but not with the ones that you moved since.')
+  await word(page, 'Throw it away').click()
+  await expect(fan(page).locator('.label-tag p')).toHaveText('Long evenings can’t come back after this. Its titles stay where they are.')
+  await word(page, 'Keep it').click()
+  await word(page, 'Hang it up again').click()
+  await expect(announced(page)).toHaveText('Long evenings is back in the cabinet.')
+  await expect(page.locator(RING)).toHaveCount(0)
+})
+
+test('the count comes after the name, also for a name from right to left', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await press(page, await labelOf(page, 'Ideas'))
+  await page.getByRole('textbox').fill('ספרים')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.label-editor')).toHaveCount(0)
+  await rest(page)
+  await removeShelf(page, 'ספרים', 'Other worlds')
+  await openRing(page)
+  const [name, count] = await fan(page).locator('.label-tag strong').evaluate((title) => {
+    const text = title.firstChild as Text
+    return [/[\u0590-\u05ff]+/, /\d+/].map((part) => {
+      const range = document.createRange()
+      const { index = 0, 0: found = '' } = part.exec(text.data) ?? {}
+      range.setStart(text, index)
+      range.setEnd(text, index + found.length)
+      return range.getBoundingClientRect().left
+    })
+  })
+  expect(count).toBeGreaterThan(name ?? Infinity)
+})
+
 test('the ring has space for 10 labels, and the label of the next shelf says what to do', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   // The first shelf gets all books. The items of the labels have the order of the shelves.

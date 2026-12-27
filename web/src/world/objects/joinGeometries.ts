@@ -26,11 +26,11 @@ export function joinGeometries(parts: readonly BufferGeometry[]): BufferGeometry
   const sizes = new Map(parts.flatMap((part) => Object.entries(part.attributes).map(([name, { itemSize }]) => [name, itemSize] as const)))
   const hasIndex = parts.some((part) => part.index)
   const whole = mergeGeometries(parts.map((part) => completed(part, sizes, hasIndex)))
-  whole.userData['parts'] = piecesOf(parts)
+  whole.userData['parts'] = listPieces(parts)
   return whole
 }
 
-function piecesOf(parts: readonly BufferGeometry[]): SolidPart[] {
+function listPieces(parts: readonly BufferGeometry[]): SolidPart[] {
   let first = 0
   return parts.flatMap((part) => {
     const from = first
