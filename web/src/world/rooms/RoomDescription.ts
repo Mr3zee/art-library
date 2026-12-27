@@ -163,7 +163,7 @@ export interface FurnitureBuilders {
   shades(room: Room, materials: Materials, tokens: Tokens): Piece[]
 }
 
-export type Fixing = 'wall' | 'floor' | 'ceiling' | 'cabinet' | 'cart' | 'boards'
+export type Fixing = 'wall' | 'floor' | 'opening' | 'ceiling' | 'cabinet' | 'cart' | 'boards'
 
 export interface RoomSounds {
   /** The shelves pass a row, and they stop. */

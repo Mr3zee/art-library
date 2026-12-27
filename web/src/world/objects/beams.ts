@@ -9,6 +9,8 @@ const PICTURE = { wide: 256, high: 128 }
 const BOUNCE_UP = 0.03
 /** The rows and columns of the panes in the window. */
 const PANES = { columns: 2, rows: 3 }
+/** The edges of the window on the floor: so much wider, at this distance from the wall in millimeters. */
+const FLOOR_SOFT = { more: 3.4, way: 240 }
 /** The light of the night outside of the beam that comes through the window. */
 const BESIDE_WINDOW = 0.05
 
@@ -27,6 +29,8 @@ const FIRST = 0.24
 const MOST_FILL = 14
 /** Below this part of the light in its cone, the light gets no full help. */
 const SOFT_END = 0.15
+/** The floor beside the room gets less help than the wall. The light falls flat on it, so a strong help would end in a hard edge. */
+const MOST_ON_FLOOR = 2.2
 
 interface Beam {
   position: Vector3
@@ -144,6 +148,7 @@ export class BeamLight extends SpotLight {
     const [dark, full] = [Math.cos(angle), Math.cos(angle * (1 - penumbra))]
     const point = new Vector3()
     const inRoom = new Vector3()
+    const foot = new Vector3()
     /** The part that the cone lets through, as three.js computes it. */
     const through = (direction: Vector3) => MathUtils.smoothstep(direction.dot(forward), dark, full)
     /** The light on a front that looks to the reader. */
@@ -153,7 +158,10 @@ export class BeamLight extends SpotLight {
       const own = shape(direction, x, y)
       if (direction.z >= -0.02) return own
       const way = (FRONT_Z - position.z) / direction.z
-      point.copy(direction).multiplyScalar(way).add(position)
+      // The floor stops the light on its way to the fronts.
+      const toFloor = direction.y < 0 ? (room.floor - position.y) / direction.y : Infinity
+      const isOnFloor = toFloor < way
+      point.copy(direction).multiplyScalar(Math.min(way, toFloor)).add(position)
       const side = point.x < 0 ? 'left' : 'right'
       const edge = side === 'left' ? 0 : room.width
       const isBeside = side === 'left' ? point.x < 0 && isCut({ ...room, ends }, side) : point.x > room.width && isCut({ ...room, ends }, side)
@@ -166,8 +174,19 @@ export class BeamLight extends SpotLight {
       const share = MathUtils.smoothstep(Math.abs(point.x - edge) / Math.abs(ends[side] - edge), 0, 1)
       const distance = position.distanceTo(target.position)
       const wanted = MathUtils.lerp(atEdge, beside / (distance * distance), share)
+      if (isOnFloor) {
+        // The foot of the fronts and the floor before it have the same help, and it gets weaker to the reader.
+        foot.set(point.x, room.floor, FRONT_Z).sub(position)
+        const footDistance = foot.length()
+        const atFoot = wanted / Math.max(1e-9, onFront(foot.normalize(), footDistance))
+        return own * MathUtils.lerp(1, Math.min(MOST_ON_FLOOR, atFoot), MathUtils.smoothstep(passes, 0, 1))
+      }
+      // Between the fronts and the wall, a low ray falls on the floor too. From the wall to the fronts, its help gets as weak as on the floor before them.
+      // One step there would be a straight edge of light on the floor.
+      const onFloor = Number.isFinite(toFloor) ? MathUtils.smoothstep(position.z + direction.z * toFloor, WALL_Z, FRONT_Z) : 0
+      const most = MathUtils.lerp(MOST_FILL, MOST_ON_FLOOR, onFloor)
       // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
-      return own * MathUtils.lerp(1, Math.min(MOST_FILL, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, SOFT_END))
+      return own * MathUtils.lerp(1, Math.min(most, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, MathUtils.lerp(SOFT_END, 1, onFloor)))
     })
   }
 
@@ -238,19 +257,30 @@ export function lampBeam(room: Room, { color, power, distance }: { color: ColorR
 
 /** The light of the moon through a high window at the left, behind the reader. The panes are soft, because it is far away. */
 export function moonBeam(room: Room, tokens: Tokens): BeamLight {
-  const pane = (value: number, count: number) => {
+  /** @param soft how wide the edges are, in parts of the ones on the wall */
+  const pane = (value: number, count: number, soft: number) => {
     const at = (value * 0.5 + 0.5) * count
     const inside = Math.min(at, count - at)
     const bar = Math.abs(at - Math.round(at))
     const isBar = Math.round(at) > 0 && Math.round(at) < count
-    return MathUtils.smoothstep(inside, -0.05, 0.07) * (isBar ? MathUtils.lerp(0.12, 1, MathUtils.smoothstep(bar, 0.03, 0.1)) : 1)
+    return MathUtils.smoothstep(inside, -0.05 * soft, 0.07 * soft) * (isBar ? MathUtils.lerp(MathUtils.lerp(0.12, 0.5, (soft - 1) / FLOOR_SOFT.more), 1, MathUtils.smoothstep(bar, 0.03 / soft, 0.1 * soft)) : 1)
+  }
+  const position = new Vector3(-room.width * 0.34, room.height * 1.05, room.width * 0.72)
+  /** The reader sees the floor flat, so an edge there looks many times narrower than on the wall. It gets wider with the distance from the wall, and the edge on the wall runs on into it. */
+  const softnessAt = (direction: Vector3) => {
+    if (direction.y >= 0) return 1
+    const z = position.z + (direction.z * (room.floor - position.y)) / direction.y
+    return 1 + FLOOR_SOFT.more * MathUtils.smoothstep(z - WALL_Z, 0, FLOOR_SOFT.way)
   }
   return new BeamLight(room, {
-    position: new Vector3(-room.width * 0.34, room.height * 1.05, room.width * 0.72),
+    position,
     target: new Vector3(room.width * 0.5, room.height * 0.42, -60),
     power: tokens['light.moon'],
     color: tokens['color.moon'],
     beside: 0.7,
-    shape: (_, x, y) => MathUtils.lerp(BESIDE_WINDOW, 1, pane((x + 0.27) / 0.27, PANES.columns) * pane((y - 0.03) / 0.42, PANES.rows)),
+    shape: (direction, x, y) => {
+      const soft = softnessAt(direction)
+      return MathUtils.lerp(BESIDE_WINDOW, 1, pane((x + 0.27) / 0.27, PANES.columns, soft) * pane((y - 0.03) / 0.42, PANES.rows, soft))
+    },
   })
 }

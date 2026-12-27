@@ -7,6 +7,7 @@ import { at, facing, lying, WALL_Z } from '../../objects/parts.ts'
 import { DRAWER_DEPTH, type CartPlan, type DrawerPlace } from '../../objects/plans.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
+import { wallSheet } from '../../objects/wallSheet.ts'
 import type { Room } from '../../room.ts'
 import type { FurnitureBuilders } from '../RoomDescription.ts'
 import { addSoftBlock } from './forms.ts'
@@ -19,7 +20,10 @@ const ABOVE = 2600
 const DADO_MM = 270
 /** The rail covers the lower end of the wallpaper up to this height above the paint. */
 const RAIL_TOP_MM = 13.6
+const SKIRTING_MM = 48
 const PAPER_SEED = 3
+/** The rail hides so much of the paper above the end of a row, or the highest points of one more row would show there. */
+const PAPER_CUT_MM = 9
 const POST = { radius: 8, z: -9.5 }
 /** The groove in each board (P-157). A can stands in it and doesn't roll. */
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
@@ -149,19 +153,24 @@ function buildWalls(room: Room) {
   const dado = new SolidBuilder()
   const rail = new SolidBuilder()
   const { floor, ends: { left, right } } = room
-  const wide = { x: left, width: right - left, grain: 'x' } as const
   // A row of the paper starts at the rail, so the paperhanger cut no ring there.
   const paper = new PlaneGeometry(right - left, ABOVE)
   const [position, uv] = [paper.getAttribute('position'), paper.getAttribute('uv')]
   for (let corner = 0; corner < uv.count; corner++) {
-    const [x, y] = [position.getX(corner), position.getY(corner) + ABOVE / 2 - RAIL_TOP_MM - 10]
+    const [x, y] = [position.getX(corner), position.getY(corner) + ABOVE / 2 - RAIL_TOP_MM - 10 + PAPER_CUT_MM]
     uv.setXY(corner, (x / GRAIN_TILE.length - hash(PAPER_SEED, 2, 5)) / 0.1, (y / GRAIN_TILE.width - hash(PAPER_SEED, 3, 5)) / 0.2)
   }
   wall.add(paper, at((left + right) / 2, floor + DADO_MM - 10 + ABOVE / 2, WALL_Z), 1, PAPER_SEED)
-  dado.block({ ...wide, y: floor, z: WALL_Z - 6, height: DADO_MM, depth: 6, bevel: 0.1, seed: 5 })
-  dado.molding([[0, 0], [12, 0], [12, 43], [10.6, 46], [8, 47.4], [0, 48]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + y] as const), left, right, 6)
-  rail.molding([[0, -7], [6, -6.6], [7, -5], [7, 0], [11, 1], [12.4, 3], [12.4, 10], [11, 12], [7, 13.4], [0, 13.6]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + DADO_MM + y] as const), left, right, 7)
-  return { wall: wall.build(), dado: dado.build(), rail: rail.build() }
+  // The skirting board and the rail keep the light away from the paint beside them.
+  const dark = [[0, 0.5], [SKIRTING_MM, 0.5], [SKIRTING_MM + 4, 0.7], [SKIRTING_MM + 14, 0.88], [SKIRTING_MM + 44, 1], [DADO_MM - 46, 1], [DADO_MM - 24, 0.84], [DADO_MM - 9, 0.56], [DADO_MM, 0.5]] as const
+  dado.add(wallSheet({ left, right, z: WALL_Z, rows: dark.map(([y, shade]) => [floor + y, shade] as const), seed: 5 }), new Matrix4(), 1, 5)
+  dado.molding([[0, 0], [13, 0], [13, 34], [12.4, 35.2], [10.4, 35.6], [10.4, 37.6], [9.8, 41], [8, 44.4], [5.4, 46.6], [3.6, 47.4], [0, SKIRTING_MM]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + y] as const), left, right, 6)
+  rail.molding([[0, -9], [4.4, -9], [4.4, -6.6], [6.4, -6], [7.4, -4.2], [7.4, -1.4], [9.6, -1.4], [9.6, 0.4], [11.8, 1.4], [13, 3.4], [13.4, 5.8], [13, 8.2], [11.8, 10.2], [9.6, 11.2], [6.8, 11.2], [6.8, 12.6], [4.6, 13.4], [0, RAIL_TOP_MM]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + DADO_MM + y] as const), left, right, 7)
+  const pale = rail.build()
+  // The brush went along the rail, and the strokes of the paint go along the second coordinate.
+  const strokes = pale.getAttribute('uv')
+  for (let corner = 0; corner < strokes.count; corner++) strokes.setXY(corner, (strokes.getY(corner) * GRAIN_TILE.width) / GRAIN_TILE.length, (strokes.getX(corner) * GRAIN_TILE.length) / GRAIN_TILE.width)
+  return { wall: wall.build(), dado: dado.build(), rail: pale }
 }
 
 const WHEEL = 16

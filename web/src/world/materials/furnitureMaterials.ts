@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshPhysicalMaterial, Vector2, Material, type Texture, type WebGLRenderer } from 'three'
+import { Color, DoubleSide, MeshPhysicalMaterial, Vector2, Material, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import ways from '../../design/ways.colors.json' with { type: 'json' }
 import type { Area } from '../books/Actor.ts'
@@ -22,6 +22,22 @@ const NEAR_AT_NIGHT = { share: 0.25, page: 2.2, brass: 0.8 }
 const SHADE_MM = 110
 /** The tool presses the letters out of a tape. */
 const EMBOSSED_MM = 0.3
+
+/**
+ * The soft and long light on enamel. A bright wall opposite is in the glaze, and its picture follows the curve of the metal. It is as bright as the light
+ * around the thing, so by night it is dark too.
+ */
+function shineLikeEnamel(shader: WebGLProgramParametersWithUniforms) {
+  shareSides(shader)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+    vec3 facing = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+    float across = (facing.x + 0.3) / 0.3;
+    float along = (facing.y - 0.65) / 0.075;
+    float away = across * across + along * along;
+    // Glass has a bright core with a clear edge, and only a weak light around it.
+    outgoingLight += getIBLIrradiance(normal) * RECIPROCAL_PI * (0.42 * exp(-away) + 2.6 * smoothstep(0.42, 0.2, away)) * smoothstep(0.0, 0.3, facing.z);
+    #include <opaque_fragment>`)
+}
 
 /**
  * Creates the materials of the furniture and of the objects of one room, with the pictures that only this room has. They live as long as the
@@ -171,19 +187,20 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
         normalMap: boards.normal,
         roughness: tokens['material.floor.roughness'],
       },
-      { hasRoots: true, wear: tokens['texture.wear.strength'], end: floorEnd },
+      { hasRoots: true, wear: tokens['texture.wear.strength'], dirt: 1, end: floorEnd },
     ),
     enamel: new MeshPhysicalMaterial({
       color: look.lampShade,
-      roughness: tokens['material.enamel.roughness'] * 1.4,
+      roughness: tokens['material.enamel.roughness'] * 2.2,
       clearcoat: tokens['material.enamel.clearcoat'],
-      clearcoatRoughness: tokens['material.enamel.roughness'] * 0.4,
+      clearcoatRoughness: tokens['material.enamel.roughness'] * 1.6,
       side: DoubleSide,
     }),
     enamelRim: new MeshPhysicalMaterial({
       color: tokens['color.paper.light'],
       roughness: tokens['material.enamel.roughness'],
-      clearcoat: tokens['material.enamel.clearcoat'],
+      // The rim glows from inside. A strong coat would show the dark floor at its lower outline, as a thin black line around the light.
+      clearcoat: tokens['material.enamel.clearcoat'] * 0.12,
       clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
       emissive: tokens['color.light'],
     }),
@@ -203,7 +220,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     featherShadow: feathers.shadow,
   }
   for (const material of [all.enamel, all.enamelRim]) {
-    material.onBeforeCompile = shareSides
+    material.onBeforeCompile = shineLikeEnamel
     material.customProgramCacheKey = () => 'enamel'
   }
   /** The counter of a lever with its picture. */

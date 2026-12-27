@@ -91,7 +91,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   {
     ...NO_WORDS, id: 'films-lamp', name: 'Orange dome lamp', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/LampObject.ts'], url: ROOM, parts: ['objects.lamp'], ground: 'air',
     states: [{ name: 'Lit or out', near: [0.5, 0.75] }],
-    motions: [{ name: 'Put out', how: 'Pull the cord of the lit lamp.', play: (page) => press(page, 'lamp') }, { name: 'Lit again', how: 'Pull the cord of the lamp that is out.', before: pressed('lamp'), play: (page) => press(page, 'lamp') }],
+    motions: [{ name: 'The chain sways', how: 'Move the pointer to the lamp.', play: hovered('lamp') }, { name: 'Put out', how: 'Pull the cord of the lit lamp.', play: (page) => press(page, 'lamp') }, { name: 'Lit again', how: 'Pull the cord of the lamp that is out.', before: pressed('lamp'), play: (page) => press(page, 'lamp') }],
   },
   {
     ...NO_WORDS, id: 'films-speaker', name: 'Speaker for the sounds', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/SpeakerObject.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['objects.bell'], ground: 'floor',

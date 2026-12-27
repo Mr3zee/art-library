@@ -24,8 +24,8 @@ export const PAINTS = {
   /** Enamel that is as sharp as the orange one. A duller light would lie on the whole flat plate as a pale cloud. */
   petrol: lacquer(colors.petrol, 0.2),
   ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },
-  /** The pale rail on the wall. */
-  rail: { color: colors.rail, metalness: 0, roughness: 0.62 },
+  /** The pale rail on the wall: oil paint from a brush that went along it. */
+  rail: brushed(colors.rail, 0.3),
   /** Developed film with an amber tone. It is as glossy as the film of the leader, so a lamp is a small light on it and no pale cloud. */
   film: { color: colors.film, metalness: 0, roughness: 0.22 },
   /** The edges of many turns of film on a reel, and the strip of the lever. */
