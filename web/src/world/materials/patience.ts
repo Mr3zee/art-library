@@ -57,7 +57,7 @@ export class PatientCompiler {
     this.canAsk = renderer.extensions.has('KHR_parallel_shader_compile')
   }
 
-  /** Without a material, the object has its own one. */
+  /** Without a material, the object and its children have their own ones. With a material, the job is only for the object itself. */
   add(object: Object3D, camera: Camera, { material = null, scene = null, target = null }: Partial<Omit<Job, 'object' | 'camera'>> = {}) {
     this.jobs.push({ object, camera, material, scene, target })
   }
@@ -93,11 +93,17 @@ export class PatientCompiler {
     const { renderer, gl, canAsk } = this
     const known = this.programs.length
     const own = object instanceof Mesh ? (object.material as Material) : null
+    const { children } = object
     const before = renderer.getRenderTarget()
     renderer.setRenderTarget(target)
-    if (material && object instanceof Mesh) object.material = typeof material === 'function' ? material() : material
+    if (material && object instanceof Mesh) {
+      object.material = typeof material === 'function' ? material() : material
+      // three.js also compiles the children, with their own materials. Those are for the screen, and in the picture of a shadow they are wrong.
+      object.children = []
+    }
     renderer.compile(object, camera, scene)
     if (object instanceof Mesh) object.material = own
+    object.children = children
     renderer.setRenderTarget(before)
     const started = this.programs.slice(known).map(({ program }) => program as WebGLProgram)
     if (started.length === 0) return null
