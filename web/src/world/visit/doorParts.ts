@@ -155,7 +155,7 @@ function addPanel(wood: SolidBuilder, x: number, y: number, width: number, heigh
   const ofWood = (along: number, across: number) => [(along / GRAIN_TILE.length) * 10, (across / GRAIN_TILE.width) * 5] as const
   // The four pieces of the molding are from four places of a board.
   const piece = [1.02, 0.95, 1.04, 0.93]
-  addSurface(wood, frameOf({ x, y, width, height }, OVOLO, JOINT, (px, py, side) => (side < 2 ? ofWood(py, px + side * 61) : ofWood(px, py + side * 47)), (side, fromCorner, inside) => (piece[side] ?? 1) * (fromCorner === 0 ? 0.72 : 1) * (inside === MOLD ? 0.7 : 1)), seed + 401)
+  addSurface(wood, frameOf({ x, y, width, height }, OVOLO, JOINT, (px, py, side) => (side < 2 ? ofWood(py, px + side * 61) : ofWood(px, py + side * 47 + 23)), (side, fromCorner, inside) => (piece[side] ?? 1) * (fromCorner === 0 ? 0.72 : 1) * (inside === MOLD ? 0.7 : 1)), seed + 401)
 
   // Each panel is another board: its own brightness, and a grain that leans a little.
   const own = 0.82 + 0.25 * hash(seed, 4, 5)
@@ -254,6 +254,17 @@ function bar(x: number, y: number, z: number, width: number, height: number, dep
   return new LiveForm([front, flat(y, -1), flat(y + height, 1), end(x, -1), end(x + width, 1), back], 8).geometry
 }
 
+/** The places of the arms along a rail. */
+export function armsOf(length: number, first: number = ARM.first): number[] {
+  return Array.from({ length: Math.max(0, Math.ceil((length - ARM.width - first) / ARM.every)) }, (_, index) => first + index * ARM.every)
+}
+
+/**
+ * The two parts of the rail meet between two collars, each with a pin. So the reader sees the joint before the parts divide, and each part has a finished end.
+ * They are below the upper edge of the rail, because the wheels roll over the joint, and behind the straps.
+ */
+const COLLAR = { width: 4.6, below: 2.6, free: 3.4, z: 5, depth: 6.4, pin: 1.35 }
+
 /** The stop comes up so far above the rail. */
 const STOP = { width: 6, over: 5 }
 
@@ -261,9 +272,10 @@ const STOP = { width: 6, over: 5 }
  * The flat bar with the arms that carry it.
  *
  * @param wheel the place of the first wheel of the shut door on this bar. A block stops the wheel there. The mounted part of the rail has none.
+ * @param joint the end of the bar where it meets the other part of the rail
  * @param firstArm the place of the first arm
  */
-export function buildRail(length: number, wheel: number | null, firstArm: number = ARM.first): BufferGeometry {
+export function buildRail(length: number, wheel: number | null, joint: 'left' | 'right', firstArm: number = ARM.first): BufferGeometry {
   const brass = new SolidBuilder()
   const { bottom, height, z, depth } = RAIL
   const flat = bar(0, bottom, z, length, height, depth)
@@ -276,7 +288,11 @@ export function buildRail(length: number, wheel: number | null, firstArm: number
   // The wheel touches the upper edge of the block with its rim.
   const touch = Math.sqrt((WHEEL.radius + WHEEL.rim) ** 2 - (WHEEL.radius - WHEEL.groove - STOP.over) ** 2)
   if (wheel !== null) brass.block({ x: wheel - touch - STOP.width, y: bottom - 2, z: z - 1.4, width: STOP.width, height: height + 2 + STOP.over, depth: depth + 2.6, bevel: 1.2, grain: 'y', seed: 72 })
-  for (let x = firstArm; x < length - ARM.width; x += ARM.every) {
+  const collar = joint === 'left' ? 0.05 : length - COLLAR.width - 0.05
+  const collarHeight = height + COLLAR.below - COLLAR.free
+  brass.block({ x: collar, y: bottom - COLLAR.below, z: COLLAR.z, width: COLLAR.width, height: collarHeight, depth: COLLAR.depth, bevel: 0.7, grain: 'y', seed: 76, crown: 0.3, tint: 1.08 })
+  addScrew(brass, collar + COLLAR.width / 2, bottom - COLLAR.below + collarHeight / 2, COLLAR.z + COLLAR.depth - 0.1, COLLAR.pin, length)
+  for (const x of armsOf(length, firstArm)) {
     // The wheels and their straps go past in front of the arm.
     brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.3, tint: 1.1 })
     brass.add(between(4.6, z - ARM.z - ARM.depth + 0.4), facing(x, bottom + height / 2, (z + ARM.z + ARM.depth) / 2))
@@ -310,7 +326,29 @@ export function buildDoorShades(): BufferGeometry {
     { x: HANDLE.x - 1, y: HANDLE.bottom - 11, z, width: 22, height: HANDLE.height + 6, soft: 9 },
   ]
   for (const x of HANGERS) boxes.push({ x: x - width / 2 + 2, y: bottom - 13, z: z + 0.05, width: width + 12, height: top - bottom + 6, soft: 9 })
+  // The shadows of the arms are the last ones. `placeArmShades` gives them their places.
+  for (let arm = 0; arm < MOST_ARMS; arm++) boxes.push({ x: 0, y: ARM_SHADE.bottom, z: z - 0.05, width: 0, height: TOP - ARM_SHADE.bottom, soft: ARM_SHADE.soft })
   return buildShades(boxes)
+}
+
+/** No window is so wide that it shows more arms. */
+const MOST_ARMS = 16
+const ARM_SHADE = { bottom: RAIL.bottom + RAIL.height - 7, aside: 1, wider: 7, soft: 5 }
+
+/** The arms stay with the rail while the door goes past behind them, so their shadows go over the wood. @param arms the places of the arms from the edge of the door */
+export function placeArmShades(shades: BufferGeometry, arms: readonly number[]) {
+  const position = shades.getAttribute('position')
+  const { aside, wider, soft } = ARM_SHADE
+  const width = ARM.width + wider
+  for (let arm = 0; arm < MOST_ARMS; arm++) {
+    const start = position.count - (MOST_ARMS - arm) * SHADE_POINTS
+    const middle = arms[arm]
+    const left = middle === undefined ? 0 : middle - ARM.width / 2 + aside
+    const lines = middle === undefined ? [0, 0, 0, 0] : [left, left + soft, left + width - soft, left + width]
+    // The wood ends at the edge of the door, and the shadow too.
+    for (let index = 0; index < SHADE_POINTS; index++) position.setX(start + index, Math.max(0, lines[index % 4] ?? 0))
+  }
+  position.needsUpdate = true
 }
 
 /** A wheel with a groove and five holes in its web. Its axis is Z. */
@@ -318,12 +356,13 @@ export function buildWheel(): BufferGeometry {
   const brass = new SolidBuilder()
   const { radius, depth, groove, rim } = WHEEL
   const [half, neck] = [depth / 2, radius - groove]
-  brass.add(turned([[0, -half + 1.4], [radius - 4, -half + 1.4], [radius - 3, -half], [radius + 1.4, -half], [radius + rim, -half + 1.4], [neck, -2.2], [neck, 2.2], [radius + rim, half - 1.4], [radius + 1.4, half], [radius - 3, half], [radius - 4, half - 1.4], [0, half - 1.4]], 44), facing(0, 0, 0))
+  brass.add(turned([[0, -half + 1.4], [radius - 4, -half + 1.4], [radius - 3, -half], [radius + 0.6, -half], [radius + rim, -half + 1.1], [radius + rim, -half + 1.6], [neck, -2.2], [neck, 2.2], [radius + rim, half - 1.6], [radius + rim, half - 1.1], [radius + 0.6, half], [radius - 3, half], [radius - 4, half - 1.4], [0, half - 1.4]], 44), facing(0, 0, 0))
   for (let hole = 0; hole < 5; hole++) {
     const angle = (hole / 5) * Math.PI * 2
     brass.add(new TorusGeometry(1.9, 0.55, 6, 12), at(Math.cos(angle) * 6, Math.sin(angle) * 6, half - 1.3), 0.7)
   }
-  return brass.build()
+  // The rail polishes a wheel. Lines of the brush on so narrow a rim would break its light into dots.
+  return fine(brass.build(), 0.04)
 }
 
 /** The brass holder for the card: a rim below it and at the lower half of its sides, with a plate on each corner. Its origin is the middle of the card. */

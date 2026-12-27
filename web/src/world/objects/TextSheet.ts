@@ -2,6 +2,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
+import { drawFibers } from './fibers.ts'
 
 export interface PaperText {
   text: string
@@ -25,6 +26,8 @@ export interface PaperText {
   edge?: 'color.ink.stamp' | undefined
   /** The two upper corners of the paper are cut off by this length, as on a luggage tag. */
   cut?: number
+  /** The paper is near enough to show its fibers. So many millimeters at its upper edge have none, because a fold takes the color of this edge. */
+  fibersBelow?: number
   /** Small words in pencil below the text, on lines of their own. */
   below?: { text: string; size: number; lines: number }
 }
@@ -125,10 +128,11 @@ function onTape(context: CanvasRenderingContext2D, line: string, y: number, heig
   return Math.max(above + least, Math.min(height - below - least, y))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
+  if (fibersBelow !== undefined && !tape) drawFibers(context, width, height, fibersBelow)
   if (edge) {
     const inset = EDGE.inset + EDGE.width / 2
     context.strokeStyle = tokens[edge]

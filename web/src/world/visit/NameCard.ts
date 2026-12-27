@@ -2,7 +2,7 @@ import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
-import { hash } from '../../design/noise.ts'
+import { drawFibers } from '../objects/fibers.ts'
 import { planTent, TENT, type TentPlan } from './fitText.ts'
 import { buildTent, pictureHeightOf } from './tentForm.ts'
 
@@ -69,7 +69,7 @@ export class NameCard implements RoomExtra {
     context.scale(canvas.width / width, canvas.height / height)
     context.fillStyle = tokens['color.leather.light']
     context.fillRect(0, 0, width, height)
-    drawFibers(context, width, height)
+    drawFibers(context, width, height, BLANK_MM)
     context.fillStyle = tokens['color.night-ink.print']
     context.textAlign = 'center'
     context.textBaseline = 'middle'
@@ -97,24 +97,4 @@ export class NameCard implements RoomExtra {
     this.engine.materials.nameCard.map = null
     this.paper.geometry.dispose()
   }
-}
-
-/** The short fibers in the paper, some darker and some brighter than it. */
-function drawFibers(context: CanvasRenderingContext2D, width: number, height: number) {
-  context.save()
-  context.lineCap = 'round'
-  const count = Math.round((width * height) / 26)
-  for (let index = 0; index < count; index++) {
-    const part = (salt: number) => hash(index, salt, 9)
-    const [x, y, angle, long] = [part(1) * width, BLANK_MM + part(2) * height, part(3) * Math.PI, 0.7 + part(4) * 2.4]
-    const [dx, dy] = [Math.cos(angle) * long, Math.sin(angle) * long]
-    context.strokeStyle = tokens[part(5) < 0.6 ? 'color.night-ink.pencil' : 'color.paper.light']
-    context.globalAlpha = 0.05 + part(6) * 0.1
-    context.lineWidth = 0.07 + part(7) * 0.1
-    context.beginPath()
-    context.moveTo(x, y)
-    context.quadraticCurveTo(x + dx / 2 - dy * (part(8) - 0.5), y + dy / 2 + dx * (part(8) - 0.5), x + dx, y + dy)
-    context.stroke()
-  }
-  context.restore()
 }

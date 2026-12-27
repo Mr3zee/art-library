@@ -7,7 +7,8 @@ import { PatientCompiler } from '../materials/patience.ts'
 import { roundedSheet } from '../objects/DeskCards.ts'
 import type { Hotspot } from '../objects/RoomObject.ts'
 import { Spring } from '../springs.ts'
-import { BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, liftRailShade, MOUNT, RAIL, WHEEL, WHEEL_Y } from './doorParts.ts'
+import { buildDoorCard } from './doorCard.ts'
+import { armsOf, BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, liftRailShade, MOUNT, placeArmShades, RAIL, WHEEL, WHEEL_Y } from './doorParts.ts'
 import { CARD, DOOR, NOTE, type DoorPlan } from './doorPlan.ts'
 import type { PassageGoal, PassagePlace } from './passage.ts'
 import { buildShades } from './softShade.ts'
@@ -25,6 +26,8 @@ const NOTE_Z = { rest: 1, way: 24 }
 /** The rail begins this far beside the shut door. */
 const RAIL_AHEAD = 5
 const TOUCH_PX = 44
+/** The part of the rail over the window. */
+const railLengthOf = ({ edge, shut }: DoorPlan) => edge - shut + RAIL_AHEAD - MOUNT.out
 
 export type DoorPaper = 'card' | 'note'
 
@@ -92,11 +95,11 @@ export class SlidingDoor implements RoomExtra {
     mesh(buildDoorWood(), door.wood, this.leaf)
     mesh(buildDoorBrass(), door.brass, this.leaf)
     mesh(buildBolt(), door.brass, this.bolt)
-    mesh(buildRail(MOUNT.length, null, MOUNT.arm), door.brass, this.mounted)
+    mesh(buildRail(MOUNT.length, null, 'left', MOUNT.arm), door.brass, this.mounted)
     this.shades = [mesh(buildDoorShades(), shade, this.leaf), mesh(cardShade(), shade, this.holder), mesh(noteShade(), shade, this.holder), mesh(pinShade(), shade, this.note)]
     for (const each of this.shades) each.castShadow = false
     mesh(buildHolder(), door.brass, this.holder)
-    mesh(roundedSheet(CARD), door.paper, this.card)
+    mesh(buildDoorCard(CARD), door.paper, this.card)
     mesh(roundedSheet(NOTE), door.paper, this.note)
     mesh(buildPin(), door.brass, this.note).position.set(0, PIN_Y, NOTE.thickness / 2)
     const wheel = buildWheel()
@@ -133,7 +136,7 @@ export class SlidingDoor implements RoomExtra {
     this.plan = plan
     this.railMesh?.geometry.dispose()
     this.railMesh?.removeFromParent()
-    this.railMesh = new Mesh(buildRail(plan.edge - plan.shut + RAIL_AHEAD - MOUNT.out, RAIL_AHEAD + (HANGERS[0] ?? 0)), this.engine.materials.door.brass)
+    this.railMesh = new Mesh(buildRail(railLengthOf(plan), RAIL_AHEAD + (HANGERS[0] ?? 0), 'right'), this.engine.materials.door.brass)
     this.railMesh.castShadow = true
     this.railMesh.renderOrder = DRAW_ORDER.door
     this.rail.add(this.railMesh)
@@ -290,7 +293,12 @@ export class SlidingDoor implements RoomExtra {
     mounted.position.set(plan.edge - MOUNT.out, RAIL.drop * mount.value, 0)
     mounted.visible = mount.value < 1
     const [brassShade] = this.shades
-    if (brassShade) liftRailShade(brassShade.geometry, RAIL.drop * guide.value)
+    if (brassShade) {
+      liftRailShade(brassShade.geometry, RAIL.drop * guide.value)
+      const long = guide.value < 1 ? armsOf(railLengthOf(plan)).map((arm) => rail.position.x + arm) : []
+      const short = mount.value < 1 ? armsOf(MOUNT.length, MOUNT.arm).map((arm) => mounted.position.x + arm) : []
+      placeArmShades(brassShade.geometry, [...long, ...short].map((arm) => arm - left))
+    }
     bolt.position.set(BOLT.x - BOLT.travel * this.shot.value + this.shake.value, BOLT.y, BOLT.z)
     const size = plan.cardUnit / plan.unit
     holder.position.set(plan.holder.x, plan.holder.y, 0)

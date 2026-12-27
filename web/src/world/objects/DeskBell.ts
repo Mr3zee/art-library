@@ -102,7 +102,7 @@ export class DeskBell implements Body {
     const width = widthFor(words, TENT.width, TENT.widest)
     this.place(width)
     this.sheet?.texture.dispose()
-    this.sheet = new TextSheet([{ width, height, ...words, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density * SHARPNESS)
+    this.sheet = new TextSheet([{ width, height, ...words, lines: 1, fibersBelow: 3 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density * SHARPNESS)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper.geometry.dispose()
