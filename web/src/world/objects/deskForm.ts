@@ -85,12 +85,13 @@ function buildNose(): BufferGeometry {
   bar.molding(NOSE, ENDS.left, ENDS.right, 859)
   const nose = bar.build()
   const uv = nose.getAttribute('uv')
-  // The flat strip behind the round has the grain of the boards beside it.
+  // The flat strip behind the round is the last side, with four corners of its own. It has the grain of the boards beside it.
   const flat = Math.max(...Array.from({ length: uv.count }, (_, index) => uv.getY(index))) - (NOSE[10][0] - NOSE[11][0]) / GRAIN_TILE.width
   // `add` makes a picture 10 times longer and 5 times wider.
   for (let index = 0; index < uv.count; index++) {
     const across = uv.getY(index)
-    uv.setXY(index, uv.getX(index) * FINER.along * 10, (Math.min(across, flat) * FINER.across + Math.max(0, across - flat) + FINER.start) * 5)
+    const isFlat = index >= uv.count - 4
+    uv.setXY(index, uv.getX(index) * (isFlat ? 1 : FINER.along) * 10, (Math.min(across, flat) * FINER.across + Math.max(0, across - flat) + FINER.start) * 5)
   }
   return nose
 }

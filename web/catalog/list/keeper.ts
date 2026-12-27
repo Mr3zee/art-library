@@ -39,7 +39,7 @@ export const KEEPER: readonly WorldElement[] = [
     states: [
       { name: 'The catch holds the board beside the card', fit: ['objects.desk.rail.pieces.tooth', 'extras.keeper.key.board.group'], near: [0.12, 0.96], go: atDesk },
       { name: 'The cord goes over the wheel and down', fit: ['objects.desk.rail.pieces.wheel', 'extras.keeper.key.board.group'], near: [0.08, 0.93], go: atKeeper },
-      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], go: inTurn(atDesk, loseRole) },
+      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], near: [0.25, 0.6], go: inTurn(atDesk, loseRole) },
     ],
     motions: [
       { name: 'The catch lets the board go', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
