@@ -19,7 +19,7 @@ const brushed = (color: string, wear: number) => ({ surfaces: { pages } }: Share
   createSolidMaterial({ color, roughness: 0.36, normalMap: pages.normal, normalScale: new Vector2(1.6, 0.3) }, { detail: pages.detail, tile: STROKES, hasRoots: true, wear })
 
 export const PAINTS = {
-  chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true },
+  chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true, isMetal: true },
   /** Enamel that is as sharp as the orange one. A duller light would lie on the whole flat plate as a pale cloud. */
   petrol: lacquer(colors.petrol, 0.2),
   ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },

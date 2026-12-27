@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferAttribute } from 'three'
+import { LEATHER } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
+import { CASE_PART } from './travelCaseShader.ts'
 
 /** The sizes of cases with 1, 5, and 20 cans. */
 const SIZES = [[31, 200, 186], [109, 200, 186], [400, 200, 186]] as const
 
 for (const size of SIZES) {
-  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 136], ['an open case', createOpenCase(), 120], ['a front wall', createFrontWall(), 116]] as const) {
+  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 136], ['an open case', createOpenCase(), 130], ['a front wall', createFrontWall(), 132]] as const) {
     const [anchor, position, normal] = (['anchor', 'position', 'normal'] as const).map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute]
     const index = geometry.getIndex()
     assert.ok(index)
@@ -31,4 +33,22 @@ for (const size of SIZES) {
       }
     })
   }
+}
+
+/** Behind the front of the leather, only the two sides of an open part have the strap. A plate from one side to the other goes through the cans or the tray. */
+for (const [name, geometry] of [['an open case', createOpenCase()], ['a front wall', createFrontWall()]] as const) {
+  void test(`the strap of ${name} stays outside of its leather`, () => {
+    const [anchor, position, part] = (['anchor', 'position', 'part'] as const).map((each) => geometry.getAttribute(each)) as [BufferAttribute, BufferAttribute, BufferAttribute]
+    const index = geometry.getIndex()
+    assert.ok(index)
+    let seen = 0
+    for (let each = 0; each < index.count; each += 3) {
+      const corners: number[] = [0, 1, 2].map((corner) => index.getX(each + corner))
+      if (!corners.every((point) => part.getX(point) === CASE_PART.strap)) continue
+      seen++
+      const isOnFront = corners.every((point) => anchor.getZ(point) === 0 && position.getZ(point) >= -LEATHER.front - 0.2)
+      assert.ok(isOnFront || new Set(corners.map((point) => anchor.getX(point))).size === 1, `triangle ${String(each / 3)}`)
+    }
+    assert.ok(seen > 0)
+  })
 }

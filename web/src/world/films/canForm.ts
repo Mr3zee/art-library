@@ -1,4 +1,5 @@
 import type { ItemBox, ItemSize } from '../books/itemBox.ts'
+import { facetsOf } from '../objects/roundness.ts'
 
 /** The rim of a can around its axis, in millimeters. Its band is a paper strip between the two lips. */
 export const LIP_MM = 1.6
@@ -11,20 +12,32 @@ export const BAND_END = 1.02
 /** The cloth tape with the color of the status is at the upper end of the band. */
 export const TAPE = { angle: 1, half: 0.1 } as const
 /**
- * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. The text and the picture stay
- * in 163 mm. `year` and `rating` are the middles of two squares, which turn on a can that lies on its side.
+ * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. `year` and `rating` are the
+ * middles of two squares.
  */
-export const BAND = { picture: { from: -83, to: -54 }, title: { from: -51, to: 38 }, rule: 40, year: 48, yearHalf: 7.4, rating: 68, ratingHalf: 12.4 } as const
-/** The poster in the middle of the lid, in millimeters. */
-export const POSTER = { width: 96, height: 144 } as const
-
+export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf: 7.4, rating: 68, ratingHalf: 12.4 } as const
 /**
- * The can has 40 sides on a board: 156 triangles. The front of a standing can needs the most of them, and the back enough of them that a can that
- * shows its lid is round.
+ * On a can that lies on its side, the year and the rating stand upright, one beside the other. So the year is as long along the rim there as it is wide
+ * on a standing can, and the sticker makes space for it.
  */
-export const SHELF_FACES = { front: 24, back: 16 } as const
+export const LYING_BAND = { year: 54, yearHalf: 13.2, rating: 80.6 } as const
+/** The cans of the seasons in one case show one poster over all their rims. It has this place, and it isn't narrower than `least`. */
+export const SEASON_PICTURE = { from: -84, to: 7, least: 78, top: 0.22 } as const
+/** The place of a season's can in its case. It is here and not in `seriesPlan.ts`, because each reader loads the shader of the cans. */
+export const SLOT_MM = 19.4
+/** The two pressed rings of the lid, in parts of its radius. The lid is flat inside of them, and the label lies there. */
+export const RINGS = [0.885, 0.93] as const
+/** The printed label in the middle of the lid, in millimeters. Its corners stay inside of the rings. */
+export const POSTER = { width: 84, height: 126, corner: 2 } as const
+/** The front of the lid is this much lower than its rolled edge. The wall behind it goes into the can and holds the lid. */
+export const LID = { recess: 0.8, skirt: 3, inset: 1.5, thick: 0.5 } as const
+/** The cloth tape goes from the band over the edge, and this far onto the lid. */
+export const TAPE_ON_LID_MM = 25
+
+/** The can on a board is round for a reader who looks near, see `facetsOf`. A can that shows its lid needs as many sides at its back as at its front. */
+export const SHELF_FACES = { front: facetsOf(92) / 2, back: facetsOf(92) / 2 } as const
 /** The can in front of the reader is about three times as large as on the shelf. */
-export const HAND_FACES = { front: 48, back: 48 } as const
+export const HAND_FACES = { front: 96, back: 96 } as const
 
 /** The heights of the boxes inside of a round can, in parts of its height. */
 const LEVELS = [0.011, 0.033, 0.087, 0.185, 0.337, 0.663, 0.815, 0.913, 0.967, 0.989]
@@ -49,5 +62,26 @@ export function rimBox({ height }: ItemSize, from: number, to: number, [left, ri
   return [[left, radius * (1 + Math.sin(low)), Math.min(depthAt(low), depthAt(high))], [right, radius * (1 + Math.sin(high)), front]]
 }
 
-/** The stand of a can that shows its lid: a low cradle and one support behind the can. */
-export const STAND: ItemBox = [[-5, -4, -128], [4, 60, -56]]
+/** The tape on the lid of a can that shows it. The box is the part of the tape that no other thing covers. */
+export function lidTape({ thickness, height }: ItemSize): ItemBox {
+  const radius = height / 2
+  const [half, middle] = [TAPE.half * radius * 0.7, radius - TAPE_ON_LID_MM / 2]
+  const [y, z] = [radius + middle * Math.sin(TAPE.angle), -radius + middle * Math.cos(TAPE.angle)]
+  return [[thickness, y - half, z - half], [thickness + 0.1, y + half, z + half]]
+}
+
+/** A can that shows its lid leans back by this angle, in degrees, and it is this high over its board. */
+export const LEAN_BACK = 7
+export const STAND_RISE = 7
+const SLOPE = (LEAN_BACK * Math.PI) / 180
+/** The board below a can that leans back, in the coordinates of the can: the height for a place between its back and its lid. */
+export const boardBelow = (x: number) => -(STAND_RISE + x * Math.sin(SLOPE)) / Math.cos(SLOPE)
+
+/** The stand of a can that shows its lid: two rails of bent wire, where the round can lies. The feet below this box reach the board. */
+export const STAND: ItemBox = [[-5, -4, -128], [4, 14, -56]]
+/** The wire, the distance of the rails from the middle of the can, and the round of a bend. */
+export const WIRE = { radius: 1.5, rail: 31, bend: 2 } as const
+/** The loop below the rails at the lid stands this far behind the lid. */
+export const FRONT_FOOT_MM = 5
+/** The middle of the wire of the front foot. The board is lower there for a thicker can. */
+export const frontFoot = (thickness: number) => boardBelow(thickness - FRONT_FOOT_MM) + WIRE.radius

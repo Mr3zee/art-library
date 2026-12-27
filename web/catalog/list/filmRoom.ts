@@ -180,11 +180,11 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     id: 'can-leader', name: 'Film leader with the countdown strip', room: 'films', zone: 'Open can', files: ['world/films/leaderGeometry.ts', 'world/films/leaderPath.ts', 'world/films/leaderPicture.ts', 'world/films/filmScript.ts'], url: ROOM, context: 'The reel stands behind it, because the leader comes out of it.',
-    parts: ['pulled.can.leader', 'pulled.hand.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
+    parts: ['pulled.can.leader', 'pulled.hand.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.45, 0.62], go: openCan(FILM) }, { name: 'Watched', near: [0.45, 0.62], turn: null, go: openCan(SEEN) }],
     motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.can.leader', 'pulled.hand.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
   },
   {
-    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.hand.card'], items: [], papers: ['.film-card', '.plate-layer .bookplate', '.note-corner'], ground: 'air', turn: null,
+    id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/films/paperClip.ts', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.hand.card'], items: [], papers: ['.film-card', '.plate-layer .bookplate', '.note-corner'], ground: 'air', turn: null,
     states: [
       { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', near: [0.3, 0.2], go: openCan(FILM) },
       { name: 'A new line', near: [0.4, 0.4], go: inTurn(openCan(FILM), word('Write a line', '.film-page')) },
@@ -204,7 +204,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'Five seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(SERIES) }, { name: 'Twenty seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(LONG_SERIES) }],
     motions: [
       { name: 'Comes out and opens', how: 'Press the case.', items: titled(SERIES), play: pressedItem(SERIES) },
-      // "Shuts and goes back" has no motion here: a press beside the case must close it, but the page of the case takes that press.
+      { name: 'Shuts and goes back', how: 'Press the room beside the case.', items: titled(SERIES), before: openCase(SERIES), play: pressedBeside },
       { name: 'Another can comes out', how: 'Press the row of a season on the strip.', before: openCase(SERIES), play: clicked('.strip-rows li:first-child .strip-row') },
     ],
   },

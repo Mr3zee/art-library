@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, ShapeUtils, Vector2, Vector3 } from 'three'
 import { HOLE, PITCH, PRINT_LENGTH, THICKNESS } from './film35.ts'
 import { createStation, type LeaderWay } from './leaderPath.ts'
 
@@ -23,11 +23,9 @@ function createPiece() {
   /** @param isSeen the triangle must look to the normal of its first point */
   const face = (...corners: [number, number, number]) => {
     const [a, b, c] = corners.map((index) => points[index]) as [Point, Point, Point]
-    const place = ({ u, v, side }: Point) => [-u * PITCH, v, (side * THICKNESS) / 2] as const
-    const [first, second, third] = [place(a), place(b), place(c)]
-    const [p, q] = [second.map((value, index) => value - (first[index] ?? 0)), third.map((value, index) => value - (first[index] ?? 0))] as [number[], number[]]
-    const cross = [0, 1, 2].map((axis) => (p[(axis + 1) % 3] ?? 0) * (q[(axis + 2) % 3] ?? 0) - (p[(axis + 2) % 3] ?? 0) * (q[(axis + 1) % 3] ?? 0))
-    const looks = cross.reduce((sum, value, axis) => sum + value * (a.normal[axis] ?? 0), 0)
+    const place = ({ u, v, side }: Point) => new Vector3(-u * PITCH, v, (side * THICKNESS) / 2)
+    const first = place(a)
+    const looks = place(b).sub(first).cross(place(c).sub(first)).dot(new Vector3(...a.normal))
     triangles.push(...(looks > 0 ? corners : [corners[0], corners[2], corners[1]] as const))
   }
   const [long, high, round] = [HOLE.along / 2 / PITCH, HOLE.across / 2, HOLE.corner]
@@ -93,14 +91,12 @@ export class LeaderGeometry extends BufferGeometry {
     const { points, triangles } = this.piece
     const size = points.length
     const cap = PIECES * size
-    const add = (name: string, itemSize: number, usage?: typeof DynamicDrawUsage) => {
+    const add = (name: string, itemSize: number) => {
       const attribute = new BufferAttribute(new Float32Array((cap + 4) * itemSize), itemSize)
-      if (usage) attribute.setUsage(usage)
       this.setAttribute(name, attribute)
       return attribute
     }
-    add('position', 3, DynamicDrawUsage)
-    add('normal', 3, DynamicDrawUsage)
+    for (const name of ['position', 'normal']) add(name, 3).setUsage(DynamicDrawUsage)
     const [uv, tint] = [add('uv', 2), add('tint', 1)]
     for (let piece = 0; piece < PIECES; piece++) {
       points.forEach((point, index) => {
@@ -108,7 +104,7 @@ export class LeaderGeometry extends BufferGeometry {
         tint.setX(piece * size + index, point.tint)
       })
     }
-    for (const index of [0, 1, 2, 3]) {
+    for (let index = 0; index < 4; index++) {
       uv.setXY(cap + index, 0, index % 2)
       tint.setX(cap + index, TINT.edge)
     }
@@ -137,7 +133,7 @@ export class LeaderGeometry extends BufferGeometry {
       const { middle, along: a, across: w, face: f } = station
       const rest = Math.max(0, 1 - fromHead / CURL.length)
       const over = ((side * THICKNESS) / 2 + curl * rest * rest + CUP * (4 * v * v - 1)) * width
-      const wide = v * width
+      const wide = Math.max(v, station.low) * width
       // The turn of the normal in the curl and across the round film.
       const [turnAlong, turnAcross] = [(face * -2 * curl * rest) / CURL.length, face * -8 * CUP * v]
       const [x, y] = [along + turnAlong, across + turnAcross]

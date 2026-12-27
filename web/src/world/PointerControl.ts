@@ -413,7 +413,7 @@ export class PointerControl {
     const held = press.target?.kind === 'book' ? press.target.place.book : null
     this.isOverCrate = held !== null && this.engine.isOverCrate(x, y)
     crate.setReady(this.isOverCrate)
-    crate.refuse(held !== null && this.isOverCrate && !this.actions.fits(held.itemId))
+    crate.refuse(held && this.isOverCrate && !this.actions.fits(held.itemId) ? held : null)
     if (held && this.isOverCrate) {
       const place = crate.above(held)
       this.engine.field.carry(place.x, place.y)
@@ -531,7 +531,7 @@ export class PointerControl {
     this.press = this.second = null
     this.isOverCrate = false
     this.engine.objects.crate.setReady(false)
-    this.engine.objects.crate.refuse(false)
+    this.engine.objects.crate.refuse(null)
     cancelAnimationFrame(this.frame)
     this.frame = 0
     this.setCursor('')

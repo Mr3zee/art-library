@@ -5,6 +5,7 @@ import { ribbonColor } from './bookStyle.ts'
 import { FRONT_MARKS } from './bookForm.ts'
 import { createPlate } from './caseGeometry.ts'
 import type { ItemBox, ItemSize, PartOfItem, PartOfKind } from './itemKind.ts'
+import type { Materials } from '../materials/materials.ts'
 import type { Sticker } from './paintSpine.ts'
 
 /** The two marks of the user on the front of an item that shows it (P-162). The ones on its edge are out of the view then. */
@@ -17,8 +18,10 @@ export interface FrontMarks {
   printed: (item: BookView) => Pick<Sticker, 'width' | 'height'>
   /** The left upper corner of the sticker on the print of the edge, from the one of the print. */
   printedAt: (item: BookView) => { x: number; y: number }
-  /** The cloth is a ribbon of silk, and the sticker has round corners. Without it, both are flat plates. */
-  soft?: { createCloth: () => BufferGeometry; triangles: number; corner: number }
+  /** The radius of the round corners of the sticker. */
+  corner: number
+  /** The cloth is a ribbon of silk with its own geometry. Without it, the shader of the item draws the cloth. */
+  silk?: { create: () => BufferGeometry; triangles: number }
 }
 
 /** The front has more space than an edge, so the sticker is larger there. */
@@ -47,18 +50,19 @@ function printOfSticker(item: BookView, marks: FrontMarks) {
 }
 
 export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
+  const { silk } = marks
   return [
-    {
+    ...(silk ? [{
       name: 'cloth on the front',
-      createGeometry: marks.soft?.createCloth ?? createPlate,
-      triangles: marks.soft?.triangles ?? 10,
-      materialOf: marks.soft ? ({ ribbon }) => ribbon : ({ cover }) => cover.CLOTH,
+      createGeometry: silk.create,
+      triangles: silk.triangles,
+      materialOf: ({ ribbon }: Materials) => ribbon,
       shownOn: 'front',
-      of: (item, size) => {
+      of: (item: BookView, size: ItemSize) => {
         const color = ribbonColor(item, new Color())
         return color && partIn(marks.cloth(item, size), color)
       },
-    },
+    } as const] : []),
     {
       name: 'sticker on the front',
       createGeometry: createPlate,
@@ -66,7 +70,7 @@ export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
       materialOf: ({ sticker }) => sticker,
       shownOn: 'front',
       printOf: (item) => printOfSticker(item, marks),
-      of: (item, size) => (item.shelfRating ? { ...partIn(stickerBox(item, size, marks), paper), ...(marks.soft && { shares: [marks.soft.corner, 0] as const }) } : null),
+      of: (item, size) => (item.shelfRating ? { ...partIn(stickerBox(item, size, marks), paper), shares: [marks.corner, 0] } : null),
     },
   ]
 }
