@@ -43,6 +43,10 @@ New books will arrive in a delivery crate, and you put them on the shelves. Then
 
 The room speaks American English today. Dates have the order of your region already. The work on other languages and on a choice of the region has started.
 
+## Letters for more scripts
+
+Titles in Chinese, Japanese, and Korean have the letters of your computer today. Letters that fit the room are a later step.
+
 ## A first release
 
 There is no version number that you can rely on, and no tested way from an old version to a new one. Both come with the first release.

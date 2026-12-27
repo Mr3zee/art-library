@@ -694,6 +694,11 @@ export class PulledBook {
     this.motor.redraw()
   }
 
+  /** The letters of some texts came after their pictures. */
+  lettersChanged() {
+    this.picture?.lettersChanged()
+  }
+
   private clear() {
     this.covers.hold(null)
     this.book = null

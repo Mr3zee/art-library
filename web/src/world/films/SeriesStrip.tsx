@@ -4,6 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { formats, say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import { dateText } from '../books/text.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { filmStatus } from './filmText.ts'
 import { StripPicture, type StripPrint } from './paintStrip.ts'
 import type { SeriesPlan } from './seriesPlan.ts'
@@ -239,6 +240,7 @@ export function Dial({ row: { number, title, counter, rings: { count, seen } }, 
 function usePlainPicture(isUsed: boolean, print: StripPrint, width: number, scale: number) {
   const head = useRef<HTMLCanvasElement>(null)
   const body = useRef<HTMLCanvasElement>(null)
+  const arrivedFonts = useArrivedFonts()
   useLayoutEffect(() => {
     if (!isUsed) return
     const strip = planStrip(width, print.seasons.map(({ label }) => label))
@@ -253,6 +255,6 @@ function usePlainPicture(isUsed: boolean, print: StripPrint, width: number, scal
       target.getContext('2d')?.drawImage(from, 0, top, from.width, height, 0, 0, from.width, height)
     }
     picture.dispose()
-  }, [isUsed, print, width, scale])
+  }, [isUsed, print, width, scale, arrivedFonts])
   return { head, body }
 }

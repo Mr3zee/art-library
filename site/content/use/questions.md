@@ -19,6 +19,18 @@ The pictures come from a free catalog, and it doesn't have all of them. You can'
 
 A cover can also be late. Then you see it the next time you take the book.
 
+## Does the library have letters for my language?
+
+You can write titles, names, and notes in each script. For these scripts, the room has its own letters on spines, labels, typed cards, and handwritten notes:
+
+- Latin, for example English, Estonian, Polish, Czech, and Turkish
+- Cyrillic, for example Russian and Ukrainian
+- Greek
+
+Other scripts, for example Chinese, Japanese, Korean, Arabic, and Hebrew, have the letters of your computer, so they look different on each computer. The same is true for some letters with accents in Vietnamese and in old Greek texts.
+
+The words of the room itself are in [American English](../next.md#other-languages).
+
 ## The catalog finds the wrong edition
 
 A search shows several editions. Compare the authors and the year, or use the ISBN of your own copy. It leads to exactly one edition.
