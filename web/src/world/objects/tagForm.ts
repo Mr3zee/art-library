@@ -47,9 +47,11 @@ type Part = 'whole' | 'stub' | 'body'
 
 /** The card of a tag is a darker paper than the strip on it. */
 const CARD_TONE = 0.72
+/** The card with the question is lighter than the tags in front of it, so their edges show on it. */
+export const QUESTION_TONE = 0.86
 
 /** The card of a tag with its real hole, and with its sides. The front is at a depth of 0. @param seed another part of the fibers for each tag */
-export function buildCard({ width, height }: TagSize, blank: Rect, seed: number, part: 'whole' | 'stub' = 'whole'): BufferGeometry {
+export function buildCard({ width, height }: TagSize, blank: Rect, seed: number, part: 'whole' | 'stub' = 'whole', tone = CARD_TONE): BufferGeometry {
   const [half, top] = [width / 2, TAG.eye]
   const upper = [new Vector2(half, top - TAG.cut), new Vector2(half - TAG.cut, top), new Vector2(TAG.cut - half, top), new Vector2(-half, top - TAG.cut)]
   const lower = part === 'whole' ? [new Vector2(-half, top - height), new Vector2(half, top - height)] : Array.from({ length: STEPS + 1 }, (_, step) => new Vector2((step / STEPS - 0.5) * width, tearAt(seed, step / STEPS)))
@@ -57,7 +59,7 @@ export function buildCard({ width, height }: TagSize, blank: Rect, seed: number,
   const hole = Array.from({ length: 24 }, (_, step) => new Vector2(Math.cos((-step * Math.PI) / 12) * TAG.hole, Math.sin((-step * Math.PI) / 12) * TAG.hole))
   const triangles = ShapeUtils.triangulateShape(points, [hole])
   const paper = new PaperBuilder(blank, seed)
-  paper.tone = CARD_TONE
+  paper.tone = tone
   for (const side of [1, -1] as const) {
     const start = paper.count
     for (const { x, y } of [...points, ...hole]) paper.push([x, y, side === 1 ? 0 : -TAG.thickness], [0, 0, side], side === 1 ? 1 : EDGE.back)
@@ -294,11 +296,11 @@ class PaperBuilder {
     this.triangle(start, start + 3, start + 2)
   }
 
-  /** The white fibers below the torn edge of the stub. */
+  /** The white fibers below the torn edge of the stub. The ends have none, because they can show as a white dot beside the tag in front. */
   fibersBelow(from: Vector2, to: Vector2, step: number) {
     const start = this.count
     for (const [{ x, y }, index] of [[from, step], [to, step + 1]] as const) {
-      const long = FIBERS.least + FIBERS.more * hash(index, this.seed, 13) ** 2
+      const long = index === 0 || index === STEPS ? 0 : FIBERS.least + FIBERS.more * hash(index, this.seed, 13) ** 2
       this.push([x, y, 0], [0, 0, 1], FIBERS.tint / this.tone)
       this.push([x, y - long, -TAG.thickness / 2], [0, 0, 1], FIBERS.tint / this.tone)
     }

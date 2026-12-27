@@ -25,7 +25,7 @@ const FIRST_Z = 4
  * ring, its eyelet and its loop are visible above the name. The lowest `visible` millimeters are below all names. The camera can look down at the ring, and
  * then the lowest tag covers a little more of the card, so there is a free part above the words.
  */
-export const QUESTION = { width: 110, height: 94.5, visible: 50, words: 44 } as const
+export const QUESTION = { width: 108, height: 94.5, visible: 50, words: 44 } as const
 
 /** What a tag carries: the strip of a shelf, nothing, or only its stub is on the ring because the reader tore it off. */
 export type TagState = 'label' | 'blank' | 'stub'

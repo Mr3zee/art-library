@@ -15,7 +15,7 @@ import { planTags, QUESTION, RING, RING_LOW, RING_TAGS, type TagPlace } from './
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import type { SpareLabel } from './SpareLabel.ts'
-import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, STRIP_BOTTOM, STRIP_FRONT, TAG, tornOutline, type Rect } from './tagForm.ts'
+import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, QUESTION_TONE, STRIP_BOTTOM, STRIP_FRONT, TAG, tornOutline, type Rect } from './tagForm.ts'
 import { buildHook, buildLoops, buildRing, loopPlace } from './tagRing.ts'
 import { tornPose } from './tornTag.ts'
 
@@ -370,7 +370,7 @@ export class LabelRing implements Body {
       tag.strip.visible = label !== null && !tag.isExpected && !tag.isStub
       if (tag.strip.visible) bendStrip(tag.strip.geometry, tag.tucked.value, strip)
     }
-    set(this.question.card, buildCard(QUESTION, blank, QUESTION_SEED))
+    set(this.question.card, buildCard(QUESTION, blank, QUESTION_SEED, 'whole', QUESTION_TONE))
     this.strung = ''
     // The joined papers are old.
     this.isApart = true
