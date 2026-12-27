@@ -65,18 +65,6 @@
   /* The slot hides the lower 20 mm of the card. */
   padding: 0 calc(var(--u) * 7) calc(var(--u) * 24.5);
   font-size: var(--print);
-  animation: card-ink var(--motion-fade) ease-out;
-}
-
-/* The words change on a card at rest, so the new ones come softly. */
-@keyframes card-ink {
-  from {
-    opacity: 0;
-  }
-}
-
-[data-motion='reduced'] .reader-card > :is(form, .card-side) {
-  animation: none;
 }
 
 /* The hand takes the card where it has no line to write on. */
@@ -129,14 +117,14 @@
 }
 
 @media (hover: hover) {
-  .card-behind:hover h2 {
+  .card-behind:not([inert]):hover h2 {
     text-decoration: underline;
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
   }
 }
 
-/* The part above the red line stays visible while the drawer is open. */
+/* The part above the red line stays visible while the drawer is open. Only the title is in the part that a card behind shows above the front one. */
 .reader-card header {
   position: relative;
   display: flex;
@@ -145,7 +133,7 @@
   align-items: flex-end;
   height: calc(var(--u) * 23);
   margin: 0 calc(var(--u) * -7);
-  padding: 0 calc(var(--u) * 7) calc(var(--u) * 1.6);
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 0.2);
   box-sizing: border-box;
 }
 
@@ -168,21 +156,11 @@
 .reader-card h2 small {
   display: block;
   max-width: calc(var(--u) * 70);
-  transition: opacity var(--motion-fade);
   overflow: hidden;
   font-family: var(--font-print);
   font-size: var(--print);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The front card would cut these words. */
-.reader-card .card-line {
-  transition: opacity var(--motion-fade);
-}
-
-.card-behind :is(h2 small, .card-line) {
-  opacity: 0;
 }
 
 /* The printed lines of the card. */
@@ -209,6 +187,7 @@
 }
 
 .card-line {
+  position: relative;
   display: flex;
   gap: calc(var(--u) * 4);
   align-items: baseline;
@@ -249,10 +228,17 @@
   text-overflow: ellipsis;
 }
 
-.card-line input {
-  height: calc(var(--u) * 15);
+/* The line below the ink lies on the printed line. It is a border, because a shadow of a turned box also draws thin lines at its sides. */
+.card-line :is(input, .card-ink) {
+  box-sizing: content-box;
+  height: calc(var(--u) * 15.5);
+  margin: 0 0 calc(var(--u) * -1.4);
   padding: 0;
-  border: none;
+  border: solid transparent;
+  border-width: 0 0 calc(var(--u) * 0.9);
+}
+
+.card-line input {
   border-radius: 0;
   outline-offset: 0;
   background: none;
@@ -262,9 +248,6 @@
 
 /* A press on the ink starts to write on this line. */
 .card-line .card-ink {
-  height: calc(var(--u) * 15);
-  padding: 0;
-  border: none;
   background: none;
   line-height: calc(var(--u) * 17.5);
   text-align: start;
@@ -279,7 +262,7 @@
 
 @media (hover: hover) {
   .card-line .card-ink:hover {
-    box-shadow: 0 calc(var(--u) * 0.6) 0 var(--color-ink-pencil);
+    border-color: var(--color-ink-pencil);
   }
 }
 
@@ -287,9 +270,25 @@
   outline: 0.14em solid transparent;
 }
 
-/* A shadow would also show a thin line at the sides of the field on the tilted card. */
-:where(:root[data-keys]) .paper .card-line :is(input, .card-ink):focus {
-  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--u) * 0.9) no-repeat;
+/* The printed line of the active field is ink from one end to the other, while the reader moves with the keyboard. */
+:where(:root[data-keys]) .reader-card header:has(.card-line :focus)::after,
+:where(:root[data-keys]) .reader-card .card-lines .card-line:has(:focus)::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 0.9);
+  background: var(--color-ink-pen);
+  content: '';
+}
+
+:where(:root[data-keys]) .reader-card header:has(.card-line :focus)::after {
+  top: calc(var(--u) * 22.15);
+  right: calc(var(--u) * 1.2);
+  left: calc(var(--u) * 1.2);
+}
+
+:where(:root[data-keys]) .reader-card .card-lines .card-line:has(:focus)::after {
+  top: calc(var(--u) * 15.35);
 }
 
 /* The browser paints a filled field in its own color. The paper stays visible. */

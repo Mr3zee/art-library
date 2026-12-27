@@ -126,9 +126,16 @@ the part of the same board from about 600 mm to 1,200 mm left of the slot.
 - There is one board, and it runs on a **brass rail** on the desk top. A brass shoe below its foot is around the bead of the rail. The rail is in front of the pen, the ink, and the
   card slot, and it has a stop at each end. The left stop is at the keeper's side, and the right one is outside of each view. The rail is a part of each desk, also for a reader
   without the role, so it doesn't appear at a sign-in. It says nothing about the role.
-- On the walk, the board runs along with the reader. It starts and stops softly, and the key and the tag swing on their hooks.
+- A **cord** pulls the board. It goes from a ring on the shoe above the rail to a small brass pulley at the left stop, and there it goes down. A weight behind the desk pulls it, so the
+  cord is always taut. Nobody sees the weight. Beside the card, a **catch** holds the board: a brass tooth that a spring lifts out of the desk top. Each desk has the cord, the pulley, and
+  the catch too. Without a board, the empty hook of the cord waits at the pulley.
+- On the walk, the board runs along with the reader. First the tooth of the catch goes down, and then the weight pulls: the board gets a little faster on its way, and it stops softly at
+  the stop. On the way back, the reader pulls the board and the weight with an even speed. The shoe goes over the tooth, and the tooth comes up behind it with a click. The key and the tag
+  swing on their hooks.
 - It is there when the account has the role `ADMINISTRATOR`. It arrives after the sign-in: it runs in on the rail from the right, from outside of the view, so it doesn't appear abruptly (P-038). It leaves on the same way.
+  The hook of the cord goes to the board first, and it comes back to the pulley when the board is gone.
   The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
+  When the board leaves, the card comes up again as soon as the board is outside of the view.
 - A press starts the walk. At the keeper's side, a press on the key leads back.
 - When something needs attention, the tag has a red edge and another word. The room has no sign for it in the library view, except the letter about the key.
 

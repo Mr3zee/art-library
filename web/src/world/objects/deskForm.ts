@@ -9,8 +9,8 @@ import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 export const ENDS = { left: -1800, right: 1500 } as const
 /** The thickness of the desk top. */
 export const TOP = 12
-/** A half of the slot in the desk top, and the brass around it. The slot has space for two cards. */
-export const SLOT = { width: 103, depth: 4.6, rim: 6.6, end: 13, height: 1.2, round: 2 } as const
+/** A half of the slot in the desk top, and the round brass bead around it. The slot has space for two cards. */
+export const SLOT = { width: 103, depth: 4.6, rim: 5.6, height: 1.2, round: 2 } as const
 /** The front of the desk is behind the edge of the top, so the top throws a shadow on it. */
 export const APRON = { z: 164, depth: 12, bottom: -64 } as const
 export const FRONT = APRON.z + APRON.depth
@@ -65,6 +65,17 @@ function addStave(wood: SolidBuilder, from: number, to: number, back: number, fr
   wood.add(stave, STILL, 0.93 + hash(seed, 1, 5) * 0.14, seed)
 }
 
+/** A half of the narrow joint between the ends of two boards, and its floor, which is wider because the reader looks into the joint from the side. */
+const JOINT = { half: 0.22, wide: 5, behind: 14, deep: 0.5 }
+function addJoint(wood: SolidBuilder, x: number, back: number, front: number) {
+  const far = Math.max(DESK.back, back - JOINT.behind)
+  const floor = new PlaneGeometry(2 * JOINT.wide, front - far).rotateX(-Math.PI / 2)
+  const position = floor.getAttribute('position')
+  // At the back edge of the desk, the floor goes up to the top, or the wall would show through the joint.
+  if (far === DESK.back) for (let index = 0; index < position.count; index++) if (position.getZ(index) < 0) position.setY(index, JOINT.deep - 0.03)
+  wood.add(floor, at(x, -JOINT.deep, (far + front) / 2), 0.5)
+}
+
 /**
  * The bar around the front edge. The light falls flat over its round side, and there the open pores of the wood look like cracks. So this bar has
  * finer wood, with thin and short pores.
@@ -74,22 +85,31 @@ function buildNose(): BufferGeometry {
   bar.molding(NOSE, ENDS.left, ENDS.right, 859)
   const nose = bar.build()
   const uv = nose.getAttribute('uv')
+  // The flat strip behind the round is the last side, with four corners of its own. It has the grain of the boards beside it.
+  const flat = Math.max(...Array.from({ length: uv.count }, (_, index) => uv.getY(index))) - (NOSE[10][0] - NOSE[11][0]) / GRAIN_TILE.width
   // `add` makes a picture 10 times longer and 5 times wider.
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, uv.getY(index) * FINER.across * 5)
+  for (let index = 0; index < uv.count; index++) {
+    const across = uv.getY(index)
+    const isFlat = index >= uv.count - 4
+    uv.setXY(index, uv.getX(index) * (isFlat ? 1 : FINER.along) * 10, (Math.min(across, flat) * FINER.across + Math.max(0, across - flat)) * 5)
+  }
   return nose
 }
-const FINER = { along: 1.7, across: 2.6 }
+const FINER = { along: 7, across: 6 }
 
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {
   let seed = 811
   const { left, right } = ENDS
   const stave = (from: number, to: number, back: number, front: number) => {
-    addStave(wood, from, to, back, front, seed++)
+    const [start, end] = [from === left ? 0 : JOINT.half, to === right ? 0 : JOINT.half]
+    addStave(wood, from + start, to - end, back, front, seed++)
+    if (start > 0) addJoint(wood, from, back, front)
   }
   const rows = [[DESK.back, -150], [-150, -108], [-108, -62], [-62, -20], [20, 70], [70, 122], [122, 176]] as const
   rows.forEach(([back, front], row) => {
-    for (const [from, to] of boardsOf(left, right, (row * 0.37) % 1)) stave(from, to, back, front)
+    // No board ends beside the bottle of ink.
+    for (const [from, to] of boardsOf(left, right, row === 4 ? 0.366 : (row * 0.37) % 1)) stave(from, to, back, front)
   })
   // The row with the slot.
   for (const [from, to] of [...boardsOf(left, -SLOT.width, 0.2), ...boardsOf(SLOT.width, right, 0.7)]) stave(from, to, -20, 20)
@@ -116,6 +136,11 @@ export function addDesk(wood: SolidBuilder) {
   }
   wood.molding(BEAD, left, right, 861)
   wood.molding(FOOT, left, right, 863)
+  // The drawer runs between two walls. They go as far down as the box of the cards, so nobody looks past them or below them to the back of the room.
+  const inside = SLOT.depth + 10
+  for (const x of [-DESK.drawer.width / 2 - 6, DESK.drawer.width / 2 + 2]) {
+    wood.block({ x, y: -170, z: inside, width: 4, height: 170 - TOP, depth: APRON.z - 14 - inside, bevel: 0.2, grain: 'z', seed: 847, tint: 0.3 })
+  }
   // A box below the slot holds the cards, so nobody sees them through the open drawer.
   wood.block({ x: -DESK.drawer.width / 2 - 2, y: -170, z: SLOT.depth + 4, width: DESK.drawer.width + 4, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
 }
@@ -125,22 +150,33 @@ export function addField(wood: SolidBuilder, x: number, y: number, z: number, wi
   wood.block({ x, y, z, width, height, depth: 4, bevel: 3.2, grain: 'x', seed })
 }
 
-/** The brass around the slot as [distance to the slot, y], from the inside over the lip to the outer edge. */
-const LIP = (rim: number) => [[0, -TOP], [0, -5], [0, -1.4], [0.05, 0.1], [0.3, 0.75], [0.95, SLOT.height], [rim - 1.5, SLOT.height], [rim - 0.5, SLOT.height * 0.72], [rim, -0.05]] as const
+/**
+ * The brass around the slot as [distance to the slot, y], from the inside over the bead to the desk top. The bead is round, because a flat top would show
+ * only the dark ceiling. A round one has a bright line on each side that looks to the reader.
+ */
+const LIP: readonly (readonly [number, number])[] = [
+  [0, -TOP], [0, -5], [0, -1.4],
+  ...Array.from({ length: 13 }, (_, index) => {
+    const angle = (index / 12) * Math.PI
+    return [(SLOT.rim / 2) * (1 - Math.cos(angle)), (SLOT.height + 0.75) * Math.sin(angle) ** 0.8 - 0.05] as const
+  }),
+]
 
 /**
- * The throat of the slot: one plate of brass with a round lip that goes down into the desk top. Cards and hands polish the lip, and no light
+ * The throat of the slot: one bead of brass with a lip that goes down into the desk top. Cards and hands polish the lip, and no light
  * comes into the depth. Each side is a part of its own, so the collision check sees the hole.
  */
 export function addThroat(brass: SolidBuilder) {
-  const { width, depth, rim, end, round } = SLOT
-  const shine = (x: number, y: number) => (y < -0.4 ? 0.5 * Math.exp((y + 0.4) / 1.6) : y > SLOT.height - 0.02 ? 1 + 0.16 * Math.exp(-((x / 80) ** 2)) : 1)
+  const { width, depth, round } = SLOT
+  // The ends look to the dark sides of the room. The cards rub there the most, so the brass is bright.
+  const atEnd = (x: number) => 1 + 2.4 * Math.min(1, Math.max(0, (Math.abs(x) - width + round) / 4))
+  const shine = (x: number, y: number) => (y < -0.4 ? 0.5 * Math.exp((y + 0.4) / 1.6) : y > SLOT.height ? atEnd(x) + 0.16 * Math.exp(-((x / 80) ** 2)) : atEnd(x))
   const add = (columns: number, wayOf: (share: number) => { x: number; z: number; nx: number; nz: number }) => {
     const patch: Patch = {
-      columns, rows: LIP(rim).length, out: [0, 1, 0],
+      columns, rows: LIP.length, out: [0, 1, 0],
       at: (column, row, spot) => {
         const { x, z, nx, nz } = wayOf(column / (columns - 1))
-        const [away, y] = LIP(rim + (end - rim) * nx * nx)[row] ?? [0, 0]
+        const [away, y] = LIP[row] ?? [0, 0]
         Object.assign(spot, { x: x + nx * away, y, z: z + nz * away })
       },
     }
@@ -149,7 +185,7 @@ export function addThroat(brass: SolidBuilder) {
   for (const side of [1, -1]) {
     add(9, (share) => ({ x: (width - round) * (share * 2 - 1), z: side * depth, nx: 0, nz: side }))
     // Around the end of the slot, from the front to the back.
-    add(25, (share) => {
+    add(61, (share) => {
       const straight = depth - round
       const length = Math.PI * round + 2 * straight
       const way = share * length
@@ -158,33 +194,19 @@ export function addThroat(brass: SolidBuilder) {
       const z = way < arc ? straight : way < arc + 2 * straight ? straight - (way - arc) : -straight
       return { x: side * (width - round + round * Math.sin(turn)), z: z + round * Math.cos(turn), nx: side * Math.sin(turn), nz: Math.cos(turn) }
     })
-    addScrewOnTop(brass, side * (width + end * 0.55), SLOT.height, 0, 1.9, side * 0.5)
   }
 }
 
-/** One side of the rail as [distance to its middle, y]: a flat strip on the wood, and a round bead on it for the shoe that runs there. */
-const STRIP = [[DESK.rail.base, -0.05], [DESK.rail.base, 0.25], [4.7, 0.4]] as const
-const BEAD_ON_STRIP = [[DESK.rail.bead, 0.4], [DESK.rail.bead, 0.8], [1.42, 1.15], [0.95, 1.52], [0, DESK.rail.height]] as const
-
-/** The rail along the desk top, with a block at each end that stops what runs on it. */
-export function addRail(brass: SolidBuilder) {
-  const { left, right, z, base, stop } = DESK.rail
-  // Two pieces: the collision check sees each one as solid from its front to its back.
-  for (const side of [STRIP, BEAD_ON_STRIP]) {
-    const front = side.map(([away, y]) => [z + away, y] as const)
-    const back = side.filter(([away]) => away > 0).map(([away, y]) => [z - away, y] as const)
-    brass.molding([...front, ...back.reverse()], left - stop, right + stop, 887)
-  }
-  for (const [from, middle] of [[left - stop, left - stop / 2], [right, right + stop / 2]] as const) {
-    brass.block({ x: from, y: 0, z: z - base - 0.8, width: stop, height: 5.4, depth: 2 * base + 1.6, bevel: 1.1, grain: 'z', seed: 889 })
-    addScrewOnTop(brass, middle, 5.4, z, 1.9, 0.6)
-  }
-}
-
-/** A screw that looks up. */
+/** A screw that looks up. Its slot follows the round head. */
 export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number, radius = 1.3, turn = x) {
   brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 1)
-  brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 1)
+  const slot = new PlaneGeometry(radius * 1.8, radius * 0.3, 8, 1).rotateX(-Math.PI / 2)
+  const position = slot.getAttribute('position')
+  for (let index = 0; index < position.count; index++) {
+    const away = Math.hypot(position.getX(index), position.getZ(index)) / radius
+    position.setY(index, 0.5 * radius * Math.sqrt(Math.max(0, 1 - away * away)) + 0.03)
+  }
+  brass.add(slot, at(x, y, z).multiply(new Matrix4().makeRotationY(turn)), 0.12)
 }
 
 /** The penholder of black rubber as [radius, way along the pen]. It is thickest where the fingers hold it. */
@@ -217,15 +239,16 @@ interface Fade {
 }
 type Point = readonly [x: number, y: number, z: number]
 
-/** Shadows that are dark at one edge and end softly, for `footShade`: the edge of the picture of a round shadow, stretched along a line. */
-export function fades(parts: readonly Fade[]): BufferGeometry {
+/** Shadows that are dark at one edge and end softly, for `footShade`: the edge of the picture of a round shadow, stretched along a line. @param strength how dark they are, up to 1 */
+export function fades(parts: readonly Fade[], strength = 1): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
   for (const { dark, clear } of parts) {
     const start = positions.length / 3
     for (const point of [...dark, ...clear]) positions.push(...point)
-    uvs.push(0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 1)
+    const full = 1 - strength / 2
+    uvs.push(0.5, full, 0.5, full, 0.5, 1, 0.5, 1)
     indices.push(start, start + 2, start + 1, start + 1, start + 2, start + 3)
   }
   const geometry = new BufferGeometry()
