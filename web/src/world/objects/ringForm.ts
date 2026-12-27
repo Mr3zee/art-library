@@ -2,7 +2,7 @@ import { CircleGeometry, CylinderGeometry, SphereGeometry, type BufferGeometry }
 import { at, facing } from './parts.ts'
 import { nailHead } from './roundHead.ts'
 import { tube } from './shapes.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 
 /**
  * A pin in the wall with a flat round head. Strings lie on its shaft, behind the head. The origin is on the shaft.
@@ -17,11 +17,14 @@ export function addKnot(twine: SolidBuilder, x: number, y: number, z: number) {
   twine.add(new SphereGeometry(STRING_MM * 2.1, 14, 10).scale(1, 0.85, 0.7), at(x, y, z + 0.3))
 }
 
-export function buildPin(): BufferGeometry {
+/** @param owner the object whose string lies on the pin. The mesh of another object can draw the pin. */
+export function buildPin(owner: string): BufferGeometry {
   const pin = new SolidBuilder()
   pin.add(new CylinderGeometry(PIN.radius, PIN.radius, 8, 16), facing(0, 0, 0))
   pin.add(nailHead(PIN.head, PIN.flat), facing(0, 0, PIN.z))
-  return pin.build()
+  const geometry = pin.build()
+  geometry.userData['parts'] = (geometry.userData['parts'] as SolidPart[]).map((part) => ({ ...part, owner }))
+  return geometry
 }
 
 /** One string from an end of a holder over the nail to its other end. The origin is the nail, and the middle of the holder is `drop` below it. */

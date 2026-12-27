@@ -59,6 +59,9 @@ interface Volume extends Solid {
   isFlying: boolean
 }
 
+/** The two corners of a piece, and its owner if another object draws it. */
+type Piece = readonly [low: Vector3, high: Vector3, owner: string | undefined]
+
 interface Source {
   mesh: Mesh
   kind: Kind
@@ -78,7 +81,7 @@ export class CollisionCheck {
   private readonly found = new Map<string, Collision>()
   private readonly cache = new Map<string, Volume[]>()
   private readonly marks = new Map<string, string>()
-  private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: [Vector3, Vector3][] }>()
+  private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: Piece[] }>()
   private samples = 0
   private time = 0
   private cost = 0
@@ -272,10 +275,10 @@ export class CollisionCheck {
     if (old && this.marks.get(mesh.uuid) === mark) return old
     const parts = this.partsOf(mesh.geometry)
     const volumes = instances.flatMap((matrix) =>
-      parts.flatMap(([low, high]): Volume[] => {
+      parts.flatMap(([low, high, other]): Volume[] => {
         const solid = box(matrix.elements, [low.x, low.y, low.z], [high.x, high.y, high.z])
         if (range && (solid.max[1] < range[0] || solid.min[1] > range[1])) return []
-        return [{ ...solid, name, kind, owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
+        return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
       }),
     )
     this.cache.set(mesh.uuid, volumes)
@@ -284,13 +287,13 @@ export class CollisionCheck {
   }
 
   /** The boxes of the pieces in a geometry. A geometry of another source is one piece. A thing that bends gets new ones with each new form. */
-  private partsOf(geometry: BufferGeometry): [Vector3, Vector3][] {
+  private partsOf(geometry: BufferGeometry): Piece[] {
     const known = this.parts.get(geometry)
     const version = versionOf(geometry)
     if (known && known.version === version) return known.boxes
     const position = geometry.getAttribute('position')
     const ranges = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
-    const boxes = ranges.map(({ start, end, back }): [Vector3, Vector3] => {
+    const boxes = ranges.map(({ start, end, back, owner }): Piece => {
       const low = new Vector3(Infinity, Infinity, Infinity)
       const high = new Vector3(-Infinity, -Infinity, -Infinity)
       const point = new Vector3()
@@ -300,7 +303,7 @@ export class CollisionCheck {
         high.max(point)
       }
       if (back !== undefined) low.z = Math.min(low.z, back)
-      return [low, high]
+      return [low, high, owner]
     })
     this.parts.set(geometry, { version, boxes })
     return boxes

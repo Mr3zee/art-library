@@ -126,7 +126,7 @@ export class LabelRing implements Body {
     const half = TAG.width / 2 + 2
     this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, 7, 8)))
     const pin = sparePin(room).sub(this.hook)
-    this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin().translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
+    this.hookMesh = new Mesh(joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)]), materials.ringBrass)
     this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
     this.allBrass = new Mesh(new BufferGeometry(), materials.ringBrass)
     this.allPapers = new Mesh(new BufferGeometry(), materials.oldLabel)

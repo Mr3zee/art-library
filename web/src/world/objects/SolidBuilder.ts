@@ -72,6 +72,8 @@ export interface SolidPart {
   end: number
   /** The back of a molding. Its geometry is only the front. */
   back?: number
+  /** The object that the piece belongs to, if another object draws it. */
+  owner?: string
 }
 
 /**
