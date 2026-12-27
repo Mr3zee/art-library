@@ -9,7 +9,23 @@ import { STAGES } from './src/world/first/progress.ts'
 import { ABOVE, BANDS, placeCloth } from './src/world/first/roll.ts'
 
 /** The wood of the shutter in `slats.webp`. One picture has the length of one tile of the grain, so it repeats without a seam. */
-export const SLATS = { count: 6, width: 1300, height: 34, pixels: { width: 720, height: 204 } }
+export const SLATS = { count: 11, width: 1300, height: 34, pixels: { width: 640, height: 374 } }
+
+/** Each time the picture comes again above itself, it starts at another place, so no knot is above its own twin. */
+const SHIFTS = [0, 437, 871]
+const slats = [
+  ...SHIFTS.map((shift, index) => `var(--wood) ${String(shift)}px calc(100% - ${String(index * SLATS.count * SLATS.height)}px) / ${String(SLATS.width)}px ${String(SLATS.count * SLATS.height)}px repeat-x`),
+  `var(--wood) 50% 100% / ${String(SLATS.width)}px ${String(SLATS.count * SLATS.height)}px`,
+].join(', ')
+
+/** The shade of the drum goes so far below it, in pixels. It is higher than the rail, so the rail gets dark from its upper edge down. */
+const SHADE = 170
+
+/**
+ * The fibers of the rail. The browser draws them in the size of the screen, so they are sharp beside the brass on each screen. The picture of the wood is
+ * so much larger there that it has only the soft figure.
+ */
+const FIBERS = '<svg width="100%" height="100%"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".006 .6" numOctaves="3"/><feColorMatrix values="0 0 0 0 .01 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.62"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>'
 
 /** Without the app, the paper with the link to try again comes after this time. */
 const LIMIT_S = 20
@@ -75,9 +91,9 @@ export function firstPicture(): Plugin {
 /** @param hasChoice the page knows both signs of progress */
 export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
   const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
-  const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
+  const things = `${plate()}<i class="first-rail">${FIBERS}<i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
   const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
-  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '') + curtainStyles(tokens)).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${curtain()}${note()}</div>`
+  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '') + curtainStyles(tokens)).replace(/\s*\n\s*/g, '').replace(/([:;,{]) +/g, '$1').replace(/;? *}/g, '}').replace(/ \/ /g, '/').replace(/([ (,:-])0\./g, '$1.')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${curtain()}${note()}</div>`
 }
 
 const px = (value: number) => `${String(value)}px`
@@ -85,7 +101,6 @@ const px = (value: number) => `${String(value)}px`
 function styles(tokens: Tokens): string {
   const slat = px(SLATS.height)
   const dark = tokens['color.shadow']
-  const tile = `${px(SLATS.width)} ${px(SLATS.count * SLATS.height)}`
   const wood = `url(data:image/webp;base64,${readFileSync(new URL('src/world/first/slats.webp', import.meta.url)).toString('base64')})`
   // The fill of the slot and the knob have the same way and the same transition, so they are one motion.
   // From below: the gap, the shade under the round front, the lit upper edge, and the shade before the next gap.
@@ -104,12 +119,12 @@ function styles(tokens: Tokens): string {
     .first-band { left: 0; right: 0; overflow: clip; }
     .first-cloth { left: 0; right: 0; height: calc(100cqh + ${px(ABOVE)}); transform-origin: 0 ${px(ABOVE)}; pointer-events: auto; touch-action: none; }
     ${bands.join('')}
-    .first-slats { inset: 0 0 var(--rail); background: radial-gradient(120% 90% at 62% 30%, #0a04002e, #0a040073 55%, #080300cc), ${form}, var(--wood) 50% 100% / ${tile}; }
+    .first-slats { inset: 0 0 var(--rail); background: radial-gradient(120% 90% at 62% 30%, #0a04002e, #0a040073 55%, #080300cc), ${form}, ${slats}; }
     .first-leaks { inset: 0; opacity: calc(0.15 + 0.6 * var(--first-progress)); }
     .first-leaks > i { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${slat}); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000); opacity: 0.8; }
-    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201d9, #05020180 30%, #05020126 70%, #05020100); }
+    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + SHADE)}; background: linear-gradient(#050201f5, #050201c7 14%, #0502018c 30%, #0502014d 50%, #0502011f 74%, #0000); }
     .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
-    .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
+    .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / calc(1300 * var(--u)) calc(${String(SLATS.count * 57)} * var(--u)); box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
     .first-gauge { left: 50%; top: calc(13 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(19 * var(--u)); translate: -50% 0; border-radius: 3px; background:
       radial-gradient(circle at calc(8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
       radial-gradient(circle at calc(100% - 8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
@@ -148,12 +163,12 @@ const brassOf = (id: string) => `<linearGradient id="${id}" x2="0" y2="1"><stop 
 
 function plate(): string {
   const screws = [14, 236].map((x) => `<circle cx="${String(x)}" cy="37" r="4.2" fill="#c99b4b" stroke="#4d3510"/><path d="M${String(x - 3)} 35l6 4" stroke="#3a260a" stroke-width="1.4"/>`).join('')
-  const text = (y: number, fill: string) => `<text x="125" y="${String(y)}" text-anchor="middle" font-family="Georgia,serif" font-size="25" letter-spacing="2" fill="${fill}">Art Library</text>`
-  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brassOf('first-brass')}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.5" y="8.5" width="199" height="57" rx="3" fill="none" stroke="#4d3510" stroke-opacity=".7"/><path d="M26 66.500h198" stroke="#f3d998" stroke-opacity=".5"/>${screws}${text(47, '#f3d99899')}${text(46, '#2c1c07')}</svg>`
+  const text = (y: number, fill: string) => `<text x="125" y="${String(y)}" fill="${fill}">Art Library</text>`
+  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brassOf('first-brass')}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.5" y="8.5" width="199" height="57" rx="3" fill="none" stroke="#4d3510b3"/><path d="M26 66.5h198" stroke="#f3d99880"/>${screws}<g text-anchor="middle" font-family="Georgia,serif" font-size="25" letter-spacing="2">${text(47, '#f3d99899')}${text(46, '#2c1c07')}</g></svg>`
 }
 
 const pull = () =>
-  '<svg class="first-pull" viewBox="0 0 132 34"><path d="M2 3q0-2 2-2h124q2 0 2 2v3q-4 26-40 27H42Q6 32 2 6z" fill="url(#first-brass)" stroke="#3d290c"/><path d="M8 7h116" stroke="#f6e0a8" stroke-opacity=".7"/><path d="M30 31q36 3 72 0" stroke="#2a1a05" stroke-width="3" stroke-opacity=".6" fill="none"/></svg>'
+  `<svg class="first-pull" viewBox="0 0 132 34"><defs><path id="cup" d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z"/><linearGradient id="first-cup" x2="0" y2="1"><stop stop-color="#7a5620"/><stop offset=".16" stop-color="#d9b25e"/><stop offset=".3" stop-color="#fff1c4"/><stop offset=".4" stop-color="#cf9f48"/><stop offset=".72" stop-color="#7d5822"/><stop offset="1" stop-color="#3d290c"/></linearGradient><linearGradient id="first-turn"><stop stop-color="#2a1a05" stop-opacity=".75"/><stop offset=".2" stop-color="#2a1a05" stop-opacity="0"/><stop offset=".8" stop-color="#2a1a05" stop-opacity="0"/><stop offset="1" stop-color="#2a1a05" stop-opacity=".8"/></linearGradient></defs><rect x="1" y="1" width="130" height="9" rx="2.5" fill="url(#first-brass)" stroke="#3d290c"/>${[8, 124].map((x) => `<circle cx="${String(x)}" cy="5.5" r="2.6" fill="#d5ab58" stroke="#4d3510"/><path d="M${String(x - 2)} 6.500l4-2" stroke="#3a260a"/>`).join('')}<use href="#cup" fill="url(#first-cup)" stroke="#3d290c"/><use href="#cup" fill="url(#first-turn)"/><path d="M25 27q41 6 82 0-6 5-14 5.5-27 2-54 0Q31 32 25 27z" fill="#120901"/><path d="M26 27.500q40 5.5 80 0" stroke="#f0cf86" stroke-width="1.2" fill="none"/></svg>`
 
 /** A link to the page itself loads it again, also without a script. */
 const note = () =>

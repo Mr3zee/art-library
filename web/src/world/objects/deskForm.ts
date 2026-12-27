@@ -91,12 +91,11 @@ function buildNose(): BufferGeometry {
   for (let index = 0; index < uv.count; index++) {
     const across = uv.getY(index)
     const isFlat = index >= uv.count - 4
-    uv.setXY(index, uv.getX(index) * (isFlat ? 1 : FINER.along) * 10, (Math.min(across, flat) * FINER.across + Math.max(0, across - flat) + FINER.start) * 5)
+    uv.setXY(index, uv.getX(index) * (isFlat ? 1 : FINER.along) * 10, (Math.min(across, flat) * FINER.across + Math.max(0, across - flat)) * 5)
   }
   return nose
 }
-/** `start` turns the only knot of the picture to the lower side of the bar, or it would come again at each step along the edge. */
-const FINER = { along: 7, across: 6, start: 0.362 }
+const FINER = { along: 7, across: 6 }
 
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {

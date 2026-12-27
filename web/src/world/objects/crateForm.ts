@@ -9,8 +9,14 @@ import type { Room } from '../room.ts'
  */
 export const CRATE = { back: -122, depth: 198, board: 5, post: 9 } as const
 
+/** The crate is so far over the floor. */
+export const CRATE_LIFT_MM = 0.8
+
+/** The posts go down so far below the floor, beside the beams of the opening. Each post is nailed to one. */
+export const POST_BELOW_MM = 16
+
 /** The upper side of the bottom, from the floor of the room. */
-export const CRATE_BOTTOM_MM = 0.8 + 2 + CRATE.board
+export const CRATE_BOTTOM_MM = CRATE_LIFT_MM + 2 + CRATE.board
 
 /** The items lean a little to the right, on the side of the crate or on each other. */
 export const LEAN = -0.045
