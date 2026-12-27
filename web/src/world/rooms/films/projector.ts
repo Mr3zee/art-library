@@ -75,7 +75,7 @@ function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   // The front is pressed sheet, so a line of light goes over it.
   const crown = 0.22
   for (const z of [0, -17]) {
-    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 52 : 36, around: farFacets(radius) }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 40 : 28, around: farFacets(radius) }), chain(place, at(0, 0, z - 1.6)))
     steel.add(ring(radius - 0.8, 1.5), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.

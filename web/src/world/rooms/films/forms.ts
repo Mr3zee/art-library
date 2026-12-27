@@ -305,7 +305,7 @@ export const plain = (geometry: BufferGeometry): BufferGeometry => {
 }
 
 /** The largest distance between a facet of a far thing and the real curve, in millimeters: a half of a pixel in a picture with 4 times the size of the room. */
-const FAR_CHORD = 0.05
+const FAR_CHORD = 0.08
 /** A number of facets with a corner at each of the four sides, so a round piece has its full width there. */
 export const farFacets = (radius: number) => 4 * Math.max(4, Math.ceil(Math.PI / Math.acos(1 - FAR_CHORD / Math.max(1, radius)) / 4))
 /** Two parts of a profile with a larger angle between them have an edge. It is a cosine. */
