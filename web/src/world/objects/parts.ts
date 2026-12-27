@@ -41,13 +41,16 @@ export function addRules(paper: SolidBuilder, { left, right, top, bottom, z }: {
 }
 const RULES = { head: 6, step: 4 }
 
+/** The dark slot is so far over the head of its screw. Nearer to it, the graphics card can't tell which of the two is in front, and the ends of the slot get teeth. */
+const SLOT_MM = 0.13
+
 /** A screw with a slot, which goes over the round of its head. */
 export function addScrew(brass: SolidBuilder, x: number, y: number, z: number, radius: number, angle: number) {
   // The gap around the head is dark.
   brass.add(screwHead(radius), facing(x, y, z), (px, _, pz) => (Math.hypot(px, pz) > radius * 0.97 ? 0.35 : 0.95))
   const slot = new PlaneGeometry(radius * 1.72, radius * 0.27, 2, 1)
   const position = slot.getAttribute('position')
-  for (let index = 0; index < position.count; index++) position.setZ(index, radius * (heightOfSlot(Math.abs(position.getX(index)) / radius) + 0.025))
+  for (let index = 0; index < position.count; index++) position.setZ(index, radius * heightOfSlot(Math.abs(position.getX(index)) / radius) + SLOT_MM)
   brass.add(slot, at(x, y, z).multiply(new Matrix4().makeRotationZ(angle)), 0.12)
 }
 

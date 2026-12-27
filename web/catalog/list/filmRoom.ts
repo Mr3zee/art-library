@@ -1,5 +1,5 @@
-import { clicked, drag, failing, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, turned, turnedTimes, word } from '../drives.ts'
-import { inCrate, neighbors, oneWith, stackOf, titled } from '../pick.ts'
+import { clicked, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, turned, turnedTimes, wheeled, word } from '../drives.ts'
+import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
 import type { WorldElement } from '../types.ts'
 
 const ROOM = '/?room=films'
@@ -18,6 +18,20 @@ const SERIES = 'The Turnip Commission'
 /** Nobody watched an episode of it. */
 const NEW_SERIES = 'Seven Clerks and a Volcano'
 const LONG_SERIES = 'The Bramblewick Almanac Hour'
+const TROLLEY = ['piece:cart', 'piece:cart boards', 'piece:cart carrier', 'objects.sign', 'objects.cartLever'] as const
+/** The trolley and the cabinet, for a thing that goes from one to the other. */
+const TROLLEY_AND_CABINET = [...TROLLEY, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'] as const
+/** The library with 300 films has more boards on the trolley than the reader sees. */
+const LONG_TROLLEY = '/?room=films&books=300'
+const ON_TROLLEY = 'On the wishlist trolley'
+const NEW_CARD = '.catalog-card:not([inert])'
+/** The case of a series on the trolley. It is folded there. */
+const TROLLEY_CASE = 'The Long Tea Interval'
+const LAST_ON_BOARD: Pick = (items) => {
+  const last = items.filter(({ board }) => board === 'cart 1').at(-1)
+  if (!last) throw new Error('The trolley has nothing on its first board.')
+  return [last]
+}
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 
@@ -32,8 +46,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'With a name' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
-    states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'Under the pointer', pointer: hovered('lever') }],
+    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
+    states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The crank and the counter', near: [0.5, 0.8], turn: null }, { name: 'Under the pointer', pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
   {
@@ -42,13 +56,37 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
   },
   {
-    ...NO_WORDS, id: 'films-trolley', name: 'Trolley of the wishlist', room: 'films', zone: 'Trolley', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:cart', 'piece:cart boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.2, 0.1] }], motions: [],
+    ...NO_WORDS, id: 'films-trolley', name: 'Trolley of the wishlist', room: 'films', zone: 'Trolley', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:cart', 'piece:cart boards', 'piece:cart carrier'], ground: 'floor',
+    states: [
+      { name: 'Empty', near: [0.2, 0.1] },
+      { name: 'With cans and a folded case', parts: TROLLEY, itemsOf: ['cart'], near: [0.4, 0.3] },
+      { name: 'Full, with more boards than the reader sees', url: LONG_TROLLEY, parts: TROLLEY, itemsOf: ['cart'], near: [0.4, 0.7] },
+    ],
+    motions: [
+      { name: 'The cans scroll', how: 'Turn the mouse wheel over the trolley, or swipe over it with a finger.', url: LONG_TROLLEY, parts: TROLLEY, itemsOf: ['cart'], play: wheeled('cart', 120) },
+      { name: 'The lever scrolls the cans', how: 'Pull the lever of the trolley down, and let it go.', url: LONG_TROLLEY, parts: TROLLEY, itemsOf: ['cart'], play: (page, step) => pull(page, step, 'cart-lever', { x: 0, y: 45 }) },
+      { name: 'The cans scroll while a can waits at the edge', how: 'Drag a can to the lower edge of the trolley, hold it there, and let it go.', url: LONG_TROLLEY, parts: TROLLEY, itemsOf: ['cart'], play: async (page, step) => {
+        const from = await placeOf(page, LAST_ON_BOARD)
+        const { bottom } = await page.evaluate(() => window.room.openings.cart)
+        await page.mouse.move(from.x, from.y)
+        await page.mouse.down()
+        await glide(page, step, from, { x: from.x, y: bottom - 4 }, 40)
+        await step(60)
+        await page.mouse.up()
+      } },
+      { name: 'A can gets another place', how: 'Drag a can to another place on the trolley.', parts: TROLLEY, itemsOf: ['cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Velocity of Marmalade'), await pointOf(page, 'Thunder Is a Slow Translator')) } },
+      { name: 'A can goes to a shelf', how: 'Drag a can from the trolley to a shelf. It belongs to the library then.', parts: TROLLEY_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Velocity of Marmalade'), await pointOf(page, 'Moths over Ostrava Lane'), 50) } },
+      { name: 'A folded case goes to a shelf', how: 'Drag the case from the trolley to a shelf.', parts: TROLLEY_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, TROLLEY_CASE), await pointOf(page, 'Pigeon Ambassador'), 50) } },
+      { name: 'A new can comes from the drawer', how: 'Write the card of a film at the orange drawer, and press "On the wishlist trolley".', parts: [...TROLLEY, 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-7'), filled(/^Title$/, 'Second Try', NEW_CARD), word(/^Write it down/, NEW_CARD), (page) => page.getByRole('button', { name: ON_TROLLEY }).first().waitFor()), play: word(ON_TROLLEY, NEW_CARD) },
+      { name: 'Pushes a can of the library back', how: 'Drag a can of the library to the trolley, and let it go.', parts: TROLLEY_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, FILM), await pointOf(page, 'Velocity of Marmalade'), 50) } },
+    ],
   },
   {
     ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign', 'piece:cart', 'piece:cart boards'], fit: ['objects.sign'], context: 'The trolley that it stands on.', ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', context: 'The two brass clamps hold it on a post of the trolley, which is not here.', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
+    ...NO_WORDS, id: 'films-trolley-lever', name: 'Lever of the trolley', room: 'films', zone: 'Trolley', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.cartLever'], ground: 'air', context: 'The two brass clamps hold it on a post of the trolley, which is not here.', states: [{ name: 'At rest', near: [0.5, 0.8] }, { name: 'Under the pointer', pointer: hovered('cart-lever') }],
+    motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'cart-lever', { x: 0, y: 45 }) }],
   },
   {
     ...NO_WORDS, id: 'films-lamp', name: 'Orange dome lamp', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/LampObject.ts'], url: ROOM, parts: ['objects.lamp'], ground: 'air',
@@ -92,7 +130,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
+    ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/filmWay.ts', 'world/rooms/films/floorCable.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The glass of the lens', turn: [-62, 6] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [24, 8], states: [{ name: 'At rest', near: [0.3, 0.6] }], motions: [],

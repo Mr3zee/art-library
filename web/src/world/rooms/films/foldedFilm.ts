@@ -24,8 +24,10 @@ export interface FilmWay {
 
 export const FILM_THICK = 0.3
 /** The film from the front of the sprocket to the slot in the plate. */
-const AROUND = 1.28
+export const AROUND = 1.28
 const DIAGONAL = Math.SQRT1_2
+/** The slope of the light at the two edges of the film. */
+const CURL = 0.4
 
 type Placed = readonly [x: number, y: number, z: number, nx: number, ny: number, nz: number]
 
@@ -99,10 +101,16 @@ class Mesh {
 function onFace(way: FilmWay, x: number, y: number, off: number): Placed {
   const [px, py, pz, nx, ny, nz] = placeOnFilm(way, x, y)
   const face = Math.sign(off)
-  return [px + nx * off, py + ny * off, pz + nz * off, nx * face, ny * face, nz * face]
+  // A film curls across its width, so a lamp is a soft line along it. The curl is too low to see in the form, so only the light has it.
+  const [lx, ly, lz] = placeOnFilm(way, x - 0.05, y)
+  const [rx, ry, rz] = placeOnFilm(way, x + 0.05, y)
+  const curl = ((x / way.width) * 2 - 1) * CURL * 10
+  const [cx, cy, cz] = [nx + (rx - lx) * curl, ny + (ry - ly) * curl, nz + (rz - lz) * curl]
+  const long = Math.hypot(cx, cy, cz) * face
+  return [px + nx * off, py + ny * off, pz + nz * off, cx / long, cy / long, cz / long]
 }
 
-/** The strip with its two faces and its two cut edges. */
+/** The strip with its two faces and its two cut edges. The two rows of holes are open: `FilmPrint` has the film between two holes. */
 export function foldedFilm(way: FilmWay, fine = 1): BufferGeometry {
   const { width, axis } = way
   const { from, to } = endsOf(way)
@@ -116,7 +124,14 @@ export function foldedFilm(way: FilmWay, fine = 1): BufferGeometry {
   lines.slice(1).forEach((until, index) => {
     const start = lines[index] ?? until
     const along = (x: number, v: number) => start.y - start.lean * x + (until.y - until.lean * x - start.y + start.lean * x) * v
-    for (const face of [1, -1]) mesh.patch((u, v) => onFace(way, u * width, along(u * width, v), (face * FILM_THICK) / 2), 1, 1, 1, face === 1)
+    for (const [left, right] of [[0, HOLE.margin], [HOLE.margin + HOLE.width, width - HOLE.margin - HOLE.width], [width - HOLE.margin, width]] as const) {
+      for (const face of [1, -1]) {
+        mesh.patch((u, v) => {
+          const x = left + u * (right - left)
+          return onFace(way, x, along(x, v), (face * FILM_THICK) / 2)
+        }, right - left > 2 ? 4 : 1, 1, 1, face === 1)
+      }
+    }
     for (const x of [0, width]) {
       mesh.patch((u, v) => {
         const [px, py, pz, nx, ny, nz] = placeOnFilm(way, x, along(x, v))
@@ -132,9 +147,13 @@ export function foldedFilm(way: FilmWay, fine = 1): BufferGeometry {
 /** The distance of two holes, and of two frames. */
 export const HOLE_MM = 3.8
 export const FRAME_MM = 2 * HOLE_MM
-const HOLE = { width: 1.8, height: 1.9, margin: 1 }
+/** `from`: the lower end of the first hole of a frame. */
+const HOLE = { width: 1.8, height: 1.9, margin: 1, from: 0.95 }
+/** The middles of the two rows of holes, from the left edge, and the first hole from the lower end of the strip. The teeth of the sprocket are in them. */
+export const HOLE_ROWS = (width: number) => [HOLE.margin + HOLE.width / 2, width - HOLE.margin - HOLE.width / 2] as const
+export const FIRST_HOLE = HOLE.from + HOLE.height / 2
 
-/** The frames and the holes of the strips of one loop. `move` puts them on their places along it, so they go around the bar and into the slot. */
+/** The frames of the strips of one loop, and the film between their holes. `move` puts them on their places along it, so they go around the bar and into the slot. */
 export class FilmPrint {
   readonly geometry: BufferGeometry
   private readonly ways: readonly FilmWay[]
@@ -183,9 +202,9 @@ function drawPrint(mesh: Mesh, way: FilmWay, shift: number) {
     const faces = start > turn + width * 1.6 ? [-1] : start < turn - width * 1.2 ? [1] : [1, -1]
     const frame = slot - done
     for (const face of faces) {
-      const patch = (left: number, bottom: number, wide: number, tall: number, tint: number) => {
+      const patch = (left: number, bottom: number, wide: number, tall: number, tint: number, over = 0.08) => {
         const [floor, top] = [bottom, bottom + tall].map((value) => Math.max(from, Math.min(to, value))) as [number, number]
-        const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.08))
+        const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + over))
         if (!isBent) {
           mesh.patch((u, v) => place(left + u * wide, floor + v * (top - floor)), 1, isRound ? 4 : 1, tint, face === 1)
           return
@@ -209,7 +228,7 @@ function drawPrint(mesh: Mesh, way: FilmWay, shift: number) {
       const side = HOLE.margin + HOLE.width + 1.1
       patch(side, y + 0.6, width - 2 * side, ground, tone * 0.34)
       patch(side, y + 0.6 + ground, width - 2 * side, FRAME_MM - 1.2 - ground, tone)
-      for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + 0.95, HOLE.width, HOLE.height, 0.07)
+      for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + HOLE.from + HOLE.height, HOLE.width, HOLE_MM - HOLE.height, 1, 0)
     }
   }
 }
