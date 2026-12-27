@@ -645,6 +645,8 @@ export class PulledBook {
       this.tailShade = shade
       group.add(head, shade, tail)
       this.tail = tail
+      // As on the shelf, see `PartOfKind.isShadowDrawn`.
+      head.castShadow = false
       this.head = head
       this.ribbonMeshes = [head, tail]
       this.ribbons = this.ribbonMeshes.map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)

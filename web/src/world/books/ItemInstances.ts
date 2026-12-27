@@ -90,6 +90,7 @@ export class ItemInstances {
     this.covers = covers
     this.parts = kind.parts.map((rules) => {
       const part = new Part(rules.createGeometry(), rules.materialOf(materials), materials.bookShadow, rules.hasPictures === true || rules.printOf !== undefined, materials.book)
+      part.mesh.castShadow = rules.isShadowDrawn !== true
       this.group.add(part.mesh)
       return { rules, part }
     })

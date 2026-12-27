@@ -91,6 +91,7 @@ export const bookParts: readonly PartOfKind[] = [
     triangles: TRIANGLES.headRibbon,
     materialOf: ({ ribbon }) => ribbon,
     isCloth: true,
+    isShadowDrawn: true,
     around: ribbonAround,
     of: (book, { height }) => {
       const color = ribbonColor(book, new Color())

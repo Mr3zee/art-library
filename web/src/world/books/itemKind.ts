@@ -61,6 +61,11 @@ export interface PartOfKind {
   readonly isCloth?: true
   /** The part is there only while the item shows its front, and it unfolds while the item turns. */
   readonly shownOn?: 'front'
+  /**
+   * The cover draws the soft shadow of this part, so the part casts none. A thin thing that lies almost on the cover has only spots in the picture of
+   * the shadows, where it is a little away from the cover.
+   */
+  readonly isShadowDrawn?: true
   /** The part goes around the head of the item while the item turns its front to the reader. @param turned how far it is turned, from 0 to 1 */
   readonly around?: (item: BookView, turned: number) => { x: number; z: number; angle: number; deep: number }
   /** The last two numbers of the attribute `shares` when they change with the turn. */
