@@ -141,6 +141,8 @@ class PhoneObject implements Body {
       papers.push(createPaper(DIGIT.side, DIGIT.side, this.sheet.rectOf(1 + others.length + hole)).translate(x, DIAL.y + y + DIGIT.side / 2, FACE_Z + DIGITS_MM))
     }
     this.label = new Mesh(joinGeometries(papers), this.material)
+    // The box of the geometry has the dial in it. This is the place of the words alone.
+    this.label.geometry.userData['words'] = new Box3().setFromObject(new Mesh(papers[0]))
     for (const paper of papers) paper.dispose()
     this.label.receiveShadow = true
     this.group.add(this.label)

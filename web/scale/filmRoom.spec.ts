@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import type { InstancedMesh, Mesh, Object3D } from 'three'
+import type { Box3, InstancedMesh, Mesh, Object3D } from 'three'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
@@ -177,7 +177,8 @@ for (const language of ['', 'language=test']) {
             engine.objects[role].group.traverseVisible((mesh: Shown) => {
               if (!mesh.geometry || mesh.material !== Reflect.get(engine.materials, material)) return
               mesh.geometry.computeBoundingBox()
-              const box = mesh.geometry.boundingBox
+              // The digits on the dial of the phone are in one mesh with its sign.
+              const box = (mesh.geometry.userData['words'] as Box3 | undefined) ?? mesh.geometry.boundingBox
               const place = mesh.matrixWorld.clone()
               // The last drawer has the longest text.
               if (mesh.count !== undefined && mesh.getMatrixAt) {
