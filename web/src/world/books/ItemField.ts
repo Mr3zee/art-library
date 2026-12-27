@@ -1213,11 +1213,14 @@ export class ItemField {
     return true
   }
 
-  /** The items near the view whose cover has no print and gets no picture. The ones in the view are the first. */
+  /**
+   * The items near the view whose cover has no print. The ones in the view are the first. An item that the reader sees keeps its look when its
+   * picture arrives, so it doesn't wait for the picture. The other ones do.
+   */
   private withoutPrint(): Actor[] {
-    const bare = [...this.actors.values()].filter(({ picture, place: { book } }) => picture === null && !this.covers.isLoading(book))
-    const isSeen = ({ place }: Actor) => this.boards.isInView(place)
-    return [...bare.filter(isSeen), ...bare.filter((actor) => !isSeen(actor))]
+    const bare = [...this.actors.values()].filter(({ picture }) => picture === null)
+    const isSeen = ({ place }: Actor) => !this.motor.isHurried && this.boards.isInView(place)
+    return [...bare.filter(isSeen), ...bare.filter((actor) => !isSeen(actor) && !this.covers.isLoading(actor.place.book))]
   }
 
   /**
@@ -1354,6 +1357,8 @@ export class ItemField {
       this.motor.redraw()
     }
     this.notePlainBooks()
+    // The shutter still hides the room, so all of them can come together.
+    this.print(this.withoutPrint().filter(({ place }) => this.boards.isInView(place)))
     this.printMoving()
   }
 

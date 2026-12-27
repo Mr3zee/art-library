@@ -1,24 +1,18 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Object3D } from 'three'
-import { tokens } from '../../design/design.ts'
+import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Material, type Object3D } from 'three'
+import { hash } from '../../design/noise.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
 import { within, type Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solids.ts'
-import { Spring, type Motor } from '../springs.ts'
+import type { Motor } from '../springs.ts'
 import { halfOf, tearLine } from '../papers/tearLine.ts'
+import { fallOf, type HalfPlace } from './tornFall.ts'
 
 const TILE = { width: 1300, height: 325 }
-/** The hands pull the halves apart for this part of the motion. Then the halves fall below the window. */
-const APART = 0.42
-const FALL = { duration: (tokens['motion.turn'] / 1000) * 2.2, bounce: 0 }
-
-/** Where a half is, in units of the card. The angle is clockwise. */
-export interface HalfPlace {
-  x: number
-  y: number
-  angle: number
-}
+/** The torn edge: the light fibers of the paper stand out of it, and the sheet in an envelope tears beside its envelope. */
+const FIBERS = [{ wide: 1.1, tint: 1.12, z: -0.06, salt: 7 }, { wide: 2.6, tint: 1.02, z: -0.12, salt: 11 }]
 
 /** One sheet of the thing that tears. The outline is in parts of its width and height, clockwise, and it is convex. */
 export interface Layer {
@@ -70,6 +64,32 @@ export function cutPaper(outline: readonly Point[], width: number, height: numbe
   return geometry.translate(0, 0, z)
 }
 
+interface TornOptions {
+  layers?: readonly Layer[]
+  material?: Material
+  /** Another sheet is in it, as in an envelope. */
+  hasSheet?: boolean
+}
+
+/** The fibers along a torn edge. They go under the other half, so they show only when it is away. */
+function fibersOf(line: readonly Point[], side: 'left' | 'right', width: number, height: number, { wide, tint, z, salt }: (typeof FIBERS)[number]): BufferGeometry {
+  const sign = side === 'left' ? 1 : -1
+  const places = line.flatMap(({ x, y }, index) => {
+    const [inner, down] = [(x - 0.5) * width, (0.5 - y) * height]
+    return [[inner - sign * 0.3, down], [inner + sign * wide * (0.35 + 0.65 * hash(index, salt, side === 'left' ? 1 : 2)), down]] as const
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(places.flatMap(([x, y]) => [x, y, z])), 3))
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(places.flatMap(() => [0, 0, 1])), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(places.flatMap(([x, y]) => [x / TILE.width, y / TILE.height])), 2))
+  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(places.map((_, index) => tint * (index % 2 === 0 ? 0.9 : 1))), 1))
+  geometry.setIndex(line.slice(1).flatMap((_, index) => {
+    const at = index * 2
+    return side === 'left' ? [at, at + 2, at + 1, at + 1, at + 2, at + 3] : [at, at + 1, at + 2, at + 1, at + 3, at + 2]
+  }))
+  return geometry
+}
+
 /** A card of two halves. They lie side by side as one sheet until the reader tears it. */
 export class TornCard3D {
   readonly parts: Object3D[]
@@ -78,13 +98,15 @@ export class TornCard3D {
   private readonly crops: SheetCrop[] = []
   private readonly halves: Record<'left' | 'right', Group>
   private readonly shade: Mesh
-  private readonly fall = new Spring(0, 0.002, FALL)
+  /** Nobody sees the line of the tear before the hands take the sheet. */
+  private readonly fibers: Mesh[] = []
+  private time = 0
   private readonly motor: Motor
   private onGone: (() => void) | null = null
   private onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
   private depth = 0
 
-  constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number, layers = ONE_SHEET) {
+  constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number, { layers = ONE_SHEET, material = materials.indexCard, hasSheet = false }: TornOptions = {}) {
     this.motor = motor
     this.height = height
     this.line = tearLine(seed)
@@ -97,11 +119,17 @@ export class TornCard3D {
       const geometry = joinGeometries(pieces)
       for (const piece of pieces) piece.dispose()
       this.crops.push(new SheetCrop(geometry))
-      const mesh = new Mesh(geometry, materials.indexCard)
+      const mesh = new Mesh(geometry, material)
       mesh.receiveShadow = true
       mesh.userData[SOLID] = true
+      const strips = FIBERS.slice(0, hasSheet ? 2 : 1).map((fibers) => fibersOf(this.line, side, width, height, fibers))
+      const torn = new Mesh(joinGeometries(strips), material)
+      for (const strip of strips) strip.dispose()
+      torn.receiveShadow = true
+      torn.visible = false
+      this.fibers.push(torn)
       const group = new Group()
-      group.add(mesh)
+      group.add(mesh, torn)
       return group
     }
     this.halves = { left: half('left'), right: half('right') }
@@ -122,23 +150,21 @@ export class TornCard3D {
     this.onHalves = onHalves
     this.onGone = onGone
     this.shade.visible = false
-    this.fall.aim(1)
+    this.time = 0
+    for (const each of this.fibers) each.visible = true
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isMoving = this.fall.step(seconds)
-    const { value } = this.fall
-    const apart = Math.min(1, value / APART)
-    const sunk = Math.max(0, (value - APART) / (1 - APART))
-    const place = (side: 1 | -1): HalfPlace => ({ x: side * (9 * apart + 14 * sunk), y: this.depth * sunk ** 1.6, angle: side * (0.07 * apart + 0.3 * sunk) })
-    const [left, right] = [place(-1), place(1)]
+    this.time = prefersReducedMotion() ? Infinity : this.time + seconds
+    const place = (side: 'left' | 'right'): HalfPlace => (this.time === Infinity ? { x: 0, y: this.depth, angle: 0 } : fallOf(side, this.time, this.height))
+    const [left, right] = [place('left'), place('right')]
     for (const [group, { x, y, angle }] of [[this.halves.left, left], [this.halves.right, right]] as const) {
       group.position.set(x, -y, 0)
       group.rotation.z = -angle
     }
     this.onHalves(left, right)
-    if (isMoving) return true
+    if (Math.min(left.y, right.y) < this.depth) return true
     const { onGone } = this
     this.onGone = null
     onGone?.()

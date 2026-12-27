@@ -111,6 +111,17 @@ test('letters that wait at the start stand in the rack before the shutter goes u
   expect(await page.evaluate(() => Reflect.get(window, 'falls') as number[])).toEqual([])
 })
 
+test('the envelopes in the rack have the same form each time that the room loads', async ({ page }) => {
+  const formOfRack = () => page.evaluate(() => ((window.room.engine.objects.letters?.group.children ?? []) as Mesh[]).filter(({ visible }) => visible).map(({ geometry }) => Array.from(geometry.getAttribute('position').array, (value) => value.toFixed(3)).join(' ')))
+  await openHome(page)
+  expect(await rack(page)).toHaveLength(SHOWN)
+  const first = await formOfRack()
+  expect(first.length).toBeGreaterThan(0)
+  await openHome(page)
+  // The complete list is long, so a failure says only whether it is equal.
+  expect((await formOfRack()).join() === first.join()).toBe(true)
+})
+
 test('the letters that wait at the start are no news, also when their answers come one after the other', async ({ page }) => {
   await page.addInitScript(() => {
     const said: string[] = []
@@ -243,6 +254,7 @@ test('a block from a letter is on the last page of the address book', async ({ p
   await word(page, 'All of newkey.example').click()
   await expect(letter(page).getByRole('alert')).toContainText('anybody at newkey.example')
   await word(page, 'Tear the letter').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await press(page, 'address-book')
   await page.waitForFunction(() => window.room.addressBook.isStill)
@@ -271,6 +283,26 @@ test('a letter goes back behind the others, and a press on the room does the sam
   await rest(page)
   await expect(page.locator('.letter')).toHaveCount(0)
   expect((await rack(page)).map(({ id }) => id)).toEqual([third, first, second])
+})
+
+test('a new letter comes in front of the ones that the reader opened', async ({ page }) => {
+  await openHome(page, `${QUIET}&letters=8`)
+  const before = (await rack(page)).map(({ id }) => id)
+  expect(before).toHaveLength(SHOWN)
+  for (let count = 0; count < SHOWN; count++) {
+    await openLetter(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  expect((await rack(page)).map(({ id, isNew }) => [id, isNew])).toEqual(before.map((id) => [id, false]))
+  // The rack is full of opened letters, so the last one goes up the chute, and the one before it stands on the lip.
+  await askAndHear(page, 9)
+  await rest(page)
+  const [first, ...others] = await rack(page)
+  expect(before).not.toContain(first?.id)
+  expect(first).toMatchObject({ isNew: true, lift: 0, state: 'in' })
+  expect(others.map(({ id }) => id)).toEqual(before.slice(0, -1))
+  expect(others.map(({ lift }) => lift > 0)).toEqual(others.map((_, index) => index === others.length - 1))
 })
 
 test('a full rack brings each letter down, also the ones above the window', async ({ page }) => {
@@ -308,6 +340,7 @@ test('a letter about a new lock shows both keys and leads to an open friend', as
   await expect(letter(page).locator('.friend-key')).toHaveCount(2)
   await expect(letter(page)).toContainText('Check with your friend')
   await word(page, 'It is right').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await expect(announced(page)).toHaveText('The new lock is right.')
   await press(page, 'address-book')
@@ -390,14 +423,14 @@ test('a request that the sender takes back leaves the rack, but never the hand o
   expect(await rack(page)).toHaveLength(1)
 })
 
-test('without a letter, the room has no letters to press, and all letters together cost one draw call', async ({ page }) => {
+test('without a letter, the room has no letters to press, and all letters together cost one draw call and one for their shadow, and the one on the chute has a shadow of its own', async ({ page }) => {
   await openAt(page, 'friends=0&books=2000')
   expect(await rack(page)).toEqual([])
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
   const empty = await drawsAtRest(page)
-  for (const letters of [1, 200]) {
+  for (const [letters, draws] of [[1, 2], [200, 3]] as const) {
     await openHome(page, `${QUIET}&books=2000&letters=${String(letters)}`)
-    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + 1)
+    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + draws)
   }
 })
 
@@ -589,6 +622,7 @@ test('nothing goes through another thing while letters come and go', async ({ pa
   await openLetterOf(page, 'asker-2@many.example')
   await word(page, 'Decline').click()
   await word(page, 'Tear the letter').click()
+  await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await ask(page, 14)
   await rest(page)

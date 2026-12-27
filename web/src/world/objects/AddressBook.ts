@@ -3,16 +3,19 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { smooth } from '../books/pose.ts'
 import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
-import { BOOK, TAB, type BookPlan, type Side } from '../friends/bookPlan.ts'
+import { BOOK, COVER_WIDTH, type BookPlan, type Side } from '../friends/bookPlan.ts'
+import { buildShutTabs } from '../friends/paperSlab.ts'
 import { isFront, type Quad } from '../friends/quad.ts'
 import type { TurningLeaf } from '../friends/TurningLeaf.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
-import type { Motor } from '../springs.ts'
-import { BLOCK, buildBoards, buildLabel, buildRibbon, buildShut, foldDepth, PageStack, Spine } from './bookForms.ts'
+import { SOLID } from '../solids.ts'
+import { Spring, type Motor } from '../springs.ts'
+import { BLOCK, buildBoards, buildLabel, buildRibbon, buildShut, foldDepth, LABEL, PageStack, Spine } from './bookForms.ts'
 import { planRack } from './FriendsRack.ts'
 import { Handled } from './handled.ts'
 import type { LiveForm } from './LiveForm.ts'
 import { createPaper } from './paperSheet.ts'
+import { withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -31,11 +34,10 @@ const LEAF_MM = 0.45
 const ENDPAPER_MM = 0.3
 /** The part of their height that papers have below a leaf. */
 const PRESSED = 0.12
-/** The tabs come out in this first part of the opening. */
-const TABS_OUT = 0.2
 /** The end of the ribbon between the pages. It hangs out below them, and it ends above the floor. */
 const RIBBON = { x: 6, width: 2.4, height: 7 }
-const LABEL = { width: 54, height: 21, top: 14 }
+/** A finger under the pointer lifts the book so far out of its rack. */
+const PEEK_MM = 2.6
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 const part = (from: number, to: number, value: number) => Math.max(0, Math.min(1, (value - from) / (to - from)))
@@ -80,11 +82,15 @@ export class AddressBook implements Body {
   private readonly motor: Motor
   private readonly home: { x: number; y: number; z: number }
   private readonly rise: number
+  /** The material of the word, and the one of the bell's card, which has its picture. */
   private readonly material: MeshStandardMaterial
+  private readonly printed: MeshStandardMaterial
+  private readonly setInHand: (share: number) => void
   /** It turns around the fold, in the plane of the pages. */
   private readonly cover = new Group()
   /** The cloth of the shut book in one mesh, because the book is almost always in its rack. The parts of the open one take its place. */
   private readonly shut: Mesh
+  private readonly shutTabs: Mesh
   private readonly back: Mesh
   private readonly board: Mesh
   private readonly clasp: Mesh
@@ -101,6 +107,7 @@ export class AddressBook implements Body {
   private readonly way = new Handled(0, 0.0004, WAY, 0.02)
   private readonly opened = new Handled(0, 0.0004, COVER, 0.05)
   private readonly turn = new Handled(0, 0.0006, TURN, 0.07)
+  private readonly peeked = new Spring(0, 0.01, tokens['motion.follow'])
   private onTurned: (() => void) | null = null
   private isHurried = false
   /** The part of the pages at the left side, before and after the turn. */
@@ -122,32 +129,40 @@ export class AddressBook implements Body {
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
-    this.material = materials.bellCard
+    this.printed = materials.bellCard
+    this.material = materials.bookCard
+    this.setInHand = materials.setBookInHand
     const { book, rise } = planRack(room)
     this.home = book
     this.rise = rise
-    const { width, height, board, over } = BOOK
+    const { width, height, board } = BOOK
     const strap = new SolidBuilder()
-    strap.block({ x: width - 9, y: height * 0.36, z: board, width: 9 + over + 1.2, height: 7, depth: 1.1, bevel: 0.4, grain: 'x', seed: 15 })
+    strap.block({ x: width - 9, y: height * 0.36, z: board, width: 9 + COVER_WIDTH - width + 1.2, height: 7, depth: 1.1, bevel: 0.4, grain: 'x', seed: 15 })
     const boards = buildBoards()
     this.board = new Mesh(boards.front, materials.bookCloth)
     this.clasp = new Mesh(strap.build(), materials.brass)
     this.clasp.visible = false
-    this.stacks = { left: new Mesh(this.pages.left.geometry, materials.slip), right: new Mesh(this.pages.right.geometry, materials.slip) }
+    this.stacks = { left: new Mesh(this.pages.left.geometry, materials.bookPaper), right: new Mesh(this.pages.right.geometry, materials.bookPaper) }
     this.holders = { left: new Group(), right: new Group() }
     this.holders.left.rotation.y = Math.PI
     this.cover.add(this.board, this.stacks.left, this.clasp, this.holders.left)
     this.spineMesh = new Mesh(this.spine.geometry, materials.bookCloth)
     this.ribbon = new Mesh(buildRibbon(RIBBON), materials.bookCloth)
     this.ribbon.name = 'ribbon'
-    this.shut = new Mesh(buildShut(), materials.bookCloth)
+    const shut = buildShut()
+    this.shut = withPlainShadow(shut.cloth, shut.casters, materials.bookCloth)
+    this.shutTabs = new Mesh(buildShutTabs(), materials.bookPaper)
+    this.shutTabs.position.z = board
     this.back = new Mesh(boards.back, materials.bookCloth)
-    this.group.add(this.shut, this.ribbon, this.back, this.spineMesh, this.stacks.right, this.cover, this.holders.right)
+    this.group.add(this.shut, this.shutTabs, this.ribbon, this.back, this.spineMesh, this.stacks.right, this.cover, this.holders.right)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
-    this.paper = materials.slip
-    this.labelPaper = materials.bellPaper
+    // The board over the tabs throws their shadow.
+    this.shutTabs.castShadow = false
+    this.stacks.right.userData[SOLID] = true
+    this.paper = materials.bookPaper
+    this.labelPaper = materials.bookLabel
     this.place()
   }
 
@@ -178,10 +193,12 @@ export class AddressBook implements Body {
       this.label.traverse((part) => { if (part instanceof Mesh) (part as Mesh).geometry.dispose() })
       this.label.removeFromParent()
     }
+    this.material.map = this.printed.map
+    this.material.needsUpdate = true
     this.label = new Mesh(createPaper(LABEL.width, LABEL.height, rect), this.material)
     this.label.receiveShadow = true
     // The sheet with its printed frame. The word is a picture on it.
-    const sheet = new Mesh(buildLabel(LABEL), this.labelPaper)
+    const sheet = new Mesh(buildLabel(), this.labelPaper)
     sheet.receiveShadow = true
     this.label.add(sheet)
     this.cover.add(this.label)
@@ -190,6 +207,19 @@ export class AddressBook implements Body {
 
   /** The size and the style of the text on the cover. */
   readonly labelText = LABEL
+
+  /** The pointer is on the book in its rack, so a finger lifts it a little. */
+  peek(isHovered: boolean) {
+    this.peeked.aim(isHovered ? PEEK_MM : 0)
+    this.motor.start(this.lift)
+  }
+
+  private readonly lift = (seconds: number): boolean => {
+    const isMoving = this.peeked.step(seconds)
+    this.place()
+    this.onMove()
+    return isMoving
+  }
 
   /** The friends didn't load, so the book doesn't open. */
   setClasped(isClasped: boolean) {
@@ -235,7 +265,9 @@ export class AddressBook implements Body {
     this.faces[side] = null
     if (!form) return
     const mesh = new Mesh(form.geometry, this.paper)
-    mesh.castShadow = mesh.receiveShadow = true
+    // The papers are so near to their page that a shadow map draws dashes along their edges. Their shadows are a part of their form, see `shade`.
+    mesh.receiveShadow = true
+    mesh.userData[SOLID] = true
     this.faces[side] = { mesh, form }
     this.holders[side].add(mesh)
   }
@@ -331,6 +363,7 @@ export class AddressBook implements Body {
     const out = smooth(0, OUT_WAY, value)
     // The way itself starts and stops softly, so its parts go on evenly.
     const turn = part(OUT_WAY, 1, value)
+    this.setInHand(smooth(0, 0.8, turn))
     const opened = this.opened.value
     const isShut = opened === 0
     // The inner side of the cover has a sheet of paper. The shut book has all pages in one block.
@@ -338,7 +371,7 @@ export class AddressBook implements Body {
     const right = Math.max(ENDPAPER_MM, BLOCK - left)
     /** The plane of the pages above the back of the book. */
     const plane = BOOK.board + right
-    let [x, y, z, size, deep] = [home.x, home.y + this.rise * out, home.z, 1, 1]
+    let [x, y, z, size, deep] = [home.x, home.y + this.peeked.value + (this.rise - this.peeked.value) * out, home.z, 1, 1]
     if (plan && turn > 0) {
       const view = this.view()
       const { innerWidth, innerHeight } = window
@@ -346,7 +379,7 @@ export class AddressBook implements Body {
       const scale = plan.unit / pixels
       const depth = Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / BOOK.thickness)
       // A closed book has its middle where the open one has its fold.
-      const fold = plan.hasTwoPages ? plan.fold - (plan.width / 2) * (1 - smooth(0, 1, opened)) : plan.fold
+      const fold = plan.hasTwoPages ? plan.fold - ((COVER_WIDTH * plan.unit) / 2) * (1 - smooth(0, 1, opened)) : plan.fold
       // It comes in front of the bell and of the cornice before it grows.
       const grown = 0.5 * (part(0.1, 1, turn) + smooth(0.1, 1, turn))
       // Each part of the way makes it larger by the same factor, as for a thing that comes to the eyes.
@@ -374,14 +407,14 @@ export class AddressBook implements Body {
     this.faces.right?.mesh.scale.setZ(turned === null ? 1 : mix(PRESSED, 1, smooth(0.12, 0.4, turned)))
     this.faces.left?.mesh.scale.setZ(turned === null ? 1 : mix(1, PRESSED, smooth(0.6, 0.88, turned)))
     this.board.position.z = this.clasp.position.z = left
-    this.label?.position.set(BOOK.width / 2 + 1.2, BOOK.height - LABEL.top, left + BOOK.board + 0.34)
+    this.label?.position.set(LABEL.x, BOOK.height - LABEL.top, left + BOOK.board + LABEL.thick)
     cover.position.z = plane
     cover.rotation.y = -angle
     this.holders.right.position.z = plane
     if (!isShut) this.spine.set(plane, left, angle)
-    // The tabs are behind the cover of a closed book. In the rack, they have no space beside it.
-    this.holders.left.position.x = this.holders.right.position.x = -TAB.out * (1 - smooth(0, TABS_OUT, opened))
-    this.shut.visible = isShut
+    this.shut.visible = this.shutTabs.visible = isShut
+    // The shut book throws the shadow of its pages too.
+    this.stacks.right.castShadow = !isShut
     for (const part of [this.back, this.board, this.spineMesh, this.stacks.left, ...Object.values(this.holders)]) part.visible = !isShut
     if (leaf) leaf.mesh.visible = !isShut
     // The rack has no space below the book, so the ribbon slides out of the pages while the book opens.
@@ -397,7 +430,7 @@ export class AddressBook implements Body {
     const { leaf } = this
     if (this.onTurned === null && this.opened.value === 1) return { left: null, right: null }
     const turning = leaf && this.onTurned ? [leaf.tip] : []
-    const lid = this.opened.value < 1 ? [{ x: BOOK.width * Math.cos(cover), z: BOOK.width * Math.sin(cover) }] : []
+    const lid = this.opened.value < 1 ? [{ x: COVER_WIDTH * Math.cos(cover), z: COVER_WIDTH * Math.sin(cover) }] : []
     const on = (side: number, tips: typeof turning) => (x: number) => tips.reduce((light, tip) => light * lightBeside(Math.abs(x) - side * tip.x, Math.max(0, tip.z)), 1)
     // The left page is on the cover, so the cover throws no shadow on it.
     return { left: on(-1, turning), right: on(1, [...turning, ...lid]) }
@@ -414,16 +447,22 @@ export class AddressBook implements Body {
    * The corners of the text on a side.
    *
    * @param isLeftHand the page lies at the left of the fold
-   * @param over the millimeters of a board around the page
    */
-  private quadOf(holder: Group, isLeftHand: boolean, over = 0): Quad {
-    const at = (x: number, y: number) => {
-      const { x: worldX, y: worldY, z } = holder.localToWorld(this.corner.set(x, y, 0))
-      return this.project(worldX, worldY, z)
-    }
-    const [from, to] = isLeftHand ? [-BOOK.width, 0] : [0, BOOK.width + over]
-    const [top, bottom] = [BOOK.height + over, -over]
-    return [at(from, top), at(to, top), at(from, bottom), at(to, bottom)]
+  private quadOf(holder: Group, isLeftHand: boolean): Quad {
+    const [from, to] = isLeftHand ? [-BOOK.width, 0] : [0, BOOK.width]
+    return [this.seen(holder, from, BOOK.height), this.seen(holder, to, BOOK.height), this.seen(holder, from, 0), this.seen(holder, to, 0)]
+  }
+
+  private seen(holder: Group, x: number, y: number, z = 0): Point {
+    const point = holder.localToWorld(this.corner.set(x, y, z))
+    return this.project(point.x, point.y, point.z)
+  }
+
+  /** The outline of the cover on the window. A board that stands up shows its edge too, so all of its corners count. */
+  private lid(): Point[] {
+    const { cover, board } = this
+    const [low, high] = [-BOOK.over, BOOK.height + BOOK.over]
+    return outlineOf([0, board.position.z + BOOK.board].flatMap((z) => [0, COVER_WIDTH].flatMap((x) => [this.seen(cover, x, low, z), this.seen(cover, x, high, z)])))
   }
 
   /** The strips of a side of the leaf that turns, from the left edge of its page to the right one. */
@@ -452,7 +491,7 @@ export class AddressBook implements Body {
     const strips = { front: turning ? this.stripsOf(turning, false) : [], back: turning ? this.stripsOf(turning, true) : [] }
     const leaf = turning ? [outlineOf(strips.front.flat())] : []
     // The cover is over the right page until it stands up.
-    const lid = this.opened.value < 1 ? [outlineOf(this.quadOf(this.cover, false, BOOK.over))] : []
+    const lid = this.opened.value < 1 ? [this.lid()] : []
     const covered = [...this.covered, ...this.slip]
     listener.onPlace(
       {
@@ -467,6 +506,7 @@ export class AddressBook implements Body {
 
   dispose() {
     this.motor.stop(this.step)
+    this.motor.stop(this.lift)
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })

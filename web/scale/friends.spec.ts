@@ -687,6 +687,95 @@ test('nothing goes through another thing while the address book comes and goes',
   expect(report?.collisions).toEqual([])
 })
 
+test('the words of a turning page are the ones of the page at rest, in each frame', async ({ page }) => {
+  await openHome(page)
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  const seen = await page.evaluate(async () => {
+    /** Without the letters at the edge: most of them stay with the other leaves. */
+    const wordsOf = (element: Element | null | undefined) => {
+      const copy = element?.cloneNode(true) as Element | undefined
+      for (const tab of copy?.querySelectorAll('.book-tab') ?? []) tab.remove()
+      return (copy?.textContent ?? '').replace(/\s+/g, ' ')
+    }
+    const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((each) => getComputedStyle(each).visibility === 'visible')
+    const strips = () => shown('.book-strip')
+    const pages = () => shown('.address-book .book-side').filter((each) => !each.closest('.book-strip'))
+    const before = pages().map(wordsOf)
+    const frames: { gaps: number[]; words: string[]; pages: string[] }[] = []
+    const word = [...document.querySelectorAll<HTMLElement>('.address-book .book-side:not([inert]) button')].find((each) => each.textContent === 'Turn the page')
+    word?.click()
+    // It looks after the engine, so it sees what the browser paints.
+    await new Promise<void>((resolve) => {
+      let after = 0
+      const look = () => {
+        const now = strips()
+        const matrix = (strip: HTMLElement) => new DOMMatrix(getComputedStyle(strip).transform)
+        const at = (strip: HTMLElement, x: number, y: number) => {
+          const point = matrix(strip).transformPoint(new DOMPoint(x, y))
+          return { x: point.x / point.w, y: point.y / point.w }
+        }
+        // Two strips meet at the same place of the window.
+        const ends = now.map((strip) => ({ strip, sides: (/inset\((.*)\)/.exec(strip.style.clipPath)?.[1] ?? '').split(' ').map(parseFloat) }))
+        const gaps = ends.slice(1).flatMap(({ strip, sides }, index) => {
+          const last = ends[index]
+          const [left, width, height] = [sides[3] ?? 0, strip.offsetWidth, strip.offsetHeight]
+          if (!last || Math.abs(width - (last.sides[1] ?? 0) - left) > 0.02) return []
+          return [0, height].map((y) => Math.hypot(at(strip, left, y).x - at(last.strip, left, y).x, at(strip, left, y).y - at(last.strip, left, y).y))
+        })
+        frames.push({ gaps, words: [...new Set(now.map(wordsOf))], pages: pages().map(wordsOf) })
+        if (frames.length > 3 && now.length === 0) after++
+        if (after > 12) resolve()
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    return { before, frames, after: pages().map(wordsOf) }
+  })
+  const turning = seen.frames.filter(({ words }) => words.length > 0)
+  expect(turning.length).toBeGreaterThan(3)
+  const [front, back] = [seen.before.at(-1), seen.after[0]]
+  for (const { words, gaps } of turning) {
+    for (const each of words) expect([front, back]).toContain(each)
+    for (const gap of gaps) expect(gap).toBeLessThan(0.5)
+  }
+  expect(turning.some(({ gaps }) => gaps.length > 0)).toBe(true)
+  // When the leaf lies, the page has its own words in the same frame, and not the ones of the page below.
+  const last = seen.frames.findLastIndex(({ words }) => words.length > 0)
+  for (const { pages } of seen.frames.slice(last + 1)) expect(pages).toEqual(seen.after)
+})
+
+test('no mark of a hidden page shows while the address book comes, while a leaf turns, and on the way back', async ({ page }) => {
+  await openHome(page)
+  const seen = () => page.evaluate(() => Reflect.get(window, 'seen') as { hiddenPages: number; inTheAir: string[] })
+  await page.evaluate(() => {
+    const seen = { hiddenPages: 0, inTheAir: [] as string[] }
+    Object.assign(window, { seen })
+    const look = () => {
+      for (const side of document.querySelectorAll('.book-side, .book-strip, .book-measure')) {
+        if (getComputedStyle(side).visibility !== 'hidden') continue
+        seen.hiddenPages++
+        for (const part of side.querySelectorAll('*')) if (getComputedStyle(part).visibility === 'visible') seen.inTheAir.push(`${side.className}: ${part.parentElement?.closest('[data-box]')?.getAttribute('data-box') ?? ''} ${part.tagName}`)
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await openBook(page)
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  await page.keyboard.press('ArrowLeft')
+  await rest(page)
+  // The pages with the ticks are in front of the reader now, and there the ticks are visible.
+  expect(await page.locator('.book-side:not([inert]) .ink-square [data-written="true"] path').evaluateAll((ticks) => ticks.length > 0 && ticks.every((tick) => getComputedStyle(tick).visibility === 'visible'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  const { hiddenPages, inTheAir } = await seen()
+  expect(hiddenPages).toBeGreaterThan(20)
+  expect([...new Set(inTheAir)]).toEqual([])
+})
+
 test('the front desk waits until the address book is in its rack', async ({ page }) => {
   await openHome(page)
   await openBook(page)
@@ -1530,8 +1619,12 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await page.evaluate(() => {
     const motions: string[] = []
     Object.assign(window, { motions })
+    const nameOf = (target: EventTarget | null) => (target instanceof Element ? target.closest('[data-box]')?.getAttribute('data-box') : null) ?? ''
+    new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof Element && target.getAttribute('data-written') === 'false') motions.push(`rubbed out: ${nameOf(target)}`)
+    }).observe(document.body, { subtree: true, attributeFilter: ['data-written'] })
     document.addEventListener('transitionrun', ({ target, propertyName }) => {
-      if (target instanceof Element && propertyName === 'stroke-dashoffset') motions.push(target.closest('[data-box]')?.getAttribute('data-box') ?? '')
+      if (propertyName === 'stroke-dashoffset') motions.push(`written: ${nameOf(target)}`)
     })
     window.room.failNextChange()
   })
@@ -1539,7 +1632,8 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await expect(slip(page)).toContainText('confirm the change')
   await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'true')
-  expect(await page.evaluate(() => Reflect.get(window, 'motions') as string[])).toEqual(['VIDEO', 'VIDEO'])
+  // The rubber takes the tick away, and then the pen writes it again.
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'motions') as string[])).toEqual(['rubbed out: VIDEO', 'written: VIDEO'])
   expect((await stored(page)).openRooms).toEqual(['BOOKS', 'VIDEO'])
   // The words of the pages have a hole where the slip is.
   const seenThrough = await page.evaluate(() => {
@@ -1561,8 +1655,43 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
   await expect(slip(page)).toHaveCount(0)
   expect((await stored(page)).openRooms).toEqual(['BOOKS'])
-  // Without the slip, the hole is gone.
+  // The rubber takes the tick away again, and it has a hole in the words too. Without the slip and the rubber, no hole is there.
+  await rest(page)
   expect(await book(page).locator('.book-side[data-side="right"]').evaluate((side) => (side as HTMLElement).style.clipPath)).toBe('')
+})
+
+test('the rubber takes a tick away, and the book waits for it', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  const seen = () => page.evaluate(() => Reflect.get(window, 'seen') as { isInWords: boolean; lost: string[]; turned: boolean[] })
+  await page.evaluate(() => {
+    const seen = { isInWords: false, lost: [] as string[], turned: [] as boolean[] }
+    Object.assign(window, { seen })
+    const { rubber, objects: { addressBook } } = window.room.engine
+    const look = () => {
+      const side = document.querySelector<HTMLElement>('.book-side[data-side="right"]')
+      if (rubber.group.visible && side?.style.clipPath.startsWith('path(')) seen.isInWords = true
+      requestAnimationFrame(look)
+    }
+    look()
+    const { turnLeaf } = addressBook
+    addressBook.turnLeaf = (...args) => {
+      seen.turned.push([...document.querySelectorAll('[data-box="VIDEO"] [data-written="true"]')].length === 0)
+      turnLeaf.apply(addressBook, args)
+    }
+    new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof Element && target.getAttribute('data-written') === 'false') seen.lost.push(target.closest('[data-box]')?.getAttribute('data-box') ?? '')
+    }).observe(document.body, { subtree: true, attributeFilter: ['data-written'] })
+  })
+  await box(page, 'Your ratings').click()
+  await box(page, FILMS_ROOM).click()
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  // One mark after the other, and then the leaf turns.
+  expect(await seen()).toEqual({ isInWords: true, lost: ['ratings', 'VIDEO'], turned: [true] })
+  expect(await page.evaluate(() => window.room.engine.rubber.group.visible)).toBe(false)
+  await expect(box(page, 'Your ratings')).toHaveCount(0)
 })
 
 test('a room that another device closed shows its state after the next change', async ({ page }) => {
@@ -1651,15 +1780,19 @@ for (const light of ['day', 'night'] as const) {
   })
 }
 
-test('a tick and the end of the question draw no frame of the room, and the kept picture stays right', async ({ page }) => {
+test('the pen draws no frame of the room, the rubber draws only while it works, and the kept picture stays right', async ({ page }) => {
   await openHome(page)
   await openBook(page)
   await moveAway(page)
   await expectStill(page)
-  const frames = await page.evaluate(() => window.room.frames)
+  // The rubber is a thing of the room. After its work, the room is still again.
   await box(page, FILMS_ROOM).press('Space')
   await confirm(page)
   await expect.poll(() => stored(page)).toMatchObject({ isConfirmed: true, openRooms: ['BOOKS'] })
+  await expectStill(page)
+  const frames = await page.evaluate(() => window.room.frames)
+  await box(page, FILMS_ROOM).press('Space')
+  await expect.poll(() => stored(page)).toMatchObject({ openRooms: ['BOOKS', 'VIDEO'] })
   await expectStill(page)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
   const difference = async () => logDifference(await page.evaluate(() => {

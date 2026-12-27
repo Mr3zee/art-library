@@ -1,5 +1,5 @@
 import { useLatest } from '../../useLatest.ts'
-import { rowsOfInk, strokeOf } from '../books/rubbing.ts'
+import { rowsOfInk, strokeOf, type Stroke } from '../books/rubbing.ts'
 import type { Engine } from '../Engine.ts'
 import type { RubbingJob } from './RubberTool.ts'
 
@@ -16,8 +16,6 @@ export interface Rubbing {
   finish: (ink: HTMLElement, onDone: () => void) => void
   leave: () => void
 }
-
-type Stroke = ReturnType<typeof strokeOf>
 
 interface RubbingOptions extends Pick<RubbingJob, 'z' | 'onPlace'> {
   /** `null` without the 3D scene. The ink goes away at once then. */

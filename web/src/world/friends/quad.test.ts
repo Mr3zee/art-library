@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isFront, transformTo, type Quad } from './quad.ts'
+import { isFront, pointOn, transformTo, type Quad } from './quad.ts'
 
 /** Applies a `matrix3d` to a point of the element. */
 function apply(transform: string, x: number, y: number) {
@@ -19,4 +19,16 @@ void test('the four corners of the text are on the four corners of the page', ()
   }
   assert.equal(isFront(quad), true)
   assert.equal(isFront([quad[1], quad[0], quad[3], quad[2]]), false)
+})
+
+void test('a point of the window comes back to its place on a page that turns', () => {
+  const quad: Quad = [{ x: 100, y: 50 }, { x: 180, y: -30 }, { x: 110, y: 400 }, { x: 190, y: 520 }]
+  const [transform, onPage] = [transformTo(400, 500, quad), pointOn(400, 500, quad)]
+  for (const [x, y] of [[0, 0], [400, 500], [37, 410], [250, 120], [440, 60]] as const) {
+    const back = onPage(apply(transform, x, y))
+    assert.ok(Math.hypot(back.x - x, back.y - y) < 0.1, `${String(x)}, ${String(y)} came back as ${JSON.stringify(back)}`)
+  }
+  // A page that is only a line on the window has no place for a point, but the path of the hole still has numbers.
+  const { x, y } = pointOn(400, 500, [{ x: 5, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 10 }, { x: 5, y: 10 }])({ x: 80, y: 3 })
+  assert.ok(Number.isFinite(x) && Number.isFinite(y))
 })

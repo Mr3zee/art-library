@@ -6,17 +6,20 @@ import { t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { styleOf } from '../objects/envelopeForm.ts'
+import { formOf, styleOf } from '../objects/envelopeForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
-import { outlineOf } from '../papers/cutOut.ts'
+import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
 import { homeOf } from './cardPlace.ts'
-import { Envelope3D, MARGIN } from './Envelope3D.ts'
+import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
+import { planBook } from './bookPlan.ts'
 import { nameIn } from './friendTexts.ts'
+import { useIsRubbing } from './inkRubber.ts'
+import { RubberPaper } from './RubberPaper.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 import type { LettersState } from './useLetters.ts'
 
@@ -24,9 +27,8 @@ const UNIT = tokens['size.slip-grain']
 /** In front of a leaf of the address book that turns. */
 const Z = 790
 const EDGE = 12
-const WIDTH = 460
-/** A letter with many words gets a wider sheet when the usual one is higher than the window. */
-const WIDE = 600
+/** The narrowest sheet whose words fit in an envelope with the proportion of the ones in the rack, up to the last width. */
+const WIDTHS = [460, 490, 520, 550, 580, 610, 640]
 /** An envelope isn't flatter than the ones in the rack. */
 const LEAST = ENVELOPE.height / ENVELOPE.width
 
@@ -56,8 +58,8 @@ export function LetterPaper(props: LetterPaperProps) {
   const letter = current ?? last
   const [height, setHeight] = useState<number | null>(null)
   const { screen } = props
-  const usual = Math.min(WIDTH, screen.width - 2 * EDGE)
-  const wide = Math.min(WIDE, screen.width - 2 * EDGE)
+  const widths = WIDTHS.map((each) => Math.min(each, screen.width - 2 * EDGE))
+  const [usual = 0] = widths
   const [width, setWidth] = useState(usual)
   const [measured, setMeasured] = useState(screen)
   if (measured.width !== screen.width || measured.height !== screen.height) {
@@ -68,7 +70,8 @@ export function LetterPaper(props: LetterPaperProps) {
   const measure = (words: HTMLDivElement | null) => {
     if (!words) return
     const needed = Math.ceil(words.getBoundingClientRect().height) + 2
-    if (needed > screen.height - 2 * EDGE && width < wide) setWidth(wide)
+    const wider = widths.find((each) => each > width)
+    if (needed > heightFor(width / UNIT) * UNIT && wider !== undefined) setWidth(wider)
     else setHeight(needed)
   }
   if (!held || !letter) return null
@@ -81,13 +84,13 @@ export function LetterPaper(props: LetterPaperProps) {
       </div>
     )
   }
-  const high = Math.min(screen.height - 2 * EDGE, Math.max(Math.ceil(width * LEAST), height))
+  const high = Math.min(screen.height - 2 * EDGE, Math.max(Math.round(heightFor(width / UNIT) * UNIT), height))
   const rect = { width, height: high, left: Math.round((screen.width - width) / 2), top: Math.round((screen.height - high) / 2) }
   return <Sheet key={`${String(width)} ${String(high)}`} {...props} held={held} letter={letter} isListed={current !== undefined} rect={rect} />
 }
 
 const nothing = () => undefined
-const NOTHING = { onAsk: nothing, onAnswer: nothing, onSharing: nothing, onPutBack: nothing, onSink: nothing, onDismiss: nothing, onSigned: nothing }
+const NOTHING = { onAsk: nothing, onAnswer: nothing, onSharing: nothing, onPutBack: nothing, onSink: nothing, onDismiss: nothing, onWritten: nothing }
 
 interface SheetProps extends LetterPaperProps {
   held: NonNullable<LettersState['held']>
@@ -97,14 +100,14 @@ interface SheetProps extends LetterPaperProps {
   rect: Rect
 }
 
-function Sheet({ ref, engine, letters, book, signature, announce, held, letter, isListed, rect }: SheetProps) {
+function Sheet({ ref, engine, screen, letters, book, signature, announce, held, letter, isListed, rect }: SheetProps) {
   const { view, model } = letters
   const { phase, slot } = held
   const { width, height } = rect
   const isLeaving = phase === 'back' || phase === 'away'
   const [question, setQuestion] = useState<LetterQuestion | null>(null)
   const [answer, setAnswer] = useState<LetterAnswer | null>(null)
-  const [isSigned, setIsSigned] = useState(false)
+  const [isWritten, setIsWritten] = useState(false)
   const [isShut, setIsShut] = useState(false)
   const [isCard, setIsCard] = useState(false)
   const [isStill, setIsStill] = useState(false)
@@ -116,20 +119,24 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   if (answer !== null && isListed && !letter.isBusy && problem !== null) {
     setAnswer(null)
     setQuestion(null)
-    setIsSigned(false)
+    setIsWritten(false)
   }
   const name = nameIn(letter)
   const friend = book.friends.cards.find(({ address, condition }) => address === letter.address && condition !== 'SENT')
   const isAnswered = answer !== null && !isListed && phase === 'open'
   // The list of the friends can come a moment after the list of the letters.
-  const isGone = !isListed && phase === 'open' && (answer === null || (answer === 'accept' && isSigned && !friend))
+  const isGone = !isListed && phase === 'open' && (answer === null || (answer === 'accept' && isWritten && !friend))
 
   const latest = useLatest({
     onStill: (now: boolean) => {
       setIsStill(now)
       if (now && !isCard && !isLeaving) envelopeOf(paper.current)?.unfold()
     },
-    onGone: letters.onGone,
+    onGone: () => {
+      // The rack shows the letter from this frame on.
+      envelopeOf(paper.current)?.hide()
+      letters.onGone()
+    },
     onWay: (value: number) => {
       engine?.objects.letters?.bringNear(value)
     },
@@ -151,7 +158,8 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       else letters.sink()
     },
   })
-  const canFinish = isAnswered && (answer !== 'accept' || (isSigned && friend !== undefined))
+  // The pen or the pencil writes its last word before the sheet goes.
+  const canFinish = isAnswered && isWritten && (answer !== 'accept' || friend !== undefined)
   useEffect(() => {
     if (canFinish) latest.finish()
   }, [canFinish, latest])
@@ -165,7 +173,9 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   }, [isGone])
 
   // The sheet goes into its envelope before the envelope moves or tears.
-  const isFolding = isLeaving || phase === 'torn'
+  // Before that, the rubber takes the last mark away.
+  const isRubbing = useIsRubbing(engine)
+  const isFolding = (isLeaving || phase === 'torn') && !isRubbing
   useEffect(() => {
     if (!isFolding) return
     const envelope = envelopeOf(paper.current)
@@ -174,7 +184,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       return
     }
     playSound('paper')
-    envelope.fold(() => {
+    envelope.fold(phase === 'torn', () => {
       if (phase === 'torn') setIsTearing(true)
       else setIsShut(true)
     })
@@ -231,18 +241,24 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   }, [flight, isAtRack])
   const [build] = useState(() => (materials: Materials) => {
     if (!engine) return { parts: [], dispose: () => undefined }
+    const form = formOf(letter)
     const envelope = new Envelope3D({
       materials,
       motor: engine.motor,
       width: width / UNIT,
       height: height / UNIT,
-      style: styleOf(letter.id),
-      seed: letter.id.length + (letter.id.codePointAt(letter.id.length - 1) ?? 0),
+      style: styleOf(form),
+      seed: form.length + (form.codePointAt(form.length - 1) ?? 0),
+      isSealed: engine.objects.letters?.isSealed(letter.id) ?? true,
       depth: () => depthOf(rect),
       onShow: (outline) => {
         const { current } = text
         if (current) current.style.clipPath = outline === null ? '' : outline.length === 0 ? 'inset(50%)' : `polygon(${outline.map(({ x, y }) => `${(x * UNIT).toFixed(1)}px ${(y * UNIT).toFixed(1)}px`).join(', ')})`
         engine.changeShadows()
+      },
+      onSheet: ({ x, y, z }) => {
+        const place = engine.project(x, y, z)
+        return { x: (place.x - rect.left) / UNIT, y: (place.y - rect.top) / UNIT }
       },
     })
     const own = () => engine.papers.all.find(({ group }) => group === envelope.parts[0]?.parent)
@@ -253,7 +269,11 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
         engine.objects.letters?.bringNear(0)
         engine.objects.addressBook.setCovered([])
       },
-      onWay: (value: number) => { latest.onWay(value) },
+      onWay: (value: number) => {
+        latest.onWay(value)
+        // Only the rack is in the light of the room. The address book and the way down are near to the reader.
+        envelope.comeNear(flight.isAtRack ? value : 1)
+      },
       onPeek: (share: number) => { envelope.peek(share) },
       // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
       route: (value: number) => (flight.isAtRack ? fromWall(value) : { across: value, deep: value }),
@@ -272,9 +292,13 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
     if (phase === 'away') return { x: rect.left + width / 2, y: window.innerHeight + height, scale: 1, angle: 0.12, z: Z }
     return rackPose(scene, letter.id, rect)
   }
+  const cover = (outline: readonly Point[] | null) => {
+    if (text.current) text.current.style.clipPath = cutOut(rect, { x: rect.left + width / 2, y: rect.top + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
+  }
   const words = { letter, book, question, answer, isGone, problem, signature }
   return (
     <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={Z} home={poseOf} build={build} handleRef={paper} onStill={latest.onStill} onGone={latest.onGone}>
+      <RubberPaper engine={engine} unit={planBook(screen.width, screen.height).unit} z={Z} waits={false} onPlace={cover}>
       <div ref={text} className="letter-text" role="group" tabIndex={-1} aria-label={letter.address === null ? t('friends.letter.plain.spoken') : t('friends.letter.spoken', { name })} aria-busy={answer !== null} inert={phase !== 'open'}>
         {isCard && friend ? (
           <FriendSide card={friend} />
@@ -288,7 +312,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
               if (next === 'accept') playSound('pen')
               send(next, letter, letters, book)
             }}
-            onSigned={() => { setIsSigned(true) }}
+            onWritten={() => { setIsWritten(true) }}
             onSharing={letters.showSharing}
             onPutBack={letters.putBack}
             onSink={letters.sink}
@@ -296,6 +320,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
           />
         )}
       </div>
+      </RubberPaper>
     </PaperLayer>
   )
 }
