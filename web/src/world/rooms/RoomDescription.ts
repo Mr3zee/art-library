@@ -12,6 +12,7 @@ import type { LetterRange } from '../objects/drawerLetters.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
 import type { Room, Shape } from '../room.ts'
 import type { CrateWords } from '../objects/crateWords.ts'
+import type { ShelfWords } from '../objects/shelfWords.ts'
 import type { Side } from '../ways.ts'
 
 /** The part of the library that a room shows. The server has the same names. */
@@ -43,6 +44,7 @@ export interface RoomDescription {
   /** The part of the crate that stands in this room. The other rooms keep theirs. */
   readonly crated: (books: readonly PlacedInCrate[]) => readonly PlacedInCrate[]
   readonly crateWords: CrateWords
+  readonly shelfWords: ShelfWords
   /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
   readonly layout: (shape: Shape, tokens: Tokens) => Room
   readonly look: RoomLook

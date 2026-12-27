@@ -3,9 +3,8 @@ import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
 import { objectsOf } from './objects/index.ts'
 import type { Body } from './objects/RoomObject.ts'
-import type { SolidPart } from './objects/SolidBuilder.ts'
 import type { Picture } from './picture/Picture.ts'
-import { SOLID, box, depthBetween, type Bounds, type Solid } from './solids.ts'
+import { SOLID, box, depthBetween, piecesOf, type Bounds, type Piece, type Solid } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -78,7 +77,7 @@ export class CollisionCheck {
   private readonly found = new Map<string, Collision>()
   private readonly cache = new Map<string, Volume[]>()
   private readonly marks = new Map<string, string>()
-  private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: [Vector3, Vector3][] }>()
+  private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: Piece[] }>()
   private samples = 0
   private time = 0
   private cost = 0
@@ -239,6 +238,7 @@ export class CollisionCheck {
     const { plate } = engine.pulled
     if (plate?.isMoving) for (const mesh of this.solidMeshes(plate.card)) yield { mesh, kind: 'paper', name: 'bookplate', owner: 'bookplate', clip: none }
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
+    for (const mesh of this.solidMeshes(engine.wordStamp.group)) yield { mesh, kind: 'stamp', name: 'word stamp', owner: 'word stamp', clip: none }
     for (const mesh of this.solidMeshes(engine.rubber.group)) yield { mesh, kind: 'stamp', name: 'rubber', owner: 'rubber', clip: none }
   }
 
@@ -271,10 +271,10 @@ export class CollisionCheck {
     if (old && this.marks.get(mesh.uuid) === mark) return old
     const parts = this.partsOf(mesh.geometry)
     const volumes = instances.flatMap((matrix) =>
-      parts.flatMap(([low, high]): Volume[] => {
-        const solid = box(matrix.elements, [low.x, low.y, low.z], [high.x, high.y, high.z])
+      parts.flatMap(({ low, high, owner: other }): Volume[] => {
+        const solid = box(matrix.elements, low, high)
         if (range && (solid.max[1] < range[0] || solid.min[1] > range[1])) return []
-        return [{ ...solid, name, kind, owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
+        return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
       }),
     )
     this.cache.set(mesh.uuid, volumes)
@@ -282,25 +282,12 @@ export class CollisionCheck {
     return volumes
   }
 
-  /** The boxes of the pieces in a geometry. A geometry of another source is one piece. A thing that bends gets new ones with each new form. */
-  private partsOf(geometry: BufferGeometry): [Vector3, Vector3][] {
+  /** The boxes of the pieces in a geometry. A thing that bends gets new ones with each new form. */
+  private partsOf(geometry: BufferGeometry): Piece[] {
     const known = this.parts.get(geometry)
     const version = versionOf(geometry)
     if (known && known.version === version) return known.boxes
-    const position = geometry.getAttribute('position')
-    const ranges = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
-    const boxes = ranges.map(({ start, end, back }): [Vector3, Vector3] => {
-      const low = new Vector3(Infinity, Infinity, Infinity)
-      const high = new Vector3(-Infinity, -Infinity, -Infinity)
-      const point = new Vector3()
-      for (let index = start; index < end; index++) {
-        point.fromBufferAttribute(position, index)
-        low.min(point)
-        high.max(point)
-      }
-      if (back !== undefined) low.z = Math.min(low.z, back)
-      return [low, high]
-    })
+    const boxes = piecesOf(geometry)
     this.parts.set(geometry, { version, boxes })
     return boxes
   }

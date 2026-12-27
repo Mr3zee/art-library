@@ -1,11 +1,12 @@
-import { Box3, Group, Mesh, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { tokens } from '../../design/design.ts'
-import { Spring, type Motor } from '../springs.ts'
+import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
 import { addFrame, addScrew, at, facing, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
-import { createPaper } from './paperSheet.ts'
+import { createPaper, PAPER_MM } from './paperSheet.ts'
 import { slab } from './shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
@@ -160,21 +161,39 @@ const HEAD_MM = 13
 /** The pin is in the wall above the picture rail, and the note hangs down in front of the rail. The cornice doesn't cover its lower edge. */
 const OFF_WALL_MM = 13
 const NOTE_Z = WALL_Z + OFF_WALL_MM
-const OVER_RAIL_MM = 36
+const OVER_RAIL_MM = 40
+/** The note starts so far above the upper edge of the room. */
+const ABOVE = 60
 /** Nobody pins a note exactly level. */
 const TILT = 0.016
+const FORM = { thickness: PAPER_MM.card, corner: 0.8, curl: 2.2 }
+/** The soft shadow on the wall is larger than the note, and lower, because the lamp is above. */
+const SHADOW = { out: 9, down: 7, z: -9 }
+/** A note that falls, in millimeters and seconds. It goes down between the wall and the furniture. */
+const FALL = { gravity: 2400, turn: 0.5, beyond: 60 }
+/** The pin is so far out of the wall until the note is at its place. */
+const PIN_OUT = 9
 
 /** A message about the whole library: a paper with a pin in the wall. It hangs over the bookcase. A press takes it away. */
 export class PinnedNote implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
-  private readonly swing = new Spring(1, 0.004, tokens['motion.swing'])
+  /** From 1 above the window to 0 at its place. */
+  private readonly drop = new SoftSpring(1, 0.0008, { ...tokens['motion.settle'], bounce: 0 }, tokens['motion.take'])
+  private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
+  private readonly pinned = new Spring(1, 0.004, { ...tokens['motion.wheel'], bounce: 0 })
   private readonly pin: Mesh
+  private readonly shade: Mesh
   private readonly material: MeshStandardMaterial
   private readonly motor: Motor
   private paper: Mesh | null = null
   private sheet: TextSheet | null = null
   private text: string | null = null
+  private height = 0
+  /** The seconds since the note came off the wall, or `null`. */
+  private falling: number | null = null
+  /** The next note waits until the old one is gone. */
+  private next: (() => void) | null = null
   private words: { message: string; cause: string | null } | null = null
   private density = 0
   private readonly place: Vector3
@@ -188,10 +207,13 @@ export class PinnedNote implements Body {
     this.group.visible = false
     const pin = new SolidBuilder()
     // The shaft goes through the paper and into the wall.
-    pin.add(turned([[0.9, -OFF_WALL_MM - 1], [0.9, 0.2], ...PIN_FORM], 40), facing(0, 0, 0))
+    pin.add(turned([[0.9, -OFF_WALL_MM - 1], [0.9, 0.2], ...PIN_FORM]), facing(0, 0, 0))
     this.pin = new Mesh(pin.build(), materials.brass)
     this.pin.castShadow = true
-    this.group.add(this.pin)
+    this.shade = new Mesh(new PlaneGeometry(1, 1), materials.shade)
+    const pressed = new Mesh(new PlaneGeometry(13, 13).translate(0.4, -1.6, 0.08), materials.footShade)
+    this.pin.add(pressed)
+    this.group.add(this.shade, this.pin)
     this.hotspot = {
       order: 4,
       box: new Box3(),
@@ -215,17 +237,26 @@ export class PinnedNote implements Body {
 
   /** @param cause why it happened, as small words in pencil */
   show(message: string | null, cause: string | null = null) {
-    const { density } = this
     const text = message === null ? null : [message, cause].join('\n')
-    if (text === this.text || density === 0) return
+    if (text === this.text || this.density === 0) return
     this.text = text
-    if (message !== null) {
-      this.write({ message, cause })
-      this.group.visible = true
-      this.swing.jump(1)
-      this.swing.aim(0)
-    } else this.swing.aim(-1)
+    this.next = message === null ? null : () => { this.pinUp(message, cause) }
+    if (this.group.visible) this.falling ??= 0
+    else this.next?.()
     this.motor.start(this.step)
+  }
+
+  /** The hand puts a new note on the wall: the paper comes down from above the window, and the pin goes in. */
+  private pinUp(message: string, cause: string | null) {
+    this.next = null
+    this.falling = null
+    this.write({ message, cause })
+    this.group.visible = true
+    this.drop.jump(1)
+    this.drop.aim(0)
+    this.pinned.jump(1)
+    this.swing.jump(0.12)
+    this.hang(0)
   }
 
   private write(shown: { message: string; cause: string | null }) {
@@ -234,6 +265,7 @@ export class PinnedNote implements Body {
     const words = { text: message, width: NOTE.width, size: NOTE.ink, font: 'font.handwriting' as const, color: 'color.night-ink.pen' as const, lines: 3, head: HEAD_MM, ...(cause ? { below: { text: cause, size: NOTE.pencil, lines: 2 } } : {}) }
     const size = fitPaper(words)
     this.fitHotspot(size)
+    this.height = size.height
     this.sheet = new TextSheet([{ ...words, ...size }], this.density * 1.3)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
@@ -241,28 +273,55 @@ export class PinnedNote implements Body {
       this.group.remove(this.paper)
       this.paper.geometry.dispose()
     }
-    this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, PIN_MM, 0), this.material)
+    this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0), FORM).translate(0, PIN_MM, 0), this.material)
     this.paper.castShadow = true
     this.paper.receiveShadow = true
+    this.shade.scale.set(size.width + 2 * SHADOW.out, size.height + 2 * SHADOW.out, 1)
+    this.shade.position.set(1.5, PIN_MM - size.height / 2 - SHADOW.down, SHADOW.z)
     this.group.add(this.paper)
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isMoving = this.swing.step(seconds)
-    const { value } = this.swing
-    // It swings on its pin. It hangs on the wall, far behind the books.
-    this.group.rotation.z = value * 0.5 - TILT
-    this.group.scale.setScalar(Math.max(0.001, 1 - Math.abs(value) ** 1.5))
-    if (!isMoving && this.text === null) this.group.visible = false
+    const isMoving = this.falling === null ? this.hang(seconds) : this.fall(this.falling + seconds)
     this.onMove()
     return isMoving
+  }
+
+  private hang(seconds: number): boolean {
+    const isComing = this.drop.step(seconds)
+    const { value } = this.drop
+    if (value < 0.04) {
+      this.pinned.aim(0)
+      this.swing.aim(0)
+    }
+    const isPinning = this.pinned.step(seconds)
+    // It swings a little on its pin.
+    const isSwinging = this.swing.step(seconds)
+    this.pin.position.z = PIN_OUT * this.pinned.value + 0.1
+    this.group.position.set(this.place.x, this.place.y + value * (this.height + ABOVE), this.place.z)
+    this.group.rotation.z = this.swing.value * 0.5 - TILT
+    return isComing || isPinning || isSwinging
+  }
+
+  /** The note comes off the wall and falls behind the furniture. */
+  private fall(time: number): boolean {
+    this.falling = time
+    const down = (FALL.gravity * time * time) / 2
+    this.group.position.y = this.place.y - down
+    this.group.rotation.z = -TILT - Math.min(FALL.turn, time * time * 2.4)
+    if (down < this.place.y + this.height + FALL.beyond && !prefersReducedMotion()) return true
+    this.falling = null
+    this.group.visible = false
+    this.next?.()
+    return this.group.visible
   }
 
   dispose() {
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
-    this.paper?.geometry.dispose()
-    this.pin.geometry.dispose()
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    })
   }
 }
 

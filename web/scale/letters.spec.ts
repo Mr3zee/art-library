@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test'
-import { BOOKS, labelOf, open, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { BOOKS, labelOf, open, openBook, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 
 /** The files with the letters of other scripts than Latin. */
 const OTHER_SCRIPTS = /-(cyrillic|greek|vietnamese)/
@@ -80,6 +80,146 @@ test('a label gets the letters of its font when the file comes late', async ({ p
     labels.print((labels as unknown as { density: number }).density)
   })
   expect(await labels(page)).toBe(late)
+})
+
+/**
+ * Two letters of each script, one after the other, and then two more at once, as a paste brings them. The fonts have files for some scripts, no letters
+ * for other ones, and a file that is there already for the second letter.
+ */
+const WRITTEN = {
+  Latin: ['q', 'z', 'ab'],
+  'Latin with marks': ['ő', 'Ł', 'şŻ'],
+  Cyrillic: ['Ж', 'щ', 'Юф'],
+  Hebrew: ['ס', 'פ', 'רי'],
+  Chinese: ['字', '典', '書店'],
+  emoji: ['😀', '❤️', '📚✒️'],
+}
+
+const FIELDS: { thing: string; open: (page: Page) => Promise<Locator> }[] = [
+  {
+    thing: 'the name of a shelf',
+    open: async (page) => {
+      await press(page, await labelOf(page, 'Classics'))
+      return page.locator('.label-editor input')
+    },
+  },
+  {
+    thing: 'a private note',
+    open: async (page) => {
+      const book = await openBook(page, 'Neuromancer')
+      await book.getByRole('button', { name: 'Private note', exact: true }).click()
+      return book.getByRole('textbox', { name: 'Private note' })
+    },
+  },
+  {
+    thing: 'a line of the card',
+    open: async (page) => {
+      const book = await openBook(page, 'Neuromancer')
+      await book.getByRole('button', { name: 'Write a line' }).click()
+      return book.getByRole('textbox', { name: 'Review' })
+    },
+  },
+]
+
+for (const { thing, open: openField } of FIELDS) {
+  test(`the field for ${thing} keeps each letter of each script`, async ({ page }) => {
+    await open(page, 0, 0, { wings: 'BOOKS' })
+    const field = await openField(page)
+    await field.focus()
+    await rest(page)
+    const kept: Record<string, string[]> = {}
+    const expected: Record<string, string[]> = {}
+    for (const [script, parts] of Object.entries(WRITTEN)) {
+      await field.fill('')
+      kept[script] = []
+      for (const part of parts) {
+        await page.keyboard.insertText(part)
+        await page.evaluate(() => document.fonts.ready)
+        kept[script].push(await field.inputValue())
+      }
+      expected[script] = parts.map((_, index) => parts.slice(0, index + 1).join(''))
+    }
+    expect(kept).toEqual(expected)
+  })
+
+  test(`the field for ${thing} keeps a word that an input method composes`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only the test tools of Chromium can compose a word.')
+    await open(page, 0, 0, { wings: 'BOOKS' })
+    const field = await openField(page)
+    await field.fill('')
+    await rest(page)
+    const session = await page.context().newCDPSession(page)
+    const kept: Record<string, string[]> = {}
+    const words = { Japanese: ['に', 'にほ', 'にほん', '日本'], Chinese: ['n', 'ni', 'ni h', '你好'] }
+    for (const [language, steps] of Object.entries(words)) {
+      await field.fill('')
+      kept[language] = []
+      for (const text of steps.slice(0, -1)) {
+        await session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+        await page.evaluate(() => document.fonts.ready)
+        kept[language].push(await field.inputValue())
+      }
+      // The reader chooses the word, and it takes the place of the composed letters.
+      await session.send('Input.insertText', { text: steps.at(-1) ?? '' })
+      await page.evaluate(() => document.fonts.ready)
+      kept[language].push(await field.inputValue())
+    }
+    expect(kept).toEqual(words)
+  })
+}
+
+/** The picture with the names on the tags of the ring, and the size of its pixels. The tags have the material `oldLabel`. */
+const oldNames = (page: Page) => page.evaluate(() => {
+  const { oldLabels, spareLabel } = window.room.engine.objects as unknown as { oldLabels: { materials: { oldLabel: { map: { image: HTMLCanvasElement } } } }; spareLabel: { density: number } }
+  const { image } = oldLabels.materials.oldLabel.map
+  return { picture: image.toDataURL(), density: spareLabel.density }
+})
+
+test('the old labels in front of the reader get the letters of their font when the file comes late, and they stay sharp', async ({ page }) => {
+  const release = await holdFonts(page)
+  await open(page, 0, 0, { wings: 'BOOKS' })
+  await nameShelf(page, 'Ελληνικά')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.label-editor')).toHaveCount(0)
+  await expect.poll(() => page.locator('[data-object^="label "]', { hasText: 'Ελληνικά' }).count(), { timeout: START_LIMIT }).toBe(1)
+  await rest(page)
+  const far = (await oldNames(page)).density
+  await press(page, await labelOf(page, 'Ελληνικά'))
+  await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+  await page.locator('.targets').getByRole('button').first().press('Enter')
+  await expect(page.locator('.label-editor')).toHaveCount(0)
+  await rest(page)
+  await press(page, 'old-labels')
+  await rest(page)
+  const before = await oldNames(page)
+  expect(before.density).toBeGreaterThan(far)
+  release()
+  await expect.poll(async () => (await oldNames(page)).picture).not.toBe(before.picture)
+  await rest(page)
+  const late = await oldNames(page)
+  expect(late.density).toBe(before.density)
+  // The picture is the same as the one of a reader whose files are there from the start.
+  await page.evaluate((density) => { window.room.engine.objects.spareLabel.print(density) }, late.density)
+  expect((await oldNames(page)).picture).toBe(late.picture)
+})
+
+test('the wheel of the rating stamp gets the letters of its font when the file comes late', async ({ page }) => {
+  const wheel = () => page.evaluate(() => (window.room.engine.stamp as unknown as { wheel: { canvas: HTMLCanvasElement } }).wheel.canvas.toDataURL())
+  const write = async () => {
+    await page.getByRole('dialog').getByRole('button', { name: 'Write a line' }).click()
+    await rest(page)
+    return wheel()
+  }
+  const release = await holdFonts(page, /\.woff2/)
+  await openItem(page, 'books', false)
+  const before = await write()
+  release()
+  await expect.poll(wheel).not.toBe(before)
+  await rest(page)
+  await page.evaluate(() => document.fonts.ready)
+  const late = await wheel()
+  await openItem(page, 'books', false)
+  expect(await write()).toBe(late)
 })
 
 /** The pictures (PNG) of the texts that the 3D scene has now: the print of an item on its board, and the paper that is open. */

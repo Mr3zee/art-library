@@ -44,16 +44,25 @@
   }
 }
 
-.paper button:focus-visible,
+/* The marks of the pen for the keyboard are in `world.css`. */
 .paper input:focus-visible {
-  outline: 0.14em solid var(--color-ink-pen);
-  outline-offset: 0.1em;
+  outline: 0.14em solid transparent;
 }
 
-/* The rows cut everything outside of them. */
-.paper .targets button:focus-visible,
-.paper .ribbon-pick:focus-visible {
-  outline-offset: -0.14em;
+:where(:root[data-keys]) .paper input:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.12em no-repeat;
+}
+
+/* A roll of ribbon has no space below it, so the pen goes around it. */
+:where(:root[data-keys]) .paper .ribbon-roll:focus-visible {
+  background: none;
+  border-color: var(--color-ink-pen);
+  border-width: calc(var(--mm) * 1);
+}
+
+:where(:root[data-keys]) .paper .stamp-wheel button:focus-visible {
+  background: none;
+  box-shadow: 0 0.2em 0 -0.05em var(--color-ink-pen);
 }
 
 .slip-text {
@@ -67,7 +76,9 @@
 
 .slip-text p {
   flex: 1;
+  /* The first letter of the handwriting starts a little inside of its box, and it stands over the typed letters. */
   margin: 0;
+  margin-inline-start: -0.16em;
   min-height: 0;
   overflow: auto;
   color: var(--color-ink-pen);
@@ -89,7 +100,12 @@
 
 /* The strip of a book in the crate. */
 .strip-actions {
-  row-gap: 0.2em;
+  gap: 0.2em 1em;
+}
+
+/* The words of the actions have room around them for the finger. Their letters start on the line of the title. */
+:is(.strip-actions, .slip-actions) .paper-word {
+  margin-inline: -0.15em;
 }
 
 .strip-actions .paper-word {
@@ -248,10 +264,6 @@
   font-size: calc(var(--size-page-hand) * 1.15);
 }
 
-.ribbon-write input:focus-visible {
-  outline: none;
-}
-
 .ribbon-write input::placeholder {
   color: var(--color-ink-pencil);
   opacity: 1;
@@ -317,10 +329,10 @@
   pointer-events: none;
 }
 
-/* The complete pad with its stamp turns the wheel. */
+/* The complete stamp beside the pad turns its wheel. */
 .stamp-wheel {
   position: absolute;
-  inset: -18% 0 0;
+  inset: 0 55% 0 0;
   pointer-events: auto;
   touch-action: none;
   cursor: pointer;
@@ -329,10 +341,10 @@
 /* The faces are for the keyboard and for screen readers. They have the place of the wheel of the 3D scene. */
 .stamp-wheel button {
   position: absolute;
-  top: 10%;
-  left: 32%;
-  width: 46%;
-  height: 40%;
+  top: 62%;
+  left: 24%;
+  width: 40%;
+  height: 20%;
   padding: 0;
   border: none;
   border-radius: 0.2em;
@@ -348,15 +360,23 @@
   border: none;
   border-radius: 0;
   background: none;
-  color: var(--color-ink-print);
+  /* The ink has the light of the wall when the label is there. The paper gets it on the same part of the way. */
+  --wall-ink: color-mix(in srgb, var(--color-paper-base) 14%, var(--color-ink-print));
+  color: color-mix(in srgb, var(--color-ink-print) calc(100% * clamp(0, var(--way, 1) * 2, 1)), var(--wall-ink));
   caret-color: var(--color-ink-pen);
   font-family: var(--font-label);
   font-weight: 600;
   text-align: center;
 }
 
-.label-editor input:focus-visible {
-  outline: none;
+/* The frame holds the whole label, so the pen marks only the middle of it. */
+:where(:root[data-keys]) .paper.label-editor input:focus-visible {
+  background-position: 50% 94%;
+  background-size: 44% 0.05em;
+}
+
+.label-editor[data-night='true'] input {
+  --wall-ink: black;
 }
 
 .label-editor input::placeholder {
@@ -378,8 +398,14 @@
   box-sizing: border-box;
   padding: 0.7em 1.1em 0.5em;
   font-size: var(--size-slip-note);
-  /* The words come when the tag is open. */
-  opacity: calc((var(--way) - 0.8) * 5);
+  /* The tag slides down from behind its label, and the words are on it from the start. The paper of the 3D scene has the same way. */
+  --up: calc((1 - clamp(0, (var(--way) - 0.35) / 0.65, 1)) * (100% + var(--tag-gap, 0px)));
+  transform: translateY(calc(var(--up) * -1));
+  clip-path: inset(max(0px, var(--up) - var(--tag-gap, 0px)) 0 0);
+}
+
+.label-tag[data-empty='true'] {
+  --up: 0%;
 }
 
 .label-tag > div {
@@ -407,69 +433,97 @@
   cursor: default;
 }
 
-.old-label {
+/* The words lie on the ring in the room, and `OldLabels.tsx` moves them with it. */
+.old-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.old-labels .old-label,
+.old-labels .label-tag {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  align-items: center;
+  transform-origin: left top;
+  pointer-events: auto;
+}
+
+.old-labels .label-tag {
+  --up: 0%;
+  width: var(--tag-width);
+  height: var(--tag-height);
+}
+
+.old-labels .label-tag strong {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--color-ink-print);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-slip-text);
+  font-weight: 600;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The strip of the 3D scene has the print. This text is at the same place for the marks and for the keyboard. */
+.old-label {
+  width: var(--strip-width);
+  height: var(--strip-height);
   padding: 0;
+  overflow: hidden;
   border: none;
   background: none;
-  color: var(--color-ink-print);
+  color: transparent;
   font-family: var(--font-label);
+  font-size: calc(var(--letters) * var(--fit));
   text-align: center;
-  transform-origin: left center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .old-label span {
-  box-sizing: border-box;
-  flex: none;
-  padding-inline: 0.4em;
-  overflow: hidden;
   font-weight: 600;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* On the wall, the name is in the middle of its label. */
-  transform: translateX(calc((1 - var(--open, 1)) * var(--aside)));
 }
 
-.old-label small {
-  flex: 1;
-  padding-inline-end: 0.5em;
-  color: var(--color-ink-pencil);
-  font-family: var(--font-handwriting);
-  font-size: var(--size-slip-note);
-  text-align: end;
-  white-space: nowrap;
-  opacity: calc((var(--open, 1) - 0.8) * 5);
-}
-
-.old-label[aria-pressed='true'] span {
+/* One label is always the chosen one. */
+.old-label[aria-pressed='true']:not(:only-of-type) span {
   text-decoration: underline;
   text-decoration-color: var(--color-ink-pencil);
-  text-underline-offset: 0.2em;
+  text-underline-offset: 0.16em;
 }
 
-/* A torn label has two halves, and each one shows its part of the ink. */
-.old-label[data-half] {
-  pointer-events: none;
+/* The pen goes along the lower edge of the strip, below the letters. */
+:where(:root[data-keys]) .old-labels .old-label:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.08em no-repeat;
 }
 
-.old-label[data-half='left'] {
-  clip-path: inset(0 50% 0 0);
-  transform-origin: 25% center;
+:root[data-keys] .old-labels .old-label:focus-visible span {
+  text-decoration: none;
 }
 
-.old-label[data-half='right'] {
-  clip-path: inset(0 0 0 50%);
-  transform-origin: 75% center;
+/* Without the 3D scene, the ring is a list. */
+.old-labels[data-plain='true'] > div {
+  position: absolute;
+  inset: var(--size-near-margin) var(--size-near-margin) auto auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  width: var(--size-near-label);
+  max-height: calc(100% - 2 * var(--size-near-margin));
+  overflow: auto;
+  pointer-events: auto;
 }
 
-.paper .old-label:focus-visible {
-  outline-offset: -0.14em;
+.old-labels[data-plain='true'] :is(.old-label, .label-tag) {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: auto;
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
 }
 
 .targets {
@@ -557,13 +611,17 @@
   line-height: var(--line);
 }
 
-.paper .catalog-text input:focus-visible {
-  outline: none;
-  box-shadow: inset 0 calc(var(--size-card-line) * -0.068) var(--color-ink-pen);
+:where(:root[data-keys]) .paper .catalog-text input:focus-visible {
+  background-size: 100% calc(var(--size-card-line) * 0.068);
 }
 
+/* A field with many lines has a stroke of the pen in the margin. */
 .paper .catalog-lines:focus-visible {
-  outline: none;
+  outline: 0.14em solid transparent;
+}
+
+:where(:root[data-keys]) .paper .catalog-lines:focus-visible {
+  box-shadow: calc(var(--size-card-line) * -0.34) 0 0 calc(var(--size-card-line) * -0.24) var(--color-ink-pen);
 }
 
 .catalog-text input[aria-invalid='true'] {
@@ -588,10 +646,6 @@
 
 .catalog-text .paper-word[data-quiet='true'] {
   color: var(--color-ink-print);
-}
-
-.paper .catalog-text button:focus-visible {
-  outline-offset: -0.14em;
 }
 
 /* A longer text ends with dots, so nothing goes over the edge of the card. */
@@ -635,6 +689,11 @@
 
 .catalog-text [aria-disabled='true'],
 .ribbon-card [aria-disabled='true'],
+/* The cart can throw its shadow on this tag, so all of its words are dark. */
+.old-labels .label-tag :is(p:not([data-problem='true']), [data-quiet]) {
+  color: var(--color-ink-print);
+}
+
 .old-labels .label-tag [aria-disabled='true'] {
   text-decoration: none;
   opacity: 0.6;
@@ -677,7 +736,8 @@
   stroke-linecap: round;
 }
 
-.card-tick:is(:active, :focus-visible):not([aria-disabled='true']) path + path {
+.card-tick:active:not([aria-disabled='true']) path + path,
+:where(:root[data-keys]) .card-tick:focus-visible:not([aria-disabled='true']) path + path {
   opacity: 1;
 }
 
@@ -893,7 +953,15 @@
   box-sizing: border-box;
   margin: calc(var(--size-card-line) * 0.227) 0 calc(var(--size-card-line) * 0.182);
   overflow: hidden;
-  border: 1px dashed var(--color-ink-pencil);
+  /* Four pencil corners show where the picture goes, as in an album. */
+  --corner: linear-gradient(var(--color-ink-pencil) 0 0);
+  --long: calc(var(--size-card-line) * 0.42);
+  background:
+    var(--corner) 0 0 / var(--long) 1px, var(--corner) 0 0 / 1px var(--long),
+    var(--corner) 100% 0 / var(--long) 1px, var(--corner) 100% 0 / 1px var(--long),
+    var(--corner) 0 100% / var(--long) 1px, var(--corner) 0 100% / 1px var(--long),
+    var(--corner) 100% 100% / var(--long) 1px, var(--corner) 100% 100% / 1px var(--long);
+  background-repeat: no-repeat;
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
   font-size: calc(var(--size-card-line) * 0.727);
@@ -906,7 +974,7 @@
 }
 
 .catalog-picture[data-state='READY'] {
-  border-color: transparent;
+  background: none;
 }
 
 .catalog-picture img {
