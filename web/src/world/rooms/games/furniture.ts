@@ -1,6 +1,7 @@
 import { PlaneGeometry, type BufferGeometry } from 'three'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import type { Materials } from '../../materials/materials.ts'
+import { layBoard } from '../../objects/floorBoard.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { WALL_Z } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
@@ -21,8 +22,8 @@ export interface CabinetPlace {
 const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
 const SKIRTING = { height: 74, depth: 12 } as const
-/** The ash boards of the floor. */
-const BOARD = { width: 140, length: 1700, gap: 1.6, rows: 18 } as const
+/** The ash boards of the floor. The gap is between two rows, and two boards of a row meet end to end. */
+const BOARD = { width: 140, length: 1700, gap: 1.6, end: 0.4, rows: 18 } as const
 
 /** The front of the cabinet in the room. */
 export const CABINET_FRONT_Z = WALL_Z + FROM_WALL.cabinetFront
@@ -36,9 +37,9 @@ function buildFloor({ floor, ends: { left, right } }: Ground): BufferGeometry {
     const start = left - ((row * 617) % BOARD.length)
     for (let part = 0; start + part * BOARD.length < right; part++) {
       const from = Math.max(left, start + part * BOARD.length)
-      const to = Math.min(right, start + (part + 1) * BOARD.length - BOARD.gap)
+      const to = Math.min(right, start + (part + 1) * BOARD.length - BOARD.end)
       const seed = 40 + row * 11 + part * 5
-      if (to > from) wood.block({ x: from, y: floor - FLOOR_MM, z: WALL_Z + row * BOARD.width, width: to - from, height: FLOOR_MM, depth: BOARD.width - BOARD.gap, bevel: 0.8, grain: 'x', seed, tint: 0.95 + ((seed * 53) % 40) / 400 })
+      if (to > from) layBoard(wood, { left: from, right: to, back: WALL_Z + row * BOARD.width, front: WALL_Z + (row + 1) * BOARD.width - BOARD.gap }, [], { top: floor, thickness: FLOOR_MM, seed, tint: 0.93 + ((seed * 53) % 40) / 330 })
     }
   }
   return wood.build()
@@ -51,6 +52,8 @@ export function wallPieces(room: Ground, { wall, wainscot, floor }: Pick<Materia
   const skirting = new SolidBuilder()
   const { height, depth } = SKIRTING
   skirting.molding([[0, 0], [depth, 0], [depth, height - 3], [depth - 0.5, height - 1.4], [depth - 1.6, height - 0.4], [depth - 3, height], [0, height]].map(([z = 0, y = 0]) => [WALL_Z + z, ground + y] as const), left, right, 6)
+  // The board isn't glued to the wall: a dark joint is behind its upper edge.
+  skirting.block({ x: left, y: ground + height - 0.6, z: WALL_Z, width: right - left, height: 2.4, depth: 0.8, bevel: 0.2, grain: 'x', seed: 6, tint: 0.2 })
   const behind = { castsShadow: false, order: DRAW_ORDER.wall }
   return [
     { ...behind, geometry: plaster.build(), material: wall, name: 'wall' },

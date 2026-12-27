@@ -8,13 +8,14 @@ interface Band {
   start: number
 }
 
-/** The slats on the drum, from below. Each part has the same length of slats, and it is flatter than the one before. */
-const HEIGHTS = [28, 24, 20, 12]
+/** The slats on the drum, from below. Each part has the same length of slats and turns by the same angle, so the reader sees less and less of it. */
+const PARTS = 6
 const LENGTH = 30
+const HEIGHTS = Array.from({ length: PARTS }, (_, part) => Math.round(LENGTH * Math.cos(((part + 0.5) / PARTS) * (Math.PI / 2))))
 const top = HEIGHTS.reduce((sum, height) => sum + height, 0)
 
 /** How far the shutter goes above the window, so that the drum has all of it. */
-export const ABOVE = 60
+export const ABOVE = 70
 
 /** The flat shutter, and the parts of it that turn away onto the drum above the window. */
 export const BANDS: readonly Band[] = [

@@ -107,7 +107,7 @@ function styles(tokens: Tokens): string {
     .first-slats { inset: 0 0 var(--rail); background: radial-gradient(120% 90% at 62% 30%, #0a04002e, #0a040073 55%, #080300cc), ${form}, var(--wood) 50% 100% / ${tile}; }
     .first-leaks { inset: 0; opacity: calc(0.15 + 0.6 * var(--first-progress)); }
     .first-leaks > i { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${slat}); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000); opacity: 0.8; }
-    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201d9, #05020180 30%, #05020126 70%, #05020100); }
+    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201f5, #050201d9 16%, #05020199 34%, #0502014d 52%, #ffe2b51f 70%, #ffe2b50a 82%, #0000); }
     .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
     .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
     .first-gauge { left: 50%; top: calc(13 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(19 * var(--u)); translate: -50% 0; border-radius: 3px; background:
@@ -153,7 +153,7 @@ function plate(): string {
 }
 
 const pull = () =>
-  '<svg class="first-pull" viewBox="0 0 132 34"><path d="M2 3q0-2 2-2h124q2 0 2 2v3q-4 26-40 27H42Q6 32 2 6z" fill="url(#first-brass)" stroke="#3d290c"/><path d="M8 7h116" stroke="#f6e0a8" stroke-opacity=".7"/><path d="M30 31q36 3 72 0" stroke="#2a1a05" stroke-width="3" stroke-opacity=".6" fill="none"/></svg>'
+  `<svg class="first-pull" viewBox="0 0 132 34"><defs><linearGradient id="first-cup" x2="0" y2="1"><stop stop-color="#7a5620"/><stop offset=".16" stop-color="#d9b25e"/><stop offset=".3" stop-color="#fff1c4"/><stop offset=".4" stop-color="#cf9f48"/><stop offset=".72" stop-color="#7d5822"/><stop offset="1" stop-color="#3d290c"/></linearGradient><linearGradient id="first-turn"><stop stop-color="#2a1a05" stop-opacity=".75"/><stop offset=".2" stop-color="#2a1a05" stop-opacity="0"/><stop offset=".8" stop-color="#2a1a05" stop-opacity="0"/><stop offset="1" stop-color="#2a1a05" stop-opacity=".8"/></linearGradient></defs><rect x="1" y="1" width="130" height="9" rx="2.500" fill="url(#first-brass)" stroke="#3d290c"/>${[8, 124].map((x) => `<circle cx="${String(x)}" cy="5.500" r="2.600" fill="#d5ab58" stroke="#4d3510"/><path d="M${String(x - 2)} 6.500l4-2" stroke="#3a260a"/>`).join('')}<path d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z" fill="url(#first-cup)" stroke="#3d290c"/><path d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z" fill="url(#first-turn)"/><path d="M25 27q41 6 82 0-6 5-14 5.500-27 2-54 0Q31 32 25 27z" fill="#120901"/><path d="M26 27.500q40 5.500 80 0" stroke="#f0cf86" stroke-width="1.200" fill="none"/></svg>`
 
 /** A link to the page itself loads it again, also without a script. */
 const note = () =>

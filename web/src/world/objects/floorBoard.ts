@@ -1,13 +1,23 @@
 import { BufferAttribute, BufferGeometry, Matrix4 } from 'three'
 import { hash } from '../../design/noise.ts'
 import { GRAIN_TILE, type SolidBuilder } from './SolidBuilder.ts'
-import type { FloorPart } from './trapdoor.ts'
+
+/** A part of the floor, seen from above. */
+export interface FloorPart {
+  left: number
+  right: number
+  back: number
+  front: number
+}
 
 /** `SolidBuilder.add` multiplies the texture coordinates of a geometry by these numbers. */
 const OF_ADD = [0.1, 0.2] as const
 const BEVEL_MM = 1.5
 /** Two boards meet end to end without a groove. The edges are a little worn, and not the same at each joint. */
 const END_BEVEL_MM = { least: 0.25, more: 0.45 }
+/** Dirt fills the groove between two boards, and almost no light gets into it: the brightness at its lip and below it. In a hole, the cut wood is in the shade. */
+const GROOVE = { lip: 0.16, below: 0.05 }
+const CUT = { lip: 0.62, below: 0.3 }
 
 interface Cell extends FloorPart {
   /** The sides where the board ends. At the other ones, it goes on in the next cell. */
@@ -41,19 +51,24 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
   /** The edge at the left or at the right: the end of the board, or an edge of a hole. */
   const atSide = (x: number) => x === board.left || x === board.right ? Math.min(bevel, END_BEVEL_MM.least + hash(seed, x === board.left ? 7 : 8, 5) * END_BEVEL_MM.more) : bevel
   const [middleX, middleZ] = [(board.left + board.right) / 2, (board.back + board.front) / 2]
+  // Each board lies as the carpenter took it: some of them are turned around, so the same knot is never in the same place.
+  const [turnU, turnV] = [hash(seed, 12, 5) < 0.5 ? -1 : 1, hash(seed, 13, 5) < 0.5 ? -1 : 1]
+  const isGroove = (x: number, z: number) => x === board.left || x === board.right || z === board.back || z === board.front
   for (const { left, right, back, front, ends } of cellsOf(board, holes)) {
     const positions: number[] = []
     const normals: number[] = []
     const uvs: number[] = []
     const indices: number[] = []
+    const shades: number[] = []
     const inner = { left: left + (ends.left ? atSide(left) : 0), right: right - (ends.right ? atSide(right) : 0), back: back + (ends.back ? bevel : 0), front: front - (ends.front ? bevel : 0) }
     /** Four points, against the clock for a reader in front of the face. */
-    const face = (points: readonly (readonly [x: number, y: number, z: number])[], normalsOfPoints: readonly (readonly [number, number, number])[]) => {
+    const face = (points: readonly (readonly [x: number, y: number, z: number])[], normalsOfPoints: readonly (readonly [number, number, number])[], shade: readonly number[] = [1, 1, 1, 1]) => {
       const start = positions.length / 3
       points.forEach(([x, y, z], index) => {
         positions.push(x, y, z)
         normals.push(...(normalsOfPoints[index] ?? [0, 1, 0]))
-        uvs.push((x - middleX) / GRAIN_TILE.length / OF_ADD[0], (z - middleZ + top - y) / GRAIN_TILE.width / OF_ADD[1])
+        uvs.push((turnU * (x - middleX)) / GRAIN_TILE.length / OF_ADD[0], (turnV * (z - middleZ + top - y)) / GRAIN_TILE.width / OF_ADD[1])
+        shades.push(shade[index] ?? 1)
       })
       indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
     }
@@ -69,13 +84,18 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       const [[x0, z0], [outX0, outZ0]] = one
       const [[x1, z1], [outX1, outZ1]] = two
       const [low, bottom] = [top - (out[0] === 0 ? bevel : Math.abs(outX0 - x0)), top - thickness]
-      face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [out, out, up, up])
-      face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], [out, out, out, out])
+      const isDirty = isGroove(outX0, outZ0) && isGroove(outX1, outZ1)
+      const { lip, below } = isDirty ? GROOVE : CUT
+      // The light doesn't turn at the lip. Otherwise each groove would be a line of light, and not a line of shadow.
+      face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [up, up, up, up], [lip, lip, 1, 1])
+      // The lamp shines flat along the cut wood of a hole. There, each pore would be a white streak.
+      face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], isDirty ? [out, out, out, out] : [up, up, up, up], [below, below, lip, lip])
     }
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
     geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
     geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+    geometry.setAttribute('shade', new BufferAttribute(new Float32Array(shades), 1))
     geometry.setIndex(indices)
     // The same tone as `SolidBuilder.block` gives to a piece with this seed.
     floor.add(geometry, new Matrix4(), tint * (0.93 + hash(seed, 1, 5) * 0.14), seed)

@@ -27,6 +27,8 @@ const FIRST = 0.24
 const MOST_FILL = 14
 /** Below this part of the light in its cone, the light gets no full help. */
 const SOFT_END = 0.15
+/** The floor beside the room gets less help than the wall. The light falls flat on it, so a strong help would end in a hard edge. */
+const MOST_ON_FLOOR = 2.2
 
 interface Beam {
   position: Vector3
@@ -144,6 +146,7 @@ export class BeamLight extends SpotLight {
     const [dark, full] = [Math.cos(angle), Math.cos(angle * (1 - penumbra))]
     const point = new Vector3()
     const inRoom = new Vector3()
+    const foot = new Vector3()
     /** The part that the cone lets through, as three.js computes it. */
     const through = (direction: Vector3) => MathUtils.smoothstep(direction.dot(forward), dark, full)
     /** The light on a front that looks to the reader. */
@@ -153,7 +156,10 @@ export class BeamLight extends SpotLight {
       const own = shape(direction, x, y)
       if (direction.z >= -0.02) return own
       const way = (FRONT_Z - position.z) / direction.z
-      point.copy(direction).multiplyScalar(way).add(position)
+      // The floor stops the light on its way to the fronts.
+      const toFloor = direction.y < 0 ? (room.floor - position.y) / direction.y : Infinity
+      const isOnFloor = toFloor < way
+      point.copy(direction).multiplyScalar(Math.min(way, toFloor)).add(position)
       const side = point.x < 0 ? 'left' : 'right'
       const edge = side === 'left' ? 0 : room.width
       const isBeside = side === 'left' ? point.x < 0 && isCut({ ...room, ends }, side) : point.x > room.width && isCut({ ...room, ends }, side)
@@ -166,6 +172,13 @@ export class BeamLight extends SpotLight {
       const share = MathUtils.smoothstep(Math.abs(point.x - edge) / Math.abs(ends[side] - edge), 0, 1)
       const distance = position.distanceTo(target.position)
       const wanted = MathUtils.lerp(atEdge, beside / (distance * distance), share)
+      if (isOnFloor) {
+        // The foot of the fronts and the floor before it have the same help, and it gets weaker to the reader.
+        foot.set(point.x, room.floor, FRONT_Z).sub(position)
+        const footDistance = foot.length()
+        const atFoot = wanted / Math.max(1e-9, onFront(foot.normalize(), footDistance))
+        return own * MathUtils.lerp(1, Math.min(MOST_ON_FLOOR, atFoot), MathUtils.smoothstep(passes, 0, 1))
+      }
       // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
       return own * MathUtils.lerp(1, Math.min(MOST_FILL, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, SOFT_END))
     })

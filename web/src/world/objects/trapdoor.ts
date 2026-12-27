@@ -1,15 +1,8 @@
+import type { FloorPart } from './floorBoard.ts'
 import { tokens } from '../../design/design.ts'
 import type { Room } from '../room.ts'
 import type { BookOnTrap, Trap } from '../books/ItemField.ts'
 import { CRATE } from './crateForm.ts'
-
-/** A part of the floor, seen from above. */
-export interface FloorPart {
-  left: number
-  right: number
-  back: number
-  front: number
-}
 
 /** The thickness of the boards of the floor. */
 export const FLOOR_MM = 12

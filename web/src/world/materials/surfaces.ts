@@ -133,7 +133,7 @@ function leatherSource(tokens: Tokens) {
       float fine = layers(uv, ivec2(160), 2, 23);
       float soft = layers(uv, ivec2(4), 3, 29);
       float height = line * 0.34 + (1.0 - nearest) * 0.16 + fine * 0.05 + soft * 1.1;
-      float light = 0.5 + (line - 0.75) * 0.32 + (soft - 0.5) * 0.5 + (fine - 0.5) * 0.1;
+      float light = 0.5 + (line - 0.75) * 0.32 + (soft - 0.5) * 0.2 + (fine - 0.5) * 0.1;
       return vec4(light, 0.78 + 0.22 * (1.0 - line) + (soft - 0.5) * 0.3, layers(uv, ivec2(6), 5, 43), height);
     }`
 }
@@ -193,9 +193,12 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float broad = layers(uv, ivec2(2, 5), 2, 23);
       // The rings are far apart in the middle of a board and close at its edges, and they bend slowly to flames.
       float warp = layers(uv, ivec2(2, 3), 2, 7) + 0.06 * noise(uv * vec2(22.0, 40.0), ivec2(22, 40), 9);
-      vec2 toKnot = (uv - vec2(0.71, 0.36)) * vec2(20.0, 9.0);
-      float knotReach = length(toKnot) / max(0.05, ${tokens['texture.oak.knots'].toFixed(3)});
-      float knot = exp(-knotReach * knotReach * 2.2);
+      // A large knot and a small one. A branch never is an exact oval.
+      float uneven = noise(uv * vec2(70.0, 26.0), ivec2(70, 26), 17) - 0.5;
+      vec2 reaches = vec2(length((uv - vec2(0.71, 0.36)) * vec2(31.0, 9.0)), length((uv - vec2(0.24, 0.83)) * vec2(56.0, 19.0)));
+      reaches = reaches * (1.0 + 0.5 * uneven) / max(0.05, ${tokens['texture.oak.knots'].toFixed(3)});
+      float knotReach = min(reaches.x, reaches.y);
+      float knot = exp(-reaches.x * reaches.x * 2.2) + 0.45 * exp(-reaches.y * reaches.y * 2.2);
       float ringAt = (uv.y + (warp - 0.5) * 0.42 + knot * 0.12) * ${figure.toFixed(1)};
       float ring = fract(ringAt);
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
@@ -212,7 +215,12 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       color = mix(color, uGrain, smoothstep(0.45, 0.9, fibers) * ${(strength * 0.4).toFixed(3)});
       color = mix(color, uLight, rays * 0.3);
       color = mix(color, uGrain, pores * 0.95);
-      color = mix(color, uGrain, smoothstep(0.45, 1.0, knot) * 0.8);
+      // The branch has rings of its own around a dark pith, and a dark bark around them. The wood beside it is darker too.
+      float branch = smoothstep(0.62, 0.54, knotReach);
+      float branchRings = 0.5 + 0.5 * sin(knotReach * 46.0 + uneven * 5.0);
+      color = mix(color, uDark, 0.55 * exp(-max(0.0, knotReach - 0.55) * 5.0));
+      color = mix(color, mix(uDark, uGrain, 0.2 + 0.4 * branchRings), branch * 0.85);
+      color = mix(color, uGrain, max(0.8 * exp(-pow((knotReach - 0.58) / 0.06, 2.0)), 0.9 * smoothstep(0.16, 0.05, knotReach)));
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`

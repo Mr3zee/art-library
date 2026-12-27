@@ -2,10 +2,10 @@
   "wall": "#e2eaf0",
   "skirting": "#e8eff4",
   "ash": {
-    "light": "#eff3f4",
-    "base": "#e2e7e8",
-    "dark": "#c8cecf",
-    "grain": "#9ea4a6"
+    "light": "#f4ebda",
+    "base": "#e8dac1",
+    "dark": "#ceb994",
+    "grain": "#a18a66"
   },
   "lamp": "#fff7ee",
   "window": "#dfe9f5",

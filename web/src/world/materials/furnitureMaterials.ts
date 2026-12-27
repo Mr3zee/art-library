@@ -125,7 +125,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     enamelRim: new MeshPhysicalMaterial({
       color: tokens['color.paper.light'],
       roughness: tokens['material.enamel.roughness'],
-      clearcoat: tokens['material.enamel.clearcoat'],
+      // The rim glows from inside. A strong coat would show the dark floor at its lower outline, as a thin black line around the light.
+      clearcoat: tokens['material.enamel.clearcoat'] * 0.12,
       clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
       emissive: tokens['color.light'],
     }),

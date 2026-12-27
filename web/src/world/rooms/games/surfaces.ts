@@ -1,15 +1,30 @@
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/games.colors.json' with { type: 'json' }
+import { cloudChunk } from '../../materials/noiseChunk.ts'
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 import type { RoomLook } from '../RoomDescription.ts'
 
-/** Wall paint from a roller of lamb wool: small soft bumps, and wide lanes where the roller overlapped. */
-const rollerSource = /* glsl */ `
+/** Wall paint from a roller of lamb wool: round soft bumps of different sizes, like the peel of an orange, and wide lanes where the roller overlapped. */
+const rollerSource = /* glsl */ `${cloudChunk}
+  // Each bump is a drop of paint that flowed out before it dried.
+  float bumps(vec2 uv, int cells, int seed) {
+    vec2 point = uv * float(cells);
+    ivec2 cell = ivec2(floor(point));
+    float height = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      ivec2 other = cell + ivec2(x, y);
+      ivec2 id = wrapCell(other, ivec2(cells));
+      vec2 middle = vec2(other) + 0.15 + 0.7 * vec2(hash(id, seed), hash(id, seed + 1));
+      float size = 0.42 + 0.48 * hash(id, seed + 2);
+      float reach = min(1.0, distance(middle, point) / size);
+      height = max(height, size * (1.0 - reach * reach) * (1.0 - reach * reach));
+    }
+    return height;
+  }
   vec4 surface(vec2 uv) {
-    float bumps = noise(uv * 74.0, ivec2(74), 91) * 0.6 + noise(uv * 42.0, ivec2(42), 93) * 0.5;
-    float height = smoothstep(0.24, 0.92, bumps) * 0.62 + noise(uv * 15.0, ivec2(15), 95) * 0.2 + noise(uv * 160.0, ivec2(160), 97) * 0.07;
+    float height = bumps(uv, 64, 91) * 0.55 + bumps(uv + 0.37, 41, 101) * 0.45 + clouds(uv, ivec2(15), 2, 95) * 0.25;
     float lanes = noise(uv * vec2(2.0, 1.0), ivec2(2, 1), 99);
-    return vec4(0.5 + (lanes - 0.5) * 0.03 + (height - 0.45) * 0.03, 0.96, lanes, height);
+    return vec4(0.5 + (lanes - 0.5) * 0.03 + (height - 0.4) * 0.05, 0.96, lanes, height);
   }`
 
 /** Paint from a brush on planed wood: fine lines along the board. */

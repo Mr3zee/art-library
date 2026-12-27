@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { BookOnTrap } from '../src/world/books/ItemField.ts'
-import type { FloorPart } from '../src/world/objects/trapdoor.ts'
+import type { FloorPart } from '../src/world/objects/floorBoard.ts'
 import './fakeBrowser.ts'
 
 const { cellsOf } = await import('../src/world/objects/floorBoard.ts')

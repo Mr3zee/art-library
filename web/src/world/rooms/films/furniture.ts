@@ -20,6 +20,8 @@ const DADO_MM = 270
 /** The rail covers the lower end of the wallpaper up to this height above the paint. */
 const RAIL_TOP_MM = 13.6
 const PAPER_SEED = 3
+/** The rail hides so much of the paper above the end of a row, or the highest points of one more row would show there. */
+const PAPER_CUT_MM = 9
 const POST = { radius: 8, z: -9.5 }
 /** The groove in each board (P-157). A can stands in it and doesn't roll. */
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
@@ -149,7 +151,7 @@ function buildWalls(room: Room) {
   const paper = new PlaneGeometry(right - left, ABOVE)
   const [position, uv] = [paper.getAttribute('position'), paper.getAttribute('uv')]
   for (let corner = 0; corner < uv.count; corner++) {
-    const [x, y] = [position.getX(corner), position.getY(corner) + ABOVE / 2 - RAIL_TOP_MM - 10]
+    const [x, y] = [position.getX(corner), position.getY(corner) + ABOVE / 2 - RAIL_TOP_MM - 10 + PAPER_CUT_MM]
     uv.setXY(corner, (x / GRAIN_TILE.length - hash(PAPER_SEED, 2, 5)) / 0.1, (y / GRAIN_TILE.width - hash(PAPER_SEED, 3, 5)) / 0.2)
   }
   wall.add(paper, at((left + right) / 2, floor + DADO_MM - 10 + ABOVE / 2, WALL_Z), 1, PAPER_SEED)

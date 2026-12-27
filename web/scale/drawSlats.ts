@@ -37,7 +37,7 @@ async function drawSlats({ count, width, height, pixels }: typeof SLATS) {
   const { SolidBuilder } = (await import(path)) as typeof import('../src/world/objects/SolidBuilder.ts')
   const { lamp } = engine.objects
   const wood = new SolidBuilder()
-  for (let index = 0; index < count; index++) wood.block({ x: 0, y: index * height, z: 0, width, height, depth: 10, bevel: 0, grain: 'x', seed: 911 + index * 7, tint: 1 + ((index * 5) % 3) * 0.05 })
+  for (let index = 0; index < count; index++) wood.block({ x: 0, y: index * height, z: 0, width, height, depth: 10, bevel: 0, grain: 'x', seed: 911 + index * 7, tint: [1.12, 0.84, 1.02, 0.9, 1.18, 0.96][index % 6] ?? 1 })
   const mesh = lamp.group.getObjectByProperty('type', 'Mesh')?.clone() as import('three').Mesh
   mesh.position.set(0, 0, 0)
   mesh.geometry = wood.build()

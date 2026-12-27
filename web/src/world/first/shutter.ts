@@ -1,7 +1,7 @@
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { askedRoom } from './askedRoom.ts'
-import { FOLDS, moveFold } from './curtain.ts'
+import { FOLDS, moveFold, moveSheen } from './curtain.ts'
 import { shutterOf } from './looks.ts'
 import { createProgress, isFastLoad, type Stage } from './progress.ts'
 import { ABOVE, BANDS, placeCloth } from './roll.ts'
@@ -120,5 +120,6 @@ function raise(root: HTMLElement, isFast: boolean, isCalm: boolean): Animation[]
   const width = root.clientWidth / FOLDS
   const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index, way, width, isCalm), timing))
   const pelmet = root.querySelector('.first-pelmet')?.animate({ translate: ['0 0', '0 0', '0 -300%'], offset: [0, PELMET_SHARE, 1], easing: ['linear', 'ease-in', 'linear'] }, timing)
-  return pelmet ? [...folds, pelmet] : folds
+  const sheens = isCalm ? [] : [...root.querySelectorAll('.first-sheen')].map((sheen, index) => sheen.animate(moveSheen(index), timing))
+  return [...folds, ...sheens, ...(pelmet ? [pelmet] : [])]
 }

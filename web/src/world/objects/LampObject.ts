@@ -2,6 +2,7 @@ import {
   Box3,
   CatmullRomCurve3,
   Color,
+  CylinderGeometry,
   Group,
   MathUtils,
   Mesh,
@@ -48,11 +49,17 @@ const CONE_SHADE: ShadeForm = {
 }
 
 const CORD_MM = 34
+/** The brass knob at the lower end of the chain, from below. A cap with a bead holds the last ball. */
+const KNOB = [[0, -11.2], [0.9, -11.1], [1.8, -10.75], [2.7, -10.05], [3.4, -9.1], [3.95, -7.9], [4.15, -6.6], [3.95, -5.3], [3.35, -4.1], [2.5, -3.2], [1.75, -2.55], [1.5, -2.1], [1.75, -1.65], [2.1, -1.2], [2.1, -0.7], [1.75, -0.2], [1.3, 0.25], [0.8, 0.6], [0, 0.75]] as const
 /** The part of the lamp that is always below the upper edge of the furniture view. */
 const VISIBLE_MM = 74
 /** The lamp hangs free: it needs about three swings to come to rest, and a swing loses little of its motion. */
 const SWING_SECONDS = tokens['motion.lamp'] / 3300
 const SWING_DAMPING = 0.2
+/** The chain: the balls hang on a wire, and the space between two of them is smaller than a ball. */
+const CHAIN = { step: 2.7, ball: 1.12, wire: 0.42 }
+/** The pointer touches the chain, and it sways by this speed. */
+const TOUCH_SPEED = 1.1
 /** The start speed that pulls the cord as far as the token. */
 const CORD_SPEED = 26
 /** How far the light goes when the lamp is at its largest angle, in parts of `light.sway`. */
@@ -114,6 +121,7 @@ export class LampObject implements Body {
   private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
+  private readonly sway = new Spring(0, 0.002, { duration: 0.62, bounce: 0.7 })
   private readonly filament = new Filament(tokens['motion.light'] / 700)
   /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
   private eye = 1
@@ -164,6 +172,7 @@ export class LampObject implements Body {
     this.hotspot = {
       order: 2,
       box: new Box3(new Vector3(room.lamp.x - SHADE.radius - 4, y - SHADE.height - CORD_MM - 4, LAMP_Z - 10), new Vector3(room.lamp.x + SHADE.radius + 4, y + 30, LAMP_Z + 20)),
+      onHover: this.answer,
     }
     this.apply()
   }
@@ -177,13 +186,11 @@ export class LampObject implements Body {
         shape([...outside, [radius, -height]]),
         materials.enamel,
       )
-    // At night, the shade has a shadow on the wall.
-    shade.castShadow = true
     body.add(
       shade,
-      // The white enamel shows at the rim.
+      // The white enamel is rolled around the rim, also on its inner side: a reader who looks up sees the far rim from there.
       new Mesh(
-        shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius - 0.6, -height - 3]]),
+        shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius + 0.2, -height - 3.1], [radius - 1.1, -height - 2.8], [radius - 1.7, -height - 1.8], [radius - 1.4, -height - 0.8], [radius - 0.8, -height - 0.2]]),
         materials.enamelRim,
       ),
       new Mesh(shape([[radius - 0.4, -height - 2.4], ...inside]), materials.enamelInside),
@@ -203,14 +210,18 @@ export class LampObject implements Body {
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), at(0, -drop, 0))
-    body.add(new Mesh(brass.build(), materials.brass))
-    body.add(new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
+    const [fitting, cord] = [new Mesh(brass.build(), materials.brass), new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord)]
+    body.add(fitting, cord)
 
     const chain = new SolidBuilder()
-    const count = Math.round(CORD_MM / 2.7)
-    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
-    chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]]), at(0, -CORD_MM, 0))
-    this.string.add(new Mesh(chain.build(), materials.hand))
+    const count = Math.round(CORD_MM / CHAIN.step)
+    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(CHAIN.ball, 10, 8), at(0, -index * CHAIN.step, 0))
+    chain.add(new CylinderGeometry(CHAIN.wire, CHAIN.wire, CORD_MM, 6, 1, true), at(0, -CORD_MM / 2, 0), 0.8)
+    chain.add(turned(KNOB), at(0, -CORD_MM, 0))
+    const string = new Mesh(chain.build(), materials.hand)
+    this.string.add(string)
+    // All of the lamp has a shadow on the wall, by day and at night.
+    for (const each of [shade, fitting, cord, string]) each.castShadow = true
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
   }
@@ -287,6 +298,13 @@ export class LampObject implements Body {
     this.motor.start(this.step)
   }
 
+  /** The pointer touches the chain. */
+  private readonly answer = (isHovered: boolean) => {
+    if (!isHovered || prefersReducedMotion()) return
+    this.sway.push(TOUCH_SPEED)
+    this.motor.start(this.step)
+  }
+
   /** The cord goes down, and the lamp swings. */
   pullCord() {
     playSound('cord')
@@ -299,13 +317,14 @@ export class LampObject implements Body {
   private readonly step = (seconds: number): boolean => {
     const isSwinging = this.swing.step(seconds)
     const isPulled = this.pull.step(seconds)
+    const isSwaying = this.sway.step(seconds)
     const isWaiting = this.untilClick > 0
     this.untilClick = Math.max(0, this.untilClick - seconds)
     const isChanging = !isWaiting && this.changeLight(seconds)
     this.lightFrames = isChanging ? this.lightFrames + 1 : 0
     this.apply()
     this.onMove()
-    return isSwinging || isPulled || isWaiting || isChanging
+    return isSwinging || isPulled || isSwaying || isWaiting || isChanging
   }
 
   private changeLight(seconds: number): boolean {
@@ -363,7 +382,7 @@ export class LampObject implements Body {
 
     this.body.rotation.z = swing.value
     // The cord is light, so it stays behind the shade.
-    this.string.rotation.z = -swing.value * 0.4 - swing.velocity * 0.12
+    this.string.rotation.z = -swing.value * 0.4 - swing.velocity * 0.12 + this.sway.value
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
     const { enamelInside, enamelRim, bulb, halo } = materials
     for (const each of [enamelInside, enamelRim, bulb]) each.emissive.copy(warm)
