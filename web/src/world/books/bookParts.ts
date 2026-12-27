@@ -5,7 +5,7 @@ import type { Materials } from '../materials/materials.ts'
 import { bindingOf, chance, clothColor, ribbonColor, ribbonLength, wearOf } from './bookStyle.ts'
 import { FRONT_MARKS } from './bookForm.ts'
 import { createBlock, createCase, createFrontRibbon, createHeadRibbon, TRIANGLES } from './bookGeometry.ts'
-import { BOARD_MM, CURVE, OVERHANG_MM, type Binding } from './caseGeometry.ts'
+import { boardOf, CURVE, OVERHANG_MM, type Binding } from './caseGeometry.ts'
 import type { PartOfKind } from './itemKind.ts'
 import { FRONT_STICKER_MM, frontParts, type FrontMarks } from './frontMarks.ts'
 import { isGilded, stickerOf } from './paintSpine.ts'
@@ -73,7 +73,7 @@ export const bookParts: readonly PartOfKind[] = [
     materialOf: ({ pages }) => pages,
     of: (book, { thickness, height, depth }) => {
       const binding = bindingOf(book)
-      const [board, overhang, spine] = [BOARD_MM[binding], OVERHANG_MM[binding], CURVE[binding] * thickness + 1]
+      const [board, overhang, spine] = [boardOf(binding, thickness), OVERHANG_MM[binding], CURVE[binding] * thickness + 1]
       return { size: [thickness - 2 * board, height - 2 * overhang, depth - overhang - spine], offset: [board, overhang, -CURVE[binding] * thickness - 1], traits: [variationOf(book), binding === 'PAPER' ? 1 : 0, 0] }
     },
   },

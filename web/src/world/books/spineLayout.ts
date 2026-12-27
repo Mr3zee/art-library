@@ -25,7 +25,10 @@ const FONT_TOKENS: Record<string, TokenName & `font.${string}`> = {
 
 const THIN_SPINE_MM = 13
 const THICK_SPINE_MM = 34
-const STICKER_MM = 17
+/** The upper edge of the largest sticker with a rating, see `stickerOf`. */
+const STICKER_MM = 18.5
+/** The space between the last letter and the sticker. */
+const BEFORE_STICKER_MM = 5
 const GAP_MM = 7
 /** A browser can round the width of each letter to a pixel, so small text is wider than measured. */
 const FIT = 0.93
@@ -53,7 +56,7 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   const ornament = bands + (ORNAMENT_MM[book.ornament] ?? 6)
   const hasRibbon = book.ribbon && book.ribbon.status !== 'NOT_STARTED'
   const top = Math.max(ornament, hasRibbon ? tokens['size.ribbon-drop'] + 5 : book.ribbon ? 13 : 11)
-  const label = book.shelfRating ? STICKER_MM + 3 : 0
+  const label = book.shelfRating ? STICKER_MM + BEFORE_STICKER_MM : 0
   const bottom = Math.max(ornament, label)
   const length = book.heightMm - top - bottom
   const common = { font, isUppercase, top, bottom }

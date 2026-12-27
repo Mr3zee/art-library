@@ -22,7 +22,7 @@ import { gutterAt, KEPT_TITLE } from './bookForm.ts'
 import { createCase, createHeadRibbon, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
 import { bookParts, frontMarks, headRibbon, marksOnCase, ribbonOut, ribbonPlace } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
-import { BOARD_MM, OVERHANG_MM } from './caseGeometry.ts'
+import { boardOf, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemField } from './ItemField.ts'
@@ -57,6 +57,11 @@ const LOOSE_SHEETS = 3
 const CARD_IN_POCKET = 0.17
 /** The open board goes so far over the fold. */
 const JOINT_CLOSED_MM = 0.8
+/** The end of the ribbon falls when the cover is open so far. */
+const FALLS_AT = 0.93
+/** The cover hides the ribbon in the fold before this. */
+const SEEN_AT = 0.03
+const FALL = { duration: 1.1, bounce: 0.3 }
 /** The place of the ribbon on the open page. */
 const FROM_FOLD_MM = 1
 const WHITE = new Color(1, 1, 1)
@@ -102,6 +107,8 @@ export class PulledBook {
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
   private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
+  /** How far the end of the ribbon hangs out below the pages, from 0 to 1. It falls when the reader can see it. */
+  private readonly fall = new Spring(0, 0.002, FALL)
   private readonly owned: { dispose: () => void }[] = []
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
@@ -175,7 +182,7 @@ export class PulledBook {
   get readingPlace(): { x: number; y: number; z: number } | null {
     const { book } = this
     if (!book) return null
-    return this.group.localToWorld(new Vector3(book.thicknessMm - BOARD_MM[bindingOf(book)], book.heightMm, -foldOf(book)))
+    return this.group.localToWorld(new Vector3(book.thicknessMm - boardOf(bindingOf(book), book.thicknessMm), book.heightMm, -foldOf(book)))
   }
 
   /** How far the cover is open. It is shut before the book goes into its gap, also when its spring still swings. */
@@ -189,7 +196,7 @@ export class PulledBook {
     if (!book) return { book, parts: [] }
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
     if (this.opened < 0.0005) return { book, parts: [{ object: group, low: [0, 0, -width], high: [thickness, height, 0] }] as SolidPlace[] }
-    const board = BOARD_MM[bindingOf(book)]
+    const board = boardOf(bindingOf(book), book.thicknessMm)
     const parts: SolidPlace[] = [
       { object: group, low: [0, 0, -width], high: [thickness - board, height, 0] },
       { object: front, low: [0, 0, foldOf(book) - width], high: [board, height, 0] },
@@ -211,6 +218,7 @@ export class PulledBook {
       this.way.jump(0)
       this.cover.jump(0)
       this.sway.jump(0)
+      this.fall.jump(0)
       this.way.configure(WAY, weight, tokens['motion.weight'])
       this.cover.configure(COVER, weight, tokens['motion.weight'])
       this.place()
@@ -353,7 +361,9 @@ export class PulledBook {
       }
     }
     this.place()
-    const isDropping = this.drop.step(seconds)
+    this.fall.aim(this.isOpen && this.opened > FALLS_AT ? 1 : 0)
+    const isFalling = this.fall.step(seconds)
+    const isDropping = this.drop.step(seconds) || isFalling
     const isSwinging = this.swing(seconds) || isDropping
     // The books beside the gap lean into it, and they stand up when the book comes back.
     this.field.setOpenness(this.isOpen ? smooth(OUT_WAY * 0.6, OUT_WAY * 1.6, this.way.value) : 0)
@@ -390,7 +400,7 @@ export class PulledBook {
     const scale = readingScale(book, width, height) / nearer
     const fold = foldOf(book)
     const pages = pagesOf(book)
-    const board = BOARD_MM[bindingOf(book)]
+    const board = boardOf(bindingOf(book), book.thicknessMm)
     // The lens moves a near point away from the middle of the view.
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
@@ -430,9 +440,10 @@ export class PulledBook {
     // The card comes out of its pocket when the cover is open.
     this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.opened))
     if (this.tail) {
-      // The ribbon falls out of the fold: it gets longer, and the bend stays at the lower edge of the pages.
-      const length = smooth(0.55, 1, this.opened) * Math.max(0, this.drop.value) * (book.heightMm + tokens['size.ribbon-drop'])
+      // The ribbon lies in the fold when the cover opens. Its end falls out over the lower edge of the pages, and the bend stays there.
       const onPage = book.heightMm - 2 * OVERHANG_MM[bindingOf(book)]
+      const hangs = book.heightMm + tokens['size.ribbon-drop'] - onPage
+      const length = this.opened < SEEN_AT ? 0 : Math.max(0, this.drop.value) * (onPage - 2 + (hangs + 2) * Math.max(0, this.fall.value))
       const sizes = this.tail.geometry.getAttribute('bookSize')
       sizes.setXYZ(0, tokens['size.ribbon'], Math.max(0.1, length), Math.min(0.99, onPage / Math.max(1, length)))
       sizes.needsUpdate = true
@@ -494,7 +505,7 @@ export class PulledBook {
     this.book = book
     const { materials, group } = this
     const binding = bindingOf(book)
-    const board = BOARD_MM[binding]
+    const board = boardOf(binding, book.thicknessMm)
     const overhang = OVERHANG_MM[binding]
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
     const pages = pagesOf(book)
@@ -720,7 +731,7 @@ export class PulledBook {
 }
 
 /** The open cover lies on the end of the spine, so it is this much higher than the pages. */
-const liftOf = (book: BookView) => BOARD_MM[bindingOf(book)] + (bindingOf(book) === 'LEATHER' ? 0.7 : 0.2)
+const liftOf = (book: BookView) => boardOf(bindingOf(book), book.thicknessMm) + (bindingOf(book) === 'LEATHER' ? 0.7 : 0.2)
 
 /** Makes one solid part of the book. */
 type Single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number], traits: readonly number[], tone?: Color) => InstancedMesh

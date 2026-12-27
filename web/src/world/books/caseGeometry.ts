@@ -14,6 +14,10 @@ export type Binding = 'CLOTH' | 'PAPER' | 'LEATHER'
 
 /** The thickness of the cover, and how far it stands out over the pages. */
 export const BOARD_MM: Record<Binding, number> = { CLOTH: 2.4, LEATHER: 2.4, PAPER: 0.7 }
+/** A thinner book has thinner boards. Otherwise its two boards are thicker than its pages, and they look like blocks with a slit between them. */
+export const THIN_BOOK_MM = 16
+/** The thickness of one board of a book. The shader makes the same from the size of the book, see `bookPoint`. */
+export const boardOf = (binding: Binding, thickness: number): number => BOARD_MM[binding] * Math.min(1, thickness / THIN_BOOK_MM)
 export const OVERHANG_MM: Record<Binding, number> = { CLOTH: 3, LEATHER: 3, PAPER: 0.15 }
 /** The depth of the curve of the spine, in parts of the thickness. */
 export const CURVE: Record<Binding, number> = { CLOTH: 0.15, LEATHER: 0.19, PAPER: 0.025 }
@@ -32,6 +36,9 @@ export const FAN_MM = 0.4
 
 /** The forms of the silk ribbon, as the second number of the attribute `part`. The other cloths have 1 there. */
 export const SILK = { head: 2, front: 3, open: 4 } as const
+
+/** The second number of the attribute `part` for the case of a book: its distances through the thickness get smaller for a thin book. */
+export const CASE = -1
 
 /**
  * A `mark` is a thin thing on the front of an item. Its number is far from the other ones: at the outline of a narrow triangle between two parts, the

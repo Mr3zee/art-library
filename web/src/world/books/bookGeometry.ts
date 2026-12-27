@@ -1,9 +1,9 @@
 import type { BufferGeometry } from 'three'
 import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
-import { BANDS, BOARD_MM, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
+import { BANDS, BOARD_MM, CASE, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
 
 /** The triangles of one book, for the budget of its room. */
-export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 26, frontRibbon: 22 }
+export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, headRibbon: 38, frontRibbon: 22 }
 
 interface OutlinePoint {
   /** x = share * thickness + offset */
@@ -12,7 +12,7 @@ interface OutlinePoint {
   z: readonly [width: number, thickness: number, offset: number]
   normal: readonly [x: number, z: number]
   part: number
-  /** The length of the curve of the spine from its middle, in parts of the thickness. */
+  /** The length of the curve of the spine from its middle, in parts of the thickness. On a side, the length to the end of the spine, so its grain goes on there. */
   arc: number
 }
 
@@ -52,18 +52,27 @@ function mirror(point: OutlinePoint): OutlinePoint {
     x: [1 - point.x[0], -point.x[1]],
     normal: [-point.normal[0], point.normal[1]],
     part: point.part === PART.front ? PART.back : point.part,
+    arc: -point.arc,
   }
 }
 
-function outlineOfSpine(binding: Binding): OutlinePoint[] {
-  const curve = CURVE[binding]
-  const shoulder = SHOULDER_MM[binding]
-  const half = 0.5
+/** The places of the points on the spine of a paperback, in parts of its half. */
+const FOLDS = [-1, -0.92, 0, 0.92, 1]
+
+/** The circle of the spine, in parts of the thickness, and half of its angle. */
+function arcOf(binding: Binding) {
+  const [curve, half] = [CURVE[binding], 0.5]
   const radius = (half * half + curve * curve) / (2 * curve)
-  const reach = Math.asin(half / radius)
+  return { radius, reach: Math.asin(half / radius) }
+}
+
+function outlineOfSpine(binding: Binding): OutlinePoint[] {
+  const shoulder = SHOULDER_MM[binding]
+  const { radius, reach } = arcOf(binding)
   const steps = binding === 'PAPER' ? 4 : 12
   return Array.from({ length: steps + 1 }, (_, index) => {
-    const angle = (index / steps) * 2 * reach - reach
+    // Only the small fold at the corner of a paperback turns to the side, so its gloss is a thin line.
+    const angle = (binding === 'PAPER' ? (FOLDS[index] ?? 0) : (index / steps) * 2 - 1) * reach
     const sin = Math.sin(angle)
     const cos = Math.cos(angle)
     // The corner of a paperback is a small round fold.
@@ -83,19 +92,21 @@ function outlineOfSpine(binding: Binding): OutlinePoint[] {
 function outlineOfFront(binding: Binding, isLoose: boolean): OutlinePoint[] {
   const curve = CURVE[binding]
   const board = BOARD_MM[binding]
+  const { radius, reach } = arcOf(binding)
+  const arc = radius * reach
   const point = (offset: number, z: number, normal: readonly [number, number], part: number = PART.front): OutlinePoint => ({
     x: [1, offset],
     z: [0, curve, z],
     normal,
     part,
-    arc: 0,
+    arc,
   })
   const edge = (offset: number, z: number, normal: readonly [number, number], part: number = PART.edge): OutlinePoint => ({
     x: [1, offset],
     z: [1, 0, z],
     normal,
     part,
-    arc: 0,
+    arc,
   })
   /** Where the inner side of a loose cover starts. */
   const start = binding === 'PAPER' ? -0.8 : -1.6
@@ -202,7 +213,7 @@ class CaseBuilder {
         this.anchors.push(point.x[0], ring.y[0], point.z[0], point.z[1])
         this.offsets.push(point.x[1] + nx * out, ring.y[1], point.z[2] + nz * (out + band) + corner)
         this.normals.push(nx * side, up, nz * side)
-        this.parts.push(point.part, 1, point.arc)
+        this.parts.push(point.part, CASE, point.arc)
       }
     }
     for (let ring = 0; ring + 1 < rings.length; ring++) {
@@ -343,7 +354,7 @@ export const createHeadRibbon = (): BufferGeometry => createSilk(SILK.head, [
   { up: 0.85, out: 0.1, free: 0 },
   { up: 0.35, out: 1.1, free: 0 },
   { up: -0.6, out: 1.5, free: 0 },
-  ...freeSteps(8, () => ({ up: -0.6, out: 1.5 })),
+  ...freeSteps(14, () => ({ up: -0.6, out: 1.5 })),
 ])
 
 /** The ribbon of a book that shows its front: over the upper edge of the board, and down on the cover. It ends at the foot of its box. */

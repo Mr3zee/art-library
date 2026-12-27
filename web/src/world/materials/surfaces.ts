@@ -88,7 +88,7 @@ function clothSource(tokens: Tokens) {
     const float THREADS = ${threads.toFixed(1)};
     vec4 surface(vec2 uv) {
       vec2 bend = vec2(layers(uv, ivec2(6, 24), 2, 3), layers(uv, ivec2(24, 6), 2, 5)) - 0.5;
-      vec2 point = uv * THREADS + bend * 1.1;
+      vec2 point = uv * THREADS + bend * 0.45;
       ivec2 cell = ivec2(floor(point));
       vec2 inside = fract(point);
       bool isWarp = (cell.x + cell.y) % 2 == 0;
@@ -167,9 +167,9 @@ function pagesSource(tokens: Tokens) {
   const strength = tokens['texture.pages.strength']
   return /* glsl */ `
     vec4 surface(vec2 uv) {
-      float bend = (layers(uv, ivec2(2, 7), 2, 41) - 0.5) * 0.02;
-      float sheets = noise(vec2((uv.x + bend) * 190.0, uv.y * 3.0), ivec2(190, 3), 43);
-      float groups = noise(vec2((uv.x + bend) * 26.0, uv.y * 2.0), ivec2(26, 2), 47);
+      // Each sheet is a straight line over the whole edge. Only its tone changes a little along it.
+      float sheets = mix(noise(vec2(uv.x * 190.0, 0.5), ivec2(190, 1), 43), noise(uv * vec2(190.0, 5.0), ivec2(190, 5), 53), 0.18);
+      float groups = noise(vec2(uv.x * 26.0, 0.5), ivec2(26, 1), 47);
       float gap = smoothstep(0.2, 0.04, sheets);
       return vec4(0.5 + ${strength.toFixed(3)} * ((sheets - 0.5) * 0.3 + (groups - 0.5) * 0.3 - gap * 0.3), 1.0, 0.0, sheets * 0.35 + groups * 0.3);
     }`
