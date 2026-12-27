@@ -341,20 +341,22 @@ export interface DrilledDisc {
   parts?: number
   /** The parts of the outline. */
   around?: number
+  /** Another disc hides the edges of this one, so they are flat. */
+  isBehind?: boolean
 }
 
 /**
  * A round plate with a circle of holes and soft edges. Its middle is the origin, and its back is at z = 0. Each hole has a cell of its own: a part of
  * the ring between two angles. Straight lines go from the edge of the hole to the edge of its cell, so no triangle can cross another hole.
  */
-export function drilledDisc({ radius, inner, depth, bevel = 0.35, crown = 0, holes, parts = 32, around: sides = 72 }: DrilledDisc): BufferGeometry {
+export function drilledDisc({ radius, inner, depth, bevel = 0.35, crown = 0, holes, parts = 32, around: sides = 72, isBehind = false }: DrilledDisc): BufferGeometry {
   const surface = new Surface()
   const { reach, step, first, count } = holes
   const [outline, half, edge] = [radius - bevel, step / 2, holes.radius + bevel]
-  // The round edge from the front to the back: how far it is behind the outline, and where it looks.
-  const rounds = [90, 45, 0, 0, -45, -90].map((degrees, index) => {
+  // The round edge from the front to the back: how far it is behind the outline, and where it looks. The reader sees its front half near.
+  const rounds = (isBehind ? [90, 0, 0, -90] : [90, 45, 0, 0, -90]).map((degrees, index, all) => {
     const angle = (degrees * Math.PI) / 180
-    return { back: bevel * (1 - Math.cos(angle)), out: Math.cos(angle), z: (index < 3 ? depth - bevel : bevel) + bevel * Math.sin(angle), front: Math.sin(angle) }
+    return { back: bevel * (1 - Math.cos(angle)), out: Math.cos(angle), z: (index < all.length - 2 ? depth - bevel : bevel) + bevel * Math.sin(angle), front: Math.sin(angle) }
   })
   /** Two rows of points, the outer one first, as the front and as the back of the disc. */
   const faces = (outer: readonly (readonly [number, number])[], within: readonly (readonly [number, number])[]) => {

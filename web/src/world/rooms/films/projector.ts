@@ -54,8 +54,8 @@ function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, t
 function addTable(parts: Parts, place: Matrix4, middle: number, floor: number) {
   const { wood, brass } = parts
   const { height, width, depth, back, legs } = TABLE
-  addSoftBlock(wood, { ...block(middle - width / 2, floor + height - 17, back, width, 17, depth, 6, 5), tint: 1.05 }, 5)
-  addSoftBlock(wood, block(middle - 145, floor + 74, -216, 290, 11, 160, 4, 15))
+  addSoftBlock(wood, { ...block(middle - width / 2, floor + height - 17, back, width, 17, depth, 6, 5), tint: 1.05 })
+  addSoftBlock(wood, block(middle - 145, floor + 74, -216, 290, 11, 160, 4, 15), 3)
   for (const [x, z] of legs) {
     // The legs stand out a little.
     const lean = x * 0.00062
@@ -75,7 +75,7 @@ function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   // The front is pressed sheet, so a line of light goes over it.
   const crown = 0.22
   for (const z of [0, -17]) {
-    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 40 : 28, around: farFacets(radius) }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 40 : 28, around: farFacets(radius), isBehind: z !== 0 }), chain(place, at(0, 0, z - 1.6)))
     steel.add(ring(radius - 0.8, 1.5), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.
@@ -99,9 +99,9 @@ function addBody(parts: Parts, place: Matrix4) {
   // The base of hammered enamel has a line of chrome around its front.
   add(graphite, front({ width: 226, height: 20, depth: 134, round: 6, bevel: 4 }), at(-118, 7, FRONT + 8))
   add(steel, front({ width: 214, height: 1.8, depth: 3, round: 0.8, bevel: 0.5, corners: 4, steps: 3 }), at(-112, 21, FRONT + 8.8))
-  add(sage, front({ width: 126, height: 206, depth: 112, round: [30, 12, 6, 6], bevel: 6, corners: 16, steps: 7 }), at(-66, 26, FRONT))
+  add(sage, front({ width: 126, height: 206, depth: 112, round: [30, 12, 6, 6], bevel: 6, corners: 16, steps: 5 }), at(-66, 26, FRONT))
   add(ivory, front({ width: 104, height: 178, depth: 4, round: [20, 6, 4, 4], bevel: 1.2 }), at(-57, 38, FRONT + 3))
-  add(sage, front({ width: 54, height: 152, depth: 118, round: [6, 24, 6, 6], bevel: 5, corners: 16, steps: 7 }), at(56, 26, FRONT + 3))
+  add(sage, front({ width: 54, height: 152, depth: 118, round: [6, 24, 6, 6], bevel: 5, corners: 16, steps: 5 }), at(56, 26, FRONT + 3))
   // Behind the slats, the lamp house is black.
   add(dark, front({ width: 43, height: 92, depth: 1, round: 2.4, bevel: 0.3, corners: 5, steps: 2 }), at(61.5, 74, FRONT + 3.5))
   for (let index = 0; index < 10; index++) add(sage, front({ width: 40, height: 6.4, depth: 3.4, round: 1.6, bevel: 1, corners: 5, steps: 3 }), chain(at(63, 76 + index * 8.8, FRONT + 5.8), turnX(-0.42)))
@@ -112,6 +112,8 @@ function addBody(parts: Parts, place: Matrix4) {
   add(dark, farTurned([[0, 0], [27, 0], [27, 12], [21, 15], [21, 34], [24, 36], [24, 52], [21.4, 54], [21.4, 62], [25, 65], [26, 82], [24.6, 85], [23.2, 85], [22.4, 84], [21.8, 79], [20.6, 78.6], [20, 73], [0, 73]]), toLeft(...lens))
   for (let ridge = 0; ridge < 30; ridge++) {
     const angle = (ridge / 30) * Math.PI * 2
+    // The barrel hides the ridges at the back.
+    if (Math.cos(angle) < -0.4) continue
     add(dark, front({ width: 13, height: 1.7, depth: 1.4, round: 0.4, bevel: 0.4, corners: 2, steps: 1 }), chain(at(...lens), new Matrix4().makeRotationX(angle), at(-51, -0.85, 24.9)))
   }
   for (const [out, radius] of [[13, 27.4], [35, 24.4], [53, 24.4], [64, 25.4], [84.6, 24.7]] as const) add(steel, ring(radius - 0.7, 0.9), chain(at(lens[0] - out, lens[1], lens[2]), new Matrix4().makeRotationY(Math.PI / 2)))

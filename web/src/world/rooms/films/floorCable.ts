@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, TubeGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Curve, TubeGeometry, Vector3 } from 'three'
 
 type Point = readonly [x: number, y: number, z: number]
 
@@ -24,8 +24,48 @@ const lineOf = (points: readonly Point[]) => {
   return new CatmullRomCurve3(line.getSpacedPoints(120).map(({ x, y, z }) => new Vector3(x, Math.max(LIES, y), z)), false, 'centripetal')
 }
 
+/** The most that the cable turns between two rings, and the longest straight part without a ring, in millimeters. */
+const MOST = { turn: 0.13, long: 26 } as const
+
+/** The same line with its places close together where it bends. So a bend is round, and a straight part has few triangles. */
+class ByBend extends Curve<Vector3> {
+  readonly rings: number
+  private readonly line: Curve<Vector3>
+  private readonly stops: number[] = []
+
+  constructor(line: Curve<Vector3>) {
+    super()
+    this.line = line
+    const [parts, long] = [600, line.getLength()]
+    const cost = [0]
+    let last = line.getTangentAt(0)
+    for (let part = 1; part <= parts; part++) {
+      const way = line.getTangentAt(part / parts)
+      cost.push((cost.at(-1) ?? 0) + way.angleTo(last) / MOST.turn + long / parts / MOST.long)
+      last = way
+    }
+    const all = cost.at(-1) ?? 1
+    this.rings = Math.ceil(all)
+    for (let ring = 0, part = 0; ring <= this.rings; ring++) {
+      while (part < parts && (cost[part] ?? 0) < (ring / this.rings) * all) part++
+      this.stops.push(part / parts)
+    }
+  }
+
+  override getPointAt(share: number, target?: Vector3) {
+    return this.line.getPointAt(this.stops[Math.round(share * this.rings)] ?? share, target)
+  }
+
+  override getTangentAt(share: number, target?: Vector3) {
+    return this.line.getTangentAt(this.stops[Math.round(share * this.rings)] ?? share, target)
+  }
+}
+
 /** The complete cable. @param end the last points, at the projector */
-export const floorCable = (end: readonly Point[]): BufferGeometry => new TubeGeometry(lineOf([...ON_FLOOR, ...RISES, ...end]), 220, CABLE_RADIUS, 16)
+export function floorCable(end: readonly Point[]): BufferGeometry {
+  const line = new ByBend(lineOf([...ON_FLOOR, ...RISES, ...end]))
+  return new TubeGeometry(line, line.rings, CABLE_RADIUS, 12)
+}
 
 /** How far the soft shadow of a thing on the floor goes, from its middle, and how high it lies above the floor. */
 const SHADE = { cable: 8.5, socket: 15, above: 0.5 } as const
