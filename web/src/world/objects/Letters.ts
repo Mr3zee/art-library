@@ -28,8 +28,8 @@ const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
 /** A letter slides down on the ribs of its chute and gets faster until it lands. The ribs and the air hold it a little. In millimeters and seconds. */
 const GRAVITY = 1700
 const FASTEST = 1500
-/** It jumps up from the brass two times, rocks from one corner to the other one, and pushes the others. */
-const LANDING = { rebound: 0.26, least: 45, push: 0.0014, rock: 0.011 }
+/** Paper is soft, so it hops up from the brass only a little. It rocks from one corner to the other one, and pushes the others. */
+const LANDING = { rebound: 0.14, least: 45, push: 0.0014, rock: 0.011 }
 /** The shadow of a letter on the brass behind it. The light comes from the upper left. */
 const SHADOW = { around: 5, x: 2.4, y: -3.6, z: -1.2 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
