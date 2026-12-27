@@ -15,7 +15,7 @@ import {
   type Object3D,
   type BufferGeometry,
 } from 'three'
-import { tokens } from '../../design/design.ts'
+import { lettersSoFar, tokens } from '../../design/design.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
 import { SOLID } from '../solids.ts'
@@ -183,6 +183,7 @@ export class LeverObject implements Body {
   private sheet: TextSheet | null = null
   private count = 0
   private density = 0
+  private letters = 0
   private shown = -1
   private pull = 0
   private isTouched = false
@@ -224,7 +225,8 @@ export class LeverObject implements Body {
   /** Draws the numbers. @param density pixels for one millimeter */
   print(density: number) {
     const count = this.travel.lastShelf + 1
-    if (density === this.density && count === this.count) return
+    if (density === this.density && count === this.count && this.letters === lettersSoFar()) return
+    this.letters = lettersSoFar()
     this.density = density
     this.count = count
     this.shown = -1

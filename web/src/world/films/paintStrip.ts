@@ -1,7 +1,7 @@
 import type { RatingView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { tokens } from '../../design/design.ts'
+import { lettersSoFar, tokens } from '../../design/design.ts'
 import { graphemes } from '../../texts/Formats.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
@@ -63,12 +63,14 @@ export class StripPicture {
 
   /** @returns `false` when the picture is the same */
   paint(print: StripPrint): boolean {
-    const key = JSON.stringify(print)
+    const key = JSON.stringify([print, lettersSoFar()])
     const context = this.canvas.getContext('2d')
     if (!context || key === this.key) return false
     this.key = key
     const { plan, pixels } = this
     context.setTransform(pixels, 0, 0, pixels, 0, 0)
+    // The last pixels are only half covered by the paper, so a second print would make them darker.
+    context.clearRect(0, 0, plan.width + 1, plan.head + plan.rowsHeight + 1)
     context.fillStyle = colors.strip.paper
     context.fillRect(0, 0, plan.width, plan.head + plan.rowsHeight)
     this.paintHead(context, print)

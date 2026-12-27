@@ -79,7 +79,13 @@ class SessionStore(
     /** The library can be from another account when it was loaded before the first successful check. */
     private var hasFailedCheck = false
 
-    val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify)
+    /**
+     * Gets the text of each answer before a view model shows it, so the app can load the fonts for its letters. The answer waits for it. It must not
+     * fail.
+     */
+    var prepareText: suspend (String) -> Unit = {}
+
+    val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify, prepare = ::prepare)
 
     /** The wing of the room that this device showed last. Its reader has it, but the next account can have other wings. */
     private var expectedWing: Wing? = null
@@ -101,6 +107,11 @@ class SessionStore(
     val administration = AdministrationStore(api, onInstance = ::storeInstance, onForbidden = ::updateAccount)
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
+
+    /** The text form of an answer has all names, titles, and notes, but no secret. */
+    private suspend fun prepare(answer: Any?) {
+        if (answer != null && answer != Unit) prepareText(answer.toString())
+    }
 
     /** Call it before the first load. The library of [wing] then loads at the same time as the wings of the account. */
     fun expect(wing: Wing) {
@@ -240,7 +251,7 @@ class SessionStore(
         val account = (state.value.phase as? SessionPhase.SignedIn)?.account ?: return
         val before = number
         val phase = state.value.phase
-        val current = gateway.auth.me()
+        val current = gateway.auth.me().also { prepare(it) }
         if (number != before) throw rejection(401, ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
         if (current.id == account.id) {
             // Another device or an administrator can change the account. A change of this app during the call is newer.
