@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Merges a branch into the current branch without a commit, repairs the debt list, and checks the IDs.
-# The coordinator commits afterward.
+# Brings the changes of a branch into the index as one change (a squash), without a commit, repairs the debt list,
+# and checks the IDs. The coordinator commits afterward: one commit for the branch, and no merge commit, so the
+# history of main stays one line (tools/check-history.mjs fails on a merge commit).
 #
 # The debt list merges with `merge=union`. When one side changed a row, the union keeps the changed row and the
 # old row. This script removes the old one: the row that both sides had at their common ancestor.
@@ -8,7 +9,7 @@ set -euo pipefail
 
 if [ "$#" -ne 1 ] || [ "$1" = "--help" ]; then
   echo "Usage: tools/merge-branch.sh BRANCH"
-  echo "Merges BRANCH without a commit, removes the old row of each debt row that BRANCH changed, and checks the IDs."
+  echo "Squashes BRANCH into the index without a commit, removes the old row of each debt row that BRANCH changed, and checks the IDs."
   exit 2
 fi
 
@@ -21,29 +22,29 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   exit 1
 fi
 
-if ! git merge --no-ff --no-commit "$branch" >/dev/null 2>&1; then
+if ! git merge --squash "$branch" >/dev/null 2>&1; then
   if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
     echo "Conflicts:" >&2
     git diff --name-only --diff-filter=U >&2
-    echo "Resolve them, or run: git merge --abort" >&2
+    echo "Resolve them and add them, or take the squash back: git restore --staged --worktree :/ (this discards the squash)" >&2
     exit 1
   fi
 fi
 
-if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+if git diff --cached --quiet; then
   echo "Nothing to merge: $branch is in the current branch already."
   exit 0
 fi
 
 debt="docs/tech-debt.md"
 if [ -f "$debt" ]; then
-  python3 - "$debt" <<'EOF'
+  python3 - "$debt" "$branch" <<'EOF'
 import re
 import subprocess
 import sys
 
 path = sys.argv[1]
-base = subprocess.run(["git", "merge-base", "HEAD", "MERGE_HEAD"], capture_output=True, text=True).stdout.strip()
+base = subprocess.run(["git", "merge-base", "HEAD", sys.argv[2]], capture_output=True, text=True).stdout.strip()
 before = set(subprocess.run(["git", "show", f"{base}:{path}"], capture_output=True, text=True).stdout.split("\n"))
 lines = open(path).read().split("\n")
 row = re.compile(r"^\| (D-[A-Z0-9]+-\d+|D-\d+) \|")
@@ -71,4 +72,4 @@ EOF
 fi
 
 node tools/check-ids.mjs
-echo "Merged $branch without a commit. Commit it now."
+echo "Squashed $branch into the index without a commit. Commit it now: one commit, no merge commit."
