@@ -132,7 +132,8 @@ class PhoneObject implements Body {
     }
     const digits = DIGITS.map((text) => ({ width: DIGIT.side, height: DIGIT.side, text, size: DIGIT.size, font: 'font.label', tape: TAPE, lines: 1 }) as const)
     const others = this.neighbor ? [this.neighbor.text()] : []
-    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), size: 13.8, font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density)
+    // The words are small, and the reader comes near to them.
+    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), size: 13.8, font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density * 2)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     const papers = [createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)).translate(0, -60.6, 3.3)]
