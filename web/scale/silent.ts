@@ -47,9 +47,9 @@ const TYPES = { chromium, firefox, webkit }
  * Starts the browser of a script. It opens no window, and it draws with the graphics card. Every script uses this function or
  * `launchProfile`, and `noWindows.test.ts` checks it. Give each context to `prepare`.
  *
- * @param options with `software`, Chromium draws with the processor
+ * @param options see `launchOptions`
  */
-export const launch = (engine: Engine, options: { software?: boolean } = {}): Promise<Browser> => TYPES[engine].launch(launchOptions(engine, options))
+export const launch = (engine: Engine, options: { software?: boolean; isSteady?: boolean } = {}): Promise<Browser> => TYPES[engine].launch(launchOptions(engine, options))
 
 /** Starts a browser with a profile that stays on the disk, for a measurement of a second visit. Its context is ready: it is prepared. */
 export const launchProfile = async (engine: Engine, directory: string, { software = false, ...context }: { software?: boolean } & Pick<BrowserContextOptions, 'viewport' | 'deviceScaleFactor'> = {}): Promise<BrowserContext> =>

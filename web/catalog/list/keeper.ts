@@ -13,7 +13,11 @@ const atDesk = inTurn(waitForKey, pressed('desk-call'))
 const atKeeper = inTurn(atDesk, pressed('keeper-key'))
 /** The demo has one account, and it is an administrator. The product tells the room in the same way that the role is gone. The lamp stays on. */
 const loseRole: Drive = (page) => page.evaluate(() => {
-  const keeper = window.room.engine.extras.get('keeper') as unknown as { update: (state: { isKeeper: boolean; isAtKeeper: boolean; tag: string }) => void }
+  const keeper = window.room.engine.extras.get('keeper') as unknown as { onGone: () => void; update: (state: { isKeeper: boolean; isAtKeeper: boolean; tag: string }) => void }
+  const update = keeper.update.bind(keeper)
+  // The account of the demo keeps its role. So the page must not hear that the board is gone, or it makes a new one, and it must not give the role back.
+  keeper.onGone = () => undefined
+  keeper.update = () => { update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }) }
   keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
@@ -26,7 +30,7 @@ export const KEEPER: readonly WorldElement[] = [
   {
     ...DESK, id: 'desk-key', name: 'Brass key on its hook and felt board', files: ['world/keeper/BrassKey.ts', 'world/keeper/KeyBoard.ts', 'world/keeper/keyForm.ts', 'world/keeper/boardForm.ts'], parts: ['objects.desk.furniture', ...BOARD], fit: BOARD, turn: [36, 22],
     context: 'The desk with the rail that the board runs on. Only an administrator has the board. The paper tag hangs beside the key and goes with it, and it is an element of its own.',
-    states: [{ name: 'On the hook', go: atDesk }, { name: 'Under the pointer', go: atDesk, pointer: hovered('keeper-key') }],
+    states: [{ name: 'On the hook', go: atDesk }],
     motions: [
       { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key') },
       { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK, parts: [...ON_DESK.parts, 'objects.deskBell'] },

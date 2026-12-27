@@ -2,6 +2,7 @@ import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from '
 import { chooseSteps, type Frame } from './frames.ts'
 import type { Look } from './look.ts'
 import { dateOf, type Result } from './results.ts'
+import { reasonOf } from './review.ts'
 import type { WorldElement } from './types.ts'
 
 export interface Region { x: number; y: number; width: number; height: number }
@@ -12,8 +13,8 @@ export interface Entry {
   result: Result | null
   /** `null` when there is no picture. */
   sheet: Sheet | null
-  /** The words of the shoot that gave the element its look, see `stampOf`. */
-  stamp: string | null
+  /** The stamps of its look, see `nextLook`. */
+  look: Look | null
 }
 
 /** The pictures of an element on the page, by the names of `stillKey` and `motionKey`. */
@@ -33,7 +34,7 @@ export interface Build {
   date: string
   files: string[]
   /** The look of each element, for the comparison in the next build. */
-  elements: Record<string, Look & { sheet: Sheet }>
+  elements: Record<string, Look>
   /** The elements with other pictures than in the last build, or `null` for the first build. */
   changed: string[] | null
   before: { commit: string; date: string } | null
@@ -96,24 +97,28 @@ function motionsOf({ result, sheet }: Entry): string {
 const REVIEW = ' <span class="review" hidden><span class="badge"></span> <button type="button">Mark as reviewed</button> <span class="review-error" role="status"></span></span>'
 
 function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFault & { key: string })[]): string {
-  const { element, audit, result, sheet, stamp } = entry
+  const { element, audit, result, sheet, look } = entry
+  const stamp = look?.stamp ?? null
   const errors = sheet ? (result?.errors ?? []) : ['There are no pictures.', ...(result?.errors ?? [])]
+  // The reader sees that the staging is another one, though the mark stays.
+  const staged = look?.history.at(-1)
+  const notes = [...(result?.notes ?? []), ...(staged?.note !== undefined && staged.changed.length + staged.added.length === 0 ? [`Only the catalog shows it in another way than before: ${staged.note}.`] : [])]
   const facts = [
     ['Where', `${ROOM_NAMES[element.room]}, ${element.zone}`],
     ['Beside it', element.context ?? null],
     ['What changed', audit.changed ? `${audit.changed}${audit.commit ? ` (${audit.commit})` : ''}` : 'Nothing yet'],
     ['Pictures', stamp],
   ] as const
-  return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}"`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
+  return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}" data-history="${escape(JSON.stringify(look?.history ?? []))}"`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
 <h3><a href="#${element.id}">${escape(element.name)}</a> <code>${element.id}</code></h3>
-<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>
+<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>${stamp === null ? '' : '<p class="reason" hidden></p>'}
 ${audit.findings.length > 0 ? `<ul class="findings">${audit.findings.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
 ${shared.length > 0 ? `<p class="shared">Also in many elements: ${shared.map(({ key, name }) => `<a href="#${key}">${escape(name)}</a>`).join(', ')}</p>` : ''}
 ${errors.length > 0 ? `<ul class="errors">${errors.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
 <dl>${facts.map(([name, value]) => (value === null ? '' : `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`)).join('')}</dl>
 ${stillsOf(entry)}${motionsOf(entry)}
-${result && result.notes.length > 0 ? `<ul class="notes">${result.notes.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
-<details><summary>Source files</summary><ul>${element.files.map((file) => `<li><code>web/src/${escape(file)}</code></li>`).join('')}</ul></details>
+${notes.length > 0 ? `<ul class="notes">${notes.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
+<details><summary>Source files</summary><ul>${element.files.map((file) => `<li><code>web/src/${escape(file)}</code></li>`).join('')}</ul></details>${stamp === null ? '' : `<p class="state">${REVIEW}</p>`}
 </article>`
 }
 
@@ -145,7 +150,7 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
 <li>Below are the motions. The left picture plays the motion, and the buttons under it show one frame after the other. The right picture shows ten steps of it. Press a picture to see it in full size.</li>
 <li>The ground is a neutral gray on purpose, so nothing around the element helps it or hides it. The light is the one of its room. Its neighbors are not there, so a thing can hang in the air.</li>
 <li>A finding is short: one line for one fault. The critic looked for faults only, so the list doesn't say what is good.</li>
-<li>"Mark as reviewed" is your own mark, and it doesn't change the state. When an element looks different in a new build, its mark says "Needs re-review".</li></ul>
+<li>"Mark as reviewed" is your own mark, and it doesn't change the state. When an element looks different or has something new in a later build, its mark says "Needs re-review", and a line says which pictures are the reason. The ground, the shadows on it, and the things around an element don't count.</li></ul>
 <dl class="states">${AUDIT_STATES.map((state) => `<div><dt><span class="badge" data-state="${keyOf(state)}">${escape(state)}</span></dt><dd>${escape(MEANINGS[state])}</dd></div>`).join('')}</dl></section>
 <section class="faults"><h2>The same in many elements <small>${String(faults.length)}</small></h2><p>One change of a shared material or motion can repair many elements.</p>${faults.map(({ key, name, look, elements }) => `<article id="${key}" class="fault"><h3>${escape(name)} <small>${String(elements.length)} elements</small></h3><p>${escape(look)}</p><details><summary>The elements</summary><ul>${elements.map((id) => `<li><a href="#${id}">${escape(nameOf.get(id) ?? id)}</a></li>`).join('')}</ul></details></article>`).join('')}</section>
 <div class="urgent">${urgent.join('')}</div>
@@ -180,7 +185,7 @@ figure{margin:0}.picture{display:block;width:100%;padding:0;border:0;background:
 .motion p{margin:0 0 6px}
 button{font:inherit}.stepper button,.review button{font-size:14px;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer}
 .stepper button:focus-visible,.review button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}.review button:disabled{opacity:.5}
-.review{white-space:nowrap}.review-error{color:var(--red);font-size:14px}.badge[data-review=reviewed]{color:var(--green)}.badge[data-review=again]{color:var(--amber)}
+.reason{margin:4px 0;font-size:14px;color:var(--amber)}.review{white-space:nowrap}.review-error{color:var(--red);font-size:14px}.badge[data-review=reviewed]{color:var(--green)}.badge[data-review=again]{color:var(--amber)}
 .stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px 0;line-height:1.4}.stepper button{min-height:40px;padding:4px;touch-action:manipulation}.stepper input{grid-column:1/-1;width:100%;margin:4px 0}.stepper output{grid-column:1/-1;font-size:14px;font-variant-numeric:tabular-nums;text-align:center}
 #full .stepper{position:sticky;left:0;bottom:0;max-width:480px;margin:auto;padding:8px 12px;background:#111;color:#eee;--line:#777}
 #full{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#111}#full>div{width:100%;height:100%;overflow:auto}
@@ -337,6 +342,8 @@ document.addEventListener('click',(event)=>{
 full.addEventListener('close',()=>{large?.load(false);large=null;full.lastElementChild.replaceChildren()})
 document.getElementById('shut').addEventListener('click',()=>full.close())
 
+const reasonOf=${reasonOf.toString()}
+
 // The marks of the reader: the collection "reviews" has one document for each element, { pictures, at }.
 const startReviews=async()=>{
   const note=document.getElementById('no-reviews')
@@ -350,31 +357,39 @@ const startReviews=async()=>{
     store=db.collection('reviews')
   }catch{fail();return}
   const sheets=all.filter((each)=>each.dataset.pictures).map((article)=>{
-    const [badge,button,error]=article.querySelector('.review').children
-    button.addEventListener('click',async()=>{
-      button.disabled=true
-      error.textContent=''
+    // One is at the name of the element, and one below its last picture.
+    const places=[...article.querySelectorAll('.review')].map((place)=>{const [badge,button,error]=place.children;return{place,badge,button,error}})
+    const act=async()=>{
+      for(const {button,error} of places){button.disabled=true;error.textContent=''}
       try{
         if(reviews.get(article)==='reviewed')await store.doc(article.id).delete()
         else await store.doc(article.id).set({pictures:article.dataset.pictures,at:new Date().toISOString()})
-      }catch{error.textContent='Not saved. Try again.'}
-      button.disabled=false
-    })
-    return {article,badge,button}
+      }catch{for(const {error} of places)error.textContent='Not saved. Try again.'}
+      for(const {button} of places)button.disabled=false
+    }
+    for(const {button} of places)button.addEventListener('click',act)
+    return {article,places,history:JSON.parse(article.dataset.history)}
   })
+  // How many elements a build changed.
+  const builds=new Map()
+  for(const {history} of sheets)for(const {build,changed,added} of history)if(changed.length+added.length>0)builds.set(build,(builds.get(build)??0)+1)
   const paint=(marks)=>{
     const count={'':sheets.length,open:0,again:0,reviewed:0}
-    for(const {article,badge,button} of sheets){
+    for(const {article,places,history} of sheets){
       const mark=marks.get(article.id)
-      const review=!mark?'none':mark.pictures===article.dataset.pictures?'reviewed':'again'
+      const reason=mark?reasonOf(history,mark.pictures,(build)=>builds.get(build)??0):null
+      const review=!mark?'none':reason===null?'reviewed':'again'
       reviews.set(article,review)
       if(review in count)count[review]++
       if(review!=='reviewed')count.open++
       const day=mark?.at?' '+new Date(mark.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''
-      badge.textContent={none:'Not reviewed yet',reviewed:'Reviewed'+day,again:'Needs re-review: new pictures'}[review]
-      badge.dataset.review=review
-      button.textContent=review==='reviewed'?'Undo':'Mark as reviewed'
-      article.querySelector('.review').hidden=false
+      for(const {place,badge,button} of places){
+        badge.textContent={none:'Not reviewed yet',reviewed:'Reviewed'+day,again:'Needs re-review'}[review]
+        badge.dataset.review=review
+        button.textContent=review==='reviewed'?'Undo':'Mark as reviewed'
+        place.hidden=false
+      }
+      Object.assign(article.querySelector('.reason'),{textContent:reason??'',hidden:reason===null})
     }
     for(const each of form.querySelectorAll('[name=review]'))each.nextElementSibling.textContent=count[each.value]
     document.getElementById('reviews').hidden=false

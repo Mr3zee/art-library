@@ -19,10 +19,12 @@ export const SOFTWARE_DENSITY = 0.25
  * window too, see "Browsers without a window" in `README.md`.
  *
  * @param software Chromium draws with the processor
+ * @param isSteady two pictures of the same page are equal, only in Firefox: the caret doesn't blink, and only a real motion of the pointer changes
+ *   what is under it. Without this, Firefox sends the pointer again at some later time when the page moves below it.
  */
-export function launchOptions(engine: Engine, { software = false } = {}): LaunchOptions {
+export function launchOptions(engine: Engine, { software = false, isSteady = false } = {}): LaunchOptions {
   const headless = !isVisible
-  if (engine === 'firefox') return { headless, firefoxUserPrefs: { 'media.volume_scale': '0.0' } }
+  if (engine === 'firefox') return { headless, firefoxUserPrefs: { 'media.volume_scale': '0.0', ...(isSteady && { 'ui.caretBlinkTime': 0, 'layout.reflow.synthMouseMove': false }) } }
   // WebKit has no option for the volume.
   if (engine === 'webkit') return { headless }
   // The channel is the complete browser. Without it, Playwright starts a smaller program for tests.

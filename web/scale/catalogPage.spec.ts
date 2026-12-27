@@ -2,11 +2,18 @@ import { expect, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { writePage, type Entry } from '../catalog/html.ts'
 import type { Result } from '../catalog/results.ts'
+import type { Step } from '../catalog/review.ts'
 import { test } from './silent.ts'
 
 /** The page of the catalog, opened from the disk as a reader can do it. It has one element, whose motion is a white box that goes to the right. */
 
 const STAMP = 'aaaaaaaa, 2026-12-26 10:00 UTC'
+/** The second shoot had another ground, and the third one another motion and a new state. */
+const HISTORY: Step[] = [
+  { stamp: '99999999, 2026-12-18 10:00 UTC', build: 'one', changed: [], added: [] },
+  { stamp: 'bbbbbbbb, 2026-12-20 10:00 UTC', build: 'two', changed: [{ of: 'Goes', view: 'motion', light: 'day' }], added: [{ of: 'At rest', view: 'front', light: 'day' }] },
+  { stamp: STAMP, build: 'three', changed: [], added: [], note: 'The box has a wall' },
+]
 const SIZE = { width: 320, height: 200 }
 /** The box is over one of these points in each frame. */
 const POINTS = [30, 90, 150, 210, 270]
@@ -22,15 +29,15 @@ const FRAMES = [
 
 /** @param marks the marks in the database, or `null` for a page without one */
 async function openPage(page: Page, directory: (name: string) => string, marks: Record<string, { pictures: string; at: string }> | null) {
-  const still = { state: 'At rest', light: 'day', view: 'front', file: '', ...SIZE, zoom: 1 } as const
+  const still = { state: 'At rest', light: 'day', view: 'front', file: '', ...SIZE, zoom: 1, look: '', mask: null } as const
   const result: Result = {
     id: 'box', commit: 'aaaaaaaa', date: '2026-12-26T10:00:00.000Z', seconds: 1, notes: [], errors: [], stills: [still],
-    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames: FRAMES, ...SIZE, milliseconds: 250 }],
+    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames: FRAMES, ...SIZE, milliseconds: 250, mask: null }],
   }
   const entry = (id: string): Entry => ({
     element: { id, name: id, room: 'books', zone: 'Zone', files: [], url: '/', ground: 'air', parts: [], items: [], papers: [], states: [], motions: [] },
     audit: { id, name: id, state: 'Not checked', findings: [], changed: null, commit: null },
-    result, stamp: STAMP,
+    result, look: { stamp: STAMP, shot: STAMP, history: HISTORY },
     sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames: FRAMES } } },
   })
   writeFileSync(directory('box.webp'), Buffer.from(BOX, 'base64'))
@@ -142,10 +149,13 @@ test('the page of the catalog works without a database, and says so', async ({ p
 })
 
 test('the page of the catalog keeps the marks of the reader', async ({ page }, info) => {
-  const errors = await openPage(page, (name) => info.outputPath(name), { box: { pictures: STAMP, at: '2026-12-26T12:00:00.000Z' }, other: { pictures: 'bbbbbbbb, 2026-12-20 10:00 UTC', at: '2026-12-20T12:00:00.000Z' } })
-  const badge = (id: string) => page.locator(`#${id} .review .badge`)
+  const errors = await openPage(page, (name) => info.outputPath(name), { box: { pictures: STAMP, at: '2026-12-26T12:00:00.000Z' }, other: { pictures: '99999999, 2026-12-18 10:00 UTC', at: '2026-12-20T12:00:00.000Z' } })
+  const badge = (id: string) => page.locator(`#${id} .review .badge`).first()
   await expect(badge('box')).toHaveText('Reviewed 26 Dec 2026')
-  await expect(badge('other')).toHaveText('Needs re-review: new pictures')
+  await expect(badge('other')).toHaveText('Needs re-review')
+  await expect(page.locator('#other .reason')).toHaveText('Changed since the pictures of 99999999, 2026-12-18 10:00 UTC: the motion "Goes". New since the pictures of 99999999, 2026-12-18 10:00 UTC: "At rest" (front by day). In the same build, 2 other elements changed too.')
+  await expect(page.locator('#box .reason')).toBeHidden()
+  await expect(page.locator('#box .notes')).toHaveText('Only the catalog shows it in another way than before: The box has a wall.')
   await expect(badge('third')).toHaveText('Not reviewed yet')
   await expect(page.locator('#no-reviews')).toBeHidden()
 
@@ -159,11 +169,32 @@ test('the page of the catalog keeps the marks of the reader', async ({ page }, i
   expect(await shown()).toEqual(['box'])
   await choose(/^All/)
 
-  await page.locator('#third').getByRole('button', { name: 'Mark as reviewed' }).click()
+  await page.locator('#third').getByRole('button', { name: 'Mark as reviewed' }).first().click()
   await expect(badge('third')).toHaveText(/^Reviewed \d/)
   expect(await page.evaluate(() => (window as unknown as { store: Map<string, { pictures: string }> }).store.get('third')?.pictures)).toBe(STAMP)
-  await page.locator('#box').getByRole('button', { name: 'Undo' }).click()
+  await page.locator('#box').getByRole('button', { name: 'Undo' }).first().click()
   await expect(badge('box')).toHaveText('Not reviewed yet')
   expect(await page.evaluate(() => (window as unknown as { store: Map<string, unknown> }).store.has('box'))).toBe(false)
+  expect(errors).toEqual([])
+})
+
+test('the page of the catalog keeps a mark on older pictures that look the same', async ({ page }, info) => {
+  const errors = await openPage(page, (name) => info.outputPath(name), { box: { pictures: 'bbbbbbbb, 2026-12-20 10:00 UTC', at: '2026-12-20T12:00:00.000Z' } })
+  await expect(page.locator('#box .review .badge').first()).toHaveText('Reviewed 20 Dec 2026')
+  await expect(page.locator('#box .reason')).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test('the page of the catalog has a second review button below the last picture', async ({ page }, info) => {
+  const errors = await openPage(page, (name) => info.outputPath(name), {})
+  const buttons = page.locator('#box').getByRole('button', { name: /^(Mark as reviewed|Undo)$/ })
+  await expect(buttons).toHaveText(['Mark as reviewed', 'Mark as reviewed'])
+  const [picture, button] = [await page.locator('#box .picture').last().boundingBox(), await buttons.last().boundingBox()]
+  expect(button?.y).toBeGreaterThan((picture?.y ?? Infinity) + (picture?.height ?? 0) - 1)
+  await buttons.last().click()
+  await expect(page.locator('#box .review .badge')).toHaveText([/^Reviewed \d/, /^Reviewed \d/])
+  await expect(buttons).toHaveText(['Undo', 'Undo'])
+  await buttons.last().click()
+  await expect(page.locator('#box .review .badge')).toHaveText(['Not reviewed yet', 'Not reviewed yet'])
   expect(errors).toEqual([])
 })

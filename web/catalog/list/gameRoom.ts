@@ -23,8 +23,8 @@ export const GAME_ROOM: readonly WorldElement[] = [
     states: [{ name: 'Shut', near: [0.06, 0.12], go: enterGames }, { name: 'One door with its vents and its lock', near: [0.88, 0.5], parts: DOOR, ground: 'air', go: enterGames }],
   },
   {
-    ...GAMES, id: 'games-wall', name: 'White wall with its skirting board', zone: 'Walls and floors', files: ['world/rooms/games/surfaces.ts', 'world/rooms/games/furniture.ts'], parts: ['walls'], ground: 'none', isWide: true,
-    states: [{ name: 'At rest', turn: null, near: [0.5, 0.88], go: enterGames }],
+    ...GAMES, id: 'games-wall', name: 'White wall with its skirting board', zone: 'Walls and floors', files: ['world/rooms/games/surfaces.ts', 'world/rooms/games/furniture.ts'], parts: ['walls'], ground: 'none', isWide: true, turn: [24, 8],
+    states: [{ name: 'At rest', near: [0.5, 0.88], go: enterGames }],
   },
   {
     ...GAMES, id: 'games-floor', name: 'Floor of pale ash', zone: 'Walls and floors', files: ['world/rooms/games/furniture.ts', 'world/rooms/games/surfaces.ts'], parts: ['walls'], fit: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40],
