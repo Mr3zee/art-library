@@ -14,7 +14,7 @@ import { planTags, QUESTION, RING, RING_LOW, RING_TAGS, type TagPlace } from './
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import type { SpareLabel } from './SpareLabel.ts'
-import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, STRIP_BOTTOM, STRIP_FRONT, TAG, type Rect } from './tagForm.ts'
+import { addEyelet, bendStrip, BODY_MIDDLE, buildCard, buildSlits, buildStrip, buildStripRest, buildTornBody, LOOSE, STRIP_BOTTOM, STRIP_FRONT, TAG, tornOutline, type Rect } from './tagForm.ts'
 import { buildHook, buildLoops, buildRing, loopPlace } from './tagRing.ts'
 import { tornPose } from './tornTag.ts'
 
@@ -127,12 +127,12 @@ export class LabelRing implements Body {
     this.hookMesh = new Mesh(buildHook(), materials.brass)
     this.ringMesh = new Mesh(buildRing(), materials.brass)
     this.allBrass = new Mesh(new BufferGeometry(), materials.brass)
-    this.allPapers = new Mesh(new BufferGeometry(), materials.spareLabel)
-    this.leavingPaper = new Mesh(new BufferGeometry(), materials.spareLabel)
+    this.allPapers = new Mesh(new BufferGeometry(), materials.oldLabel)
+    this.leavingPaper = new Mesh(new BufferGeometry(), materials.oldLabel)
     this.twine = new Mesh(new BufferGeometry(), materials.twine)
     const start = planTags([])
     this.tags = Array.from({ length: RING_TAGS }, (_, index) => this.createTag(index))
-    const question = { card: new Mesh(new BufferGeometry(), materials.spareLabel), eyelet: this.createEyelet() }
+    const question = { card: new Mesh(new BufferGeometry(), materials.oldLabel), eyelet: this.createEyelet() }
     this.question = { ...question, group: new Group().add(question.card, question.eyelet), height: new Spring(start.question.y, 0.05, tokens['motion.settle']) }
     this.swinging.add(this.ringMesh, this.twine, this.allPapers, ...this.tags.map(({ group }) => group), this.question.group)
     this.onHook.add(this.hookMesh, this.allBrass, this.swinging)
@@ -156,7 +156,7 @@ export class LabelRing implements Body {
   }
 
   private createTag(index: number): RingTag {
-    const parts = { card: new Mesh(new BufferGeometry(), this.materials.spareLabel), strip: new Mesh(new BufferGeometry(), this.materials.spareLabel), eyelet: this.createEyelet() }
+    const parts = { card: new Mesh(new BufferGeometry(), this.materials.oldLabel), strip: new Mesh(new BufferGeometry(), this.materials.oldLabel), eyelet: this.createEyelet() }
     return {
       ...parts, index, seed: index + 1, isStub: false, label: null, isExpected: false, torn: null, onFree: null,
       group: new Group().add(parts.card, parts.strip, parts.eyelet),
@@ -316,7 +316,7 @@ export class LabelRing implements Body {
 
   /** The tear goes through the card and through its strip. */
   private tear(tag: RingTag, label: OldLabel) {
-    const body = new Mesh(new BufferGeometry(), this.materials.spareLabel)
+    const body = new Mesh(new BufferGeometry(), this.materials.oldLabel)
     body.castShadow = body.receiveShadow = true
     this.swinging.add(body)
     tag.label = null
@@ -339,10 +339,17 @@ export class LabelRing implements Body {
     return this.there.target === 0 && this.there.isAtRest
   }
 
+  /** The reader comes near, so the papers get the light of a paper in the hand. @param share from 0 at the usual place to 1 near the ring */
+  light(share: number) {
+    this.materials.oldLabel.near.value = share
+  }
+
   /** New geometry for all papers, because the picture with the names is a new one, or a tag has another strip. */
   private printTags() {
     const blank = this.spare?.blankRect ?? NOWHERE
     const strip = labelPaper()
+    const { oldLabel, spareLabel } = this.materials
+    if (oldLabel.map !== spareLabel.map) Object.assign(oldLabel, { map: spareLabel.map, needsUpdate: true })
     const set = (mesh: Mesh, geometry: BufferGeometry) => {
       mesh.geometry.dispose()
       mesh.geometry = geometry
@@ -516,7 +523,7 @@ export class LabelRing implements Body {
     if (id !== null && !tag) return null
     const group = tag?.group ?? this.question.group
     const strip = labelPaper()
-    const [bottom, height, half] = tag ? [STRIP_BOTTOM, strip.height, strip.width / 2] : [TAG.eye - QUESTION.height, QUESTION.visible, QUESTION.width / 2]
+    const [bottom, height, half] = tag ? [STRIP_BOTTOM, strip.height, strip.width / 2] : [TAG.eye - QUESTION.height, QUESTION.words, QUESTION.width / 2]
     this.group.updateWorldMatrix(true, true)
     const inRoom = (x: number, y: number) => group.localToWorld(new Vector3(x, y, tag ? STRIP_FRONT : 0))
     return { low: inRoom(-half, bottom), high: inRoom(half, bottom + height), angle: group.rotation.z + this.swinging.rotation.z }
@@ -525,11 +532,7 @@ export class LabelRing implements Body {
   /** The corners of the parts that fall now, for the words behind them. */
   get fallen(): readonly (readonly Vector3[])[] {
     this.group.updateWorldMatrix(true, true)
-    return this.tags.flatMap(({ torn }) => {
-      if (!torn) return []
-      const [half, low, high] = [TAG.width / 2, TAG.eye - TAG.height - BODY_MIDDLE, TAG.eye - 11 - BODY_MIDDLE]
-      return [[[-half, low], [half, low], [half, low + 5], [-half, high]].map(([x = 0, y = 0]) => torn.body.localToWorld(new Vector3(x, y, (y / 16) ** 2)))]
-    })
+    return this.tags.flatMap(({ torn, seed }) => (torn ? [tornOutline(seed).map(([x, y]) => torn.body.localToWorld(new Vector3(x, y, (y / 16) ** 2)))] : []))
   }
 
   /** A label starts its way to a shelf. @param place where it is now */

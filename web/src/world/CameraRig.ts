@@ -50,6 +50,8 @@ export class CameraRig {
   private readonly motor: Motor
   private framing: Framing | null = null
   private stopBefore = 0
+  /** The height of the last near view. */
+  private nearHeight = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   /** The camera goes from one room to the next one. All springs have the values for the new room already. */
   private way: { from: View; time: number; seconds: number; onEnd: () => void } | null = null
@@ -173,6 +175,7 @@ export class CameraRig {
     if (near && !this.near) this.stopBefore = this.x.target
     this.near = near
     this.isHeld = near !== null
+    if (near) this.nearHeight = near.height
     const { x, y, height, rise, shift } = near ?? { x: nearestStop(framing, this.stopBefore), y: framing.y, height: framing.height / framing.scale, rise: 0, shift: 0 }
     for (const [spring, value] of [[this.x, x], [this.y, y], [this.size, height], [this.rise, rise], [this.shift, shift]] as const) spring.aim(value)
     this.motor.start(this.step)
@@ -181,6 +184,13 @@ export class CameraRig {
   /** The camera is near a thing on the wall, or on its way there or back. */
   get isNear(): boolean {
     return this.near !== null || (this.framing !== null && this.size.value < (this.framing.height / this.framing.scale) * 0.98)
+  }
+
+  /** From 0 at the usual place to 1 near the thing on the wall. */
+  get nearShare(): number {
+    if (!this.framing || this.nearHeight === 0) return 0
+    const height = this.framing.height / this.framing.scale
+    return Math.max(0, Math.min(1, (height - this.size.value) / (height - this.nearHeight)))
   }
 
   /** Goes a little to the side of the stop, at most to the end of the wall. */

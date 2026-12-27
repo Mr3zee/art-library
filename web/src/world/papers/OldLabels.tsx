@@ -55,7 +55,7 @@ interface Shown {
 /** The sizes of the papers from near, in CSS pixels. */
 function sizesOf(scale: number): readonly (readonly [string, string])[] {
   const strip = labelPaper()
-  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.visible], ['letters', tokens['size.label-text'] * 1.12]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
+  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.words], ['letters', tokens['size.label-text'] * 1.12]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
 }
 
 function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {

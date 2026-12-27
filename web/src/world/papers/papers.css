@@ -489,6 +489,15 @@
   text-underline-offset: 0.16em;
 }
 
+/* The pen goes along the lower edge of the strip, below the letters. */
+:where(:root[data-keys]) .old-labels .old-label:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.08em no-repeat;
+}
+
+:where(:root[data-keys]) .old-label:focus-visible span {
+  text-decoration: none;
+}
+
 /* Without the 3D scene, the ring is a list. */
 .old-labels[data-plain='true'] > div {
   position: absolute;

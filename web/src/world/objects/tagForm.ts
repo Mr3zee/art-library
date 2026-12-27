@@ -46,7 +46,7 @@ export function tearAt(seed: number, share: number): number {
 type Part = 'whole' | 'stub' | 'body'
 
 /** The card of a tag is a darker paper than the strip on it. */
-const CARD_TONE = 0.8
+const CARD_TONE = 0.72
 
 /** The card of a tag with its real hole, and with its sides. The front is at a depth of 0. @param seed another part of the fibers for each tag */
 export function buildCard({ width, height }: TagSize, blank: Rect, seed: number, part: 'whole' | 'stub' = 'whole'): BufferGeometry {
@@ -129,7 +129,7 @@ function addLayer(paper: PaperBuilder, { places, seed, part, low, high, front, b
         const slope = (bend(y + 0.1) - bend(y - 0.1)) / 0.2
         const depth = front(x, y) + bend(y) - (side === 1 ? 0 : TAG.thickness)
         const ink = side === 1 && !white && print ? { rect: print.rect, u: (x - print.left) / print.width, v: (y - print.bottom) / print.height } : null
-        paper.push([x, y, depth], [0, -slope * side, side], (white ? FIBERS.tint : tint(x, y)) * (side === 1 ? 1 : EDGE.back), ink)
+        paper.push([x, y, depth], [0, -slope * side, side], (white ? FIBERS.tint / paper.tone : tint(x, y)) * (side === 1 ? 1 : EDGE.back), ink)
       }
     }
     const tall = ROWS.length + 2
@@ -234,6 +234,13 @@ export function buildTornBody(strip: TagSize, rect: Rect, blank: Rect, seed: num
   return paper.build().translate(0, -BODY_MIDDLE, 0)
 }
 
+/** The outline of `buildTornBody` with its fibers, from the same origin: [x, y]. */
+export function tornOutline(seed: number): [number, number][] {
+  const [half, low, long] = [TAG.width / 2, TAG.eye - TAG.height - BODY_MIDDLE, FIBERS.least + FIBERS.more]
+  const torn = Array.from({ length: STEPS + 1 }, (_, step): [number, number] => [(step / STEPS - 0.5) * TAG.width, tearAt(seed, step / STEPS) + long - BODY_MIDDLE])
+  return [[-half, low], [half, low], ...torn]
+}
+
 /** The brass rims at the two sides of the hole. */
 export function addEyelet(brass: SolidBuilder, x: number, y: number, z: number) {
   const [middle, wire] = [(TAG.eyelet + TAG.hole) / 2, (TAG.eyelet - TAG.hole) / 2]
@@ -292,8 +299,8 @@ class PaperBuilder {
     const start = this.count
     for (const [{ x, y }, index] of [[from, step], [to, step + 1]] as const) {
       const long = FIBERS.least + FIBERS.more * hash(index, this.seed, 13) ** 2
-      this.push([x, y, 0], [0, 0, 1], FIBERS.tint)
-      this.push([x, y - long, -TAG.thickness / 2], [0, 0, 1], FIBERS.tint)
+      this.push([x, y, 0], [0, 0, 1], FIBERS.tint / this.tone)
+      this.push([x, y - long, -TAG.thickness / 2], [0, 0, 1], FIBERS.tint / this.tone)
     }
     this.triangle(start, start + 1, start + 3)
     this.triangle(start, start + 3, start + 2)

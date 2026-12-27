@@ -27,10 +27,10 @@ export function createRecipes(surfaces: Surfaces, tokens: Tokens, night: NightUn
       { detail: surfaces.brass.detail, tile: surfaces.brass.tile, isMetal: true, isOnDesk, ...(shelf ? { shelf } : {}) },
     )
   /** Paper with a printed text. Each sheet shows its own part of the picture. */
-  const paper = (shelf?: ShelfUniforms, isOnDesk = false) =>
+  const paper = (shelf?: ShelfUniforms, isOnDesk = false, light?: NightUniforms) =>
     createSolidMaterial(
       { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, isOnDesk, ...(shelf ? { shelf } : {}) },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, isOnDesk, ...(shelf ? { shelf } : {}), ...(light ? { night: light } : {}) },
     )
 
   /** A paper that tells the reader something. It keeps enough light to read in each light of the room. */

@@ -20,8 +20,11 @@ export const STEP_MM = 16.2
 const PITCH_MM = 1.5
 const FIRST_Z = 4
 
-/** The tag with the words of the question. It is behind all other ones, and its lower part has the words. */
-export const QUESTION = { width: TAG.width, height: 57, visible: 44 } as const
+/**
+ * The tag with the words of the question. It is behind all other ones, and its lower part has the words. The camera can look down at the ring, and then
+ * the lowest tag covers a little more of it, so there is a free part above the words.
+ */
+export const QUESTION = { width: TAG.width, height: 63, visible: 50, words: 44 } as const
 
 /** What a tag carries: the strip of a shelf, nothing, or only its stub is on the ring because the reader tore it off. */
 export type TagState = 'label' | 'blank' | 'stub'

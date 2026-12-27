@@ -24,7 +24,11 @@ export function buildHook(): BufferGeometry {
 }
 
 /** The ring at its place on the hook. */
-export const buildRing = (): BufferGeometry => new TorusGeometry(RING.radius, RING.wire, 14, 72).translate(0, RING_MIDDLE, 0)
+export function buildRing(): BufferGeometry {
+  const brass = new SolidBuilder()
+  brass.add(new TorusGeometry(RING.radius, RING.wire, 14, 72), at(0, RING_MIDDLE, 0))
+  return brass.build()
+}
 
 export interface LoopEnd {
   /** The middle of the eyelet at the front of the card. */

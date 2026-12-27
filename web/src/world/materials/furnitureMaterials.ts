@@ -8,7 +8,7 @@ import { createFeatherMaterials } from './featherMaterial.ts'
 import type { SharedMaterials } from './materials.ts'
 import type { PatientCompiler } from './patience.ts'
 import { createHaloMaterial } from './softMaterials.ts'
-import { createPlainMaterial, createShelfShadow, createSolidMaterial, shareSides, type ShelfUniforms } from './solidMaterial.ts'
+import { createPlainMaterial, createShelfShadow, createSolidMaterial, shareSides, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeOak, bakeSurface } from './surfaces.ts'
 
 export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['materials']
@@ -45,8 +45,18 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     )
   const { tape, metal } = look.label
   /** The words on a label. The picture has the color of the tape, so the material is white. */
-  const label = (shelf?: ShelfUniforms) =>
-    tape ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, ...(shelf ? { shelf } : {}) }) : paper(shelf)
+  const label = (shelf?: ShelfUniforms, light?: NightUniforms) =>
+    tape
+      ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, ...(shelf ? { shelf } : {}), ...(light ? { night: light } : {}) })
+      : paper(shelf, false, light)
+  /** The old labels hang on the wall, and the reader comes to them. From 0 for the light of the wall to 1 for the light of a page in the hand. */
+  const near = { value: 0 }
+  const nearLight: NightUniforms = {
+    uNight: { get value() { return shared.night.uNight.value * near.value } },
+    uNightPage: shared.night.uNightPage,
+    uDayPage: { get value() { return shared.night.uDayPage.value * near.value } },
+    uOwnLight: near,
+  }
   const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
 
   /** A tape that the user types on. Paper in the hand has the material of the other papers. */
@@ -84,6 +94,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     ),
     crateTag: paper(),
     spareLabel: label(),
+    /** The papers of the ring. They have the picture of `spareLabel`. */
+    oldLabel: Object.assign(label(undefined, nearLight), { near }),
     /** The words on the signs of the ways. The picture has the color of the enamel. */
     waySign: createSolidMaterial({ ...glaze, color: 'white', side: DoubleSide }, { hasPictures: true, tile: surfaces.paper.tile, raised: 0.35 }),
     wayEnamel: createSolidMaterial({ ...glaze, color: ways.enamel }, { tile: surfaces.paper.tile }),

@@ -260,6 +260,7 @@ export class Engine {
       this.placeDesk()
       this.pulled.place()
       this.objects.addressBook.place()
+      this.objects.oldLabels.light(this.rig.nearShare)
       this.papers.place()
       this.stamp.place()
       this.wordStamp.place()
