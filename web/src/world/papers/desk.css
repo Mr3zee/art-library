@@ -143,7 +143,7 @@
   }
 }
 
-/* The part above the red line stays visible while the drawer is open. */
+/* The part above the red line stays visible while the drawer is open. Only the title is in the part that a card behind shows above the front one. */
 .reader-card header {
   position: relative;
   display: flex;
@@ -152,7 +152,7 @@
   align-items: flex-end;
   height: calc(var(--u) * 23);
   margin: 0 calc(var(--u) * -7);
-  padding: 0 calc(var(--u) * 7) calc(var(--u) * 1.6);
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 0.2);
   box-sizing: border-box;
 }
 
@@ -175,21 +175,11 @@
 .reader-card h2 small {
   display: block;
   max-width: calc(var(--u) * 70);
-  transition: opacity var(--motion-fade);
   overflow: hidden;
   font-family: var(--font-print);
   font-size: var(--print);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The front card would cut these words. They come when it goes down. */
-.reader-card .card-line {
-  transition: opacity var(--motion-fade);
-}
-
-.reader-card[data-covered='true'] :is(h2 small, .card-line) {
-  opacity: 0;
 }
 
 /* The printed lines of the card. */

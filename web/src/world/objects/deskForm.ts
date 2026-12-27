@@ -69,7 +69,11 @@ function addStave(wood: SolidBuilder, from: number, to: number, back: number, fr
 const JOINT = { half: 0.35, wide: 5, behind: 14, deep: 0.5 }
 function addJoint(wood: SolidBuilder, x: number, back: number, front: number) {
   const far = Math.max(DESK.back, back - JOINT.behind)
-  wood.add(new PlaneGeometry(2 * JOINT.wide, front - far).rotateX(-Math.PI / 2), at(x, -JOINT.deep, (far + front) / 2), 0.22)
+  const floor = new PlaneGeometry(2 * JOINT.wide, front - far).rotateX(-Math.PI / 2)
+  const position = floor.getAttribute('position')
+  // At the back edge of the desk, the floor goes up to the top, or the wall would show through the joint.
+  if (far === DESK.back) for (let index = 0; index < position.count; index++) if (position.getZ(index) < 0) position.setY(index, JOINT.deep - 0.03)
+  wood.add(floor, at(x, -JOINT.deep, (far + front) / 2), 0.22)
 }
 
 /**

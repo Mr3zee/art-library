@@ -13,7 +13,7 @@ import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
 import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { buildFeltSheet, capPose, capStitches, feltCap, roundShade } from './feltCap.ts'
+import { buildFeltSheet, capPose, capSeam, bellSkin, feltCap, roundShade, shadeBell } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
@@ -57,8 +57,6 @@ export interface PaperPlace {
   /** The hidden parts at the upper and at the lower edge, in millimeters. */
   hiddenTop: number
   hiddenBottom: number
-  /** The other card is so near in front of this one that it would cut the words. */
-  isCovered: boolean
 }
 
 export type PaperName = CardName | 'list'
@@ -101,6 +99,8 @@ export class DeskObject implements Body {
   private readonly cap: Mesh
   private readonly capShade: Mesh
   private readonly capFoot: Mesh
+  /** The shadow of the cap on the bell. */
+  private readonly capOnBell: Mesh
   private readonly knob = new Group()
   private readonly list: Mesh
   private readonly light: PointLight
@@ -147,11 +147,14 @@ export class DeskObject implements Body {
     furniture.add(this.drawerShade)
 
     this.cap = new Mesh(feltCap(), materials.deskFelt)
-    this.cap.add(new Mesh(capStitches(), materials.deskCard))
+    this.cap.add(new Mesh(capSeam(), materials.deskFelt))
     this.cap.scale.setScalar(BELL.size)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
     this.capFoot = new Mesh(roundShade(20, 6), materials.footShade)
     this.capFoot.position.set(CAP.x, FELT + 0.35, BELL.z - 1.6)
+    this.capOnBell = new Mesh(bellSkin(), materials.footShade)
+    this.capOnBell.position.set(BELL.x, FELT, BELL.z)
+    this.capOnBell.scale.setScalar(BELL.size)
     this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
     this.buildDrawer(materials)
 
@@ -225,7 +228,7 @@ export class DeskObject implements Body {
     this.drawerShadow = new Mesh(buildDrawerShadow(), materials.footShade)
     this.drawerShadow.position.set(0, SHADOW.start, SHADOW.drawer)
     this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), new Mesh(metal.build(), materials.deskBrass), this.cap, this.knob, list)
-    this.inside.add(this.capShade, this.capFoot, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
+    this.inside.add(this.capShade, this.capFoot, this.capOnBell, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
     drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.drawerShadow, this.inside)
     this.furniture.add(drawer)
   }
@@ -416,13 +419,25 @@ export class DeskObject implements Body {
     const pose = capPose(cover)
     cap.position.x = CAP.x + (BELL.x - CAP.x) * pose.way
     cap.position.y = FELT + pose.y
-    this.capShade.position.x = cap.position.x
+    this.shadeCap(pose.y)
     // The lamp is at the left. The dark edge goes away below the cap before the reader sees the felt there. The soft shadow stays.
     this.capFoot.position.x = cap.position.x + 1.8
     this.capFoot.scale.setScalar(Math.max(0.01, 1 - smooth(3, 12, pose.y)))
     this.knob.position.x = this.notch.value
     // The lamp is behind the reader, so it goes along the desk too.
     this.light.position.x = LIGHT.x + this.walk.x
+  }
+
+  /** The shadow of the cap goes away from the lamp when the cap goes up. It falls on the felt and on the bell. The lamp is high, so it ends in front of the back of the drawer. */
+  private shadeCap(lift: number) {
+    const { cap, capShade, capOnBell } = this
+    const high = Math.max(0, lift + 4)
+    const [toLampX, toLampZ] = [LIGHT.x - cap.position.x, LIGHT.z - DRAWER.travel - BELL.z].map((way) => way / (LIGHT.y - FELT - high)) as [number, number]
+    // With more distance, the edge of a shadow gets softer.
+    capShade.position.x = cap.position.x - toLampX * high
+    capShade.position.z = BELL.z - 3 - toLampZ * high
+    capShade.scale.setScalar(1 + high / 90)
+    shadeBell(capOnBell.geometry, lift / BELL.size + 1, Math.abs(cap.position.x - BELL.x) / BELL.size)
   }
 
   listen(name: PaperName, listener: (place: PaperPlace) => void): () => void {
@@ -455,14 +470,14 @@ export class DeskObject implements Body {
       down: [(bottom.x - top.x) / size.height, (bottom.y - top.y) / size.height],
     } as const
     if (name !== 'list') {
-      const hidden = this.edge === null ? { top: 0, bottom: CARD.height, isCovered: false } : this.cards.hiddenOf(name)
-      return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom, isCovered: hidden.isCovered }
+      const hidden = this.edge === null ? { top: 0, bottom: CARD.height } : this.cards.hiddenOf(name)
+      return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom }
     }
     // The front edge of the desk top hides the card and its words down to the same line, on the complete way of the drawer.
     const { x, y, z } = this.group.position
     const edge = this.project(x, y - TOP, z + DESK.front)
     const isShut = this.drawer.position.z === 0
-    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0, isCovered: false }
+    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0 }
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {

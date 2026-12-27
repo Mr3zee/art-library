@@ -22,14 +22,12 @@ const FRONT = -DESK.inSlot
 const BEHIND = -DESK.inSlotBehind
 const TIP = NAME_LINE_MM - CARD.height
 /** In the desk, with no part above it. */
-const GONE = -CARD.height - 4
+const GONE = -CARD.height - 8
 /** The steps of an exchange, in parts of its way: one card goes down into the slot, the other one steps to the front, and the first one comes up behind it. */
 const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [0.58, 1] } as const
 /** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
 const FOOT_SHADE = 9
 const EDGE_SHADE = 8
-/** The card behind shows its words when so much of it is above the front one, in millimeters. With less, the front card would cut them. */
-const READABLE = 21
 /** A pushed card stands still for so long. Then the desk has an answer, or the card comes back. */
 const HOLD_SECONDS = tokens['motion.fade'] / 1000
 
@@ -276,20 +274,19 @@ export class DeskCards {
     return this.bottomOf(name) + CARD.height
   }
 
-  /** What the desk and the other card hide of a card, at its upper and at its lower edge, in millimeters. `isCovered`: the other card would cut the words. */
-  hiddenOf(name: CardName): { top: number; bottom: number; isCovered: boolean } {
+  /** What the desk and the other card hide of a card, at its upper and at its lower edge, in millimeters. */
+  hiddenOf(name: CardName): { top: number; bottom: number } {
     const [low, high] = [this.bottomOf(name), this.heightOf(name)]
-    if (!this.groups[name].visible) return { top: 0, bottom: CARD.height, isCovered: false }
-    let [top, bottom, isCovered] = [0, Math.max(0, 1.8 - low), false]
+    if (!this.groups[name].visible) return { top: 0, bottom: CARD.height }
+    let [top, bottom] = [0, Math.max(0, 1.8 - low)]
     const other = name === 'reader' ? 'new' : 'reader'
     const isBehind = this.groups[other].visible && this.grooveOf(other) > this.grooveOf(name)
     if (isBehind) {
       const [from, to] = [this.bottomOf(other), this.heightOf(other)]
-      isCovered = high - to < READABLE
       if (to >= high) top = Math.max(0, high - Math.max(from, low))
       else bottom = Math.max(bottom, to - low)
     }
-    return { top, bottom, isCovered }
+    return { top, bottom }
   }
 
   /** For the tests: how far the order of the cards is on its way. */

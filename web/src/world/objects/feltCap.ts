@@ -1,16 +1,15 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, LatheGeometry, MathUtils, Matrix4, TubeGeometry, Vector2, Vector3 } from 'three'
 import { SolidBuilder } from './SolidBuilder.ts'
 
-/** The panels of the cap are a little full between their seams, in parts of the radius. They go only outward, so the bell doesn't come through them. */
-const FULL = 0.075
-const PANELS = 5
-/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell. The felt goes over the dome and the button as a tent. */
+/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell: a rolled edge, a low dome, and a soft bump over the button. */
 const OUTLINE = [
-  [21.8, 0.9], [23, 0.6], [24.4, 1.9], [24.8, 3.8], [23.8, 5.8], [22, 6.4], [22.2, 8], [21.5, 11.4], [19.4, 15.8], [16.2, 20.2], [12.8, 24.2],
-  [9.9, 28], [7.7, 31.2], [5.6, 33.6], [3.2, 35], [1.4, 35.4], [0, 35.5],
+  [21.8, 1], [22.8, 0.5], [24.2, 1.4], [24.9, 3.2], [24.4, 5.2], [22.9, 6.4], [22.6, 8.2], [21.9, 11.6], [20, 15.8], [16.9, 20], [13.8, 23.2],
+  [11, 25.7], [9, 28.1], [7.6, 30.6], [6.4, 32.9], [4.7, 34.5], [2.4, 35.3], [0, 35.45],
 ] as const
-/** The parts around the cap. Each seam is on one of their lines. */
+/** The parts around the cap. */
 const ROUND = 80
+/** The seam goes over the cap from one side to the other. It is turned so far to the reader. */
+const SEAM = -1
 /** The height of the brim over the foot of the bell, in millimeters. */
 const ON_BELL = 2.65
 /** The brim goes over the button, so the cap doesn't touch the bell on its way. */
@@ -32,33 +31,15 @@ export function capPose(cover: number) {
   }
 }
 
-/** The angle of a seam. One is at the front, a little to the left. */
-const seamAt = (panel: number) => Math.PI / 2 + ((5 / ROUND) * Math.PI * 2) + (panel / PANELS) * Math.PI * 2
-
-/** The place on the cap at an angle, for a point of its outline. */
-function placeOn(r: number, y: number, angle: number): Vector3 {
-  // The brim stays round, so the panels start above it. They end at the point of the cap.
-  const share = Math.min(1, Math.max(0, (y - 6.4) / 6)) * (1 - 0.7 * smooth(y, 22, 34))
-  const full = 1 + FULL * share * Math.sqrt(Math.abs(Math.sin(((angle - seamAt(0)) * PANELS) / 2)))
-  return new Vector3(r * full * Math.cos(angle), y, r * full * Math.sin(angle))
-}
-
 /** The felt has no corners, so the outline is a smooth curve. */
 const outline = () => new CatmullRomCurve3(OUTLINE.map(([r, y]) => new Vector3(r, y, 0)), false, 'centripetal').getPoints((OUTLINE.length - 1) * 2)
 
-/** A cap from five panels of thick felt, with a rolled brim. */
+/** A cap of thick felt with a rolled edge. It has the form of the bell. */
 export function feltCap(): BufferGeometry {
   const line = outline()
   const geometry = new LatheGeometry(line.map(({ x, y }) => new Vector2(Math.max(0, x), y)), ROUND)
   // The picture of the felt starts and ends on one line. The reader is in front, so this line is at the back.
   geometry.rotateY(Math.PI)
-  const position = geometry.getAttribute('position')
-  for (let index = 0; index < position.count; index++) {
-    const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)]
-    const place = placeOn(Math.hypot(x, z), y, Math.atan2(z, x))
-    position.setXYZ(index, place.x, place.y, place.z)
-  }
-  geometry.computeVertexNormals()
   // The fibers have the size of the ones in the drawer.
   const long = line.map((point, index) => (index === 0 ? 0 : point.distanceTo(line[index - 1] ?? point)))
   const lengths = long.map((_, index) => long.slice(0, index + 1).reduce((sum, each) => sum + each, 0))
@@ -68,36 +49,48 @@ export function feltCap(): BufferGeometry {
   return geometry
 }
 
-/** The thick thread that holds the cap together: short stitches over each seam, and stitches around the brim. */
-export function capStitches(): BufferGeometry {
+/** The seam between the two halves of the cap: a low welt, and short stitches of a thread that has the color of the felt. */
+export function capSeam(): BufferGeometry {
   const thread = new SolidBuilder()
-  const stitch = (points: readonly Vector3[], radius: number) => {
-    thread.add(new TubeGeometry(new CatmullRomCurve3([...points]), 8, radius, 6), new Matrix4(), 0.74)
+  const add = (points: readonly Vector3[], parts: number, radius: number) => {
+    thread.add(new TubeGeometry(new CatmullRomCurve3([...points], false, 'centripetal'), parts, radius, 6), new Matrix4())
   }
-  const line = outline().filter(({ y }, index) => index > 10 && y < 33)
-  const step = 2.9
-  for (let panel = 0; panel < PANELS; panel++) {
-    const seam = seamAt(panel)
-    let way = 1.6
-    let next = way
-    for (let index = 1; index < line.length; index++) {
-      const [from, to] = [line[index - 1] ?? new Vector3(), line[index] ?? new Vector3()]
-      const length = from.distanceTo(to)
-      for (; next <= way + length; next += step) {
-        const { x: r, y } = from.clone().lerp(to, (next - way) / length)
-        const half = 1.35 / r
-        // The ends of a stitch go into the felt.
-        stitch([[-half, -0.35], [-half * 0.7, 0.2], [0, 0.42], [half * 0.7, 0.2], [half, -0.35]].map(([turn = 0, out = 0]) => placeOn(r, y + turn * r * 0.35, seam + turn).multiplyScalar(1 + out / r)), 0.33)
-      }
-      way += length
-    }
+  const half = outline().filter(({ y }, index) => index > 10 && y > 6.4)
+  // From the edge at one side over the bump to the edge at the other side.
+  const over = [...half, ...half.slice(0, -1).reverse().map(({ x, y }) => new Vector3(-x, y, 0))]
+  const way = new CatmullRomCurve3(over, false, 'centripetal')
+  const place = (at: number, side: number, out: number) => {
+    const [point, along] = [way.getPointAt(at), way.getTangentAt(at)]
+    return new Vector3(point.x - along.y * -out, point.y + along.x * -out, side).applyAxisAngle(new Vector3(0, 1, 0), SEAM)
   }
-  const brim = 36
-  for (let index = 0; index < brim; index++) {
-    const angle = (index / brim) * Math.PI * 2
-    stitch([[22.3, 6.1], [23.2, 6.4], [24.2, 5.75], [24.95, 4.2], [24.8, 2.6], [24.1, 1.2], [23.2, 0.4]].map(([r = 0, y = 0], part) => placeOn(r, y, angle + part * 0.012)), 0.31)
+  const [steps, stitches] = [90, 26]
+  add(Array.from({ length: steps + 1 }, (_, index) => place(index / steps, 0, -0.12)), steps, 0.42)
+  for (let index = 0; index < stitches; index++) {
+    const at = (index + 0.5) / stitches
+    add([[-1.4, -0.3], [-0.9, 0.12], [0, 0.32], [0.9, 0.12], [1.4, -0.3]].map(([side = 0, out = 0]) => place(at, side, out)), 8, 0.26)
   }
   return thread.build()
+}
+
+/**
+ * The shadow of the cap on the bell below it, for `footShade`: a skin around the bell in the size of `bellForm.ts`. `shadeBell` moves the shadow.
+ */
+export function bellSkin(): BufferGeometry {
+  const line = [[24.2, 1.4], [23.7, 2.6], [21.9, 3.7], [21.9, 6], [21.8, 7], [21.4, 8], [20.7, 11], [19.2, 14.5], [16.6, 18.2], [13, 21.5], [8.6, 24], [4.5, 25.2], [3.6, 26.2], [2, 26.3], [2, 29], [4, 29.6], [5.1, 30.6], [5.3, 31.8], [4.7, 33.3], [3, 34.4], [0, 35]] as const
+  return new LatheGeometry(line.map(([r, y]) => new Vector2(r, y)), 40)
+}
+
+/** @param edge the height of the lower edge of the cap above the foot of the bell. @param aside its distance from the bell, both in the size of the bell */
+export function shadeBell(skin: BufferGeometry, edge: number, aside: number) {
+  const [position, uv] = [skin.getAttribute('position'), skin.getAttribute('uv')]
+  const over = 1 - smooth(aside, 4, 34)
+  for (let index = 0; index < position.count; index++) {
+    const below = edge - position.getY(index)
+    // The shadow is dark near the edge of the cap, and it ends softly lower on the bell. The cap hides the part above its edge.
+    const dark = below < 0 ? 0 : over * (1 - smooth(below, 0, 30))
+    uv.setXY(index, 0.5, 1 - 0.42 * dark)
+  }
+  uv.needsUpdate = true
 }
 
 /** The dark line where a round thing lies on the felt, for `footShade`. It is dark below the thing and ends softly beside it. @param soft the width of its edge */

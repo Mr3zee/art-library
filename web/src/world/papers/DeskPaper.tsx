@@ -30,7 +30,7 @@ export function DeskPaper({ engine, name, className, size, unit, isInert, onPoin
   const height = size.height * unit
   useLayoutEffect(() => {
     if (!engine) return
-    return engine.objects.desk.listen(name, ({ x, y, right, down, hiddenTop, hiddenBottom, isCovered }) => {
+    return engine.objects.desk.listen(name, ({ x, y, right, down, hiddenTop, hiddenBottom }) => {
       const { current } = element
       if (!current) return
       const axes = [...right, ...down].map((part) => (part / unit).toFixed(5))
@@ -38,7 +38,6 @@ export function DeskPaper({ engine, name, className, size, unit, isInert, onPoin
       const [top, bottom] = [hiddenTop, hiddenBottom].map((part) => Math.min(size.height, part) * unit) as [number, number]
       current.style.clipPath = top === 0 && bottom === 0 ? 'none' : `inset(${top.toFixed(1)}px -2px ${bottom.toFixed(1)}px -2px)`
       current.dataset['low'] = String(height - bottom < HEAD_MM * unit)
-      current.dataset['covered'] = String(isCovered)
       current.dataset['gone'] = String(top + bottom >= height - 0.5)
     })
   }, [engine, name, unit, width, height, size.height])
