@@ -10,7 +10,8 @@ export interface Sheet {
   height: number
 }
 
-const CHAMFER = 0.16
+/** The width of the light line along a cut edge. */
+export const CHAMFER = 0.16
 
 /** The brightness of a thumb tab. Two neighbors are a little different. */
 export const tintOfTab = (index: number) => 1.05 - 0.015 * (index % 2)

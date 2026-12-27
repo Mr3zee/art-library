@@ -59,9 +59,9 @@ class RubberQueue {
     queueMicrotask(this.next)
   }
 
-  /** @returns `false` when the rubber works on this mark already */
+  /** @returns `false` when the rubber works on this mark already, or when it goes to it now. Then it ends its work, so each press shows its motion. */
   cancel(job: Job): boolean {
-    if (this.now === job) return false
+    if (this.now === job || this.now === null) return false
     this.jobs = this.jobs.filter((each) => each !== job)
     this.tell()
     return true
@@ -69,11 +69,13 @@ class RubberQueue {
 
   /** The paper of the mark is gone. */
   drop(job: Job) {
-    if (this.cancel(job)) return
-    this.now = null
-    this.engine.rubber.withdraw()
+    this.jobs = this.jobs.filter((each) => each !== job)
+    if (this.now === job) {
+      this.now = null
+      this.engine.rubber.withdraw()
+      queueMicrotask(this.next)
+    }
     this.tell()
-    queueMicrotask(this.next)
   }
 
   private readonly next = () => {
@@ -155,7 +157,7 @@ export function useInk(isWanted: boolean, ink: RefObject<Ink | null>, isOneLine 
     if (!paper || !element) return
     const queue = queueOf(paper.engine)
     if (isWanted) {
-      // A refused change comes back before the rubber began. When it began, it ends its work, and the pen writes the mark again.
+      // A mark that still waits for its turn stays. In the other case, the rubber ends its work, and the pen writes the mark again.
       if (job.current && queue.cancel(job.current)) job.current = null
       return
     }

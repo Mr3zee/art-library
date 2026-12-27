@@ -181,7 +181,7 @@
 
 .book-foot {
   position: absolute;
-  inset: auto calc(var(--mm) * 3) 0.48em;
+  inset: auto calc(var(--mm) * 4.2) 0.48em;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;

@@ -1690,15 +1690,19 @@ for (const light of ['day', 'night'] as const) {
   })
 }
 
-test('a tick and the end of the question draw no frame of the room, and the kept picture stays right', async ({ page }) => {
+test('the pen draws no frame of the room, the rubber draws only while it works, and the kept picture stays right', async ({ page }) => {
   await openHome(page)
   await openBook(page)
   await moveAway(page)
   await expectStill(page)
-  const frames = await page.evaluate(() => window.room.frames)
+  // The rubber is a thing of the room. After its work, the room is still again.
   await box(page, FILMS_ROOM).press('Space')
   await confirm(page)
   await expect.poll(() => stored(page)).toMatchObject({ isConfirmed: true, openRooms: ['BOOKS'] })
+  await expectStill(page)
+  const frames = await page.evaluate(() => window.room.frames)
+  await box(page, FILMS_ROOM).press('Space')
+  await expect.poll(() => stored(page)).toMatchObject({ openRooms: ['BOOKS', 'VIDEO'] })
   await expectStill(page)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
   const difference = async () => logDifference(await page.evaluate(() => {
