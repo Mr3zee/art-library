@@ -718,7 +718,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
             float flatAngle = 1.0 - abs(dot(nonPerturbedNormal, normalize(vViewPosition)));
             vec3 ofRoom = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.02));
             float upper = smoothstep(0.0, 1.0, vInBook.y / vBookSize.y);
-            reflectedLight.indirectSpecular += ofRoom * (0.05 + 0.16 * flatAngle * flatAngle * flatAngle) * (0.2 + 1.2 * upper) * (0.55 + 0.9 * detail.r) * (1.0 - print);
+            reflectedLight.indirectSpecular += ofRoom * (0.08 + 0.18 * flatAngle * flatAngle * flatAngle) * (0.2 + 1.2 * upper) * (0.55 + 0.9 * detail.r) * (1.0 - print);
           }
           // The gloss of a gold letter goes with the light on the letter. So by night no single pixel of it is a white dot.
           if (uKind == ${String(COVER)}) {

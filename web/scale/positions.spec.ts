@@ -207,6 +207,39 @@ for (const room of ROOMS) test(`the light on an item comes from its place, so it
   expect(change.most, 'the largest change of a pixel, of 255').toBeLessThanOrEqual(2)
 })
 
+test('the ribbon of a lying book hangs down', async ({ page }) => {
+  await openRoom(page, 'books')
+  const board = await seek(page, { ...WIDE.books, hasCases: false })
+  const withRibbon = await page.evaluate((ids) => window.room.engine.field.places.find(({ book }) => ids.includes(book.itemId) && book.ribbon && book.ribbon.status !== 'NOT_STARTED')?.book.itemId ?? null, board.map(({ itemId }) => itemId))
+  if (withRibbon === null) throw new Error('No book of the board has a long ribbon.')
+  await turn(page, withRibbon)
+  expect(await positionOf(page, withRibbon)).toBe('lying')
+  // The pixels that change without the ribbon.
+  const box = await page.evaluate((itemId) => {
+    const { engine } = window.room
+    type Drawn = { rules: { name: string }; index: number; part: { sizes: import('three').InstancedBufferAttribute } }
+    const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: Drawn[] }>
+    const ribbon = actors.get(itemId)?.drawn.find(({ rules }) => rules.name === 'ribbon')
+    if (!ribbon) throw new Error('The book has no ribbon.')
+    const before = engine.takePicture().read()
+    const { sizes } = ribbon.part
+    sizes.setX(ribbon.index, 0)
+    sizes.clearUpdateRanges()
+    sizes.needsUpdate = true
+    const after = engine.takePicture().read()
+    const { drawingBufferWidth: width } = engine.renderer.getContext()
+    let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (let at = 0; at < after.length; at += 4) {
+      if (Math.abs((after[at] ?? 0) - (before[at] ?? 0)) + Math.abs((after[at + 1] ?? 0) - (before[at + 1] ?? 0)) < 40) continue
+      const [x, y] = [(at / 4) % width, Math.floor(at / 4 / width)]
+      ;[left, right, low, high] = [Math.min(left, x), Math.max(right, x), Math.min(low, y), Math.max(high, y)]
+    }
+    return { width: right - left + 1, height: high - low + 1 }
+  }, withRibbon)
+  expect(box.width).toBeGreaterThan(0)
+  expect(box.height / box.width, 'the height of the ribbon for its width').toBeGreaterThan(1.2)
+})
+
 /** The items of the board, and where the ones are now that went to another board. */
 async function pushedFrom(page: Page, items: Item[], before: Record<string, string>) {
   const after = await placesOf(page)

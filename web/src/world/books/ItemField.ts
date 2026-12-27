@@ -1464,13 +1464,13 @@ export class ItemField {
     return away !== undefined && isSameStack(away, actor) && belowOf(away.place) < own ? own - away.size.thickness : own
   }
 
-  /** How far the item below this one in its stack stands out to the reader, or 0 on a board. */
+  /** How far the item below this one in its stack stands out to the reader, with its own ribbon, or 0 on a board. */
   private ledgeOf(actor: Actor): number {
     if (!actor.place.book.ribbon || actor.position !== 'lying') return 0
     const own = belowOf(actor.place)
     const under = [...this.actors.values()].filter((other) => other.mode === 'shelf' && !other.isAway && isSameStack(other, actor) && belowOf(other.place) < own)
     const next = under.sort((one, other) => belowOf(other.place) - belowOf(one.place))[0]
-    return next ? next.rest - actor.rest : 0
+    return next ? next.rest - actor.rest + (next.place.book.ribbon ? RIBBON_OUT_MM : 0) : 0
   }
 
   /** The ribbons of the items at rest hang over what is below them. */
@@ -2050,6 +2050,8 @@ function isMeeting(first: Region, second: Region): boolean {
   return first.left < second.right && second.left < first.right && first.bottom < second.top && second.bottom < first.top
 }
 
+/** How far the ribbon of a lying book comes from its spine. A ribbon from above hangs in front of it. */
+const RIBBON_OUT_MM = 6
 const isSameStack = (first: Actor | null, second: Actor) => first?.place.stack !== undefined && first.place.stack.id === second.place.stack?.id
 
 /** The items of a stack have one place in their row, so their heights tell their order. It is much less than the distance of two items. */
