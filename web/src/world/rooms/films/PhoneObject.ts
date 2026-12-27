@@ -11,7 +11,6 @@ import { defineObject, type Body, type BodyParts, type Hotspot } from '../../obj
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { TextSheet } from '../../objects/TextSheet.ts'
 import { turned } from '../../objects/turned.ts'
-import { withRoughShadow } from '../../objects/shadowForm.ts'
 import { behind } from '../../room.ts'
 import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
