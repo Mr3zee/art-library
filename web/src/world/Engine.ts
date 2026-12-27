@@ -1670,7 +1670,11 @@ export class Engine {
   fontsChanged() {
     this.field.kind.edge.forget()
     this.field.repaint()
+    this.covers.lettersChanged()
+    this.pulled.lettersChanged()
+    this.stamp.lettersChanged()
     if (this.density > 0) this.print()
+    this.motor.redraw()
   }
 
   dispose() {

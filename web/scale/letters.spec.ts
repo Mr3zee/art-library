@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { BOOKS, labelOf, open, press, rest, START_LIMIT, test } from './room.ts'
+import { BOOKS, labelOf, open, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 
 /** The files with the letters of other scripts than Latin. */
 const OTHER_SCRIPTS = /-(cyrillic|greek|vietnamese)/
@@ -14,11 +14,11 @@ function watchFonts(page: Page): string[] {
   return files
 }
 
-/** Each font file of another script waits until the returned function runs. */
-async function holdFonts(page: Page) {
+/** Each of these font files waits until the returned function runs. */
+async function holdFonts(page: Page, files = OTHER_SCRIPTS) {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => { release = resolve })
-  await page.route(OTHER_SCRIPTS, async (route) => {
+  await page.route(files, async (route) => {
     await held
     await route.continue()
   })
@@ -81,3 +81,94 @@ test('a label gets the letters of its font when the file comes late', async ({ p
   })
   expect(await labels(page)).toBe(late)
 })
+
+/** The pictures (PNG) of the texts that the 3D scene has now: the print of an item on its board, and the paper that is open. */
+const readPictures = (page: Page, itemId: string): Promise<Record<string, string>> => page.evaluate((itemId) => {
+  const { atlas, renderer, field, pulled } = window.room.engine
+  const book = field.bookOf(itemId)
+  const cell = book && atlas.find(book)
+  if (!cell) throw new Error('The item has no print on its board.')
+  const { target } = atlas as unknown as { target: Parameters<typeof renderer.readRenderTargetPixels>[0] }
+  const [left, top, width, height] = cell.rect
+  const size = [Math.floor(width * atlas.size.width), Math.floor(height * atlas.size.height)] as const
+  const pixels = new Uint8Array(size[0] * size[1] * 4)
+  renderer.readRenderTargetPixels(target, Math.round(left * atlas.size.width), Math.round(top * atlas.size.height), ...size, pixels)
+  interface Drawn { canvas: HTMLCanvasElement | null }
+  interface Hand { text: { ink: Drawn } }
+  const { text, hand, can, case: open } = pulled as unknown as Partial<Hand> & { hand?: Hand; can?: { print: Drawn | null }; case?: { picture: Drawn | null; cans: Drawn } }
+  const isSeries = !!book.case
+  const pictures = { ...(!isSeries && { page: (text ?? hand?.text)?.ink, leader: can?.print }), ...(isSeries && { strip: open?.picture, cans: open?.cans }) }
+  const board = Object.assign(document.createElement('canvas'), { width: size[0], height: size[1] })
+  board.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(pixels), ...size), 0, 0)
+  return {
+    board: board.toDataURL(),
+    ...Object.fromEntries(Object.entries(pictures).flatMap(([name, drawn]) => (drawn?.canvas ? [[name, drawn.canvas.toDataURL()]] : []))),
+  }
+}, itemId)
+
+/**
+ * The share of the pixels with another ink. A browser can draw the edges of the same letters a little paler at another place of its canvas, and the
+ * letters of another font have pixels without any ink there.
+ */
+const differ = (page: Page, one = '', two = '') => page.evaluate(async (urls) => {
+  const [first, second] = await Promise.all(urls.map(async (url) => {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+    const context = canvas.getContext('2d')
+    context?.drawImage(image, 0, 0)
+    return context?.getImageData(0, 0, image.width, image.height)
+  }))
+  if (!first || !second || first.width !== second.width || first.height !== second.height) return 1
+  let count = 0
+  for (let at = 0; at < first.data.length; at += 4) if ([0, 1, 2, 3].some((part) => Math.abs((first.data[at + part] ?? 0) - (second.data[at + part] ?? 0)) > 60)) count++
+  return count / (first.width * first.height)
+}, [one, two])
+
+/** Opens the room and the first item of this sort. @returns its ID */
+async function openItem(page: Page, room: string, isSeries: boolean): Promise<string> {
+  // Firefox ends the load of the page only after its fonts.
+  await page.goto(`/?room=${room}`, { waitUntil: 'commit' })
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await rest(page)
+  await restTexts(page)
+  const [itemId, ownerId] = await page.evaluate((isSeries) => {
+    const { field } = window.room.engine
+    const found = window.room.books.filter(({ mode, area }) => mode === 'shelf' && area === 'bookcase').map(({ itemId }) => field.bookOf(itemId)).find((book) => book && !!book.case === isSeries && (!isSeries || (book.case?.seasons ?? 0) > 1))
+    if (!found) throw new Error('The room has no such item.')
+    return [found.itemId, found.ownerId]
+  }, isSeries)
+  await page.locator(`.mirror [data-item="${ownerId}"]`).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.page[data-ready="true"]').first()).toBeVisible({ timeout: START_LIMIT })
+  await rest(page)
+  await restTexts(page)
+  return itemId
+}
+
+for (const { room, isSeries, thing, papers } of [
+  { room: 'books', isSeries: false, thing: 'book', papers: ['board', 'page'] },
+  { room: 'films', isSeries: false, thing: 'film', papers: ['board', 'page', 'leader'] },
+  { room: 'films', isSeries: true, thing: 'series', papers: ['board', 'strip', 'cans'] },
+]) {
+  test(`a ${thing} on its board and in front of the reader gets the letters of its fonts when all files come late`, async ({ page }) => {
+    const release = await holdFonts(page, /\.woff2/)
+    const itemId = await openItem(page, room, isSeries)
+    const before = await readPictures(page, itemId)
+    expect(Object.keys(before)).toEqual(papers)
+    release()
+    // Nothing else happens in the room: the file is the only reason for a new picture.
+    for (const paper of papers) await expect.poll(async () => (await readPictures(page, itemId))[paper] === before[paper], `The paper "${paper}" keeps the letters of the system.`).toBe(false)
+    await rest(page)
+    await restTexts(page)
+    const late = await readPictures(page, itemId)
+    // The pictures are the same as the ones of a reader whose files are there from the start.
+    expect(await openItem(page, room, isSeries)).toBe(itemId)
+    const usual = await readPictures(page, itemId)
+    for (const paper of papers) {
+      expect(await differ(page, before[paper], usual[paper]), `The paper "${paper}" had the letters of the system first.`).toBeGreaterThan(0.002)
+      expect(await differ(page, late[paper], usual[paper]), `The paper "${paper}" has other letters than usual.`).toBeLessThan(0.0002)
+    }
+  })
+}

@@ -921,6 +921,20 @@ export class OpenCase implements OpenItem {
     if (this.shown && this.hand.coversChanged()) this.cans.setPicture(true)
   }
 
+  /** The case, its labels, its cans, and the strip get the letters that are there now. */
+  lettersChanged() {
+    const { item, shown } = this
+    if (!item) return
+    this.print?.dispose()
+    this.print = null
+    this.writeCase(item)
+    if (this.cases.length > 1) this.writeOther(item)
+    if (!shown) return
+    this.hand.lettersChanged()
+    this.cans.paint(item, this.inActive(shown.cans))
+    this.paintStrip()
+  }
+
   private clear() {
     this.covers.hold(null)
     this.item = this.shown = null

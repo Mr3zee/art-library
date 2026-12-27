@@ -36,8 +36,15 @@ export class CoverPicture {
   private paintTitle() {
     const context = this.canvas.getContext('2d')
     if (!context) return
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height)
     this.drawTitle(context, this.book, this.canvas.width, this.canvas.height)
     this.drawOver?.(context, this.canvas.width, this.canvas.height)
+  }
+
+  lettersChanged() {
+    if (this.image) this.paint(this.image)
+    else this.paintTitle()
+    this.texture.needsUpdate = true
   }
 
   /** Draws the image in place of the title. */

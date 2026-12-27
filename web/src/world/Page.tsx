@@ -18,6 +18,7 @@ import { PrivateNote } from './papers/PrivateNote.tsx'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { BOOK_STATUS_WORDS } from './papers/statusWords.ts'
 import { usePlatePlace } from './papers/usePlatePlace.ts'
+import { useItalics } from './useItalics.ts'
 import { usePages, type PageHandle } from './usePages.ts'
 import { tokens } from '../design/design.ts'
 import { t } from '../texts/texts.ts'
@@ -52,6 +53,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
     refs: { ink, root, card, ribbon, note }, hasScene, isWhole, isNight, scale, paint, isWriting, isWritingNote, isChoosing, setIsChoosing, canChoose, closeCard,
     setIsCardThere, isStamping, setIsStamping, isRefused, setIsRefused, isStampBusy, rubber, isCovered, openLine, setOpenLine, closeLine, noteState, setNoteState, stamp, ratingStamp,
   } = usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, isPartMoving: isPlateTurning, paintPart: () => plate.current?.paint() })
+  useItalics(engine, book.authors.join(), paint)
   const { shelfOnlyReason } = view
   const askForStatus = () => {
     if (shelfOnlyReason) {

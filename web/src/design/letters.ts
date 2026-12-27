@@ -20,7 +20,7 @@ export function bringLetters(text: string): Promise<void> | null {
   const letters = takeNewLetters(text)
   if (letters) {
     // Another text can have the same letters while their files are on the way, so it waits too.
-    const all = Promise.allSettled([loading, loadLetters(letters), document.fonts.load(ITALIC, withoutLatin(letters))])
+    const all = Promise.allSettled([loading, loadLetters(letters, document.fonts.load(ITALIC, withoutLatin(letters)))])
     loading = all
     void all.then(() => {
       if (loading === all) loading = null
@@ -28,6 +28,11 @@ export function bringLetters(text: string): Promise<void> | null {
   }
   if (!loading) return null
   return Promise.race([loading, new Promise((resolve) => { setTimeout(resolve, LONGEST_WAIT_MS) })]).then(() => undefined)
+}
+
+/** Loads the italic letters of an open book. @returns `null` when they are there. The promise never fails. */
+export function bringItalics(text: string): Promise<unknown> | null {
+  return document.fonts.check(ITALIC, text) ? null : Promise.allSettled([document.fonts.load(ITALIC, text)])
 }
 
 /**

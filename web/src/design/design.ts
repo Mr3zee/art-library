@@ -28,6 +28,10 @@ const FONT_TIMEOUT_MS = 2500
 const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
 
 const listeners = new Set<() => void>()
+let arrivals = 0
+
+/** Another number after each [loadLetters]. A picture of a text that has the same number has the same letters. */
+export const lettersSoFar = () => arrivals
 
 /**
  * Runs `listener` each time the files of a [loadLetters] are there. WebKit has no `loadingdone` event for the fonts of a style sheet, so the app
@@ -40,9 +44,10 @@ export function onLetters(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** Loads the files of all fonts for these letters. The promise never fails. */
-export async function loadLetters(letters: string): Promise<void> {
-  await Promise.allSettled(faces().map((face) => document.fonts.load(face, letters)))
+/** Loads the files of all fonts for these letters. The promise never fails. @param more other files that the texts wait for */
+export async function loadLetters(letters: string, ...more: Promise<unknown>[]): Promise<void> {
+  await Promise.allSettled([...more, ...faces().map((face) => document.fonts.load(face, letters))])
+  arrivals++
   for (const listener of listeners) listener()
 }
 

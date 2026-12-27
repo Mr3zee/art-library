@@ -31,6 +31,7 @@ class NothingInHand implements OpenItem {
   readonly setCovered = nothing
   readonly showText = nothing
   readonly coversChanged = nothing
+  readonly lettersChanged = nothing
   readonly dispose = nothing
 
   constructor({ materials, motor }: ItemParts) {
