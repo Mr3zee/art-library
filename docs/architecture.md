@@ -2035,7 +2035,8 @@ the tests load it, so the app has nothing of it.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
 - Two states of an element with equal pictures have one place on its sheet. A sheet with many pictures makes them smaller, because a WebP has at most
-  16383 pixels in each direction. The build then draws the new picture at the size of the last one, and compares these two.
+  16383 pixels in each direction. When the places on the sheet are other ones than in the last build,
+  the build draws the new pictures at the last places one time, only for the comparison.
 - The page has limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
 

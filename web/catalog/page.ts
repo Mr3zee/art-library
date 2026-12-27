@@ -90,22 +90,24 @@ async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, pi
 
 const partOf = ({ width, height }: Size, share: number): Size => ({ width: Math.ceil(width * share), height: Math.ceil(height * share) })
 
+/** If both sheets have the same size and each picture at the same place. */
+const hasSamePlaces = (a: Sheet, b: Sheet) => a.width === b.width && a.height === b.height && Object.entries(a.stills).every(([key, { x, y }]) => b.stills[key]?.x === x && b.stills[key].y === y)
+
 /** @returns the names of the pictures and motions that look as in the last build */
 async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<ReadonlySet<string>> {
   const same = new Set<string>()
   const fileOf = ({ files }: Draft, name: string) => files.get(name) ?? Buffer.alloc(0)
   const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [[{ x: 0, y: 0, width, height, left: x, top: y }]]))[0]
-  // A sheet with more pictures makes them smaller. Then the new picture gets the size of the last one from the shoot, because another size is another sharpness.
-  const readNew = async (key: string, last: Region, place: Region) => {
-    if (last.width === place.width && last.height === place.height) return readStill(fileOf(after, after.sheet.name), place)
-    const size = { width: last.width, height: last.height }
-    return readStill(await compose(desk, [{ file: after.shots.get(key) ?? Buffer.alloc(0), x: 0, y: 0, ...size }], size.width, size.height, QUALITY), { x: 0, y: 0, ...size })
-  }
-  const isSameSheet = fileOf(before, before.sheet.name).equals(fileOf(after, after.sheet.name))
-  for (const [key, place] of Object.entries(after.sheet.stills)) {
+  const lastSheet = fileOf(before, before.sheet.name)
+  const known = Object.entries(after.sheet.stills).flatMap(([key, place]) => {
     const last = before.sheet.stills[key]
-    if (!last || !hasSameShape(last, place)) continue
-    const [old, now] = isSameSheet ? [] : [await readStill(fileOf(before, before.sheet.name), last), await readNew(key, last, place)]
+    return last && hasSameShape(last, place) ? [{ key, last }] : []
+  })
+  // On a sheet with more or fewer pictures, a picture has another size or lies in other blocks of the compression. So the new pictures lie at the last places for this.
+  const newSheet = hasSamePlaces(after.sheet, before.sheet) ? fileOf(after, after.sheet.name) : await compose(desk, known.map(({ key, last }) => ({ file: after.shots.get(key) ?? Buffer.alloc(0), ...last })), before.sheet.width, before.sheet.height, QUALITY)
+  const isSameSheet = lastSheet.equals(newSheet)
+  for (const { key, last } of known) {
+    const [old, now] = isSameSheet ? [] : [await readStill(lastSheet, last), await readStill(newSheet, last)]
     if (isSameSheet || (old && now && isSamePicture(old, now))) same.add(key)
   }
   const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => {
@@ -121,9 +123,6 @@ async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<Rea
 }
 
 const picturesOf = ({ stills, motions }: Sheet) => [...Object.keys(stills), ...Object.keys(motions)]
-
-/** If the pictures have the same places, so the files of one build are no larger than the ones of the other. */
-const hasSamePlaces = (a: Sheet, b: Sheet) => a.width === b.width && a.height === b.height && Object.entries(a.stills).every(([key, { x, y }]) => b.stills[key]?.x === x && b.stills[key].y === y)
 
 /** The files of an element from the last build, or `undefined` when one of them is gone. */
 function readDraft(to: string, sheet: Sheet): Draft | undefined {
