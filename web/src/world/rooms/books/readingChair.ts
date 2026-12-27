@@ -3,6 +3,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { paintNamed } from '../../materials/paintNamed.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
+import { packNormals } from '../../objects/roundedMolding.ts'
 import { extrude, slab, tube } from '../../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
@@ -43,7 +44,8 @@ export function layLeather(geometry: BufferGeometry): BufferGeometry {
     })
   }
   flat.setAttribute('uv', uv)
-  return flat
+  // Most triangles have the points of their neighbors. The chair goes to the graphics card in one frame, so it must be small.
+  return joinPoints(flat)
 }
 
 /** The cord in a seam: a closed way around the cushion, or an open one around the back. */
@@ -115,7 +117,7 @@ function layTop(geometry: BufferGeometry): BufferGeometry {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint: number | ((x: number, y: number, z: number) => number) = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.45, 0.8], [1.85, 1.45], [1, 1.88], [0, 2]], 14), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.05, 1.25], [0.75, 1.92], [0, 2]], 12), chain(place, facing(x, y, z))) }
 
   // Its upper edge is in the cushion, which gives way.
   add(soften(slab({ width: width - 34, height: 62 + SUNK, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
@@ -224,12 +226,12 @@ export const readingChair: Extension = {
     const wheels = LEGS.map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(chair)).map(({ x, z }) => shade(x, z, 34, 27, 0.5))
     const shades = joinGeometries([shade(middle + PLACES.chair.x, PLACES.chair.z, 420, 330), shade(middle + PLACES.table.x, PLACES.table.z, 210, 190), ...wheels])
     return [
-      { geometry: parts.leather.build(), material: paintNamed(materials, 'leather'), name: 'chair' },
-      { geometry: parts.wood.build(), material: wood, name: 'chair' },
+      { geometry: packNormals(parts.leather.build()), material: paintNamed(materials, 'leather'), name: 'chair' },
+      { geometry: packNormals(parts.wood.build()), material: wood, name: 'chair' },
       // The nails, the wheels, and the leaves stand in the shadow of the leather and of the cover, so they need none of their own.
-      { geometry: parts.brass.build(), material: paintNamed(materials, 'nails'), name: 'chair', castsShadow: false },
-      { geometry: cover.build(), material: paintNamed(materials, 'cover'), name: 'chair' },
-      { geometry: pages.build(), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
+      { geometry: packNormals(parts.brass.build()), material: paintNamed(materials, 'nails'), name: 'chair', castsShadow: false },
+      { geometry: packNormals(cover.build()), material: paintNamed(materials, 'cover'), name: 'chair' },
+      { geometry: packNormals(pages.build()), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
       { geometry: shades, material: footShade, castsShadow: false, receivesShadow: false },
     ]
   },

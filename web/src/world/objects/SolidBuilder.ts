@@ -49,7 +49,7 @@ const FINE_GRAIN = { length: 520, width: 95 }
 /** The angle from the front of a turned piece where the picture of the wood goes back. */
 const TURN_BACK = Math.PI * 0.78
 /** From this width in millimeters, the reader sees the grain on a bevel. */
-const SEEN_BEVEL = 0.9
+const SEEN_BEVEL = 1
 
 /** The cosine of the largest angle between two facets that look like one curve. */
 const SOFT_CORNER = 0.55

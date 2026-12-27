@@ -11,7 +11,7 @@ import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { AWAY_SHADE, jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
-import { roundEnd } from './roundEnd.ts'
+import { packNormals, roundedMolding } from './roundedMolding.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
@@ -25,10 +25,10 @@ const WAINSCOT = 300
 /** Between two rows of flowers of the wallpaper, as a part of the height of its tile. The picture rail covers this line, so the paperhanger cut no flower there. */
 const BETWEEN_ROWS = { share: 0.731, tileMm: 290 }
 
-/** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
 /** The front of the ledge over the drawers, from its top at the back around to the front. */
 const LEDGE = [[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0]] as const
 
+/** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
 export function buildCase(room: Room, tokens: Tokens) {
   const wood = new SolidBuilder()
   const { bookcase, opening, bays } = room
@@ -127,16 +127,16 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
       // The front edge has a rounded lip, which many hands made smooth.
       const lip = LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const)
       const [from, to, seed] = [left - 4, left + bayWidth + 4, 251 + bay * 53 + board]
-      wood.molding(lip, from + LIP_ROUND_MM, to - LIP_ROUND_MM, seed)
-      for (const side of [-1, 1] as const) wood.add(roundEnd(lip, side < 0 ? from : to, side, LIP_ROUND_MM), new Matrix4(), 1, seed)
+      wood.add(roundedMolding(lip, from, to, LIP_ROUND_MM), new Matrix4(), 1, seed)
     }
   }
-  return { wood: wood.build() }
+  return { wood: packNormals(wood.build()) }
 }
 
 /** The radius at the ends of the lip. */
-const LIP_ROUND_MM = 1.4
-const LIP = [[-1, 0.1], [-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
+const LIP_ROUND_MM = 1.1
+/** The front of a board from its lower side to its top. Each point is there some hundred times, so it has no point that nobody sees. */
+const LIP = [[-0.5, 0.025], [1.5, 0.07], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.88], [2, 0.985], [-3, 1]] as const
 
 /** How far the brass of a post is in the space of the books. */
 const RIM_BESIDE_MM = 0.15
