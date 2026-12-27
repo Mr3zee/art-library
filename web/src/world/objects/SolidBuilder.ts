@@ -46,6 +46,10 @@ export const GRAIN_TILE = { length: 1300, width: 325 }
 
 /** A small turned piece is from wood with a fine grain. */
 const FINE_GRAIN = { length: 520, width: 95 }
+/** The angle from the front of a turned piece where the picture of the wood goes back. */
+const TURN_BACK = Math.PI * 0.78
+/** From this width in millimeters, the reader sees the grain on a bevel. */
+const SEEN_BEVEL = 1
 
 /** The cosine of the largest angle between two facets that look like one curve. */
 const SOFT_CORNER = 0.55
@@ -172,7 +176,7 @@ export class SolidBuilder {
       if (FACES[face]?.normal[along] !== 0 && this.addEndGrain(first, seed)) continue
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
-    this.closeBevels(start)
+    this.closeBevels(start, bevel < SEEN_BEVEL ? null : along, flipU)
     this.closePart(start)
     return this
   }
@@ -212,8 +216,40 @@ export class SolidBuilder {
     return true
   }
 
-  /** Connects the corners of the faces: twelve edges and eight corners. */
-  private closeBevels(start: number) {
+  /**
+   * Connects the corners of the faces: twelve edges and eight corners. At the end of a board, the bevel has points of its own, and the grain of the long side
+   * goes on in it. Between the grain of the long side and the pores of the end, the picture would be a blurred strip. It gets darker to the end, because cut
+   * fibers drink the varnish. Along a board, the grain of the first side goes on in the bevel too. Otherwise the picture of the wood between the two sides is
+   * pressed into the bevel, and its lines become a row of dots.
+   *
+   * @param along the axis of the grain, or `null` for a bevel that is too fine to show its picture
+   */
+  private closeBevels(start: number, along: number | null, flipU: number) {
+    const isEnd = (index: number) => along !== null && FACES[Math.floor(index / 4)]?.normal[along] !== 0
+    const twins = new Map<string, number>()
+    /** The corner of an end with the grain that the corner of a long side has. Both numbers count from `start`. */
+    const twin = (end: number, side: number) => {
+      if (along === null) return end
+      const isCut = isEnd(end)
+      const name = `${String(end)} ${String(side)}`
+      const found = twins.get(name)
+      if (found !== undefined) return found
+      const [from, to] = [(start + side) * 3, (start + end) * 3]
+      const index = this.positions.length / 3 - start
+      const way = (this.positions[to + along] ?? 0) - (this.positions[from + along] ?? 0)
+      for (const list of [this.positions, this.normals]) list.push(list[to] ?? 0, list[to + 1] ?? 0, list[to + 2] ?? 0)
+      const v = this.uvs[(start + side) * 2 + 1] ?? 0
+      let on = 0
+      if (!isCut) {
+        const first = start + Math.floor(side / 4) * 4
+        const middle = [0, 1, 2, 3].reduce((sum, each) => sum + (this.uvs[(first + each) * 2 + 1] ?? 0) / 4, 0)
+        on = Math.sign(v - middle) * Math.hypot(...[0, 1, 2].map((axis) => (this.positions[to + axis] ?? 0) - (this.positions[from + axis] ?? 0))) / GRAIN_TILE.width
+      }
+      this.uvs.push((this.uvs[(start + side) * 2] ?? 0) + (flipU * way) / GRAIN_TILE.length, v + on)
+      this.tints.push(this.tints[start + (isCut ? end : side)] ?? 1)
+      twins.set(name, index)
+      return index
+    }
     const corner = (index: number) => {
       const at = (start + index) * 3
       const normal = [this.normals[at] ?? 0, this.normals[at + 1] ?? 0, this.normals[at + 2] ?? 0]
@@ -233,7 +269,11 @@ export class SolidBuilder {
       else this.indices.push(start + a, start + c, start + b)
     }
     const corners = [...groups.values()]
-    for (const [a = 0, b = 0, c = 0] of corners) push(a, b, c)
+    for (const group of corners) {
+      const side = group.find((index) => !isEnd(index)) ?? 0
+      const [a = 0, b = 0, c = 0] = group.map((index) => (index === side ? index : twin(index, side)))
+      push(a, b, c)
+    }
     for (let first = 0; first < corners.length; first++) {
       for (let second = first + 1; second < corners.length; second++) {
         const one = corners[first] ?? []
@@ -243,8 +283,10 @@ export class SolidBuilder {
           const other = two.find((each) => Math.floor(each / 4) === Math.floor(index / 4))
           return other === undefined ? [] : [[index, other] as const]
         })
-        const [left, right] = same
-        if (same.length !== 2 || !left || !right) continue
+        const [firstFace, secondFace] = same
+        if (same.length !== 2 || !firstFace || !secondFace) continue
+        const [long, other] = isEnd(firstFace[0]) ? [secondFace, firstFace] : [firstFace, secondFace]
+        const [left, right] = [long, [twin(other[0], long[0]), twin(other[1], long[1])] as const]
         push(left[0], left[1], right[1])
         push(left[0], right[1], right[0])
       }
@@ -320,16 +362,19 @@ export class SolidBuilder {
   }
 
   /**
-   * Adds a piece of wood from the lathe. Its axis is the Y axis of the geometry. The texture goes through the piece as the
-   * grain goes through a real one: along the axis, with the rings cut open where the piece gets thinner.
+   * Adds a piece of wood from the lathe. Its axis is the Y axis of the geometry. The texture goes along the axis and around the piece, with the rings cut
+   * open where the piece gets thinner. It turns back near the back of the piece, so no seam and no twin of a pore is on the sides that the reader sees.
    */
   addTurned(geometry: BufferGeometry, matrix: Matrix4, seed: number, tint = 1) {
     const start = this.positions.length / 3
     const form = rounded(geometry, Math.cbrt(Math.abs(matrix.determinant())))
     const position = form.getAttribute('position')
-    const angle = hash(seed, 7, 5) * Math.PI
+    const radii = Array.from({ length: position.count }, (_, index) => Math.hypot(position.getX(index), position.getZ(index)))
+    const widest = Math.max(...radii)
     const places = Array.from({ length: position.count }, (_, index) => {
-      const across = position.getX(index) * Math.cos(angle) + position.getZ(index) * Math.sin(angle)
+      const angle = Math.atan2(position.getX(index), position.getZ(index))
+      const turn = Math.abs(angle) < TURN_BACK ? angle : (Math.sign(angle) * (Math.PI - Math.abs(angle)) * TURN_BACK) / (Math.PI - TURN_BACK)
+      const across = turn * widest + (radii[index] ?? 0) * 0.6
       return [position.getY(index) / FINE_GRAIN.length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
     })
     this.add(form, matrix, tint)

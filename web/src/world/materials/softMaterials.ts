@@ -29,14 +29,33 @@ export function createShadeMaterial(color: ColorRepresentation, strength: number
   })
 }
 
+/** The width and the height of the halo, and its way from the axis of the lamp to the back, in millimeters. */
+export const HALO = { size: 300, behind: 82 }
+
 /** The glow of a lit bulb in the air below its shade. The rim of the shade is a little below the middle. */
 export function createHaloMaterial(color: ColorRepresentation) {
+  // The halo in the air has points at the corners of the picture. It looks at the reader and stands behind the shade. A plane that cuts through
+  // the shade ends on its rim with a hard step.
+  const inTheAir = /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      vec4 place = modelViewMatrix * vec4(position, 1.0);
+      if (abs(uv.x - 0.5) > 0.25) {
+        vec2 way = (uv - 0.5) * ${HALO.size.toFixed(1)};
+        vec2 up = normalize((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy);
+        place = modelViewMatrix * vec4(0.0, position.y - way.y, 0.0, 1.0);
+        place.xy += vec2(up.y, -up.x) * way.x + up * way.y;
+        place.xyz *= 1.0 - ${HALO.behind.toFixed(1)} / place.z;
+      }
+      gl_Position = projectionMatrix * place;
+    }`
   return new ShaderMaterial({
     uniforms: { uColor: { value: new Color(color) }, uStrength: { value: 0 } },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    vertexShader,
+    vertexShader: inTheAir,
     fragmentShader: `
       varying vec2 vUv;
       uniform vec3 uColor;

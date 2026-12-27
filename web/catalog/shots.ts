@@ -326,6 +326,10 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
           await setLamp(page, false)
           await enter(page, element, state)
           if (await page.evaluate(() => window.room.isLampOn)) throw new Error(`${state.name}: the lamp doesn't stay off in this state.`)
+        } else if (state.pointer) {
+          // The element lost the pointer when the lamp went out.
+          await state.pointer(page)
+          await rest(page)
         }
       }
       const ground = state.ground ?? element.ground

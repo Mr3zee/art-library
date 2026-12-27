@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
+import { BANDS } from '../src/world/first/roll.ts'
 import { pagePolicy } from './csp.ts'
 import { announced, expectStill, pass, rest, START_LIMIT, test } from './room.ts'
 
@@ -8,11 +9,11 @@ interface Log {
   lifts: { duration: number; properties: string[]; isFinished: boolean; elapsed: number }[]
   /** The place of the rail at each quarter of the lift. */
   rail: number[]
-  /** How the knob goes on from the start of the lift: its last place from 0 to 1, and the milliseconds until then. */
-  knobAtLift: { end: number; left: number } | null
+  /** How the knob goes on when the lift gets its time: its last place from 0 to 1, the milliseconds until then, and the milliseconds until the shutter moves. */
+  knobAtLift: { end: number; left: number; delay: number } | null
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
-  /** The largest distance in a frame between the end of the filled part of the slot and the middle of the knob, in pixels. */
+  /** The largest distance in a frame from the end of the filled part of the slot to the way of the knob during the reads, in pixels. */
   fillError: number
   opacity: number
   /** The room at the start of the lift, see `describe`. */
@@ -85,7 +86,7 @@ function watch() {
           const end = Number(way?.effect?.getComputedTiming().endTime ?? 0)
           seek(end - 0.01)
           // Without a motion, the knob is at its last place already.
-          log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0 }
+          log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0, delay }
           seek(now)
         }
       }
@@ -103,9 +104,12 @@ function watch() {
       const run = root.querySelector('.first-run')?.getBoundingClientRect()
       const knob = root.querySelector('.first-knob')?.getBoundingClientRect()
       const fill = root.querySelector('.first-fill')?.getBoundingClientRect()
-      if (run && knob && fill) {
+      // In WebKit, the first read of a moving thing in a frame can show an older moment than the next read, also for the same thing. So the fill
+      // must be between the places of the knob before and after it.
+      const knobAfter = root.querySelector('.first-knob')?.getBoundingClientRect()
+      if (run && knob && fill && knobAfter) {
         log.knob.push((knob.left - run.left) / run.width)
-        log.fillError = Math.max(log.fillError, Math.abs(fill.right - knob.left))
+        log.fillError = Math.max(log.fillError, Math.min(knob.left, knobAfter.left) - fill.right, fill.right - Math.max(knob.left, knobAfter.left))
       }
       log.opacity = Math.min(log.opacity, Number(getComputedStyle(root).opacity))
       const status = root.querySelector('[role=status]')?.textContent ?? ''
@@ -156,7 +160,7 @@ test.beforeEach(async ({ page }) => {
 
 /** The whole lift ran: the rail went from its place out of the window, with places between them, and nothing faded. */
 function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, height: number) {
-  expect(lifts).toHaveLength(5)
+  expect(lifts).toHaveLength(BANDS.length)
   for (const { elapsed, ...lift } of lifts) {
     expect(lift).toEqual({ duration, properties: ['transform'], isFinished: true })
     expect(elapsed).toBeGreaterThanOrEqual(duration - 20)
@@ -171,14 +175,16 @@ function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, 
   expect(rail).toEqual([...rail].sort((a, b) => b - a))
 }
 
-/** The knob goes its whole way before the shutter is gone. A long frame can have the end of both motions, so this looks at the motion of the knob itself. */
-function expectWholeWay({ knobAtLift }: Log, liftMs: number) {
-  expect(knobAtLift?.end).toBeCloseTo(1, 2)
-  expect(knobAtLift?.left).toBeLessThan(liftMs)
+/** The knob is at the end of its scale before the shutter moves, and the wait is short. A long frame can have the end of both motions, so this looks at the motions themselves. */
+function expectWholeWay({ knobAtLift }: Log, longestWaitMs: number) {
+  const { end = 0, left = Infinity, delay = 0 } = knobAtLift ?? {}
+  expect(end).toBeCloseTo(1, 2)
+  expect(left).toBeLessThanOrEqual(delay + 1)
+  expect(delay).toBeLessThanOrEqual(longestWaitMs)
 }
 
-/** The delay of a slow lift and the lift itself, see `src/world/first/shutter.ts`. */
-const SLOW_LIFT_MS = 180 + 900
+/** The longest last way of the knob before the lift, see `src/world/first/shutter.ts`. */
+const LAST_WAY_MS = { slow: 340, fast: 150 }
 
 for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?signedOut=1']] as const) {
   test(`the shutter rolls up for ${name} when the room is ready and still`, async ({ page }) => {
@@ -196,7 +202,7 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
     expect(await page.evaluate(() => window.room.books.length > 0)).toBe(!query)
     expect(result.runningAtLift).toEqual([])
     expect(result.isMovingAtLift).toBe(false)
-    expectWholeWay(result, SLOW_LIFT_MS)
+    expectWholeWay(result, LAST_WAY_MS.slow)
   })
 }
 
@@ -231,7 +237,7 @@ test('the shutter doesn’t come back when the session ends', async ({ page }) =
   await expect(password).toHaveValue('secret')
   await rest(page)
   await expect(shutter(page)).toHaveCount(0)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
 })
 
 test('the shutter waits for a motion of the style sheet in the room', async ({ page }) => {
@@ -243,7 +249,7 @@ test('the shutter waits for a motion of the style sheet in the room', async ({ p
   })
   await rest(page)
   const { lifts, runningAtLift } = await log(page)
-  expect(lifts).toHaveLength(5)
+  expect(lifts).toHaveLength(BANDS.length)
   expect(runningAtLift).toEqual([])
 })
 
@@ -290,7 +296,7 @@ test('a fast load has the same whole lift in less time', async ({ page }) => {
   const result = await log(page)
   expectLift(result, 320, 650)
   expect(result.knob[0]).toBeLessThan(0.2)
-  expectWholeWay(result, 320)
+  expectWholeWay(result, LAST_WAY_MS.fast)
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
@@ -330,7 +336,7 @@ test('the shutter opens on the dark room when neither the session nor the librar
   await page.route('**/api/**', (route) => route.abort())
   await page.goto('/?http=1')
   await rest(page)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
   expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
   await expect(announced(page)).toHaveText(/Pull the lamp cord to try again/)
   await expectStill(page)
@@ -413,7 +419,7 @@ test('the page works with the policy of the gateway', async ({ page }) => {
   })
   await page.goto('/?hold=1000')
   await rest(page)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
   // The covers of the demo data are on other sites, and the policy stops them.
   expect(await page.evaluate(() => (window as unknown as { problems: string[] }).problems.filter((each) => !each.startsWith('img-src https:')))).toEqual([])
 })

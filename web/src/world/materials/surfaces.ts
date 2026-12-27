@@ -136,7 +136,7 @@ function leatherSource(tokens: Tokens) {
       float fine = layers(uv, ivec2(160), 2, 23);
       float soft = layers(uv, ivec2(4), 3, 29);
       float height = line * 0.34 + (1.0 - nearest) * 0.16 + fine * 0.05 + soft * 1.1;
-      float light = 0.5 + (line - 0.75) * 0.32 + (soft - 0.5) * 0.5 + (fine - 0.5) * 0.1;
+      float light = 0.5 + (line - 0.75) * 0.32 + (soft - 0.5) * 0.2 + (fine - 0.5) * 0.1;
       return vec4(light, 0.78 + 0.22 * (1.0 - line) + (soft - 0.5) * 0.3, layers(uv, ivec2(6), 5, 43), height);
     }`
 }
@@ -234,7 +234,8 @@ function brushSource(tokens: Tokens) {
 
 /**
  * Oak with the grain along U: broad tones, growth rings that bend to flames, dark pores of all lengths, and bright rays.
- * The texture has the color, because the tones have different hues.
+ * The texture has the color, because the tones have different hues. It has no knots: all pieces show parts of the same picture, so each knot would be
+ * there many times. A cabinet maker takes clear boards. The boards of a floor have their own knots, see `knotOf`.
  * The fibers bend a little with the rings, as they grew. The pores are open tubes. The saw cuts each one at another angle, so some are short dots and
  * some are long lines. Most of them are in the wood of the spring, right after the dark edge of a ring.
  */
@@ -246,22 +247,34 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
     uniform vec3 uBase;
     uniform vec3 uDark;
     uniform vec3 uGrain;
+    /** Fibers or pores along U. Each line of cells starts at a place of its own. In plain noise all lines have the same cells, so a group of pores starts at one straight line. */
+    float strands(vec2 point, ivec2 period, int seed) {
+      int line = int(floor(point.y));
+      float across = fract(point.y);
+      vec2 tone;
+      for (int each = 0; each < 2; each++) {
+        int own = (line + each) % period.y;
+        float at = point.x + hash(ivec2(own, 5), seed + 400) * float(period.x);
+        float inside = fract(at);
+        int cell = int(floor(at));
+        tone[each] = mix(hash(ivec2(cell % period.x, own), seed), hash(ivec2((cell + 1) % period.x, own), seed), inside * inside * (3.0 - 2.0 * inside));
+      }
+      return mix(tone.x, tone.y, across * across * (3.0 - 2.0 * across));
+    }
     vec4 surface(vec2 uv) {
       float broad = layers(uv, ivec2(2, 5), 2, 23);
       // The rings are far apart in the middle of a board and close at its edges, and they bend slowly to flames.
       float warp = layers(uv, ivec2(2, 3), 2, 7) + 0.06 * noise(uv * vec2(22.0, 40.0), ivec2(22, 40), 9);
-      vec2 toKnot = (uv - vec2(0.71, 0.36)) * vec2(20.0, 9.0);
-      float knotReach = length(toKnot) / max(0.05, ${tokens['texture.oak.knots'].toFixed(3)});
-      float knot = exp(-knotReach * knotReach * 2.2);
-      float ringAt = (uv.y + (warp - 0.5) * 0.42 + knot * 0.12) * ${figure.toFixed(1)};
+      float ringAt = (uv.y + (warp - 0.5) * 0.42) * ${figure.toFixed(1)};
       float ring = fract(ringAt);
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
       // Late wood has a soft side and a dark edge.
       float late = smoothstep(0.1, 0.9, ring) * (1.0 - smoothstep(0.86, 1.0, ring)) * (0.45 + 0.55 * ringTone);
-      vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06);
-      float fibers = noise(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + noise(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
-      float spring = 1.0 - smoothstep(0.02, 0.5, ring);
-      float tubes = noise(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + noise(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + noise(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
+      vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06 + 1.0);
+      float fibers = strands(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + strands(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
+      // It starts softly. Where a ring goes across the grain, a hard start would cut all pores at one line.
+      float spring = smoothstep(0.0, 0.2, ring) * (1.0 - smoothstep(0.2, 0.55, ring));
+      float tubes = strands(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + strands(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + strands(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
       float pores = smoothstep(0.55, 0.82, tubes) * (0.22 + 0.78 * spring) * ${tokens['texture.oak.pores'].toFixed(3)};
       float rays = smoothstep(0.82, 0.95, noise(uv * vec2(60.0, 110.0), ivec2(60, 110), 61)) * ${tokens['texture.oak.rays'].toFixed(3)};
       vec3 color = mix(uBase, uLight, 0.25 + 0.4 * smoothstep(0.25, 0.75, broad));
@@ -269,7 +282,6 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       color = mix(color, uGrain, smoothstep(0.45, 0.9, fibers) * ${(strength * 0.4).toFixed(3)});
       color = mix(color, uLight, rays * 0.3);
       color = mix(color, uGrain, pores * 0.95);
-      color = mix(color, uGrain, smoothstep(0.45, 1.0, knot) * 0.8);
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`
