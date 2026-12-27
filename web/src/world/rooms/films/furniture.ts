@@ -216,7 +216,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     for (const x of [first, last]) {
       wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, low + 63], [CART_WOOD, top - 11], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
       // The band of the boards goes into these two cups. The wheel for it is in the post.
-      for (const [y, up] of [[low + CUP_OVER, 1], [plan.top - CUP_OVER, -1]] as const) brass.add(trolleyCup(up, x === first ? 1 : -1), at(x, y, z))
+      for (const [y, up] of [[low + CUP_OVER, 1], [plan.top - CUP_OVER, -1]] as const) brass.add(trolleyCup(up, x === first ? 1 : -1, cart.boardLeft - first), at(x, y, z))
       const hub = floor + WHEEL + 0.4
       rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 8, 48), at(x, hub, z))
       brass.add(new TorusGeometry(WHEEL - 5, 0.9, 6, 48), at(x, hub, z))
