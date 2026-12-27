@@ -9,7 +9,7 @@ import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
-import { CameraRig } from './CameraRig.ts'
+import { CameraRig, LENS } from './CameraRig.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { createSharedMaterials, type Materials } from './materials/materials.ts'
@@ -21,6 +21,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
+import { planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
@@ -96,6 +97,8 @@ const idsOf = ({ cart, shelves }: BookcaseView) => new Set([cart, ...shelves].fl
  * on the window: a larger window shows a little softer texts, and a smaller one uses the small versions of the pictures.
  */
 const TEXT_DENSITY = 1.6
+/** The ring of old labels is so much larger from near. */
+const NEAR_TEXT = 2.2
 const FOCUS_MARGIN = 5
 /** The side of a closed thing that casts its shadow is the one that the light doesn't reach. */
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
@@ -123,7 +126,10 @@ export class Engine {
   readonly papers: Papers
   /** The slip about a problem, while it is in the window. */
   private slip: Paper | null = null
+  /** The stamp with the number. It lies beside its pad. */
   readonly stamp: StampTool
+  /** The stamp with a word, for a format or a place. The hand brings it from outside of the window. */
+  readonly wordStamp: StampTool
   readonly rubber: RubberTool
   readonly extras = new Map<string, RoomExtra>()
   /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
@@ -169,6 +175,7 @@ export class Engine {
   private landing: string | null = null
   private isGapMarked = false
   private density = 0
+  private nearTimes = 1
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
   private onPrepared: (share: number) => void = () => undefined
@@ -237,15 +244,19 @@ export class Engine {
       this.changeShadows()
       this.field.tipOutAgain()
     } })
-    this.stamp = new StampTool(this.papers.stage)
+    const stamps = StampTool.createBoth(this.papers.stage)
+    this.stamp = stamps.rating
+    this.wordStamp = stamps.format
     this.rubber = new RubberTool(this.papers.stage)
-    this.papers.group.add(this.stamp.group, this.rubber.group)
+    this.papers.group.add(this.stamp.group, this.wordStamp.group, this.rubber.group)
     this.rig.onMove = () => {
       this.placeDesk()
       this.pulled.place()
       this.objects.addressBook.place()
+      this.objects.oldLabels.light(this.rig.nearShare)
       this.papers.place()
       this.stamp.place()
+      this.wordStamp.place()
       this.rubber.place()
       for (const extra of this.extras.values()) extra.place?.()
       this.motor.redraw()
@@ -536,8 +547,8 @@ export class Engine {
     scene.traverse(add)
     // The scene doesn't have them before the reader opens the first item.
     items.pulled.later.forEach(add)
-    const { endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
-    for (const material of [endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
+    const { endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padInk, padSteel, padTin, padWet, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
+    for (const material of [endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padInk, padSteel, padTin, padWet, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
     return target
@@ -690,6 +701,43 @@ export class Engine {
     return this.frames < SHOWN_FRAMES
   }
 
+  /**
+   * Goes near to the ring of old labels, or back.
+   *
+   * @param at the height that the reader looks at, from the hook, or `null` for the way back
+   */
+  lookAtRing(at: number | null) {
+    const { oldLabels } = this.objects
+    if (at === null) {
+      this.rig.goNear(null)
+      return
+    }
+    if (!this.framing) return
+    // The texts of the near things get their pixels before the camera starts. From far, they look the same as before.
+    this.printNear(NEAR_TEXT)
+    const { innerWidth: width, innerHeight: height } = window
+    const view = planNearView(oldLabels.bottom, { width, height }, tokens['size.near-margin'])
+    const { x, y, z } = oldLabels.middle
+    const distance = height / 2 / LENS / view.scale
+    const middle = y + viewOn(view, at)
+    const rise = riseOver(distance, z, middle - this.room.floor, y + oldLabels.bottom - this.room.floor)
+    this.rig.goNear({ x, y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
+  }
+
+  /** The reader is at the usual place again, so the names on the wall give their extra pixels back. */
+  endNearLook() {
+    this.printNear(1)
+  }
+
+  /** @param times how much sharper the names on the wall are than the other texts of the room */
+  private printNear(times: number) {
+    if (this.nearTimes === times || this.density === 0) return
+    this.nearTimes = times
+    this.objects.spareLabel.print(this.density * times)
+    this.objects.lever.print(this.density * times)
+    this.motor.redraw()
+  }
+
   /** Looks at the library, at the desk, or into its drawer. */
   look(view: DeskView, isInstant = this.frames < SHOWN_FRAMES) {
     const isSame = view === this.deskView
@@ -703,12 +751,15 @@ export class Engine {
     this.rig.look({ isDesk: view !== 'library', rise, lift, shift: isDrawer ? shift : 0, back: isDrawer ? back : 0 }, isInstant)
   }
 
-  /** The desk belongs to the place of the reader, so it is always at the same distance from the camera. */
+  /**
+   * The desk belongs to the place of the reader, so it is always at the same distance from the camera. When the camera isn't at a usual place, the
+   * desk would stand in the furniture. It is below the window when the camera leaves its usual place and when it comes back, so nobody sees that it goes.
+   */
   private placeDesk() {
     if (!this.deskPlan) return
     const { x, y, distance } = this.rig.view
     const { desk } = this.objects
-    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack)
+    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack, !this.rig.isAtUsualPlace)
     this.materials.floorEnd.value = desk.edge === null ? NO_END : desk.group.position.z
     this.papers.cutBelow(desk.edge)
     this.placeFocusLine()
@@ -878,11 +929,15 @@ export class Engine {
 
   /** Draws the texts of the objects. */
   private print() {
+    const times = this.nearTimes
+    this.nearTimes = 1
     for (const body of [...this.standing.bodies, this.desk]) {
       body.print?.(this.density)
       this.prints++
     }
     for (const extra of this.extras.values()) extra.print?.(this.density)
+    // The files of a font can come while the reader is near the ring.
+    this.printNear(times)
   }
 
   /** Puts a thing into the room. Returns the function that takes it out. */
@@ -1285,7 +1340,8 @@ export class Engine {
     this.standing.buildBoards()
     this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
     this.objects.doors.arrange(this.plan.ends, this.plan.rows)
-    for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
+    this.objects.lever.print(this.density * this.nearTimes)
+    this.objects.cartLever.print(this.density)
     this.field.arrange(
       {
         boards,

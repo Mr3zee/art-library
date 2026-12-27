@@ -1,6 +1,17 @@
 import { expect, type Page } from '@playwright/test'
+import { PAD, PAD_PARTS } from '../src/world/papers/padPlace.ts'
 import { crossedLine, crossOut, editOf, expectDry, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, slip, test, WINDOWS } from './room.ts'
+
+/** The place of the ink pad in its element, which also has the stamp at the left of the pad. In millimeters from the edges of the element. */
+const { tin, size, gap } = PAD_PARTS
+const IN_PAD = {
+  left: PAD.width / 2 + tin.x - size.width / 2,
+  right: PAD.width / 2 + tin.x + size.width / 2,
+  // The open lid is as large as the tin, and it lies above it.
+  top: PAD.height / 2 - (tin.y + size.height * 1.5 + gap),
+  bottom: PAD.height / 2 - (tin.y - size.height / 2),
+}
 
 async function expectSound(page: Page) {
   await expectStill(page)
@@ -418,7 +429,10 @@ test('the papers are in the window, and their texts are on them at each size', {
     for (const { name: paper, sheet, text } of papers) {
       const at = `${name} ${paper}`
       expect(text.left >= 0 && text.top >= 0 && text.right <= width && text.bottom <= height, at).toBe(true)
-      for (const side of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(sheet[side] - text[side]), `${at} ${side}`).toBeLessThan(paper.includes('pad') ? 6 : 3)
+      const isPad = paper.includes('ink-pad')
+      const unit = (text.right - text.left) / PAD.width
+      const place = isPad ? { left: text.left + IN_PAD.left * unit, right: text.left + IN_PAD.right * unit, top: text.top + IN_PAD.top * unit, bottom: text.top + IN_PAD.bottom * unit } : text
+      for (const side of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(sheet[side] - place[side]), `${at} ${side}`).toBeLessThan(isPad ? 6 : 3)
     }
   }
   const book = await openBook(page, 'Foundation')

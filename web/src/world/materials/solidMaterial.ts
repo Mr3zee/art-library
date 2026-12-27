@@ -61,6 +61,8 @@ interface SolidOptions {
   glowEnd?: number
   /** Felt: short fibers without a weave. They make the tone uneven, and their ends catch the light at the outline. From 0 to 1, and it needs `detail`. */
   nap?: number
+  /** A sheet with folds: how much of the light changes with the angle of its creases, from 0 to 1. `lightOnPage` makes the light on a page even, also there. */
+  folds?: number
   /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
   raised?: number
 }
@@ -84,11 +86,17 @@ const LIT_AT_NIGHT = '0.15'
  */
 const LESS_BY_DAY = '0.15'
 
+/** The light comes from the lamp by day, and from the window by night. Both are to the front of a page, and it looks to the reader. */
+const TO_LAMP = 'vec2(0.45, 0.75)'
+const TO_WINDOW = 'vec2(-0.65, 0.6)'
+
 const lightOnPage = /* glsl */ `
   const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
   float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
   vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : 1.0);
-  outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);`
+  outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);
+  // A flat part has no slope, so only a crease changes.
+  outgoingLight *= 1.0 + uFolds * dot(normalize(vNormal).xy, mix(${TO_LAMP}, ${TO_WINDOW}, uNight));`
 
 /**
  * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
@@ -118,7 +126,8 @@ const vertexPars = (hasColors: boolean) => /* glsl */ `
 
 const vertexUv = (hasColors: boolean) => /* glsl */ `
   vTint = vec3(uIsTinted ? tint : 1.0)${hasColors ? ' * instanceColor' : ''};
-  vec2 onPiece = uv * uRepeat;
+  // The texture coordinates of a picture go from 0 to 1, so a sheet with a picture has the size of its grain in the attribute "spread".
+  vec2 onPiece = (uHasPictures && spread.x > 0.0 ? spread : uv) * uRepeat;
   #ifdef USE_INSTANCING
     // Two pieces of one kind show different parts of the wood.
     onPiece += fract(instanceMatrix[3].xy * vec2(0.0137, 0.0071) + instanceMatrix[3].yx * vec2(0.0031, 0.0297));
@@ -152,6 +161,7 @@ const fragmentPars = /* glsl */ `
   uniform bool uIsMetal;
   uniform float uGlowEnd;
   uniform float uNap;
+  uniform float uFolds;
   uniform float uRaised;
   uniform float uInkShare;
   uniform vec4 uInkPlace;
@@ -294,7 +304,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, raised = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, raised = 0, folds = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -312,6 +322,7 @@ export function createSolidMaterial(
     uIsMetal: { value: isMetal },
     uGlowEnd: { value: glowEnd },
     uNap: { value: nap },
+    uFolds: { value: folds },
     uRaised: { value: raised },
     uEnd: end ?? { value: NO_END },
     uOwnLight: { value: Number(!!night || isOnDesk) },

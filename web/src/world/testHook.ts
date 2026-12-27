@@ -14,6 +14,7 @@ import { ROOMS } from './rooms/rooms.ts'
 import { progressSums } from './first/shutter.ts'
 import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
+import { SOLID } from './solids.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -338,7 +339,7 @@ function createProbe(engine: Engine) {
     /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
     coversOf(name: keyof Engine['objects']): string[] {
       const { group = new Group() } = engine.objects[name] ?? {}
-      const { min, max } = new Box3().setFromObject(group)
+      const { min, max } = solidBox(group)
       const casters: Object3D[] = []
       topOf(group).traverseVisible((object) => {
         if (object instanceof Mesh && object.castShadow) casters.push(object)
@@ -359,12 +360,7 @@ function createProbe(engine: Engine) {
     /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
     get papers() {
       return engine.papers.all.map((paper) => {
-        const box = new Box3()
-        // The soft shadow is larger than its paper.
-        paper.group.traverse((object) => {
-          if (object.castShadow) box.expandByObject(object)
-        })
-        const { min, max } = box
+        const { min, max } = solidBox(paper.group)
         const { left, right, top, bottom } = paper.element.getBoundingClientRect()
         return { name: paper.element.className, sheet: boxOf(min.x, min.y, (min.z + max.z) / 2, max.x - min.x, max.y - min.y), text: { left, right, top, bottom } }
       })
@@ -544,6 +540,15 @@ function countLights(engine: Engine): number {
   // The lights and the room have the same scene.
   topOf(engine.papers.group).traverse((object) => { if (object instanceof Light) count++ })
   return count
+}
+
+/** The box around the things of a group. Their soft shadows are larger. */
+function solidBox(group: Object3D): Box3 {
+  const box = new Box3()
+  group.traverse((object) => {
+    if (object.castShadow || object.userData[SOLID] === true) box.expandByObject(object)
+  })
+  return box
 }
 
 function topOf(object: Object3D): Object3D {

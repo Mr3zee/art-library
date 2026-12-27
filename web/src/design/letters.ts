@@ -38,10 +38,13 @@ export function bringItalics(text: string): Promise<unknown> | null {
 /**
  * The reader writes a letter of another script. All fonts get it, because the text is on another paper later. The field shows no letter of the system
  * while the file is on the way.
+ *
+ * This listener must run after the ones of React, so it isn't in the capture phase. When no file is missing, the papers are drawn again before the next
+ * listener runs. A field that React didn't read yet then gets its old text back, and the new letter is lost.
  */
 export function watchWriting() {
   for (const face of document.fonts) if (face.status === 'unloaded') face.display = 'block'
   document.addEventListener('input', ({ target }) => {
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) void bringLetters(target.value)
-  }, true)
+  })
 }

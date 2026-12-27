@@ -1,4 +1,4 @@
-import { CanvasTexture, Group, Mesh, SRGBColorSpace, type PlaneGeometry } from 'three'
+import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
@@ -24,7 +24,7 @@ export class NameCard implements RoomExtra {
   private readonly engine: Engine
   private readonly halves: Mesh
   private readonly lean: number
-  private front: Mesh<PlaneGeometry> | null = null
+  private front: Mesh | null = null
   private texture: CanvasTexture | null = null
   private density = 0
   private status: string | null = null

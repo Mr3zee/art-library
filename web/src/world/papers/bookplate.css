@@ -38,12 +38,12 @@ button.bookplate::after {
 
 .page button.bookplate:focus-visible {
   outline: none;
+  background: none;
 }
 
 /* The mark is on the print, so the turning plate keeps it. */
-.bookplate:focus-visible .plate-side {
-  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
-  outline-offset: calc(var(--mm) * -0.7);
+:where(:root[data-keys]) .bookplate:focus-visible .plate-side {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 50% calc(100% - var(--mm) * 1.2) / 62% calc(var(--mm) * 0.7) no-repeat;
 }
 
 .plate-side {

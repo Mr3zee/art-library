@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, PlaneGeometry, Q
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
+import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { InkPicture } from './InkPicture.ts'
 import { notePose } from './noteShape.ts'
@@ -15,8 +16,12 @@ const LAYERS_SIDE = 5.2
 const PRESSED = 0.054
 /** A book that goes back doesn't wait for a slow note. */
 const HURRIED = 0.55
-const TILE = 325
-const CREASE = 0.035
+/**
+ * A crease of a paper that was folded flat, in millimeters from the fold: the broken fibers, and the end of its slope. `steep` and `loose` are the
+ * slopes at the fold and of the whole panel, which never gets flat again. Where two folds cross, the paper has a small pucker: `pucker` is the part of the
+ * slopes that stays there. The light of a page is even by day, so only a steep slope shows in it.
+ */
+const CREASE = { fibers: 0.3, end: 2.1, steep: 0.62, loose: 0.075, tint: 0.76, pucker: 0.3 }
 
 /** Where the note is, in the coordinates of the thing that has it. */
 export interface NotePlaces {
@@ -116,8 +121,8 @@ export class FoldedNote {
     this.out.copy(out)
     this.lift.copy(lift)
 
-    const face = (x: number, y: number, side: 'front' | 'back', ink: Sheet | null) => {
-      const geometry = createFace(x, y, width, tall, side, ink)
+    const face = (x: number, y: number, side: 'front' | 'back', ink: Sheet | null, folds: Folds) => {
+      const geometry = createFace(x, y, width, tall, side, ink, folds)
       const mesh = new Mesh(geometry, this.materials.privateNote)
       mesh.receiveShadow = true
       mesh.castShadow = side === 'front'
@@ -134,11 +139,12 @@ export class FoldedNote {
       this.hinges.upper.push(upper)
       this.hinges.lower.push(lower)
       const ink = (row: number): Sheet => ({ left: open.left + column * width, top: open.top + row * tall, width, height: tall })
-      const back = face(0, 0, 'back', column === 1 ? folded : null)
+      const across: Folds = column === 0 ? { right: true } : { left: true }
+      const back = face(0, 0, 'back', column === 1 ? folded : null, { ...across, top: true, bottom: true })
       if (column === 1) this.outer = back
-      parent.add(face(0, 0, 'front', ink(1)), back, upper, lower)
-      upper.add(face(0, 0, 'front', ink(0)), face(0, 0, 'back', null))
-      lower.add(face(0, -tall, 'front', ink(2)), face(0, -tall, 'back', null))
+      parent.add(face(0, 0, 'front', ink(1), { ...across, top: true, bottom: true }), back, upper, lower)
+      upper.add(face(0, 0, 'front', ink(0), { ...across, bottom: true }), face(0, 0, 'back', null, { ...across, bottom: true }))
+      lower.add(face(0, -tall, 'front', ink(2), { ...across, top: true }), face(0, -tall, 'back', null, { ...across, top: true }))
     }
     const under = new PlaneGeometry(1, 1)
     this.owned.push(under)
@@ -236,30 +242,49 @@ export class FoldedNote {
   }
 }
 
+/** The edges of a panel where the sheet goes on. */
+interface Folds {
+  left?: true
+  right?: true
+  top?: true
+  bottom?: true
+}
+
+/** @param index the place in the six lines of a panel @returns the normal leans so much to the side of the larger coordinate */
+function slopeOf(index: number, first?: true, last?: true): number {
+  const slopes = [CREASE.steep, CREASE.steep, CREASE.loose]
+  if (index < 3) return first ? -(slopes[index] ?? 0) : 0
+  return last ? (slopes[5 - index] ?? 0) : 0
+}
+
 /**
- * One side of a panel. The light changes at its edges, so the open sheet shows its creases.
+ * One side of a panel. Both panels at a fold sink to it, so the one side of a crease looks to the lamp, and the other one is darker. The outer edges of
+ * the sheet have no crease.
  *
  * @param ink the part of the pages whose text is on this side, or `null` for a blank side
  */
-function createFace(x: number, y: number, width: number, height: number, side: 'front' | 'back', ink: Sheet | null): BufferGeometry {
-  const shares = [0, CREASE, 1 - CREASE, 1]
+function createFace(x: number, y: number, width: number, height: number, side: 'front' | 'back', ink: Sheet | null, folds: Folds): BufferGeometry {
+  const sharesOf = (size: number) => [0, CREASE.fibers / size, CREASE.end / size, 1 - CREASE.end / size, 1 - CREASE.fibers / size, 1]
+  const [columns, rows] = [sharesOf(width), sharesOf(height)]
   const sign = side === 'front' ? 1 : -1
   const [positions, normals, uvs, tints, spread, indices]: number[][] = [[], [], [], [], [], []]
-  for (const row of shares) {
-    for (const column of shares) {
-      const isEdge = [0, 1].includes(row) || [0, 1].includes(column)
-      const lean = (share: number) => (share === 0 ? 0.12 : share === 1 ? -0.12 : 0)
-      const [leanX, leanY] = [lean(column), lean(row)]
+  for (const [rowIndex, row] of rows.entries()) {
+    for (const [columnIndex, column] of columns.entries()) {
+      const [slopeX, slopeY] = [slopeOf(columnIndex, folds.left, folds.right), slopeOf(rowIndex, folds.bottom, folds.top)]
+      const isCrossing = Math.abs(slopeX) === CREASE.steep && Math.abs(slopeY) === CREASE.steep
+      const [leanX, leanY] = isCrossing ? [slopeX * CREASE.pucker, slopeY * CREASE.pucker] : [slopeX, slopeY]
+      const isEdge = (row === 0 && folds.bottom) || (row === 1 && folds.top) || (column === 0 && folds.left) || (column === 1 && folds.right)
+      const long = Math.hypot(leanX, leanY, 1)
       positions?.push(x + column * width, y + row * height, 0)
-      normals?.push(leanX, leanY, sign * Math.sqrt(1 - leanX * leanX - leanY * leanY))
-      uvs?.push((x + column * width) / TILE, (y + row * height) / TILE)
-      tints?.push(isEdge ? 0.93 : 1)
+      normals?.push((sign * leanX) / long, (sign * leanY) / long, sign / long)
+      uvs?.push((x + column * width) / GRAIN_TILE.length, (y + row * height) / GRAIN_TILE.width)
+      tints?.push(isCrossing ? 0.92 : isEdge ? CREASE.tint : 1)
       const across = side === 'front' ? column : 1 - column
       if (ink) spread?.push(ink.left + across * ink.width, ink.top + (1 - row) * ink.height)
       else spread?.push(0, -1000)
     }
   }
-  const count = shares.length
+  const count = columns.length
   for (let row = 0; row + 1 < count; row++) {
     for (let column = 0; column + 1 < count; column++) {
       const at = row * count + column
