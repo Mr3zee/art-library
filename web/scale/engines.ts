@@ -35,6 +35,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['a book by hand has its own cover', 'a new film goes to a shelf', 'a reload and another window', 'the page starts in the last room', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
   },
   {
+    reason: 'The engine decides if the app draws a field again between two listeners of the same key.',
+    tests: ['keeps each letter of each script'],
+  },
+  {
     reason: 'One contact check for each engine shows that the check itself works there.',
     tests: ['1: a book comes out of a full row and goes back, a small library'],
   },
