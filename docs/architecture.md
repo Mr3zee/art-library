@@ -1397,7 +1397,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip about a problem, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
-| `books/` | `Boards` has the places, `Actor` moves one item, `ItemInstances` draws all items, and `ItemField` connects them. `itemKind.ts` describes a kind of items, and `books.ts` is the first one. |
+| `books/` | `Boards` has the places, a `Rack` in `racks.ts` says where each board of a piece of furniture is, with its height and its depth, `Actor` moves one item, `ItemInstances` draws all items, and `ItemField` connects them. `itemKind.ts` describes a kind of items, and `books.ts` is the first one. |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
 | `Mirror.tsx` | The DOM mirror |

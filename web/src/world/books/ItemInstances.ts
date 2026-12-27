@@ -158,7 +158,7 @@ export class ItemInstances {
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
-      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.ledge.value, actor.aboveBoard, rules.around ? frontShown(actor.pose) : 0), number)
+      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.overhang.value, actor.aboveBoard, rules.around ? frontShown(actor.pose) : 0), number)
       else traits.setXYZW(index, ...look.traits, number + (rules.hasPictures && actor.hasFocus ? FOCUS : 0))
     }
   }

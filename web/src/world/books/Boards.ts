@@ -1,34 +1,30 @@
 import type { BookView } from 'art-library-client'
-import { tokens } from '../../design/design.ts'
-import type { Area, Place } from './Actor.ts'
+import type { Area, Ground, Place } from './Actor.ts'
 import { belowOf, positionOf } from './positions.ts'
+import { ShelfRack, type Ledge, type Rack, type Range } from './racks.ts'
 import type { Sides } from './rowSpace.ts'
+import { FRONT_MM } from './shuffle.ts'
 
 export const AREAS = ['bookcase', 'cart'] as const
-
-/** The space where the boards of one piece of furniture are visible. */
-export interface Opening {
-  top: number
-  bottom: number
-}
+const NO_OPENING = { top: 0, bottom: 0 }
 
 /** Each text needs a little more space than its book. For thin books, this is this part of a full board. */
 const WITH_GAPS = 1.12
-
-/** The boards near the view: the first one and the last one. */
-type Range = [number, number]
 
 /**
  * The places of all books, and the boards near the view. A scroll moves the boards and no book. Everything here is
  * numbers: it has no motion and no graphics.
  */
-export class Boards {
+export class Boards implements Ground {
   private readonly row: number
   private readonly printOf: (item: BookView) => number
   private boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
   private places = new Map<string, Place>()
-  openings: Record<Area, Opening> = { bookcase: { top: 0, bottom: 0 }, cart: { top: 0, bottom: 0 } }
+  /** How the boards of each piece of furniture stand and move. */
+  racks: Record<Area, Rack>
   private readonly scrolls: Record<Area, number> = { bookcase: 0, cart: 0 }
+  /** The scrolls before the last one. */
+  private readonly before: Record<Area, number> = { bookcase: 0, cart: 0 }
   private readonly ranges: Record<Area, Range> = { bookcase: [0, -1], cart: [0, -1] }
   /** The first board at the end of the travel, or `null` while it isn't known. */
   private readonly stops: Record<Area, number | null> = { bookcase: 0, cart: 0 }
@@ -47,12 +43,12 @@ export class Boards {
     this.row = row
     this.printOf = printOf
     this.sides = sides
+    this.racks = { bookcase: new ShelfRack(row, NO_OPENING), cart: new ShelfRack(row, NO_OPENING) }
   }
 
   /** The number of the visible boards. */
   rowsOf(area: Area): number {
-    const { top, bottom } = this.openings[area]
-    return Math.round((top - bottom) / this.row)
+    return this.racks[area].rows
   }
 
   get size(): number {
@@ -60,13 +56,13 @@ export class Boards {
   }
 
   /** Returns the places before the change. */
-  set(boards: Record<Area, Place[][]>, openings: Record<Area, Opening>): Map<string, Place> {
+  set(boards: Record<Area, Place[][]>, racks: Record<Area, Rack>): Map<string, Place> {
     const before = this.places
     this.boards = boards
-    this.openings = openings
+    this.racks = racks
     this.places = new Map()
     for (const area of AREAS) for (const places of boards[area]) for (const place of places) this.places.set(place.book.itemId, place)
-    for (const area of AREAS) this.ranges[area] = this.rangeAt(area, this.scrolls[area])
+    for (const area of AREAS) this.ranges[area] = this.racks[area].nearAt(this.scrolls[area])
     return before
   }
 
@@ -75,11 +71,11 @@ export class Boards {
    *
    * @param isHeld a finger holds the shelves
    */
-  scroll(area: Area, position: number, stop: number | null, isHeld = false): { distance: number; hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
-    const distance = position - this.scrolls[area]
+  scroll(area: Area, position: number, stop: number | null, isHeld = false): { hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
+    this.before[area] = this.scrolls[area]
     const hasMoved = this.scrolls[area] !== position
     this.scrolls[area] = position
-    const [first, last] = this.rangeAt(area, position)
+    const [first, last] = this.racks[area].nearAt(position)
     const before = this.held[area]
     const held: Range | null = isHeld && stop !== null ? this.viewOf(area) : null
     const hasNewStop = this.stops[area] !== stop || (held !== null && (before?.[0] !== held[0] || before[1] !== held[1]))
@@ -88,14 +84,7 @@ export class Boards {
     const range = this.ranges[area]
     const hasNewRange = first !== range[0] || last !== range[1]
     this.ranges[area] = [first, last]
-    return { distance, hasMoved, hasNewRange, hasNewStop }
-  }
-
-  /** The visible boards, and one more at each end. */
-  private rangeAt(area: Area, position: number): Range {
-    const { top, bottom } = this.openings[area]
-    const first = Math.floor(position / this.row + 0.001) - 1
-    return [Math.max(0, first), Math.ceil((position + top - bottom) / this.row - 0.001)]
+    return { hasMoved, hasNewRange, hasNewStop }
   }
 
   get all(): Place[] {
@@ -127,7 +116,7 @@ export class Boards {
       const stop = this.stops[area]
       if (stop === null) continue
       const held = this.held[area]
-      const [first, last] = held ? this.ranges[area] : this.rangeAt(area, stop * this.row)
+      const [first, last] = held ? this.ranges[area] : this.racks[area].nearAt(stop * this.row)
       for (let board = first; board <= last; board++) {
         const isVisible = held ? board >= held[0] && board <= held[1] : board >= stop && board < last
         const books = isVisible ? visible : hidden
@@ -162,14 +151,28 @@ export class Boards {
 
   /** The first and the last board with a visible part. */
   private viewOf(area: Area): Range {
-    const { top, bottom } = this.openings[area]
-    const first = this.scrolls[area] / this.row
-    return [Math.floor(first - 0.99) + 1, Math.ceil(first + (top - bottom) / this.row - 0.01) - 1]
+    return this.racks[area].viewAt(this.scrolls[area])
   }
 
-  /** The height of the board under a book. */
-  floorOf({ area, board }: Pick<Place, 'area' | 'board'>): number {
-    return this.openings[area].top - (board + 1) * this.row + tokens['size.plank'] + this.scrolls[area]
+  /** The place of the board under a book. */
+  ledgeOf({ area, board }: Pick<Place, 'area' | 'board'>): Ledge {
+    return this.racks[area].ledgeAt(board, this.scrolls[area])
+  }
+
+  /** How far the last scroll moved a board. */
+  shiftOf({ area, board }: Pick<Place, 'area' | 'board'>): Ledge {
+    const [from, to] = [this.racks[area].ledgeAt(board, this.before[area]), this.ledgeOf({ area, board })]
+    return { y: to.y - from.y, z: to.z - from.z }
+  }
+
+  /** The number of the board at a place in the room. */
+  boardAt(area: Area, place: Ledge): number {
+    return this.racks[area].boardAt(place, this.scrolls[area])
+  }
+
+  clearAt(left: number, right: number): number {
+    const fronts = AREAS.map((area) => this.racks[area].reach).filter((reach) => reach.left < right && left < reach.right).map(({ front }) => front)
+    return FRONT_MM + Math.max(0, ...fronts)
   }
 
   /** The item some steps beside this one. An upright of the bookcase is a wall: an item behind it is no neighbor. */
