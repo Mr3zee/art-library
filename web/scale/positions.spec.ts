@@ -225,10 +225,22 @@ test('a book has one ribbon, which goes around the head of the book while the bo
   const itemId = await page.evaluate((ids) => window.room.engine.field.places.find(({ book, position = 'standing' }) => position === 'standing' && ids.includes(book.itemId) && book.ribbon)?.book.itemId ?? null, board.map(({ itemId }) => itemId))
   if (itemId === null) throw new Error('No book of the board has a ribbon.')
   await turn(page, itemId)
-  // The place of the ribbon in its book, in each frame: how far it is around the head.
+  // The place of the ribbon in its book, in each frame: how far it is around the head. The cover draws the shadow from numbers of its own.
   await page.evaluate((itemId) => {
     const { engine } = window.room
-    const seen: { angle: number; x: number; z: number; thickness: number }[] = []
+    const seen: { angle: number; x: number; z: number; thickness: number; shadow: { x: number; angle: number } }[] = []
+    const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: { part: { shares: import('three').InstancedBufferAttribute }; rules: { hasPictures?: true; around?: unknown }; look: { size: readonly number[] }; index: number }[] }>
+    const shadowOf = (thickness: number) => {
+      const drawn = actors.get(itemId)?.drawn ?? []
+      const body = drawn.find(({ rules }) => rules.hasPictures)
+      const wide = drawn.find(({ rules }) => rules.around)?.look.size[0]
+      if (!body || wide === undefined) throw new Error('The book has no cover or no ribbon.')
+      const { part: { shares }, index } = body
+      const place = shares.getZ(index) % 100
+      const [onSpine, corner] = [thickness - wide - place, 1.2 * wide]
+      const way = (Math.floor(shares.getW(index) / 256) / 1000) * (onSpine + corner + 1.5)
+      return { x: place + Math.min(way, onSpine), angle: (Math.max(0, Math.min(1, (way - onSpine) / corner)) * Math.PI) / 2 }
+    }
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
@@ -237,14 +249,18 @@ test('a book has one ribbon, which goes around the head of the book while the bo
       const { matrix, ribbon, size } = found
       const dot = (a: number, b: number) => [0, 1, 2].reduce((sum, row) => sum + (ribbon[a + row] ?? 0) * (matrix[b + row] ?? 0), 0)
       const inBook = (axis: number) => [0, 1, 2].reduce((sum, row) => sum + ((ribbon[12 + row] ?? 0) - (matrix[12 + row] ?? 0)) * (matrix[axis + row] ?? 0), 0)
-      seen.push({ angle: Math.atan2(-dot(0, 8), dot(0, 0)), x: inBook(0), z: inBook(8), thickness: size[0] })
+      seen.push({ angle: Math.atan2(-dot(0, 8), dot(0, 0)), x: inBook(0), z: inBook(8), thickness: size[0], shadow: shadowOf(size[0]) })
     }
     Object.assign(window, { seen })
   }, itemId)
   await turn(page, itemId)
   expect(await positionOf(page, itemId)).toBe('face-out')
-  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { angle: number; x: number; z: number; thickness: number }[])
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { angle: number; x: number; z: number; thickness: number; shadow: { x: number; angle: number } }[])
   expect(seen.length).toBeGreaterThan(10)
+  for (const [frame, { angle, x, shadow }] of seen.entries()) {
+    expect(Math.abs(shadow.angle - angle), `the shadow goes around the corner with the ribbon, frame ${String(frame)}`).toBeLessThan(0.03)
+    if (angle === 0) expect(Math.abs(shadow.x - x), `the shadow goes along the spine with the ribbon, frame ${String(frame)}`).toBeLessThan(0.2)
+  }
   expect(seen[0]?.angle).toBeCloseTo(0, 3)
   const last = seen.at(-1)
   if (!last) throw new Error('No frame.')

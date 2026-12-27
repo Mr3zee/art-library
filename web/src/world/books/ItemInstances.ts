@@ -313,7 +313,7 @@ const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 24 }
 export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
   setReach(mesh, {
     looks: ['atlasRect', 'coverRect', 'shares'],
-    boxOf: (_, index, box) => {
+    boxOf: ({ instanceMatrix }, index, box) => {
       const [width, height, depth] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
       box.min.set(-BANDS_MM, -BANDS_MM, -depth - BANDS_MM)
       box.max.set(width + BANDS_MM, height + BANDS_MM, BANDS_MM)
@@ -321,9 +321,11 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
       if (depth > 1) return
       // A ribbon of silk bends to the floor on a lying book, and it hangs away from the spine of a tipped one.
       const isSilk = depth > 0 && depth < 1
-      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? height : 0), RIBBON.curl + (isSilk ? RIBBON.hang : Math.abs(traits.getZ(index)) * RIBBON.depth)]
+      // Over the head of a lying book it stands on its edge, so it is higher than the head by a half of its width. Its end goes out to the edge of the board.
+      const toBoardEdge = Math.max(0, -(instanceMatrix.array[index * 16 + 14] ?? 0))
+      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? height : 0), RIBBON.curl + (isSilk ? Math.max(RIBBON.hang, toBoardEdge) : Math.abs(traits.getZ(index)) * RIBBON.depth)]
       box.min.set(-across - 1, -height - RIBBON.end, -out)
-      box.max.set(width + across + 1, 1, out)
+      box.max.set(width + across + 1, 1 + (isSilk ? width / 2 : 0), out)
     },
     rangeOf: (_, index) => {
       // A book that flies to a hidden board, or through the room, isn't cut at its own height.
