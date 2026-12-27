@@ -25,13 +25,13 @@ async function openPage(page: Page, directory: (name: string) => string, marks: 
   const still = { state: 'At rest', light: 'day', view: 'front', file: '', ...SIZE, zoom: 1 } as const
   const result: Result = {
     id: 'box', commit: 'aaaaaaaa', date: '2026-12-26T10:00:00.000Z', seconds: 1, notes: [], errors: [], stills: [still],
-    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames: FRAMES, strip: '', ...SIZE, stripWidth: 1, stripHeight: 1, milliseconds: 250 }],
+    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames: FRAMES, ...SIZE, milliseconds: 250 }],
   }
   const entry = (id: string): Entry => ({
     element: { id, name: id, room: 'books', zone: 'Zone', files: [], url: '/', ground: 'air', parts: [], items: [], papers: [], states: [], motions: [] },
     audit: { id, name: id, state: 'Not checked', findings: [], changed: null, commit: null },
     result, stamp: STAMP,
-    sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, strips: { 'Goes, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames: FRAMES } } },
+    sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames: FRAMES } } },
   })
   writeFileSync(directory('box.webp'), Buffer.from(BOX, 'base64'))
   writeFileSync(directory('index.html'), writePage(['box', 'other', 'third'].map(entry), [], { commit: 'aaaaaaaa', date: result.date, files: [], elements: {}, changed: null, before: null }))
@@ -59,7 +59,7 @@ async function openPage(page: Page, directory: (name: string) => string, marks: 
 }
 
 /** The points that the white box covers now. A page from the disk can't read its own canvas, so the picture is one of the browser. */
-async function placesOf(page: Page, selector: string) {
+async function placesOf(page: Page, selector: string, points: readonly number[] = POINTS) {
   const shot = await page.locator(selector).screenshot()
   // An empty page can read the picture.
   const desk = await page.context().newPage()
@@ -70,7 +70,7 @@ async function placesOf(page: Page, selector: string) {
     const context = Object.assign(document.createElement('canvas'), { width: 320, height: 200 }).getContext('2d')
     context?.drawImage(image, 0, 0, 320, 200)
     return points.flatMap((x, index) => ((context?.getImageData(x, 100, 1, 1).data[0] ?? 0) > 170 ? [index + 1] : []))
-  }, { url: `data:image/png;base64,${shot.toString('base64')}`, points: POINTS })
+  }, { url: `data:image/png;base64,${shot.toString('base64')}`, points })
   await desk.close()
   return found
 }
@@ -110,6 +110,24 @@ test('the page of the catalog steps through the frames of a motion', async ({ pa
   await expect(full).toBeHidden()
   await press('Play')
   await expect(words).toHaveText('Frame 5 of 5')
+  expect(errors).toEqual([])
+})
+
+test('the page of the catalog draws the steps of a motion beside each other from its frames', async ({ page }, info) => {
+  const errors = await openPage(page, (name) => info.outputPath(name), null)
+  // One step takes a fifth of the picture. The places are the ones of the box in each of the five steps.
+  const inStep = (step: number) => POINTS.map((x) => (step * 320 + x) / 5)
+  const steps = page.locator('#box').getByRole('button', { name: 'Steps of: Goes, day' })
+  await steps.scrollIntoViewIfNeeded()
+  for (const step of [0, 1, 2, 3, 4]) await expect.poll(() => placesOf(page, '#box .strip canvas', inStep(step))).toEqual([step + 1])
+
+  // The full size has 2400 pixels, and a picture of the browser shows only the part in the window.
+  await page.setViewportSize({ width: 2500, height: 800 })
+  await steps.click()
+  for (const step of [0, 2, 4]) await expect.poll(() => placesOf(page, '#full canvas', inStep(step))).toEqual([step + 1])
+  await expect(page.locator('#full .stepper')).toHaveCount(0)
+  await page.locator('#full').getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('#full')).toBeHidden()
   expect(errors).toEqual([])
 })
 

@@ -423,9 +423,9 @@ export class Stand {
     this.showPapers(0, 0, 0)
   }
 
-  /** The picture without the words of the page, as a file. */
-  async toFile(quality: number): Promise<string> {
-    const blob = await new Promise<Blob | null>((resolve) => { this.canvas.toBlob(resolve, 'image/webp', quality) })
+  /** The picture without the words of the page, as a file. @param quality the quality of a WebP, or `null` for a PNG, which loses nothing */
+  async toFile(quality: number | null): Promise<string> {
+    const blob = await new Promise<Blob | null>((resolve) => { this.canvas.toBlob(resolve, quality === null ? 'image/png' : 'image/webp', quality ?? undefined) })
     if (!blob) throw new Error('The browser makes no picture.')
     const bytes = new Uint8Array(await blob.arrayBuffer())
     let text = ''

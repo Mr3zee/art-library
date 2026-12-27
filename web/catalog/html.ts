@@ -1,5 +1,5 @@
 import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from './audit.ts'
-import type { Frame } from './frames.ts'
+import { chooseSteps, type Frame } from './frames.ts'
 import type { Look } from './look.ts'
 import { dateOf, type Result } from './results.ts'
 import type { WorldElement } from './types.ts'
@@ -22,8 +22,6 @@ export interface Sheet {
   width: number
   height: number
   stills: Record<string, Region>
-  /** The steps of each motion beside each other. */
-  strips: Record<string, Region>
   motions: Record<string, { file: string; width: number; height: number; frames: Frame[] }>
 }
 
@@ -44,6 +42,10 @@ export interface Build {
 const ROOM_NAMES = { books: 'Room of the books', films: 'Room of the films', games: 'Games', both: 'All rooms' } as const
 /** A longer list of elements is shut at first. */
 const MOST_OPEN = 12
+/** The picture with the steps of a motion has so many of them. `wide` is the width of one step in pixels. */
+const STEPS = { count: 10, columns: 5, wide: 480 }
+/** The time between two pictures of the shortest motions. A motion with fewer pictures than steps has fewer steps. */
+const SHORTEST_MS = 50
 const VIEWS = { front: 'As the reader sees it', side: 'From the side', near: 'Near' } as const
 
 const REVIEWS = [['', 'All'], ['open', 'Needs your review'], ['again', 'Needs re-review'], ['reviewed', 'Reviewed']] as const
@@ -81,10 +83,12 @@ function motionsOf({ result, sheet }: Entry): string {
   if (!result || !sheet) return ''
   return result.motions.map((motion) => {
     const name = motionKey(motion)
-    const [region, own] = [sheet.strips[name], sheet.motions[name]]
-    if (!region || !own) return ''
+    const own = sheet.motions[name]
+    if (!own) return ''
+    const times = own.frames.map(({ milliseconds }) => milliseconds)
+    const steps = chooseSteps(times, Math.min(STEPS.count, 1 + Math.round(times.slice(0, -1).reduce((sum, time) => sum + time, 0) / SHORTEST_MS)))
     const frames = own.frames.map(({ x, y, width, height, left, top, milliseconds }) => [x, y, width, height, left, top, milliseconds])
-    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames="${JSON.stringify(frames)}" data-name="${escape(name)}"></div>${cut(sheet, region, `Steps of: ${name}`)}</div></section>`
+    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames="${JSON.stringify(frames)}" data-name="${escape(name)}"></div><button type="button" class="picture strip" data-steps="${steps.join(',')}" aria-label="${escape(`Steps of: ${name}`)}. Show it in full size."></button></div></section>`
   }).join('')
 }
 
@@ -190,6 +194,39 @@ const make=(tag,props={},...children)=>{const node=Object.assign(document.create
 const all=[...document.querySelectorAll('article:not(.fault)')]
 const stills=matchMedia('(prefers-reduced-motion: reduce)')
 
+const draw=(pen,image,[x,y,w,h,left,top])=>pen.drawImage(image,left,top,w,h,x,y,w,h)
+
+// Shows the steps of a motion beside each other. It draws them from the frames, so the page has no second picture of them.
+const createStrip=(host,{sheet,size,frames},canvas)=>{
+  const list=JSON.parse(frames)
+  const steps=host.dataset.steps.split(',').map(Number)
+  const [width,height]=size.split(',').map(Number)
+  const [wide,high]=[${String(STEPS.wide)},Math.round(${String(STEPS.wide)}*height/width)]
+  const whole={width:wide*${String(STEPS.columns)},height:high*Math.ceil(steps.length/${String(STEPS.columns)})}
+  canvas.style.aspectRatio=whole.width+'/'+whole.height
+  let image=null
+  const show=(own)=>{
+    if(image!==own)return
+    Object.assign(canvas,whole)
+    const [pen,one]=[canvas.getContext('2d'),make('canvas',{width,height}).getContext('2d')]
+    pen.imageSmoothingQuality='high'
+    let at=0
+    for(const [place,step] of steps.entries()){
+      while(at<=step)draw(one,image,list[at++])
+      pen.drawImage(one.canvas,place%${String(STEPS.columns)}*wide,Math.floor(place/${String(STEPS.columns)})*high,wide,high)
+    }
+    image=null
+  }
+  return {
+    width:whole.width,
+    // Far from the window, the picture leaves the memory too.
+    load:(isNear)=>{
+      image=isNear?make('img',{src:sheet,onload:(event)=>show(event.target)}):null
+      if(!isNear)Object.assign(canvas,{width:1,height:1})
+    },
+  }
+}
+
 // Plays the frames of a motion. A frame has only the rectangle that changed, so a step back draws from the first frame on.
 const createPlayer=(host,{sheet,size,frames,name},canvas,start=null)=>{
   const list=JSON.parse(frames)
@@ -208,7 +245,7 @@ const createPlayer=(host,{sheet,size,frames,name},canvas,start=null)=>{
     range.value=wanted+1
     words.value='Frame '+(wanted+1)+' of '+list.length
     if(!image?.naturalWidth)return
-    for(let each=wanted>at?at+1:0;each<=wanted;each++){const [x,y,w,h,left,top]=list[each];pen.drawImage(image,left,top,w,h,x,y,w,h)}
+    for(let each=wanted>at?at+1:0;each<=wanted;each++)draw(pen,image,list[each])
     at=wanted
   }
   const next=()=>{
@@ -243,10 +280,17 @@ for(const host of document.querySelectorAll('.player')){
   host.append(picture)
   players.set(host,createPlayer(host,host.dataset,canvas))
 }
+const strips=new Map()
+for(const host of document.querySelectorAll('.strip')){
+  const canvas=make('canvas')
+  host.append(canvas)
+  strips.set(host,createStrip(host,host.previousElementSibling.dataset,canvas))
+}
 
 const near=new IntersectionObserver((seen)=>{for(const {isIntersecting,target} of seen){
   if(isIntersecting)for(const each of target.querySelectorAll('[data-src]')){each.setAttribute('href',each.dataset.src);delete each.dataset.src}
   for(const host of target.querySelectorAll('.player'))players.get(host).load(isIntersecting)
+  for(const host of target.querySelectorAll('.strip'))strips.get(host).load(isIntersecting)
 }},{rootMargin:'1200px'})
 for(const each of all)near.observe(each)
 const visible=new IntersectionObserver((seen)=>{for(const {isIntersecting,target} of seen)players.get(target).see(isIntersecting)})
@@ -276,7 +320,8 @@ document.addEventListener('click',(event)=>{
   if(!picture)return
   const host=picture.closest('.player')
   const place=full.lastElementChild
-  const copy=host?make('canvas'):picture.firstElementChild.cloneNode(true)
+  const isStrip=picture.matches('.strip')
+  const copy=host||isStrip?make('canvas'):picture.firstElementChild.cloneNode(true)
   place.replaceChildren(copy)
   if(host){
     large=createPlayer(place,host.dataset,copy,players.get(host).state)
@@ -284,7 +329,9 @@ document.addEventListener('click',(event)=>{
     large.load(true)
     large.see(true)
   }
-  copy.style.width=(copy.dataset.width??copy.width)/Math.min(2,devicePixelRatio)+'px'
+  const strip=isStrip?createStrip(picture,picture.previousElementSibling.dataset,copy):null
+  strip?.load(true)
+  copy.style.width=(strip?.width??copy.dataset.width??copy.width)/Math.min(2,devicePixelRatio)+'px'
   full.showModal()
 })
 full.addEventListener('close',()=>{large?.load(false);large=null;full.lastElementChild.replaceChildren()})
