@@ -95,7 +95,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.8] }], motions: [],
+    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.6] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-floor', name: 'Floor of the film room', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['piece:floor'], context: 'The wall and the crate. The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, turn: [-20, 40], states: [{ name: 'At rest', near: [0.3, 0.97] }], motions: [],

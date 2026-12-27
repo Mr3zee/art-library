@@ -2002,7 +2002,8 @@ the tests load it, so the app has nothing of it.
   keyboard.
 - The picture of a motion shows the thing that the reader presses, and the board that a book lands on. `fit` keeps such a picture as near as the books
   need, and the furniture goes over its edge. `itemsOf` shows all items of the cart or of the bookcase, also the ones that come with a scroll.
-- A wall is in the picture with the floor and with all its boards (`walls`), and a floor with the wall and the crate over its trapdoor.
+- A wall is in the picture with the floor and with all its boards (`walls`), and a floor with the wall and the crate over its trapdoor. A thing that stands on the
+  bookcase has the bookcase below it. `fit` also keeps these pictures as near as the element needs.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
   keeps the view from the start, or the bell seems to slide.
 - A motion never waits for the room to rest, because its clock stands still. The shoot fails after 45 seconds without a step.
@@ -2029,7 +2030,7 @@ The stamp changes only when the look changes:
 
 - An element that nobody shot again keeps its stamp.
 - An element keeps its stamp when each of its pictures and motions was in the last build and looks the same. A state or a motion that is gone changes nothing.
-- A picture is the same when at most 60 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
+- A picture is the same when at most 100 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
   its old place and from all pixels directly around it. The two outermost pixels don't count, because a picture mixes with the ground of the sheet there. Two shoots
   of the same thing are never equal in each bit, because the compression works in blocks, and an edge can lie a part of a pixel beside its old place.
 - A motion is the same when it takes the same time, and each frame has the same frame at most one step of 50 ms earlier or later.

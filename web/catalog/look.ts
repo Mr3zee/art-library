@@ -22,9 +22,9 @@ export interface Look {
 /**
  * Two shoots of the same thing differ: the compression works in blocks, and an edge can lie a part of a pixel beside its old place. So a pixel is another
  * one only when a channel differs by more than `color` from the pixel at its place and from all colors directly around that place. A picture is another one
- * only when it has more than `pixels` of them. In two shoots of 50 elements, no picture had more than 43, and 9 of 10 still pictures had none.
+ * only when it has more than `pixels` of them. In two shoots of the same 50 elements, 395 of 396 still pictures had at most 20 of them, and one had 88.
  */
-export const TOLERANCE = { color: 16, pixels: 60 } as const
+export const TOLERANCE = { color: 16, pixels: 100 } as const
 /** At its edge, a picture mixes with the ground of the sheet, so the outermost pixels don't count. */
 const EDGE = 2
 /** A motion can start one picture earlier or later, because the answer of the library comes in the real time. */

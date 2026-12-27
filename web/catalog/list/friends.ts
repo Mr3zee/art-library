@@ -31,12 +31,12 @@ const BOOK = ['objects.addressBook'] as const
 /** The things and the papers for friends. The two rooms have the same ones. */
 export const FRIENDS: readonly WorldElement[] = [
   {
-    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack'], papers: [], ground: 'floor', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }, { name: 'Of the films, without a chute', url: '/?friends=1&room=films', near: [0.5, 0.5] }], motions: [],
+    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }, { name: 'Of the films, without a chute', url: '/?friends=1&room=films', near: [0.5, 0.5] }], motions: [],
   },
   {
-    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters'], papers: [], turn: [34, 20],
+    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
     states: [{ name: 'Nine letters', near: [0.5, 0.4] }],
-    motions: [{ name: 'A letter falls down the chute', how: 'Somebody sends a friend request.', url: '/?friends=1&each=0', parts: ['objects.letters', 'objects.friendsRack'], play: (page) => page.evaluate(() => {
+    motions: [{ name: 'A letter falls down the chute', how: 'Somebody sends a friend request.', url: '/?friends=1&each=0', fit: ['objects.letters', 'objects.friendsRack'], play: (page) => page.evaluate(() => {
       window.room.requestFromMany(1)
       window.room.askForLetters()
     }), frames: 180 }],
@@ -55,7 +55,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'A page turns', how: 'Press "Turn the page".', before: openAddressBook, play: pageTurned }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: rubTickOut }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick', how: 'Press a box with a tick.', before: openAddressBook, play: rubTickOut }],
   },
   {
     ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: openAddressBook }], motions: [],
@@ -82,7 +82,7 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
-    states: [{ name: 'In front of the room', near: [0.05, 0.3], go: nobodyAnswers }],
+    states: [{ name: 'In front of the room', parts: ['extras.door', 'piece:floor'], fit: ['extras.door'], near: [0.05, 0.3], go: nobodyAnswers }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', parts: ['extras.door', ...BOOK, 'paper:.friend-card'], papers: ['.door-card', '.door-note', '.address-book', '.friend-card'], before: cardOf('M', 'mila@'), play: word('Visit', '.friend-card') }],
   },
   {

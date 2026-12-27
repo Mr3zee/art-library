@@ -29,7 +29,7 @@ export const KEEPER: readonly WorldElement[] = [
     states: [{ name: 'On the hook', go: atDesk }, { name: 'Under the pointer', go: inTurn(atDesk, hovered('keeper-key')) }],
     motions: [
       { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key'), parts: BOARD },
-      { name: 'The hand takes the key from the hook and hangs it on the other one', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), parts: KEY },
+      { name: 'The hand takes the key from the hook and hangs it on the other one', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), parts: ['objects.desk.furniture', 'extras.keeper.key.atCard', 'extras.keeper.key.atKeeper', ...KEY], fit: KEY },
       { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK, parts: [...ON_DESK.parts, 'objects.deskBell'] },
       { name: 'Goes into the card slot', how: 'The session ends.', before: atDesk, play: endSession, ...ON_DESK },
     ],

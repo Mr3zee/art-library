@@ -270,7 +270,8 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       if (!whole) throw new Error(`${state.name}: the element isn't there.`)
       // Behind a wall and a floor is nothing, so they fill the picture.
       const isGround = ground === 'none'
-      const isInWindow = element.isWide === true && hasPapers
+      // With a list in `fit`, the papers are only around the element, and they can lie anywhere in the window.
+      const isInWindow = element.isWide === true && hasPapers && !Array.isArray(state.fit ?? element.fit)
       const rect = element.isWide ? inWindow(whole, isGround || isInWindow ? 0 : undefined) : whole
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
         const name = `${slug(state.name)}-${view}-${light}.webp`

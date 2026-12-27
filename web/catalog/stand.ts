@@ -34,7 +34,8 @@ export interface Selection {
   items: readonly string[]
   /** All items on this furniture stay too, also the ones that come into the view later. */
   itemsOf?: readonly Area[] | undefined
-  /** The picture is as large as the items need, or as these parts need. The other parts are around them and go over its edge. */
+  /** The picture is as large as the items need, or as these parts need. The other parts are around them and go over its edge.
+   * With these parts, the papers don't count either. */
   fit?: 'items' | readonly string[] | undefined
   /** The papers and pages that stay, as CSS selectors. */
   papers: readonly string[]
@@ -284,7 +285,8 @@ export class Stand {
       const [xs, ys] = [corners.map(({ x }) => ((x + 1) / 2) * window.innerWidth), corners.map(({ y }) => ((1 - y) / 2) * window.innerHeight)]
       return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
     })
-    for (const element of this.papers) {
+    const { fit } = this.selection
+    for (const element of fit === undefined || fit === 'items' ? this.papers : []) {
       const { left, top, right, bottom } = element.getBoundingClientRect()
       if (right > left && bottom > top) rects.push({ left, top, right, bottom })
     }

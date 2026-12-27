@@ -138,7 +138,7 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
 <fieldset id="reviews" hidden><legend>Your review</legend>${REVIEWS.map(([value, text]) => `<label><input type="radio" name="review" value="${value}"${value === '' ? ' checked' : ''}> ${text} <span></span></label>`).join('')}</fieldset><p id="no-reviews" class="stamp" role="status">Your review marks load.</p></form></header>
 <main><section class="intro"><h2>How to read this</h2><ul>
 <li>Each element has a sheet. The left picture is by day and the right one by night: as the reader sees it, from the side, and near.</li>
-<li>Below are the motions. The left picture plays the motion, and the words under it show one frame after the other. The right picture shows ten steps of it. Press a picture to see it in full size.</li>
+<li>Below are the motions. The left picture plays the motion, and the buttons under it show one frame after the other. The right picture shows ten steps of it. Press a picture to see it in full size.</li>
 <li>The ground is a neutral gray on purpose, so nothing around the element helps it or hides it. The light is the one of its room. Its neighbors are not there, so a thing can hang in the air.</li>
 <li>A finding is short: one line for one fault. The critic looked for faults only, so the list doesn't say what is good.</li>
 <li>"Mark as reviewed" is your own mark, and it doesn't change the state. When an element looks different in a new build, its mark says "Needs re-review".</li></ul>
