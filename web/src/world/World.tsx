@@ -190,7 +190,7 @@ export default function World() {
   )
   /** The item whose card comes out of its drawer as soon as the item is back on its board. */
   const [correctedId, setCorrectedId] = useState<string | null>(null)
-  const oldLabels = useOldLabels(oldShelvesModel, announce, focus.giveBack)
+  const oldLabels = useOldLabels(oldShelvesModel, description.shelfWords, announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
@@ -881,6 +881,7 @@ export default function World() {
       <DoorPapers engine={hasScene ? engine : null} door={door} visit={visit} framing={framing} />
       <LabelEditor
         engine={hasScene ? engine : null}
+        words={description.shelfWords}
         shelves={shelves}
         model={shelvesModel}
         screen={screen}
@@ -891,6 +892,7 @@ export default function World() {
       />
       <OldLabels
         engine={hasScene ? engine : null}
+        words={description.shelfWords}
         isOpen={oldLabels.isOpen}
         view={oldLabels.view}
         model={oldLabels.model}

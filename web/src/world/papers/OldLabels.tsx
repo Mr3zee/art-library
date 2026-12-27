@@ -5,6 +5,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
+import type { ShelfWords } from '../objects/shelfWords.ts'
 import { labelPaper } from '../objects/labelForm.ts'
 import { planNearView, QUESTION } from '../objects/ringPlan.ts'
 import { useNight } from '../useNight.ts'
@@ -18,6 +19,7 @@ const APPEARS = { from: 0.55, to: 0.95 }
 interface OldLabelsProps {
   /** `null` without the 3D scene. */
   engine: Engine | null
+  words: ShelfWords
   isOpen: boolean
   view: KeptThingsView
   model: KeptThingsViewModel
@@ -58,7 +60,7 @@ function sizesOf(scale: number): readonly (readonly [string, string])[] {
   return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.words], ['letters', tokens['size.label-text'] * 1.12]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
 }
 
-function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
+function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
   // The newest label hangs lowest, beside the words of the question.
   const { things } = view
   const [chosenId, setChosenId] = useState<string | null>(null)
@@ -247,7 +249,7 @@ function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, 
             className="old-label"
             data-label={id}
             aria-pressed={id === chosen?.id}
-            aria-label={t('ring.label.spoken', { name, count: bookCount })}
+            aria-label={words.label(name, bookCount)}
             title={name}
             onPointerEnter={() => {
               engine?.objects.oldLabels.touchTag(id)
@@ -262,9 +264,9 @@ function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, 
         ))}
         {told && (
           <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null || leavingId !== null}>
-            <strong dir="auto">{t('ring.label.spoken', { name: told.name, count: told.bookCount })}</strong>
+            <strong dir="auto">{words.label(told.name, told.bookCount)}</strong>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
-              {notice ?? t(isLost ? 'ring.throw.lost' : 'ring.hang-up.note', { name: told.name })}
+              {notice ?? (isLost ? words.isLost : words.comesBack)(told.name, told.bookCount)}
             </p>
             <div>
               {isLost ? (

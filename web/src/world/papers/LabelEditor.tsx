@@ -5,6 +5,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
+import type { ShelfWords } from '../objects/shelfWords.ts'
 import type { Materials } from '../materials/materials.ts'
 import { labelPaper, labelSize } from '../objects/labelForm.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
@@ -39,6 +40,7 @@ interface Session {
 
 interface LabelEditorProps {
   engine: Engine | null
+  words: ShelfWords
   shelves: ShelvesView
   model: ShelvesViewModel
   screen: { width: number; height: number }
@@ -52,7 +54,7 @@ interface LabelEditorProps {
 }
 
 /** The labels that the user types on: a holder comes from its shelf to the reader and goes back with its new name. */
-export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, onCount, announce }: LabelEditorProps) {
+export function LabelEditor({ engine, words, shelves, model, screen, isAway, onClosed, onCount, announce }: LabelEditorProps) {
   const [sessions, setSessions] = useState<readonly Session[]>([])
   const [lastDraft, setLastDraft] = useState<LabelDraftView | null>(null)
   const all = shelves.draft ?? null
@@ -81,6 +83,7 @@ export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, 
     <Label
       key={session.key}
       engine={engine}
+      words={words}
       session={session}
       shelves={shelves}
       model={model}
@@ -113,7 +116,7 @@ interface LabelProps extends Omit<LabelEditorProps, 'isAway' | 'onCount'> {
   onGone: () => void
 }
 
-function Label({ engine, session, shelves, model, screen, onClosed, announce, onGone }: LabelProps) {
+function Label({ engine, words, session, shelves, model, screen, onClosed, announce, onGone }: LabelProps) {
   const { isOpen, draft } = session
   const isNew = session.shelfId === null
   const shelfId = shelfOf(session, shelves)
@@ -259,7 +262,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
         />
         <div className="label-tag" style={{ top: holderPx + TAG.gap, insetInline: TAG.inset, height: tag, '--tag-gap': `${String(TAG.gap)}px` } as CSSProperties}>
           <p id="label-note" aria-live="polite" data-problem={!!note}>
-            {note ?? (isChoosing ? `Where ${bookCount === 1 ? 'does its book' : `do its ${String(bookCount)} books`} go?` : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
+            {note ?? (isChoosing ? words.where(bookCount) : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
           </p>
           {!isNew && !isChoosing && (
             <>
@@ -287,7 +290,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
           )}
           {isChoosing && (
             <Targets
-              label="Shelves for the books"
+              label={words.whereSpoken()}
               leaveText="Keep the shelf"
               names={others.map((each) => ({ id: each.shelfId, name: each.name }))}
               onChoose={remove}
