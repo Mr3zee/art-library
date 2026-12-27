@@ -10,7 +10,7 @@ void test('the cable starts in the sleeve of the plug, lies on the floor, and ne
   const cable = floorCable([[165, 240, -165]])
   cable.computeBoundingBox()
   assert.ok((cable.boundingBox?.min.y ?? -1) >= 0, String(cable.boundingBox?.min.y))
-  assert.ok(ON_FLOOR.filter((point) => point[1] < CABLE_RADIUS + 0.2).length >= 5)
+  assert.ok(ON_FLOOR.filter((point) => point[1] < CABLE_RADIUS + 0.3).length >= 5)
 })
 
 void test('the cable has no sharp bend on the floor', () => {

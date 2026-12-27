@@ -10,7 +10,7 @@ export const PLUG = { radius: 11.4, height: 12, turn: -0.75, axis: 5.6, sleeve: 
 
 /** A place on the axis of the sleeve, so far from the middle of the plug. */
 const onSleeve = (far: number, down = 0): Point => [SOCKET.x + Math.cos(PLUG.turn) * far, SOCKET.height + PLUG.axis - down, SOCKET.z - Math.sin(PLUG.turn) * far]
-const LIES = CABLE_RADIUS + 0.1
+const LIES = CABLE_RADIUS + 0.25
 
 /** The part of the cable on the floor: out of the sleeve, down to the floor, and in a slack curve to the place below the edge of the table. */
 export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(PLUG.sleeve + 2, 0.4), onSleeve(PLUG.sleeve + 13, 4.2), [241, LIES, -174], [243, LIES, -156], [231, LIES, -140], [211, LIES, -136], [193, LIES, -145], [181, LIES + 0.6, -156]]
@@ -31,7 +31,7 @@ export function contactShade(): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
-  const line = new CatmullRomCurve3([...ON_FLOOR, ...RISES.slice(0, 2)].map((point) => new Vector3(...point)), false, 'centripetal')
+  const line = new CatmullRomCurve3([...ON_FLOOR, ...RISES.slice(0, 1)].map((point) => new Vector3(...point)), false, 'centripetal')
   const parts = 90
   for (let part = 0; part <= parts; part++) {
     const [{ x, y, z }, way] = [line.getPointAt(part / parts), line.getTangentAt(part / parts)]
