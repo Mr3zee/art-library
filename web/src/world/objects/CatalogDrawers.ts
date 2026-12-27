@@ -7,6 +7,7 @@ import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { lettersOf } from './drawerLetters.ts'
 import { buildDrawer } from './furniture.ts'
+import { setPlainShadow } from './plainShadow.ts'
 import { DRAWER_FREE_MM, type DrawerPlace } from './plans.ts'
 import { SOLID } from '../solids.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
@@ -18,13 +19,15 @@ const PEEK_MM = 5
 const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000 }
 /** The index card of a drawer stands behind the books that come out of it. */
 const CARD_MM = 8
+/** The letters are small, so their picture has more pixels than the screen. */
+const SHARPNESS = 2
 
 /** How the drawers of a room look, and what they say. */
 export interface DrawerForm {
   /** The thickness of the front of a drawer, with its frame. */
   frontMm: number
   /** The parts of one drawer. The origin is the lower left corner of its front. */
-  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
+  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; /** The plain forms for the shadow of the brass. */ brassShadow: BufferGeometry[]; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
   front: (materials: Materials) => Material
   /** The color of each front, when they differ. The material is white then. */
   colorOf?: (index: number, count: number) => string
@@ -86,6 +89,7 @@ export class CatalogDrawers implements Body {
     this.labels = parts?.label ?? { width: 1, height: 1 }
     this.cards = parts?.paper ? mesh(parts.paper, materials.indexCard) : null
     this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(this.cards ? [this.cards] : [])] : []
+    if (parts && this.meshes[1]) setPlainShadow(this.meshes[1], parts.brassShadow)
     const { colorOf } = form
     if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
     if (parts) {
@@ -116,8 +120,8 @@ export class CatalogDrawers implements Body {
     this.density = density
     this.sheet?.texture.dispose()
     const { count } = this
-    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1 }))
-    this.sheet = new TextSheet(texts, density)
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1, isInkCentered: true }))
+    this.sheet = new TextSheet(texts, density * SHARPNESS)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true
     this.materials.drawerLabel.map = this.sheet.texture

@@ -6,6 +6,7 @@ export const NOTE_CORNER_MM = 9.4
 const RIBBON_ROOM = 12
 /** The gap below the folded note in the pocket. */
 const POCKET_FLOOR = 1.5
+const SHADE_BELOW = 4.2
 
 /**
  * The places of the private note in the open book. The sheet has two columns and three rows of panels. Folded, only one panel
@@ -20,6 +21,14 @@ export function noteSheets(pages: { width: number; height: number; pocket: Rect 
     open: { left: RIBBON_ROOM + (width - RIBBON_ROOM - sheet.width) / 2, top: topOf(height, sheet.height), ...sheet },
   }
 }
+
+/**
+ * How far the soft shadow of the note goes below its lower edge, in millimeters. The pocket covers the shadow of a note that is in it, so nothing
+ * shows below the pocket.
+ *
+ * @param out the way of the note out of its pocket until now
+ */
+export const shadeBelow = (out: number): number => Math.min(SHADE_BELOW, POCKET_FLOOR + out)
 
 /** The slip in the pocket of a book that isn't on its shelf. It stands out as far as the folded note, at the other side. */
 export function signSheet({ pocket }: { pocket: Rect }): Rect {

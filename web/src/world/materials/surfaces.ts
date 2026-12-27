@@ -52,6 +52,7 @@ export interface Surfaces {
   leather: Surface
   paper: Surface
   brass: Surface
+  /** Long straight lines: the sheets of a book, or paint from a wide brush. U goes across them. */
   pages: Surface
 }
 
@@ -70,7 +71,7 @@ export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
     leather: relief(leatherSource(tokens), LEATHER_TILE, [1024, 1024], 2.4 * tokens['texture.leather.strength']),
     paper: relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength']),
     brass: relief(brassSource(tokens), BRASS_TILE, [512, 512], 0.5 * tokens['texture.brass.strength']),
-    pages: relief(pagesSource(tokens), PAGES_TILE, [512, 256], 0.16 * tokens['texture.pages.strength']),
+    pages: relief(pagesSource(tokens), PAGES_TILE, [1024, 128], 0.1 * tokens['texture.pages.strength']),
   }
 }
 
@@ -88,7 +89,7 @@ function clothSource(tokens: Tokens) {
     const float THREADS = ${threads.toFixed(1)};
     vec4 surface(vec2 uv) {
       vec2 bend = vec2(layers(uv, ivec2(6, 24), 2, 3), layers(uv, ivec2(24, 6), 2, 5)) - 0.5;
-      vec2 point = uv * THREADS + bend * 1.1;
+      vec2 point = uv * THREADS + bend * 0.45;
       ivec2 cell = ivec2(floor(point));
       vec2 inside = fract(point);
       bool isWarp = (cell.x + cell.y) % 2 == 0;
@@ -207,11 +208,14 @@ function pagesSource(tokens: Tokens) {
   const strength = tokens['texture.pages.strength']
   return /* glsl */ `
     vec4 surface(vec2 uv) {
-      float bend = (layers(uv, ivec2(2, 7), 2, 41) - 0.5) * 0.02;
-      float sheets = noise(vec2((uv.x + bend) * 190.0, uv.y * 3.0), ivec2(190, 3), 43);
-      float groups = noise(vec2((uv.x + bend) * 26.0, uv.y * 2.0), ivec2(26, 2), 47);
-      float gap = smoothstep(0.2, 0.04, sheets);
-      return vec4(0.5 + ${strength.toFixed(3)} * ((sheets - 0.5) * 0.3 + (groups - 0.5) * 0.3 - gap * 0.3), 1.0, 0.0, sheets * 0.35 + groups * 0.3);
+      // Each sheet is a straight line over the whole edge, with one tone. The sheets are sewn in groups, and a fine dark line is between two groups.
+      float sheets = hash(ivec2(int(uv.x * 300.0), 1), 43);
+      float inSheet = fract(uv.x * 300.0);
+      // No two groups have the same width, because paint from a brush has these lines too.
+      float group = uv.x * 15.0 + (noise(vec2(uv.x * 7.0, 0.5), ivec2(7, 1), 47) - 0.5) * 1.3;
+      float gap = smoothstep(0.47, 0.5, abs(fract(group) - 0.5)) * (0.4 + 0.6 * hash(ivec2(int(floor(group + 0.5)) % 15, 2), 59));
+      float dust = layers(uv, ivec2(3, 9), 3, 53);
+      return vec4(0.5 + ${strength.toFixed(3)} * ((sheets - 0.5) * 0.2 - smoothstep(0.3, 0.5, abs(inSheet - 0.5)) * 0.1 - gap * 0.2 + (dust - 0.5) * 0.12), 1.0, 0.0, sheets * 0.3 - gap * 0.4);
     }`
 }
 

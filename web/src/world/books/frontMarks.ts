@@ -1,16 +1,14 @@
 import type { BookView } from 'art-library-client'
-import { Color, type BufferGeometry } from 'three'
+import { Color } from 'three'
 import { tokens } from '../../design/design.ts'
-import { ribbonColor } from './bookStyle.ts'
 import { FRONT_MARKS } from './bookForm.ts'
 import { createPlate } from './caseGeometry.ts'
 import type { ItemBox, ItemSize, PartOfItem, PartOfKind } from './itemKind.ts'
-import type { Materials } from '../materials/materials.ts'
 import type { Sticker } from './paintSpine.ts'
 
-/** The two marks of the user on the front of an item that shows it (P-162). The ones on its edge are out of the view then. */
+/** The two marks of the user on the front of an item that shows it (P-162). */
 export interface FrontMarks {
-  /** The status cloth. It hangs over the upper end of the front. */
+  /** The place of the status cloth. It hangs over the upper end of the front, and the item itself has it as a part. */
   cloth: (item: BookView, size: ItemSize) => ItemBox
   /** The left lower corner of the sticker with the rating: its height, and its distance from the edge with the title. */
   sticker: (item: BookView, size: ItemSize) => { y: number; across: number }
@@ -20,8 +18,6 @@ export interface FrontMarks {
   printedAt: (item: BookView) => { x: number; y: number }
   /** The radius of the round corners of the sticker. */
   corner: number
-  /** The cloth is a ribbon of silk with its own geometry. Without it, the shader of the item draws the cloth. */
-  silk?: { create: () => BufferGeometry; triangles: number }
 }
 
 /** The front has more space than an edge, so the sticker is larger there. */
@@ -49,31 +45,15 @@ function printOfSticker(item: BookView, marks: FrontMarks) {
   return { ...marks.printedAt(item), width, height }
 }
 
-export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
-  const { silk } = marks
-  return [
-    ...(silk ? [{
-      name: 'cloth on the front',
-      createGeometry: silk.create,
-      triangles: silk.triangles,
-      materialOf: ({ ribbon }: Materials) => ribbon,
-      shownOn: 'front',
-      of: (item: BookView, size: ItemSize) => {
-        const color = ribbonColor(item, new Color())
-        return color && partIn(marks.cloth(item, size), color)
-      },
-    } as const] : []),
-    {
-      name: 'sticker on the front',
-      createGeometry: createPlate,
-      triangles: 10,
-      materialOf: ({ sticker }) => sticker,
-      shownOn: 'front',
-      printOf: (item) => printOfSticker(item, marks),
-      of: (item, size) => (item.shelfRating ? { ...partIn(stickerBox(item, size, marks), paper), shares: [marks.corner, 0] } : null),
-    },
-  ]
-}
+/** The sticker with the rating. As the print of the front, it is on the front all the time, whether the reader sees it or not. */
+export const frontSticker = (marks: FrontMarks): PartOfKind => ({
+  name: 'sticker on the front',
+  createGeometry: createPlate,
+  triangles: 10,
+  materialOf: ({ sticker }) => sticker,
+  printOf: (item) => printOfSticker(item, marks),
+  of: (item, size) => (item.shelfRating ? { ...partIn(stickerBox(item, size, marks), paper), shares: [marks.corner, 0] } : null),
+})
 
 /** The places of the marks, for `ItemKind.marksOf`. */
 export const frontMarksOf = (item: BookView, size: ItemSize, marks: FrontMarks) => ({

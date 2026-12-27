@@ -108,6 +108,10 @@ interface NewBook {
 
 /** While nobody sees the room, the texts take their part of a motion of this length, and then the page has a pause. */
 const PART_SECONDS = 0.1
+/** A title on a cover needs up to 2 ms on a fast computer. */
+const TITLES_IN_A_FRAME = 2
+/** The page stays alive between two parts of the work behind the shutter. */
+const TITLES_IN_A_PART = 12
 
 /**
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
@@ -144,6 +148,8 @@ export class ItemField {
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
   onChange: () => void = () => undefined
+  /** The number of the last frame that printed covers, see `printSome`. */
+  private printedFrame = -1
   /** Texts of hidden boards are missing. The room calls `paintHidden` for them when nothing moves. */
   onHiddenTexts: () => void = () => undefined
   /** The place of the camera from left to right, for the order of the books in a frame. */
@@ -1102,6 +1108,9 @@ export class ItemField {
     }
     if (hasNewTraits) this.instances.uploadTraits()
     this.notePlainBooks()
+    this.printMoving()
+    // The boards that come next get some titles in each frame, so no frame has all titles of a board.
+    this.printSome()
     this.uploadMatrices()
   }
 
@@ -1109,6 +1118,7 @@ export class ItemField {
   look(middle: number) {
     if (middle === this.middle) return
     this.middle = middle
+    this.layRibbons()
     this.instances.fill(this.actors.values(), middle)
   }
 
@@ -1131,6 +1141,8 @@ export class ItemField {
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
+    this.printMoving()
+    this.layRibbons()
     this.instances.fill(this.actors.values(), this.middle)
     this.relax()
     if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
@@ -1172,6 +1184,7 @@ export class ItemField {
       this.atlas.paint(PART_SECONDS)
       await new Promise((resolve) => setTimeout(resolve))
     }
+    while (!this.isDisposed && this.print(this.withoutPrint().slice(0, TITLES_IN_A_PART))) await new Promise((resolve) => setTimeout(resolve))
     this.isInParts = false
     if (this.isDisposed) return
     this.showTexts()
@@ -1206,14 +1219,79 @@ export class ItemField {
   }
 
   /**
-   * Draws texts of the hidden boards next to the view. The room calls it at rest, because this work would make the frames of a motion long.
+   * Draws texts and titles of the hidden boards next to the view. The room calls it at rest, because this work would make the frames of a motion long.
    *
-   * @returns `false` when no text is missing
+   * @returns `false` when nothing is missing
    */
   paintHidden(end: number): boolean {
-    if (!this.atlas.hasWork) return false
+    if (!this.atlas.hasWork) {
+      const bare = this.withoutPrint()
+      if (!this.print(bare.slice(0, TITLES_IN_A_FRAME))) return false
+      // The reader sees this one, so the room draws it, and the other ones in the view with it.
+      if (bare[0] && this.boards.isInView(bare[0].place)) this.motor.start(this.printSome)
+      return true
+    }
     if (this.atlas.paintHidden(end)) this.showTexts()
     return true
+  }
+
+  /**
+   * The items near the view whose cover has no print. The ones in the view are the first. An item that the reader sees keeps its look when its
+   * picture arrives, so it doesn't wait for the picture. The other ones do.
+   */
+  private withoutPrint(): Actor[] {
+    const bare = [...this.actors.values()].filter(({ picture }) => picture === null)
+    const isSeen = ({ place }: Actor) => !this.motor.isHurried && this.boards.isInView(place)
+    return [...bare.filter(isSeen), ...bare.filter((actor) => !isSeen(actor) && !this.covers.isLoading(actor.place.book))]
+  }
+
+  /**
+   * Prints some covers in each drawn frame, until each one in the view has its print. A late frame has several steps, and all of them together
+   * print no more. It is a motion, so the room isn't at rest before the last one of them is on the screen.
+   */
+  private readonly printSome = (): boolean => {
+    if (this.motor.isHurried) return false
+    const { frame } = this.motor
+    if (this.printedFrame !== frame) {
+      this.printedFrame = frame
+      if (!this.print(this.withoutPrint().slice(0, TITLES_IN_A_FRAME))) return false
+    }
+    return this.isPrintMissing
+  }
+
+  /** The reader sees an item without its print. Only a side of its cover can be in the view. */
+  private get isPrintMissing(): boolean {
+    const [first] = this.withoutPrint()
+    return first !== undefined && this.boards.isInView(first.place)
+  }
+
+  /**
+   * Each item that isn't at rest on its board has its print. The ones that only stand there get it in the next frames, because all of them
+   * together make a frame of a motion long. Behind the shutter, the reader sees none, and a picture can still come.
+   */
+  private printMoving() {
+    if (this.motor.isHurried) return
+    this.print([...this.actors.values()].filter((actor) => actor.picture === null && (actor.mode !== 'shelf' || actor.isAway)))
+    if (this.isPrintMissing) this.motor.start(this.printSome)
+  }
+
+  /**
+   * Print is on a cover from the moment when the cover exists, whether the reader sees the cover or not. So a book has its drawn title before it
+   * moves, and no turn shows an empty board. Most titles are drawn behind the shutter or at rest. Only a book that moves before that gets its
+   * title in the step that starts its motion.
+   *
+   * @param bare items without a print
+   * @returns `false` when none of them got one, because the texture is full
+   */
+  private print(bare: readonly Actor[]): boolean {
+    if (bare.length === 0) return false
+    this.covers.drawTitles(bare.map(({ place }) => place.book))
+    for (const actor of bare) {
+      this.dress(actor)
+      this.instances.writePictures(actor)
+    }
+    this.instances.uploadPictures()
+    return bare.some(({ picture }) => picture !== null)
   }
 
   private showTexts() {
@@ -1263,21 +1341,24 @@ export class ItemField {
       this.instances.writePictures(actor)
     }
     this.instances.uploadPictures()
+    this.printMoving()
   }
 
   /** A book that the reader saw without its picture keeps its look until the reader takes it. */
   private dress(actor: Actor) {
     const { place: { book }, position, picture } = actor
     // The reader sees this front from now on, so it has its picture, or its drawn title when the picture isn't there yet.
-    const isFront = position === 'face-out'
-    if (isFront && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
+    const isShown = position === 'face-out'
+    if (isShown && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
       this.covers.paintNow(book, true)
       this.plain.delete(book.itemId)
       this.covers.drawTitle(book, true)
     }
+    // A book that turns away from its front keeps the print of its front: the reader still sees the cover, and nothing on it may change.
+    const isFront = isShown || this.covers.isLarge(picture)
     const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
     // The sharper picture of a front that the reader sees can come at rest.
-    if (isFront && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
+    if (isShown && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
     actor.picture = next
   }
 
@@ -1298,6 +1379,9 @@ export class ItemField {
       this.motor.redraw()
     }
     this.notePlainBooks()
+    // The shutter still hides the room, so all of them can come together.
+    this.print(this.withoutPrint().filter(({ place }) => this.boards.isInView(place)))
+    this.printMoving()
   }
 
   /** The fonts changed. */
@@ -1321,6 +1405,7 @@ export class ItemField {
     this.runShuffle(seconds)
     this.shiftCrate()
     this.liftStacks()
+    if (!this.motor.isHurried) this.print([...this.moving].filter(({ mode, picture }) => mode !== 'shelf' && picture === null))
     const rows = new Set<Place>()
     const states = new Map<Actor, ReturnType<Actor['step']>>()
     // The books in front of the shelf move first. The ones on the boards then see which space is free.
@@ -1328,6 +1413,7 @@ export class ItemField {
       for (const actor of this.moving) {
         if ((actor.mode === 'shelf') !== isOnShelf || states.has(actor)) continue
         if (actor.isBehind) this.limitTip(actor)
+        actor.ledge.aim(this.ledgeOf(actor))
         states.set(actor, actor.step(actor.mode === 'hand' ? seconds / this.pace : seconds, this.floorOf(actor.place), this.isOpen))
         if (isOnShelf) rows.add(actor.place)
       }
@@ -1448,11 +1534,10 @@ export class ItemField {
     })
   }
 
-  /** The items above this one are in the air, so it can come out. */
+  /** The items above this one lie on it, and none is still over a gap below its height, so it can slide out. */
   private isStackOpen(actor: Actor): boolean {
-    const { stack } = this.kind
-    if (!stack || actor.stance !== 'lying') return true
-    const isOpen = this.inColumn(actor).every(({ pose: { y } }) => y <= actor.pose.y || y >= actor.pose.y + actor.size.thickness + stack.air - SETTLED_MM)
+    if (!this.kind.stack || actor.stance !== 'lying') return true
+    const isOpen = this.inColumn(actor).every(({ pose: { y } }) => y <= actor.pose.y || y >= actor.pose.y + actor.size.thickness - SLIDE_MM)
     if (!isOpen && actor.mode === 'shelf') this.askForAir(actor)
     return isOpen
   }
@@ -1484,7 +1569,30 @@ export class ItemField {
     return away !== undefined && isSameStack(away, actor) && belowOf(away.place) < own ? own - away.size.thickness : own
   }
 
-  /** While an item comes out of a stack or goes in, the ones above it are in the air. Then they lie on each other again. */
+  /** How far the item below this one in its stack stands out to the reader, with its own ribbon, or 0 on a board. */
+  private ledgeOf(actor: Actor): number {
+    if (!actor.place.book.ribbon || actor.position !== 'lying') return 0
+    const own = belowOf(actor.place)
+    const under = [...this.actors.values()].filter((other) => other.mode === 'shelf' && !other.isAway && isSameStack(other, actor) && belowOf(other.place) < own)
+    const next = under.sort((one, other) => belowOf(other.place) - belowOf(one.place))[0]
+    return next ? next.rest - actor.rest + (next.place.book.ribbon ? RIBBON_OUT_MM : 0) : 0
+  }
+
+  /** The ribbons of the items at rest hang over what is below them. */
+  private layRibbons() {
+    for (const actor of this.actors.values()) if (!this.moving.has(actor)) actor.ledge.jump(this.ledgeOf(actor))
+  }
+
+  /** What the ribbon of an item hangs over, for the item in front of the reader. */
+  ribbonRest(itemId: string): { ledge: number; aboveBoard: number } {
+    const actor = this.actors.get(itemId)
+    return { ledge: actor?.ledge.value ?? 0, aboveBoard: actor?.aboveBoard ?? 0 }
+  }
+
+  /**
+   * An item slides out from below the ones above it: they lie on it until it is out, and then they come down. Only for an item that goes in, they go up first,
+   * so there is a gap for it.
+   */
   private liftStacks() {
     const { stack } = this.kind
     if (!stack) return
@@ -1508,7 +1616,7 @@ export class ItemField {
         if (!above.includes(actor)) continue
         // The ones above it go up together. Their places can already be the ones without it.
         const lowest = Math.min(...above.map(({ place }) => belowOf(place)))
-        level = Math.max(level, other.pose.y - this.floorOf(actor.place) - actor.rules.rise + thickness + stack.air + own - lowest)
+        level = Math.max(level, other.pose.y - this.floorOf(actor.place) - actor.rules.rise + thickness + own - lowest)
       }
       if (actor.level.target === level) continue
       actor.level.aim(level)
@@ -1804,6 +1912,7 @@ export class ItemField {
       this.covers.paintNow(book)
       this.plain.delete(book.itemId)
       this.dress(actor)
+      this.print([actor].filter(({ picture }) => picture === null))
       if (!this.covers.isPicture(actor.picture)) this.plain.add(book.itemId)
       this.instances.writePictures(actor)
       this.instances.uploadPictures()
@@ -2011,7 +2120,7 @@ export class ItemField {
 
   dispose() {
     this.isDisposed = true
-    for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
+    for (const motion of [this.step, this.paint, this.paintCovers, this.printSome]) this.motor.stop(motion)
     clearTimeout(this.coverTimer)
     this.instances.dispose()
   }
@@ -2026,6 +2135,8 @@ const speedFor = (count: number) => Math.min(MOST_SPEED, Math.max(1, count / CAL
 const TIP_SLACK_MM = 0.05
 /** A spring needs long for the last part of its way. */
 const SETTLED_MM = 1
+/** An item that comes down on another one can be this much lower for one frame. */
+const SLIDE_MM = 0.2
 /** A foot this near to a board is on it. */
 const NEAR_FLOOR_MM = 60
 
@@ -2046,6 +2157,8 @@ function isMeeting(first: Region, second: Region): boolean {
   return first.left < second.right && second.left < first.right && first.bottom < second.top && second.bottom < first.top
 }
 
+/** How far the ribbon of a lying book comes from its spine. A ribbon from above hangs in front of it. */
+const RIBBON_OUT_MM = 6
 const isSameStack = (first: Actor | null, second: Actor) => first?.place.stack !== undefined && first.place.stack.id === second.place.stack?.id
 
 /** The items of a stack have one place in their row, so their heights tell their order. It is much less than the distance of two items. */

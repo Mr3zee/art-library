@@ -40,6 +40,22 @@ const SOME_SIZES = [3.3, 4.1, 4.5, 5.3, 6.7, 7.8, 9.1, 12.7]
 /** The widths of an emoji go up to whole pixels at each size, so a scaled one would have another place. */
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u20E3]/u
 let isScaling: boolean | null = null
+/** The soft dark rim of an emoji. */
+const RIM_MM = 0.7
+/** The picture of a front has few pixels, and a thinner rim is not visible there. */
+const LEAST_RIM_PX = 3
+
+/**
+ * By night, a yellow star has the tone of a yellow cloth. A thin dark rim keeps its form. The next texts have it too, until `restore`.
+ *
+ * @param unitsInMm how many units of the context are one millimeter
+ */
+export function rimEmoji(context: CanvasRenderingContext2D, text: string, unitsInMm = 1) {
+  if (!EMOJI.test(text)) return
+  const { a, b } = context.getTransform()
+  context.shadowColor = fade(tokens['color.shadow'], 0.9)
+  context.shadowBlur = Math.max(LEAST_RIM_PX, RIM_MM * unitsInMm * Math.hypot(a, b))
+}
 
 /** The size of the font for a text of this size. Firefox rounds the sizes, so its texts keep their own ones. There, a new size costs little. */
 function fontSizeOf(context: CanvasRenderingContext2D, text: string, size: number): number {
@@ -103,6 +119,7 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.save()
     context.translate(x, y)
     context.scale(size / px, size / px)
+    rimEmoji(context, text, px / size)
     context.fillText(text, 0, 0)
     context.restore()
   }

@@ -5,6 +5,7 @@ import type { ItemKind, Position } from './books/itemKind.ts'
 import { placedPosition } from './books/positions.ts'
 import { t } from '../texts/texts.ts'
 import { isTurnKey } from './useKeys.ts'
+import { onKeyboardChange } from './keyboard.ts'
 import { itemsOf, rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
@@ -20,7 +21,8 @@ export type BookActions = {
   onLift: (itemId: string) => void
   onTurn: (itemId: string) => void
   onStep: (itemId: string, step: Step) => void
-  onFocusBook: (itemId: string | null, isVisible: boolean) => void
+  /** @param isShown the room brings the item into the view. The mark of the focus is another question, see `keyboard.ts`. */
+  onFocusBook: (itemId: string | null, isShown: boolean) => void
 }
 
 interface MirrorProps extends BookActions {
@@ -99,9 +101,19 @@ export function Mirror(props: MirrorProps) {
     onStep: props.onStep,
     onFocusBook: props.onFocusBook,
   })
+  const marks = useLatest({ onFocusItem })
+  const root = useRef<HTMLDivElement>(null)
+  // The thing with the focus gets its mark with the first key, and loses it with the next press of the pointer.
+  useEffect(() => onKeyboardChange((isMoving) => {
+    const { activeElement: active } = document
+    if (!(active instanceof HTMLElement) || !root.current?.contains(active)) return
+    const { item, object } = active.dataset
+    if (item !== undefined) actions.onFocusBook(item, isMoving)
+    else if (object !== undefined) marks.onFocusItem(isMoving ? object : null)
+  }), [actions, marks])
   const rows = useRowsInParts(props.isClosed ? NO_ROWS : rowsOf(view).filter((row) => row !== view.cart || view.hasCart), props.isCovered, props.onFill)
   return (
-    <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
+    <div ref={root} className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
       {owner && <h2>{`Library of ${owner.name}, ${owner.address}`}</h2>}
       {owner && <p role="status">{owner.status}</p>}
       <p id="book-help">
@@ -212,6 +224,7 @@ function Menu({ menu, onFocusItem }: { menu: MenuItem; onFocusItem: (name: strin
           type="button"
           role="menuitem"
           tabIndex={index === 0 ? 0 : -1}
+          // Also for the pointer: the room brings the item into the view. The engine draws the mark only for the keyboard.
           onFocus={() => {
             onFocusItem(item.name)
           }}

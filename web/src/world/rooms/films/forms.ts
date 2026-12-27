@@ -47,6 +47,15 @@ class Surface {
   }
 }
 
+/** The front of a soft plate in a `SolidBuilder`, for `SolidBuilder.contact`. @param middleX and `middleY`: the middle of the plate */
+export const frontOfPlate = (middleX: number, middleY: number) => ({
+  tint: 1,
+  uvAt: (x: number, y: number) => {
+    const [along, across] = onGrain(y - middleY, x - middleX)
+    return [along * 0.1 + hash(0, 2, 5), across * 0.2 + hash(0, 3, 5)] as const
+  },
+})
+
 export interface SoftPlateForm {
   width: number
   height: number

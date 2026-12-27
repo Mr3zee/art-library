@@ -2,6 +2,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
+import { inkMiddle } from '../inkMiddle.ts'
 import { drawFibers } from './fibers.ts'
 
 export interface PaperText {
@@ -18,6 +19,8 @@ export interface PaperText {
   tape?: { ground: string; ink: string } | null
   /** The largest number of lines. */
   lines: number
+  /** The ink of a text with one line is in the middle of the paper. Without it, the line is, and the letters of some fonts stand high in their line. */
+  isInkCentered?: boolean
   /** The free upper edge of the paper. */
   head?: number
   /** The free lower part of the paper. */
@@ -71,7 +74,8 @@ export class TextSheet {
         paintPaper(context, text)
         context.restore()
       }
-      this.rects.push([x / canvas.width, 1 - (y + text.height * density) / canvas.height, (text.width * density) / canvas.width, (text.height * density) / canvas.height])
+      const aside = context && text.isInkCentered ? inkAside(context, { x, y, width: text.width * density, height: text.height * density }) : { x: 0, y: 0 }
+      this.rects.push([(x + aside.x) / canvas.width, 1 - (y + aside.y + text.height * density) / canvas.height, (text.width * density) / canvas.width, (text.height * density) / canvas.height])
     })
     this.texture = new CanvasTexture(canvas)
     this.texture.colorSpace = SRGBColorSpace
@@ -121,6 +125,40 @@ function paintPatches(context: CanvasRenderingContext2D, width: number, height: 
   context.fillRect(PATCHES.paper[0] * width, -GAP, width, height + 2 * GAP)
 }
 
+/** An edge of a letter with less ink than this part of the darkest ink isn't seen. */
+const FAINT = 0.1
+
+/**
+ * How far the middle of the ink is beside the middle of its paper, in pixels. Browsers print letters only on complete pixels, so the ink is up to
+ * half a pixel too high or too low. A label is small in the picture and large in the room, and the reader sees that. So the paper shows a part of
+ * the picture that is this far beside its place.
+ */
+function inkAside(context: CanvasRenderingContext2D, paper: { x: number; y: number; width: number; height: number }) {
+  const [left, top, columns, rows] = [Math.floor(paper.x), Math.floor(paper.y), Math.ceil(paper.width), Math.ceil(paper.height)]
+  const { data } = context.getImageData(left, top, columns, rows)
+  const [inColumns, inRows] = [new Float64Array(columns), new Float64Array(rows)]
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const at = (row * columns + column) * 4
+      // The first pixel has the color of the paper.
+      const ink = Math.hypot(...[0, 1, 2].map((part) => (data[at + part] ?? 0) - (data[part] ?? 0)))
+      inColumns[column] = Math.max(inColumns[column] ?? 0, ink)
+      inRows[row] = Math.max(inRows[row] ?? 0, ink)
+    }
+  }
+  const strongest = Math.max(...inRows)
+  if (strongest === 0) return { x: 0, y: 0 }
+  // The edge of a letter covers only a part of its last pixel, and that part says where the edge is.
+  const middleOf = (inks: Float64Array) => {
+    const shares = [...inks].map((ink) => ink / strongest)
+    const [first, last] = [shares.findIndex((share) => share > FAINT), shares.findLastIndex((share) => share > FAINT)]
+    return (first + 1 - (shares[first] ?? 0) + last + (shares[last] ?? 0)) / 2
+  }
+  // Farther aside, the paper shows the one beside it.
+  const near = (pixels: number) => Math.max(-GAP / 2, Math.min(GAP / 2, pixels))
+  return { x: near(left + middleOf(inColumns) - paper.x - paper.width / 2), y: near(top + middleOf(inRows) - paper.y - paper.height / 2) }
+}
+
 const LINE = 1.16
 /** The least ground between a letter and the edge of a tape, in millimeters. */
 const TAPE_EDGE = 1
@@ -131,9 +169,12 @@ const EDGE = { width: 1.1, inset: 1.2 }
 /** Letters with this part of their size look the same on the paper. */
 const SMALLER = 0.85
 
-const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number, weight: PaperText['weight'] = 600) => {
+const familyOf = (font: PaperText['font']) => {
   const family = tokens[font]
-  context.font = `${String(weight)} ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+  return `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+}
+const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number, weight: PaperText['weight'] = 600) => {
+  context.font = `${String(weight)} ${String(size)}px ${familyOf(font)}`
 }
 
 /** The size of a paper that is as small as its text allows, but not wider than `width`. */
@@ -171,7 +212,7 @@ function onTape(context: CanvasRenderingContext2D, line: string, y: number, heig
   return Math.max(above + least, Math.min(height - below - least, y))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below, patches }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, weight, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, fibersBelow, below, patches, isInkCentered = false }: PaperText) {
   if (patches) {
     paintPatches(context, width, height, patches)
     return
@@ -218,7 +259,12 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     shown = breakLines(text, room, lines, measure)
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
-  shown.forEach((line, index) => {
+  const [only = ''] = shown
+  if (isInkCentered && shown.length === 1) {
+    const ink = inkMiddle(only, String(weight ?? 600), familyOf(font))
+    context.textBaseline = 'alphabetic'
+    context.fillText(only, width / 2 - ink.x * used, height / 2 - ink.y * used)
+  } else shown.forEach((line, index) => {
     const y = head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05
     context.fillText(line, width / 2, tape && lines === 1 ? onTape(context, line, y, height) : y)
   })

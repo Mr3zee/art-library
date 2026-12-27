@@ -16,7 +16,7 @@ interface Entry extends CoverCell {
   url: string
   /** The book of a drawn title, or `null` for the picture of an edition. */
   title: BookView | null
-  /** The number of its cell. The large cells have their own numbers. */
+  /** The number of its cell, or `NO_CELL`. The large cells have their own numbers. */
   index: number
   isLarge: boolean
   usedAt: number
@@ -25,6 +25,8 @@ interface Entry extends CoverCell {
   state: 'waiting' | 'loading' | 'ready' | 'missing'
 }
 
+/** The picture is missing, so it needs no cell. The entry stays, and the picture isn't requested again. */
+const NO_CELL = -1
 const SIDE = 2048
 /** The picture of an item that shows its front to the reader has this many times the pixels on each side. */
 const LARGE = 2
@@ -151,16 +153,21 @@ export class CoverShelf {
     return key !== null && this.entries.get(key)?.isLarge === true
   }
 
-  /**
-   * Draws the title on the cloth of a book whose cover the reader sees now, and which has no picture. The other books keep
-   * a plain cover, because the reader sees only their spines.
-   */
+  /** Draws the title on the cloth of a book that has no picture. */
   drawTitle(book: BookView, isFront = false) {
     const cover = this.coverOf(book, isFront)
     if (cover !== null && (!isFront || this.isPicture(cover) || this.isLarge(cover))) return
     const key = titleKey(book)
     const entry = this.create(isFront ? frontOf(key) : key, '', book, isFront)
     if (entry) this.paintEntry(entry, true)
+  }
+
+  /** Draws the small titles of some books in one group. The small versions of the texture are computed one time, after the last title. */
+  drawTitles(books: readonly BookView[]) {
+    const missing = books.flatMap((book) => (this.cell(titleKey(book)) ? [] : (this.create(titleKey(book), '', book) ?? [])))
+    missing.forEach((entry, index) => {
+      this.paintEntry(entry, index === missing.length - 1)
+    })
   }
 
   /** The image of the picture didn't arrive yet. */
@@ -245,11 +252,16 @@ export class CoverShelf {
       const wasPainted = entry.state === 'ready'
       entry.image = null
       entry.title = null
-      if (wasPainted) painted.push(entry)
-      this.free[entry.isLarge ? 'large' : 'small'].push(entry.index)
+      if (wasPainted) painted.push({ ...entry })
+      this.freeCell(entry)
     })
     this.clear(painted)
     this.inHand = null
+  }
+
+  private freeCell(entry: Entry) {
+    if (entry.index !== NO_CELL) this.free[entry.isLarge ? 'large' : 'small'].push(entry.index)
+    entry.index = NO_CELL
   }
 
   /** The graphics card empties the cells, so no empty picture goes to it for each of them. */
@@ -280,7 +292,7 @@ export class CoverShelf {
   private removeOldest(isLarge: boolean): number | null {
     let oldest: Entry | null = null
     for (const entry of this.entries.values()) {
-      if (entry.isLarge === isLarge && entry.usedAt < this.clock && (!oldest || entry.usedAt < oldest.usedAt)) oldest = entry
+      if (entry.isLarge === isLarge && entry.index !== NO_CELL && entry.usedAt < this.clock && (!oldest || entry.usedAt < oldest.usedAt)) oldest = entry
     }
     if (!oldest) return null
     this.entries.delete(oldest.key)
@@ -312,7 +324,11 @@ export class CoverShelf {
           entry.image = image
           this.painted.push(entry)
           this.onReady()
-        } else entry.state = 'missing'
+        } else if (this.entries.get(entry.key) === entry) {
+          // The title of the book gets the cell.
+          entry.state = 'missing'
+          this.freeCell(entry)
+        }
         this.load()
       })
     }

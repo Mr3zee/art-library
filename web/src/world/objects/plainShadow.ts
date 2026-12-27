@@ -45,20 +45,30 @@ function splitShadow(mesh: Mesh, count: number) {
 }
 
 /**
- * A mesh whose shadow comes from a few plain forms. The lamp draws all shadows again when it goes on or off, and a shadow doesn't show screws and bevels.
+ * Lets the shadow of a mesh come from a few plain forms. The lamp draws all shadows again when it goes on or off, and a shadow doesn't show screws and bevels.
  *
- * @param casters must be inside the pieces of `own`, so they throw no shadow on them
+ * @param casters must be inside the pieces of the mesh, so they throw no shadow on them
  */
-export function withPlainShadow(own: BufferGeometry, casters: readonly BufferGeometry[], material: Material): Mesh {
+export function setPlainShadow(mesh: Mesh, casters: readonly BufferGeometry[]) {
+  const own = mesh.geometry
   const geometry = joinGeometries([own, ...casters])
   const count = (own.getIndex() ?? own.getAttribute('position')).count
   // The collision check looks at the pieces that the reader sees.
   geometry.userData['parts'] = (own.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: own.getAttribute('position').count }]
-  const mesh = new Mesh(geometry, material)
+  mesh.geometry = geometry
   mesh.castShadow = true
   splitShadow(mesh, count)
+}
+
+/** A new mesh with a plain shadow, see `setPlainShadow`. */
+export function withPlainShadow(own: BufferGeometry, casters: readonly BufferGeometry[], material: Material): Mesh {
+  const mesh = new Mesh(own, material)
+  setPlainShadow(mesh, casters)
   return mesh
 }
+
+/** The plain boxes for the shadow of the bars of a frame. A box is a little smaller than its bar. */
+export const barShadows = (bars: BufferGeometry) => boxesOf(bars).map((box) => shadowBox(box.expandByScalar(-0.2)))
 
 /** More cubes than a room has in one direction. Three of these numbers fit into one exact number. */
 const CUBES = 2 ** 16

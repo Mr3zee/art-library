@@ -173,7 +173,6 @@ export const paintHidden = (page: Page) => page.evaluate(() => {
     face: { width: number; height: number }
     free: { small: number[]; large: number[] }
     entries: Map<string, { index: number; isLarge: boolean }>
-    coverOf: (book: Slot['book'], isFront: boolean) => string | null
     paintEntry: (entry: object, hasMipmaps: boolean) => void
   }
   const slots = [...atlas.slots.values()]
@@ -181,10 +180,11 @@ export const paintHidden = (page: Page) => page.evaluate(() => {
   atlas.context.fillText = () => { atlas.context.fillStyle = 'red'; atlas.context.fillRect(-1000, -1000, 5000, 5000) }
   for (const slot of hidden) atlas.queue.add(slot)
   atlas.paint(Infinity)
-  const turned = new Set(engine.field.visible.filter(({ position }) => position === 'face-out').map(({ place }) => place.book.itemId))
+  // A book in the view can keep its drawn title when its picture is there, so the picture that it shows counts, and not its best one.
+  const actors = Reflect.get(engine.field, 'actors') as Map<string, { picture: string | null }>
   const cellOf = ({ index, isLarge }: { index: number; isLarge: boolean }) => `${isLarge ? 'large' : 'small'} ${String(index)}`
   const seen = new Set(slots.filter(({ isUrgent }) => isUrgent).flatMap(({ book }) => {
-    const entry = shelf.entries.get(shelf.coverOf(book, turned.has(book.itemId)) ?? '')
+    const entry = shelf.entries.get(actors.get(book.itemId)?.picture ?? '')
     return entry ? [cellOf(entry)] : []
   }))
   const { width, height } = shelf.face

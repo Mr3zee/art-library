@@ -7,6 +7,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
+import { ribbonTraits } from './bookForm.ts'
 import { smooth, writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
@@ -89,6 +90,7 @@ export class ItemInstances {
     this.covers = covers
     this.parts = kind.parts.map((rules) => {
       const part = new Part(rules.createGeometry(), rules.materialOf(materials), materials.bookShadow, rules.hasPictures === true || rules.printOf !== undefined, materials.book)
+      part.mesh.castShadow = rules.isShadowDrawn !== true
       this.group.add(part.mesh)
       return { rules, part }
     })
@@ -116,7 +118,7 @@ export class ItemInstances {
     const { book } = actor.place
     this.count++
     actor.drawn = this.parts.flatMap(({ rules, part }): DrawnPart[] => {
-      const look = rules.shownOn === 'front' && !actor.hasFront ? null : rules.of(book, actor.size)
+      const look = (rules.shownOn === 'front' || rules.isOnlyWithFront) && !actor.hasFront ? null : rules.of(book, actor.size)
       if (!look) return []
       const index = part.add()
       part.sizes.setXYZ(index, ...look.size)
@@ -156,7 +158,7 @@ export class ItemInstances {
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
-      if (rules.isCloth) traits.setXYZW(index, look.traits[0], actor.cloth.value, -Math.sin(actor.pose.tip), number)
+      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.ledge.value, actor.aboveBoard, rules.around ? frontShown(actor.pose) : 0), number)
       else traits.setXYZW(index, ...look.traits, number + (rules.hasPictures && actor.hasFocus ? FOCUS : 0))
     }
   }
@@ -179,18 +181,23 @@ export class ItemInstances {
 
   writeShares(actor: Actor) {
     if (actor.drawn.length === 0) return
-    const { part, look, index } = bodyOf(actor)
+    const { part, rules, look, index } = bodyOf(actor)
     const hasText = this.atlas.find(actor.printed)?.isPainted === true
     const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : 1
-    part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(look.shares ?? [0, 0]))
+    part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(rules.sharesAt?.(look, frontShown(actor.pose)) ?? look.shares ?? [0, 0]))
     for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXYZW(each.index, hasText ? 1 : 0, 0, ...(each.look.shares ?? [0, 0]))
   }
 
   writeMatrices(actor: Actor) {
     const { pose, isAway } = actor
     for (const { part, rules, look, index } of actor.drawn) {
-      const shown = isAway ? 0 : !rules.shownOn || !actor.hasFront ? 1 : rules.shownOn === 'front' ? frontShown(pose) : 1 - frontShown(pose)
-      writePose(part.mesh.instanceMatrix.array, index, pose, shown, ...look.offset)
+      const { array } = part.mesh.instanceMatrix
+      const shown = isAway ? 0 : !rules.shownOn ? 1 : actor.hasFront ? frontShown(pose) : 0
+      const around = rules.around?.(actor.place.book, frontShown(pose))
+      if (around) {
+        writePose(array, index, pose, shown, around.x, look.offset[1], around.z)
+        turnPart(array, index, around)
+      } else writePose(array, index, pose, shown, ...look.offset)
     }
   }
 
@@ -213,12 +220,16 @@ export class ItemInstances {
   }
 
   /** The matrix, the size, and the solid parts of the item that the graphics card draws. */
-  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; stand: { matrix: number[]; box: ItemBox } | null; cut: number } {
-    const { part: { mesh, sizes, traits }, index } = bodyOf(actor)
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; stand: { matrix: number[]; box: ItemBox } | null; cut: number; prints: { front: number; edge: number }; ribbon: number[] | null } {
+    const { part: { mesh, sizes, traits, shares }, index } = bodyOf(actor)
     const size: [number, number, number] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
     return {
       // The number of the area that cuts the item, or `FREE`.
       cut: traits.getW(index) & 3,
+      // What is on the front, see `shares` in `bookMaterial.ts`, and how much of the text on the edge is there.
+      prints: { front: shares.getX(index), edge: shares.getY(index) },
+      // The matrix of the ribbon.
+      ribbon: actor.drawn.filter(({ rules }) => rules.around).map(({ part: { mesh: { instanceMatrix } }, index }) => Array.from(instanceMatrix.array.slice(index * 16, index * 16 + 16)))[0] ?? null,
       matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)),
       size,
       boxes: this.kind.boxesOf({ thickness: size[0], height: size[1], depth: size[2] }),
@@ -296,13 +307,13 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, [from, to]: ItemBox): n
 /** The raised bands and the headbands stand out of the size of the book. */
 const BANDS_MM = 5
 /** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. */
-const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 12 }
+const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 24 }
 
 /** The shader makes the item from the size of the instance, see `bookMaterial.ts`. */
 export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
   setReach(mesh, {
     looks: ['atlasRect', 'coverRect', 'shares'],
-    boxOf: (_, index, box) => {
+    boxOf: ({ instanceMatrix }, index, box) => {
       const [width, height, depth] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
       box.min.set(-BANDS_MM, -BANDS_MM, -depth - BANDS_MM)
       box.max.set(width + BANDS_MM, height + BANDS_MM, BANDS_MM)
@@ -310,9 +321,11 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
       if (depth > 1) return
       // A ribbon of silk bends to the floor on a lying book, and it hangs away from the spine of a tipped one.
       const isSilk = depth > 0 && depth < 1
-      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? 0.8 * height : 0), Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl + (isSilk ? RIBBON.hang : 0)]
+      // Over the head of a lying book it stands on its edge, so it is higher than the head by a half of its width. Its end goes out to the edge of the board.
+      const toBoardEdge = Math.max(0, -(instanceMatrix.array[index * 16 + 14] ?? 0))
+      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? height : 0), RIBBON.curl + (isSilk ? Math.max(RIBBON.hang, toBoardEdge) : Math.abs(traits.getZ(index)) * RIBBON.depth)]
       box.min.set(-across - 1, -height - RIBBON.end, -out)
-      box.max.set(width + across + 1, 1, out)
+      box.max.set(width + across + 1, 1 + (isSilk ? width / 2 : 0), out)
     },
     rangeOf: (_, index) => {
       // A book that flies to a hidden board, or through the room, isn't cut at its own height.
@@ -323,5 +336,15 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
   })
 }
 
-/** How much of the stand and of the marks on the front is there: they unfold while the item turns its front to the reader. */
+/** Turns a part around the upright axis of its item, at its own origin. @param deep the size of the part from the back to the front */
+function turnPart(array: { [index: number]: number }, index: number, { angle, deep }: { angle: number; deep: number }) {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+  for (let row = index * 16; row < index * 16 + 3; row++) {
+    const [across, out] = [array[row] ?? 0, array[row + 8] ?? 0]
+    array[row] = cos * across - sin * out
+    array[row + 8] = (sin * across + cos * out) * deep
+  }
+}
+
+/** How far an item turned its front to the reader, from 0 to 1. The stand unfolds with it, and the ribbon goes around the head. */
 const frontShown = ({ yaw }: Pick<Pose, 'yaw'>) => smooth(0.5, 1, Math.sin(-yaw))
