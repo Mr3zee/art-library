@@ -1,4 +1,4 @@
-import { clicked, failing, filled, inTurn, keyed, labelOf, objectOf, openBook, openLabel, pointOf, press, pressed, removeShelf, word } from '../drives.ts'
+import { clicked, failing, filled, inTurn, keyed, labelOf, objectOf, openBook, openLabel, pointOf, press, pressed, removeShelf, removeShelves, word } from '../drives.ts'
 import { neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -93,9 +93,18 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Where the books go', go: inTurn(openLabel('Classics'), word('Take the shelf away')) }], motions: [],
   },
   {
-    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
-    states: [{ name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
-    motions: [{ name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
+    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels from near', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
+    states: [
+      { name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) },
+      { name: 'Five labels', url: '/?books=300', go: inTurn(removeShelves(5), pressed('old-labels')) },
+      { name: 'Ten labels', url: '/?books=300', go: inTurn(removeShelves(10), pressed('old-labels')) },
+      { name: 'The question before a tear', go: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')) },
+    ],
+    motions: [
+      { name: 'The reader goes near', how: 'Press the ring.', before: removeShelf('Ideas'), play: pressed('old-labels') },
+      { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
+      { name: 'Hung up again', how: 'Press "Hang it up again".', before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
+    ],
   },
   {
     ...FLAT, id: 'paper-crate-strip', isWide: true, name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],

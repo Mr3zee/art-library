@@ -12,6 +12,7 @@ import { at } from '../objects/parts.ts'
 import { addKnot, STRING_MM } from '../objects/ringForm.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
+import { SOLID } from '../solids.ts'
 import { describeMove } from '../useLabels.ts'
 import { fitLabel } from './fitLabel.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
@@ -331,6 +332,7 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
     addKnot(threads, side * hole, tag / 2 - 3, 0)
   }
   const twine = new Mesh(threads.build(), materials.twine)
+  twine.userData[SOLID] = true
   const hanging = new Group()
   hanging.add(...sheet.parts, twine)
   // The tag is behind the holder. The hand pulls it down from there, and on the way back it goes up again. Its words ride on it, see `papers.css`.

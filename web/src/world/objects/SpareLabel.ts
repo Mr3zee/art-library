@@ -2,6 +2,7 @@ import { Box3, Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { behind } from '../room.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { WALL_Z } from './parts.ts'
@@ -83,6 +84,7 @@ export class SpareLabel implements Body {
     }
     this.together = [new Mesh(join(secondHolder, firstHolder), materials.holder), new Mesh(join(secondString, firstString), materials.twine)]
     this.swinging.add(...this.together)
+    for (const string of [secondString, firstString, this.together[1]]) if (string) string.userData[SOLID] = true
     this.showParts()
     this.group.add(new Mesh(buildPin(), materials.brass), this.swinging)
     this.group.traverse((object) => {

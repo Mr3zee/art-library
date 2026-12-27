@@ -36,7 +36,8 @@ async function carry(page: Page, title: string, steps: readonly string[], place:
 async function openRing(page: Page, papers = '[role="dialog"]') {
   await rest(page)
   await page.locator(RING).press('Enter')
-  await expect(page.locator(papers).locator('button.old-label').first()).toBeFocused()
+  // The newest label hangs lowest.
+  await expect(page.locator(papers).locator('button.old-label').last()).toBeFocused()
   await rest(page)
 }
 
@@ -91,7 +92,7 @@ test('an old label goes away for good in two steps, and the first one can be tak
   await openRing(page)
   const all = fan(page).locator('button.old-label')
   await expect(all).toHaveCount(2)
-  await expect(all.first()).toHaveAccessibleName('Classics, 14 books')
+  await expect(all.last()).toHaveAccessibleName('Classics, 14 books')
   await word(page, 'Throw it away').click()
   await expect(fan(page).locator('.label-tag p')).toHaveText('Classics can’t come back after this. Its books stay where they are.')
   await page.keyboard.press('Escape')
@@ -102,7 +103,7 @@ test('an old label goes away for good in two steps, and the first one can be tak
   await expect(all).toHaveCount(1)
   await expect(announced(page)).toHaveText('The label Classics is gone.')
   await rest(page)
-  await expect(page.locator('[data-half]')).toHaveCount(0)
+  expect(await page.evaluate(() => window.room.engine.objects.oldLabels.fallen.length)).toBe(0)
   await expect(shelf(page, 'Other worlds', 34)).toHaveCount(1)
 
   await word(page, 'Throw it away').click()
@@ -197,7 +198,7 @@ test('the label touches nothing on its way to the ring and back, with books in t
   await open(page, 0)
   await expectSolid(page, 'the first label goes to the ring', () => removeShelf(page, 'Ideas', 'Other worlds'))
   await expectSolid(page, 'the second label goes to the ring', () => removeShelf(page, 'Classics', 'Other worlds'))
-  await expectSolid(page, 'the ring comes to the reader and goes back', async () => {
+  await expectSolid(page, 'the reader goes near to the ring and back', async () => {
     await openRing(page)
     await page.keyboard.press('Escape')
     await expect(page.locator('.old-labels')).toHaveCount(0)
@@ -208,7 +209,7 @@ test('the label touches nothing on its way to the ring and back, with books in t
     await word(page, 'Tear it up').click()
     await rest(page)
   })
-  await expectSolid(page, 'the duster comes while the ring goes back', async () => {
+  await expectSolid(page, 'the duster comes while the reader leaves the ring', async () => {
     await page.locator('[data-object="duster"]').press('Enter')
     await expect(page.locator('.old-labels')).toHaveCount(0)
     await rest(page)
@@ -227,7 +228,7 @@ test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async 
   await removeShelf(page, 'Classics', 'Other worlds')
   await openRing(page)
   await expect(fan(page).getByRole('button', { name: 'Classics, 14 books' })).toBeFocused()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
   await expect(fan(page).getByRole('button', { name: 'Ideas, 8 books' })).toBeFocused()
   await expect(fan(page).getByRole('button', { name: 'Ideas, 8 books' })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
@@ -235,7 +236,7 @@ test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async 
   await expect(page.locator(RING)).toBeFocused()
   await page.keyboard.press('Enter')
   await rest(page)
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
   await word(page, 'Hang it up again').press('Enter')
   await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
   await expect(page.locator(RING)).toHaveAccessibleName('Ring with 1 old label')

@@ -92,6 +92,15 @@ export const openLabel = (shelf: string): Drive => async (page) => { await press
 /** Removes a shelf, and its books go to the first shelf of the list. Its label goes to the ring. */
 export const removeShelf = (shelf: string): Drive => inTurn(openLabel(shelf), word('Take the shelf away'), chooseShelf)
 
+/** Removes so many shelves with books, from the second one on. The keyboard does it, because a shelf can be out of the view. */
+export const removeShelves = (count: number): Drive => inTurn(...Array.from({ length: count }, (): Drive => async (page) => {
+  const books = await page.locator('.mirror section').evaluateAll((all) => all.map((each) => each.querySelectorAll('[data-item]').length))
+  const at = books.findIndex((size, index) => index > 0 && size > 0)
+  await page.locator('[data-object^="label "]').nth(at).press('Enter')
+  await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+  await page.locator('.targets').getByRole('button').first().press('Enter')
+}))
+
 export const chooseShelf: Drive = (page) => page.locator('.targets').getByRole('button').first().click()
 
 /** Lets the frames pass until nothing moves. */

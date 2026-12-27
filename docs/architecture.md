@@ -1742,12 +1742,15 @@ Papers in front of the reader:
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
-  The pin of the ring is always in the wall, also without a ring. `ringForm.ts` has the forms of the pin, of the ring, and of all strings, so the ring on
-  the wall, the ring in front of the reader, and the spare labels hang in the same way.
+  The hook of the ring is always in the wall, also without a ring (`tagRing.ts`). The ring has ten tags of card, and each tag hangs on a short loop of string.
+  An old label is the paper strip that it was on its shelf. It is tucked into two slits of a tag and never changes its form (`tagForm.ts`). `planTags`
+  (`ringPlan.ts`) gives the places of the tags: each strip is visible below the tag in front of it. At rest, the ring is three drawings: the brass, the
+  strings, and the papers.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
-- `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
-  The strings go from the knot of the ring over the edge of a label, through its holes, and on to the tag. A torn label has an uneven edge with fibers (`tornLabel.ts`), and its
-  words take the same line (`tearLine.ts`). The halves bend and swing in the air until they are below the window. The empty ring then leaves up, out of the window.
+- `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the
+  words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
+  and the camera goes to the label with the focus. A tear goes through a tag and its strip below the eyelet. The large part bends, turns, and falls
+  (`tornTag.ts`), and the stub stays on its loop. The empty ring then leaves up with its stubs. A later ring has new tags.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
