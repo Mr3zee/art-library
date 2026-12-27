@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
+import { BLOCK, Spine } from './bookForms.ts'
 import { AJAR, backOf, bendOf, layFlap, openBackOf, pointAt, styleOf } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
@@ -111,4 +112,20 @@ void test('an opened envelope is as wide and as high as a shut one, and only its
     assert.ok(Math.abs(shut.min[axis] - open.min[axis]) < 0.2 && Math.abs(shut.max[axis] - open.max[axis]) < 0.2, axis)
   }
   assert.ok(open.max.z > shut.max.z + 2)
+})
+
+void test('in an open book, the cloth goes in a slope from board to board and stays behind the pages', () => {
+  const spine = new Spine()
+  for (const share of [0.1, 0.5, 0.9]) {
+    const left = BLOCK * share
+    const plane = BLOCK - left + 2
+    spine.set(plane, left, Math.PI)
+    const points = pointsOf(spine.geometry)
+    // The outer sides of the two boards are the back of the pages.
+    const [right, other] = [0, plane - left - 2]
+    const lowest = Math.min(right, other)
+    for (const { x, z } of points) assert.ok(z < (x > 0 ? right : other) + 1.1, `share ${String(share)}: ${String(x)} ${String(z)}`)
+    assert.ok(points.every(({ x, z }) => Math.abs(x) < 3.2 && z > lowest - 0.6))
+  }
+  spine.dispose()
 })

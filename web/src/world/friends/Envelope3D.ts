@@ -108,7 +108,7 @@ export class Envelope3D {
     this.open = { now: spec.isSealed ? 0 : AT_AJAR, target: 0 }
     const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
-      const made = new Mesh(geometry, materials.indexCard)
+      const made = new Mesh(geometry, materials.letter)
       made.castShadow = made.receiveShadow = true
       return made
     }
@@ -159,6 +159,11 @@ export class Envelope3D {
       side(-1, (long) => [0, long], TINT.gum, 0.04),
       side(-1, (long) => [0, Math.max(0, long - GUM)], TINT.lining, 0.18),
     ])
+  }
+
+  /** The letter takes the light of the pages on its way out of the rack. @param share from 0 in the rack to 1 in front of the reader */
+  comeNear(share: number) {
+    this.spec.materials.setLetterInHand(smooth(0, 0.8, share))
   }
 
   /** The sheet comes out. */

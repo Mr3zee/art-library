@@ -264,7 +264,11 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
         engine.objects.letters?.bringNear(0)
         engine.objects.addressBook.setCovered([])
       },
-      onWay: (value: number) => { latest.onWay(value) },
+      onWay: (value: number) => {
+        latest.onWay(value)
+        // Only the rack is in the light of the room. The address book and the way down are near to the reader.
+        envelope.comeNear(flight.isAtRack ? value : 1)
+      },
       // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
       route: (value: number) => (flight.isAtRack ? fromWall(value) : { across: value, deep: value }),
       onPlace: () => {

@@ -23,6 +23,21 @@ export type SharedMaterials = ReturnType<typeof createSharedMaterials>
 /** All materials that the things in a room can have. A room brings its own furniture and items. */
 export type Materials = SharedMaterials & FurnitureMaterials & ItemMaterials
 
+/**
+ * The light of a paper that goes from the room to the reader. In its rack it is a thing of the room, and it is as dark as the things beside it.
+ * In front of the reader it has all the light of the pages. `setShare` tells how much of this light it has, from 0 to 1.
+ */
+function nightInHand(night: NightUniforms) {
+  let inHand = 0
+  const uniforms: NightUniforms = {
+    uNight: { get value() { return night.uNight.value * inHand } },
+    uNightPage: night.uNightPage,
+    uDayPage: { get value() { return night.uDayPage.value * inHand } },
+    uOwnLight: { get value() { return inHand } },
+  }
+  return { uniforms, setShare: (share: number) => { inHand = share } }
+}
+
 /** The light of the night on a page: the color of the moon, a little paler, with the brightness of the token. */
 function nightPage(tokens: Tokens): Color {
   const color = new Color(tokens['color.moon']).lerp(new Color(1, 1, 1), 0.2)
@@ -57,15 +72,8 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
   /** The light of the cards whose color `setNear` changes. */
   const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
-  /** How much of the light of the pages the address book has: none in its rack, and all of it in front of the reader. */
-  let inHand = 0
-  const bookNight: NightUniforms = {
-    uNight: { get value() { return night.uNight.value * inHand } },
-    uNightPage: night.uNightPage,
-    uDayPage: { get value() { return night.uDayPage.value * inHand } },
-    // In its rack, the book is a thing of the room, and it is as dark as the letters beside it.
-    uOwnLight: { get value() { return inHand } },
-  }
+  const { uniforms: bookNight, setShare: setBookInHand } = nightInHand(night)
+  const { uniforms: letterNight, setShare: setLetterInHand } = nightInHand(night)
   let nearness = 1
   /** The shader multiplies the page by the color, so a brighter color needs a darker page. */
   const lightLowPages = () => {
@@ -148,6 +156,11 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: bookNight },
     ),
+    /** A letter on its way between the rack of the friends and the reader. */
+    letter: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: letterNight },
+    ),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
@@ -223,8 +236,8 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     lightPages,
     setNearness,
     bookNight,
-    /** @param share the part of the way of the address book to the reader, from 0 to 1 */
-    setBookInHand: (share: number) => { inHand = share },
+    setBookInHand,
+    setLetterInHand,
     floorEnd,
     /** Each atlas with the pictures of many items needs this, see `limitVersions`. */
     keepItemsApart: (atlas: Texture) => { limitVersions(renderer, atlas) },
