@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
 import { BLOCK, Spine } from './bookForms.ts'
-import { AJAR, backOf, bendOf, layFlap, openBackOf, pointAt, styleOf } from './envelopeForm.ts'
+import { AJAR, backOf, bendOf, formOf, layFlap, openBackOf, pointAt, styleOf } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -36,6 +36,8 @@ void test('a wire has the same thickness in its bend', () => {
 
 void test('two envelopes have different flaps, and one envelope always has the same one', () => {
   assert.deepEqual(styleOf('a'), styleOf('a'))
+  const link = (time: string) => formOf({ id: `password-link-${time}`, kind: 'PASSWORD_LINK_USED' })
+  assert.equal(link('2026-01-02T03:04:05Z'), link('2026-01-02T03:04:06.7Z'))
   const flaps = new Set(['a', 'b', 'c', 'd', 'e'].map((id) => styleOf(id).flap.toFixed(4)))
   assert.equal(flaps.size, 5)
 })

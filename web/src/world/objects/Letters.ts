@@ -44,12 +44,15 @@ const SEED_TINT = 0.93 + hash(21, 1, 5) * 0.14
 
 export interface WaitingLetter {
   id: string
+  /** The same text gives the same envelope, see `formOf`. */
+  form: string
   /** The reader didn't open it yet. */
   isNew: boolean
 }
 
 interface Entry {
   id: string
+  form: string
   isNew: boolean
   mesh: Mesh
   /** The shadow on the chute. In the rack, a letter has the shadow that is painted on the one before it. */
@@ -124,8 +127,8 @@ export class Letters implements Body {
     if (shown.length === entries.length && shown.every(({ id, isNew }, index) => entries[index]?.id === id && entries[index].isNew === isNew)) return
     if (!this.isCalm()) return
     const known = new Map(entries.map((entry) => [entry.id, entry]))
-    const next = shown.map(({ id, isNew }, index) => {
-      const entry = known.get(id) ?? this.create(id, index)
+    const next = shown.map(({ id, form, isNew }, index) => {
+      const entry = known.get(id) ?? this.create(id, form, index)
       known.delete(id)
       entry.isNew = isNew
       return entry
@@ -142,12 +145,12 @@ export class Letters implements Body {
     this.start()
   }
 
-  private create(id: string, index: number): Entry {
-    const mesh = this.add(buildEnvelope(id))
+  private create(id: string, form: string, index: number): Entry {
+    const mesh = this.add(buildEnvelope(form))
     const { around } = SHADOW
     const shadow = new Mesh(new PlaneGeometry(ENVELOPE.width + 2 * around, ENVELOPE.height + 2 * around), this.shade)
     this.group.add(shadow)
-    return { id, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), open: 0, state: 'in' }
+    return { id, form, isNew: true, mesh, shadow, slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), open: 0, state: 'in' }
   }
 
   private start() {
@@ -206,7 +209,7 @@ export class Letters implements Body {
     const { letters, floor, rise } = this.plan
     const entry = this.entries.find((each) => each.id === id)
     const [slot, lift] = entry ? [entry.slot.value, entry.lift.value] : [0, rise]
-    return new Vector3(letters.left + FIRST_X + slot * STEP.x + shiftOf(id) + ENVELOPE.width / 2, floor + lift + ENVELOPE.height / 2, this.depthOf(slot) + ENVELOPE.thickness)
+    return new Vector3(letters.left + FIRST_X + slot * STEP.x + (entry ? shiftOf(entry.form) : 0) + ENVELOPE.width / 2, floor + lift + ENVELOPE.height / 2, this.depthOf(slot) + ENVELOPE.thickness)
   }
 
   private depthOf(slot: number) {
@@ -287,20 +290,20 @@ export class Letters implements Body {
   }
 
   private place(entry: Entry) {
-    const { id, mesh, shadow, slot, lift, askew, isNew } = entry
+    const { form, mesh, shadow, slot, lift, askew, isNew } = entry
     // Only the front letter and one that is above the others have space for an open flap.
     const free = Math.max(1 - slot.value, (lift.value - FREE_MM / 2) / (FREE_MM / 2))
     const open = isNew ? 0 : Math.round(Math.min(1, Math.max(0, free)) * FLAP_STEPS) / FLAP_STEPS
     if (open !== entry.open) {
       entry.open = open
       mesh.geometry.dispose()
-      mesh.geometry = buildEnvelope(id, open * AJAR)
+      mesh.geometry = buildEnvelope(form, open * AJAR)
     }
     const { letters, floor } = this.plan
     const turn = askew.value * ASKEW
     // It stands on its lower corner, which is the right one when it leans to the right.
     const up = Math.max(0, -Math.sin(turn)) * ENVELOPE.width
-    mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x + shiftOf(id), floor + lift.value + up, this.depthOf(slot.value))
+    mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x + shiftOf(form), floor + lift.value + up, this.depthOf(slot.value))
     mesh.rotation.z = turn
     shadow.position.copy(mesh.position).add(SHADOW_PLACE)
   }
@@ -331,7 +334,7 @@ const SHADOW_PLACE = new Vector3(ENVELOPE.width / 2 + SHADOW.x, ENVELOPE.height 
 /** A flap that is a little open changes its form in so many steps. */
 const FLAP_STEPS = 24
 /** How far a letter stands beside its place. */
-const shiftOf = (id: string) => (styleOf(id).tint - 0.93) * (UNEVEN / 0.07)
+const shiftOf = (form: string) => (styleOf(form).tint - 0.93) * (UNEVEN / 0.07)
 
 function remove({ mesh, shadow }: Entry) {
   shadow.geometry.dispose()
@@ -341,9 +344,9 @@ function remove({ mesh, shadow }: Entry) {
 }
 
 /** The back of an envelope with its flaps. Its lower left back corner is the origin. */
-function buildEnvelope(id: string, turn = 0): BufferGeometry {
+function buildEnvelope(form: string, turn = 0): BufferGeometry {
   const { width, height, thickness } = ENVELOPE
-  const style = styleOf(id)
+  const style = styleOf(form)
   const paper = new SolidBuilder()
   paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.4, grain: 'x', seed: 21, tint: PAPER_TINT.body * style.tint / SEED_TINT })
   const [back, ...flap] = turn > 0 ? openBackOf(style, thickness, turn) : backOf(style, thickness)

@@ -11,8 +11,14 @@ export interface EnvelopeStyle {
   tint: number
 }
 
-export function styleOf(id: string): EnvelopeStyle {
-  const number = Array.from(id).reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 7)
+/**
+ * What gives an envelope its form. The form is the same at each visit. The id of the letter about a password link has a time in it, and the demo makes
+ * this letter again at each start. An account never has two of these letters, so its kind is enough.
+ */
+export const formOf = ({ id, kind }: { id: string; kind: string }): string => (kind === 'PASSWORD_LINK_USED' ? kind : id)
+
+export function styleOf(form: string): EnvelopeStyle {
+  const number = Array.from(form).reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 7)
   return { flap: ENVELOPE.flap - 0.07 * hash(number, 1, 3), tip: 0.05 + 0.22 * hash(number, 2, 3), tint: 0.86 + 0.14 * hash(number, 3, 3) }
 }
 

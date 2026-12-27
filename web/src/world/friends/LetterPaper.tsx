@@ -6,7 +6,7 @@ import { t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { styleOf } from '../objects/envelopeForm.ts'
+import { formOf, styleOf } from '../objects/envelopeForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
@@ -237,13 +237,14 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   }, [flight, isAtRack])
   const [build] = useState(() => (materials: Materials) => {
     if (!engine) return { parts: [], dispose: () => undefined }
+    const form = formOf(letter)
     const envelope = new Envelope3D({
       materials,
       motor: engine.motor,
       width: width / UNIT,
       height: height / UNIT,
-      style: styleOf(letter.id),
-      seed: letter.id.length + (letter.id.codePointAt(letter.id.length - 1) ?? 0),
+      style: styleOf(form),
+      seed: form.length + (form.codePointAt(form.length - 1) ?? 0),
       isSealed: engine.objects.letters?.isSealed(letter.id) ?? true,
       depth: () => depthOf(rect),
       onShow: (outline) => {

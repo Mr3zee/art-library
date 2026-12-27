@@ -111,6 +111,17 @@ test('letters that wait at the start stand in the rack before the shutter goes u
   expect(await page.evaluate(() => Reflect.get(window, 'falls') as number[])).toEqual([])
 })
 
+test('the envelopes in the rack have the same form each time that the room loads', async ({ page }) => {
+  const formOfRack = () => page.evaluate(() => ((window.room.engine.objects.letters?.group.children ?? []) as Mesh[]).filter(({ visible }) => visible).map(({ geometry }) => Array.from(geometry.getAttribute('position').array, (value) => value.toFixed(3)).join(' ')))
+  await openHome(page)
+  expect(await rack(page)).toHaveLength(SHOWN)
+  const first = await formOfRack()
+  expect(first.length).toBeGreaterThan(0)
+  await openHome(page)
+  // The complete list is long, so a failure says only whether it is equal.
+  expect((await formOfRack()).join() === first.join()).toBe(true)
+})
+
 test('the letters that wait at the start are no news, also when their answers come one after the other', async ({ page }) => {
   await page.addInitScript(() => {
     const said: string[] = []
