@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Shape, Vector3 } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at, facing } from '../../objects/parts.ts'
 import { extrude } from '../../objects/shapes.ts'
 import { GRAIN_TILE, type SolidBuilder } from '../../objects/SolidBuilder.ts'
@@ -207,13 +208,21 @@ export function tuftedLeather(): BufferGeometry {
   return geometry
 }
 
+/** Joins the equal points of a small piece. The brass goes to the graphics card in one frame, when the reader first comes near the chair. */
+export function joinPoints(geometry: BufferGeometry): BufferGeometry {
+  const joined = mergeVertices(geometry)
+  geometry.dispose()
+  return joined
+}
+
 /** The wheel of a castor: its radius, the half of its width, and the space to the cheeks of the fork. */
 const CASTOR = { radius: 5.6, half: 2.3, space: 0.5, cheek: 1.1 }
 
 /** A brass wheel with a round tread between the two cheeks of a fork, which turns under a cup on the foot of the chair. */
 export function addCastor(brass: SolidBuilder, place: Matrix4) {
   const { radius, half, space, cheek } = CASTOR
-  const tread = [[0, -half], [1.5, -half], [2, -half + 0.6], [radius - 1.7, -half + 0.6], [radius - 1.1, -half], [radius - 0.45, -half + 0.35], [radius, 0]] as const
+  // The fork covers the hub, so the wheel is flat there.
+  const tread = [[0, -half + 0.6], [radius - 1.7, -half + 0.6], [radius - 1.1, -half], [radius - 0.45, -half + 0.35], [radius, 0]] as const
   brass.add(turned([...tread, ...tread.slice(0, -1).toReversed().map(([r, y]) => [r, -y] as const)], 22), chain(place, facing(0, radius, 0)))
   for (const side of [-1, 1]) {
     const inner = side > 0 ? half + space : -half - space - cheek
@@ -223,9 +232,10 @@ export function addCastor(brass: SolidBuilder, place: Matrix4) {
     shape.lineTo(3.6, 12.2)
     shape.lineTo(-3.6, 12.2)
     shape.lineTo(-1.9, radius)
-    brass.add(extrude(shape, cheek, 0.25, 1).translate(0, 0, inner), place, 0.92)
+    brass.add(joinPoints(extrude(shape, cheek, 0.25, 1).translate(0, 0, inner)), place, 0.92)
     // The head of the axle.
-    brass.add(turned([[1.25, 0], [1.1, 0.45], [0.6, 0.75], [0, 0.8]], 8), chain(place, at(0, radius, side * (half + space + cheek)), turnX((side * Math.PI) / 2)))
+    brass.add(turned([[1.25, 0], [0.9, 0.6], [0, 0.8]], 8), chain(place, at(0, radius, side * (half + space + cheek)), turnX((side * Math.PI) / 2)))
   }
-  brass.add(turned([[0, 11.4], [4.6, 11.4], [5, 11.9], [5, 12.7], [3.2, 13.2], [3.2, 13.8], [6.6, 14.2], [7.4, 14.8], [7.4, 17.4], [7.9, 18], [7.9, 19], [7.3, 19.4], [6.8, 19.4]], 20), place)
+  // The cup ends in the wood of the foot.
+  brass.add(turned([[4.6, 11.4], [5, 11.9], [5, 12.7], [3.2, 13.2], [3.2, 13.8], [6.6, 14.2], [7.4, 14.8], [7.4, 17.4], [7.9, 18], [7.9, 19.2]], 20), place)
 }

@@ -6,7 +6,7 @@ import { at, facing } from '../../objects/parts.ts'
 import { extrude, slab, tube } from '../../objects/shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
-import { addCastor, chain, FIELD, pad, type Point, puffAt, roundOutline, SEAT, TUFT, TUFTS, tuftedLeather, turnX, turnY } from './chairForm.ts'
+import { addCastor, chain, FIELD, joinPoints, pad, type Point, puffAt, roundOutline, SEAT, TUFT, TUFTS, tuftedLeather, turnX, turnY } from './chairForm.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 
 /** The body of the chair without its arms, and the height of its lower edge. */
@@ -120,7 +120,7 @@ function layTop(geometry: BufferGeometry): BufferGeometry {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 12), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [1.95, 1.4], [0, 2]], 12), chain(place, facing(x, y, z))) }
 
   // Its upper edge is in the cushion, which gives way.
   add(soften(slab({ width: width - 34, height: 62 + SUNK, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
@@ -203,7 +203,7 @@ function addOpenBook(cover: SolidBuilder, pages: SolidBuilder, brass: SolidBuild
   }
   const spine = chain(place, at(0, top - 2.4, 0))
   cover.add(soften(extrude(arch(6), depth, 0.3, 2)).translate(0, 0, -depth / 2), spine)
-  for (const z of [-22, -19.6, 19.6, 22]) brass.add(soften(extrude(arch(6.35), 0.7, 0.1, 1)).translate(0, 0, z - 0.35), spine)
+  for (const z of [-22, -19.6, 19.6, 22]) brass.add(joinPoints(soften(extrude(arch(6.35), 0.7, 0.1, 1))).translate(0, 0, z - 0.35), spine)
 }
 
 /** The end of the room beside the shelves of the wishlist: a place to read. */
