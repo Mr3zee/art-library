@@ -148,6 +148,11 @@ export function ownOf(element: Pick<WorldElement, 'parts' | 'items' | 'itemsOf' 
   if (fit !== undefined) return { parts: fit, hasItems: false }
   const hasItems = ({ items, itemsOf }: Partial<Chosen>) => typeof items === 'function' || itemsOf !== undefined
   const parts = shown.parts ?? element.parts
+  // An item has no parts. The furniture and the objects beside it, for example the crate, are never the item.
+  if (element.parts.length === 0 && hasItems(element)) {
+    const own = parts.filter((part) => !/^(objects\.|piece:)/.test(part))
+    return own.length < parts.length ? { parts: own, hasItems: true } : undefined
+  }
   // A state or a motion that shows more than the element has the other things around it.
   if (element.parts.length === 0 || !element.parts.every((part) => parts.includes(part))) return undefined
   const isMore = parts.length > element.parts.length || (hasItems(shown) && !hasItems(element))

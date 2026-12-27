@@ -12,6 +12,12 @@ import type { ShownItem } from './pick.ts'
 import { maskOf } from './mask.ts'
 import { forgetWords, wordsInRoom } from './words.ts'
 
+/** A layer with buttons over the whole window, for example over the open travel case. It is no paper, and the room has the words below it. */
+const isLayer = (paper: HTMLElement) => {
+  const { left, top, right, bottom } = paper.getBoundingClientRect()
+  return left <= 0 && top <= 0 && right >= window.innerWidth && bottom >= window.innerHeight
+}
+
 /** A rectangle of the window in CSS pixels. */
 export interface Rect {
   left: number
@@ -444,7 +450,7 @@ export class Stand {
     own.updateMatrixWorld()
     const things = this.meshes.map(({ mesh }) => mesh)
     // The papers of an open item have the picture of their words in the room.
-    const words = isPlain ? [] : this.papers.filter((paper) => !paper.closest('[data-picture]') && !paper.querySelector('[data-picture]')).map((paper) => wordsInRoom(paper, own, things, density * 2))
+    const words = isPlain ? [] : this.papers.filter((paper) => !isLayer(paper) && !paper.closest('[data-picture]') && !paper.querySelector('[data-picture]')).map((paper) => wordsInRoom(paper, own, things, density * 2))
     this.sideLight.position.copy(camera.position).sub(middle).normalize()
     try {
       this.draw(camera, width, height, density, isLit && !isPlain ? [...words, this.sideLight] : words)

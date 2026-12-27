@@ -40,4 +40,7 @@ void test('a thing that only a motion or the frame adds is around the element, a
   assert.equal(ownOf(strip, { parts: ['objects.lamp'] }), undefined, 'The motion shows another part of the element.')
   assert.deepEqual(ownOf({ parts: ['objects.rack', 'objects.book'], items: [], fit: ['objects.book'] }, {}), { parts: ['objects.book'], hasItems: false })
   assert.deepEqual(ownOf({ parts: ['piece:bookcase'], items: some, fit: 'items' }, {}), { parts: [], hasItems: true })
+  const book = { parts: [], items: some }
+  assert.equal(ownOf(book, {}), undefined)
+  assert.deepEqual(ownOf(book, { parts: ['pulled', 'objects.crate', 'piece:cart'] }), { parts: ['pulled'], hasItems: true }, 'The open book is the element, and the crate and the cart are not.')
 })

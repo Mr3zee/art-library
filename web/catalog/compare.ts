@@ -91,6 +91,8 @@ export async function compareShoots(desk: Page, before: Shoot, after: Shoot): Pr
         found.hasOtherView ||= own.width !== each.width || own.height !== each.height
         continue
       }
+      // Only the catalog has a new view of an old state, for example a wall from the side.
+      if (last.some((other) => seen(other).of === seen(each).of)) continue
       // A state with a new name isn't a new state.
       let isKnown = false
       for (const other of gone) isKnown ||= seen(other).view === seen(each).view && seen(other).light === seen(each).light && (await isEqual(other, each))

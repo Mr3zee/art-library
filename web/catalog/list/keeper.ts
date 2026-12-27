@@ -14,6 +14,9 @@ const atKeeper = inTurn(atDesk, pressed('keeper-key'))
 /** The demo has one account, and it is an administrator. The product tells the room in the same way that the role is gone. The lamp stays on. */
 const loseRole: Drive = (page) => page.evaluate(() => {
   const keeper = window.room.engine.extras.get('keeper') as unknown as { update: (state: { isKeeper: boolean; isAtKeeper: boolean; tag: string }) => void }
+  const update = keeper.update.bind(keeper)
+  // The demo keeps the role. So each later update of the page also has to say that the role is gone, or the board comes back.
+  keeper.update = () => { update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }) }
   keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
