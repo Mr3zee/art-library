@@ -63,7 +63,8 @@ export class TextSheet {
         paintPaper(context, text)
         context.restore()
       }
-      this.rects.push([x / canvas.width, 1 - (y + text.height * density) / canvas.height, (text.width * density) / canvas.width, (text.height * density) / canvas.height])
+      const aside = context && text.isInkCentered ? inkAside(context, { x, y, width: text.width * density, height: text.height * density }) : { x: 0, y: 0 }
+      this.rects.push([(x + aside.x) / canvas.width, 1 - (y + aside.y + text.height * density) / canvas.height, (text.width * density) / canvas.width, (text.height * density) / canvas.height])
     })
     this.texture = new CanvasTexture(canvas)
     this.texture.colorSpace = SRGBColorSpace
@@ -74,6 +75,40 @@ export class TextSheet {
   rectOf(index: number) {
     return this.rects[index] ?? ([0, 0, 1, 1] as const)
   }
+}
+
+/** An edge of a letter with less ink than this part of the darkest ink isn't seen. */
+const FAINT = 0.1
+
+/**
+ * How far the middle of the ink is beside the middle of its paper, in pixels. Browsers print letters only on complete pixels, so the ink is up to
+ * half a pixel too high or too low. A label is small in the picture and large in the room, and the reader sees that. So the paper shows a part of
+ * the picture that is this far beside its place.
+ */
+function inkAside(context: CanvasRenderingContext2D, paper: { x: number; y: number; width: number; height: number }) {
+  const [left, top, columns, rows] = [Math.floor(paper.x), Math.floor(paper.y), Math.ceil(paper.width), Math.ceil(paper.height)]
+  const { data } = context.getImageData(left, top, columns, rows)
+  const [inColumns, inRows] = [new Float64Array(columns), new Float64Array(rows)]
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const at = (row * columns + column) * 4
+      // The first pixel has the color of the paper.
+      const ink = Math.hypot(...[0, 1, 2].map((part) => (data[at + part] ?? 0) - (data[part] ?? 0)))
+      inColumns[column] = Math.max(inColumns[column] ?? 0, ink)
+      inRows[row] = Math.max(inRows[row] ?? 0, ink)
+    }
+  }
+  const strongest = Math.max(...inRows)
+  if (strongest === 0) return { x: 0, y: 0 }
+  // The edge of a letter covers only a part of its last pixel, and that part says where the edge is.
+  const middleOf = (inks: Float64Array) => {
+    const shares = [...inks].map((ink) => ink / strongest)
+    const [first, last] = [shares.findIndex((share) => share > FAINT), shares.findLastIndex((share) => share > FAINT)]
+    return (first + 1 - (shares[first] ?? 0) + last + (shares[last] ?? 0)) / 2
+  }
+  // Farther aside, the paper shows the one beside it.
+  const near = (pixels: number) => Math.max(-GAP / 2, Math.min(GAP / 2, pixels))
+  return { x: near(left + middleOf(inColumns) - paper.x - paper.width / 2), y: near(top + middleOf(inRows) - paper.y - paper.height / 2) }
 }
 
 const LINE = 1.16

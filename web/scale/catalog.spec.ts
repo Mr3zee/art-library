@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
+import { Box3, BufferGeometry, Float32BufferAttribute, Mesh, Raycaster, Vector3, type InstancedMesh } from 'three'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
@@ -694,6 +695,9 @@ const PICTURE = (() => {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 })()
 
+/** The height of the free part of a label in the picture "One drawer, shut" of the element catalog, in pixels. */
+const LABEL_IN_CATALOG = { books: 85, films: 149 }
+
 for (const room of ['books', 'films'] as const) test(`the letters are in the middle of the label of each drawer: ${room}`, async ({ page }) => {
   await page.goto(`/?room=${room}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
@@ -726,6 +730,8 @@ for (const room of ['books', 'films'] as const) test(`the letters are in the mid
         across: ((across.from + across.to) / 2 + firstColumn - left) / width - 0.5,
         up: ((down.from + down.to) / 2 + firstRow - top) / height - 0.5,
         share: (down.to - down.from) / height,
+        top: (down.from + firstRow - top) / height,
+        bottom: (down.to + firstRow - top) / height,
       }
     })
   })
@@ -736,30 +742,51 @@ for (const room of ['books', 'films'] as const) test(`the letters are in the mid
     expect(Math.abs(across), `drawer ${String(index)}, from left to right`).toBeLessThan(0.02)
     expect(Math.abs(up), `drawer ${String(index)}, from top to bottom`).toBeLessThan(0.02)
   }
-  // The reader looks at the drawers from above. A frame far in front of the paper covers more of its upper part, and the letters look too high.
-  const offsets = await page.evaluate(() => {
+  // The reader looks at the drawers from above, and the frame stands in front of the paper. So the part of the paper that shows comes from the lines of sight.
+  const { eye, brass, paper, places } = await page.evaluate(() => {
     const { engine } = window.room
     const { drawers } = engine.objects
-    const meshes = Reflect.get(drawers, 'meshes') as import('three').InstancedMesh[]
-    const [brass, label] = [meshes[1]?.geometry, meshes.at(-1)?.geometry]
-    if (!brass || !label) throw new Error('The drawers have no frame or no label.')
-    label.computeBoundingBox()
-    const { min, max } = label.boundingBox ?? {}
-    if (!min || !max) throw new Error('The label has no size.')
-    const [middle, half] = [(min.y + max.y) / 2, (max.y - min.y) / 2]
-    const position = brass.getAttribute('position')
-    // The frame is beside the label, and the knob is below it.
-    const around = Array.from({ length: position.count }, (_, index) => ({ y: position.getY(index), z: position.getZ(index) })).filter(({ y }) => Math.abs(y - middle) < half + 2)
-    const front = Math.max(...around.map(({ z }) => z))
-    const lip = around.filter(({ z }) => z > front - 0.6)
-    const low = lip.filter(({ y }) => y < middle - half / 2).reduce((a, b) => (b.y > a.y ? b : a))
-    const high = lip.filter(({ y }) => y > middle + half / 2).reduce((a, b) => (b.y < a.y ? b : a))
-    const x = (min.x + max.x) / 2
-    return drawers.hotspots.map(({ box }) => {
-      const seen = (y: number, z: number) => engine.project(box.min.x + x, box.min.y + y, z).y
-      const [below, above] = [seen(low.y, low.z), seen(high.y, high.z)]
-      return (seen(middle, min.z) - (below + above) / 2) / (below - above)
-    })
+    const meshes = Reflect.get(drawers, 'meshes') as InstancedMesh[]
+    const [frame, label] = [meshes[1], meshes.at(-1)]
+    if (!frame || !label) throw new Error('The drawers have no frame or no label.')
+    const cornersOf = ({ geometry }: InstancedMesh) => {
+      const position = geometry.getAttribute('position')
+      return Array.from(geometry.index?.array ?? Array.from({ length: position.count }, (_, index) => index)).flatMap((index) => [position.getX(index), position.getY(index), position.getZ(index)])
+    }
+    const { camera } = engine.rig
+    camera.updateWorldMatrix(true, false)
+    label.updateWorldMatrix(true, false)
+    return {
+      eye: camera.matrixWorld.elements.slice(12, 15),
+      brass: cornersOf(frame),
+      paper: cornersOf(label),
+      places: Array.from({ length: drawers.count }, (_, index) => [0, 1, 2].map((axis) => (label.matrixWorld.elements[12 + axis] ?? 0) + (label.instanceMatrix.array[index * 16 + 12 + axis] ?? 0))),
+    }
   })
-  for (const [index, offset] of offsets.entries()) expect(Math.abs(offset), `drawer ${String(index)}, in the opening of its frame`).toBeLessThan(0.012)
+  const frame = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(brass, 3)))
+  const { min, max } = new Box3().setFromArray(paper)
+  const middle = new Vector3().addVectors(min, max).divideScalar(2)
+  for (const [index, place] of places.entries()) {
+    const from = new Vector3().fromArray(eye).sub(new Vector3().fromArray(place))
+    const isFree = (y: number) => {
+      const way = new Vector3(middle.x, y, middle.z).sub(from)
+      return new Raycaster(from, way.clone().normalize(), 0, way.length() - 0.001).intersectObject(frame).length === 0
+    }
+    expect(isFree(middle.y), `drawer ${String(index)}, the middle of its label shows`).toBe(true)
+    const endOf = (end: number) => {
+      let [free, covered] = [middle.y, end]
+      for (let step = 0; step < 24; step++) {
+        const y = (free + covered) / 2
+        if (isFree(y)) free = y
+        else covered = y
+      }
+      return free
+    }
+    const [top, bottom] = [endOf(max.y), endOf(min.y)]
+    const ink = labels[index] ?? { top: 0, bottom: 0 }
+    const pixels = LABEL_IN_CATALOG[room] / (top - bottom)
+    const above = (top - (max.y - ink.top * (max.y - min.y))) * pixels
+    const below = (max.y - ink.bottom * (max.y - min.y) - bottom) * pixels
+    expect(Math.abs(above - below), `drawer ${String(index)}, ${above.toFixed(1)} pixels free above the letters and ${below.toFixed(1)} below`).toBeLessThan(1)
+  }
 })
