@@ -111,13 +111,20 @@ export const FRIENDS: readonly WorldElement[] = [
 async function visitMila(page: Parameters<Drive>[0]) {
   await goTo(page, 'mila')
   await page.getByRole('heading', { name: 'Library of Mila Stern' }).waitFor({ state: 'attached' })
-  await page.waitForFunction(() => {
-    const door = window.room.engine.extras.get('door')
-    return door !== undefined && 'progress' in door && door.progress === 1
-  })
+  await doorIsAt(page, 1)
 }
 
 async function nobodyAnswers(page: Parameters<Drive>[0]) {
   await goTo(page, 'lee')
   await page.locator('.door-note [role="alert"]').waitFor()
+  // The first door waits for its shaders, and the room is at rest in this time.
+  await doorIsAt(page, 0)
+}
+
+/** @param place 0 for the shut door, and 1 for the open one */
+async function doorIsAt(page: Parameters<Drive>[0], place: number) {
+  await page.waitForFunction((wanted) => {
+    const door = window.room.engine.extras.get('door')
+    return door !== undefined && 'progress' in door && door.progress === wanted
+  }, place)
 }

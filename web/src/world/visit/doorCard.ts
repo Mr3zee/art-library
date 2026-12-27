@@ -5,8 +5,8 @@ import { joinGeometries } from '../objects/joinGeometries.ts'
 
 /** The cut edge of the card looks to the side, so it is darker than the front. */
 const EDGE_TINT = 0.74
-/** A fiber for so many square millimeters. */
-const AREA = 60
+/** A fiber for so many square millimeters. The reader sees the card from far away, so its fibers are larger than the ones of a card in the hand. */
+const AREA = 105
 const PIECES = 4
 
 /**
@@ -29,9 +29,9 @@ function buildFibers({ width, height, thickness }: { width: number; height: numb
   const count = Math.round((width * height) / AREA)
   for (let fiber = 0; fiber < count; fiber++) {
     const part = (salt: number) => hash(fiber, salt, 41)
-    const [long, angle, bend, wide] = [0.9 + part(4) * 2.4, part(3) * Math.PI, (part(8) - 0.5) * 1.6, 0.05 + part(7) * 0.05]
+    const [long, angle, bend, wide] = [2.2 + part(4) * 4.6, part(3) * Math.PI, (part(8) - 0.5) * 1.6, 0.13 + part(7) * 0.1]
     const [x, y] = [(part(1) - 0.5) * (width - 8), (part(2) - 0.5) * (height - 8)]
-    const light = part(5) < 0.7 ? 0.93 - part(6) * 0.09 : 1.05
+    const light = part(5) < 0.7 ? 0.88 - part(6) * 0.12 : 1.07
     const start = positions.length / 3
     for (let at = 0; at <= PIECES; at++) {
       const share = at / PIECES - 0.5

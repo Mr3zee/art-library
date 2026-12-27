@@ -139,7 +139,7 @@ because the sender canceled it. The paper then sinks out of the view.
 
 | Part | How it is built |
 |---|---|
-| Chute | A sheet of brass with three pressed ribs and two sides on the back posts of the rack. Four bands with screws and turned feet hold it at the wall. It has no front. Its upper end is above each window. |
+| Chute | A sheet of brass in three riveted parts, with three pressed ribs and two sides on the back posts of the rack. Four bands hold it at the wall. Each band has two rods, and each rod has a round plate with two screws. It has no front. Its upper end is above each window. |
 | Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
 | More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
 | A letter that nobody opened | Its flap is shut. After the reader opened it, the flap stands a little open. The letter in front of it presses the flap flat, so the front letter shows the difference. |
@@ -382,6 +382,7 @@ The door is one leaf of oak with two rows of panels and a flat rail between them
 - The rail hangs on flat arms from the beam above the window, and it has two parts. The mounted part carries the edge of the door that stays in the window
   during a visit. Its end, its first arm, and the first wheel are in view, so the edge never hangs on nothing. It comes down before the door comes, and it
   goes up after the door is away. The part over the window is there only while the wheels roll on it, and the wheels wait at the edge until it is there.
+  Each part has a collar with a pin at the joint.
 - The light on the door is a part of its shader and throws no shadows. So the brass, the card, the note, and the pin have their own soft ones (`softShade.ts`).
 - The holder slides along the rail to the middle of the window after a resize.
 - The card in the holder has the size of the reader's card at the front desk, at most the window without 28 px. A long address goes on in the next line, and

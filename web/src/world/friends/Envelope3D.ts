@@ -20,6 +20,8 @@ const FLAP = (tokens['motion.open'] / 1000) * 0.62
 const FALL = (tokens['motion.open'] / 1000) * 0.66
 const LETS_GO = FLAP * 0.9
 const WHOLE_WAY = LETS_GO + FALL
+/** The letter has all the light of the pages after this part of its way. It is in front of the rack then, see `fromWall`. */
+const NEAR = 0.25
 /** The time at which `smooth` gives `AJAR`. */
 const AT_AJAR = FLAP * 0.2444
 /** The inner side has a darker lining, and the strip of the gum at the edge of the flap is bare. */
@@ -163,7 +165,8 @@ export class Envelope3D {
 
   /** The letter takes the light of the pages on its way out of the rack. @param share from 0 in the rack to 1 in front of the reader */
   comeNear(share: number) {
-    this.spec.materials.setLetterInHand(smooth(0, 0.8, share))
+    // It leaves the patch of moonlight on the rack at once, so its own light comes early. Otherwise it would get darker first.
+    this.spec.materials.setLetterInHand(smooth(0, NEAR, share))
   }
 
   /** The sheet comes out. */
