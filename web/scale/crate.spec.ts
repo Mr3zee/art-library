@@ -69,7 +69,7 @@ test('the crate of the films names its cans and its cases, and the letters on th
     }
   })
   await openCrate(page, 3, 0, 'films')
-  await expect(group(page)).toHaveAttribute('aria-label', 'Crate for cans to give away, 2 cans and 1 case')
+  await expect(group(page)).toHaveAttribute('aria-label', 'Crate for cans and cases to give away, 2 cans and 1 case')
   await expectSolid(page, 'the first pull', () => press(page, 'crate-ring'))
   expect(await stateOf(page)).toMatchObject({ tag: '2 cans and 1 case will fall', isGapOpen: true })
   await expect(strip(page)).toContainText('2 cans and 1 case will fall.')
@@ -79,14 +79,49 @@ test('the crate of the films names its cans and its cases, and the letters on th
     const { written } = window as unknown as { written: { line: string; size: number }[] }
     const { scale } = engine.project(engine.room.crate.x, engine.room.floor + 50, engine.objects.crate.hotspot.box.max.z)
     // Only the tag has these words, each on a line without the full stop of the strip.
-    return written.filter(({ line }) => /^(\d+ (cans?|cases?)( and| will fall)?|and \d+ cases?|\d+ cases?|will fall)$/.test(line)).map(({ line, size }) => ({ line, size: size * scale }))
+    return written.filter(({ line }) => /^(\d+ (cans?|cases?)( and| will fall)?|and \d+ cases?|\d+ cases?|will fall|No space( for( this)?)?|(for )?this (can|case)|can|case)$/.test(line)).map(({ line, size }) => ({ line, size: size * scale }))
   })
   expect(lines.length).toBeGreaterThan(20)
+  for (const word of [/can$/, /case$/]) expect(lines.filter(({ line }) => /^(for |this |can$|case$)/.test(line) && word.test(line))).not.toEqual([])
   expect(lines.filter(({ size }) => size < LEAST_SIZE)).toEqual([])
   await press(page, 'crate-ring')
   await rest(page)
   await expect(announced(page)).toHaveText('2 cans and 1 case fell through the floor.')
   expect(await stateOf(page)).toMatchObject({ tag: 'Give away', isShut: true })
+})
+
+test('the strip and the tag call a can a can, and a case a case', async ({ page }) => {
+  await openCrate(page, 3, 0, 'films')
+  const kindOf = (itemId: string) => page.evaluate((itemId) => (window.room.engine.field.bookOf(itemId)?.case ? 'case' : 'can'), itemId)
+  const things = await Promise.all((await idsOf(page)).map(async (itemId) => ({ itemId, kind: await kindOf(itemId) })))
+  expect(things.map(({ kind }) => kind).sort()).toEqual(['can', 'can', 'case'])
+  for (const { itemId, kind } of things) {
+    await group(page).locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+    await rest(page)
+    await strip(page).getByRole('button', { name: 'Let it fall' }).press('Enter')
+    await rest(page)
+    await expect(strip(page)).toContainText(new RegExp(`The ${kind} is gone for good\\.|Gone for good, with `))
+    expect(await stateOf(page)).toMatchObject({ tag: `1 ${kind} will fall` })
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  await openCrate(page, 'full', 0, 'films')
+  for (const kind of ['can', 'case'] as const) {
+    const thing = await page.evaluate((kind) => {
+      const { engine, openings } = window.room
+      const found = window.room.books.find(({ itemId, area, mode, top, bottom }) => area === 'bookcase' && mode === 'shelf' && top > openings.bookcase.top - 4 && bottom < openings.bookcase.bottom + 4 && Boolean(engine.field.bookOf(itemId)?.case) === (kind === 'case'))
+      return found && { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+    }, kind)
+    if (!thing) throw new Error(`There is no ${kind} in the view.`)
+    const { x, y } = await overCrate(page)
+    await lift(page, thing)
+    await page.mouse.move(x, y, { steps: 10 })
+    await expect.poll(async () => (await stateOf(page)).tag).toBe(`No space for this ${kind}`)
+    await page.mouse.up()
+    await expect(announced(page)).toHaveText(new RegExp(`^(The crate is full\\. Empty it|No space for this ${kind}\\. Empty the crate), or take a can or a case out\\.$`))
+    await expect.poll(async () => (await stateOf(page)).tag).toMatch(/^(Full|Give away)$/)
+    await rest(page)
+  }
 })
 
 test('two quick clicks at the ring are only the first pull', async ({ page }) => {

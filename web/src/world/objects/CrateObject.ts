@@ -9,7 +9,7 @@ import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { allThings } from './crateMixes.ts'
-import type { CrateWords } from './crateWords.ts'
+import { wordOf, type CrateWords, type ThingWord } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
@@ -50,10 +50,11 @@ const RAISED_MM = 60
 
 const REFUSAL_MILLIS = 2600
 const willFall = (things: string) => t('crate.tag.will-fall', { things })
+const noSpace = (word: ThingWord) => t('crate.tag.no-space', word)
 /** All texts of the tag, with the size of the letters. */
 const tagTexts = (words: CrateWords) => [
   ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, size: LETTERS.name })),
-  ...[t('crate.tag.no-space', words.kind), ...allThings(words).map(willFall)].map((text) => ({ text, size: LETTERS.words })),
+  ...[...(words.hasCases ? [false, true] : [false]).map((isCase) => noSpace(wordOf(words, isCase))), ...allThings(words).map(willFall)].map((text) => ({ text, size: LETTERS.words })),
 ]
 
 /** A wooden crate for the books that the user gives away. Its bottom is a trapdoor with a brass ring. */
@@ -95,7 +96,8 @@ export class CrateObject implements Body {
   private shownState = ''
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
   private status = { count: 0, isFull: false, falling: '' }
-  private isRefused = false
+  /** The word for the thing that doesn't fit, while the tag says so. */
+  private refused: ThingWord | null = null
   /** The boards hung down, and they aren't back yet. */
   private wasOpen = false
   private ringGoal = 0
@@ -255,7 +257,7 @@ export class CrateObject implements Body {
   /** What the crate says on its tag. */
   private say() {
     const { count, isFull, falling } = this.status
-    const words = this.isRefused ? t('crate.tag.no-space', this.crateWords.kind) : falling ? willFall(falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
+    const words = this.refused ? noSpace(this.refused) : falling ? willFall(falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
     if (this.words === words) return
     this.words = words
     this.motor.start(this.step)
@@ -283,20 +285,20 @@ export class CrateObject implements Body {
     playSound('paper')
   }
 
-  /** A book in the hand is over the crate and doesn't fit. The tag says it. */
-  refuse(isRefused: boolean) {
-    this.isRefused = isRefused
+  /** The book in the hand is over the crate and doesn't fit. The tag says it. `null` takes the words back. */
+  refuse(book: Pick<BookView, 'case'> | null) {
+    this.refused = book && wordOf(this.crateWords, Boolean(book.case))
     this.say()
   }
 
   /** The hand let a book go that doesn't fit. The tag says it a little longer. */
-  shake() {
+  shake(book: Pick<BookView, 'case'>) {
     playSound('refusal')
     this.rock.push(0.5)
     this.touch(1.2)
-    this.refuse(true)
+    this.refuse(book)
     clearTimeout(this.refusalTimer)
-    this.refusalTimer = setTimeout(() => { this.refuse(false) }, REFUSAL_MILLIS)
+    this.refusalTimer = setTimeout(() => { this.refuse(null) }, REFUSAL_MILLIS)
   }
 
   /** Shows the state of the crate. The same state again changes nothing. */

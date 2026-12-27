@@ -509,17 +509,17 @@ export default function World() {
       putBack()
       return
     }
-    const title = findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? ''
+    const book = findBook(view, itemId)?.placed.book ?? engine?.field.bookOf(itemId)
     crateModel.put(itemId)
     const { notice } = crateModel.getSnapshot()
     if (notice?.kind === 'NO_SPACE') {
       crateModel.dismissNotice()
-      engine?.objects.crate.shake()
+      if (book) engine?.objects.crate.shake(book)
       explainReturn(say(notice.message))
       model.putBack()
       return
     }
-    announce(t('crate.in.spoken', { title }))
+    announce(t('crate.in.spoken', { title: book?.title ?? '' }))
     if (next !== null) focus.focusBook(next)
     else focus.giveBack(`crate-book ${itemId}`)
   }

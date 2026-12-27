@@ -5,7 +5,7 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { thingsOf } from '../objects/crateWords.ts'
+import { thingsOf, wordOf } from '../objects/crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -90,7 +90,7 @@ function StripText({ note, words }: { note: StripNote; words: CrateControls['wor
   const { crated, isOpenFloor } = note
   const writing = writingOf(crated)
   const small = isOpenFloor
-    ? writing ? t('crate.strip.card-gone', { writing }) : t('crate.strip.book-gone', words.kind)
+    ? writing ? t('crate.strip.card-gone', { writing }) : t('crate.strip.book-gone', wordOf(words, Boolean(crated.book.case)))
     : crated.origin ? (writing ?? t('crate.strip.empty-card')) : t('crate.strip.shelf-is-gone')
   return (
     <>

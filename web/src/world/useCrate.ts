@@ -81,7 +81,8 @@ export function useCrate({ words, engine, view, model, isElsewhere, announce, fo
   const gap: CrateGap | null = floor === 'CLOSED' ? null : { itemIds: floorItemIds, isAll: raisedId === null || !floorItemIds.includes(raisedId), isFinal }
 
   const nameThings = (itemIds: readonly string[]) => thingsOf(words, itemIds, books)
-  const latest = useLatest({ announce, focusItem })
+  const sayNotEmptied = () => t('crate.not-emptied.spoken', { count: books.length, things: nameThings(books.map(({ book }) => book.itemId)) })
+  const latest = useLatest({ announce, focusItem, sayNotEmptied })
   useEffect(() => {
     if (isElsewhere) model.closeFloor()
   }, [isElsewhere, model])
@@ -103,9 +104,9 @@ export function useCrate({ words, engine, view, model, isElsewhere, announce, fo
   const wasFinal = useRef(false)
   useEffect(() => {
     // The room tells about a book without space when the hand lets it go.
-    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} ${t('crate.not-emptied.spoken', words.kind)}` : text)
+    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} ${latest.sayNotEmptied()}` : text)
     wasFinal.current = isFinal
-  }, [kind, text, isFinal, latest, words])
+  }, [kind, text, isFinal, latest])
 
   const news = kind === 'CHANGED_ELSEWHERE' && !isElsewhere ? (text ?? null) : null
   const openFloor = (itemIds: readonly string[], open: () => void) => {
