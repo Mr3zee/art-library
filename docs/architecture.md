@@ -2055,9 +2055,14 @@ the tests load it, so the app has nothing of it.
 | `look.ts`, `compare.ts` | The rule that says when an element looks different than in the shoot of its last stamp |
 | `review.ts` | The history of an element, and the reason for a new review in words |
 | `staged.ts` | The elements that only the catalog shows in another way, with the reason |
+| `terms.ts`, `terms/` | The dictionary of the names in the reports: the things, the motions, and the words of the work, each with its other names, its meaning, and its elements |
+| `dictionary.ts` | The dictionary on the page, with its search and its small pictures. A small picture is a cut of the sheet of an element, so the page has no more files. |
 
 - `pnpm catalog:shoot` in `web/` takes all pictures into `web/catalog/out`. With IDs, it takes only these: `pnpm catalog:shoot books-lamp can-open`.
   After a stop, `--missing` goes on. An element that fails is red on the page, and the command ends with code 1.
+- Each new element needs an entry in `terms/things.ts`, or a place in the `elements` of an entry. A part of an element with a name of its own gets an entry with `shownIn`.
+  A thing that is decided and not built has `planned` with its decision. Remove `planned` and add the element when the thing is built. No two entries share a name.
+  `terms.test.ts` checks this.
 - An entry never names an item by its ID, because a change of the demo data gives the ID to another item. The shoot of an element fails when the room
   doesn't have the items of the entry, when its items are on two boards, when a motion changes nothing or doesn't end as its `ends` says, or when the near picture shows
   almost only the wall.
