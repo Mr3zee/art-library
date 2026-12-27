@@ -3,8 +3,10 @@ import { t } from '../../texts/texts.ts'
 import { BOOK, COVER_WIDTH } from '../friends/bookPlan.ts'
 import type { Room } from '../room.ts'
 import { hash } from '../../design/noise.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
 import { addScrew, facing, WALL_Z } from './parts.ts'
+import { boxesOf, shadowBox, withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
@@ -35,6 +37,10 @@ const CHUTE = { sheet: 1.4, lip: { bottom: 60.2, height: 3.8 }, top: 560, bands:
 const ROD_FACETS = 12
 /** The sheet is as wide as the space for the letters with its two wires. */
 const SHEET_WIDTH = LETTERS_MM + 2 * WIRE
+/** A box in a round wire is so much smaller at each side, in parts of the wire. */
+const ROUND = 0.15
+/** A piece that isn't larger, such as the round end of a wire, throws no shadow of its own. */
+const SMALL_MM = 3
 const INNER_BOOK = COVER_WIDTH + BOOK.over + 2 * FREE
 
 /** The two spaces of the rack in millimeters of the room. */
@@ -68,6 +74,8 @@ export class FriendsRack implements Body {
     const { left, right, book, letters } = planRack(room)
     const { top } = room.bookcase
     const brass = new SolidBuilder()
+    /** The drops, the rivets, the screws, and the flat plates. Nobody sees their shadow. */
+    const small = new SolidBuilder()
     const front = BACK_Z + WIRE + DEPTH
     const half = WIRE / 2
     const [foot, z] = [top + FLOOR.radius, { back: BACK_Z + half, front: front + half }]
@@ -89,10 +97,16 @@ export class FriendsRack implements Body {
     for (const x of posts) addWire(brass, [[x, foot, z.front], [x, side, z.front], [x, side, z.back]], ROD.radius, ROD.bend)
     const rail = top + HEIGHT.front - half
     for (const depth of [z.back, z.front]) addWire(brass, [[first, rail, depth], [last, rail, depth]], ROD.radius)
-    addSolder(brass, [...posts.flatMap((x): [number, number, number][] => [[x, rail, z.back], [x, rail, z.front], [x, side, z.back]]), [middle, arch, z.back]], ROD.solder)
-    if (hasChute) addChute(brass, top, letters)
-    const mesh = new Mesh(brass.build(), materials.brass)
-    mesh.castShadow = mesh.receiveShadow = true
+    addSolder(small, [...posts.flatMap((x): [number, number, number][] => [[x, rail, z.back], [x, rail, z.front], [x, side, z.back]]), [middle, arch, z.back]], ROD.solder)
+    const casters: Box3[] = []
+    if (hasChute) casters.push(addChute(brass, small, top, letters))
+    const wires = brass.build()
+    for (const box of boxesOf(wires)) {
+      const size = box.getSize(new Vector3())
+      if (Math.max(size.x, size.y, size.z) > SMALL_MM) casters.push(box.expandByVector(size.multiplyScalar(-ROUND)))
+    }
+    const mesh = withPlainShadow(joinGeometries([wires, small.build()]), casters.map(shadowBox), materials.brass)
+    mesh.receiveShadow = true
     this.group.add(mesh)
     this.hotspot = {
       order: 1,
@@ -107,7 +121,8 @@ export class FriendsRack implements Body {
   }
 }
 
-function addChute(brass: SolidBuilder, top: number, { left, right, front }: { left: number; right: number; front: number }) {
+/** @returns the box in the sheet, for its shadow. The box doesn't reach into the ribs, or it would throw a shadow on the flat sheet. */
+function addChute(brass: SolidBuilder, small: SolidBuilder, top: number, { left, right, front }: { left: number; right: number; front: number }): Box3 {
   const { sheet, lip, bands, ear, foot: plate } = CHUTE
   const foot = top + HEIGHT.post - WIRE / 2
   const height = top + CHUTE.top - foot
@@ -118,12 +133,12 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
   }
   const behind = BACK_Z - sheet
   const back = pressedSheet(left - WIRE, top + lip.bottom + lip.height / 2, SHEET_WIDTH, CHUTE.top - lip.bottom - lip.height / 2, JOINTS.map((joint) => top + joint))
-  brass.add(back, new Matrix4(), (x, y) => sheen(y - top) * (1 - 0.3 * Math.exp(-Math.min(x - left + WIRE, right + WIRE - x) / 2.5)), 9)
+  small.add(back, new Matrix4(), (x, y) => sheen(y - top) * (1 - 0.3 * Math.exp(-Math.min(x - left + WIRE, right + WIRE - x) / 2.5)), 9)
   back.dispose()
   for (const joint of JOINTS) {
     for (const share of [0.08, 0.37, 0.63, 0.92]) {
       const rivet = new Matrix4().makeScale(1, 1, RIVET.height / RIVET.radius).setPosition(left - WIRE + share * SHEET_WIDTH, top + joint + RIVET.up, BACK_Z)
-      brass.add(new SphereGeometry(RIVET.radius, 12, 6), rivet, 1.04)
+      small.add(new SphereGeometry(RIVET.radius, 12, 3, 0, 2 * Math.PI, 0, Math.PI / 2).rotateX(Math.PI / 2), rivet, 1.04)
     }
   }
   // The lower edge of the sheet is rolled around a rod, whose ends go through the two sides.
@@ -133,21 +148,22 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
   for (const y of bands) {
     brass.plate({ x: left - WIRE - ear, y: top + y, z: behind - 1.6, width: wide, height: 8, depth: 1.6, bevel: 0.5, round: 3.9, corners: 6 })
     for (const x of [left - WIRE - ear / 2, right + WIRE + ear / 2]) {
-      addScrew(brass, x, top + y + 4, behind, 2.1, x)
+      addScrew(small, x, top + y + 4, behind, 2.1, x)
       // A turned rod carries the band. Its foot is a round plate with two screws in the wall.
       const long = behind - 1.6 - WALL_Z
       // They are two pieces: with the plate, the thin rod would get the facets of a wide one.
       const place = facing(x, top + y + 4, WALL_Z)
-      brass.add(turned([[plate.radius, 0], [plate.radius, plate.thickness], [0, plate.thickness]]), place)
+      small.add(turned([[plate.radius, 0], [plate.radius, plate.thickness], [0, plate.thickness]]), place)
       brass.add(turned([[3.6, plate.thickness], [3.6, 6], [2.4, 6.6], [2.4, long - 5], [3.2, long - 4.4], [3.2, long]], ROD_FACETS), place)
-      for (const side of [-1, 1]) addScrew(brass, x, top + y + 4 + side * plate.screw, WALL_Z + plate.thickness, 1.9, x + side)
+      for (const side of [-1, 1]) addScrew(small, x, top + y + 4 + side * plate.screw, WALL_Z + plate.thickness, 1.9, x + side)
     }
   }
+  return new Box3(new Vector3(left - WIRE, roll, behind + 0.2), new Vector3(right + WIRE, top + CHUTE.top, BACK_Z - 0.3))
 }
 
 /** The ribs of the sheet, in parts of its width. */
 const RIBS = [0.24, 0.5, 0.76]
-const SHEET_ROWS = 10
+const SHEET_ROWS = 6
 /**
  * The brush lines go across the sheet. One tile of the brass is as wide as the sheet and about as high as a section, so no stain comes back in it. The
  * values are the sizes of a tile in millimeters, in the texture coordinates before `SolidBuilder.add`.

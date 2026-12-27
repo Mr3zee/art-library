@@ -1,9 +1,10 @@
-import type { BufferGeometry } from 'three'
+import { Box3, Vector3, type BufferAttribute, type BufferGeometry } from 'three'
 import { hash } from '../../design/noise.ts'
 import { smooth } from '../books/pose.ts'
 import { BOOK, COVER_WIDTH } from '../friends/bookPlan.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
+import { shadowBox } from './plainShadow.ts'
 import { GRAIN_TILE } from './SolidBuilder.ts'
 
 /** The pattern of the paper of the pages is so much smaller than on a wall or a box. By night, a large pattern looks like stains. */
@@ -211,13 +212,16 @@ function buildHeadbands(): BufferGeometry {
 }
 
 /** The cloth of the shut book in one geometry. */
-export function buildShut(): BufferGeometry {
+export function buildShut(): { cloth: BufferGeometry; casters: BufferGeometry[] } {
   const { back, front } = buildBoards()
   const spine = new Spine()
   const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry, buildHeadbands()]
-  const merged = joinGeometries(parts)
+  const cloth = joinGeometries(parts)
+  const pages = new Box3(new Vector3(0, 0, board), new Vector3(width, height, board + BLOCK))
+  // The two boards, the spine, and the pages between them, each a little smaller than the piece itself.
+  const casters = [...[back, front, spine.geometry].map((part) => new Box3().setFromBufferAttribute(part.getAttribute('position') as BufferAttribute)), pages].map((box) => shadowBox(box.expandByScalar(-0.3)))
   for (const part of parts) part.dispose()
-  return merged
+  return { cloth, casters }
 }
 
 /** The places over the page, from the fold to the fore edge. They are close at the fold, where the page bends. */

@@ -15,6 +15,7 @@ import { planRack } from './FriendsRack.ts'
 import { Handled } from './handled.ts'
 import type { LiveForm } from './LiveForm.ts'
 import { createPaper } from './paperSheet.ts'
+import { withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -148,7 +149,8 @@ export class AddressBook implements Body {
     this.spineMesh = new Mesh(this.spine.geometry, materials.bookCloth)
     this.ribbon = new Mesh(buildRibbon(RIBBON), materials.bookCloth)
     this.ribbon.name = 'ribbon'
-    this.shut = new Mesh(buildShut(), materials.bookCloth)
+    const shut = buildShut()
+    this.shut = withPlainShadow(shut.cloth, shut.casters, materials.bookCloth)
     this.shutTabs = new Mesh(buildShutTabs(), materials.bookPaper)
     this.shutTabs.position.z = board
     this.back = new Mesh(boards.back, materials.bookCloth)
@@ -158,6 +160,7 @@ export class AddressBook implements Body {
     })
     // The board over the tabs throws their shadow.
     this.shutTabs.castShadow = false
+    this.stacks.right.userData[SOLID] = true
     this.paper = materials.bookPaper
     this.labelPaper = materials.bookLabel
     this.place()
@@ -410,6 +413,8 @@ export class AddressBook implements Body {
     this.holders.right.position.z = plane
     if (!isShut) this.spine.set(plane, left, angle)
     this.shut.visible = this.shutTabs.visible = isShut
+    // The shut book throws the shadow of its pages too.
+    this.stacks.right.castShadow = !isShut
     for (const part of [this.back, this.board, this.spineMesh, this.stacks.left, ...Object.values(this.holders)]) part.visible = !isShut
     if (leaf) leaf.mesh.visible = !isShut
     // The rack has no space below the book, so the ribbon slides out of the pages while the book opens.

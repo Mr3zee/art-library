@@ -113,8 +113,8 @@ const THUMB = { fromRight: 14.5, radius: 5.8 }
  */
 function shade(sheet: Sheet, z: number, reach: number, dark: number, ground: (x: number) => number, soft = 0.36, round = 0): Patch {
   const [x, y, width, height] = [sheet.x + round, sheet.y + round, sheet.width - 2 * round, sheet.height - 2 * round]
-  const steps = [0, 0.25, 0.5, 0.75, 1].map((share) => (share * Math.PI) / 2)
-  const along = range(x, x + width, 3)
+  const steps = [0, 1 / 3, 2 / 3, 1].map((share) => (share * Math.PI) / 2)
+  const along = range(x, x + width, 4)
   const [right, top] = [x + width, y + height]
   // Along the upper and the lower edge, the shadow needs places too: the page isn't as light everywhere, and a leaf that turns bends there.
   const outline = [
