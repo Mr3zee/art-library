@@ -4,7 +4,7 @@ import { layFelt } from '../objects/feltCap.ts'
 import { at, facing } from '../objects/parts.ts'
 import { nearTurned } from '../objects/nearTurned.ts'
 import { extrude, tube } from '../objects/shapes.ts'
-import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
 import { KEY_PLACE } from './keeperPlan.ts'
 import { KEY } from './keyForm.ts'
@@ -30,8 +30,8 @@ export const FOOT = { width: SHOE.width - 3, slab: 2.6, back: -23, front: 8, lip
 export const HOOK = { x: -26, y: 71.2, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0.88 } } as const
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
 export const HANG = { x: HOOK.x, y: HOOK.y + HOOK.arm - KEY.ring.hole - KEY.ring.y, z: KEY.thickHalf + 0.1 } as const
-/** The paper tag with the hole for its string. The string goes up behind the paper, so the tag hangs a little in front of the felt. */
-export const TAG = { x: 14.5, z: 1.15, top: 63.5, width: 48, height: 42, cut: 7, thickness: 0.55, hole: { below: 4.6, radius: 1.5 } } as const
+/** The paper tag with the hole for its string. */
+export const TAG = { x: 14.5, z: 0.5, top: 63.5, width: 48, height: 42, cut: 7, thickness: 0.55, hole: { below: 4.6, radius: 1.5 } } as const
 export const PIN = { y: 71.5, radius: 0.8, front: 3.4 } as const
 /** The string touches the pin here, so the tag swings around this height above its upper edge. */
 export const TAG_HANG = PIN.y + PIN.radius - TAG.top
@@ -73,22 +73,17 @@ export function buildShoe(): BufferGeometry {
   const [low, high, far, near] = [lip.bottom + edge, top - edge, lip.back + edge, front - edge]
   const face = new Shape().moveTo(far, low).lineTo(near - 0.3, low).quadraticCurveTo(near, low, near, low + 0.4)
   face.bezierCurveTo(near, high - 0.7, near - 0.8, high, near - 2, high).lineTo(far, high).closePath()
-  const round = extrude(face, width, edge, 1, 10)
-  const [position, uv] = [round.getAttribute('position'), round.getAttribute('uv')]
-  // `SolidBuilder.add` makes these coordinates smaller.
-  for (let index = 0; index < position.count; index++) uv.setXY(index, (position.getZ(index) / GRAIN_TILE.length) * 10, ((position.getX(index) + position.getY(index)) / GRAIN_TILE.width) * 5)
-  brass.add(round, at(width / 2, 0, 0).multiply(new Matrix4().makeRotationY(-Math.PI / 2)), 1, 891)
+  brass.add(extrude(face, width, edge, 1, 10), at(width / 2, 0, 0).multiply(new Matrix4().makeRotationY(-Math.PI / 2)), 1, 891)
   for (const [from, to] of [[back, bead - channel], [bead + channel, lip.back + 0.1]] as const) {
     brass.block({ x: -width / 2, y: bottom, z: from, width, height: top - bottom, depth: to - from, bevel: 0.1, grain: 'x', seed: 891 })
   }
   brass.block({ x: 0.6 - width / 2, y: roof, z: bead - channel - 1, width: width - 1.2, height: top - roof, depth: 2 * channel + 2, bevel: 0.1, grain: 'x', seed: 891 })
   const shoe = brass.build()
-  // The lines of brushed brass are fine. At the size of the wood, they look like grain.
-  const lines = shoe.getAttribute('uv')
-  for (let index = 0; index < lines.count; index++) lines.setXY(index, lines.getX(index) * BRUSH, lines.getY(index) * BRUSH)
+  // The shoe is polished by the rail. Lines and dull spots on such a low, wide front would look like the grain of wood.
+  const picture = shoe.getAttribute('uv')
+  for (let index = 0; index < picture.count; index++) picture.setXY(index, 0.5, 0.5)
   return shoe
 }
-const BRUSH = 5
 
 /** The foot of the board. Its lower side is on the shoe, and the lower edge of the board is above Z = 0. */
 export function buildFoot(): BufferGeometry {
@@ -143,14 +138,14 @@ const RIM = 0.16
 /** The thick paper of the tag. */
 export function buildTag(): BufferGeometry {
   const paper = new SolidBuilder()
-  paper.add(extrude(tagOutline(RIM), TAG.thickness, RIM, 1, 56), at(0, 0, 0))
+  paper.add(extrude(tagOutline(RIM), TAG.thickness, RIM, 1), at(0, 0, 0))
   return paper.build()
 }
 
 /** The printed face of the tag. The picture covers the complete paper. */
 export function buildTagFace(): BufferGeometry {
   const { width, height, thickness } = TAG
-  const geometry = new ShapeGeometry(tagOutline(RIM + 0.04), 56).translate(0, 0, thickness + 0.03)
+  const geometry = new ShapeGeometry(tagOutline(RIM), 56).translate(0, 0, thickness + 0.02)
   const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
   for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / width + 0.5, position.getY(index) / height + 1)
   geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
@@ -174,15 +169,14 @@ function addTwine(string: SolidBuilder, points: readonly (readonly [number, numb
   }
 }
 
-/** The string goes from its knot down in front of the tag, through the eyelet, and up behind the tag to the knot. Its loop hangs over the pin. It has the origin of the tag. */
+/** The string goes through the eyelet, has a knot above the tag, and hangs over the pin. It has the origin of the tag. */
 export function buildString(): BufferGeometry {
   const string = new SolidBuilder()
   const { x, top, hole, thickness } = TAG
   const eye = top - hole.below
   const front = thickness + 0.75
   const knot = [x, top + 1.5, 0.95] as const
-  const behind = -0.56
-  addTwine(string, [knot, [x - 0.1, top - 0.6, front], [x - 0.1, eye + 1.5, front], [x - 0.05, eye + 0.45, front - 0.15], [x, eye - 0.05, 0.5], [x + 0.05, eye + 0.4, -0.35], [x + 0.1, eye + 1.4, behind], [x + 0.1, top - 0.4, behind], [x + 0.1, top + 0.5, 0], knot])
+  addTwine(string, [[x, eye + 2.2, 0.2], [x, eye + 0.7, 0.05], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
   const over = PIN.y + PIN.radius + 0.55
   addTwine(string, [knot, [x - 1.1, top + 4, 1.1], [x - 1.35, PIN.y - 0.6, 1.4], [x - 0.95, over - 0.45, 1.5], [x, over, 1.5], [x + 0.95, over - 0.45, 1.5], [x + 1.35, PIN.y - 0.6, 1.4], [x + 1.1, top + 4, 1.1], knot])
   string.add(new TorusKnotGeometry(0.72, 0.36, 40, 6, 2, 3), at(...knot))

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Box3, Euler, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Object3D } from 'three'
 import './fakeBrowser.ts'
 
-const { BOARD, buildEyelet, buildFoot, buildFrame, buildString, buildTag, FOOT, HANG, HOOK, KEY_HANG, LEAN, SHOE, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
+const { BOARD, buildEyelet, buildFoot, buildFrame, buildShoe, buildString, buildTag, FOOT, HANG, HOOK, KEY_HANG, LEAN, SHOE, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
 const { BrassKey } = await import('../src/world/keeper/BrassKey.ts')
 const { KEY_PLACE, keyShare } = await import('../src/world/keeper/keeperPlan.ts')
 const { KeyTagPaper } = await import('../src/world/keeper/KeyTagPaper.ts')
@@ -166,6 +166,17 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   const gap = KEY_PLACE.atKeeper - KEY_PLACE.halfWidth - rail.left
   assert.ok(gap > 0 && gap <= 1, `The shoe is ${String(gap)} mm from the stop.`)
   assert.equal(SHOE.width, 2 * KEY_PLACE.halfWidth)
+})
+
+void test('each face of the shoe looks out of the brass', () => {
+  const shoe = buildShoe()
+  const [corners, normal, order] = [cornersOf(shoe), shoe.getAttribute('normal'), shoe.getIndex()]
+  for (let index = 0; index < (order?.count ?? 0); index += 3) {
+    const [a = 0, b = 0, c = 0] = [0, 1, 2].map((step) => order?.getX(index + step) ?? 0)
+    const [one, two, three] = [corners[a], corners[b], corners[c]].map((corner) => corner ?? new Vector3()) as [Vector3, Vector3, Vector3]
+    const out = two.clone().sub(one).cross(three.clone().sub(one))
+    if (out.length() > 1e-4) assert.ok(out.dot(new Vector3().fromBufferAttribute(normal, a)) > 0, `A face looks into the shoe at ${one.toArray().join()}.`)
+  }
 })
 
 void test('a thing without its back looks the same from each side where the camera can be', () => {

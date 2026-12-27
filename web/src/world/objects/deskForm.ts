@@ -66,9 +66,10 @@ function addStave(wood: SolidBuilder, from: number, to: number, back: number, fr
 }
 
 /** A half of the narrow joint between the ends of two boards, and its floor, which is wider because the reader looks into the joint from the side. */
-const JOINT = { half: 0.3, wide: 5, deep: 0.5 }
+const JOINT = { half: 0.35, wide: 5, behind: 14, deep: 0.5 }
 function addJoint(wood: SolidBuilder, x: number, back: number, front: number) {
-  wood.add(new PlaneGeometry(2 * JOINT.wide, front - back).rotateX(-Math.PI / 2), at(x, -JOINT.deep, (back + front) / 2), 0.16)
+  const far = Math.max(DESK.back, back - JOINT.behind)
+  wood.add(new PlaneGeometry(2 * JOINT.wide, front - far).rotateX(-Math.PI / 2), at(x, -JOINT.deep, (far + front) / 2), 0.22)
 }
 
 /**
@@ -84,7 +85,7 @@ function buildNose(): BufferGeometry {
   for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * FINER.along * 10, uv.getY(index) * FINER.across * 5)
   return nose
 }
-const FINER = { along: 4.3, across: 4 }
+const FINER = { along: 4.3, across: 2.6 }
 
 /** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
 export function addDesk(wood: SolidBuilder) {

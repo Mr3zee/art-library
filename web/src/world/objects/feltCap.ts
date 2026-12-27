@@ -4,10 +4,10 @@ import { SolidBuilder } from './SolidBuilder.ts'
 /** The panels of the cap are a little full between their seams, in parts of the radius. They go only outward, so the bell doesn't come through them. */
 const FULL = 0.075
 const PANELS = 5
-/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell. The felt lies on the dome and on the button. */
+/** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell. The felt goes over the dome and the button as a tent. */
 const OUTLINE = [
-  [21.8, 0.9], [23, 0.6], [24.4, 1.9], [24.8, 3.8], [23.8, 5.8], [22, 6.4], [22.2, 8], [21.4, 11.4], [18.8, 15.6], [14.4, 19.8], [9.8, 22.8],
-  [7.2, 25], [6.3, 27.6], [6.4, 30], [6.1, 31.8], [5.3, 33.4], [3.9, 34.6], [2, 35.2], [0, 35.4],
+  [21.8, 0.9], [23, 0.6], [24.4, 1.9], [24.8, 3.8], [23.8, 5.8], [22, 6.4], [22.2, 8], [21.5, 11.4], [19.4, 15.8], [16.2, 20.2], [12.8, 24.2],
+  [9.9, 28], [7.7, 31.2], [5.6, 33.6], [3.2, 35], [1.4, 35.4], [0, 35.5],
 ] as const
 /** The parts around the cap. Each seam is on one of their lines. */
 const ROUND = 80
@@ -37,8 +37,8 @@ const seamAt = (panel: number) => Math.PI / 2 + ((5 / ROUND) * Math.PI * 2) + (p
 
 /** The place on the cap at an angle, for a point of its outline. */
 function placeOn(r: number, y: number, angle: number): Vector3 {
-  // The brim stays round, so the panels start above it. On the button, the felt is tight.
-  const share = Math.min(1, Math.max(0, (y - 6.4) / 6)) * (1 - 0.85 * smooth(y, 19, 27))
+  // The brim stays round, so the panels start above it. They end at the point of the cap.
+  const share = Math.min(1, Math.max(0, (y - 6.4) / 6)) * (1 - 0.7 * smooth(y, 22, 34))
   const full = 1 + FULL * share * Math.sqrt(Math.abs(Math.sin(((angle - seamAt(0)) * PANELS) / 2)))
   return new Vector3(r * full * Math.cos(angle), y, r * full * Math.sin(angle))
 }
@@ -74,7 +74,7 @@ export function capStitches(): BufferGeometry {
   const stitch = (points: readonly Vector3[], radius: number) => {
     thread.add(new TubeGeometry(new CatmullRomCurve3([...points]), 8, radius, 6), new Matrix4(), 0.74)
   }
-  const line = outline().filter(({ y }, index) => index > 10 && y < 24)
+  const line = outline().filter(({ y }, index) => index > 10 && y < 33)
   const step = 2.9
   for (let panel = 0; panel < PANELS; panel++) {
     const seam = seamAt(panel)

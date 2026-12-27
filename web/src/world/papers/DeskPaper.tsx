@@ -17,6 +17,9 @@ interface DeskPaperProps {
   children: ReactNode
 }
 
+/** The visible part of a card that has only its head. The words below the head start lower. */
+const HEAD_MM = 28
+
 /**
  * The words on a paper of the desk. The paper is a part of the 3D scene, and the words ride on it: each frame of a motion
  * moves both. The desk and the other card hide the words where they hide the paper.
@@ -34,7 +37,7 @@ export function DeskPaper({ engine, name, className, size, unit, isInert, onPoin
       current.style.transform = `matrix(${axes.join(', ')}, ${(x - width / 2).toFixed(2)}, ${(y - height / 2).toFixed(2)})`
       const [top, bottom] = [hiddenTop, hiddenBottom].map((part) => Math.min(size.height, part) * unit) as [number, number]
       current.style.clipPath = top === 0 && bottom === 0 ? 'none' : `inset(${top.toFixed(1)}px -2px ${bottom.toFixed(1)}px -2px)`
-      current.dataset['low'] = String(bottom > height * 0.65)
+      current.dataset['low'] = String(height - bottom < HEAD_MM * unit)
       current.dataset['covered'] = String(isCovered)
       current.dataset['gone'] = String(top + bottom >= height - 0.5)
     })

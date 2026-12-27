@@ -256,11 +256,11 @@
   text-overflow: ellipsis;
 }
 
-/* The line below the ink is a border, because a shadow of a turned box also draws thin lines at its sides. */
+/* The line below the ink lies on the printed line. It is a border, because a shadow of a turned box also draws thin lines at its sides. */
 .card-line :is(input, .card-ink) {
   box-sizing: content-box;
-  height: calc(var(--u) * 15);
-  margin: 0 0 calc(var(--u) * -0.9);
+  height: calc(var(--u) * 15.5);
+  margin: 0 0 calc(var(--u) * -1.4);
   padding: 0;
   border: solid transparent;
   border-width: 0 0 calc(var(--u) * 0.9);

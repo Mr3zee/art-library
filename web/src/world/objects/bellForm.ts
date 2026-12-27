@@ -42,14 +42,16 @@ const buttonParts = (times = 1) => [nearTurned([[1.55, 20], [1.55, 28.7], [1.9, 
 
 /**
  * Hands and cloths polish the rolled rim, so it is brighter than the dome. By night, the room has little light for the metal, and this thin line and
- * the one at the edge of the button show the form of the bell.
+ * the one at the edge of the button show the form of the bell. The upper half of the dome looks to the dark ceiling. The cloth goes over it too, so it
+ * gets brighter to the top, and the reader sees brass there and not a black ball.
  */
 const polish = (x: number, y: number, z: number) => {
-  const { radius, rim } = BELL.dome
-  const isRim = Math.hypot(x, z) > radius - 0.6 && y < rim + 1.3
-  return isRim ? POLISHED : 1
+  const { radius, rim, top } = BELL.dome
+  if (y < rim + 1.3) return Math.hypot(x, z) > radius - 0.6 ? POLISHED : 1
+  return y > top - 0.6 ? POLISHED : 1 + (CLEAN - 1) * Math.min(1, (y - rim - 1.3) / (0.6 * (top - rim)))
 }
 const POLISHED = 2.6
+const CLEAN = 3.6
 
 function buildParts(parts: readonly BufferGeometry[]): SolidBuilder {
   const builder = new SolidBuilder()

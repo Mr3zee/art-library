@@ -62,7 +62,7 @@ export async function placeOf(page: Page, pick: Pick): Promise<Point> {
   return place
 }
 
-const takePointerAway: Drive = (page) => page.mouse.move(12, 320)
+export const takePointerAway: Drive = (page) => page.mouse.move(12, 320)
 
 /** A right click turns an item to its next position. */
 export const turned = (pick: Pick): Drive => async (page) => {
