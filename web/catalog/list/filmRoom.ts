@@ -79,7 +79,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-spare-label', name: 'Spare orange tapes on the wall', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: ROOM, parts: ['objects.spareLabel'], ground: 'wall', states: [{ name: 'On the nail' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-old-labels', name: 'Ring with old tapes', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts'], url: ROOM, parts: ['objects.oldLabels'], ground: 'wall',
+    ...NO_WORDS, id: 'films-old-labels', name: 'Ring with old tapes', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts', 'world/objects/ringPlan.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts'], url: ROOM, parts: ['objects.oldLabels'], ground: 'wall',
     states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
   },
   {
