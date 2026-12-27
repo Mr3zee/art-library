@@ -40,6 +40,9 @@ export function keyAway({ width, plan }: { width: number; plan: Pick<DeskPlan, '
   return Math.max(KEY_PLACE.atCard, half + KEY_PLACE.halfWidth + BEYOND)
 }
 
+/** The board and its shadow are at the right of the window. @param away the place of `keyAway` */
+export const isOutOfView = (x: number, away: number): boolean => x >= away - BEYOND
+
 export const nearestStop = (stops: readonly number[], x: number): number =>
   stops.reduce((best, stop) => (Math.abs(stop - x) < Math.abs(best - x) ? stop : best))
 

@@ -62,7 +62,7 @@ function belowLabel(x: number, y: number): number {
 }
 
 /** A board in its cloth. Its inner corners are at the joint, where the cloth of the spine begins. */
-function buildBoard(z: number, hasLabel: boolean): BufferGeometry {
+function buildBoard(z: number, hasLabel: boolean, hasInside: boolean): BufferGeometry {
   const { bevel, round, corner } = EDGE
   const [left, right, low, high] = [JOINT.width - 0.4, COVER_WIDTH, -over, height + over]
   const turns = Array.from({ length: corner + 1 }, (_, step) => ((step / corner) * Math.PI) / 2)
@@ -99,10 +99,10 @@ function buildBoard(z: number, hasLabel: boolean): BufferGeometry {
       Object.assign(spot, { x: x - outX * inside, y: y - outY * inside, z: z + deep, tint: 1.1 - 0.1 * (inside / bevel) })
     },
   }
-  const { geometry } = new LiveForm([face(true), face(false), rim])
+  const { geometry } = new LiveForm([face(true), ...(hasInside ? [face(false)] : []), rim])
   // One piece of cloth goes over the whole board, so the threads are straight everywhere.
   const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
-  const flat = 2 * xs.length * ys.length
+  const flat = (hasInside ? 2 : 1) * xs.length * ys.length
   for (let index = 0; index < uv.count; index++) {
     // Around an edge, the cloth goes on straight: the way through the thickness counts only across this edge.
     const { outX, outY } = index < flat ? { outX: 0, outY: 0 } : (outline[(index - flat) % outline.length] ?? { outX: 0, outY: 0 })
@@ -112,8 +112,8 @@ function buildBoard(z: number, hasLabel: boolean): BufferGeometry {
   return geometry
 }
 
-/** Both boards: the back one lies on z = 0, and the inner side of the front one is z = 0 in the cover. */
-export const buildBoards = () => ({ back: buildBoard(0, false), front: buildBoard(0, true) })
+/** Both boards: the back one lies on z = 0, and the inner side of the front one is z = 0 in the cover. In a shut book, nobody sees the inner side of the front one. */
+export const buildBoards = (isShut = false) => ({ back: buildBoard(0, false, true), front: buildBoard(0, true, !isShut) })
 
 /** The cloth from board to board: the two joints and the round spine. */
 export class Spine {
@@ -213,7 +213,7 @@ function buildHeadbands(): BufferGeometry {
 
 /** The cloth of the shut book in one geometry. */
 export function buildShut(): { cloth: BufferGeometry; casters: BufferGeometry[] } {
-  const { back, front } = buildBoards()
+  const { back, front } = buildBoards(true)
   const spine = new Spine()
   const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry, buildHeadbands()]
   const cloth = joinGeometries(parts)

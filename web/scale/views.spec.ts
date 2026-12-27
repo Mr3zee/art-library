@@ -39,7 +39,8 @@ const goNear = async (page: Page) => {
 /** Looks at each frame from now on. */
 const watchViews = (page: Page) => page.evaluate(() => {
   const { engine } = window.room
-  const seen = { near: 0, wrong: 0, desk: 0, key: 0 }
+  const { desk } = engine.objects
+  const seen = { near: 0, wrong: 0, desk: 0, key: 0, loose: 0 }
   const keeper = engine.root.getObjectByName('keeper')
   if (!keeper) throw new Error('The desk has no key.')
   let wasDesk = false
@@ -47,11 +48,16 @@ const watchViews = (page: Page) => page.evaluate(() => {
   const draw = engine.draw.bind(engine)
   engine.draw = () => {
     draw()
-    const isDesk = engine.objects.desk.edge !== null
+    const isDesk = desk.edge !== null
     if (isDesk) seen.desk++
     if (keeper.visible) seen.key++
-    // The key, its board, and the rail are there with the desk and away with it.
-    if (keeper.visible !== isDesk) seen.wrong++
+    // The key, its board, and the rail with the cord, the pulley, and the catch are there with the desk and away with it.
+    let hidden = Number(!desk.rail.group.visible)
+    desk.rail.group.traverseAncestors((parent) => { hidden += Number(!parent.visible) })
+    if (keeper.visible !== isDesk || (hidden === 0) !== isDesk) seen.wrong++
+    // The board stays in its catch, and the cord stays at the board.
+    const board = window.desk.keeper as { x: number; rail: { hook: number; tooth: number } } | null
+    if (!board || board.rail.tooth > 0.01 || Math.abs(board.rail.hook - board.x + 49.9) > 0.01) seen.loose++
     if (!engine.rig.isAtUsualPlace) {
       seen.near++
       // The desk is never in a near view, and it doesn't disappear at the start of one.
@@ -60,7 +66,7 @@ const watchViews = (page: Page) => page.evaluate(() => {
     wasDesk = isDesk
   }
 })
-const seenViews = (page: Page) => page.evaluate(() => (window as unknown as { seenViews: { near: number; wrong: number; desk: number; key: number } }).seenViews)
+const seenViews = (page: Page) => page.evaluate(() => (window as unknown as { seenViews: { near: number; wrong: number; desk: number; key: number; loose: number } }).seenViews)
 
 for (const [room, shelf] of [['books', 'Ideas'], ['films', 'Long evenings']] as const) {
   test(`nothing goes through another thing on the way into and out of each view, ${room}`, async ({ page }) => {
@@ -99,11 +105,12 @@ for (const [name, call] of [
       await expect(page.locator('.old-labels')).toHaveCount(0)
       await expect(page.locator('.reader-card:not(.card-behind)')).toBeVisible()
     })
-    const { near, wrong, desk, key } = await seenViews(page)
+    const { near, wrong, desk, key, loose } = await seenViews(page)
     expect(near).toBeGreaterThan(10)
     expect(desk).toBeGreaterThan(10)
     expect(key).toBe(desk)
     expect(wrong).toBe(0)
+    expect(loose).toBe(0)
     // The desk is where it is without the ring.
     const place = await objectOf(page, 'desk-drawer')
     await page.keyboard.press('Escape')

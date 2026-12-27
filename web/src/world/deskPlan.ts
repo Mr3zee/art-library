@@ -9,20 +9,25 @@ export const DESK = {
   card: { width: 200, height: 140 },
   inSlot: 20,
   /** The card behind stands higher, so its title is above the one in front. */
-  inSlotBehind: 4,
+  inSlotBehind: 8.4,
   /** The cards lean back, in radians. */
   lean: 0.06,
   /** The front board of the drawer, and how far the drawer comes out. */
   drawer: { width: 330, top: -12.8, bottom: -53, travel: 162, back: 30 },
   /** The small printed card that leans at the back of the drawer. */
   list: { x: 88, width: 112, height: 27, z: 46, bottom: -43.4 },
+  /** The highest thing on the desk top is the key board: its upper edge above the desk top, and its place on Z. */
+  standing: { height: 90, z: 118 },
   /** The brass slide with the engraved words of the motion. */
   slide: { left: -22, right: 134, z: 92, front: 107, text: 9.6 },
   /**
    * The brass rail on the desk top, in front of the pen and the ink, with a stop at each end. Things that go along the desk run on it. Its right end is
-   * outside of each view.
+   * outside of each view. A weight behind the desk pulls the cord above the rail to the left: `cord` is the height of its middle: the reader sees
+   * it in front of the wood between the slot and the rail. `hook` is the place
+   * of its empty hook. The hook holds a ring, which is `ring` millimeters in front of the thing that runs. The catch keeps this thing beside the card: its
+   * tooth goes from `catch.from` to its high face at `catch.to`.
    */
-  rail: { left: -702.5, right: 1400, z: 110.5, bead: 1.5, base: 5, height: 1.65, stop: 7 },
+  rail: { left: -702.5, right: 1400, z: 110.5, bead: 1.5, base: 5, height: 1.65, stop: 7, cord: 5.8, hook: -703.9, ring: 1.9, catch: { from: 79, to: 90.9 } },
   /** The label on the front of the drawer. */
   label: { width: 64, height: 9.6, text: 6.6 },
 } as const
@@ -74,7 +79,10 @@ export function planDesk({ width, height }: Framing, tokens: Tokens): DeskPlan {
   const card = Math.min(Math.max(CARD_PX, height * CARD_SHARE), width - 2 * MARGIN_PX)
   const unit = card / DESK.card.width
   const distance = focal / unit
-  const library = ((half + BELOW_PX) * (distance - DESK.back)) / focal
+  // The back edge of the desk is below the window, and also each thing that stands on the desk. So nothing appears at once when the desk comes.
+  const { standing } = DESK
+  const below = (half + BELOW_PX) / focal
+  const library = Math.max(below * (distance - DESK.back), standing.height + below * (distance - standing.z))
   // The front of the desk with its drawer is at the lower edge of the window.
   const desk = ((half - MARGIN_PX) * (distance - DESK.front)) / focal + DESK.drawer.bottom
   const side = width / 2 - DRAWER_MARGIN_PX

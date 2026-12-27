@@ -1,7 +1,7 @@
 import './fakeBrowser.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, Group, MeshStandardMaterial, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
 const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
@@ -14,6 +14,7 @@ const { capPose, feltCap } = await import('../src/world/objects/feltCap.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 const { DESK } = await import('../src/world/deskPlan.ts')
 const { Exchange } = await import('../src/world/objects/Exchange.ts')
+const { withoutBack } = await import('../src/world/objects/withoutBack.ts')
 const { buildTent, leanOf } = await import('../src/world/visit/tentForm.ts')
 
 const pointsOf = (geometry: BufferGeometry) => {
@@ -57,16 +58,15 @@ void test('the bell never comes through the felt cap, and the cap on the bell ha
   })
   const cap = pointsOf(feltCap())
   for (let cover = 0; cover <= 1.0001; cover += 0.02) {
-    const pose = capPose(cover, size)
+    const pose = capPose(cover)
     const away = 52 * (1 - pose.way)
     for (const [x, y, z] of cap) {
-      const [cos, sin] = [Math.cos(pose.turn), Math.sin(pose.turn)]
-      const [px, py, pz] = [(x * cos + z * sin) * pose.wide + away, y * pose.high + pose.y, (z * cos - x * sin) * pose.wide]
+      const [px, py, pz] = [x * size + away, y * size + pose.y, z * size]
       assert.ok(Math.hypot(px, pz) > (wide[Math.floor(py / 0.5)] ?? 0) || py > BELL.height * size, `At ${cover.toFixed(2)}, the bell is in the cap at the height ${py.toFixed(1)}.`)
     }
   }
-  const pose = capPose(1, size)
-  const top = Math.max(...cap.map(([, y]) => y)) * pose.high + pose.y
+  const pose = capPose(1)
+  const top = Math.max(...cap.map(([, y]) => y)) * size + pose.y
   assert.ok(top > BELL.height * size + 0.5 && top < 30, `The cap is ${top.toFixed(1)} mm high, and the drawer has 30 mm.`)
 })
 
@@ -160,6 +160,52 @@ void test('two cards change their places in the slot, and they never go through 
     show('new')
     run(check, turnAt)
     assert.equal(cards.front, 'reader')
+  }
+})
+
+void test('a pushed card never comes up again before it is in the desk, and a card without an answer comes back', () => {
+  const material = new MeshStandardMaterial()
+  const cards = new DeskCards({ deskCard: material, shade: material, footShade: material } as never)
+  const state = { state: 'up', front: 'reader', hasOther: true, isTaken: false } as const
+  const height = () => cards.groups.reader.position.y
+  const run = (frames: number) => Array.from({ length: frames }, () => {
+    cards.step(1 / 60)
+    cards.apply()
+    return height()
+  })
+  cards.set(state)
+  const up = run(300).at(-1) ?? 0
+  for (const distance of [-20, -50, -90]) {
+    cards.drag(distance, false)
+    cards.drop(true)
+    cards.push()
+    const pushed = run(1)
+    cards.set({ ...state, state: 'sending' })
+    pushed.push(...run(60))
+    cards.set({ ...state, state: 'gone', hasOther: false })
+    pushed.push(...run(60))
+    // Below the desk top, nobody sees it.
+    pushed.forEach((now, index) => { assert.ok(index === 0 || now < -CARD.height || now <= (pushed[index - 1] ?? now) + 0.05, `The card comes up from ${String(distance)} mm.`) })
+    cards.set(state)
+    assert.ok(Math.abs((run(300).at(-1) ?? 0) - up) < 0.1)
+  }
+  cards.drag(-30, false)
+  cards.drop(true)
+  assert.ok(Math.abs((run(300).at(-1) ?? 0) - up) < 0.1, 'The card stays in the slot.')
+})
+
+void test('nobody looks through the desk beside the open drawer', () => {
+  const wood = new SolidBuilder()
+  addDesk(wood)
+  const desk = new Mesh(withoutBack(wood.build()), new MeshStandardMaterial())
+  const back = DESK.drawer.back + DESK.drawer.travel
+  for (const eye of [new Vector3(0, 600, 1600), new Vector3(0, 380, 1600), new Vector3(0, 650, 2300)]) {
+    for (let x = -DESK.drawer.width / 2 + 1; x < DESK.drawer.width / 2; x += 4) {
+      for (const y of [-13, -18, -23]) {
+        const hits = new Raycaster(eye, new Vector3(x, y, back).sub(eye).normalize()).intersectObject(desk)
+        assert.ok(hits.length > 0, `A hole is at ${String(x)}, ${String(y)}.`)
+      }
+    }
   }
 })
 

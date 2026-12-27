@@ -163,7 +163,7 @@ function addChute(brass: SolidBuilder, small: SolidBuilder, top: number, { left,
 
 /** The ribs of the sheet, in parts of its width. */
 const RIBS = [0.24, 0.5, 0.76]
-const SHEET_ROWS = 6
+const SHEET_ROWS = 4
 /**
  * The brush lines go across the sheet. One tile of the brass is as wide as the sheet and about as high as a section, so no stain comes back in it. The
  * values are the sizes of a tile in millimeters, in the texture coordinates before `SolidBuilder.add`.
@@ -193,7 +193,7 @@ function sheen(y: number): number {
 function pressedSheet(x: number, y: number, width: number, height: number, joints: readonly number[]) {
   const { sheet, rib } = CHUTE
   const ribs = RIBS.map((share) => share * width)
-  const steps = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]
+  const steps = [-1, -0.6, -0.25, 0, 0.25, 0.6, 1]
   const places = [0, 2, ...ribs.flatMap((middle) => steps.map((step) => middle + step * rib.width)), width - 2, width]
   const front = (across: number) => {
     const near = ribs.find((middle) => Math.abs(across - middle) < rib.width)
@@ -226,7 +226,8 @@ function pressedSheet(x: number, y: number, width: number, height: number, joint
   const edges = [0, ...ribs.flatMap((middle) => [middle - rib.width, middle + rib.width]), width]
   const strips = edges.slice(1).map((to, index) => ({ isRib: index % 2 === 1, across: places.filter((at) => at >= (edges[index] ?? 0) - 1e-6 && at <= to + 1e-6) }))
   const pieces = sections.flatMap((heights, section) => strips.map((strip) => ({ ...strip, heights, section })))
-  const { geometry } = new LiveForm([...pieces.map(({ heights, across }) => face(0, 1, heights, across)), face(sheet, -1, [y, y + height]), end(y, -1), end(y + height, 1)])
+  // The back of the sheet looks to the wall, so it has no face.
+  const { geometry } = new LiveForm([...pieces.map(({ heights, across }) => face(0, 1, heights, across)), end(y, -1), end(y + height, 1)])
   const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
   let first = 0
   for (const { heights, across, section, isRib } of pieces) {

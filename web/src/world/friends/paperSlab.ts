@@ -72,11 +72,11 @@ export function slab({ x, y, width, height, z, depth, tint, round = [0, 0], cut,
 /** One step of the stair of tabs in the shut book. */
 const SHUT_TABS = 13
 
-/** The tabs at the fore edge of the shut book: each leaf is below the one before it, so they make a stair. The back of the pages is the plane z = 0. */
+/** The tabs at the fore edge of the shut book: each leaf is below the one before it, so they make a stair. The boards hide their corners, so these are not round. The back of the pages is the plane z = 0. */
 export function buildShutTabs(): BufferGeometry {
   const steps = Array.from({ length: SHUT_TABS }, (_, index) => {
     const { top, height } = placeTab(index, SHUT_TABS, BOOK.height)
-    return slab({ x: BOOK.width - 2, y: BOOK.height * (1 - top - height), width: TAB.out + 2, height: BOOK.height * height, z: BLOCK * (1 - (index + 1) / (SHUT_TABS + 1)), depth: 0.26, tint: tintOfTab(index), round: [0, 1.3] })
+    return slab({ x: BOOK.width - 2, y: BOOK.height * (1 - top - height), width: TAB.out + 2, height: BOOK.height * height, z: BLOCK * (1 - (index + 1) / (SHUT_TABS + 1)), depth: 0.26, tint: tintOfTab(index) })
   })
   return new LiveForm(steps.flat(), PAPER_FINENESS).geometry
 }

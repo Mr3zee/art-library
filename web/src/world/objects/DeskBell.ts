@@ -8,6 +8,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { buildTent } from '../visit/tentForm.ts'
 import { BELL, buildBellFoot, buildButton, buildDome } from './bellForm.ts'
 import { createEbonite } from './deskPaints.ts'
+import { turnedShadow, withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type Public } from './RoomObject.ts'
 import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
 
@@ -64,7 +65,8 @@ export class DeskBell implements Body {
     this.motor = motor
     this.material = materials.bellCard
     this.group.position.set(room.deskBell.x, room.bookcase.top, Z)
-    const swinging = new Mesh(buildDome().build().translate(0, -HANG, 0), materials.brass)
+    const dome = buildDome().build().translate(0, -HANG, 0)
+    const swinging = withPlainShadow(dome, [turnedShadow(dome)], materials.brass)
     this.dome.position.y = HANG
     this.dome.add(swinging)
     this.button.add(new Mesh(buildButton().build(), materials.brass))
