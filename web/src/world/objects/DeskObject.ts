@@ -48,7 +48,7 @@ const OUT = 0.9
 /** The light of the desk comes from a lamp behind the reader. */
 const LIGHT = { x: -210, y: 430, z: 560, power: 4.4, reach: 1300 }
 /** The desk top keeps the light off the back of an open drawer. The shadow ends at its round front edge, and its own edge is soft. */
-const ROOF = { edge: DESK.front - 2, slope: LIGHT.y / (LIGHT.z - DESK.front + 2), soft: 7 }
+const ROOF = { edge: DESK.front - 2, slope: LIGHT.y / (LIGHT.z - DESK.front + 2), soft: 7, dark: 0.6 }
 /** The outline of the knob of the slide as [distance to its axis, y]. */
 const KNOB = [[3.6, 0], [2.2, 1.3], [2, 2.2], [4.8, 3.7], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1]] as const
 
@@ -464,7 +464,7 @@ export class DeskObject implements Body {
   private shadeList() {
     const { list, listShade } = this
     const edge = (list.position.z + this.drawer.position.z - ROOF.edge) * ROOF.slope - list.position.y
-    const { soft } = ROOF
+    const { soft, dark } = ROOF
     const [top, bottom] = [LIST.height / 2 - 0.5, 0.5 - LIST.height / 2]
     listShade.visible = edge - soft < top
     if (!listShade.visible) return
@@ -473,7 +473,7 @@ export class DeskObject implements Body {
     for (let index = 0; index < position.count; index++) {
       const y = rows[Math.floor(index / 2)] ?? bottom
       position.setY(index, y)
-      uv.setXY(index, 0.5, 0.5 + Math.min(0.5, Math.max(0, (edge + soft - y) / (4 * soft))))
+      uv.setXY(index, 0.5, 1 - (dark / 2) * (1 - Math.min(1, Math.max(0, (edge + soft - y) / (2 * soft)))))
     }
     position.needsUpdate = uv.needsUpdate = true
   }

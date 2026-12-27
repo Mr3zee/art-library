@@ -51,7 +51,7 @@ const polish = (x: number, y: number, z: number) => {
   return y > top - 0.6 ? POLISHED : 1 + (CLEAN - 1) * Math.min(1, (y - rim - 1.3) / (0.5 * (top - rim)))
 }
 const POLISHED = 2.6
-const CLEAN = 7
+const CLEAN = 11
 
 function buildParts(parts: readonly BufferGeometry[]): SolidBuilder {
   const builder = new SolidBuilder()

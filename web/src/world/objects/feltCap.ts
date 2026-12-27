@@ -74,7 +74,7 @@ export function capSeam(): BufferGeometry {
 }
 
 /** Short fibers stand out of the felt in all directions, so its surface is matte, and its outline is soft. */
-const FIBERS = { count: 1500, long: 1.1, wide: 0.1, out: 0.32 }
+const FIBERS = { count: 1500, long: 1.1, wide: 0.17, out: 0.4 }
 export function capFibers(): BufferGeometry {
   const way = new CatmullRomCurve3(OUTLINE.slice(1).map(([r, y]) => new Vector3(r, y, 0)), false, 'centripetal')
   const { count, long, wide, out } = FIBERS
@@ -94,7 +94,7 @@ export function capFibers(): BufferGeometry {
     for (const corner of [root.clone().add(side), root.clone().sub(side), tip]) positions.push(...corner.applyMatrix4(turn).toArray())
     const out3 = normal.clone().applyMatrix4(turn).toArray()
     for (let corner = 0; corner < 3; corner++) normals.push(...out3)
-    tints.push(...[0, 0, 0].map(() => 0.85 + 0.75 * fourth))
+    tints.push(...[0, 0, 0].map(() => 0.6 + 1.5 * fourth))
     // The reader sees a fiber from both sides.
     indices.push(start, start + 1, start + 2, start, start + 2, start + 1)
   }

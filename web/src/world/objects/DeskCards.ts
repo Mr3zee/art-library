@@ -26,8 +26,10 @@ const GONE = -CARD.height - 8
 /** The steps of an exchange, in parts of its way: one card goes down into the slot, the other one steps to the front, and the first one comes up behind it. */
 const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [0.58, 1] } as const
 /** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
-const FOOT_SHADE = 9
-const EDGE_SHADE = 8
+const FOOT_SHADE = 6
+const EDGE_SHADE = 5
+/** They are thin shadows of paper: 0 is none, and 1 is black. */
+const SHADE_DARK = 0.62
 /** A pushed card stands still for so long. Then the desk has an answer, or the card comes back. */
 const HOLD_SECONDS = tokens['motion.fade'] / 1000
 
@@ -88,7 +90,7 @@ export class DeskCards {
     short.position.x = 4
     const wide = CARD.width / 2 - 0.8
     // The corners go from the right to the left, so the shadows look to the reader.
-    const soft = (...heights: number[]) => new Mesh(fades(heights.map((height) => ({ dark: [[wide, 0, 0], [-wide, 0, 0]], clear: [[wide, height, 0], [-wide, height, 0]] }))), materials.footShade)
+    const soft = (...heights: number[]) => new Mesh(fades(heights.map((height) => ({ dark: [[wide, 0, 0], [-wide, 0, 0]], clear: [[wide, height, 0], [-wide, height, 0]] })), SHADE_DARK), materials.footShade)
     this.foot = soft(FOOT_SHADE)
     // Near the edge of the front card, the shadow has a narrow dark core.
     this.between = soft(EDGE_SHADE, EDGE_SHADE / 4)

@@ -233,15 +233,16 @@ interface Fade {
 }
 type Point = readonly [x: number, y: number, z: number]
 
-/** Shadows that are dark at one edge and end softly, for `footShade`: the edge of the picture of a round shadow, stretched along a line. */
-export function fades(parts: readonly Fade[]): BufferGeometry {
+/** Shadows that are dark at one edge and end softly, for `footShade`: the edge of the picture of a round shadow, stretched along a line. @param strength how dark they are, up to 1 */
+export function fades(parts: readonly Fade[], strength = 1): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
   for (const { dark, clear } of parts) {
     const start = positions.length / 3
     for (const point of [...dark, ...clear]) positions.push(...point)
-    uvs.push(0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 1)
+    const full = 1 - strength / 2
+    uvs.push(0.5, full, 0.5, full, 0.5, 1, 0.5, 1)
     indices.push(start, start + 2, start + 1, start + 1, start + 2, start + 3)
   }
   const geometry = new BufferGeometry()
