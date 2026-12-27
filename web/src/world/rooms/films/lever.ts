@@ -7,10 +7,11 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { AROUND, FilmPrint, FIRST_HOLE, foldedFilm, HOLE_ROWS, slotHeight, type FilmWay } from './foldedFilm.ts'
 import { hoop, softPlate } from './forms.ts'
-import { CART_LEVER_OUT_MM, LEVER_OUT_MM } from './layout.ts'
+import { CART_LEVER_OUT_MM, LEVER_BELOW_MM, LEVER_OUT_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 
-const PLATE = { width: 46, below: 84, above: 64 }
+/** The chrome plate behind it stands out by 3 mm at each side. */
+const PLATE = { width: 46, below: LEVER_BELOW_MM - 3, above: 64 }
 /** The axis of the crank, from the left end of the plate and from the axis of the lever. */
 const HUB = { x: 23, y: -10 }
 /** The window of the counter: a drum with the numbers of the shelves turns in it, and only this one number is in the window. So it is large enough to read across the room. */

@@ -39,7 +39,10 @@ export interface Room {
   crate: { x: number }
   lamp: { x: number; top: number }
   /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
-  lever: LeverPlace
+  lever: LeverPlace & {
+    /** The lever ends so far below its axis. A strip of paper from the crate goes to the front below it. */
+    below: number
+  }
   cartLever: LeverPlace
   /** Where the wall and the floor end, far outside of a usual window or at the column of the next room. */
   ends: { left: number; right: number }
@@ -131,7 +134,7 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     // The middle of the free wall, right below the holders.
     ring: { x: aisle - 21, y: floor + 337.5 },
     crate: { x: aisle + 1 },
-    lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1 },
+    lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1, below: 64 },
     cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
     lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },
   }

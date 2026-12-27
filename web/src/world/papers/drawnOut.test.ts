@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { drawnOut, type Drawn, type SheetPose } from './drawnOut.ts'
+
+/** The strip of the crate in a low window: books up to `over`, and the lever above their way. */
+const strip = (over: number): Drawn => ({ height: 98, from: { x: 1068, y: 80, z: -98 }, to: { x: 1000, y: 400, z: 1180 }, over, under: { y: 373, z: -2 } })
+const STEPS = 2000
+const each = (drawn: Drawn, look: (pose: SheetPose, value: number) => void) => { for (let step = 0; step <= STEPS; step++) look(drawnOut(drawn, step / STEPS), step / STEPS) }
+/** The points of the sheet from its lower to its upper edge: [height, depth]. */
+const pointsOf = ({ y, z, tilt }: SheetPose, height: number) => Array.from({ length: 99 }, (_, index) => (index / 98 - 0.5) * height).map((along): [number, number] => [y + along * Math.cos(tilt), z + along * Math.sin(tilt)])
+
+for (const over of [230, 290, 305, 330]) {
+  void test(`the strip goes between the books and the lever, books up to ${String(over)} mm`, () => {
+    const drawn = strip(over)
+    each(drawn, (pose, value) => {
+      for (const [y, z] of pointsOf(pose, drawn.height)) {
+        // The lever is 16 mm deep.
+        assert.ok(z < drawn.under.z - 16 || z > drawn.under.z || y <= drawn.under.y + 0.1, `In the lever at ${String(value)}: ${y.toFixed(1)}, ${z.toFixed(1)}`)
+        // The books stand in front of the strip up to the depth of 61 mm.
+        assert.ok(z <= drawn.from.z + 0.1 || z > 61 || y >= over - 0.1, `In the books at ${String(value)}: ${y.toFixed(1)}, ${z.toFixed(1)}`)
+        assert.ok(z > drawn.from.z - 17, `In the back of the crate at ${String(value)}: ${y.toFixed(1)}, ${z.toFixed(1)}`)
+      }
+    })
+  })
+}
+
+void test('the strip starts and ends upright at its places, its upper edge comes first, and it never jumps', () => {
+  const drawn = strip(290)
+  assert.deepEqual(drawnOut(drawn, 0), { ...drawn.from, tilt: 0 })
+  assert.deepEqual(drawnOut(drawn, 1), { ...drawn.to, tilt: 0 })
+  let last = drawnOut(drawn, 0)
+  each(drawn, (pose) => {
+    assert.ok(pose.tilt >= 0)
+    assert.ok(Math.hypot(pose.x - last.x, pose.y - last.y, pose.z - last.z) < 5)
+    assert.ok(Math.abs(pose.tilt - last.tilt) < 0.02)
+    last = pose
+  })
+})

@@ -1,6 +1,7 @@
 import { tokens } from '../../design/design.ts'
 import type { Engine } from '../Engine.ts'
 import { CRATE, crateFront } from '../objects/crateForm.ts'
+import { drawnOut } from './drawnOut.ts'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { SLIP_Z } from './slipRect.ts'
@@ -32,8 +33,10 @@ const AIR_MM = 1.5
 const LEAST_AIR_MM = 0.4
 /** The strip ends at this height above the floor. The upper board of the crate hides the edge from each place of the camera. */
 const END_MM = 58
-/** The strip is so far above the books when it comes to the front. The crank of the lever is not much higher. */
-const ABOVE_MM = 4
+/** The strip has so much air above the books and below the lever. */
+const FREE_MM = 3
+/** The parts of the levers that hang low end before this depth. */
+const LEVER_FRONT_Z = -2
 
 /**
  * The strip stands in the crate behind the books, below the upper edge of the crate. It has the size there that it has in front of the reader.
@@ -51,13 +54,33 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, b
   const free = Math.max(0, SPACE_MM - rect.width * scale * here) / 2
   const x = Math.max(room.crate.x - free, Math.min(room.crate.x + free, middle ?? room.crate.x))
   const half = (rect.height * scale) / 2
-  const heads = field.inCrate.flat().map((corner) => engine.project(corner.x, corner.y, corner.z).y)
+  const y = engine.project(x, box.top - AIR_MM * 3, front).y + half
+  const heightAt = (top: number, depth: number) => engine.pointAt(0.5, top / window.innerHeight, depth).y
+  const heads = field.inCrate.flat().map((corner) => corner.y)
+  const { lever } = room
+  const [small, full] = [scale * here, there]
+  const drawn = {
+    height: rect.height * small,
+    from: { x, y: heightAt(y, z), z },
+    over: Math.max(heightAt(booksTop, front), ...heads) + FREE_MM,
+    under: { y: lever.y - lever.below - FREE_MM, z: LEVER_FRONT_Z },
+  }
   return {
     x: engine.project(x, box.top, z).x,
-    y: engine.project(x, box.top - AIR_MM * 3, front).y + half,
+    y,
     scale,
     angle: 0,
     z,
-    behind: { over: Math.min(rect.top + rect.height, booksTop, ...heads) - ABOVE_MM * engine.project(x, box.top, front).scale - half, end: engine.project(x, room.floor + END_MM, z).y },
+    behind: {
+      way: (value, to) => {
+        const front = engine.pointAt(to.x / window.innerWidth, to.y / window.innerHeight, SLIP_Z)
+        const pose = drawnOut({ ...drawn, to: { ...front, z: SLIP_Z } }, value)
+        const place = engine.project(pose.x, pose.y, pose.z)
+        // Nearly always, both sizes are the same. In a narrow window, the strip is as wide as the crate first.
+        const size = small + (full - small) * Math.max(0, Math.min(1, (pose.z - z) / (SLIP_Z - z)))
+        return { x: place.x, y: place.y, z: pose.z, scale: place.scale * size, tilt: pose.tilt }
+      },
+      end: engine.project(x, room.floor + END_MM, z).y,
+    },
   }
 }
