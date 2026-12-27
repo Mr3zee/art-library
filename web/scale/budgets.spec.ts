@@ -77,6 +77,7 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
     const frames = all.slice(Math.max(0, all.findIndex(({ way }) => way > 0)))
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     if (await expectNoFrames(page, motion.name, frames)) continue
+    if (process.env['BUDGET_LOG']) console.log('motion', motion.name, KEYS.map((key) => `${key}=${String(Math.max(...frames.map((frame) => frame[key])))}`).join(' '))
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
     if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
     if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)

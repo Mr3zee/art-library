@@ -166,6 +166,7 @@ test('the scene stays in its budgets and draws nothing at rest', async ({ page }
     window.room.engine.takePicture()
     return window.room.stats
   })
+  if (process.env['BUDGET_LOG']) console.log('books at rest', atRest.drawCalls, atRest.triangles)
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 10_000)
