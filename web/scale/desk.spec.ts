@@ -718,6 +718,16 @@ test('the session ends while a book is open: the book goes back first, and the s
   await openLibrary(page)
 })
 
+test('a press on the own name puts the pen behind the name, and nothing of it is selected', async ({ page }) => {
+  await open(page, 0)
+  await ringBell(page)
+  await word(page, 'Write another name').click()
+  const name = line(page, 'Your name')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Demo Reader')
+  expect(await name.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([11, 11])
+})
+
 test('quick hands never push one part of the desk through another one', async ({ page }) => {
   await open(page, 0)
   await watchParts(page)
