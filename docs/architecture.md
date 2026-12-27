@@ -2096,10 +2096,12 @@ An element gets a new stamp when a picture or a motion of it looks different, or
 
 - An element that nobody shot again keeps its stamp.
 - Only the pixels of the element itself count (`mask.ts`). The ground, the shadows on it, and the things that carry the element don't. These are the parts outside of
-  `fit`, and the parts that only a state or a motion adds. A part of the element behind such a thing isn't gone.
+  `fit`, and the parts that only a state or a motion adds. For an item, these are the furniture and the objects of the room. A part of the element behind such a
+  thing isn't gone.
 - An edge and a clear glass mix with the ground, so the mask doesn't have them. The build doesn't see a change that is only there.
 - A picture from the side has a light and words that the room doesn't have. The shoot takes it a second time without them, and the build compares only this one.
-- A state or a motion that is gone changes nothing. One with a new name and the same look isn't new.
+- A state or a motion that is gone changes nothing. One with a new name and the same look isn't new. A new view of an old state isn't new either, for example a
+  wall from the side.
 - An element in `staged.ts` gets a new stamp without a change, so its marks hold. The page shows the reason in its notes.
 - A picture is the same when at most 100 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
   its old place and from all pixels directly around it. The two outermost pixels don't count. An edge can lie a part of a pixel beside its old place. The graphics
