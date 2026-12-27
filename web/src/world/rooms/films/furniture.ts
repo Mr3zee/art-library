@@ -1,4 +1,4 @@
-import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Shape, ShapeGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, LineCurve3, QuadraticBezierCurve3, Shape, ShapeGeometry, Vector2, Vector3, type BufferGeometry, type Curve } from 'three'
 import type { Tokens } from '../../../design/schema.ts'
 import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
@@ -175,6 +175,20 @@ const SLEEVE = { inner: CART_WOOD + 0.26, outer: CART_WOOD + 1, half: 5.5 } as c
 /** A cup at each end of a post, open to the boards. The visible part of the band ends in it. */
 const CUP = { over: 2, form: [[0, -4], [6.8, -4], [7.7, -3.4], [8, -2.4], [8, 2.6], [7.6, 3], [6.9, 2.8], [6.8, 0]] } as const
 
+/** A bent tube in one plane. Only its bends have many parts, and the lines of the brush go on from part to part. */
+function addTube(brass: SolidBuilder, ways: readonly Curve<Vector3>[], radius: number) {
+  const long = ways.reduce((all, way) => all + way.getLength(), 0)
+  let from = 0
+  for (const way of ways) {
+    const tube = new TubeGeometry(way, way instanceof LineCurve3 ? 1 : 18, radius, 14)
+    const uv = tube.getAttribute('uv')
+    const share = way.getLength() / long
+    for (let index = 0; index < uv.count; index++) uv.setX(index, from + uv.getX(index) * share)
+    from += share
+    brass.add(tube, at(0, 0, 0))
+  }
+}
+
 /** The trolley: turned posts, bows of brass tube with an orange grip, and wheels with thin spokes. */
 function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
@@ -207,14 +221,14 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     // The bow goes from post to post, above the sign.
     const [end, high] = [top - 2, top + 44]
     const corner = 20
-    const bow = new CurvePath<Vector3>()
     const spot = (x: number, y: number) => new Vector3(x, y, z)
-    bow.add(new LineCurve3(spot(first, end), spot(first, high - corner)))
-    bow.add(new QuadraticBezierCurve3(spot(first, high - corner), spot(first, high), spot(first + corner, high)))
-    bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
-    bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
-    bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
-    brass.add(new TubeGeometry(bow, 150, 2.7, 14), at(0, 0, 0))
+    addTube(brass, [
+      new LineCurve3(spot(first, end), spot(first, high - corner)),
+      new QuadraticBezierCurve3(spot(first, high - corner), spot(first, high), spot(first + corner, high)),
+      new LineCurve3(spot(first + corner, high), spot(last - corner, high)),
+      new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)),
+      new LineCurve3(spot(last, high - corner), spot(last, end)),
+    ], 2.7)
     if (z !== front) continue
     grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
