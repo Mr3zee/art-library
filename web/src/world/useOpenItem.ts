@@ -65,7 +65,7 @@ export function useOpenItem(engine: Engine | null, wing: string, opensAs: ItemKi
     card,
     /** What the slip says about the film or the book until the reader answers it. */
     problem: lostId !== null && isFilm
-      ? { text: t('film.papers.lost'), canTryAgain: true, tryAgain: () => { open(lostId) }, leave: () => { setLostId(null) } }
+      ? { text: t('film.papers.lost', { thing: isSeries ? 'case' : 'other' }), canTryAgain: true, tryAgain: () => { open(lostId) }, leave: () => { setLostId(null) } }
       : text ? {
         text,
         canTryAgain: !whyClosed && canTryAgain,

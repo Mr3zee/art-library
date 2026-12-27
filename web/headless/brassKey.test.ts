@@ -1,30 +1,28 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Euler, MeshStandardMaterial, Vector3, type BufferGeometry } from 'three'
+import { Box3, Euler, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Object3D } from 'three'
 import './fakeBrowser.ts'
 
-const { BOARD, buildEyelet, buildFelt, buildFittings, buildFrame, buildString, buildTag, HANG, HOOK, KEY_HANG, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
-const { holdKey, holdTag } = await import('../src/world/keeper/holdKey.ts')
+const { BOARD, buildEyelet, buildFoot, buildFrame, buildString, buildTag, FOOT, HANG, HOOK, KEY_HANG, LEAN, SHOE, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
+const { BrassKey } = await import('../src/world/keeper/BrassKey.ts')
+const { KEY_PLACE, keyShare } = await import('../src/world/keeper/keeperPlan.ts')
 const { KeyTagPaper } = await import('../src/world/keeper/KeyTagPaper.ts')
 const { STAMP } = await import('../src/world/keeper/refusedStamp.ts')
 const { buildKey, KEY } = await import('../src/world/keeper/keyForm.ts')
+const { KeyBoard } = await import('../src/world/keeper/KeyBoard.ts')
+const { DESK } = await import('../src/world/deskPlan.ts')
+const { DeskWalk } = await import('../src/world/objects/DeskWalk.ts')
+const { withoutBack } = await import('../src/world/objects/withoutBack.ts')
+const { SOLID } = await import('../src/world/solids.ts')
+const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 
 const cornersOf = (geometry: BufferGeometry) => {
   const position = geometry.getAttribute('position')
   return Array.from({ length: position.count }, (_, index) => new Vector3().fromBufferAttribute(position, index))
 }
 const key = cornersOf(buildKey())
-const fittings = cornersOf(buildFittings())
 const tag = [buildTag(), buildString(), buildEyelet()].flatMap(cornersOf)
-type Hold = ReturnType<typeof holdKey>
-/** The points of a thing in the frame of the board. It leans around the point where it hangs. */
-const placed = (corners: Vector3[], { x, up, z, lean }: Hold, hang: number, height: number, swing = 0) =>
-  corners.map((corner) => corner.clone().add(new Vector3(0, -hang, 0)).applyEuler(new Euler(0, 0, lean + swing)).add(new Vector3(x, height + hang + up, z)))
-const keyAt = (lift: number, swing = 0) => placed(key, holdKey(lift), KEY_HANG, HANG.y, swing)
-const tagAt = (lift: number, swing = 0) => placed(tag, holdTag(lift), TAG_HANG, TAG.top, swing)
 const lowestZ = (corners: Vector3[]) => Math.min(...corners.map(({ z }) => z))
-const highestZ = (corners: Vector3[]) => Math.max(...corners.map(({ z }) => z))
-const TIP = HOOK.tip.z + HOOK.tip.radius
 
 void test('the key is 60 mm long, and all its metal is in the given sizes', () => {
   const ends = key.map(({ y }) => y)
@@ -40,57 +38,159 @@ void test('the ring of the bow lies on the arm of the hook, so the hook carries 
   assert.ok(HOOK.tip.y + HOOK.tip.radius > HOOK.arm + 1)
 })
 
-void test('the ring never goes through the hook, on each part of the way off', () => {
-  const arm = fittings.filter(({ x, y, z }) => Math.abs(x - HOOK.x) < 1.2 && Math.abs(y - HOOK.y) < 3 && z > 1.2)
-  assert.ok(arm.length > 100)
-  for (let lift = 0; lift <= 1.0001; lift += 0.01) {
-    const { x, up, z, lean } = holdKey(lift)
-    // The distance of each point of the hook from the wire of the ring, in the frame of the key.
-    const wire = KEY.length / 2 - KEY.ring.y - KEY.ring.hole
-    for (const point of arm) {
-      const own = point.clone().sub(new Vector3(x, HANG.y + KEY_HANG + up, z)).applyEuler(new Euler(0, 0, -lean)).add(new Vector3(0, KEY_HANG, 0))
-      const fromWire = Math.hypot(Math.hypot(own.x, own.y - KEY.ring.y) - KEY.ring.hole - wire / 2, own.z)
-      assert.ok(fromWire > wire / 2 - 0.12, `At ${lift.toFixed(2)}, the hook is ${(wire / 2 - fromWire).toFixed(2)} mm in the ring.`)
-    }
-  }
-})
-
-void test('the way starts exactly on the hook and on the pin', () => {
-  for (const [{ x, up, z, lean }, place] of [[holdKey(0), HANG], [holdTag(0), TAG]] as const) assert.ok(x === place.x && z === place.z && up === 0 && Math.abs(lean) === 0)
-})
-
-void test('the key and the tag never go into the felt, the frame, the hook, or each other', () => {
+void test('the key and the tag stay on their hooks and in the frame on the complete walk along the desk', () => {
   const [left, right, top] = [-BOARD.width / 2 + BOARD.rim, BOARD.width / 2 - BOARD.rim, BOARD.height - BOARD.rim]
-  for (let lift = 0; lift <= 1.0001; lift += 0.02) {
-    const at = `At ${lift.toFixed(2)},`
-    const [metal, paper] = [keyAt(lift), tagAt(lift)]
-    for (const [name, corners] of [['key', metal], ['tag', paper]] as const) {
-      assert.ok(lowestZ(corners) >= -0.01, `${at} the ${name} is in the felt.`)
-      const isInside = corners.every(({ x, y }) => x > left && x < right && y > BOARD.rim && y < top)
-      assert.ok(isInside || lowestZ(corners) > BOARD.proud, `${at} the ${name} is in the frame.`)
+  const materials = new Proxy({}, { get: () => new MeshStandardMaterial() }) as ConstructorParameters<typeof BrassKey>[0]
+  const brass = new BrassKey(materials)
+  brass.away = 600
+  let largest = 0
+  const look = (at: string) => {
+    brass.group.updateMatrixWorld(true)
+    const { metal, tag: paper, board } = brass
+    const placed = (corners: readonly Vector3[], thing: Object3D) => corners.map((corner) => corner.clone().applyMatrix4(thing.matrix))
+    const [ownKey, ownTag] = [placed(key, metal), placed(tag, paper.group)]
+    assert.equal(metal.parent, board.body)
+    assert.equal(paper.group.parent, board.body)
+    for (const [name, corners] of [['key', ownKey], ['tag', ownTag]] as const) {
+      assert.ok(lowestZ(corners) >= -0.01, `${at}, the ${name} is in the felt.`)
+      assert.ok(corners.every(({ x, y }) => x > left && x < right && y > BOARD.rim && y < top), `${at}, the ${name} is in the frame.`)
     }
-    const isBeside = Math.max(...metal.map(({ x }) => x)) < Math.min(...paper.map(({ x }) => x))
-    assert.ok(isBeside || highestZ(paper) < lowestZ(metal), `${at} the key is in the tag.`)
-    const isTagAtHook = paper.some(({ x, y }) => Math.abs(x - HOOK.x) < 3 && Math.abs(y - HOOK.y) < 5)
-    assert.ok(!isTagAtHook || lowestZ(paper) > TIP, `${at} the tag is in the hook.`)
+    assert.ok(Math.max(...ownKey.map(({ x }) => x)) < Math.min(...ownTag.map(({ x }) => x)), `${at}, the key is in the tag.`)
+    // The point where a thing hangs never leaves the hook.
+    for (const [thing, hang, x, y] of [[metal, KEY_HANG, HANG.x, HANG.y + KEY_HANG], [paper.group, TAG_HANG, TAG.x, TAG.top + TAG_HANG]] as const) {
+      const point = new Vector3(0, hang, 0).applyMatrix4(thing.matrix)
+      assert.ok(Math.hypot(point.x - x, point.y - y) < 0.001, `${at}, a thing leaves its hook.`)
+      largest = Math.max(largest, Math.abs(thing.rotation.z))
+    }
   }
+  const walk = new DeskWalk()
+  const stops = [-900]
+  const go = (name: string, step: (seconds: number) => boolean) => {
+    let was = brass.boardX
+    for (let frame = 0; frame < 600; frame++) {
+      const isMoving = step(1 / 60)
+      brass.apply(keyShare(stops, walk.x))
+      brass.swing(1 / 60, (brass.boardX - was) * 60)
+      was = brass.boardX
+      brass.apply(keyShare(stops, walk.x))
+      if (frame % 3 === 0) look(`${name}, frame ${String(frame)}`)
+      if (!isMoving && !brass.isSwinging) return
+    }
+    assert.fail(`${name}: the key doesn't come to rest.`)
+  }
+  brass.way.aim(1)
+  go('The board comes', (seconds) => brass.way.step(seconds))
+  assert.equal(brass.boardX, KEY_PLACE.atCard)
+  for (const [x, place] of [[-900, KEY_PLACE.atKeeper], [0, KEY_PLACE.atCard]] as const) {
+    walk.goTo(x)
+    go(`The walk to ${String(x)}`, (seconds) => walk.step(seconds, true))
+    assert.equal(brass.boardX, place)
+  }
+  assert.ok(largest > 0.02, 'What hangs on the board swings on the way.')
+  brass.touch()
+  go('The pointer', () => false)
+  assert.deepEqual([brass.metal.rotation.z, brass.tag.group.rotation.z], [0, 0])
+  brass.dispose()
 })
 
-void test('in the hand, the key shows its flat side, and the tag hangs behind it', () => {
-  const [metal, paper] = [keyAt(1), tagAt(1)]
-  const wide = Math.max(...metal.map(({ x }) => x)) - Math.min(...metal.map(({ x }) => x))
-  assert.ok(wide > KEY.bowHalf * 1.8)
-  // Also when both swing as far as they can on the walk.
-  for (const swing of [-0.16, 0, 0.16]) assert.ok(highestZ(tagAt(1, swing)) < lowestZ(keyAt(1, -swing)))
-  assert.ok(Math.max(...paper.map(({ x }) => x)) > Math.max(...metal.map(({ x }) => x)) + 5, 'The key hides the tag.')
+void test('the foot carries the board: they touch, and none is in the other one', () => {
+  const lean = (corners: Vector3[]) => corners.map((corner) => corner.applyEuler(new Euler(-LEAN, 0, 0)).add(new Vector3(0, FOOT.floor, 0)))
+  const frame = lean(cornersOf(buildFrame()))
+  const lowest = Math.min(...frame.map(({ y }) => y))
+  assert.ok(lowest >= FOOT.slab && lowest < FOOT.slab + 0.3, `The board is ${(lowest - FOOT.slab).toFixed(2)} mm above the slab.`)
+  const { lip, rail } = FOOT
+  for (const { y, z } of frame) {
+    assert.ok(y > lip.height || z < lip.from, 'The board is in the lip.')
+    assert.ok(y > rail.height || z > rail.to, 'The board is in the rail.')
+  }
+  // The middle of its weight is above the slab, so it doesn't fall over.
+  assert.ok(-Math.sin(LEAN) * (BOARD.height / 2) > FOOT.back + 8)
+  const foot = cornersOf(buildFoot())
+  assert.ok(Math.abs(Math.min(...foot.map(({ y }) => y))) < 0.01)
 })
 
-void test('the flat board with the key goes through the card slot', () => {
-  const parts = [...[buildFrame(), buildFelt()].flatMap(cornersOf), ...tagAt(0)]
-  const front = Math.max(...[...parts, ...fittings, ...keyAt(0)].map(({ z }) => z))
-  const depth = front + BOARD.back + BOARD.strut
-  assert.ok(depth <= 9, `The board is ${depth.toFixed(2)} mm deep.`)
-  assert.ok(Math.max(...parts.map(({ y }) => y)) <= BOARD.height + 0.01)
+/** The boxes of the solid parts below an object. The parts of a merged geometry are separate. */
+function solidsOf(root: Object3D, isIncluded: (mesh: Mesh) => boolean): Box3[] {
+  root.updateMatrixWorld(true)
+  const boxes: Box3[] = []
+  root.traverse((object) => {
+    if (!(object instanceof Mesh) || !isIncluded(object as Mesh)) return
+    const { geometry, matrixWorld } = object as Mesh
+    const corners = cornersOf(geometry).map((corner) => corner.applyMatrix4(matrixWorld))
+    const parts = (geometry.userData['parts'] as { start: number; end: number; back?: number }[] | undefined) ?? [{ start: 0, end: corners.length }]
+    for (const { start, end, back } of parts) {
+      const box = new Box3().setFromPoints(corners.slice(start, end))
+      // A molding is solid up to its back, as in `collisions.ts`.
+      if (back !== undefined) box.min.z = Math.min(box.min.z, back + matrixWorld.elements[14])
+      boxes.push(box)
+    }
+  })
+  return boxes
+}
+
+void test('the shoe runs on the rail from stop to stop, and the board passes the pen, the bottle, the slot, and the card with space', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(1)
+  const { desk } = engine.objects
+  const { rail } = DESK
+  const origin = desk.group.position.clone()
+  // The desk top is at Y = 0, and the card slot at Z = 0. The things in the drawer are below the top.
+  const things = solidsOf(desk.group, (mesh) => mesh.userData[SOLID] === true).map((box) => box.translate(origin.clone().negate())).filter(({ max }) => max.y > 0.01)
+  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && max.y < 8
+  const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box))]
+  assert.ok(track.length > 10 && others.length > 5)
+  // A card that is up leans back from the slot, and its front is the nearest thing to the board.
+  others.push(...Object.values(desk.cards.groups).flatMap((card) => solidsOf(card, () => true)).map((box) => new Box3(new Vector3(box.min.x, 0, box.min.z), box.max)).map((box) => box.translate(origin.clone().negate())))
+  const materials = new Proxy({}, { get: () => new MeshStandardMaterial() }) as ConstructorParameters<typeof KeyBoard>[0]
+  const board = new KeyBoard(materials)
+  board.group.position.z = KEY_PLACE.z
+  const moving = solidsOf(board.group, (mesh) => mesh.userData[SOLID] === true)
+  moving.push(...solidsOf(board.body, () => true).filter(({ min }) => min.y > SHOE.top))
+  // The board goes along X only, so its place on X doesn't count: a thing is beside its complete way.
+  const spaceTo = (own: Box3, other: Box3) => Math.max(own.min.z - other.max.z, other.min.z - own.max.z, own.min.y - other.max.y, other.min.y - own.max.y)
+  const least = Math.min(...moving.flatMap((own) => others.map((other) => spaceTo(own, other))))
+  assert.ok(least > 0.5, `The smallest space beside the way is ${least.toFixed(2)} mm.`)
+  // The wood and the brass above the desk have at least 3 mm to all things that stand higher than the slot.
+  const high = others.filter(({ max }) => max.y > 2)
+  const nearest = Math.min(...moving.flatMap((own) => high.map((other) => spaceTo(own, other))))
+  assert.ok(nearest > 3, `The nearest thing is ${nearest.toFixed(2)} mm away.`)
+  // The bead is in the channel of the shoe, and nothing rubs.
+  const shoe = solidsOf(board.group, (mesh) => mesh.userData[SOLID] === true).filter(({ max }) => max.y <= SHOE.top + 0.01)
+  assert.equal(shoe.length, 3)
+  const bead = track.filter(({ min, max }) => max.x - min.x > 1000)
+  const rub = Math.min(...shoe.flatMap((own) => bead.map((other) => spaceTo(own, other))))
+  assert.ok(rub > 0.1 && rub < 0.5, `The shoe is ${rub.toFixed(2)} mm from the rail.`)
+  const inside = new Box3(new Vector3(-1, 0, rail.z - rail.bead), new Vector3(1, rail.height, rail.z + rail.bead))
+  assert.ok(shoe.some(({ max }) => max.z < inside.min.z) && shoe.some(({ min }) => min.z > inside.max.z), 'The rail isn\'t between the two cheeks.')
+  // At the keeper's side, the shoe stands at the stop, and it doesn't press on it.
+  const gap = KEY_PLACE.atKeeper - KEY_PLACE.halfWidth - rail.left
+  assert.ok(gap > 0 && gap <= 1, `The shoe is ${String(gap)} mm from the stop.`)
+  assert.equal(SHOE.width, 2 * KEY_PLACE.halfWidth)
+})
+
+void test('a thing without its back looks the same from each side where the camera can be', () => {
+  for (const whole of [buildKey(), buildString()]) {
+    const front = withoutBack(whole)
+    const share = front.getAttribute('position').count / whole.getAttribute('position').count
+    assert.ok(share < 0.95, `${String(share)} of the points stay.`)
+    assert.equal((front.userData['parts'] as unknown[]).length, (whole.userData['parts'] as unknown[]).length)
+    const [all, kept] = [whole, front].map((geometry) => {
+      const [corners, order] = [cornersOf(geometry), geometry.getIndex()]
+      return Array.from({ length: (order?.count ?? 0) / 3 }, (_, face) => [0, 1, 2].map((corner) => corners[order?.getX(face * 3 + corner) ?? 0] ?? new Vector3()))
+    })
+    const nameOf = (face: Vector3[]) => face.map((corner) => corner.toArray().join()).join(' ')
+    const names = new Set((kept ?? []).map(nameOf))
+    // The camera sees a triangle when it looks to the camera.
+    for (const degrees of [-40, 0, 40]) {
+      const angle = (degrees * Math.PI) / 180
+      const eye = new Vector3(Math.sin(angle), 0, Math.cos(angle))
+      for (const face of all ?? []) {
+        const [a = eye, b = eye, c = eye] = face
+        const out = b.clone().sub(a).cross(c.clone().sub(a))
+        if (out.length() > 1e-6 && out.normalize().dot(eye) > 0.05) assert.ok(names.has(nameOf(face)), `A visible triangle is missing at ${String(degrees)} degrees.`)
+      }
+    }
+  }
 })
 
 void test('only "Key refused" has a stamp on the tag, and the stamp is inside the red frame', () => {

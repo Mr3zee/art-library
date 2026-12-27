@@ -106,6 +106,21 @@ for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as cons
   })
 }
 
+test('a folded case of the trolley opens with its texts, and the print is as wide as the case', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 13, 'cart')
+  const { rect, print, width } = await page.evaluate(() => {
+    const { pulled } = window.room.engine
+    const own = (pulled as unknown as { case: { print: { image: HTMLCanvasElement } | null; body: { mesh: { geometry: { getAttribute: (name: string) => { array: ArrayLike<number> } } } }; size: { thickness: number } } }).case
+    return { rect: Array.from(own.body.mesh.geometry.getAttribute('atlasRect').array), print: own.print && { width: own.print.image.width, height: own.print.image.height }, width: own.size.thickness }
+  })
+  // The shader can't read a cell that goes up: the front has no texts then.
+  expect(rect).toEqual([0, 0, 1, 1])
+  // The paper has 1.5 mm of the case at each side, and its height is 156 mm.
+  expect(((print?.width ?? 0) / (print?.height ?? 1)) * 156 + 3).toBeCloseTo(width, 0)
+  await closeSeries(page)
+})
+
 test('a can goes back into the case with nothing at its sides: its card and its reel are away before', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 5)
@@ -393,6 +408,37 @@ test('Escape goes back one step at a time, and only the keyboard is enough', asy
   await closeCard(page)
   expect((await pulled(page)).away).toBe(itemId)
   await closeSeries(page)
+})
+
+for (const seasons of [1, 5, 20]) test(`a press beside an open case shuts it, and it goes back, seasons: ${String(seasons)}`, async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, seasons)
+  // The strip is a paper, so a press between its buttons isn't a press beside the case.
+  const missed = await page.evaluate(() => {
+    const { left, top, width, height } = document.querySelector('.strip')?.getBoundingClientRect() ?? new DOMRect()
+    const points = Array.from({ length: 400 }, (_, index) => [left + (width * (index % 20 + 0.5)) / 20, top + (height * (Math.floor(index / 20) + 0.5)) / 20] as const)
+    return points.filter(([x, y]) => !document.elementFromPoint(x, y)?.closest('.series-page')).length
+  })
+  expect(missed).toBe(0)
+  await expectSolid(page, 'the case goes back', async () => {
+    await page.mouse.click(12, 320)
+    await expect.poll(() => pulled(page), 'The case never goes back.').toEqual({ away: null, way: 0, wall: 0 })
+    await rest(page)
+  })
+  await expect(table(page)).toHaveCount(0)
+  await expect(place(page, itemId)).toHaveCount(1)
+})
+
+test('a press beside the card of a season puts the card away, and the next one shuts the case', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 5)
+  await openCan(page)
+  await page.mouse.click(12, 320)
+  await expect(cardOf(page)).toHaveCount(0)
+  await rest(page)
+  expect((await pulled(page)).away).toBe(itemId)
+  await page.mouse.click(12, 320)
+  await expect.poll(() => pulled(page), 'The case never goes back.').toEqual({ away: null, way: 0, wall: 0 })
 })
 
 for (const seasons of [5, 20]) test(`one press on "Put back" closes a series of ${String(seasons)} seasons, also with a card and its note open`, async ({ page }) => {

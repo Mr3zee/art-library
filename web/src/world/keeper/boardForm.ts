@@ -1,18 +1,31 @@
 import { BufferAttribute, Matrix4, Path, Shape, ShapeGeometry, SphereGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry, type Curve } from 'three'
+import { DESK } from '../deskPlan.ts'
 import { layFelt } from '../objects/feltCap.ts'
 import { at, facing } from '../objects/parts.ts'
+import { nearTurned } from '../objects/nearTurned.ts'
 import { extrude, tube } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
+import { KEY_PLACE } from './keeperPlan.ts'
 import { KEY } from './keyForm.ts'
 
 /**
- * The key board: a small frame of wood with felt, and a strut behind it, as a picture on a desk. The key hangs on its
- * hook, and the paper tag hangs on its pin. The lower edge is at the origin, and the felt is in the plane Z = 0.
- *
- * Invariant: with the strut shut, the board and the key fit through the card slot, which is 9.2 mm deep.
+ * The key board: a small frame of wood with felt that leans in a wooden foot. The key hangs on its hook, and the paper
+ * tag hangs on its pin. The lower edge is at the origin, and the felt is in the plane Z = 0.
  */
-export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1, strut: 0.8, hinge: 60 } as const
+export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1 } as const
+/** The board leans back in its foot, in radians. */
+export const LEAN = 0.2
+/**
+ * The brass shoe below the foot. It runs on the rail of the desk: its two cheeks are beside the bead, and the bead is in the channel between them.
+ * It doesn't touch the wood of the desk. `channel` is a half of its width.
+ */
+export const SHOE = { width: 2 * KEY_PLACE.halfWidth, front: 9, back: -23, bottom: 0.6, roof: 1.9, top: 2.9, channel: 2.2 } as const
+/**
+ * The foot stands on the shoe: a flat slab, a lip in front of the board, and a bar behind it. The board stands on the slab, `floor` above the shoe.
+ * The slab is long behind the board, because the board leans to that side. It ends in front of the pen.
+ */
+export const FOOT = { width: SHOE.width - 3, slab: 2.6, back: -23, front: 8, lip: { from: 1.7, height: 6.4 }, rail: { depth: 6, to: -3.6, height: 8 }, floor: 2.75 } as const
 /** The hook, with the thickness of its arm. The ring of the key lies on the arm. */
 export const HOOK = { x: -26, y: 71.2, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0.88 } } as const
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
@@ -50,10 +63,26 @@ export function buildFrame(): BufferGeometry {
 }
 const BEVEL = 0.55
 
-/** The strut hangs from its hinge on the back of the board. It is so short that it stands in front of the pen on the desk. */
-export function buildStrut(): BufferGeometry {
+/** The shoe on the rail. The desk top is at Y = 0. */
+export function buildShoe(): BufferGeometry {
+  const brass = new SolidBuilder()
+  const { width, front, back, bottom, roof, top, channel } = SHOE
+  const bead = DESK.rail.z - KEY_PLACE.z
+  for (const [from, to] of [[back, bead - channel], [bead + channel, front]] as const) {
+    brass.block({ x: -width / 2, y: bottom, z: from, width, height: top - bottom, depth: to - from, bevel: 0.45, grain: 'x', seed: 891 })
+  }
+  brass.block({ x: 0.6 - width / 2, y: roof, z: bead - channel - 1, width: width - 1.2, height: top - roof, depth: 2 * channel + 2, bevel: 0.1, grain: 'x', seed: 891 })
+  return brass.build()
+}
+
+/** The foot of the board. Its lower side is on the shoe, and the lower edge of the board is above Z = 0. */
+export function buildFoot(): BufferGeometry {
   const wood = new SolidBuilder()
-  wood.block({ x: -21, y: -BOARD.hinge, z: -BOARD.strut, width: 42, height: BOARD.hinge, depth: BOARD.strut, bevel: 0.25, grain: 'y', seed: 871, tint: 0.85 })
+  const { width, slab, back, front, lip, rail } = FOOT
+  wood.block({ x: -width / 2, y: 0, z: back, width, height: slab, depth: front - back, bevel: 0.7, grain: 'x', seed: 871 })
+  for (const [z, depth, height, seed] of [[lip.from, front - 1 - lip.from, lip.height, 873], [rail.to - rail.depth, rail.depth, rail.height, 875]] as const) {
+    wood.block({ x: 1 - width / 2, y: slab - 0.3, z, width: width - 2, height: height - slab + 0.3, depth, bevel: 0.9, grain: 'x', seed })
+  }
   return wood.build()
 }
 
@@ -67,7 +96,7 @@ export function buildFelt(): BufferGeometry {
 export function buildFittings(): BufferGeometry {
   const brass = new SolidBuilder()
   const rose = [[3.1, 0], [3.1, 0.35], [2.7, 0.7], [1.9, 0.8], [1.5, 1.05], [0, 1.1]] as const
-  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(turned(rose), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
+  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(nearTurned(rose, 1.6), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
   const { arm, tip } = HOOK
   brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 5, 14), at(HOOK.x, HOOK.y, 0))
   brass.add(new SphereGeometry(tip.radius, 16, 10), at(HOOK.x, HOOK.y + tip.y, tip.z))
@@ -80,7 +109,7 @@ export function buildFittings(): BufferGeometry {
 export function buildEyelet(): BufferGeometry {
   const brass = new SolidBuilder()
   const hole = TAG.hole.radius
-  brass.add(turned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]]), facing(0, -TAG.hole.below, TAG.thickness))
+  brass.add(nearTurned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]], 3), facing(0, -TAG.hole.below, TAG.thickness))
   return brass.build()
 }
 
@@ -140,7 +169,7 @@ export function buildString(): BufferGeometry {
   addTwine(string, [[x, eye + 2.2, 0.2], [x, eye + 0.7, 0.05], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
   const over = PIN.y + PIN.radius + 0.55
   addTwine(string, [knot, [x - 1.1, top + 4, 1.1], [x - 1.35, PIN.y - 0.6, 1.4], [x - 0.95, over - 0.45, 1.5], [x, over, 1.5], [x + 0.95, over - 0.45, 1.5], [x + 1.35, PIN.y - 0.6, 1.4], [x + 1.1, top + 4, 1.1], knot])
-  string.add(new TorusKnotGeometry(0.72, 0.36, 56, 7, 2, 3), at(...knot))
+  string.add(new TorusKnotGeometry(0.72, 0.36, 40, 6, 2, 3), at(...knot))
   for (const [side, far] of [[-1, 3.1], [1, 2.4]] as const) addTwine(string, [knot, [x + side * 1.3, top + 1.6, 1.15], [x + side * far, top + 0.3, 1.05]])
   return string.build().translate(-TAG.x, -TAG.top, 0)
 }

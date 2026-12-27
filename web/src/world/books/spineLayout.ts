@@ -2,6 +2,7 @@ import type { BookView } from 'art-library-client'
 import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.ts'
 import type { TokenName, Tokens } from '../../design/schema.ts'
 import { surnames } from './text.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** The lettering of a spine. All lengths are in millimeters. */
 export interface SpineLayout {
@@ -49,7 +50,7 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   // On the thinnest spines, the text is smaller than the token. Otherwise it is wider than the spine.
   const min = Math.min(tokens['size.spine-text.min'], thickness * 0.68)
   const max = tokens['size.spine-text.max']
-  const widthOf = (text: string) => measure(isUppercase ? text.toUpperCase() : text, font, isUppercase)
+  const widthOf = (text: string) => measure(isUppercase ? toCapitals(text) : text, font, isUppercase)
 
   // The text of a leather spine is between the inner bands, which are at a fifth of the height.
   const bands = book.ornament === 'RAISED_BANDS' ? book.heightMm * 0.2 : 0

@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Shape, SRGBColorSpace } from 'three'
-import { tokens } from '../../design/design.ts'
+import { lettersSoFar, tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -24,7 +24,8 @@ export class RatingWheel {
   private readonly canvas = document.createElement('canvas')
   private readonly texture: CanvasTexture
   private readonly material: MeshStandardMaterial
-  private isPrinted = false
+  /** The letters of the print, see `lettersSoFar`. */
+  private printed: number | null = null
 
   constructor(materials: SharedMaterials) {
     this.canvas.width = Math.ceil(WHEEL.width * DENSITY)
@@ -67,13 +68,13 @@ export class RatingWheel {
     this.group.rotation.x = -WHEEL.lean - face * FACE
   }
 
-  /** Engraves the numbers. The fonts are there when the reader opens a book. */
+  /** Engraves the numbers. The fonts are usually there when the reader opens a book. */
   print() {
-    if (this.isPrinted) return
-    this.isPrinted = true
+    if (this.printed === lettersSoFar()) return
+    this.printed = lettersSoFar()
     const context = this.canvas.getContext('2d')
     if (!context) return
-    context.scale(DENSITY, DENSITY)
+    context.setTransform(DENSITY, 0, 0, DENSITY, 0, 0)
     const step = (2 * Math.PI * WHEEL.radius) / 4
     context.fillStyle = tokens['color.paper.light']
     context.fillRect(0, 0, WHEEL.width, 4 * step)
@@ -88,6 +89,10 @@ export class RatingWheel {
       context.fillRect(0, index * step - 0.12, WHEEL.width, 0.24)
     })
     this.texture.needsUpdate = true
+  }
+
+  lettersChanged() {
+    if (this.printed !== null) this.print()
   }
 
   dispose() {

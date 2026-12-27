@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -17,14 +17,15 @@ import { POSTER } from './canForm.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { SERIES_NOTE } from './filmSheets.ts'
 import { CaseTags } from './caseTags.ts'
-import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
+import { cardLift, part, solidPiece, type HandCan } from './HandCan.ts'
 import { openCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
 import { paintCase } from './paintCase.ts'
-import { StripPicture, type StripPrint } from './paintStrip.ts'
+import { StripPicture } from './paintStrip.ts'
+import { punchedPrint, type StripPrint } from './stripPunch.ts'
 import { canLabel, firstOut } from './seriesPrint.ts'
 import { t } from '../../texts/texts.ts'
-import { drawSeasonSticker, SeasonCans, type CanPrint } from './seasonCans.ts'
+import { drawSeasonSticker, posterOnRim, SeasonCans, type CanPrint } from './seasonCans.ts'
 import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBetween, planSeries, SEASON_CAN, SERIES_CARD, shapeOf, slotOf, wholeWidth, type SeriesPlan } from './seriesPlan.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
@@ -42,13 +43,14 @@ const UP_WAY_OF_CRATE = 0.24
 const { top: STRIP_TOP_MM, left: STRIP_SIDE_MM, sides: STRIP_SIDES_MM } = STRIP_PLACE
 /** A part is at its end when it is nearer than this, and the next part starts. */
 const NEARLY = 0.02
+/** The most time of the punch in one frame, in seconds. A slow frame doesn't skip its holes. */
+const LONGEST_FRAME = 0.1
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
 
-/** A strip of leather or cloth around its own middle. Its edges have a bevel, and the texture has its real size on it. */
-const createStrip = ({ width, height, depth }: { width: number; height: number; depth: number }, bevel: number) =>
-  new SolidBuilder().block({ x: -width / 2, y: -height / 2, z: -depth / 2, width, height, depth, bevel, grain: height > width ? 'y' : 'x', seed: 5 }).build()
+/** The bar around its own middle. Its edges have a bevel, and the texture has its real size on it. */
+const createBar = () => new SolidBuilder().block({ x: -BAR.width / 2, y: -BAR.height / 2, z: -BAR.depth / 2, ...BAR, bevel: 0.8, grain: 'y', seed: 5 }).build()
 const QUARTER = Math.PI / 2
 const TIP = { width: 6, height: 11, air: 3.5 } as const
 const MOST_PIXELS = 7
@@ -110,6 +112,19 @@ const PASS_MM = 330
 
 type SpringName = 'way' | 'wall' | 'out' | 'strip' | 'cover' | 'whole' | 'room' | 'swap'
 
+/** The end of the strap: cloth with a cut point, which bends to the reader. Its free end is at the left. */
+function createStrapEnd(): BufferGeometry {
+  const cloth = new BoxGeometry(STRAP_END.width, STRAP_END.height, 0.9, 16)
+  const place = cloth.getAttribute('position')
+  for (let index = 0; index < place.count; index++) {
+    const fromEnd = place.getX(index) + STRAP_END.width / 2
+    place.setY(index, place.getY(index) * Math.min(1, 0.3 + fromEnd / 6))
+    place.setZ(index, place.getZ(index) + Math.max(0, 16 - fromEnd) ** 2 / 140)
+  }
+  cloth.computeVertexNormals()
+  return cloth
+}
+
 /**
  * The travel case that the reader took. It slides out of its row and comes to the reader. Its front wall falls down and is the lid, the can of a
  * season comes out to the right, and the strip goes out sideways over the lid. Everything goes back in the other order.
@@ -161,6 +176,8 @@ export class OpenCase implements OpenItem {
   private item: BookView | null = null
   /** The print of a case that was folded on its board. */
   private print: CanvasTexture | null = null
+  /** The case that has this print. */
+  private printedCase = 0
   private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
   /** The width on the board, where a wide case can be folded. */
   private folded = 0
@@ -175,6 +192,8 @@ export class OpenCase implements OpenItem {
   private isEntering = false
   private isLanding = false
   private isReading = false
+  /** The print before the last change, and the time since then: the holes come one after the other. */
+  private punch: { from: StripPrint; seconds: number } | null = null
   private still: SeriesStill = { strip: false, card: null, isTableFree: true }
   private readonly axis = new Vector3()
   private readonly middle = new Vector3()
@@ -196,13 +215,13 @@ export class OpenCase implements OpenItem {
     this.face = solidPiece(this.paper, own.strip)
     this.back = solidPiece(this.paper, own.stripBack, false)
     this.face.frustumCulled = this.back.frustumCulled = false
-    const bar = () => solidPiece(createStrip(BAR, 0.8), own.leather)
+    const bar = () => solidPiece(createBar(), own.leather)
     const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
     const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
     this.bars = [bar(), bar()]
     this.rods = [rod(), rod()]
     this.tips = [tip(1), tip(-1)]
-    this.strapEnd = solidPiece(createStrip({ ...STRAP_END, depth: 0.9 }, 0.3), own.strap)
+    this.strapEnd = solidPiece(createStrapEnd(), own.strap)
     this.table.add(this.face, this.back, ...this.bars, ...this.rods, ...this.tips, this.strapEnd)
     // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
     this.table.rotation.x = Math.PI
@@ -281,8 +300,6 @@ export class OpenCase implements OpenItem {
   get solids(): OpenItem['solids'] {
     const { item: book, box, wall, table, hand, size: { thickness, height, depth }, springs } = this
     if (!book) return { book, parts: [] }
-    type Corner = [number, number, number]
-    const part = (object: Group, low: Corner, high: Corner) => ({ object, low, high })
     const besideWidth = this.widthOf(this.other)
     const beside = this.beside.visible ? [part(this.beside, [0, 0, -depth], [besideWidth, height, 0])] : []
     if (springs.wall.value < 0.0005) return { book, parts: [part(box, [0, 0, -depth], [thickness, height, 0]), ...beside] }
@@ -388,12 +405,11 @@ export class OpenCase implements OpenItem {
   }
 
   private show(shown: SeriesShown) {
-    const { item } = this
-    const isFirst = this.shown === null
-    const before = this.shown
+    const { item, shown: before } = this
+    this.punch = before && { from: this.printNow(before).print, seconds: 0 }
     this.shown = shown
     if (!item) return
-    if (isFirst) {
+    if (!before) {
       this.current = shown.out
       this.buildCans(item, shown)
       const plan = this.stripPlan()
@@ -401,7 +417,7 @@ export class OpenCase implements OpenItem {
       this.tip.jump(rowPlace(plan, shown.out).top)
     } else {
       this.cans.paint(item, this.inActive(shown.cans))
-      if (before && shown.print.current !== before.print.current) {
+      if (shown.print.current !== before.print.current) {
         const plan = this.stripPlan()
         this.run.aim(runTo(plan, shown.print.current, this.run.target))
         this.tip.aim(rowPlace(plan, shown.print.current).top)
@@ -514,6 +530,7 @@ export class OpenCase implements OpenItem {
     const { item, springs, run, tip, field } = this
     if (!item) return false
     this.aimAll(item)
+    if (this.punch) this.punch.seconds += Math.min(seconds, LONGEST_FRAME)
     for (const each of Object.values(springs)) each.step(seconds)
     run.step(seconds)
     tip.step(seconds)
@@ -544,7 +561,8 @@ export class OpenCase implements OpenItem {
     this.onChange()
     const isAtRest = [...Object.values(springs), run, tip].every((each) => each.isAtRest)
     const isWhole = this.shown !== null && this.shown.out === this.current && strip.target === 1
-    return !this.isOpen || !isWhole || !isAtRest || way.target !== 1
+    if (this.shown && this.printNow(this.shown).isAtEnd) this.punch = null
+    return !this.isOpen || !isWhole || !isAtRest || way.target !== 1 || this.punch !== null
   }
 
   /** With more than two cases, only the open one and one beside it are in front of the reader. */
@@ -608,12 +626,12 @@ export class OpenCase implements OpenItem {
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
     const level = this.levelOf(plan)
-    const scale = plan.scale * this.unitAt(level)
+    const scale = plan.scale * this.hand.unitAt(level)
     const wide = mix(1, scale, turn)
     // The hinge is behind the strip, which has its place at the reading depth.
     const front = level - LID_FRONT_MM * scale
     const deep = mix(1, Math.min(scale, (front - TABLE_Z) / depth), turn)
-    const target = this.toRoom(plan.hinge.left, plan.hinge.top, level, this.middle)
+    const target = this.hand.toRoom(plan.hinge.left, plan.hinge.top, level, this.middle)
     const before = mix(start.z, Math.max(start.z, near + depth), out)
     // A case that shows its front on the board turns its edge to the reader.
     const yaw = start.yaw * (1 - turn)
@@ -647,7 +665,7 @@ export class OpenCase implements OpenItem {
 
   /** The depth of the strip and the front of the case. */
   private levelOf({ scale, behind }: SeriesPlan): number {
-    return READING_Z - behind * scale * this.unitAt(READING_Z)
+    return READING_Z - behind * scale * this.hand.unitAt(READING_Z)
   }
 
   /** Where the open case comes from: its board, or the right edge of the window when its board isn't in the view. The closed one beside it has the left edge. */
@@ -655,7 +673,7 @@ export class OpenCase implements OpenItem {
     const { field, size } = this
     if (field.isInView(itemId)) return field.poseOf(itemId)
     const level = this.levelOf(plan)
-    const { x, y } = this.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
+    const { x, y } = this.hand.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
     return { x, y, z: BEFORE_CRATE_MM + size.depth, yaw: 0, tip: 0, lean: 0 }
   }
 
@@ -669,7 +687,7 @@ export class OpenCase implements OpenItem {
     beside.visible = place !== null && (from !== null || turn > 0)
     if (!place || !beside.visible) return
     const thin = (wide: number) => Math.min(scale, (front - TABLE_Z) / wide)
-    const low = this.toRoom(place.left, place.top + place.height, this.levelOf(plan), this.axis)
+    const low = this.hand.toRoom(place.left, place.top + place.height, this.levelOf(plan), this.axis)
     /** The short side of a case looks to the reader. Its depth goes to the right. */
     const side = (wide: number): CasePose => ({ x: low.x, y: low.y, z: front - wide * thin(wide), yaw: -QUARTER, wide: thin(wide), high: scale, deep: scale })
     const own: CasePose = { x: box.position.x, y: box.position.y, z: box.position.z, yaw: box.rotation.y, wide: box.scale.x, high: box.scale.y, deep: box.scale.z }
@@ -687,7 +705,7 @@ export class OpenCase implements OpenItem {
     } else {
       // The board of this case isn't in the view, so it comes over the left edge of the window. The floor is at the lower edge.
       const end = side(width)
-      const outside = this.toRoom(-place.width - 40, place.top, this.levelOf(plan), this.middle).x
+      const outside = this.hand.toRoom(-place.width - 40, place.top, this.levelOf(plan), this.middle).x
       this.setPose(beside, { ...end, x: outside }, end, smooth(0.1, 1, turn), 1, depth, 0)
     }
     beside.updateMatrixWorld()
@@ -719,7 +737,7 @@ export class OpenCase implements OpenItem {
     const forward = smooth(0, 0.42, way)
     const turn = smooth(0.36, 0.9, way)
     const back = smooth(0.8, 1, way)
-    const away = this.toRoom(plan.can.x, plan.can.y, this.levelOf(plan), this.axis)
+    const away = this.hand.toRoom(plan.can.x, plan.can.y, this.levelOf(plan), this.axis)
     const long = mix(deep, scale, turn)
     can.rotation.set(0, -QUARTER * turn, 0)
     can.scale.set(scale, scale, long)
@@ -744,13 +762,13 @@ export class OpenCase implements OpenItem {
     card.visible = cover.value >= NEARLY || whole.value > 0
     if (!card.visible) return
     const { left, top, width, height } = plan.card
-    const scale = plan.unit * this.unitAt(READING_Z)
+    const scale = plan.unit * this.hand.unitAt(READING_Z)
     const ground = this.levelOf(plan)
-    const mm = plan.scale * this.unitAt(ground)
+    const mm = plan.scale * this.hand.unitAt(ground)
     // Between the strip and the lid, so the card passes behind the leather bar. A card over the case is at the depth of the other papers.
     const level = plan.isCardBeside ? ground - 0.3 * mm : READING_Z
-    const levelUnit = plan.unit * this.unitAt(level)
-    const end = this.toRoom(left + width / 2, top + height / 2, level, this.middle)
+    const levelUnit = plan.unit * this.hand.unitAt(level)
+    const end = this.hand.toRoom(left + width / 2, top + height / 2, level, this.middle)
     if (cover.value > 0) {
       const start = hand.cardStart(this.axis)
       const small = Math.min(1, (plan.can.radius * ON_REEL) / (Math.hypot(SERIES_CARD.width, SERIES_CARD.height) / 2) / plan.unit)
@@ -759,7 +777,7 @@ export class OpenCase implements OpenItem {
       hand.setCardShade(rise > 0)
     } else {
       const out = clamp(whole.value)
-      const start = this.toRoom(plan.strip.left + plan.strip.width - width / 2 - 12 * plan.scale, plan.strip.top + height / 2, ground, this.axis)
+      const start = this.hand.toRoom(plan.strip.left + plan.strip.width - width / 2 - 12 * plan.scale, plan.strip.top + height / 2, ground, this.axis)
       const isAbove = !plan.isCardBeside
       const up = smooth(0, isAbove ? 0.8 : 1, out)
       card.position.set(mix(start.x, end.x, isAbove ? smooth(0.5, 1, out) : out), mix(start.y, end.y, up), mix(ground - 0.3 * mm, level, isAbove ? smooth(0.8, 1, out) : out))
@@ -836,7 +854,13 @@ export class OpenCase implements OpenItem {
       materials.strip.map = this.picture.texture
       this.run.jump(Math.min(this.run.target, farthestRun(plan)))
     }
-    this.picture?.paint(shown.print)
+    this.picture?.paint(this.printNow(shown).print)
+  }
+
+  /** The print with the holes that the punch made until now. */
+  private printNow({ print }: SeriesShown) {
+    const { punch } = this
+    return prefersReducedMotion() || !punch ? { print, isAtEnd: true } : punchedPrint(punch.from, print, punch.seconds)
   }
 
   private build(item: BookView) {
@@ -866,7 +890,9 @@ export class OpenCase implements OpenItem {
       pixels: Math.min(MOST_PIXELS, scale * Math.min(2, window.devicePixelRatio)),
     })
     cans.setPicture(hand.image !== null)
-    hand.write([item.variation / 10_000 + current * 0.07, 0, 0], new Color(bandColors(item).paper), cans.rectOf(current % CANS_OF_CASE))
+    const index = current % CANS_OF_CASE
+    // The same look as in its place in the case, so nothing changes when it comes out.
+    hand.write([item.variation / 10_000 + index * 0.07, posterOnRim(index, this.inActive(shown?.cans ?? []).length), 0], new Color(bandColors(item).paper), cans.rectOf(index))
   }
 
   /** Gives a case the poster that it has on its board. @returns what the poster is, see `shares` in `bookMaterial.ts` */
@@ -876,18 +902,24 @@ export class OpenCase implements OpenItem {
     return picture?.front ?? 0
   }
 
-  /** The texts on the front. A folded case has no print for its real width, so it gets one here, before it unfolds. @returns the place in the texture */
+  /** The texts on the front. A folded case has no print for its real width, so it gets one here, and it shows that one while it is wider than on its board. @returns the place in the texture */
   private printOf(item: BookView): readonly number[] | null {
     const { materials: { casePrint }, parts, folded, active } = this
     const width = this.widthOf(active)
-    if (folded === width) {
+    if (folded !== width && (!this.print || this.printedCase !== active)) {
+      this.print?.dispose()
+      this.print = paintWhole(item, width, this.cases[active]?.cans ?? 1)
+      this.printedCase = active
+      // The case shows it in the middle of its way, and no frame may wait for it there.
+      parts.renderer.initTexture(this.print)
+    }
+    if (!this.print || this.size.thickness === folded) {
       casePrint.value = parts.materials.book.uAtlas.value
       const text = this.atlas.find(this.home(item))
       return text?.isPainted ? text.rect : null
     }
-    this.print ??= paintWhole(item, width, this.cases[active]?.cans ?? 1)
     casePrint.value = this.print
-    return [0, 1, 1, -1]
+    return [0, 0, 1, 1]
   }
 
   private inActive(cans: readonly CanPrint[]): readonly CanPrint[] {
@@ -921,6 +953,20 @@ export class OpenCase implements OpenItem {
     if (this.shown && this.hand.coversChanged()) this.cans.setPicture(true)
   }
 
+  /** The case, its labels, its cans, and the strip get the letters that are there now. */
+  lettersChanged() {
+    const { item, shown } = this
+    if (!item) return
+    this.print?.dispose()
+    this.print = null
+    this.writeCase(item)
+    if (this.cases.length > 1) this.writeOther(item)
+    if (!shown) return
+    this.hand.lettersChanged()
+    this.cans.paint(item, this.inActive(shown.cans))
+    this.paintStrip()
+  }
+
   private clear() {
     this.covers.hold(null)
     this.item = this.shown = null
@@ -943,19 +989,6 @@ export class OpenCase implements OpenItem {
     this.pictureKey = ''
     this.print?.dispose()
     this.print = this.materials.casePrint.value = null
-  }
-
-  /** The size of one CSS pixel in the room at this depth. */
-  private unitAt(z: number): number {
-    const { width, distance } = this.parts.rig.view
-    return (width / window.innerWidth) * ((distance - z) / distance)
-  }
-
-  /** The point of the room behind a place on the window. */
-  private toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
-    const { x, y } = this.parts.rig.view
-    const unit = this.unitAt(z)
-    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
   }
 
   paintInk = (pages: HTMLElement, ratio: number) => { this.hand.text.paint(pages, ratio) }
@@ -990,6 +1023,8 @@ function paintWhole(item: BookView, width: number, cans: number): CanvasTexture 
   if (context) paintCase(context, view)
   const texture = new CanvasTexture(canvas)
   texture.premultiplyAlpha = true
+  // The picture starts at its upper edge, as the cells of the atlas. `prepareCell` can't read a cell that goes up.
+  texture.flipY = false
   return texture
 }
 

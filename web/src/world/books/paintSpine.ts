@@ -8,6 +8,7 @@ import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** The colors of a book. A book without data in the catalog is plain. */
 export function colorsOfBook(book: BookView) {
@@ -170,7 +171,7 @@ function measureWith(context: CanvasRenderingContext2D, layout: SpineLayout, tex
   return remember((value) => (context.measureText(value).width * size) / px)
 }
 
-const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)
+const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? toCapitals(text) : text)
 
 /**
  * The title and the author of a spine. For a turned text, X goes from the head to the foot, and Y goes from the right

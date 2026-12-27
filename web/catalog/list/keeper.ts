@@ -3,8 +3,7 @@ import { hovered, inTurn, press, pressed } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const DESK = { room: 'books', zone: 'Front desk', url: '/', items: [], papers: [], ground: 'air' } as const
-const BOARD = ['extras.keeper.key.atCard', 'extras.keeper.key.metal', 'extras.keeper.key.tag.group'] as const
-const KEY = ['extras.keeper.key.metal', 'extras.keeper.key.tag.group'] as const
+const BOARD = ['extras.keeper.key.board'] as const
 /** The desk, the card, and the key, for the motions that need them all. */
 const ON_DESK = { parts: ['objects.desk', 'extras.keeper'], papers: ['.reader-card'] } as const
 
@@ -12,9 +11,10 @@ const ON_DESK = { parts: ['objects.desk', 'extras.keeper'], papers: ['.reader-ca
 const waitForKey: Drive = (page) => page.waitForFunction(() => window.room.engine.extras.has('keeper'))
 const atDesk = inTurn(waitForKey, pressed('desk-call'))
 const atKeeper = inTurn(atDesk, pressed('keeper-key'))
-const endSession: Drive = (page) => page.evaluate(() => {
-  window.desk.endSession()
-  document.dispatchEvent(new Event('visibilitychange'))
+/** The demo has one account, and it is an administrator. The product tells the room in the same way that the role is gone. The lamp stays on. */
+const loseRole: Drive = (page) => page.evaluate(() => {
+  const keeper = window.room.engine.extras.get('keeper') as unknown as { update: (state: { isKeeper: boolean; isAtKeeper: boolean; tag: string }) => void }
+  keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
 const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, (page: Page) => page.evaluate((tag) => {
@@ -24,14 +24,13 @@ const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, 
 /** The keeper's side of the front desk. Only an administrator has it. */
 export const KEEPER: readonly WorldElement[] = [
   {
-    ...DESK, id: 'desk-key', name: 'Brass key on its hook and felt board', files: ['world/keeper/BrassKey.ts', 'world/keeper/KeyBoard.ts', 'world/keeper/keyForm.ts', 'world/keeper/boardForm.ts', 'world/keeper/holdKey.ts'], parts: BOARD, turn: [36, 22],
-    context: 'Only an administrator has it. The paper tag hangs beside it and goes with it, and it is an element of its own.',
+    ...DESK, id: 'desk-key', name: 'Brass key on its hook and felt board', files: ['world/keeper/BrassKey.ts', 'world/keeper/KeyBoard.ts', 'world/keeper/keyForm.ts', 'world/keeper/boardForm.ts'], parts: ['objects.desk.furniture', ...BOARD], fit: BOARD, turn: [36, 22],
+    context: 'The desk with the rail that the board runs on. Only an administrator has the board. The paper tag hangs beside the key and goes with it, and it is an element of its own.',
     states: [{ name: 'On the hook', go: atDesk }, { name: 'Under the pointer', go: atDesk, pointer: hovered('keeper-key') }],
     motions: [
-      { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key'), parts: BOARD },
-      { name: 'The hand takes the key from the hook and hangs it on the other one', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), parts: ['objects.desk.furniture', 'extras.keeper.key.atCard', 'extras.keeper.key.atKeeper', ...KEY], fit: KEY },
+      { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key') },
       { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK, parts: [...ON_DESK.parts, 'objects.deskBell'] },
-      { name: 'Goes into the card slot', how: 'The session ends.', before: atDesk, play: endSession, ...ON_DESK },
+      { name: 'Goes out of the view', how: 'The account is no administrator any more.', before: atDesk, play: loseRole, ...ON_DESK },
     ],
   },
   {
@@ -43,7 +42,7 @@ export const KEEPER: readonly WorldElement[] = [
     motions: [],
   },
   {
-    ...DESK, id: 'desk-keeper-side', name: "Keeper's side of the desk with the second key board", files: ['world/keeper/KeeperSide.ts', 'world/keeper/keeperPlan.ts', 'world/objects/DeskWalk.ts'], parts: ['objects.desk.furniture', 'extras.keeper.key.atKeeper', ...KEY], turn: [26, 22], isWide: true,
+    ...DESK, id: 'desk-keeper-side', name: "Keeper's side of the desk with the key board", files: ['world/keeper/KeeperSide.ts', 'world/keeper/keeperPlan.ts', 'world/objects/DeskWalk.ts'], parts: ['objects.desk.furniture', ...BOARD], turn: [26, 22], isWide: true,
     states: [{ name: 'In front of the reader', near: [0.826, 0.22], go: atKeeper }],
     motions: [
       { name: 'The walk along the desk', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), ...ON_DESK, atNight: true },

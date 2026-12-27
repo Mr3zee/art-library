@@ -5,6 +5,7 @@ import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.
 import { colorsOfBook, paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { breakLines, directionOf, remember } from '../books/textFit.ts'
 import { BAND, LIP_MM } from './canForm.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** One of so many cans has a pale band. The others are dark, so a full cabinet stays calm. */
 const PALE = { of: 7, count: 2 }
@@ -32,6 +33,8 @@ export const LEAST_MM = 14
 /** A larger size only makes a short title noisy. */
 const LARGEST_MM = 17
 export const STICKER_MM = 2 * BAND.ratingHalf
+/** The sticker is paper with round corners, a cut edge, and a soft shadow. */
+export const STICKER_CORNER_MM = 1.6
 /** A year that needs narrower numbers than this isn't on the band. Only the thin can of a series has no space for it. */
 const NARROWEST_YEAR = 0.8
 
@@ -108,14 +111,14 @@ export function fitTitle(context: CanvasRenderingContext2D, text: string, { leng
 /** The lines of a title on the band of a can. */
 export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
   let title = known.get(film)
-  if (!title) known.set(film, (title = fitTitle(context, film.title.toUpperCase(), { length: BAND.title.to - BAND.title.from, height: innerWidth(film), largest: LARGEST_MM, lines: 2 })))
+  if (!title) known.set(film, (title = fitTitle(context, toCapitals(film.title), { length: BAND.title.to - BAND.title.from, height: innerWidth(film), largest: LARGEST_MM, lines: 2 })))
   return title
 }
 
 /** The sticker with the rating. The number in it is as large as the year. */
 export function canSticker(film: Pick<BookView, 'thicknessMm'>): Sticker {
   const size = Math.min(STICKER_MM, innerWidth(film))
-  return { width: size, height: size, bottom: 0, text: LEAST_MM }
+  return { width: size, height: size, bottom: 0, text: LEAST_MM, corner: STICKER_CORNER_MM }
 }
 
 /** @returns `false` when the lines of this film are known */
@@ -155,8 +158,8 @@ function writeYear(context: CanvasRenderingContext2D, film: BookView, year: stri
 }
 
 /**
- * Draws the texts of a band: the title from the top to the bottom, a thin rule, the year, and the sticker with the rating. The paper and the picture
- * come from the shader. The cell is as high as the can, and its middle is the front of the can.
+ * Draws the texts of a band: the title from the top to the bottom, a thin rule, the year, and the sticker with the rating. The paper
+ * comes from the shader. The cell is as high as the can, and its middle is the front of the can.
  */
 export function paintBand(context: CanvasRenderingContext2D, film: BookView) {
   const { thicknessMm: width, heightMm: height } = film
@@ -182,19 +185,21 @@ export function paintBand(context: CanvasRenderingContext2D, film: BookView) {
   context.restore()
 }
 
-/** Draws the lid label of a film without a picture: the title and the year on the paper of its band. It covers the complete picture. */
+/** Draws the lid label of a film without a picture: the title and the year on the paper of its band, in a printed frame. */
 export function drawLabel(context: CanvasRenderingContext2D, film: BookView, width: number, height: number) {
   const { paper, ink } = bandColors(film)
   context.save()
   context.fillStyle = paper
   context.fillRect(0, 0, width, height)
   context.strokeStyle = context.fillStyle = ink
-  context.lineWidth = width * 0.012
-  context.strokeRect(width * 0.06, width * 0.06, width * 0.88, height - width * 0.12)
+  for (const [inset, line] of [[0.06, 0.012], [0.085, 0.004]] as const) {
+    context.lineWidth = width * line
+    context.strokeRect(width * inset, width * inset, width * (1 - 2 * inset), height - 2 * width * inset)
+  }
   const font = familyOf('font.spine.geometric')
   setFont(context, font, film.title)
   const size = width * 0.12
-  const lines = breakLines(film.title.toUpperCase(), (width * 0.76) / size, 5, remember((value) => context.measureText(value).width / FONT_PX))
+  const lines = breakLines(toCapitals(film.title), (width * 0.76) / size, 5, remember((value) => context.measureText(value).width / FONT_PX))
   lines.forEach((line, index) => { write(context, font, line, [size, size], width / 2, height * 0.42 + (index - (lines.length - 1) / 2) * size * 1.2, 0, 'center') })
   if (film.year !== null && film.year !== undefined) write(context, font, String(film.year), [size * 0.8, size * 0.8], width / 2, height * 0.84, 0, 'center')
   context.restore()

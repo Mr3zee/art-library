@@ -156,6 +156,7 @@ export class PinnedNote implements Body {
   private paper: Mesh | null = null
   private sheet: TextSheet | null = null
   private text: string | null = null
+  private words: { message: string; cause: string | null } | null = null
   private density = 0
   private readonly place: Vector3
   onMove: () => void = () => undefined
@@ -185,6 +186,7 @@ export class PinnedNote implements Body {
 
   print(density: number) {
     this.density = density
+    if (this.words) this.write(this.words)
   }
 
   private fitHotspot({ width, height }: { width: number; height: number }) {
@@ -199,26 +201,31 @@ export class PinnedNote implements Body {
     if (text === this.text || density === 0) return
     this.text = text
     if (message !== null) {
-      this.sheet?.texture.dispose()
-      const words = { text: message, width: NOTE.width, size: NOTE.ink, font: 'font.handwriting' as const, color: 'color.night-ink.pen' as const, lines: 3, head: HEAD_MM, ...(cause ? { below: { text: cause, size: NOTE.pencil, lines: 2 } } : {}) }
-      const size = fitPaper(words)
-      this.fitHotspot(size)
-      this.sheet = new TextSheet([{ ...words, ...size }], density * 1.3)
-      this.material.map = this.sheet.texture
-      this.material.needsUpdate = true
-      if (this.paper) {
-        this.group.remove(this.paper)
-        this.paper.geometry.dispose()
-      }
-      this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, PIN_MM, 0), this.material)
-      this.paper.castShadow = true
-      this.paper.receiveShadow = true
-      this.group.add(this.paper)
+      this.write({ message, cause })
       this.group.visible = true
       this.swing.jump(1)
       this.swing.aim(0)
     } else this.swing.aim(-1)
     this.motor.start(this.step)
+  }
+
+  private write(shown: { message: string; cause: string | null }) {
+    const { message, cause } = this.words = shown
+    this.sheet?.texture.dispose()
+    const words = { text: message, width: NOTE.width, size: NOTE.ink, font: 'font.handwriting' as const, color: 'color.night-ink.pen' as const, lines: 3, head: HEAD_MM, ...(cause ? { below: { text: cause, size: NOTE.pencil, lines: 2 } } : {}) }
+    const size = fitPaper(words)
+    this.fitHotspot(size)
+    this.sheet = new TextSheet([{ ...words, ...size }], this.density * 1.3)
+    this.material.map = this.sheet.texture
+    this.material.needsUpdate = true
+    if (this.paper) {
+      this.group.remove(this.paper)
+      this.paper.geometry.dispose()
+    }
+    this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, PIN_MM, 0), this.material)
+    this.paper.castShadow = true
+    this.paper.receiveShadow = true
+    this.group.add(this.paper)
   }
 
   private readonly step = (seconds: number): boolean => {

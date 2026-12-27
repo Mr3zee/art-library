@@ -954,9 +954,10 @@ export class ItemField {
       if (isHidden) mover.from.z = actor.pose.z = track.lane
       // At the end, it waits for its gap in the last lane of the group at most.
       actor.lane = lanes - 1
-      actor.join({ shuffle, track, from: mover.from, to: mover.to, isDeparting })
+      actor.join({ shuffle, track, from: mover.from, to: mover.to, isDeparting, isFromCrate: actor.isAtCrate })
       actor.cutArea = area
-      actor.isCut = isDeparting || Math.abs(mover.from.y - mover.to.y) > row * this.boards.rowsOf(actor.place.area) || !this.isInside(actor)
+      const isFar = !actor.isBackFromCrate && Math.abs(mover.from.y - mover.to.y) > row * this.boards.rowsOf(actor.place.area)
+      actor.isCut = isDeparting || isFar || !this.isInside(actor)
       actor.order = shuffle.order
       this.wake(actor)
     })
@@ -993,10 +994,10 @@ export class ItemField {
     return Math.round((this.floorOf({ area, board: 0 }) - y) / this.row)
   }
 
-  /** The whole book is in the opening, now and at the end of its way. */
+  /** The whole book is in the opening, now and at the end of its way. One that comes from the crate starts below the opening, and there the furniture isn't in front of it. */
   private isInside(actor: Actor): boolean {
     const { top, bottom } = this.boards.openings[actor.place.area]
-    return [actor.pose, actor.end].every(({ y }) => y > bottom - 1 && y + actor.size.height < top + 1)
+    return (actor.isBackFromCrate ? [actor.end] : [actor.pose, actor.end]).every(({ y }) => y > bottom - 1 && y + actor.size.height < top + 1)
   }
 
   /** The boards have the place of the book in the opening. */
@@ -1104,7 +1105,7 @@ export class ItemField {
       this.covers.request(book, false, actor.position === 'face-out')
       // A book that comes into the view with a known cover or text has it at once.
       this.dress(actor)
-      if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
+      if (actor.text.isAtRest) actor.text.jump(this.atlas.find(actor.printed)?.isPainted ? 1 : 0)
       actor.isAway = book.itemId === this.awayId || this.awayWith.has(book.itemId)
       actor.hasFocus = book.itemId === this.focusedId
     }
@@ -1122,9 +1123,10 @@ export class ItemField {
     if (this.hasShownCrate) visible.push(...[...this.actors.values()].filter(({ isKept }) => isKept).map(({ place }) => place.book))
     // The book in the hand is on no board while it isn't over a free place, and the reader sees its spine all the time.
     const passing: BookView[] = []
-    for (const { mode, place: { book } } of this.actors.values()) {
+    for (const { mode, printed, place: { book } } of this.actors.values()) {
       if (mode === 'hand') visible.push(book)
       else if (mode === 'flight') passing.push(book)
+      if (printed !== book) passing.push(printed)
     }
     if (visible.length + hidden.length === 0) return
     this.atlas.request(visible, hidden, passing)
@@ -1196,7 +1198,7 @@ export class ItemField {
 
   private showTexts() {
     for (const actor of this.actors.values()) {
-      const target = this.atlas.find(actor.place.book)?.isPainted ? 1 : 0
+      const target = this.atlas.find(actor.printed)?.isPainted ? 1 : 0
       if (actor.text.target !== target) {
         if (target === 1 && this.boards.isInView(actor.place)) {
           actor.text.aim(1)
@@ -2003,7 +2005,8 @@ export class ItemField {
       hasPicture: this.covers.isPicture(actor.picture),
       isSharp: this.covers.isLarge(actor.picture),
       isPictureReady: !!actor.place.book.smallCoverUrl && this.covers.cell(actor.place.book.smallCoverUrl) !== null,
-      hasText: this.atlas.find(actor.place.book)?.isPainted === true,
+      printed: actor.printed,
+      hasText: this.atlas.find(actor.printed)?.isPainted === true,
       ...this.instances.drawnOf(actor),
     }))
   }

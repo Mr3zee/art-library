@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
+import { BAND } from '../src/world/films/canForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -332,10 +333,12 @@ test('each title, each year, and each rating in a library of 2,000 films has let
   const isCut = ({ title, lines }: (typeof bands)[number]) => lettersOf(lines.map(({ text }) => text).join('')) !== lettersOf(title)
   const cut = bands.filter(isCut)
   if (process.env['BUDGET_LOG']) console.log(`${String(cut.length)} of ${String(bands.length)} titles are cut, the shortest one has ${String(Math.min(...cut.map(({ title }) => title.length)))} characters`)
+  // A title has the space from the tape to the rule over the year.
+  const longest = BAND.title.to - BAND.title.from + 0.1
   const wrong = bands.filter((band) => {
     const { lines, inner, year, yearText, yearLength, yearPixels, ratingPixels } = band
     const height = lines.length * Math.max(...lines.map(({ pixels }) => pixels))
-    return lines.length < 1 || lines.length > 2 || height === 0 || lines.some(({ pixels, length }) => pixels < 10.95 || length > 89.1) || yearText !== year || (year !== null && yearPixels < 10.95)
+    return lines.length < 1 || lines.length > 2 || height === 0 || lines.some(({ pixels, length }) => pixels < 10.95 || length > longest) || yearText !== year || (year !== null && yearPixels < 10.95)
       || yearLength > inner || (ratingPixels !== undefined && ratingPixels < 10.95) || (isCut(band) && !lines.some(({ text }) => text.endsWith('…')))
   })
   expect(wrong.slice(0, 5)).toEqual([])

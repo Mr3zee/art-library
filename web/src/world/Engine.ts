@@ -1,6 +1,6 @@
 import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
-import { areFontsLoaded, tokens } from '../design/design.ts'
+import { tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
@@ -62,9 +62,6 @@ export interface FrameWatcher {
   /** A sharper picture follows when nothing moves. */
   isPending: () => boolean
 }
-
-/** The fonts that the pictures of the texts can have. Only the page of an open book has italic letters. */
-const countFonts = () => [...document.fonts].filter(({ status, style }) => status === 'loaded' && style === 'normal').length
 
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
@@ -186,10 +183,6 @@ export class Engine {
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
-  /** The number of fonts that were there for the last texts. */
-  private fontCount = 0
-  /** A slow font was not there when the objects got their texts. */
-  private isPrintedEarly = false
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
@@ -875,7 +868,6 @@ export class Engine {
     const density = TEXT_DENSITY * ratio
     if (density === this.density) return
     this.density = density
-    this.fontCount ||= countFonts()
     this.print()
     if (this.whole) this.arrange(this.whole)
   }
@@ -887,7 +879,6 @@ export class Engine {
 
   /** Draws the texts of the objects. */
   private print() {
-    this.isPrintedEarly = !areFontsLoaded()
     for (const body of [...this.standing.bodies, this.desk]) {
       body.print?.(this.density)
       this.prints++
@@ -1676,13 +1667,15 @@ export class Engine {
     return index < 0 ? this.plan.sections.length - 1 : index
   }
 
+  /** The files for some letters came, maybe after the texts were drawn. So all pictures of texts are drawn again. */
   fontsChanged() {
-    // The browser also tells about the fonts that the first texts already have, and about the italic ones.
-    if (this.fontCount === countFonts()) return
-    this.fontCount = countFonts()
     this.field.kind.edge.forget()
     this.field.repaint()
-    if (this.isPrintedEarly) this.print()
+    this.covers.lettersChanged()
+    this.pulled.lettersChanged()
+    this.stamp.lettersChanged()
+    if (this.density > 0) this.print()
+    this.motor.redraw()
   }
 
   dispose() {

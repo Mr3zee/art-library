@@ -1,15 +1,15 @@
 import type { BookView, RatingView } from 'art-library-client'
-import { CanvasTexture, Color, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, type IUniform, type Material, type Texture } from 'three'
+import { CanvasTexture, Color, Matrix4, type InstancedMesh, type IUniform, type Material, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { tokens } from '../../design/design.ts'
-import { setItemReach } from '../books/ItemInstances.ts'
+import { lettersSoFar, tokens } from '../../design/design.ts'
 import type { ItemParts } from '../books/itemKind.ts'
-import { DRAW_ORDER } from '../drawOrder.ts'
+import { fade } from '../books/spineColors.ts'
 import { createShelfCan } from './canGeometry.ts'
+import { seasonNumber } from './canShader.ts'
 import { bandColors, familyOf } from './paintBand.ts'
 import { paintRating, writeFit } from './paintStrip.ts'
 import { CAN_IN_CASE, SEASON_CAN, slotOf } from './seriesPlan.ts'
-import { FREE } from './singleItem.ts'
+import { createItems, FREE } from './singleItem.ts'
 
 /** What the rim of the can of a season shows. */
 export interface CanPrint {
@@ -21,26 +21,20 @@ export interface CanPrint {
 
 const MOST_CANS = 20
 /** The places on the rim, in millimeters below its upper end. */
-const RIM = { sticker: 116, dot: 137, rating: 156 } as const
-const STICKER_RADIUS = 7.6
+const RIM = { rule: 101.5, sticker: 114, dot: 131, rating: 147, end: 165 } as const
+const STICKER_RADIUS = 7.4
 /** So many cans beside each other show one poster. More of them show it again. */
 const CANS_OF_POSTER = 6
-/** The part of the poster that the shader puts on the rim of a can of the usual thickness, see `CROP` in `canShader.ts`. */
-const SHOWN = { width: (0.46 * 1.5 * SEASON_CAN.thickness) / 29, middle: 0.14 + 0.23 }
-
-/** The place of a poster on the rim of one can. The rims together show one picture. */
-export function coverOnRim(index: number, count: number): readonly [number, number, number, number] {
-  const cans = Math.min(count, CANS_OF_POSTER)
-  const width = 1 / cans / SHOWN.width
-  const left = ((index % cans) + 0.5) / cans - width / 2
-  // The upper edge of a canvas is at 1. The faces of a poster are in its upper half.
-  return [left, 1 - 0.34 + SHOWN.middle * width, width, -width]
+/** The second number of the look of a can: which part of the poster its rim has, see `canShader.ts`. The rims of up to six cans together show one picture. */
+export function posterOnRim(index: number, count: number): number {
+  const first = Math.floor(index / CANS_OF_POSTER) * CANS_OF_POSTER
+  return seasonNumber(index - first, Math.min(CANS_OF_POSTER, count - first))
 }
 
 /** The cans of the seasons in the open case. They have the shape and the shader of a film can, and their own print on the rims. */
 export class SeasonCans {
   readonly mesh: InstancedMesh
-  private readonly attributes: Record<'bookSize' | 'traits' | 'atlasRect' | 'coverRect' | 'shares', InstancedBufferAttribute>
+  private readonly attributes: ReturnType<typeof createItems>['attributes']
   private readonly canvas = document.createElement('canvas')
   private readonly print: IUniform<Texture | null>
   private texture: CanvasTexture | null = null
@@ -49,19 +43,11 @@ export class SeasonCans {
   private readonly matrix = new Matrix4()
 
   /** @param print the uniform of the material with the texts on the rims */
-  constructor(material: Material, print: IUniform<Texture | null>, { materials }: ItemParts) {
+  constructor(material: Material, print: IUniform<Texture | null>, parts: ItemParts) {
     this.print = print
-    const geometry = createShelfCan()
-    const values = (size: number) => new InstancedBufferAttribute(new Float32Array(MOST_CANS * size), size)
-    this.attributes = { bookSize: values(3), traits: values(4), atlasRect: values(4), coverRect: values(4), shares: values(2) }
-    for (const [name, attribute] of Object.entries(this.attributes)) geometry.setAttribute(name, attribute)
-    this.mesh = new InstancedMesh(geometry, material, MOST_CANS)
-    for (let index = 0; index < MOST_CANS; index++) this.mesh.setColorAt(index, new Color(1, 1, 1))
-    this.mesh.customDepthMaterial = materials.bookShadow
-    this.mesh.castShadow = this.mesh.receiveShadow = true
-    this.mesh.frustumCulled = false
-    this.mesh.renderOrder = DRAW_ORDER.openBook
-    setItemReach(this.mesh, this.attributes.bookSize, this.attributes.traits, materials.book)
+    const { mesh, attributes } = createItems(createShelfCan(), material, MOST_CANS, parts)
+    this.mesh = mesh
+    this.attributes = attributes
   }
 
   /** The place of the print of one can in the texture, as `atlasRect`. */
@@ -79,21 +65,18 @@ export class SeasonCans {
     this.texture?.dispose()
     this.texture = new CanvasTexture(this.canvas)
     this.texture.premultiplyAlpha = true
-    this.texture.minFilter = LinearMipmapLinearFilter
-    this.texture.magFilter = LinearFilter
     this.print.value = this.texture
     this.key = ''
     const paper = new Color(bandColors(series).paper)
-    const { bookSize, traits, atlasRect, coverRect, shares } = this.attributes
+    const { bookSize, traits, atlasRect } = this.attributes
     for (let index = 0; index < this.count; index++) {
       bookSize.setXYZ(index, thickness, height, depth)
-      traits.setXYZW(index, series.variation / 10_000 + index * 0.07, 0, 0, FREE)
+      traits.setXYZW(index, series.variation / 10_000 + index * 0.07, posterOnRim(index, this.count), 0, FREE)
       atlasRect.setXYZW(index, ...this.rectOf(index))
-      coverRect.setXYZW(index, ...coverOnRim(index, this.count))
       this.mesh.setColorAt(index, paper)
     }
     this.setPicture(hasPicture)
-    for (const each of [bookSize, traits, atlasRect, coverRect, shares, this.mesh.instanceColor]) if (each) each.needsUpdate = true
+    for (const each of [...Object.values(this.attributes), this.mesh.instanceColor]) if (each) each.needsUpdate = true
     this.paint(series, cans)
     this.hide(null)
   }
@@ -115,7 +98,7 @@ export class SeasonCans {
 
   /** @returns `false` when the print is the same */
   paint(series: BookView, cans: readonly CanPrint[]): boolean {
-    const key = JSON.stringify([series.itemId, cans])
+    const key = JSON.stringify([series.itemId, cans, lettersSoFar()])
     const context = this.canvas.getContext('2d')
     if (!context || key === this.key) return false
     this.key = key
@@ -153,8 +136,14 @@ function paintRim(context: CanvasRenderingContext2D, { label, state, rating }: C
     context.arc(middle, y, radius, 0, 2 * Math.PI)
     context.fill()
   }
+  // Two printed rules, below the picture and above the lower end of the paper.
+  context.fillStyle = ink
+  for (const [y, line] of [[RIM.rule, 0.7], [RIM.rule + 1.5, 0.3], [RIM.end, 0.3], [RIM.end + 1.2, 0.7]] as const) context.fillRect(0, y, 2 * middle, line)
   if (label) {
+    context.shadowColor = fade(tokens['color.shadow'], 0.55)
+    context.shadowBlur = context.shadowOffsetY = context.getTransform().a * 0.7
     disc(RIM.sticker, STICKER_RADIUS, tokens['color.paper.light'])
+    context.shadowColor = 'transparent'
     context.fillStyle = tokens['color.ink.print']
     writeFit(context, label, familyOf('font.spine.geometric'), { x: middle, y: RIM.sticker + 0.4, size: 10.5, least: 8.1, width: 2 * STICKER_RADIUS - 2.4, weight: 700 })
   }

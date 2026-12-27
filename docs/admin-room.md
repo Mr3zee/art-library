@@ -121,13 +121,15 @@ the part of the same board from about 600 mm to 1,200 mm left of the slot.
 ### The brass key
 
 - It is on the desk top right of the card, nearer to the reader. An old key of 60 mm hangs on a brass hook, with its bow up. The hook is on the **key board**: a small wooden
-  frame of 90 × 82 mm with green felt. A strut holds it, as a picture on a desk. A key that lies flat is only a line, because the reader sees the desk top almost from the side.
+  frame of 90 × 82 mm with green felt. It stands in a groove of a wooden foot and leans back a little. A key that lies flat is only a line, because the reader sees the desk top almost from the side.
 - Its paper tag hangs beside it, on a knotted string over a pin: "Keeper's side". The tag stays on the board, so its words never turn away.
-- A second board with the same tag stands at the keeper's side. So the hand takes the key from one hook and hangs it on the other. From the card, nobody sees the second board.
-- It is there when the account has the role `ADMINISTRATOR`. It arrives with the card after the sign-in, on the same way out of the slot, so it doesn't appear abruptly (P-038).
-  The board goes through the slot flat, with the key on it, and its strut opens above the desk. The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
-- A press lifts the ring of the key over the tip of the hook and turns the key by a quarter, as in a lock, and the walk starts. The hand hangs it up at the right end of the
-  keeper's side, and it leads back.
+- There is one board, and it runs on a **brass rail** on the desk top. A brass shoe below its foot is around the bead of the rail. The rail is in front of the pen, the ink, and the
+  card slot, and it has a stop at each end. The left stop is at the keeper's side, and the right one is outside of each view. The rail is a part of each desk, also for a reader
+  without the role, so it doesn't appear at a sign-in. It says nothing about the role.
+- On the walk, the board runs along with the reader. It starts and stops softly, and the key and the tag swing on their hooks.
+- It is there when the account has the role `ADMINISTRATOR`. It arrives after the sign-in: it runs in on the rail from the right, from outside of the view, so it doesn't appear abruptly (P-038). It leaves on the same way.
+  The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
+- A press starts the walk. At the keeper's side, a press on the key leads back.
 - When something needs attention, the tag has a red edge and another word. The room has no sign for it in the library view, except the letter about the key.
 
 | Tag | Cause |
@@ -492,7 +494,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | Step | Content | API and server | Tests | After | Size |
 |---|---|---|---|---|---|
 | 1. View models. **Done**, see [Review of step 1](#6-the-structure-of-the-code-for-the-security-review). | `AdministrationStore` and the view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
-| 2. The way in. **Done.** | The brass key with its two boards, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
+| 2. The way in. **Done.** | The brass key with its board, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
 | 4. The envelope and the card "New password" | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |

@@ -97,6 +97,8 @@ export interface Ride {
   to: Pose
   /** The book goes to a board that isn't visible. */
   isDeparting: boolean
+  /** The crate is below the opening of the furniture, so this way starts outside of it. */
+  isFromCrate: boolean
 }
 
 const RADIANS = Math.PI / 180
@@ -212,6 +214,10 @@ export class Actor {
   private measured: { book: Place['book']; size: ItemSize }
   /** The thickness of an item that folds or unfolds in the air, because its next place is less wide or wider. */
   private readonly fold: Spring
+  /** An item that folds keeps its wide print until it is as narrow as the new one. */
+  private widePrint: Place['book'] | null = null
+  /** The numbers on the graphics card are for another print. */
+  hasNewPrint = false
   /** The numbers on the graphics card are for another thickness. */
   hasNewSize = false
   /** The position on the last board. */
@@ -278,9 +284,22 @@ export class Actor {
       // An item of the crate gets another size only when it leaves the crate, so it unfolds on its way.
       if (this.mode !== 'shelf') this.fold.aim(size.thickness)
       else this.fold.jump(size.thickness)
+      this.widePrint = size.thickness < this.fold.value ? (this.widePrint ?? this.measured.book) : null
       this.measured = { book, size: { ...size, thickness: this.fold.value } }
     }
     return this.measured.size
+  }
+
+  /** The item with the print that it shows now. */
+  get printed(): Place['book'] {
+    const { isFolding, widePrint, place: { book } } = this
+    return isFolding && widePrint ? widePrint : book
+  }
+
+  private endWidePrint() {
+    if (!this.widePrint || this.isFolding) return
+    this.widePrint = null
+    this.hasNewPrint = true
   }
 
   private get isFolding(): boolean {
@@ -294,6 +313,7 @@ export class Actor {
       this.fold.step(seconds)
       this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
       this.hasNewSize = true
+      this.endWidePrint()
     }
     return true
   }
@@ -358,6 +378,7 @@ export class Actor {
       this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
       this.hasNewSize = true
     }
+    this.endWidePrint()
     this.seat = null
     this.unseat = this.gripShift = 0
     this.before = { x: this.x.value, lean: this.lean.value }
@@ -830,6 +851,11 @@ export class Actor {
   /** The book left the lanes: it is over the crate or in it, or it is almost in its gap. */
   get isBehindLanes(): boolean {
     return (this.isAtCrate || this.isGoingIn) && this.pose.z < FRONT_MM + LANE_MM
+  }
+
+  /** The book is on its way from the crate to a board, together with other ones. */
+  get isBackFromCrate(): boolean {
+    return this.ride?.isFromCrate === true
   }
 
   /** Where the way of the book ends: the left end of its foot, seen from the front. */

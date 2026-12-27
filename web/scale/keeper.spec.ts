@@ -14,9 +14,8 @@ declare global {
 /** The measured values of `KeeperSide.probe`. */
 interface KeeperProbe {
   stops: readonly number[]
-  /** 0: in the slot, and 1: on the desk top. */
+  /** 0: outside of the view, and 1: at its place on the desk. */
   way: number
-  lift: number
   x: number
   metal: { min: [number, number, number]; max: [number, number, number] }
 }
@@ -88,6 +87,16 @@ const watchDesk = (page: Page) =>
 interface Sample { walk: number; keeper: KeeperProbe | null; reader: number; blank: number; words: string }
 const stopDesk = (page: Page) => page.evaluate(() => (Reflect.get(window, 'stopDesk') as () => unknown)()) as Promise<Sample[]>
 
+/** The key hangs on its board in each frame, so it is always at the same place of the board. It swings a little. */
+const expectOnHook = (samples: readonly Sample[]) => {
+  const places = samples.flatMap(({ keeper }) => (keeper ? [{ x: keeper.metal.min[0] - keeper.x, y: keeper.metal.min[1] }] : []))
+  expect(places.length).toBeGreaterThan(5)
+  for (const [axis, most] of [['x', 4], ['y', 1]] as const) {
+    const values = places.map((place) => place[axis])
+    expect(Math.max(...values) - Math.min(...values)).toBeLessThan(most)
+  }
+}
+
 /** A server for one account. The test changes its role, ends its session, or holds the answers to the calls below `/admin` back. */
 async function serve(page: Page, role = 'ADMINISTRATOR') {
   const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve() }
@@ -123,29 +132,28 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await press(page, 'keeper-key')
   await rest(page)
   const there = await stopDesk(page)
-  // The card is in the desk and the hand has the key before the desk moves. The desk never goes back on its way.
+  // The card is in the desk before the desk moves. The desk never goes back on its way.
   const moving = there.filter(({ walk }) => walk < 0 && walk > -899)
   expect(moving.length).toBeGreaterThan(5)
   for (const { reader, keeper } of moving) {
     expect(reader).toBeLessThan(0)
     expect(keeper?.way).toBe(1)
   }
-  expect(moving[0]?.keeper?.lift).toBeGreaterThan(0.5)
+  expectOnHook(there)
   there.slice(1).forEach(({ walk }, index) => { expect(walk).toBeLessThanOrEqual((there[index]?.walk ?? 0) + 0.01) })
   expect(await walkOf(page)).toBe(-900)
   // The room behind moves a little, and only a little.
   const aside = before - (await page.evaluate(() => window.room.engine.rig.view.x))
   expect(aside).toBeGreaterThan(60)
   expect(aside).toBeLessThan(200)
-  expect(await keeperOf(page)).toMatchObject({ way: 1, lift: 0, x: -654 })
+  expect(await keeperOf(page)).toMatchObject({ way: 1, x: -654 })
   await expect(card(page)).not.toBeInViewport()
   await expect(page.locator('[data-object="desk-slot"], [data-object="desk-drawer"]')).toHaveCount(0)
   await expectStill(page)
   await watchDesk(page)
   await press(page, 'keeper-key')
   await rest(page)
-  // No card is up on the way back, so only the hand with the key holds the desk.
-  expect((await stopDesk(page)).find(({ walk }) => walk > -900)?.keeper?.lift).toBeGreaterThan(0.5)
+  expectOnHook(await stopDesk(page))
   expect(await walkOf(page)).toBe(0)
   expect(await page.evaluate(() => window.room.engine.rig.view.x)).toBeCloseTo(before, 3)
   await expect(group(page)).toHaveCount(0)
@@ -153,7 +161,7 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await expectStill(page)
 })
 
-test('the key swings under the pointer and comes to rest, and in the hand it shows its flat side', async ({ page }) => {
+test('the key swings under the pointer and comes to rest, and on the walk it shows its flat side', async ({ page }) => {
   await openDesk(page)
   const widthOf = (probe: KeeperProbe | null) => (probe ? probe.metal.max[0] - probe.metal.min[0] : 0)
   const still = await keeperOf(page)
@@ -227,7 +235,7 @@ test('a press into the room goes back to the card, and the bell sends the desk a
   expect(await walkOf(page)).toBe(0)
   await callDesk(page)
   await expect(card(page)).toBeInViewport()
-  expect(await keeperOf(page)).toMatchObject({ way: 1, lift: 0, x: 139 })
+  expect(await keeperOf(page)).toMatchObject({ way: 1, x: 139 })
 })
 
 for (const [width, height, count] of [[1150, 650, 1], [820, 600, 2], [390, 844, 3], [3440, 1440, 1]] as const) {
@@ -327,7 +335,7 @@ for (const lamp of ['on', 'off']) test(`nothing goes through another thing on th
   })
 })
 
-test('the key comes out of the slot before the card, and it goes back into the slot', async ({ page }) => {
+test('the key comes on the desk before the card, and it goes out of the view before the next card', async ({ page }) => {
   const server = await serve(page, 'MEMBER')
   await callDesk(page)
   expect(await tracesOf(page)).toMatchObject({ meshes: [], probe: null })
@@ -354,9 +362,9 @@ test('the key comes out of the slot before the card, and it goes back into the s
   await page.waitForFunction(() => window.desk.keeper === null)
   await rest(page)
   const samples = await stopDesk(page)
-  const inSlot = samples.filter(({ keeper }) => keeper && keeper.way > 0 && keeper.way < 1)
-  expect(inSlot.length).toBeGreaterThan(5)
-  for (const { reader, blank } of inSlot) expect(Math.max(reader, blank)).toBeLessThan(0)
+  const onWay = samples.filter(({ keeper }) => keeper && keeper.way > 0 && keeper.way < 1)
+  expect(onWay.length).toBeGreaterThan(5)
+  for (const { reader, blank } of onWay) expect(Math.max(reader, blank)).toBeLessThan(0)
   await expect(card(page)).toBeInViewport()
   expect(await tracesOf(page)).toMatchObject({ elements: 0, meshes: [], probe: null, hasPlace: false })
 })
@@ -480,7 +488,7 @@ test('with less motion, the walk is a fade at the same place', async ({ page }) 
   const places = new Set((await stopDesk(page)).map(({ walk }) => walk))
   expect([...places].sort((a, b) => a - b)).toEqual([-900, 0])
   expect(await page.evaluate(() => Reflect.get(window, 'fades') as number)).toBe(1)
-  expect(await keeperOf(page)).toMatchObject({ way: 1, lift: 0, x: -654 })
+  expect(await keeperOf(page)).toMatchObject({ way: 1, x: -654 })
   await expectStill(page)
 })
 

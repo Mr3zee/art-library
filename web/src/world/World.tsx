@@ -49,6 +49,7 @@ import { Stage } from './Stage.tsx'
 import { turnedText, useAnnouncements } from './useAnnouncements.ts'
 import { useItemNews } from './useItemNews.ts'
 import { BOOK_WORDS, FILM_WORDS, SERIES_WORDS } from './papers/cardKind.ts'
+import { useArrivedFonts } from './useArrivedFonts.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
@@ -246,6 +247,13 @@ export default function World() {
   const isFree = !isRoomBusy && !openBook.card && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
+  const arrivedFonts = useArrivedFonts()
+  // The picture of an open page in the 3D scene gets the letters that its elements have now. The papers measure their lines and
+  // places first.
+  useEffect(() => {
+    const request = requestAnimationFrame(() => { page.current?.paint() })
+    return () => { cancelAnimationFrame(request) }
+  }, [arrivedFonts])
   const labelActions = useLabels(shelves, shelvesModel, announce)
   const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem, catalog: catalog.problem }, announce)
   useItemNews(openBook.card, openBook.isSeries ? SERIES_WORDS : isFilm ? FILM_WORDS : BOOK_WORDS, announce)
@@ -509,17 +517,17 @@ export default function World() {
       putBack()
       return
     }
-    const title = findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? ''
+    const book = findBook(view, itemId)?.placed.book ?? engine?.field.bookOf(itemId)
     crateModel.put(itemId)
     const { notice } = crateModel.getSnapshot()
     if (notice?.kind === 'NO_SPACE') {
       crateModel.dismissNotice()
-      engine?.objects.crate.shake()
+      if (book) engine?.objects.crate.shake(book)
       explainReturn(say(notice.message))
       model.putBack()
       return
     }
-    announce(t('crate.in.spoken', { title }))
+    announce(t('crate.in.spoken', { title: book?.title ?? '' }))
     if (next !== null) focus.focusBook(next)
     else focus.giveBack(`crate-book ${itemId}`)
   }
