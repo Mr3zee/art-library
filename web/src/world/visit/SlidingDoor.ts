@@ -92,7 +92,7 @@ export class SlidingDoor implements RoomExtra {
     mesh(buildDoorWood(), door.wood, this.leaf)
     mesh(buildDoorBrass(), door.brass, this.leaf)
     mesh(buildBolt(), door.brass, this.bolt)
-    mesh(buildRail(RAIL.length, null, MOUNT.arm), door.brass, this.mounted)
+    mesh(buildRail(MOUNT.length, null, MOUNT.arm), door.brass, this.mounted)
     this.shades = [mesh(buildDoorShades(), shade, this.leaf), mesh(cardShade(), shade, this.holder), mesh(noteShade(), shade, this.holder), mesh(pinShade(), shade, this.note)]
     for (const each of this.shades) each.castShadow = false
     mesh(buildHolder(), door.brass, this.holder)

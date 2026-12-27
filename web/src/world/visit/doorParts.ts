@@ -25,14 +25,14 @@ const MOLD = 7
 const SLOPE = 17
 
 /** The rail and the wheels. The rail stays with the reader, and the wheels roll on its upper edge. */
-export const RAIL = { bottom: HALF - 46, height: 13, z: 6, depth: 4, length: DOOR.widest + 60, drop: 64 } as const
+export const RAIL = { bottom: HALF - 46, height: 13, z: 6, depth: 4, drop: 64 } as const
 export const WHEEL = { radius: 12.5, groove: 1.2, /** The rims at both sides are so much higher. */ rim: 1.6, z: 3.4, depth: 9.2 } as const
 export const WHEEL_Y = RAIL.bottom + RAIL.height + WHEEL.radius - WHEEL.groove
 const STRAP = { width: 20, z: 14, depth: 3.2, bottom: HALF - 76 }
 /** The first wheel is on the part of the door that stays in the window during a visit, so the reader sees what carries the door. */
 const FIRST_HANGER = 15
 /** The mounted part of the rail comes out so far beside the edge of the open door. Its first arm is there, in front of the room. */
-export const MOUNT = { out: 17, arm: 8.5 } as const
+export const MOUNT = { out: 17, arm: 8.5, /** The rest of it would be outside of each window. */ length: 90 } as const
 /** The places of the wheels along the door. */
 export const HANGERS = Array.from({ length: Math.ceil(DOOR.modules / 2) }, (_, index) => (index === 0 ? FIRST_HANGER : DOOR.first - DOOR.stile / 2 + index * 2 * DOOR.module))
 
@@ -73,7 +73,7 @@ type Profile = readonly (readonly [inside: number, z: number])[]
 /** From the flat upright a small groove, a round, and the steep side that goes down to the panel. */
 const OVOLO: Profile = [[0, -0.6], [0.5, -2], [1, -2.2], [1.5, -1.5], [2.3, -1.4], [3.3, -1.9], [4.3, -3], [5.2, -4.7], [5.9, -6.8], [6.5, -9.4], [MOLD, SUNK]]
 /** The panel comes up from the groove in a hollow, and it gets level before its field. A small round step is around the field. */
-const HOLLOW = 7
+const HOLLOW = 5
 const FIELD: Profile = [
   ...Array.from({ length: HOLLOW + 1 }, (_, step) => {
     const way = step / HOLLOW
@@ -102,11 +102,13 @@ const FRAME_SIDES = [
 /**
  * The sides of a frame, which meet at 45 degrees in the corners. Each line of the profile has its own normal, so the light goes softly over it.
  *
+ * @param joint how far the dark line of a joint goes from a corner, or `null` for a surface of one piece
  * @param grain the coordinates of the wood at a place of a side
  * @param tone the brightness at a place, by the number of the side and by the distance to the corner
  */
-function frameOf({ x, y, width, height }: Rect, profile: Profile, grain: (x: number, y: number, side: number) => readonly [number, number], tone: (side: number, fromCorner: number, inside: number) => number) {
+function frameOf({ x, y, width, height }: Rect, profile: Profile, joint: number | null, grain: (x: number, y: number, side: number) => readonly [number, number], tone: (side: number, fromCorner: number, inside: number) => number) {
   const [positions, normals, uvs, tints, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []]
+  const ends: readonly (readonly [from: number, sign: number])[] = joint === null ? [[0, 1], [0, -1]] : [[0, 1], [joint, 1], [joint, -1], [0, -1]]
   for (const [side, { in: [inX, inY], along: [alongX, alongY] }] of FRAME_SIDES.entries()) {
     const long = alongX === 1 ? width : height
     const start = positions.length / 3
@@ -114,7 +116,7 @@ function frameOf({ x, y, width, height }: Rect, profile: Profile, grain: (x: num
       const [before, after] = [profile[Math.max(0, line - 1)] ?? [inside, z], profile[Math.min(profile.length - 1, line + 1)] ?? [inside, z]]
       const [level, up] = [after[0] - before[0], after[1] - before[1]]
       const length = Math.hypot(level, up) || 1
-      for (const [from, sign] of [[0, 1], [JOINT, 1], [JOINT, -1], [0, -1]] as const) {
+      for (const [from, sign] of ends) {
         const along = sign > 0 ? inside + from : long - inside - from
         const across = [inX < 0 ? x + width - inside : x + inside, inY < 0 ? y + height - inside : y + inside] as const
         const at = alongX === 1 ? ([x + along, across[1]] as const) : ([across[0], y + along] as const)
@@ -127,8 +129,8 @@ function frameOf({ x, y, width, height }: Rect, profile: Profile, grain: (x: num
     // Seen from the front, the first direction and the second one make a left turn or a right one.
     const isLeft = alongX * inY - alongY * inX > 0
     for (let line = 0; line < profile.length - 1; line++) {
-      for (let column = 0; column < 3; column++) {
-        const [a, c] = [start + line * 4 + column, start + (line + 1) * 4 + column]
+      for (let column = 0; column < ends.length - 1; column++) {
+        const [a, c] = [start + line * ends.length + column, start + (line + 1) * ends.length + column]
         indices.push(...(isLeft ? [a, a + 1, c + 1, a, c + 1, c] : [a, c + 1, a + 1, a, c, c + 1]))
       }
     }
@@ -153,7 +155,7 @@ function addPanel(wood: SolidBuilder, x: number, y: number, width: number, heigh
   const ofWood = (along: number, across: number) => [(along / GRAIN_TILE.length) * 10, (across / GRAIN_TILE.width) * 5] as const
   // The four pieces of the molding are from four places of a board.
   const piece = [1.02, 0.95, 1.04, 0.93]
-  addSurface(wood, frameOf({ x, y, width, height }, OVOLO, (px, py, side) => (side < 2 ? ofWood(py, px + side * 61) : ofWood(px, py + side * 47)), (side, fromCorner, inside) => (piece[side] ?? 1) * (fromCorner === 0 ? 0.72 : 1) * (inside === MOLD ? 0.7 : 1)), seed + 401)
+  addSurface(wood, frameOf({ x, y, width, height }, OVOLO, JOINT, (px, py, side) => (side < 2 ? ofWood(py, px + side * 61) : ofWood(px, py + side * 47)), (side, fromCorner, inside) => (piece[side] ?? 1) * (fromCorner === 0 ? 0.72 : 1) * (inside === MOLD ? 0.7 : 1)), seed + 401)
 
   // Each panel is another board: its own brightness, and a grain that leans a little.
   const own = 0.82 + 0.25 * hash(seed, 4, 5)
@@ -163,7 +165,7 @@ function addPanel(wood: SolidBuilder, x: number, y: number, width: number, heigh
   const grain = (px: number, py: number) => ofWood(py, (isMirrored ? -px : px) + py * lean)
   // Beside the molding, less light comes in, and it comes back over a few millimeters.
   const deep = (inside: number) => 1 - 0.34 * Math.exp(-inside / 3)
-  const surface = frameOf(board, FIELD, grain, (_, __, inside) => own * deep(inside))
+  const surface = frameOf(board, FIELD, null, grain, (_, __, inside) => own * deep(inside))
   // One corner of a field is always brighter than the other one.
   const [last = [0, 0]] = FIELD.slice(-1)
   const start = surface.positions.length / 3
