@@ -57,16 +57,15 @@ void test('the bell never comes through the felt cap, and the cap on the bell ha
   })
   const cap = pointsOf(feltCap())
   for (let cover = 0; cover <= 1.0001; cover += 0.02) {
-    const pose = capPose(cover, size)
+    const pose = capPose(cover)
     const away = 52 * (1 - pose.way)
     for (const [x, y, z] of cap) {
-      const [cos, sin] = [Math.cos(pose.turn), Math.sin(pose.turn)]
-      const [px, py, pz] = [(x * cos + z * sin) * pose.wide + away, y * pose.high + pose.y, (z * cos - x * sin) * pose.wide]
+      const [px, py, pz] = [x * size + away, y * size + pose.y, z * size]
       assert.ok(Math.hypot(px, pz) > (wide[Math.floor(py / 0.5)] ?? 0) || py > BELL.height * size, `At ${cover.toFixed(2)}, the bell is in the cap at the height ${py.toFixed(1)}.`)
     }
   }
-  const pose = capPose(1, size)
-  const top = Math.max(...cap.map(([, y]) => y)) * pose.high + pose.y
+  const pose = capPose(1)
+  const top = Math.max(...cap.map(([, y]) => y)) * size + pose.y
   assert.ok(top > BELL.height * size + 0.5 && top < 30, `The cap is ${top.toFixed(1)} mm high, and the drawer has 30 mm.`)
 })
 

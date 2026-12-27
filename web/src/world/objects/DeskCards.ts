@@ -28,6 +28,10 @@ const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [
 /** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
 const FOOT_SHADE = 9
 const EDGE_SHADE = 8
+/** The card behind shows its words when so much of it is above the front one, in millimeters. With less, the front card would cut them. */
+const READABLE = 21
+/** A pushed card stands still for so long. Then the desk has an answer, or the card comes back. */
+const HOLD_SECONDS = tokens['motion.fade'] / 1000
 
 /** What the desk does with the cards. */
 export interface CardsState {
@@ -61,6 +65,9 @@ export class DeskCards {
   private readonly out = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
   private wanted: CardsState = { state: 'gone', front: 'reader', hasOther: false, isTaken: false }
   private renewal: (() => void) | null = null
+  private onTurned: (() => void) | null = null
+  /** The hand pushed the card down and let it go. */
+  private held = 0
   private isDragged = false
   private exit = 400
   /** The slot is for another thing, or it isn't in front of the reader. No card comes up then. */
@@ -97,6 +104,7 @@ export class DeskCards {
     const { state, front, hasOther, isTaken } = this.wanted
     if (state === next.state && front === next.front && hasOther === next.hasOther && isTaken === next.isTaken) return false
     this.wanted = next
+    this.held = 0
     if (next.isTaken && !isTaken) {
       playSound('slide-out', { weight: 0.1 })
       this.out.jump(this.hand.value > 0 ? this.hand.value / this.exit : 0)
@@ -111,6 +119,11 @@ export class DeskCards {
     this.renewal = show
   }
 
+  /** Calls the function one time, when the two cards have their new places. */
+  whenTurned(show: () => void) {
+    this.onTurned = show
+  }
+
   /** @param distance how far the hand is above the place where it took the card, in millimeters */
   drag(distance: number, canLeave: boolean) {
     this.isDragged = true
@@ -119,14 +132,22 @@ export class DeskCards {
     this.hand.jump(free)
   }
 
-  drop() {
+  /** @param isPushed the reader pushed the card into the slot. The slot holds it there, and it doesn't jump up from the hand. */
+  drop(isPushed: boolean) {
     this.isDragged = false
-    this.hand.aim(0)
+    const { hand, level } = this
+    if (!isPushed) {
+      hand.aim(0)
+      return
+    }
+    level.hold(Math.max(LEVEL.gone, level.value + hand.value / (FRONT - TIP)), 0)
+    hand.jump(0)
+    this.held = HOLD_SECONDS
   }
 
   /** A short push, also when the card comes back at once. */
   push() {
-    this.hand.push(-190)
+    this.level.push(-190 / (FRONT - TIP))
   }
 
   jump() {
@@ -159,18 +180,26 @@ export class DeskCards {
     if (out.value === 0 && !wanted.isTaken) {
       const isUp = wanted.state === 'up' || wanted.state === 'sending'
       const mustSink = this.isSlotTaken || !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
-      level.aim(mustSink ? LEVEL.gone : LEVEL[wanted.state])
+      // The slot holds a card that the server reads, so the card never comes up a little before it goes down.
+      const place = wanted.state === 'sending' ? Math.min(LEVEL.sending, level.value) : LEVEL[wanted.state]
+      level.aim(mustSink ? LEVEL.gone : place)
       other.aim(Number(wanted.hasOther && !mustSink && isUp))
     }
     const areUp = [level, other].every((spring) => spring.target === 1 && Math.abs(spring.value - 1) < 0.005)
     if (areUp && Math.abs(hand.value) < 0.5) order.aim(wantedOrder)
     // A card changes its place only while both are above the slot.
     if (order.isAtRest) {
-      level.step(seconds)
+      if (this.held > 0) this.held -= seconds
+      else level.step(seconds)
       other.step(seconds)
     } else order.step(seconds)
     if (!this.isDragged) hand.step(seconds)
     out.step(seconds)
+    if (this.onTurned && order.value === wantedOrder) {
+      const { onTurned } = this
+      this.onTurned = null
+      onTurned()
+    }
   }
 
   apply() {
@@ -247,19 +276,20 @@ export class DeskCards {
     return this.bottomOf(name) + CARD.height
   }
 
-  /** What the desk and the other card hide of a card, at its upper and at its lower edge, in millimeters. */
-  hiddenOf(name: CardName): { top: number; bottom: number } {
+  /** What the desk and the other card hide of a card, at its upper and at its lower edge, in millimeters. `isCovered`: the other card would cut the words. */
+  hiddenOf(name: CardName): { top: number; bottom: number; isCovered: boolean } {
     const [low, high] = [this.bottomOf(name), this.heightOf(name)]
-    if (!this.groups[name].visible) return { top: 0, bottom: CARD.height }
-    let [top, bottom] = [0, Math.max(0, 1.8 - low)]
+    if (!this.groups[name].visible) return { top: 0, bottom: CARD.height, isCovered: false }
+    let [top, bottom, isCovered] = [0, Math.max(0, 1.8 - low), false]
     const other = name === 'reader' ? 'new' : 'reader'
     const isBehind = this.groups[other].visible && this.grooveOf(other) > this.grooveOf(name)
     if (isBehind) {
       const [from, to] = [this.bottomOf(other), this.heightOf(other)]
+      isCovered = high - to < READABLE
       if (to >= high) top = Math.max(0, high - Math.max(from, low))
       else bottom = Math.max(bottom, to - low)
     }
-    return { top, bottom }
+    return { top, bottom, isCovered }
   }
 
   /** For the tests: how far the order of the cards is on its way. */

@@ -7,7 +7,7 @@ import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
 import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
-import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
+import { isOutOfView, KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
 
 /** What the app wants at the keeper's side. */
@@ -142,7 +142,9 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get holdsCards(): boolean {
-    const { way } = this.key
+    const { way, boardX, away } = this.key
+    // Without the role, the card comes when the board is out of the view, also when the board isn't at the end of its way.
+    if (!this.state.isKeeper && way.target === 0 && isOutOfView(boardX, away)) return false
     if (!way.isAtRest) return true
     // A new key waits until the card is down. A key that has to go doesn't wait: the card makes way for it.
     if (this.state.isKeeper) return way.value === 0 && this.desk.cards.isAllGone && this.desk.walk.isHome
@@ -155,7 +157,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || this.key.isSwinging
+    return this.holdsCards || !this.key.way.isAtRest || this.key.isSwinging
   }
 
   readonly step = (seconds: number) => {

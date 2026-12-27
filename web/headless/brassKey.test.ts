@@ -136,7 +136,7 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   const origin = desk.group.position.clone()
   // The desk top is at Y = 0, and the card slot at Z = 0. The things in the drawer are below the top.
   const things = solidsOf(desk.group, (mesh) => mesh.userData[SOLID] === true).map((box) => box.translate(origin.clone().negate())).filter(({ max }) => max.y > 0.01)
-  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && max.y < 8
+  const isOfRail = ({ min, max }: Box3) => min.z >= rail.z - 7 && max.z <= rail.z + 7 && max.y < 8 && max.y > 0.01
   const [track, others] = [things.filter(isOfRail), things.filter((box) => !isOfRail(box))]
   assert.ok(track.length > 10 && others.length > 5)
   // A card that is up leans back from the slot, and its front is the nearest thing to the board.
@@ -156,7 +156,7 @@ void test('the shoe runs on the rail from stop to stop, and the board passes the
   assert.ok(nearest > 3, `The nearest thing is ${nearest.toFixed(2)} mm away.`)
   // The bead is in the channel of the shoe, and nothing rubs.
   const shoe = solidsOf(board.group, (mesh) => mesh.userData[SOLID] === true).filter(({ max }) => max.y <= SHOE.top + 0.01)
-  assert.equal(shoe.length, 3)
+  assert.equal(shoe.length, 4)
   const bead = track.filter(({ min, max }) => max.x - min.x > 1000)
   const rub = Math.min(...shoe.flatMap((own) => bead.map((other) => spaceTo(own, other))))
   assert.ok(rub > 0.1 && rub < 0.5, `The shoe is ${rub.toFixed(2)} mm from the rail.`)

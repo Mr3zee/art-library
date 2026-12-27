@@ -70,17 +70,20 @@
   /* The slot hides the lower 20 mm of the card. */
   padding: 0 calc(var(--u) * 7) calc(var(--u) * 24.5);
   font-size: var(--print);
-  animation: card-ink var(--motion-fade) ease-out;
 }
 
 /* The words change on a card at rest, so the new ones come softly. */
+.reader-card > [data-ink='new'] {
+  animation: card-ink var(--motion-fade) ease-out;
+}
+
 @keyframes card-ink {
   from {
     opacity: 0;
   }
 }
 
-[data-motion='reduced'] .reader-card > :is(form, .card-side) {
+[data-motion='reduced'] .reader-card > [data-ink='new'] {
   animation: none;
 }
 
@@ -133,7 +136,7 @@
 }
 
 @media (hover: hover) {
-  .card-behind:hover h2 {
+  .card-behind:not([inert]):hover h2 {
     text-decoration: underline;
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.2em;
@@ -180,12 +183,12 @@
   white-space: nowrap;
 }
 
-/* The front card would cut these words. */
+/* The front card would cut these words. They come when it goes down. */
 .reader-card .card-line {
   transition: opacity var(--motion-fade);
 }
 
-.card-behind :is(h2 small, .card-line) {
+.reader-card[data-covered='true'] :is(h2 small, .card-line) {
   opacity: 0;
 }
 
@@ -253,10 +256,17 @@
   text-overflow: ellipsis;
 }
 
-.card-line input {
+/* The line below the ink is a border, because a shadow of a turned box also draws thin lines at its sides. */
+.card-line :is(input, .card-ink) {
+  box-sizing: content-box;
   height: calc(var(--u) * 15);
+  margin: 0 0 calc(var(--u) * -0.9);
   padding: 0;
-  border: none;
+  border: solid transparent;
+  border-width: 0 0 calc(var(--u) * 0.9);
+}
+
+.card-line input {
   border-radius: 0;
   outline-offset: 0;
   background: none;
@@ -266,9 +276,6 @@
 
 /* A press on the ink starts to write on this line. */
 .card-line .card-ink {
-  height: calc(var(--u) * 15);
-  padding: 0;
-  border: none;
   background: none;
   line-height: calc(var(--u) * 17.5);
   text-align: start;
@@ -283,13 +290,13 @@
 
 @media (hover: hover) {
   .card-line .card-ink:hover {
-    box-shadow: 0 calc(var(--u) * 0.6) 0 var(--color-ink-pencil);
+    border-color: var(--color-ink-pencil);
   }
 }
 
 .paper .card-line :is(input, .card-ink):focus-visible {
+  border-color: var(--color-ink-pen);
   outline: none;
-  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
 }
 
 /* The browser paints a filled field in its own color. The paper stays visible. */

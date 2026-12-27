@@ -52,7 +52,7 @@ export class KeyTagPaper {
     const [left, bottom, , high] = sheet.rectOf(0)
     context.save()
     context.setTransform(scale, 0, 0, scale, left * canvas.width, (1 - bottom - high) * canvas.height)
-    printRefusedStamp(context)
+    printRefusedStamp(context, scale)
     context.restore()
   }
 

@@ -13,7 +13,7 @@ import { buildCork, buildGlass, buildInk } from './inkBottle.ts'
 import { createCork, createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { buildFeltSheet, capPose, feltCap, roundShade } from './feltCap.ts'
+import { buildFeltSheet, capPose, capStitches, feltCap, roundShade } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
@@ -31,6 +31,8 @@ const BELL = { x: -118, z: 92, radius: 19, size: 0.77 }
 const CAP = { x: -66 }
 /** The slide: a dark block with a sloped plate at its front. */
 const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
+/** The profile of a brass bar of the slide as [z, y], from the lower front edge over the round top to the lower back edge. */
+const BAR = [[5.6, 0], [5.6, 0.45], [5.2, 0.85], [4.1, 1.22], [2.8, 1.4], [1.5, 1.22], [0.4, 0.85], [0, 0.45], [0, 0]] as const
 const PLATE = { depth: 1.2, bevel: 0.4, round: 1.6 }
 /** How much the light turns over the plate. Rolled brass is never flat, and a flat one has one tone, as paper. */
 const PLATE_BEND = 0.3
@@ -55,6 +57,8 @@ export interface PaperPlace {
   /** The hidden parts at the upper and at the lower edge, in millimeters. */
   hiddenTop: number
   hiddenBottom: number
+  /** The other card is so near in front of this one that it would cut the words. */
+  isCovered: boolean
 }
 
 export type PaperName = CardName | 'list'
@@ -117,7 +121,6 @@ export class DeskObject implements Body {
   /** 0: the felt cap lies beside the bell, and 1: it is on the bell. */
   private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.travel'].duration * 1.5, bounce: 0 })
   private readonly notch = new Spring(NOTCHES[1], 0.02, tokens['motion.pull'])
-  private readonly glow = new Spring(0, 0.004, { duration: tokens['motion.light'] / 1000, bounce: 0 })
   private readonly listeners = new Map<PaperName, (place: PaperPlace) => void>()
 
   constructor({ materials, motor }: DeskParts) {
@@ -144,6 +147,8 @@ export class DeskObject implements Body {
     furniture.add(this.drawerShade)
 
     this.cap = new Mesh(feltCap(), materials.deskFelt)
+    this.cap.add(new Mesh(capStitches(), materials.deskCard))
+    this.cap.scale.setScalar(BELL.size)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
     this.capFoot = new Mesh(roundShade(20, 6), materials.footShade)
     this.capFoot.position.set(CAP.x, FELT + 0.35, BELL.z - 1.6)
@@ -196,8 +201,12 @@ export class DeskObject implements Body {
     dark.block({ x: from - 3, y: FELT, z: z - 13, width: long + 6, height, depth: 20, bevel: 1.2, grain: 'x', seed: 21 })
     dark.block({ x: from - 3, y: FELT, z: z + 6, width: long + 6, height: height * 0.45, depth: 5, bevel: 0.8, grain: 'x', seed: 25 })
     const rail = FELT + height - 0.4
-    metal.block({ x: from, y: rail, z: z - 11, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 22 })
-    metal.block({ x: from, y: rail, z: z + 0.4, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 23 })
+    // The bars have a round top. A flat one would show only the dark ceiling.
+    for (const back of [z - 11, z + 0.4]) {
+      const bar = BAR.map(([depth, y]) => [back + depth, rail + y] as const)
+      metal.molding(bar, from, from + long, 22)
+      for (const [x, side] of [[from, -1], [from + long, 1]] as const) metal.cap(bar, x, side, 23)
+    }
     for (const x of [from + 4, from + long - 4]) for (const side of [-8.2, 3.2]) addScrewOnTop(metal, x, rail + 1.4, z + side)
     for (const x of NOTCHES) for (const side of [-11, 0.4]) dark.block({ x: x - 0.6, y: rail + 0.6, z: z + side, width: 1.2, height: 1, depth: 5.6, bevel: 0.1, grain: 'z', seed: 24 })
     const plate = new SolidBuilder()
@@ -212,14 +221,28 @@ export class DeskObject implements Body {
     const { list } = this
     list.rotation.set(-LIST.lean, 0, LIST.roll)
     list.position.set(LIST.x, LIST.bottom + (LIST.height / 2) * Math.cos(LIST.lean) + 0.8, LIST.z - (LIST.height / 2) * Math.sin(LIST.lean))
-    // A bar of wood with a groove holds the printed card.
-    for (const [z, depth, height] of [[LIST.z - 5.4, 4.4, 5.6], [LIST.z + 1, 3.6, 3.4]] as const) wood.block({ x: LIST.x - 46, y: FELT, z, width: 92, height, depth, bevel: 0.7, grain: 'x', seed: 865 })
+    this.buildStand(wood)
     this.drawerShadow = new Mesh(buildDrawerShadow(), materials.footShade)
     this.drawerShadow.position.set(0, SHADOW.start, SHADOW.drawer)
     this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), new Mesh(metal.build(), materials.deskBrass), this.cap, this.knob, list)
     this.inside.add(this.capShade, this.capFoot, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
     drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.drawerShadow, this.inside)
     this.furniture.add(drawer)
+  }
+
+  /** The stand of the printed card: a leaning board behind the card, a lip in front of it, and two ends that join them. The card is narrower than the stand. */
+  private buildStand(wood: SolidBuilder) {
+    const { x, z, width, height, thickness, lean } = LIST
+    const half = width / 2 + 3
+    const board = new SolidBuilder()
+    board.block({ x: 0.4 - half, y: 0.9 - height / 2, z: -thickness / 2 - 2.8, width: 2 * half - 0.8, height: height - 5.4, depth: 2.6, bevel: 0.6, grain: 'x', seed: 865 })
+    const back = board.build()
+    const uv = back.getAttribute('uv')
+    // `add` makes a picture 10 times longer and 5 times wider.
+    for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * 10, uv.getY(index) * 5)
+    wood.add(back, at(x, this.list.position.y, this.list.position.z).multiply(new Matrix4().makeRotationX(-lean)), 1, 865)
+    wood.block({ x: x - half + 2.6, y: FELT, z: z + 1, width: 2 * half - 5.2, height: 3.4, depth: 3.6, bevel: 0.7, grain: 'x', seed: 867 })
+    for (const end of [x - half, x + half - 2.6]) wood.block({ x: end, y: FELT, z: z - 4.4, width: 2.6, height: 4, depth: 9.2, bevel: 0.6, grain: 'z', seed: 869 })
   }
 
   /** The lower edge of the plate, which looks up to the reader. */
@@ -264,9 +287,14 @@ export class DeskObject implements Body {
     this.group.position.set(x - this.walk.x, y, z)
     this.group.updateMatrixWorld()
     const edge = this.project(x, y, z + DESK.back).y
-    this.edge = edge < window.innerHeight ? edge : null
+    // The things on the desk top come into the view before its back edge.
+    const { height, z: front } = DESK.standing
+    const isInView = Math.min(edge, this.project(x, y + height, z + front).y) < window.innerHeight
+    this.edge = isInView ? edge : null
     // In the library view, nothing of the desk costs a draw call.
-    this.furniture.visible = this.edge !== null
+    this.furniture.visible = isInView
+    // The light of the desk reaches only the desk. It is on before the first part of the desk comes into the view, so nothing on the desk starts gray.
+    this.light.intensity = isInView ? LIGHT.power * (LIGHT.x ** 2 + LIGHT.y ** 2 + LIGHT.z ** 2) : 0
     this.report()
   }
 
@@ -308,8 +336,13 @@ export class DeskObject implements Body {
     this.start()
   }
 
-  dropCard() {
-    this.cards.drop()
+  whenTurned(show: () => void) {
+    this.cards.whenTurned(show)
+    this.start()
+  }
+
+  dropCard(isPushed: boolean) {
+    this.cards.drop(isPushed)
     this.start()
   }
 
@@ -334,12 +367,6 @@ export class DeskObject implements Body {
     this.start()
   }
 
-  setLight(level: number) {
-    if (this.glow.target === level) return
-    this.glow.aim(level)
-    this.start()
-  }
-
   /** Starts the motion again, for a change of the guest. */
   start() {
     this.motor.start(this.step)
@@ -358,13 +385,13 @@ export class DeskObject implements Body {
     this.report()
     this.onMove()
     this.motor.redraw()
-    return this.isMoving || !this.glow.isAtRest
+    return this.isMoving
   }
 
   /** The springs that can move now. The other ones wait, because their part would go through another part. */
   private free(): Spring[] {
-    const { slide, cover, notch, glow } = this
-    const free = [notch, glow]
+    const { slide, cover, notch } = this
+    const free = [notch]
     const isCapInAir = cover.value > 0.001 && cover.value < 0.999
     if (slide.target === 1 || !isCapInAir) free.push(slide)
     // The cap goes higher than the desk top, so it moves only in front of the desk.
@@ -386,20 +413,16 @@ export class DeskObject implements Body {
     this.drawerShadow.scale.y = Math.max(0.01, covered)
     const cover = this.cover.value
     const { cap } = this
-    const pose = capPose(cover, BELL.size)
+    const pose = capPose(cover)
     cap.position.x = CAP.x + (BELL.x - CAP.x) * pose.way
     cap.position.y = FELT + pose.y
-    cap.scale.set(pose.wide, pose.high, pose.wide)
-    cap.rotation.y = pose.turn
     this.capShade.position.x = cap.position.x
     // The lamp is at the left. The dark edge goes away below the cap before the reader sees the felt there. The soft shadow stays.
     this.capFoot.position.x = cap.position.x + 1.8
     this.capFoot.scale.setScalar(Math.max(0.01, 1 - smooth(3, 12, pose.y)))
     this.knob.position.x = this.notch.value
-    const { x, y, z, power } = LIGHT
     // The lamp is behind the reader, so it goes along the desk too.
-    this.light.position.x = x + this.walk.x
-    this.light.intensity = power * Math.max(0, this.glow.value) * (x * x + y * y + z * z)
+    this.light.position.x = LIGHT.x + this.walk.x
   }
 
   listen(name: PaperName, listener: (place: PaperPlace) => void): () => void {
@@ -432,14 +455,14 @@ export class DeskObject implements Body {
       down: [(bottom.x - top.x) / size.height, (bottom.y - top.y) / size.height],
     } as const
     if (name !== 'list') {
-      const hidden = this.edge === null ? { top: 0, bottom: CARD.height } : this.cards.hiddenOf(name)
-      return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom }
+      const hidden = this.edge === null ? { top: 0, bottom: CARD.height, isCovered: false } : this.cards.hiddenOf(name)
+      return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom, isCovered: hidden.isCovered }
     }
     // The front edge of the desk top hides the card and its words down to the same line, on the complete way of the drawer.
     const { x, y, z } = this.group.position
     const edge = this.project(x, y - TOP, z + DESK.front)
     const isShut = this.drawer.position.z === 0
-    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0 }
+    return { ...place, hiddenTop: isShut ? LIST.height : Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])), hiddenBottom: 0, isCovered: false }
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -449,7 +472,7 @@ export class DeskObject implements Body {
 
   /** The brass around the slot takes the card. */
   get slotSpot(): Hotspot {
-    return this.spot(-SLOT.width - SLOT.end, -4, -SLOT.depth - SLOT.rim, 2 * (SLOT.width + SLOT.end), 7, 2 * (SLOT.depth + SLOT.rim), 22)
+    return this.spot(-SLOT.width - SLOT.rim, -4, -SLOT.depth - SLOT.rim, 2 * (SLOT.width + SLOT.rim), 7, 2 * (SLOT.depth + SLOT.rim), 22)
   }
 
   /** The front of the drawer. */
@@ -558,12 +581,11 @@ export const desk = defineObject({
   isMover: true,
   create: (parts) => new DeskObject(parts),
   update: (body, { desk, settings }) => {
-    const { cards, isDrawerOpen, view } = desk
+    const { cards, isDrawerOpen } = desk
     const state = isDrawerOpen ? 'tip' : !desk.isCardUp ? 'gone' : desk.isSending ? 'sending' : 'up'
     body.setCards({ state, ...cards })
     body.setDrawer(isDrawerOpen)
     body.setSwitches(!settings.isSoundOn, notchOf(settings.motion))
-    body.setLight(Number(view !== 'library'))
   },
   describe: (body, { desk, settings, settingsModel, announce }): RoomItem[] => {
     const { view, isDrawerOpen, isCardUp, isAtKeeper, hasForm } = desk
