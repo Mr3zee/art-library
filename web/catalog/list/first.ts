@@ -13,6 +13,8 @@ const beforeLift: Drive = async (page) => {
   await page.evaluate(async () => {
     const end = Date.now() + 60_000
     while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock?.()
+    // The lift starts in the last step. Without this, it goes on in the real time until the next step.
+    for (const motion of document.getAnimations()) motion.pause()
   })
 }
 /** The page is behind the shutter until the shutter is gone. */

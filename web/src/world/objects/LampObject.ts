@@ -137,6 +137,8 @@ export const lightPlace = (room: Room, light: LampLight) => beamPlace(room, ligh
 
 /** The distance from the bulb to the nearest enamel. */
 const NEAREST = 23
+/** The gloss of the bulb on the enamel behind it, as a part of its light on the nearest enamel. */
+const GLOSS = 1
 /** The reader looks up to the lamp a little. */
 const TO_READER = new Vector3(0, -0.35, 1).normalize()
 /** The even light on the enamel. The light of the bulb comes on it, see `glowInside`. */
@@ -289,7 +291,10 @@ export class LampObject implements Body {
       const way = bulb.clone().sub(place)
       const distance = way.length()
       // The enamel is white, so a part of the light comes from the other side of the shade.
-      return Math.min(1, (NEAREST / distance) ** 2 * (0.35 + 0.65 * Math.abs(way.dot(normal) / distance)))
+      const direct = (NEAREST / distance) ** 2 * (0.35 + 0.65 * Math.abs(way.dot(normal) / distance))
+      // The reader sees the gloss of the bulb in the wall behind it, and less of it at the sides.
+      const behind = Math.max(0, -place.z / Math.max(1, Math.hypot(place.x, place.z)))
+      return Math.min(1, direct + GLOSS * (0.6 + 0.4 * behind ** 2) * (NEAREST / distance))
     })
     lay(glass, () => Math.max(0, normal.dot(TO_READER)) ** 3)
     // The halo around the lamp has the same material, so all of it is one drawing.

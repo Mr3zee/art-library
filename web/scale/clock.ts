@@ -74,7 +74,8 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
       if (!Number.isFinite(end) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
       // The browser moves it too, so this adds only the missing part.
       if (isHeld) each.pause()
-      const time = Number(each.currentTime ?? 0) + milliseconds
+      // A motion can have its own speed, such as the last way of the knob on the shutter.
+      const time = Number(each.currentTime ?? 0) + milliseconds * each.playbackRate
       if (time >= end) each.finish()
       else each.currentTime = time
     }
