@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { ELEMENTS } from '../catalog/elements.ts'
-import { drawFrames } from '../catalog/frames.ts'
+import { drawFrames, groupFrames } from '../catalog/frames.ts'
 import { addStand, crop, frame, rectOf, select, setGround } from '../catalog/shots.ts'
 import type { WorldElement } from '../catalog/types.ts'
 import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.ts'
@@ -128,4 +128,34 @@ test('the frames of a motion show each step alone, though each one has only the 
     })
   }, { url: `data:image/webp;base64,${file.toString('base64')}`, frames, size })
   expect(places).toEqual([[20], [80], [150]])
+})
+
+test('two things that move far from each other cost only their own rectangles, and each step still shows both', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit can show a WebP picture, but it can\'t write one. The catalog takes its pictures with Firefox.')
+  const size = { width: 640, height: 360 }
+  const urls = await page.evaluate((size) => [0, 1, 2].map((step) => {
+    const context = Object.assign(document.createElement('canvas'), size).getContext('2d')
+    if (!context) throw new Error('No canvas')
+    Object.assign(context, { fillStyle: '#224466' }).fillRect(0, 0, size.width, size.height)
+    Object.assign(context, { fillStyle: '#ffffff' }).fillRect(20 + step * 60, 20, 40, 40)
+    context.fillRect(580 - step * 60, 300, 40, 40)
+    return context.canvas.toDataURL()
+  }), size)
+  const { file, frames } = await drawFrames(page, urls, size, 50, 1400)
+  const pictures = groupFrames(frames)
+  expect(pictures.map((parts) => parts.length)).toEqual([1, 2, 2])
+  expect(frames.map(({ milliseconds }) => milliseconds)).toEqual([50, 0, 50, 0, 1400])
+  expect(frames.slice(1).every(({ height }) => height === 40)).toBe(true)
+  const places = await page.evaluate(async ({ url, pictures, size }) => {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const context = Object.assign(document.createElement('canvas'), size).getContext('2d')
+    const isWhite = (x: number, y: number) => (context?.getImageData(x, y, 1, 1).data[0] ?? 0) > 200
+    return pictures.map((parts) => {
+      for (const { x, y, width, height, left, top } of parts) context?.drawImage(image, left, top, width, height, x, y, width, height)
+      return [[40, 100, 160].filter((x) => isWhite(x, 40)), [600, 540, 480].filter((x) => isWhite(x, 320))]
+    })
+  }, { url: `data:image/webp;base64,${file.toString('base64')}`, pictures, size })
+  expect(places).toEqual([[[40], [600]], [[100], [540]], [[160], [480]]])
 })
