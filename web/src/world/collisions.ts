@@ -239,6 +239,7 @@ export class CollisionCheck {
     const { plate } = engine.pulled
     if (plate?.isMoving) for (const mesh of this.solidMeshes(plate.card)) yield { mesh, kind: 'paper', name: 'bookplate', owner: 'bookplate', clip: none }
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
+    for (const mesh of this.solidMeshes(engine.wordStamp.group)) yield { mesh, kind: 'stamp', name: 'word stamp', owner: 'word stamp', clip: none }
     for (const mesh of this.solidMeshes(engine.rubber.group)) yield { mesh, kind: 'stamp', name: 'rubber', owner: 'rubber', clip: none }
   }
 

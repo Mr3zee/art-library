@@ -548,11 +548,12 @@ export default function World() {
   const isHeld = !!view.heldItemId
   const isReadingBook = shown !== null || visit.book !== null || addressBook.isThere || letters.isThere
   const isBusy = isReadingBook || isDusterInHand || isHeld || isBlocked || isGoing
-  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || isBlocked || isGoing }, {
+  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || oldLabels.isInFront || isBlocked || isGoing }, {
     go: way.go,
     prepare: way.prepare,
     leaveDesk: () => {
       if (isAtDesk) desk.leave()
+      else oldLabels.close()
     },
     open: (itemId) => {
       if (!isFriendRoom && isCrated(itemId)) {

@@ -920,10 +920,12 @@
   }
 }
 
+/* The words are in the middle of the free part: the ink pad and its stamp lie on the right end, see `padPlace.ts`. */
 .page-pocket {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-right: calc(var(--mm) * 36.5);
   font-family: var(--font-typewriter);
   font-size: var(--size-page-type);
   color: var(--color-ink-faded);

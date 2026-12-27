@@ -30,6 +30,8 @@ export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine
       ...parts,
       isLevel: true,
       leavesAtOnce: true,
+      // It goes up from the page faster than to the side, because the cover turns below it when the book closes.
+      route: (value) => ({ across: value, deep: value < 1 ? value * value : value }),
       onPlace: (offsetX, offsetY, z, angle) => {
         engine.stamp.follow(offsetX, offsetY, z, angle)
       },

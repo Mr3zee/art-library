@@ -4,6 +4,17 @@ import { nearestStop, type Framing } from './framing.ts'
 import { Spring, type Motor } from './springs.ts'
 import { viewOnWay, type View } from './ways.ts'
 
+/** A place of the camera near a thing on the wall. The camera doesn't turn: it is above the thing, and the shift of its lens looks down. */
+export interface NearLook {
+  /** The middle of the view on the plane z = 0. */
+  x: number
+  y: number
+  /** The height of the view there, in millimeters. */
+  height: number
+  rise: number
+  shift: number
+}
+
 const REST_MS = 170
 /** A finger that waited longer has no speed anymore. */
 const FINGER_MS = 80
@@ -34,8 +45,11 @@ export class CameraRig {
   private readonly lift = new Spring(0, 0.1, tokens['motion.camera'])
   /** The reader looks at the desk, so the camera doesn't move to the side. */
   private isHeld = false
+  /** The camera is near a thing on the wall, or on its way there. The framing waits for the way back. */
+  private near: NearLook | null = null
   private readonly motor: Motor
   private framing: Framing | null = null
+  private stopBefore = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   /** The camera goes from one room to the next one. All springs have the values for the new room already. */
   private way: { from: View; time: number; seconds: number; onEnd: () => void } | null = null
@@ -114,6 +128,11 @@ export class CameraRig {
       ? (framing.stops[before.stops.indexOf(nearestStop(before, this.x.target))] ?? this.x.target)
       : nearestStop(framing, isFirst ? 0 : this.x.target)
     const height = framing.height / framing.scale
+    if (this.near) {
+      // The way back goes to the new framing, see `goNear`.
+      this.apply()
+      return
+    }
     if (isFirst) {
       this.x.jump(x)
       this.y.jump(framing.y)
@@ -143,6 +162,25 @@ export class CameraRig {
     }
     if (isInstant) this.apply()
     this.motor.start(this.step)
+  }
+
+  /** Goes near to a thing on the wall, or back to the place where the camera was. */
+  goNear(near: NearLook | null) {
+    clearTimeout(this.timer)
+    const { framing } = this
+    if (!framing || (!near && !this.near)) return
+    // The stop stays the target of `nearestStop` for the way back.
+    if (near && !this.near) this.stopBefore = this.x.target
+    this.near = near
+    this.isHeld = near !== null
+    const { x, y, height, rise, shift } = near ?? { x: nearestStop(framing, this.stopBefore), y: framing.y, height: framing.height / framing.scale, rise: 0, shift: 0 }
+    for (const [spring, value] of [[this.x, x], [this.y, y], [this.size, height], [this.rise, rise], [this.shift, shift]] as const) spring.aim(value)
+    this.motor.start(this.step)
+  }
+
+  /** The camera is near a thing on the wall, or on its way there or back. */
+  get isNear(): boolean {
+    return this.near !== null || (this.framing !== null && this.size.value < (this.framing.height / this.framing.scale) * 0.98)
   }
 
   /** Goes a little to the side of the stop, at most to the end of the wall. */

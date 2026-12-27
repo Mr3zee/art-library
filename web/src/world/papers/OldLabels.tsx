@@ -1,24 +1,19 @@
 import type { KeptThingsView, KeptThingsViewModel } from 'art-library-client'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Group } from 'three'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
-import type { Materials } from '../materials/materials.ts'
-import { RING } from '../objects/ringForm.ts'
 import { labelPaper } from '../objects/labelForm.ts'
-import { fitLabel } from './fitLabel.ts'
-import { planFan } from './fan.ts'
-import { LabelFan3D, type LabelPose } from './LabelFan3D.ts'
+import { planNearView, QUESTION } from '../objects/ringPlan.ts'
+import { useNight } from '../useNight.ts'
+import { cutOut, outlineOf } from './cutOut.ts'
 import { noticeText } from './noticeText.ts'
-import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
-import type { ScreenPose } from './Papers.ts'
-import { cutOut, type Point } from './cutOut.ts'
-import { fromWall } from './route.ts'
-import { halfOf, polygonOf, seedOf, tearLine } from './tearLine.ts'
+import './papers.css'
 
-const LABEL_Z = 150
-const MARGIN = tokens['size.near-margin']
+/** The words come out of the paper on this part of the way of the camera, in parts of their size from near. */
+const APPEARS = { from: 0.55, to: 0.95 }
 
 interface OldLabelsProps {
   /** `null` without the 3D scene. */
@@ -27,20 +22,20 @@ interface OldLabelsProps {
   view: KeptThingsView
   model: KeptThingsViewModel
   screen: { width: number; height: number }
-  /** The shelf comes back after the ring is on the wall again. */
+  /** The label is in front of its tag, and it goes to its shelf now. */
   onHangUp: (id: string) => void
   onClose: () => void
   onGone: () => void
   announce: (text: string) => void
 }
 
-/** The ring of old labels in front of the reader: each label can go back to the bookcase, or the user throws it away in two steps. */
+/** The words on the ring of old labels while the reader is near it: each label can go back to the bookcase, or the user throws it away in two steps. */
 export function OldLabels(props: OldLabelsProps) {
   const [isThere, setIsThere] = useState(props.isOpen)
   if (props.isOpen && !isThere) setIsThere(true)
   if (!isThere) return null
   return (
-    <Fan
+    <Ring
       {...props}
       onGone={() => {
         setIsThere(false)
@@ -57,129 +52,127 @@ interface Shown {
   isSaved: boolean
 }
 
-function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
-  // The newest label is in front.
-  const things: readonly Shown[] = [...view.things].reverse()
-  const [most, setMost] = useState(things.length)
-  if (things.length > most) setMost(things.length)
+/** The sizes of the papers from near, in CSS pixels. */
+function sizesOf(scale: number): readonly (readonly [string, string])[] {
+  const strip = labelPaper()
+  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.visible], ['letters', tokens['size.label-text'] * 1.12]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
+}
+
+function Ring({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
+  // The newest label hangs lowest, beside the words of the question.
+  const { things } = view
   const [chosenId, setChosenId] = useState<string | null>(null)
-  const chosen = things.find(({ id }) => id === chosenId) ?? things[0] ?? null
+  const chosen = things.find(({ id }) => id === chosenId) ?? things.at(-1) ?? null
   const isLoose = chosen !== null && view.looseId === chosen.id
+  /** The label comes out of its tag, so nobody can do another step with it. */
+  const [leavingId, setLeavingId] = useState<string | null>(null)
   /** The server has the label, and doesn't throw one away now. */
-  const isReady = chosen !== null && chosen.isSaved && view.tearingId == null
-  /** The labels that fall now. */
-  const [torn, setTorn] = useState<readonly Shown[]>([])
-  const [known, setKnown] = useState(things)
-  /** The tag keeps its words about this label while the halves fall. */
+  const isReady = chosen !== null && chosen.isSaved && view.tearingId == null && leavingId === null
+  const [known, setKnown] = useState<readonly Shown[]>(things)
+  /** The tag keeps its words about this label while the torn part falls. */
   const [lost, setLost] = useState<Shown | null>(null)
   const told = chosen ?? lost
   const isLost = isLoose || chosen === null
-  const [lastTear, setLastTear] = useState(view.lastTorn?.number ?? 0)
   if (known.map(({ id }) => id).join() !== things.map(({ id }) => id).join()) {
     setKnown(things)
-    if (view.lastTorn && view.lastTorn.number !== lastTear) {
-      setLastTear(view.lastTorn.number)
-      const gone = known.find(({ id }) => id === view.lastTorn?.id)
-      if (gone && engine) setTorn([...torn, gone])
-      setLost(gone ?? null)
-    }
+    setLost(known.find(({ id }) => id === view.lastTorn?.id) ?? lost)
   }
-
-  const middle = engine ? engine.project(...engine.objects.oldLabels.place.toArray()).x : screen.width / 2
-  const plan = planFan(most, screen, tokens['size.near-label'], MARGIN, middle)
-  const unit = plan.label.width / labelPaper().width
-  const fan = useRef<LabelFan3D | null>(null)
-  const texts = useRef(new Map<string, HTMLElement>())
-  // An empty ring goes away after the last label is on the floor.
-  const isEmpty = things.length === 0 && torn.length === 0
-  const wayHome = (scene: Engine): ScreenPose => {
-    // The wall has a ring only while a label hangs on it. The empty one leaves as it came into the room: up, and as large as it is.
-    if (isEmpty) return { x: plan.rect.left + plan.rect.width / 2, y: -plan.rect.height / 2 - MARGIN, scale: 1, angle: 0, z: LABEL_Z }
-    const { place } = scene.objects.oldLabels
-    const hook = scene.project(place.x, place.y - RING.label, place.z)
-    const scale = hook.scale / unit
-    return { x: hook.x, y: hook.y + (plan.rect.height / 2) * scale, scale, angle: 0, z: place.z }
-  }
-  const tag = useRef<HTMLDivElement>(null)
-  /** The halves fall in front of the tag, so its words have holes there. */
-  const cutTag = (poses: readonly LabelPose[]) => {
-    if (!tag.current) return
-    const { left, top, width, height } = plan.tag
-    const holes = poses.flatMap((pose) => (pose.half ? [outlineOfHalf(pose, pose.half, plan.label)] : []))
-    const path = cutOut({ width, height }, { x: left + width / 2, y: top + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holes)
-    if (tag.current.style.clipPath !== path) tag.current.style.clipPath = path
-  }
-  const gone = useRef<(id: string) => void>(() => undefined)
-  const move = (poses: readonly LabelPose[]) => {
-    cutTag(poses)
-    for (const pose of poses) {
-      const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
-      if (!element) continue
-      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)}) ${onBend(pose, plan.label.width)}`
-      element.style.setProperty('--open', pose.open.toFixed(3))
-      // The newest label covers the other ones on the wall.
-      element.style.opacity = pose.half ? inkOf(pose.flat) : pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
-    }
-  }
-  const key = `${String(most)} ${String(plan.rect.width)} ${String(plan.rect.height)}`
-  const builder = () => (materials: Materials): PaperParts => {
-    if (!engine) throw new Error('There is no 3D scene.')
-    const own = new LabelFan3D(materials, engine.motor, plan, unit)
-    own.onPose = move
-    own.onChange = () => {
-      engine.changeShadows()
-    }
-    own.onTornGone = (id) => {
-      gone.current(id)
-    }
-    own.setLabels(things.map(({ id }) => id), chosen?.id ?? null, view.looseId ?? null)
-    fan.current = own
-    return {
-      parts: [own.group],
-      onWay: (value) => {
-        own.setWay(value)
-      },
-      route: fromWall,
-      dispose: () => {
-        if (fan.current === own) fan.current = null
-        own.dispose()
-      },
-    }
-  }
-  const [build, setBuild] = useState(() => ({ key, run: builder() }))
-  if (build.key !== key) setBuild({ key, run: builder() })
-
-  useLayoutEffect(() => {
-    gone.current = (id) => {
-      setTorn((all) => all.filter((each) => each.id !== id))
-    }
-    // A torn label isn't one of the labels anymore.
-    for (const { id } of torn) fan.current?.tear(id)
-    fan.current?.setEmpty(isEmpty)
-    fan.current?.setLabels(things.map(({ id }) => id), chosen?.id ?? null, view.looseId ?? null)
-  })
-  const tears = torn.length
-  const last = torn.at(-1)
-  useEffect(() => {
-    if (tears > 0) playSound('tear')
-  }, [tears])
-  const { tornName } = { tornName: last?.name }
-  const say = useRef(announce)
-  useLayoutEffect(() => {
-    say.current = announce
-  })
-  useEffect(() => {
-    if (tornName !== undefined) say.current(t('ring.throw.done', { name: tornName }))
-  }, [tornName, lastTear])
-  const close = useRef(onClose)
-  useLayoutEffect(() => {
-    close.current = onClose
-  })
-  useEffect(() => {
-    if (isEmpty) close.current()
-  }, [isEmpty])
+  const isNight = useNight(engine)
 
   const root = useRef<HTMLDivElement>(null)
+  const tag = useRef<HTMLDivElement>(null)
+  const texts = useRef(new Map<string, HTMLElement>())
+  const layer = useRef<HTMLDivElement>(null)
+  /** The label with the focus. In a low window, the camera goes to it. Otherwise the reader looks at the question. */
+  const [seenId, setSeenId] = useState<string | null>(null)
+  const latest = useRef({ isOpen, onClose, onGone, count: things.length, seenId })
+  useLayoutEffect(() => {
+    latest.current = { isOpen, onClose, onGone, count: things.length, seenId }
+  })
+
+  // The words lie on the papers of the ring. The camera and the tags move them.
+  useLayoutEffect(() => {
+    if (!engine) return
+    const { oldLabels } = engine.objects
+    let isClosing = false
+    let looked = ''
+    let wanted = 1
+    const place = () => {
+      const { isOpen, onClose, onGone, count, seenId } = latest.current
+      // The ring has another length after a label came or went.
+      const height = seenId === null ? oldLabels.bottom : oldLabels.heightOf(seenId)
+      const look = isOpen ? `${String(height)} ${String(oldLabels.bottom)}` : ''
+      if (look !== looked) {
+        looked = look
+        if (isOpen) wanted = planNearView(oldLabels.bottom, screen, tokens['size.near-margin']).scale
+        for (const [name, value] of sizesOf(wanted)) layer.current?.style.setProperty(name, value)
+        engine.lookAtRing(isOpen ? height : null)
+      }
+      const lay = (element: HTMLElement, id: string | null) => {
+        const box = oldLabels.boxOf(id)
+        if (!box) return null
+        const [low, high] = [engine.project(...box.low.toArray()), engine.project(...box.high.toArray())]
+        const size = low.scale / wanted
+        // The left upper corner of a paper that leans.
+        const tall = element.offsetHeight * size
+        const [left, top] = [low.x - Math.sin(box.angle) * tall, low.y - Math.cos(box.angle) * tall]
+        element.style.transform = `translate(${left.toFixed(2)}px, ${top.toFixed(2)}px) rotate(${(-box.angle).toFixed(4)}rad) scale(${size.toFixed(4)})`
+        element.style.opacity = Math.max(0, Math.min(1, (size - APPEARS.from) / (APPEARS.to - APPEARS.from))).toFixed(3)
+        return { left, top, size, width: Math.hypot(high.x - low.x, 0) }
+      }
+      for (const [id, element] of texts.current) lay(element, id)
+      if (tag.current) {
+        const at = lay(tag.current, null)
+        if (at) {
+          // The torn part falls in front of the question, so its words have a hole there.
+          const holes = oldLabels.fallen.map((points) => outlineOf(points.map((point) => engine.project(...point.toArray()))))
+          const [width, height] = [tag.current.offsetWidth, tag.current.offsetHeight]
+          const path = cutOut({ width, height }, { x: at.left + (width * at.size) / 2, y: at.top + (height * at.size) / 2, angle: 0, scaleX: at.size, scaleY: at.size }, holes)
+          if (tag.current.style.clipPath !== path) tag.current.style.clipPath = path
+        }
+      }
+      if (isOpen && count === 0 && oldLabels.isGone && !isClosing) {
+        isClosing = true
+        // The motor is in the middle of a frame.
+        queueMicrotask(onClose)
+      }
+      if (!isOpen && !engine.rig.isNear) {
+        queueMicrotask(() => {
+          engine.endNearLook()
+          onGone()
+        })
+      }
+    }
+    const stopWatch = oldLabels.watch(place)
+    const stop = engine.addExtra('old-labels', { group: new Group(), kind: 'thing', place, dispose: () => undefined })
+    return () => {
+      stopWatch()
+      stop()
+    }
+  }, [engine, screen, isOpen, seenId])
+  // Without the 3D scene, the words have no way.
+  useEffect(() => {
+    if (!engine && !isOpen) latest.current.onGone()
+  }, [engine, isOpen])
+
+  const { lastTorn } = view
+  const [lastTear] = useState(lastTorn?.number ?? 0)
+  const tearNumber = lastTorn?.number ?? 0
+  const say = useRef({ announce, name: lost?.name })
+  useLayoutEffect(() => {
+    say.current = { announce, name: lost?.name }
+  })
+  useEffect(() => {
+    if (tearNumber === lastTear) return
+    playSound('tear')
+    if (say.current.name !== undefined) say.current.announce(t('ring.throw.done', { name: say.current.name }))
+  }, [tearNumber, lastTear])
+  // Without the 3D scene, no empty ring leaves.
+  const isEmpty = things.length === 0
+  useEffect(() => {
+    if (isEmpty && !engine) latest.current.onClose()
+  }, [isEmpty, engine])
+
   const focusChosen = () => {
     root.current?.querySelector<HTMLElement>('.old-label[aria-pressed="true"]')?.focus({ preventScroll: true })
   }
@@ -187,8 +180,6 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   useEffect(() => {
     if (isOpen && !root.current?.contains(document.activeElement)) focusChosen()
   }, [isOpen, count])
-  /** The shelf comes back when the ring is at its place, so the label leaves it there. */
-  const [leaving, setLeaving] = useState<string | null>(null)
   const choose = (id: string) => {
     if (view.looseId && view.looseId !== id) model.fasten()
     setChosenId(id)
@@ -202,162 +193,112 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     } else {
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
       if (!step || !chosen) return
-      const index = things.findIndex(({ id }) => id === chosen.id)
-      const next = things[(index + step + things.length) % things.length]
+      const index = (things.findIndex(({ id }) => id === chosen.id) + step + things.length) % things.length
+      const next = things[index]
       if (next) choose(next.id)
-      root.current?.querySelectorAll<HTMLElement>('.old-label')[(index + step + things.length) % things.length]?.focus({ preventScroll: true })
+      root.current?.querySelectorAll<HTMLElement>('.old-label')[index]?.focus({ preventScroll: true })
     }
     event.preventDefault()
     event.stopPropagation()
   }
-  const { width, height } = plan.label
-  /** Without the 3D scene, the labels are plain sheets at their places. */
-  const styleOf = (index: number): CSSProperties => {
-    const cell = plan.cells[index]
-    return { width, height, ...(engine ? {} : { transform: `translate(${String(cell?.left ?? 0)}px, ${String(cell?.top ?? 0)}px)` }) }
+  const onFocus = (event: FocusEvent) => {
+    const { target } = event
+    setSeenId(target instanceof HTMLElement ? (target.dataset['label'] ?? null) : null)
   }
-  const keep = (id: string) => (element: HTMLElement | null) => {
-    if (element) texts.current.set(id, element)
-    else texts.current.delete(id)
+  const hangUp = (id: string) => {
+    playSound('label')
+    const go = () => {
+      onClose()
+      onHangUp(id)
+    }
+    if (!engine) {
+      go()
+      return
+    }
+    setLeavingId(id)
+    engine.objects.oldLabels.takeOut(id, () => {
+      queueMicrotask(go)
+    })
   }
   const notice = noticeText(view.notice, 'ring')
   return (
-    <PaperLayer
-      engine={engine}
-      className="old-labels"
-      isOpen={isOpen}
-      rect={plan.rect}
-      unit={unit}
-      z={LABEL_Z}
-      home={wayHome}
-      build={build.run}
-      onGone={() => {
-        onGone()
-        if (leaving !== null) onHangUp(leaving)
+    <div
+      ref={layer}
+      className="paper old-labels"
+      data-layer
+      data-plain={!engine}
+      data-night={isNight}
+      inert={!isOpen}
+      onMouseDown={(event) => {
+        // A press on a word doesn't take the focus from the page. Safari gives it to nothing.
+        event.preventDefault()
       }}
     >
-      <div ref={root} role="dialog" aria-label={t('ring.fan.spoken')} onKeyDown={onKeyDown}>
-        {things.map(({ id, name, bookCount }, index) => (
+      <div ref={root} role="dialog" aria-label={t('ring.fan.spoken')} onKeyDown={onKeyDown} onFocus={onFocus}>
+        {things.map(({ id, name, bookCount }) => (
           <button
             key={id}
-            ref={keep(`${id} `)}
+            ref={(element) => {
+              if (element) texts.current.set(id, element)
+              else texts.current.delete(id)
+            }}
             type="button"
             className="old-label"
+            data-label={id}
             aria-pressed={id === chosen?.id}
             aria-label={t('ring.label.spoken', { name, count: bookCount })}
             title={name}
-            style={styleOf(index)}
+            onPointerEnter={() => {
+              engine?.objects.oldLabels.touchTag(id)
+            }}
             onClick={() => {
               choose(id)
+              setSeenId(null)
             }}
           >
-            <LabelText name={name} count={bookCount} height={height} width={width} />
+            <span dir="auto">{name}</span>
           </button>
         ))}
-        {torn.flatMap(({ id, name, bookCount }) =>
-          (['left', 'right'] as const).map((half) => (
-            <div key={`${id} ${half}`} ref={keep(`${id} ${half}`)} className="old-label" data-half={half} aria-hidden style={{ ...styleOf(0), clipPath: polygonOf(halfOf(tearLine(seedOf(id)), half)) }}>
-              <LabelText name={name} count={bookCount} height={height} width={width} />
-            </div>
-          )),
-        )}
         {told && (
-          <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
+          <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null || leavingId !== null}>
+            <strong dir="auto">{t('ring.label.spoken', { name: told.name, count: told.bookCount })}</strong>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
               {notice ?? t(isLost ? 'ring.throw.lost' : 'ring.hang-up.note', { name: told.name })}
             </p>
-            {isLost ? (
-              <Words>
-                <button type="button" className="paper-word" onClick={() => { model.tearOff(told.id) }}>
-                  {t('ring.throw.tear')}
-                </button>
-                <button type="button" className="paper-word" data-quiet onClick={() => { model.fasten() }}>
-                  {t('ring.throw.keep')}
-                </button>
-              </Words>
-            ) : (
-              <Words>
-                <button
-                  type="button"
-                  className="paper-word"
-                  aria-disabled={!isReady}
-                  onClick={() => {
-                    if (!isReady) return
-                    playSound('label')
-                    setLeaving(told.id)
-                    onClose()
-                  }}
-                >
-                  {t('ring.hang-up')}
-                </button>
-                <button
-                  type="button"
-                  className="paper-word"
-                  data-quiet
-                  aria-disabled={!isReady}
-                  onClick={() => {
-                    if (!isReady) return
-                    playSound('paper')
-                    model.loosen(chosen.id)
-                  }}
-                >
-                  {t('ring.throw')}
-                </button>
-              </Words>
-            )}
+            <div>
+              {isLost ? (
+                <>
+                  <button type="button" className="paper-word" onClick={() => { model.tearOff(told.id) }}>
+                    {t('ring.throw.tear')}
+                  </button>
+                  <button type="button" className="paper-word" data-quiet onClick={() => { model.fasten() }}>
+                    {t('ring.throw.keep')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="paper-word" aria-disabled={!isReady} onClick={() => { if (isReady) hangUp(told.id) }}>
+                    {t('ring.hang-up')}
+                  </button>
+                  <button
+                    type="button"
+                    className="paper-word"
+                    data-quiet
+                    aria-disabled={!isReady}
+                    onClick={() => {
+                      if (!isReady) return
+                      playSound('paper')
+                      model.loosen(chosen.id)
+                    }}
+                  >
+                    {t('ring.throw')}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
-    </PaperLayer>
-  )
-}
-
-/** The middle of the words on a half, in parts of the way from the middle of the half to its end: the name at the left, and the number at the right. */
-const WORDS_AT = 0.48
-
-/** The words are flat, so they lie along the paper where they are on a bent half. */
-function onBend({ half, flat, curve }: LabelPose, width: number): string {
-  const slope = half ? (2 * WORDS_AT * curve) / (width / 4) : 0
-  return `matrix(1, ${slope.toFixed(4)}, 0, ${flat.toFixed(4)}, 0, ${(-curve * WORDS_AT ** 2).toFixed(2)})`
-}
-
-/** Nobody sees the ink on a paper that looks almost to the side, and its back is blank. @param flat the height of the half on the window, in parts of its height */
-const inkOf = (flat: number) => String(Math.min(1, Math.max(0, (flat - 0.25) * 5)))
-
-/** In parts of the width of a label. */
-const LONGEST_PART = 0.05
-
-/** Where a falling half is, from the corner of the layer. Its CSS has the same middle of the turn. */
-function outlineOfHalf({ id, left, top, angle, scale, flat, curve }: LabelPose, half: 'left' | 'right', { width, height }: { width: number; height: number }): Point[] {
-  const [middleX, middleY] = [width * (half === 'left' ? 0.25 : 0.75), height / 2]
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  const corners = halfOf(tearLine(seedOf(id)), half)
-  // The long edges are bent, so they need points between their corners.
-  const points = corners.flatMap((from, index) => {
-    const to = corners[(index + 1) % corners.length] ?? from
-    const parts = Math.max(1, Math.ceil(Math.abs(to.x - from.x) / LONGEST_PART))
-    return Array.from({ length: parts }, (_, part) => ({ x: from.x + ((to.x - from.x) * part) / parts, y: from.y + ((to.y - from.y) * part) / parts }))
-  })
-  const outline = points.map(({ x, y }) => {
-    const [dx, dy] = [(x * width - middleX) * scale, ((y * height - middleY) * flat + curve * ((x * width - middleX) / (width / 4)) ** 2) * scale]
-    return { x: left + middleX + dx * cos - dy * sin, y: top + middleY + dx * sin + dy * cos }
-  })
-  // `cutOut` needs the outline clockwise, also when the back of the half looks to the reader.
-  return flat < 0 ? outline.reverse() : outline
-}
-
-const Words = ({ children }: { children: ReactNode }) => <div>{children}</div>
-
-/** The space for the number of the books at the right end, in parts of the width. */
-const COUNT_SHARE = 0.27
-
-function LabelText({ name, count, width, height }: { name: string; count: number; width: number; height: number }) {
-  const space = width * (1 - COUNT_SHARE)
-  const size = fitLabel(name, space, Math.min(tokens['size.label-text'] * 1.12 * (width / labelPaper().width), height * 0.72))
-  return (
-    <>
-      <span dir="auto" style={{ width: space, fontSize: size, '--aside': `${String((width - space) / 2)}px` } as CSSProperties}>{name}</span>
-      <small>{t('ring.label.books', { count })}</small>
-    </>
+    </div>
   )
 }

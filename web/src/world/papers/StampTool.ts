@@ -48,13 +48,15 @@ const LAYS = 0.45
 /** In faces for one second. The wheel comes to about a sixth of a turn between two faces. */
 const REFUSAL_SPEED = 7
 
-/** The rubber stamp. It has its place on the window, like the papers. */
+/** One rubber stamp. It has its place on the window, like the papers. The hand has only one stamp at a time, see `createBoth`. */
 export class StampTool {
   readonly group = new Group()
   /** The stamp itself leans. Its shadow lies flat on the paper. */
   private readonly tool = new Group()
   private readonly shade: Mesh<PlaneGeometry, ShaderMaterial>
-  private readonly feet: Record<StampFoot, Group>
+  private readonly foot: StampFoot
+  /** The hand takes this stamp only when the other one is at its place. */
+  private other: StampTool | null = null
   /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. */
   private readonly wheel: RatingWheel
   private readonly turning = new Spring(0, 0.002, tokens['motion.wheel'])
@@ -78,12 +80,14 @@ export class StampTool {
   private onBusy: (isBusy: boolean) => void = () => undefined
   private onPrint: () => void = () => undefined
 
-  constructor(stage: PaperStage) {
+  constructor(stage: PaperStage, foot: StampFoot) {
     this.stage = stage
+    this.foot = foot
     this.wheel = new RatingWheel(stage.materials)
-    this.feet = { rating: this.build('rating'), format: this.build('format') }
-    this.feet.rating.add(this.wheel.group)
-    this.tool.add(...Object.values(this.feet))
+    const { materials } = stage
+    const { wood, rubber, brass } = buildStamp(foot)
+    this.tool.add(new Mesh(wood, materials.toolWood), new Mesh(rubber, foot === 'rating' ? materials.padInk : materials.rubber), new Mesh(brass, materials.toolBrass))
+    if (foot === 'rating') this.tool.add(this.wheel.group)
     // The light of the lamp is almost level here. A real shadow falls far beside the stamp and looks like another thing.
     this.tool.traverse((object) => {
       object.castShadow = false
@@ -95,13 +99,22 @@ export class StampTool {
     this.group.visible = false
   }
 
-  private build(foot: StampFoot): Group {
-    const { materials } = this.stage
-    const { wood, rubber, brass } = buildStamp(foot)
-    const group = new Group()
-    group.add(new Mesh(wood, materials.toolWood), new Mesh(rubber, foot === 'rating' ? materials.padInk : materials.rubber), new Mesh(brass, materials.toolBrass))
-    group.visible = false
-    return group
+  /** The stamp with the number and the one with a word. */
+  static createBoth(stage: PaperStage): Record<StampFoot, StampTool> {
+    const [rating, format] = [new StampTool(stage, 'rating'), new StampTool(stage, 'format')]
+    rating.other = format
+    format.other = rating
+    return { rating, format }
+  }
+
+  /** The hand has the stamp, or it takes it soon. */
+  get isBusy(): boolean {
+    return this.target !== null
+  }
+
+  /** The time until the stamp is at its place again, in milliseconds. */
+  private get remaining(): number {
+    return this.target ? tokens['motion.stamp'] * (1 + HOLD + LEAVE) - this.time : 0
   }
 
   /**
@@ -127,7 +140,7 @@ export class StampTool {
     if (this.target) return
     if (rest) {
       this.wheel.print()
-      this.show('rating', this.away())
+      this.show(this.away())
     } else this.group.visible = false
     this.stage.onChange()
   }
@@ -139,7 +152,7 @@ export class StampTool {
     const lying = this.away()
     const [dx, dy] = [lying.x - this.rest.x, lying.y - this.rest.y]
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-    this.show('rating', { ...lying, x: this.rest.x + dx * cos - dy * sin + offsetX, y: this.rest.y + dx * sin + dy * cos + offsetY, angle })
+    this.show({ ...lying, x: this.rest.x + dx * cos - dy * sin + offsetX, y: this.rest.y + dx * sin + dy * cos + offsetY, angle })
   }
 
   /**
@@ -147,7 +160,7 @@ export class StampTool {
    *
    * @returns `true` when the stamp falls, and `onPrint` of `listen` follows. `false` without motion: the ink is there at once.
    */
-  press(foot: StampFoot, x: number, y: number, unit: number): boolean {
+  press(x: number, y: number, unit: number): boolean {
     this.unit = unit
     if (prefersReducedMotion()) {
       playSound('stamp')
@@ -156,10 +169,10 @@ export class StampTool {
     // A second press starts where the hand is now.
     this.from = this.target && this.group.visible ? { ...this.now } : this.away()
     this.target = { x, y }
-    this.time = this.rest && foot === 'rating' ? -tokens['motion.ink'] : 0
+    this.time = -(this.rest ? tokens['motion.ink'] : 0) - (this.other?.remaining ?? 0)
     this.liftFrom = 0
     this.isFalling = true
-    this.choose(foot)
+    this.group.visible = true
     playSound('stamp', { delay: (tokens['motion.stamp'] - this.time) / 1000 })
     this.onBusy(true)
     this.stage.motor.start(this.step)
@@ -208,6 +221,11 @@ export class StampTool {
   /** The book goes away, so the hand takes the stamp off the page. */
   withdraw() {
     if (!this.target) return
+    if (this.time < (this.rest ? -tokens['motion.ink'] : 0)) {
+      // The hand didn't take this stamp yet.
+      this.end()
+      return
+    }
     const share = this.time / tokens['motion.stamp']
     if (share >= 1 + HOLD) return
     this.target = { x: this.now.x, y: this.now.y }
@@ -235,11 +253,11 @@ export class StampTool {
       const across = ease(share / over)
       // It is above the wall of the tin before it is over it.
       const lift = ease(Math.min(1, share / (over * 0.6)))
-      this.show(null, { x: mix(from.x, pad.x, across), y: mix(from.y, pad.y, across), height: mix(from.height, high, lift), tilt: mix(from.tilt, 0, across), angle: mix(from.angle, 0, across) })
+      this.show({ x: mix(from.x, pad.x, across), y: mix(from.y, pad.y, across), height: mix(from.height, high, lift), tilt: mix(from.tilt, 0, across), angle: mix(from.angle, 0, across) })
       return
     }
     const deep = share < down ? ((share - over) / (down - over)) ** 2 : share < up ? 1 : 1 - ease((share - up) / (1 - up))
-    this.show(null, { ...pad, height: mix(high, PAD_MM, deep), tilt: 0, angle: 0 })
+    this.show({ ...pad, height: mix(high, PAD_MM, deep), tilt: 0, angle: 0 })
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -248,11 +266,12 @@ export class StampTool {
     const isInking = this.time < 0
     this.time += seconds * 1000
     if (this.time < 0) {
-      this.takeInk(1 + this.time / tokens['motion.ink'])
+      if (this.rest) this.takeInk(Math.max(0, 1 + this.time / tokens['motion.ink']))
+      else this.show(this.from)
       this.stage.onChange()
       return true
     }
-    if (isInking) this.from = { ...this.onPlace(INK_AT), height: INKING.height, tilt: 0, angle: 0 }
+    if (isInking && this.rest) this.from = { ...this.onPlace(INK_AT), height: INKING.height, tilt: 0, angle: 0 }
     const { from } = this
     const fall = tokens['motion.stamp']
     const share = this.time / fall
@@ -265,21 +284,17 @@ export class StampTool {
       const across = ease(Math.min(1, share / 0.72))
       const down = Math.max(0, (share - 0.6) / 0.4) ** 2
       const height = from.height + (24 - from.height) * across
-      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, HELD, across) * (1 - down), angle: mix(from.angle, 0, across) })
+      this.show({ x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, HELD, across) * (1 - down), angle: mix(from.angle, 0, across) })
     } else if (share < 1 + HOLD) {
-      this.show(null, { ...target, height: 0, tilt: 0, angle: 0 })
+      this.show({ ...target, height: 0, tilt: 0, angle: 0 })
     } else {
       const end = this.away()
       const part = Math.min(1, (share - 1 - HOLD) / LEAVE)
       const across = ease(part)
       const arc = Math.sin(Math.PI * Math.min(1, part * 1.1)) * 16
-      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0, end.tilt, ease(Math.max(0, (part - 1 + LAYS) / LAYS))), angle: 0 })
+      this.show({ x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0, end.tilt, ease(Math.max(0, (part - 1 + LAYS) / LAYS))), angle: 0 })
       if (part === 1) {
-        this.target = null
-        if (this.rest) this.choose('rating')
-        else this.group.visible = false
-        this.stage.onChange()
-        this.onBusy(false)
+        this.end()
         return false
       }
     }
@@ -287,13 +302,16 @@ export class StampTool {
     return true
   }
 
-  private choose(foot: StampFoot) {
-    for (const [name, group] of Object.entries(this.feet)) group.visible = name === foot
-    this.group.visible = true
+  private end() {
+    this.target = null
+    this.isFalling = false
+    this.group.visible = this.rest !== null
+    this.stage.onChange()
+    this.onBusy(false)
   }
 
-  private show(foot: StampFoot | null, pose: Pose) {
-    if (foot) this.choose(foot)
+  private show(pose: Pose) {
+    this.group.visible = true
     this.now = pose
     this.place()
   }
@@ -305,11 +323,14 @@ export class StampTool {
     placeOnScreen(this.group, this.stage, x, y, this.ground, this.unit)
     const [lean, turn] = [tilt * LYING, tilt * STAMP_AT_REST.turn - angle]
     // A tilted stamp stands on the edge of its foot, and at the end it lies on the side of its mount.
-    const foot = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
-    const edge = foot.height * Math.sin(-lean)
+    const edge = this.size.height * Math.sin(-lean)
     placeOnScreen(this.group, this.stage, x, y, this.ground + (height + edge) * this.group.scale.x, this.unit)
     this.tool.rotation.set(lean, 0, turn, 'ZXY')
     this.placeShade(height, edge, STAMP.end * Math.sin(-lean), turn)
+  }
+
+  private get size() {
+    return this.foot === 'rating' ? RATING_FOOT : WORD_FOOT
   }
 
   /** @param long how far the stamp reaches over the paper, from its foot along its handle. The soft shadow is below the foot: on the felt while the stamp is over its pad, and otherwise on the paper. Higher up, it is wider and paler. */
@@ -318,7 +339,7 @@ export class StampTool {
     const pad = this.onPlace(PAD_PARTS.tin)
     const isOverPad = this.rest !== null && Math.abs(now.x - pad.x) < (PAD_PARTS.size.width / 2) * unit && Math.abs(now.y - pad.y) < (PAD_PARTS.size.height / 2) * unit
     const above = Math.max(0, height - (isOverPad ? PAD_MM : 0))
-    const { width, height: tall } = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
+    const { width, height: tall } = this.size
     const soft = SHADE.beside + above * SHADE.wider
     shade.scale.set(2 * (width + soft), 2 * (tall + soft) + long, 1)
     shade.rotation.z = turn

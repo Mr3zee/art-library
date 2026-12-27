@@ -9,7 +9,7 @@ import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { labelPaper, labelSize } from './labelForm.ts'
 import { buildHanger, buildPin, STRING_MM, STRING_TOP } from './ringForm.ts'
-import { TextSheet } from './TextSheet.ts'
+import { TextSheet, type PaperText } from './TextSheet.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 
 /** The height of the string between the nail and the holder. */
@@ -109,7 +109,10 @@ export class SpareLabel implements Body {
       this.paper.geometry.dispose()
     }
     const size = labelPaper()
-    this.sheet = new TextSheet(['New shelf', ...this.names].map((text, index) => ({ ...size, text, size: this.letters, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 })), density)
+    const words = ['New shelf', ...this.names].map((text, index): PaperText => ({ ...size, text, size: this.letters, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 }))
+    // The tags of the ring are cards also in a room with tapes. The material of a tape is white, so the picture has the color of the card.
+    const card = this.tape ? { ground: tokens['color.paper.light'], ink: tokens['color.ink.print'] } : null
+    this.sheet = new TextSheet([...words, { ...size, text: '', size: this.letters, font: 'font.label', tape: card, lines: 1 }], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0), { corner: 0.4 }).translate(0, size.height / 2, 0), this.material)
@@ -128,6 +131,11 @@ export class SpareLabel implements Body {
   /** The part of the picture with a name of `setNames`. */
   rectOf(name: string) {
     return this.sheet?.rectOf(this.names.indexOf(name) + 1) ?? null
+  }
+
+  /** The part of the picture with a card without words. */
+  get blankRect() {
+    return this.sheet?.rectOf(this.names.length + 1) ?? null
   }
 
   private showParts() {

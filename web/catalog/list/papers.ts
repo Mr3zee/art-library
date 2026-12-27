@@ -93,7 +93,7 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Where the books go', go: inTurn(openLabel('Classics'), word('Take the shelf away')) }], motions: [],
   },
   {
-    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/papers/LabelFan3D.ts', 'world/papers/tornLabel.ts', 'world/papers/tearLine.ts', 'world/papers/fan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
+    ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/tagForm.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
     states: [{ name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
     motions: [{ name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
   },

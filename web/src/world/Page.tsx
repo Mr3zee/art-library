@@ -80,7 +80,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
   const tool = { engine: hasScene ? engine : null, unit: scale }
   const cardRubbing = useRubbing({
     ...tool,
-    // The folded note is at the left side of the pocket, and the name of the library is in the middle.
+    // The folded note and the name of the library are at the left side of the pocket.
     rest: { x: pocket.left + pocket.width * 0.84, y: pocket.top + pocket.height * 0.55 },
     holdsPad: true,
     onRub: paint,

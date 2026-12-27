@@ -39,6 +39,7 @@ export function useOpenItem(engine: Engine | null, wing: string, opensAs: ItemKi
     else {
       engine.close()
       engine.stamp.withdraw()
+      engine.wordStamp.withdraw()
     }
   }, [engine, item])
   const model = isSeries ? seriesModel : isFilm ? filmModel : bookModel

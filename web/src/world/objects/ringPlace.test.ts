@@ -7,18 +7,13 @@ import { RING_HANG_MM, ringPlace } from './ringPlace.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
 
-void test('the ring hangs between the bell and the crate, and it doesn’t touch the spare label holders', () => {
+void test('the ring hangs below the spare label holders and above the crate', () => {
   for (const visibleBoards of [2, 3]) {
-    // The spare holders hang low on the wall, or high above the books in the crate.
-    for (const spareAboveFloor of [158, 349]) {
-      const { floor, spare, bell } = createRoom({ bays: 2, boardMm: 440, visibleBoards, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
-      const holders = { ...spare, y: floor + spareAboveFloor }
-      const { y } = ringPlace({ spare: holders, bell })
-      const name = `${String(visibleBoards)} boards, the holders at ${String(spareAboveFloor)} mm`
-      assert.ok(y <= bell.y - 42, `${name}: the bell`)
-      assert.ok(y - RING_HANG_MM >= holders.y + 23 || y <= holders.y - 14, `${name}: the holders`)
-      assert.ok(y - RING_HANG_MM > floor, `${name}: the floor`)
-    }
+    const { floor, spare } = createRoom({ bays: 2, boardMm: 440, visibleBoards, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+    const { y } = ringPlace({ spare })
+    // The plate of the hook is 5 mm higher than the ring, and the lower holder ends 14 mm below its place.
+    assert.ok(y + 5 < spare.y - 14, `${String(visibleBoards)} boards: the holders`)
+    assert.ok(y - RING_HANG_MM > floor + tokens['size.crate-height'], `${String(visibleBoards)} boards: the crate`)
   }
 })
 

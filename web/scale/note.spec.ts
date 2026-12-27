@@ -178,7 +178,7 @@ test('the note passes through nothing while the stamp is on its pad', async ({ p
     let last = 0
     const look = () => {
       const { note, engine } = window.room
-      if (last === 0 && note.way > 0) seen.push((engine.stamp as unknown as { target: unknown }).target !== null)
+      if (last === 0 && note.way > 0) seen.push(engine.stamp.isBusy)
       last = note.way
       requestAnimationFrame(look)
     }
