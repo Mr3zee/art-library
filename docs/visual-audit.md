@@ -23,7 +23,7 @@ One change of a shared material or of a shared motion can repair many rows. Afte
 | Gold letters break up by night | The letters turn into single white dots. | `book-standing`, `book-row`, `book-lying` |
 | The light on a cover jumps | In a turn, the cover goes from light to dark in one picture. | `book-standing`, `book-lying` |
 | A folded card has a second front | The sheet with the words is a rectangle with its own edge and its own tone on the card. | `desk-bell`, `visit-name-card` |
-| To ask: is the night too dark? | The stand has exactly the night of the room. With it, dark things lose their form, and red ink is almost black. The stakeholder approved this night in an earlier round. | `books-bookcase`, `books-doors`, `books-lever`, `books-cart-lever`, `books-bell`, `books-crate`, `books-wall`, `films-cabinet`, `films-label`, `films-spare-label`, `films-floor`, `film-seasons`, `games-cabinet`, `paper-library-card`, `paper-ink-pad`, `paper-ribbon-card`, `paper-hand-card`, `friends-clasp-slip`, `films-crate` |
+| To ask: is the night too dark? | The stand has exactly the night of the room. With it, dark things lose their form, and red ink is almost black. The stakeholder approved this night in an earlier round. | `books-bookcase`, `books-doors`, `books-lever`, `books-cart-lever`, `books-bell`, `books-crate`, `films-cabinet`, `films-label`, `films-spare-label`, `film-seasons`, `games-cabinet`, `paper-library-card`, `paper-ink-pad`, `paper-ribbon-card`, `paper-hand-card`, `friends-clasp-slip`, `films-crate` |
 | The grain stops at a straight line | Groups of dark pores start at one line across the wood, or a rounded end has other, blurred grain. | `books-bookcase`, `books-drawers` |
 
 ## The states
