@@ -25,6 +25,8 @@ export interface State extends Shown {
   name: string
   /** Brings the room into this state. */
   go?: Drive
+  /** Moves the pointer to the element. The picture keeps the frame and the ground from before that, so two states show only what the element does. */
+  pointer?: Drive
   /** The place of the densest detail, in parts of the width and of the height of the element. The default is the middle. */
   near?: readonly [x: number, y: number]
   /** The angles for the view from the side, in degrees, or `null` for a flat paper. */
