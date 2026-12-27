@@ -23,3 +23,12 @@ export const ACROSS_PAGE = [0, 0.012, 0.03, 0.06, 0.1, 0.16, 0.26, 0.5, 1] as co
 
 /** The height of an open page below its flat part, this far from the fold. */
 export const gutterAt = (fromFold: number): number => GUTTER.depth * Math.exp(-Math.max(0, fromFold) / GUTTER.reach)
+
+/**
+ * The numbers of the ribbon on a spine for the shader, see `hangSilk` in `bookMaterial.ts`.
+ *
+ * @param ledge how far the lower book of the stack stands out to the reader
+ * @param aboveBoard the way from the foot of a lying book to its board
+ */
+export const ribbonTraits = (threads: number, swing: number, ledge: number, aboveBoard: number) =>
+  [threads + Math.round((Math.max(-15, Math.min(15, ledge)) + 16) * 8), swing, aboveBoard] as const

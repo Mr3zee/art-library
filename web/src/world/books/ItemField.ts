@@ -1086,6 +1086,7 @@ export class ItemField {
   look(middle: number) {
     if (middle === this.middle) return
     this.middle = middle
+    this.layRibbons()
     this.instances.fill(this.actors.values(), middle)
   }
 
@@ -1108,6 +1109,7 @@ export class ItemField {
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
+    this.layRibbons()
     this.instances.fill(this.actors.values(), this.middle)
     this.relax()
     if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
@@ -1306,6 +1308,7 @@ export class ItemField {
       for (const actor of this.moving) {
         if ((actor.mode === 'shelf') !== isOnShelf || states.has(actor)) continue
         if (actor.isBehind) this.limitTip(actor)
+        actor.ledge.aim(this.ledgeOf(actor))
         states.set(actor, actor.step(actor.mode === 'hand' ? seconds / this.pace : seconds, this.floorOf(actor.place), this.isOpen))
         if (isOnShelf) rows.add(actor.place)
       }
@@ -1459,6 +1462,26 @@ export class ItemField {
   private levelWithout(actor: Actor, away: Actor | undefined): number {
     const own = belowOf(actor.place)
     return away !== undefined && isSameStack(away, actor) && belowOf(away.place) < own ? own - away.size.thickness : own
+  }
+
+  /** How far the item below this one in its stack stands out to the reader, or 0 on a board. */
+  private ledgeOf(actor: Actor): number {
+    if (!actor.place.book.ribbon || actor.position !== 'lying') return 0
+    const own = belowOf(actor.place)
+    const under = [...this.actors.values()].filter((other) => other.mode === 'shelf' && !other.isAway && isSameStack(other, actor) && belowOf(other.place) < own)
+    const next = under.sort((one, other) => belowOf(other.place) - belowOf(one.place))[0]
+    return next ? next.rest - actor.rest : 0
+  }
+
+  /** The ribbons of the items at rest hang over what is below them. */
+  private layRibbons() {
+    for (const actor of this.actors.values()) if (!this.moving.has(actor)) actor.ledge.jump(this.ledgeOf(actor))
+  }
+
+  /** What the ribbon of an item hangs over, for the item in front of the reader. */
+  ribbonRest(itemId: string): { ledge: number; aboveBoard: number } {
+    const actor = this.actors.get(itemId)
+    return { ledge: actor?.ledge.value ?? 0, aboveBoard: actor?.aboveBoard ?? 0 }
   }
 
   /** While an item comes out of a stack or goes in, the ones above it are in the air. Then they lie on each other again. */

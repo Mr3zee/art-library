@@ -18,7 +18,7 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { gutterAt, KEPT_TITLE } from './bookForm.ts'
+import { gutterAt, KEPT_TITLE, ribbonTraits } from './bookForm.ts'
 import { createCase, createHeadRibbon, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
 import { bookParts, frontMarks, headRibbon, marksOnCase, ribbonOut, ribbonPlace } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
@@ -605,7 +605,8 @@ export class PulledBook {
     const ribbon = ribbonColor(book, new Color())
     if (ribbon) {
       const { size, threads } = headRibbon(book)
-      const head = single(createHeadRibbon(), materials.ribbon, size, [threads, 0, 0, 2], ribbon)
+      const { ledge, aboveBoard } = this.field.ribbonRest(book.itemId)
+      const head = single(createHeadRibbon(), materials.ribbon, size, [...ribbonTraits(threads, 0, ledge, aboveBoard), 2], ribbon)
       head.position.set(ribbonPlace(book), height, ribbonOut(book))
       const tail = single(createOpenRibbon(), materials.ribbon, [tokens['size.ribbon'], height, 0.99], [threads, 0, 0, 2], ribbon)
       // It lies on the slope of the page beside the fold.

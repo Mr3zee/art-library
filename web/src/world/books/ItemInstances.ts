@@ -7,7 +7,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
-import { KEPT_TITLE } from './bookForm.ts'
+import { KEPT_TITLE, ribbonTraits } from './bookForm.ts'
 import { smooth, writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
@@ -153,7 +153,7 @@ export class ItemInstances {
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
-      if (rules.isCloth) traits.setXYZW(index, look.traits[0], actor.cloth.value, -Math.sin(actor.pose.tip), number)
+      if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.ledge.value, actor.aboveBoard), number)
       else traits.setXYZW(index, ...look.traits, number + (rules.hasPictures && actor.hasFocus ? FOCUS : 0))
     }
   }
@@ -296,7 +296,7 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, [from, to]: ItemBox): n
 /** The raised bands and the headbands stand out of the size of the book. */
 const BANDS_MM = 5
 /** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. */
-const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 12 }
+const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 24 }
 
 /** The shader makes the item from the size of the instance, see `bookMaterial.ts`. */
 export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
@@ -310,7 +310,7 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
       if (depth > 1) return
       // A ribbon of silk bends to the floor on a lying book, and it hangs away from the spine of a tipped one.
       const isSilk = depth > 0 && depth < 1
-      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? 0.8 * height : 0), Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl + (isSilk ? RIBBON.hang : 0)]
+      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? height : 0), RIBBON.curl + (isSilk ? RIBBON.hang : Math.abs(traits.getZ(index)) * RIBBON.depth)]
       box.min.set(-across - 1, -height - RIBBON.end, -out)
       box.max.set(width + across + 1, 1, out)
     },
