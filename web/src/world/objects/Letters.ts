@@ -267,7 +267,8 @@ export class Letters implements Body {
 
   /** One frame of the fall. The letter lands with its speed, and the ones beside it feel it. */
   private fall({ lift, slot, askew }: Entry, rest: number, seconds: number) {
-    if (prefersReducedMotion()) {
+    // Behind the shutter, nobody sees a fall, and it would only make the reader wait.
+    if (prefersReducedMotion() || this.motor.isHurried) {
       lift.jump(rest)
       return
     }

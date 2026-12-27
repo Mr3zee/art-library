@@ -15,7 +15,7 @@ type Step = (seconds: number) => boolean
 /** The letters come down one after the other. @returns how far a corner of a letter gets over each limit of its space, in millimeters */
 function letFall(count: number, isNew: boolean) {
   const steps = new Set<Step>()
-  const motor = { start: (step: Step) => steps.add(step), stop: (step: Step) => steps.delete(step), lead: () => undefined, redraw: () => undefined }
+  const motor = { isHurried: false, start: (step: Step) => steps.add(step), stop: (step: Step) => steps.delete(step), lead: () => undefined, redraw: () => undefined }
   const [paper, shade] = [new MeshStandardMaterial(), new MeshStandardMaterial()]
   const letters = new Letters({ materials: { bellPaper: paper, shade }, room, motor } as never)
   letters.setLetters(Array.from({ length: count }, (_, index) => ({ id: `letter-${String(index)}`, isNew })))
