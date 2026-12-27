@@ -15,10 +15,10 @@ void test('each name is visible below the tag in front of it, and a blank tag sh
       assert.ok(front.z - back.z > TAG.thickness)
       assert.ok(Math.abs(front.y - back.y - (index < count ? STEP_MM : 0)) < 0.01, `${String(count)}: ${String(index)}`)
     }
-    // The eyelet of the question is behind the last tag, and all its words are below it.
+    // The complete tag of the question is below the last tag, and its words are below its eyelet.
     const last = Math.min(...places.map(({ y }) => y)) + TAG.eye - TAG.height
-    assert.ok(question.y - TAG.eyelet > last)
-    assert.ok(Math.abs(last - (question.y + TAG.eye - QUESTION.height) - QUESTION.visible) < 0.01)
+    assert.ok(Math.abs(last - (question.y + TAG.eye) - QUESTION.below) < 0.01)
+    assert.ok(TAG.eye - QUESTION.height + QUESTION.words < -TAG.eyelet - 1)
   }
 })
 
@@ -48,7 +48,7 @@ void test('the near view shows all tags, or it can go to each of them, and the w
       const { places, bottom } = planTags(ringOf(count))
       const view = planNearView(bottom, { width, height }, 14)
       const name = `${String(count)} in ${String(width)}x${String(height)}`
-      assert.ok(view.scale >= 2.6 && TAG.width * view.scale <= width - 28, `${name}: ${String(view.scale)}`)
+      assert.ok(view.scale >= 2.6 && QUESTION.width * view.scale <= width - 28, `${name}: ${String(view.scale)}`)
       const half = height / 2 / view.scale
       assert.ok(view.low - half <= bottom && view.high + half >= 9, name)
       for (const { y } of places) {
