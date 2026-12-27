@@ -15,6 +15,7 @@ import { useWholeLines } from './papers/useWholeLines.ts'
 import { foldedLines, linesOfCard } from './papers/writing.ts'
 import { useVisibleLine } from './papers/useVisibleLine.ts'
 import { usePlatePlace } from './papers/usePlatePlace.ts'
+import { useItalics } from './useItalics.ts'
 import { useNight } from './useNight.ts'
 import type { PageHandle } from './usePages.ts'
 import './page.css'
@@ -77,6 +78,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
     if (!ink.current || !engine) return
     engine.pulled.paintInk(ink.current, pixelRatio)
   }
+  useItalics(engine, book.authors.join(), paint)
   const latestPaint = useRef(paint)
   useLayoutEffect(() => {
     latestPaint.current = paint

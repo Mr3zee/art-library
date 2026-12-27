@@ -5,6 +5,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { inkMiddle } from '../inkMiddle.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { useCardWords, type CardEntry, type CardModel } from './cardKind.ts'
 import { digitOf, type RatingStamp } from './RatingStamp.ts'
@@ -55,6 +56,8 @@ function centerOnInk(ring: SVGSVGElement) {
 /** The print of the stamp round a number: the same ring as on the sticker of the spine (P-083). */
 function Ring({ rating, change }: RingProps) {
   const ref = useRef<SVGSVGElement>(null)
+  // The effects run again with other letters.
+  useArrivedFonts()
   // While the book moves, nobody sees its page. The measuring forces a layout, so it stays out of the frame that brings the page.
   const isSeen = () => !ref.current?.closest('.page[data-ready="false"]')
   useLayoutEffect(() => {

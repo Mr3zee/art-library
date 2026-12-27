@@ -8,6 +8,7 @@ import type { Engine } from '../Engine.ts'
 import type { ShelfWords } from '../objects/shelfWords.ts'
 import { labelPaper } from '../objects/labelForm.ts'
 import { planNearView, QUESTION } from '../objects/ringPlan.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
 import { cutOut, outlineOf } from './cutOut.ts'
 import { fitLabel } from './fitLabel.ts'
@@ -88,6 +89,8 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
     setLost(known.find(({ id }) => id === view.lastTorn?.id) ?? lost)
   }
   const isNight = useNight(engine)
+  // A long name has another size with the letters of its own font.
+  useArrivedFonts()
 
   const root = useRef<HTMLDivElement>(null)
   const tag = useRef<HTMLDivElement>(null)

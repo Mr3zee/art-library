@@ -132,6 +132,10 @@ export class StampTool {
     this.wheel.print()
   }
 
+  lettersChanged() {
+    this.wheel.lettersChanged()
+  }
+
   /** The stamp lies beside its pad while the reader writes a line. @param rest the middle of their place, or `null` without a pad */
   waitAt(rest: { x: number; y: number } | null, unit: number) {
     this.rest = rest

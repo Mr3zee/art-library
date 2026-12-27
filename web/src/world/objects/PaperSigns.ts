@@ -175,6 +175,7 @@ export class PinnedNote implements Body {
   private falling: number | null = null
   /** The next note waits until the old one is gone. */
   private next: (() => void) | null = null
+  private words: { message: string; cause: string | null } | null = null
   private density = 0
   private readonly place: Vector3
   onMove: () => void = () => undefined
@@ -207,6 +208,7 @@ export class PinnedNote implements Body {
 
   print(density: number) {
     this.density = density
+    if (this.words) this.write(this.words)
   }
 
   private fitHotspot({ width, height }: { width: number; height: number }) {
@@ -229,6 +231,17 @@ export class PinnedNote implements Body {
   private pinUp(message: string, cause: string | null) {
     this.next = null
     this.falling = null
+    this.write({ message, cause })
+    this.group.visible = true
+    this.drop.jump(1)
+    this.drop.aim(0)
+    this.pinned.jump(1)
+    this.swing.jump(0.12)
+    this.hang(0)
+  }
+
+  private write(shown: { message: string; cause: string | null }) {
+    const { message, cause } = this.words = shown
     this.sheet?.texture.dispose()
     const words = { text: message, width: NOTE.width, size: NOTE.ink, font: 'font.handwriting' as const, color: 'color.night-ink.pen' as const, lines: 3, head: HEAD_MM, ...(cause ? { below: { text: cause, size: NOTE.pencil, lines: 2 } } : {}) }
     const size = fitPaper(words)
@@ -247,12 +260,6 @@ export class PinnedNote implements Body {
     this.shade.scale.set(size.width + 2 * SHADOW.out, size.height + 2 * SHADOW.out, 1)
     this.shade.position.set(1.5, PIN_MM - size.height / 2 - SHADOW.down, SHADOW.z)
     this.group.add(this.paper)
-    this.group.visible = true
-    this.drop.jump(1)
-    this.drop.aim(0)
-    this.pinned.jump(1)
-    this.swing.jump(0.12)
-    this.hang(0)
   }
 
   private readonly step = (seconds: number): boolean => {

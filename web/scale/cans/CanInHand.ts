@@ -174,6 +174,7 @@ export class CanInHand implements OpenItem {
   setCovered = () => undefined
   showText = () => undefined
   coversChanged = () => undefined
+  lettersChanged = () => undefined
 
   dispose() {
     this.parts.motor.stop(this.step)

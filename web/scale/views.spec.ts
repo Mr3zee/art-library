@@ -7,6 +7,9 @@ import { expectSolid } from './watch.ts'
  * out of it here.
  */
 
+/** An administrator has the key on its board, on the rail of the desk. It comes with its own script. */
+const waitForKey = (page: Page) => page.waitForFunction(() => window.desk.keeper !== null, null, { timeout: START_LIMIT })
+
 const bell = (page: Page) => page.locator('[data-object="desk-call"]')
 
 async function openRoom(page: Page, room: 'books' | 'films') {
@@ -36,7 +39,9 @@ const goNear = async (page: Page) => {
 /** Looks at each frame from now on. */
 const watchViews = (page: Page) => page.evaluate(() => {
   const { engine } = window.room
-  const seen = { near: 0, wrong: 0, desk: 0 }
+  const seen = { near: 0, wrong: 0, desk: 0, key: 0 }
+  const keeper = engine.root.getObjectByName('keeper')
+  if (!keeper) throw new Error('The desk has no key.')
   let wasDesk = false
   Object.assign(window, { seenViews: seen })
   const draw = engine.draw.bind(engine)
@@ -44,6 +49,9 @@ const watchViews = (page: Page) => page.evaluate(() => {
     draw()
     const isDesk = engine.objects.desk.edge !== null
     if (isDesk) seen.desk++
+    if (keeper.visible) seen.key++
+    // The key, its board, and the rail are there with the desk and away with it.
+    if (keeper.visible !== isDesk) seen.wrong++
     if (!engine.rig.isAtUsualPlace) {
       seen.near++
       // The desk is never in a near view, and it doesn't disappear at the start of one.
@@ -52,11 +60,12 @@ const watchViews = (page: Page) => page.evaluate(() => {
     wasDesk = isDesk
   }
 })
-const seenViews = (page: Page) => page.evaluate(() => (window as unknown as { seenViews: { near: number; wrong: number; desk: number } }).seenViews)
+const seenViews = (page: Page) => page.evaluate(() => (window as unknown as { seenViews: { near: number; wrong: number; desk: number; key: number } }).seenViews)
 
 for (const [room, shelf] of [['books', 'Ideas'], ['films', 'Long evenings']] as const) {
   test(`nothing goes through another thing on the way into and out of each view, ${room}`, async ({ page }) => {
     await openRoom(page, room)
+    await waitForKey(page)
     await hangLabel(page, shelf)
     const before = await page.evaluate(() => window.room.engine.rig.view)
     await expectSolid(page, 'to the ring', () => goNear(page))
@@ -78,6 +87,7 @@ for (const [name, call] of [
 ] as const) {
   test(`the bell ${name}: the near view ends first, and then the desk comes`, async ({ page }) => {
     await open(page, 0)
+    await waitForKey(page)
     await hangLabel(page, 'Ideas')
     await watchViews(page)
     await expectSolid(page, name, async () => {
@@ -89,9 +99,10 @@ for (const [name, call] of [
       await expect(page.locator('.old-labels')).toHaveCount(0)
       await expect(page.locator('.reader-card:not(.card-behind)')).toBeVisible()
     })
-    const { near, wrong, desk } = await seenViews(page)
+    const { near, wrong, desk, key } = await seenViews(page)
     expect(near).toBeGreaterThan(10)
     expect(desk).toBeGreaterThan(10)
+    expect(key).toBe(desk)
     expect(wrong).toBe(0)
     // The desk is where it is without the ring.
     const place = await objectOf(page, 'desk-drawer')
@@ -124,8 +135,33 @@ async function callOnWay(page: Page, isBack: boolean) {
   }), isBack)
 }
 
+test('the key on the desk is away while the reader is near the ring, and it is at its place after that', async ({ page }) => {
+  await open(page, 0)
+  await waitForKey(page)
+  await hangLabel(page, 'Ideas')
+  const atDesk = async () => {
+    await press(page, 'desk-call')
+    await rest(page)
+    const key = await objectOf(page, 'keeper-key')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    return key
+  }
+  const before = await atDesk()
+  await watchViews(page)
+  await expectSolid(page, 'to the ring', () => goNear(page))
+  await expectSolid(page, 'back from the ring', () => page.keyboard.press('Escape'))
+  const { near, wrong, key } = await seenViews(page)
+  expect(near).toBeGreaterThan(20)
+  expect(key).toBe(0)
+  expect(wrong).toBe(0)
+  const after = await atDesk()
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.5)
+})
+
 test('the ring just after the desk: the desk goes down first, and then the camera goes near', async ({ page }) => {
   await open(page, 0)
+  await waitForKey(page)
   await hangLabel(page, 'Ideas')
   await press(page, 'desk-call')
   await rest(page)

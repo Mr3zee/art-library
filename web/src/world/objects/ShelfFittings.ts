@@ -184,6 +184,14 @@ export class ShelfLabels implements Body {
     this.motor.start(this.step)
   }
 
+  /** @param density pixels for one millimeter */
+  print(density: number) {
+    this.density = density
+    // The same names need another picture: the letters have another font or another size now.
+    this.names = ''
+    if (this.sheet) this.show(this.note)
+  }
+
   /** Prints the texts of all labels. @returns the picture of each text */
   private printTexts(): ReadonlyMap<string, number> {
     // The picture doesn't depend on the order of the shelves, so a new order prints nothing.

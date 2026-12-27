@@ -136,7 +136,7 @@ export const PAPERS: readonly WorldElement[] = [
     ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], papers: ['.drawer-list'], ground: 'air',
     states: [{ name: 'Open', near: [0.35, 0.5], turn: [28, 34], go: pressed('desk-call', 'desk-drawer') }],
     motions: [
-      { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer') },
+      { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer'), parts: ['objects.desk'], papers: ['.drawer-list', '.reader-card'] },
       { name: 'The cap goes on the bell', how: 'Press the bell in the drawer.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-bell') },
       { name: 'The knob goes to another notch', how: 'Press the end of the slide.', before: pressed('desk-call', 'desk-drawer'), play: pressSlideEnd },
     ],
@@ -147,7 +147,7 @@ export const PAPERS: readonly WorldElement[] = [
       { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: pressed('desk-call') },
       { name: 'Refused', onlyDay: 'Without a session, the lamp has no cord to pull.', go: clicked(CARD_EDGE) }, { name: 'New reader', onlyDay: 'Without a session, the lamp has no cord to pull.', go: word('New reader: pull the blank card forward') },
     ],
-    motions: [{ name: 'The blank card comes forward', how: 'Press the tab of the card behind.', play: word('New reader: pull the blank card forward') }, { name: 'The card goes into the slot', how: 'Write the name and the password, and push the card down into the slot. A press on its upper edge does it too.', before: async (page) => {
+    motions: [{ name: 'The blank card comes forward', how: 'Press the tab of the card behind.', play: word('New reader: pull the blank card forward') }, { name: 'The card goes into the slot', how: 'Write the name and the password, and push the card down into the slot. A press on its upper edge does it too.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: async (page) => {
       await page.locator('.reader-card').getByLabel('User name', { exact: true }).first().fill('reader')
       await page.locator('.reader-card').getByLabel('Password', { exact: true }).first().fill('art-library-demo')
     }, play: async (page, step) => {

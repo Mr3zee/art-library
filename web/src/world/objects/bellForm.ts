@@ -1,6 +1,7 @@
 import { Matrix4, type BufferGeometry } from 'three'
 import { hash } from '../../design/noise.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { nearTurned } from './nearTurned.ts'
 import { turned } from './turned.ts'
 
 /**
@@ -34,10 +35,10 @@ function domeProfile(): (readonly [number, number])[] {
 }
 
 /** The foot with the works of the bell. They fill the dome, so nobody looks through the gap below it. */
-const footParts = () => [turned(FOOT)]
-/** The dome, and the nut that holds it on the post. */
-const domeParts = () => [turned(domeProfile()), turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]])]
-const buttonParts = () => [turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]])]
+const footParts = (times = 1) => [nearTurned(FOOT, times)]
+/** The dome, and the nut that holds it on the post. @param times how much nearer than usual the reader sees it, see `nearTurned` */
+const domeParts = (times = 1) => [nearTurned(domeProfile(), times), turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]])]
+const buttonParts = (times = 1) => [nearTurned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], times)]
 
 /**
  * Hands and cloths polish the rolled rim, so it is brighter than the dome. By night, the room has little light for the metal, and this thin line and
@@ -55,9 +56,11 @@ function buildParts(parts: readonly BufferGeometry[]): SolidBuilder {
   for (const part of parts) builder.add(part, SEAM_BEHIND, polish)
   return builder
 }
-export const buildBellFoot = (): SolidBuilder => buildParts(footParts())
-export const buildDome = (): SolidBuilder => buildParts(domeParts())
-export const buildButton = (): SolidBuilder => buildParts(buttonParts())
+/** The bell on the bookcase is larger than the one in the drawer, and the reader comes near to it. */
+const NEAR = 2.5
+export const buildBellFoot = (): SolidBuilder => buildParts(footParts(NEAR))
+export const buildDome = (): SolidBuilder => buildParts(domeParts(NEAR))
+export const buildButton = (): SolidBuilder => buildParts(buttonParts(NEAR))
 
 /** Adds a small bell that doesn't move to other things. */
 export function addSmallBell(dark: SolidBuilder, metal: SolidBuilder, place: Matrix4) {

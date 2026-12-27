@@ -15,6 +15,7 @@ import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 import { SOLID } from '../solids.ts'
 import { describeMove } from '../useLabels.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { fitLabel } from './fitLabel.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -226,6 +227,7 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
     model.cancelLabel()
     model.removeShelf(label.shelfId, target)
   }
+  useArrivedFonts()
   const size = fitLabel(draft.text, paper.width, look?.letters ?? paper.height / 2)
   const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
   const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
