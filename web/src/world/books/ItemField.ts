@@ -883,7 +883,10 @@ export class ItemField {
       actor.settle()
       return 'stay'
     }
-    if (actor.mode === 'flight') return 'stay'
+    if (actor.mode === 'flight') {
+      if (actor.isDropping && !actor.isRiding && actor.lane < this.leastLane(actor)) actor.passFurther(this.nextLane(actor))
+      return 'stay'
+    }
     // It turns in front of the shelf, so it goes there like a book that changes its board.
     return this.rowKey(old) === this.rowKey(place) && positionOf(old) === positionOf(place) ? 'slide' : 'fly'
   }

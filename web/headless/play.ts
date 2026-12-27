@@ -14,7 +14,7 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
     book: (share) => {
       const points = engine.field.visible
         .filter(({ mode, isAway }) => mode === 'shelf' && !isAway)
-        .map(({ front }) => ({ ...room.screen((front.left + front.right) / 2, (front.bottom + front.top) / 2, 0), half: (front.top - front.bottom) / 2 }))
+        .map(({ front, place }) => ({ ...room.screen((front.left + front.right) / 2, (front.bottom + front.top) / 2, engine.field.ledgeOf(place).z), half: (front.top - front.bottom) / 2 }))
         .filter(({ x, y, half }) => x > EDGE && x < WIDTH - EDGE && y - half > 0 && y + half < HEIGHT)
       return Promise.resolve(points[Math.floor(share * points.length)] ?? null)
     },
@@ -86,6 +86,8 @@ export interface StressOptions {
   seed: number
   rounds: number
   haste?: number
+  /** Changes the room before the first round. */
+  change?: (room: HeadlessRoom) => void
 }
 
 /**
@@ -93,13 +95,14 @@ export interface StressOptions {
  *
  * @returns a line for each contact and for a room that never comes to rest, and the longest time to the rest in seconds
  */
-export async function playRounds({ books, seed, rounds, haste }: StressOptions): Promise<{ problems: string[]; longest: number }> {
+export async function playRounds({ books, seed, rounds, haste, change }: StressOptions): Promise<{ problems: string[]; longest: number }> {
   const room = await createHeadlessRoom(books)
   const player = createPlayer(room, books)
   const random = createRandom(seed)
   const problems: string[] = []
   let longest = 0
   await room.rest()
+  change?.(room)
   for (let round = 0; round < rounds; round++) {
     const check = room.watch()
     const trail = await playRound(player, random, haste)

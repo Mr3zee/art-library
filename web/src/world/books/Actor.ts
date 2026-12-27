@@ -524,6 +524,15 @@ export class Actor {
     return distance > 4 ? [{ name: 'lane', seconds: 0.12 + distance / 2200, ...(gate && { gate }) }] : []
   }
 
+  /** The book got a place behind deep furniture while it was on its way to another one. It comes further out first. */
+  passFurther(lane: number) {
+    this.lane = lane
+    const { flight } = this
+    if (flight?.legs[0]?.name !== 'front') return
+    flight.legs.unshift(...this.toLane())
+    flight.from = null
+  }
+
   /** Sends the book from the hand to its place. A new flight starts where the book is now. */
   drop() {
     this.mustSink = this.mustPlunge = this.isKept = false
