@@ -130,7 +130,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/floorCable.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The glass of the lens', turn: [-62, 6] }], motions: [],
+    ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts', 'world/rooms/films/filmWay.ts', 'world/rooms/films/floorCable.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The glass of the lens', turn: [-62, 6] }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['walls', 'objects.crate'], fit: ['walls'], context: 'The crate stands over the trapdoor of the floor.', ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.6] }], motions: [],
