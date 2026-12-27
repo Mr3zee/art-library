@@ -101,6 +101,10 @@ const inkOnPage = /* glsl */ `
     gl_FragColor.rgb = text.rgb * shade + gl_FragColor.rgb * (1.0 - text.a);
   }`
 
+/**
+ * `centroid` reads the brightness inside of the triangle. At a smooth edge, the middle of a pixel can be outside of it, and a thin triangle, for example
+ * in a knot of the floor, then shows a light mark.
+ */
 const vertexPars = (hasColors: boolean) => /* glsl */ `
   attribute float tint;
   attribute vec4 pictureRect;
@@ -110,7 +114,7 @@ const vertexPars = (hasColors: boolean) => /* glsl */ `
   uniform bool uIsTinted;
   uniform bool uHasPictures;
   uniform vec2 uInkSize;
-  varying vec3 vTint;
+  centroid varying vec3 vTint;
   varying vec3 vInShelf;
   varying vec2 vInkUv;
   varying float vHeight;
@@ -136,7 +140,7 @@ const vertexPlace = /* glsl */ `
 
 const fragmentPars = /* glsl */ `
   ${clip}
-  varying vec3 vTint;
+  centroid varying vec3 vTint;
   varying vec3 vInShelf;
   varying vec2 vInkUv;
   varying float vFront;
