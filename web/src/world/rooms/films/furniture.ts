@@ -13,6 +13,7 @@ import type { FurnitureBuilders } from '../RoomDescription.ts'
 import { addSoftBlock } from './forms.ts'
 import { BASE, LEG_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
+import { trolleyCup } from './trolleyCup.ts'
 
 const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
@@ -181,8 +182,8 @@ const CART_WOOD = CART_POST - 0.9
 const BAND = { half: 2.1, strip: 1, hole: 2.4, pitch: 7.5, z: CART_WOOD + 0.22 } as const
 /** A sleeve slides on a post over the band, and through the clamps of the lever. */
 const SLEEVE = { inner: CART_WOOD + 0.26, outer: CART_WOOD + 1, half: 5.5 } as const
-/** A cup at each end of a post, open to the boards. The visible part of the band ends in it. */
-const CUP = { over: 2, form: [[0, -4], [6.8, -4], [7.7, -3.4], [8, -2.4], [8, 2.6], [7.6, 3], [6.9, 2.8], [6.8, 0]] } as const
+/** From an end of a post to its cup. */
+const CUP_OVER = 2
 
 /** A bent tube in one plane. Only its bends have many parts, and the lines of the brush go on from part to part. */
 function addTube(brass: SolidBuilder, ways: readonly Curve<Vector3>[], radius: number) {
@@ -215,10 +216,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     for (const x of [first, last]) {
       wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, low + 63], [CART_WOOD, top - 11], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
       // The band of the boards goes into these two cups. The wheel for it is in the post.
-      for (const [y, side] of [[low + CUP.over, 1], [plan.top - CUP.over, -1]] as const) {
-        const form = CUP.form.map(([r, h]) => [r, h * side] as const)
-        brass.add(turned(side === 1 ? form : form.toReversed(), 28, 1), at(x, y, z))
-      }
+      for (const [y, up] of [[low + CUP_OVER, 1], [plan.top - CUP_OVER, -1]] as const) brass.add(trolleyCup(up, x === first ? 1 : -1), at(x, y, z))
       const hub = floor + WHEEL + 0.4
       rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 8, 48), at(x, hub, z))
       brass.add(new TorusGeometry(WHEEL - 5, 0.9, 6, 48), at(x, hub, z))
