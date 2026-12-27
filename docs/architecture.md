@@ -2035,10 +2035,15 @@ the tests load it, so the app has nothing of it.
 | `list/` | One entry for each element: its ID, its name, its source files, its states, and its motions, each with the way of the reader to it |
 | `pick.ts` | The words for the items of a picture, for example a stack of three cans, or four items in the crate. A choice fails when the room doesn't have it. |
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
+| `words.ts` | The words of a paper as a sheet of the room, for the pictures from the side |
+| `steadyPage.ts` | Takes the chance out of the page: random numbers, work for an idle browser, and waits for the graphics card |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
 | `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed, and 16 pixels around it, or the marks of the compression beside a moving edge would stay. The frames come from pictures without a compression, or its noise would be a change in each frame. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
-| `look.ts` | The rule that says when an element looks different than in the last build |
+| `mask.ts` | Which pixels of a picture show the element itself. The stand takes the view on a white and on a black ground, and without the things around the element. The element has the same color in all of them. |
+| `look.ts`, `compare.ts` | The rule that says when an element looks different than in the shoot of its last stamp |
+| `review.ts` | The history of an element, and the reason for a new review in words |
+| `staged.ts` | The elements that only the catalog shows in another way, with the reason |
 
 - `pnpm catalog:shoot` in `web/` takes all pictures into `web/catalog/out`. With IDs, it takes only these: `pnpm catalog:shoot books-lamp can-open`.
   After a stop, `--missing` goes on. An element that fails is red on the page, and the command ends with code 1.
@@ -2051,19 +2056,28 @@ the tests load it, so the app has nothing of it.
   need, and the furniture goes over its edge. `itemsOf` shows all items of the cart or of the bookcase, also the ones that come with a scroll.
 - A wall is in the picture with the floor and with all its boards (`walls`), and a floor with the wall and the crate over its trapdoor. A thing that stands on the
   bookcase has the bookcase below it. `fit` also keeps these pictures as near as the element needs.
+- Two shoots of the same code give the same look, and almost always the same files. The browser starts with `isSteady` (`scripts/browserArgs.ts`): the caret doesn't blink, and only a real
+  motion of the pointer changes what is under it. Without this, Firefox sends the pointer again when the stand enlarges the page, and another word gets its
+  color. The random numbers and the date are the same in each shoot. A picture waits for the motions of the page too, because the room doesn't know about them.
+- By day, a picture from the side has a soft light from the camera. The lamps of the rooms leave the sides black that the reader never sees. The other pictures
+  have only the lights of the room.
+- A wall far behind an element gets no shadow of it. In the room, furniture is there.
+- A state under the pointer needs a thing that looks different while the pointer stays there. A thing that only swings and comes to rest has a motion.
 - A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
   keeps the view from the start, or the bell seems to slide.
 - A motion never waits for the room to rest, because its clock stands still. The shoot fails after 45 seconds without a step.
 - `pnpm catalog:page` builds the page in `web/catalog/out/page`. It uses nothing from another host.
-- Build into the directory of the last page. `build.json` there has the look of each element, and the build compares the new pictures with it.
+- Build into a copy of the complete directory of the last page. `build.json` there has the stamps of each element, and `look` has the pictures that gave the last
+  stamp. Publish `index.html` and the files of `files` in `build.json`. Nobody publishes `look`.
+- The build prints the elements with another look. Look at the old and the new pictures of each one. When only the staging changed, for example a date in the demo
+  or another part of the view, write the element, its last stamp, its states, and the reason into `staged.ts`. Then build again from a copy of the same last page.
 - A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`
   fails without them.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
 - Two states of an element with equal pictures have one place on its sheet. A sheet with many pictures makes them smaller, because a WebP has at most
-  16383 pixels in each direction. When the places on the sheet are other ones than in the last build,
-  the build draws the new pictures at the last places one time, only for the comparison.
+  16383 pixels in each direction.
 - The page has limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
 
@@ -2074,21 +2088,29 @@ and the time of a shoot, as the line "Pictures" shows it. The host must give the
 | The mark | The page says |
 |---|---|
 | There is none | Not reviewed yet |
-| It has the stamp of now | Reviewed, with the date |
-| It has another stamp | Needs re-review |
+| The element looks the same since the stamp of the mark | Reviewed, with the date |
+| The element looks different since then, or has something new | Needs re-review. A line says which pictures are the reason, and how many other elements changed in the same build. |
 
-The stamp changes only when the look changes:
+The badge and the button are at the name of the element and below its last picture. The page has all stamps of an element, each one with the pictures that changed.
+So a mark also holds on an older stamp when nothing changed after it.
+
+An element gets a new stamp when a picture or a motion of it looks different, or when it has a new one:
 
 - An element that nobody shot again keeps its stamp.
-- An element keeps its stamp when each of its pictures and motions was in the last build and looks the same. A state or a motion that is gone changes nothing.
+- Only the pixels of the element itself count (`mask.ts`). The ground, the shadows on it, and the things that carry the element don't. These are the parts outside of
+  `fit`, and the parts that only a state or a motion adds. For an item, these are the furniture and the objects of the room. A part of the element behind such a
+  thing isn't gone.
+- An edge and a clear glass mix with the ground, so the mask doesn't have them. The build doesn't see a change that is only there.
+- A picture from the side has a light and words that the room doesn't have. The shoot takes it a second time without them, and the build compares only this one.
+- A state or a motion that is gone changes nothing. One with a new name and the same look isn't new. A new view of an old state isn't new either, for example a
+  wall from the side.
+- An element in `staged.ts` gets a new stamp without a change, so its marks hold. The page shows the reason in its notes.
 - A picture is the same when at most 100 pixels are other ones, at half of the size. A pixel is another one when a channel differs by more than 16 of 255 from
-  its old place and from all pixels directly around it. The two outermost pixels don't count, because a picture mixes with the ground of the sheet there. Two shoots
-  of the same thing are never equal in each bit, because the compression works in blocks, and an edge can lie a part of a pixel beside its old place.
-  The graphics card can also round a value in another way after a new load of the page, and the compression makes 8 to 15 of 255 of that over an area.
+  its old place and from all pixels directly around it. The two outermost pixels don't count. An edge can lie a part of a pixel beside its old place. The graphics
+  card can also round a value in another way after a new load of the page, and the compression makes 8 to 15 of 255 of that over an area.
 - A motion is the same when it takes the same time, and each frame has the same frame at most one step of 50 ms earlier or later. The limit for a channel is
   24 of 255 there, because the frames have a lower quality. The build compares them at a quarter of the size.
-- When nothing changed, the page keeps the old files too. So many small differences never add up to a large one without a new stamp. The page takes the new
-  files only when the pictures have other places on the sheet, and the stamp stays.
+- The comparison is always with the shoot of the last stamp. So many small differences never add up to a large one without a new stamp.
 
 ## Federation (milestone 2)
 

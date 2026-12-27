@@ -25,6 +25,9 @@ const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getB
 /** The hand pushes the card into the slot there. */
 const CARD_EDGE = '.reader-card:not(.card-behind) .card-edge'
 
+/** The strip stands behind the things in the crate. */
+const STRIP = ['paper:.crate-strip', 'objects.crate'] as const
+
 /** The papers in the hand of the reader. */
 export const PAPERS: readonly WorldElement[] = [
   {
@@ -102,14 +105,21 @@ export const PAPERS: readonly WorldElement[] = [
     ],
     motions: [
       { name: 'The reader goes near', how: 'Press the ring.', before: removeShelf('Ideas'), play: (page) => press(page, 'old-labels') },
-      { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
+      { name: 'Another label is chosen', how: 'Press the name of the first label.', url: '/?books=300', before: inTurn(removeShelves(3), pressed('old-labels')), play: (page) => page.locator('button.old-label').first().click() },
+      { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', url: '/?books=300', before: inTurn(removeShelves(3), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
       { name: 'Hung up again', how: 'Press "Hang it up again".', before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
     ],
   },
   {
     ...FLAT, id: 'paper-crate-strip', isWide: true, name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
     states: [{ name: 'About one book', go: pressedInCrate }, { name: 'Above the open floor', go: pressed('crate-ring') }],
-    motions: [{ name: 'Comes', how: 'Press a book in the crate.', parts: ['paper:.crate-strip', 'objects.crate'], items: inCrate(4), play: pressedInCrate }],
+    motions: [
+      { name: 'Comes', how: 'Press a book in the crate.', parts: STRIP, items: inCrate(4), play: pressedInCrate },
+      { name: 'Goes back', how: 'Press the wall.', parts: STRIP, items: inCrate(4), before: pressedInCrate, play: pressedBeside },
+      { name: 'The floor shuts', how: 'Press "Close the floor".', parts: STRIP, items: inCrate(4), before: pressed('crate-ring'), play: word('Close the floor', '.crate-strip') },
+      { name: 'Comes from behind cans and a case', how: 'Press a can in the crate.', url: '/?room=films&crate=4', parts: STRIP, items: inCrate(3), play: pressedInCrate },
+      { name: 'Goes back behind cans and a case', how: 'Press the wall.', url: '/?room=films&crate=4', parts: STRIP, items: inCrate(3), before: pressedInCrate, play: pressedBeside },
+    ],
   },
   {
     ...FLAT, id: 'paper-problem-slip', isWide: true, name: 'Paper slip with a problem', zone: 'Papers of the room', files: ['world/papers/ProblemSlip.tsx', 'world/papers/slipRect.ts', 'world/useProblem.ts'], url: '/', parts: ['paper:.slip'], papers: ['.slip'],
@@ -133,7 +143,7 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'In front of the reader', near: [0.3, 0.47], go: pressed('desk-call') }], motions: [],
   },
   {
-    ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], papers: ['.drawer-list'], ground: 'air',
+    ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk'], fit: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], context: 'The desk that carries it.', papers: ['.drawer-list'], ground: 'air',
     states: [{ name: 'Open', near: [0.35, 0.5], turn: [28, 34], go: pressed('desk-call', 'desk-drawer') }],
     motions: [
       { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer'), parts: ['objects.desk'], papers: ['.drawer-list', '.reader-card'] },
