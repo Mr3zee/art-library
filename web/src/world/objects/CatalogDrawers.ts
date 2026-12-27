@@ -8,6 +8,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { lettersOf } from './drawerLetters.ts'
 import { buildDrawer } from './furniture.ts'
 import { DRAWER_FREE_MM, type DrawerPlace } from './plans.ts'
+import { SOLID } from '../solids.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
 import { TextSheet } from './TextSheet.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
@@ -94,7 +95,11 @@ export class CatalogDrawers implements Body {
       const label = new PlaneGeometry(width, height).translate(x + width / 2, y + height / 2, z)
       label.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(this.places.length).fill(1), 1))
       label.setAttribute('pictureRect', this.rects)
-      this.meshes.push(mesh(label, materials.drawerLabel))
+      const labels = mesh(label, materials.drawerLabel)
+      // A label lies flat on its drawer, so nobody sees its shadow.
+      labels.castShadow = false
+      labels.userData[SOLID] = true
+      this.meshes.push(labels)
     }
     this.group.add(...this.meshes)
     this.hotspots = this.places.map(({ x, y, width, height }, index) => ({
