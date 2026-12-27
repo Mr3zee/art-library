@@ -52,7 +52,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     context: 'The boards stand in it, because they are its back.', parts: ['piece:bookcase', 'piece:bookcase boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-boards', name: 'Shelf boards', room: 'books', zone: 'Bookcase', files: ['world/books/Boards.ts', 'world/Travel.ts', 'world/objects/furniture.ts'], url: '/?books=300', parts: ['piece:bookcase boards'], ground: 'air',
+    ...NO_WORDS, id: 'books-boards', name: 'Shelf boards', room: 'books', zone: 'Bookcase', files: ['world/books/Boards.ts', 'world/books/racks.ts', 'world/Travel.ts', 'world/objects/furniture.ts'], url: '/?books=300', parts: ['piece:bookcase boards'], ground: 'air',
     states: [{ name: 'At rest', near: [0.1, 0.5] }],
     motions: [{ name: 'The shelves travel', how: 'Turn the mouse wheel over the bookcase.', play: wheeled('bookcase', 120), parts: ['piece:bookcase', 'piece:bookcase boards', 'objects.labels'] }],
   },
