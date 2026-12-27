@@ -1,4 +1,4 @@
-import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, removeShelves, word, written } from '../drives.ts'
+import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, removeShelves, takePointerAway, word, written } from '../drives.ts'
 import { inCrate, neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -154,10 +154,14 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts', 'world/objects/Exchange.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
     states: [
-      { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: pressed('desk-call') },
+      { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: inTurn(pressed('desk-call'), takePointerAway) },
       { name: 'Refused', onlyDay: 'Without a session, the lamp has no cord to pull.', go: clicked(CARD_EDGE) }, { name: 'New reader', onlyDay: 'Without a session, the lamp has no cord to pull.', go: word('New reader: pull the blank card forward') },
     ],
-    motions: [{ name: 'The blank card comes forward', how: 'Press the tab of the card behind.', play: word('New reader: pull the blank card forward') }, { name: 'The card goes into the slot', how: 'Write the name and the password, and push the card down into the slot. A press on its upper edge does it too.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: async (page) => {
+    motions: [{ name: 'The blank card comes forward', how: 'Press the tab of the card behind.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], play: async (page, step) => {
+      await word('New reader: pull the blank card forward')(page)
+      await step(1)
+      await page.mouse.move(12, 320)
+    } }, { name: 'The card goes into the slot', how: 'Write the name and the password, and push the card down into the slot. A press on its upper edge does it too.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: async (page) => {
       await page.locator('.reader-card').getByLabel('User name', { exact: true }).first().fill('reader')
       await page.locator('.reader-card').getByLabel('Password', { exact: true }).first().fill('art-library-demo')
     }, play: async (page, step) => {
@@ -165,7 +169,7 @@ export const PAPERS: readonly WorldElement[] = [
       if (!box) throw new Error('The card has no upper edge.')
       const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       await drag(page, step, from, { x: from.x, y: from.y + 90 }, 30)
-    } }],
+    } }, { name: 'The card comes back with other words', how: 'Press the line with the password on your own card.', url: '/', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: inTurn(pressed('desk-call'), takePointerAway), play: word('Write a new password') }],
   },
   {
     ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell', 'piece:bookcase'], fit: ['objects.deskBell'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20],

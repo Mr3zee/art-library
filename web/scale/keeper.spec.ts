@@ -17,6 +17,8 @@ interface KeeperProbe {
   /** 0: outside of the view, and 1: at its place on the desk. */
   way: number
   x: number
+  /** The place of the hook that pulls the board, and how far the tooth of the catch is down. */
+  rail: { hook: number; tooth: number }
   metal: { min: [number, number, number]; max: [number, number, number] }
 }
 
@@ -138,7 +140,11 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   for (const { reader, keeper } of moving) {
     expect(reader).toBeLessThan(0)
     expect(keeper?.way).toBe(1)
+    // The catch let the board go before, and the cord goes along with the board.
+    if (keeper && keeper.x < 139 && keeper.x > 100) expect(keeper.rail.tooth).toBeGreaterThan(0.95)
+    expect((keeper?.rail.hook ?? 0) - (keeper?.x ?? 0)).toBeCloseTo(-49.9, 6)
   }
+  expect(there.some(({ walk, keeper }) => walk === 0 && keeper !== null && keeper.rail.tooth > 0)).toBe(true)
   expectOnHook(there)
   there.slice(1).forEach(({ walk }, index) => { expect(walk).toBeLessThanOrEqual((there[index]?.walk ?? 0) + 0.01) })
   expect(await walkOf(page)).toBe(-900)
@@ -367,6 +373,8 @@ test('the key comes on the desk before the card, and it goes out of the view bef
   for (const { reader, blank } of onWay) expect(Math.max(reader, blank)).toBeLessThan(0)
   await expect(card(page)).toBeInViewport()
   expect(await tracesOf(page)).toMatchObject({ elements: 0, meshes: [], probe: null, hasPlace: false })
+  // The weight pulled the empty hook back to its wheel, as on each desk.
+  expect(await page.evaluate(() => window.room.engine.objects.desk.rail.probe())).toEqual({ hook: -703.9, tooth: 0 })
 })
 
 for (const { name, change, isForbidden } of [
