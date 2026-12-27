@@ -26,3 +26,9 @@ export const readResult = (out: string, id: string): Result | null => {
   const file = `${out}/${id}/result.json`
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Result) : null
 }
+
+/** The words "commit, time" of the shoot. */
+export const shotOf = ({ commit, date }: Pick<Result, 'commit' | 'date'>) => `${commit}, ${dateOf(date)}`
+
+/** A time as the page writes it. */
+export const dateOf = (date: string) => `${date.slice(0, 10)} ${date.slice(11, 16)} UTC`
