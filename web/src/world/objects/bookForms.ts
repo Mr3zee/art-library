@@ -20,8 +20,12 @@ const JOINT = { width: 2.6, depth: 0.7, cloth: 0.45 }
 /** How far the round spine comes out of the boards, for the handles of its curve. */
 const BULGE = 1.55
 const SPINE = { joint: 6, arc: 10 }
-/** One visible edge has a few pages. */
-const LAYER = BLOCK / 26
+/** One visible edge is a sheet or two. */
+const LAYER = BLOCK / 44
+/** The page is darker than the cards on it. */
+const PAGE = 0.9
+/** The wall of the fold looks aside, and there it would have only the cold light of the window. So it keeps this part of its own direction. */
+const AT_FOLD = 0.25
 /** The pages at the back come further out at the fore edge of an open book. A shut book has a hollow there. */
 const FORE = { fan: 0.7, hollow: 0.5 }
 
@@ -38,7 +42,7 @@ export const foldDepth = (left: number, right: number, opened: number) => opened
  * Less light comes into the fold. The light on the pages in the hand is even, so their color has it. The page is darker than its material, because
  * near the lamp a paper that is brighter would lose its shadows.
  */
-export const pageTint = (s: number, opened: number) => 1 - opened * (0.46 * Math.exp(-s / 1.6) + 0.04 * Math.exp(-s / 8))
+export const pageTint = (s: number, opened: number) => PAGE - opened * (0.4 * Math.exp(-s / 1.6) + 0.04 * Math.exp(-s / 8))
 
 /** The label on the cover, in the middle between the joint and the fore edge. `x` is its middle, and `top` is from the upper edge of the pages. */
 export const LABEL = { width: 54, height: 21, top: 14, x: (JOINT.width + COVER_WIDTH) / 2, /** The sheet and its paste are so thick. */ thick: 0.5, /** The frame around the picture. */ frame: 1.5 }
@@ -97,7 +101,13 @@ function buildBoard(z: number, hasLabel: boolean): BufferGeometry {
   const { geometry } = new LiveForm([face(true), face(false), rim])
   // One piece of cloth goes over the whole board, so the threads are straight everywhere.
   const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, ((position.getY(index) + position.getZ(index)) / GRAIN_TILE.length) * THREADS, ((position.getX(index) + position.getZ(index)) / GRAIN_TILE.width) * THREADS)
+  const flat = 2 * xs.length * ys.length
+  for (let index = 0; index < uv.count; index++) {
+    // Around an edge, the cloth goes on straight: the way through the thickness counts only across this edge.
+    const { outX, outY } = index < flat ? { outX: 0, outY: 0 } : (outline[(index - flat) % outline.length] ?? { outX: 0, outY: 0 })
+    const deep = position.getZ(index) - z
+    uv.setXY(index, ((position.getY(index) + deep * outY) / GRAIN_TILE.length) * THREADS, ((position.getX(index) + deep * outX) / GRAIN_TILE.width) * THREADS)
+  }
   return geometry
 }
 
@@ -164,6 +174,13 @@ export class Spine {
         point.x = a * from.x + b * (from.x - BULGE) + c * (to.x - BULGE * cos) + d * to.x
         point.z = a * from.z + b * from.z + c * (to.z - BULGE * sin) + d * to.z
       }
+      // In an open book, the cloth lies behind the pages. It goes in a slope from board to board, on the side with fewer pages.
+      const flat = Math.max(0, -cos)
+      const across = JOINT.width * (1 - (2 * index) / last)
+      const share = to.z < from.z ? across / JOINT.width : 1 + across / JOINT.width
+      const slope = Math.max(0, Math.min(1, share))
+      point.x += (across - point.x) * flat
+      point.z += (to.z + (from.z - to.z) * slope * slope * (3 - 2 * slope) - point.z) * flat
     })
     line.forEach((point, index) => {
       const [before, after] = [line[Math.max(0, index - 1)] ?? point, line[Math.min(last, index + 1)] ?? point]
@@ -179,11 +196,25 @@ export class Spine {
   }
 }
 
+/** The space between the round spine and the pages is shut with a band of cloth, sewn in light and dark stripes, as at both ends of a bound book. */
+function buildHeadbands(): BufferGeometry {
+  const stripes = 24
+  const band = (y: number, out: number): Patch => ({
+    columns: stripes, rows: 5, out: [0, out, 0],
+    at: (column, row, spot) => {
+      const share = column / (stripes - 1)
+      const [behind, across] = [-BULGE * 0.72 * Math.sin(Math.PI * share), row / 4]
+      Object.assign(spot, { x: behind + (0.9 - behind) * across, y: y + out * 0.8 * Math.sin(Math.PI * across), z: board + BLOCK * share, tint: column % 2 === 0 ? 1.5 : 0.75 })
+    },
+  })
+  return new LiveForm([band(height - 0.1, 1), band(0.1, -1)], THREADS).geometry
+}
+
 /** The cloth of the shut book in one geometry. */
 export function buildShut(): BufferGeometry {
   const { back, front } = buildBoards()
   const spine = new Spine()
-  const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry]
+  const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry, buildHeadbands()]
   const merged = joinGeometries(parts)
   for (const part of parts) part.dispose()
   return merged
@@ -192,8 +223,8 @@ export function buildShut(): BufferGeometry {
 /** The places over the page, from the fold to the fore edge. They are close at the fold, where the page bends. */
 const ACROSS = [0, 0.25, 0.7, 1.3, 2.1, 3.1, GUTTER, 8, ...Array.from({ length: 13 }, (_, index) => 12 + index * 4), 61.4, width]
 const LAYERS = Math.ceil(BLOCK / LAYER) + 1
-/** A few pages together are a little lighter or darker, and some edges are in the shadow of the next one. */
-const layerTint = (layer: number) => (layer % 6 === 5 ? 0.66 : 0.8 + 0.2 * hash(layer, 3, 41))
+/** Each edge is a little lighter or darker, and some sheets lie a hair back in the shadow of the next one. */
+const layerTint = (layer: number) => (hash(layer, 7, 41) < 0.2 ? 0.7 : 0.82 + 0.16 * hash(layer, 3, 41))
 
 /** The pages at one side of the book. They have the thickness of their number, and their edges never stretch. */
 export class PageStack {
@@ -255,6 +286,12 @@ export class PageStack {
     if (this.pages !== pages || this.opened !== opened || this.depth !== depth) {
       Object.assign(this, { pages, opened, depth })
       this.form.update()
+      const normal = this.form.geometry.getAttribute('normal')
+      for (let index = 0; index < 2 * ACROSS.length; index++) {
+        const [x, z] = [normal.getX(index) * AT_FOLD, normal.getZ(index)]
+        const length = Math.hypot(x, z) || 1
+        normal.setXYZ(index, x / length, 0, z / length)
+      }
     }
     this.form.dim(light)
   }

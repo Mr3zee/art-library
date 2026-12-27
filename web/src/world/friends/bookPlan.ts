@@ -1,5 +1,5 @@
 /** The sizes of the address book in millimeters. It stands closed in its rack. Open, it has two pages of this size. */
-export const BOOK = { width: 62, height: 82, thickness: 13, board: 1.5, /** The cover is so much larger than the pages. */ over: 1 }
+export const BOOK = { width: 62, height: 82, thickness: 13, board: 1.5, /** The cover is so much larger than the pages. */ over: 2.2 }
 /** The sides that the reader can see: the two pages that lie, and the two sides of the leaf that turns. */
 export const SIDES = ['left', 'right', 'front', 'back'] as const
 export type Side = (typeof SIDES)[number]

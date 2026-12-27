@@ -93,20 +93,26 @@ function papersOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, tak
 /** The lamp is at the right, so the right page has so much light that a paper needs a darker tone there to be as clear as on the left one. */
 const SOFT = { left: 0.36, right: 0.62 }
 /**
- * All papers of a page have one material, so the brightness makes them different: a white card on a page of cream. The pocket is as light as the page
- * below its words, because they must be readable by night. Its fold and its pasted sides are darker.
+ * All papers of a page have one material, so the brightness makes them different: a white card on a page of cream, and a pocket of brown paper. The fold
+ * of the pocket and its pasted sides are darker.
  */
-const TINT = { card: 1.07, corner: { left: 0.5, right: 0.33 }, pocket: 1, fold: 0.8, blank: 1.08 }
+const TINT = { card: 1.09, corner: { left: 0.74, right: 0.66 }, pocket: 0.8, fold: 0.7, blank: 1.09 }
 /** The heights over the page. A shadow lies on what is below it. */
-const Z = { shade: 0.05, card: 0.3, corner: 0.42, blanks: 0.12, blankStep: 0.16, pocket: 1.05 }
+const Z = { shade: 0.05, card: 0.3, corner: 0.42, blanks: 0.12, blankStep: 0.34, pocket: 1.5 }
 /** The legs of a paper corner. The words on a card begin beside it. */
-const CORNER = { leg: 1.45, over: 0.16 }
-/** The edge of the pocket is folded over, and it has a round cut for the thumb. */
-const HEM = 2.2
-const THUMB = { fromRight: 11, radius: 5.8 }
+const CORNER = { leg: 2.1, over: 0.2, rim: 0.16 }
+/** The edge of the pocket is folded over. The round cut for the thumb goes through the fold and the paper below it. */
+const HEM = 1.7
+const THUMB = { fromRight: 14.5, radius: 5.8 }
 
-/** The soft shadow of a sheet on the paper below it. Its outer edge has the brightness of this paper. @param soft how dark it is at the middle of its reach */
-function shade({ x, y, width, height }: Sheet, z: number, reach: number, dark: number, ground: (x: number) => number, soft = 0.36): Patch {
+/**
+ * The soft shadow of a sheet on the paper below it. Its outer edge has the brightness of this paper.
+ *
+ * @param soft how dark it is at the middle of its reach
+ * @param round the radius of the corners of the sheet
+ */
+function shade(sheet: Sheet, z: number, reach: number, dark: number, ground: (x: number) => number, soft = 0.36, round = 0): Patch {
+  const [x, y, width, height] = [sheet.x + round, sheet.y + round, sheet.width - 2 * round, sheet.height - 2 * round]
   const steps = [0, 0.25, 0.5, 0.75, 1].map((share) => (share * Math.PI) / 2)
   const along = range(x, x + width, 3)
   const [right, top] = [x + width, y + height]
@@ -126,8 +132,8 @@ function shade({ x, y, width, height }: Sheet, z: number, reach: number, dark: n
     at: (column, row, spot) => {
       const from = outline[column] ?? { x, y, angle: 0 }
       const away = ([-inside, reach * 0.4, reach] as const)[row as 0]
-      const at = from.x + Math.cos(from.angle) * away
-      Object.assign(spot, { x: at, y: from.y + Math.sin(from.angle) * away - reach * 0.32, z, tint: ground(at) * (1 - dark * ([1, soft, 0] as const)[row as 0]) })
+      const at = from.x + Math.cos(from.angle) * (away + round)
+      Object.assign(spot, { x: at, y: from.y + Math.sin(from.angle) * (away + round) - reach * 0.32, z, tint: ground(at) * (1 - dark * ([1, soft, 0] as const)[row as 0]) })
     },
   }
 }
@@ -147,7 +153,16 @@ function paperCorner(x: number, y: number, sideX: number, sideY: number, tint: n
     columns: 2, rows: 2, out: [0, 0, 1],
     at: (column, row, spot) => { Object.assign(spot, between(column, row === 0 ? from : to), { z, tint: tints[row as 0] }) },
   })
-  return [line(-0.1, 0.62, Z.card + 0.04, [TINT.card * 0.52, TINT.card]), face, line(-0.2, 0, Z.card + Z.corner - 0.28, [tint * 1.3, tint * 1.3])]
+  /** The two cut edges of the corner. The light comes from above, so the upper one is light and the others are dark. */
+  const rim = (isLevel: boolean): Patch => ({
+    columns: 2, rows: 3, out: [0, 0, 1],
+    at: (column, row, spot) => {
+      const [along, inside] = [column * long, ([0, 0, CORNER.rim] as const)[row as 0]]
+      const [stepX, stepY] = isLevel ? [along, inside] : [inside, along]
+      Object.assign(spot, { x: outX + sideX * stepX, y: outY + sideY * stepY, z: row === 0 ? Z.shade : Z.card + Z.corner - 0.27, tint: tint * (row === 0 ? 0.5 : isLevel && sideY < 0 ? 1.3 : 0.8) })
+    },
+  })
+  return [line(-0.1, 0.95, Z.card + 0.04, [TINT.card * 0.58, TINT.card]), face, line(-0.22, 0, Z.card + Z.corner - 0.26, [tint * 1.36, tint * 1.36]), rim(true), rim(false)]
 }
 
 /** The pocket: a sheet of strong paper that is pasted at three sides. The calling cards look out of it. */
@@ -168,27 +183,27 @@ function pocketOf({ x, hasBlanks }: NonNullable<Face['pocket']>, ground: (x: num
   const behind = range(inside.x, inside.x + inside.width, 3)
   // The card at the back is the highest, so the reader sees that there is a pile of them.
   const blanks = [[0, 0, 0], [1, 1.3, 1.5], [2, 0.5, 2.9]].map(([index = 0, aside = 0, lower = 0]) => ({
-    x: x + BLANK.aside + aside, y: top - 12, width: CARD_WIDTH - 2 * BLANK.aside - aside * 0.4, height: 12 + BLANK.height - lower, z: Z.blanks + index * Z.blankStep, depth: 0.14, tint: TINT.blank - (2 - index) * 0.05, round: [0.9, 0.9] as const,
+    x: x + BLANK.aside + aside, y: top - 12, width: CARD_WIDTH - 2 * BLANK.aside - aside * 0.4, height: 12 + BLANK.height - lower, z: Z.blanks + index * Z.blankStep, depth: 0.3, tint: TINT.blank - (2 - index) * 0.04, round: [0.9, 0.9] as const,
   }))
   const sides = [0.6, 1.2, 2, 3].flatMap((inside) => [x + inside, x + CARD_WIDTH - inside])
   const places = [...new Set([...range(x, x + CARD_WIDTH, 5), ...sides, ...cut.at])].sort((a, b) => a - b)
-  /** A line that follows the edge of the pocket. */
+  /** A straight line along the fold. It ends at the cut for the thumb. */
   const along = (from: number, to: number, tints: readonly [number, number]): Patch => ({
     columns: places.length, rows: 2, out: [0, 0, 1],
     at: (column, row, spot) => {
       const at = places[column] ?? x
-      Object.assign(spot, { x: at, y: top - cut.depth(at) - (row === 0 ? from : to), z: Z.pocket + 0.03, tint: tints[row as 0] })
+      Object.assign(spot, { x: at, y: top - Math.max(cut.depth(at) + CHAMFER, row === 0 ? from : to), z: Z.pocket + 0.03, tint: tints[row as 0] })
     },
   })
   return [
-    shade(sheet, Z.shade, 1.7, 0.42, ground),
+    shade(sheet, Z.shade, 1.7, 0.42, ground, 0.36, 0.6),
     // It is dark behind the edge of the pocket.
     { columns: behind.length, rows: 3, out: [0, 0, 1], at: (column, row, spot) => { Object.assign(spot, { x: behind[column], y: inside.y + ([0, inside.height - 2, inside.height - 0.2] as const)[row as 0], z: Z.shade + 0.02, tint: ([0.3, 0.42, 0.5] as const)[row as 0] }) } },
-    ...(hasBlanks ? blanks.flatMap((card) => [shade({ ...card, y: card.y + 1, height: card.height - 1 }, card.z - 0.01, 0.9, 0.5, () => (card.z > 0.2 ? TINT.blank - 0.08 : 0.88)), ...slab(card)]) : []),
+    ...(hasBlanks ? blanks.flatMap((card) => [shade({ ...card, y: card.y + 1, height: card.height - 1 }, card.z - 0.01, 0.9, 0.5, () => (card.z > 0.2 ? TINT.blank - 0.08 : pageTint(GUTTER, 1))), ...slab(card)]) : []),
     ...slab({ ...sheet, z: 0, depth: Z.pocket, tint: TINT.pocket, round: [0.6, 0.6], cut: { ...cut, at: [...sides, ...cut.at] }, dark: (at) => 1 - (1 - TINT.fold) * Math.exp(-((Math.min(at - x, x + CARD_WIDTH - at) / 2) ** 2)) }),
     along(CHAMFER, HEM - 0.16, [TINT.fold * 1.06, TINT.fold]),
     along(HEM - 0.16, HEM, [TINT.fold * 1.12, TINT.fold * 0.62]),
-    along(HEM, HEM + 0.9, [TINT.fold * 0.72, TINT.pocket]),
+    along(HEM, HEM + 0.6, [TINT.fold * 0.72, TINT.pocket]),
   ]
 }
 

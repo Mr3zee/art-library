@@ -80,7 +80,10 @@ export class AddressBook implements Body {
   private readonly motor: Motor
   private readonly home: { x: number; y: number; z: number }
   private readonly rise: number
+  /** The material of the word, and the one of the bell's card, which has its picture. */
   private readonly material: MeshStandardMaterial
+  private readonly printed: MeshStandardMaterial
+  private readonly setInHand: (share: number) => void
   /** It turns around the fold, in the plane of the pages. */
   private readonly cover = new Group()
   /** The cloth of the shut book in one mesh, because the book is almost always in its rack. The parts of the open one take its place. */
@@ -124,7 +127,9 @@ export class AddressBook implements Body {
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
-    this.material = materials.bellCard
+    this.printed = materials.bellCard
+    this.material = materials.bookCard
+    this.setInHand = materials.setBookInHand
     const { book, rise } = planRack(room)
     this.home = book
     this.rise = rise
@@ -135,7 +140,7 @@ export class AddressBook implements Body {
     this.board = new Mesh(boards.front, materials.bookCloth)
     this.clasp = new Mesh(strap.build(), materials.brass)
     this.clasp.visible = false
-    this.stacks = { left: new Mesh(this.pages.left.geometry, materials.slip), right: new Mesh(this.pages.right.geometry, materials.slip) }
+    this.stacks = { left: new Mesh(this.pages.left.geometry, materials.bookPaper), right: new Mesh(this.pages.right.geometry, materials.bookPaper) }
     this.holders = { left: new Group(), right: new Group() }
     this.holders.left.rotation.y = Math.PI
     this.cover.add(this.board, this.stacks.left, this.clasp, this.holders.left)
@@ -143,7 +148,7 @@ export class AddressBook implements Body {
     this.ribbon = new Mesh(buildRibbon(RIBBON), materials.bookCloth)
     this.ribbon.name = 'ribbon'
     this.shut = new Mesh(buildShut(), materials.bookCloth)
-    this.shutTabs = new Mesh(buildShutTabs(), materials.slip)
+    this.shutTabs = new Mesh(buildShutTabs(), materials.bookPaper)
     this.shutTabs.position.z = board
     this.back = new Mesh(boards.back, materials.bookCloth)
     this.group.add(this.shut, this.shutTabs, this.ribbon, this.back, this.spineMesh, this.stacks.right, this.cover, this.holders.right)
@@ -152,8 +157,8 @@ export class AddressBook implements Body {
     })
     // The board over the tabs throws their shadow.
     this.shutTabs.castShadow = false
-    this.paper = materials.slip
-    this.labelPaper = materials.bellPaper
+    this.paper = materials.bookPaper
+    this.labelPaper = materials.bookLabel
     this.place()
   }
 
@@ -184,6 +189,8 @@ export class AddressBook implements Body {
       this.label.traverse((part) => { if (part instanceof Mesh) (part as Mesh).geometry.dispose() })
       this.label.removeFromParent()
     }
+    this.material.map = this.printed.map
+    this.material.needsUpdate = true
     this.label = new Mesh(createPaper(LABEL.width, LABEL.height, rect), this.material)
     this.label.receiveShadow = true
     // The sheet with its printed frame. The word is a picture on it.
@@ -350,6 +357,7 @@ export class AddressBook implements Body {
     const out = smooth(0, OUT_WAY, value)
     // The way itself starts and stops softly, so its parts go on evenly.
     const turn = part(OUT_WAY, 1, value)
+    this.setInHand(smooth(0, 0.8, turn))
     const opened = this.opened.value
     const isShut = opened === 0
     // The inner side of the cover has a sheet of paper. The shut book has all pages in one block.

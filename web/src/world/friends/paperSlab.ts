@@ -56,8 +56,9 @@ export function slab({ x, y, width, height, z, depth, tint, round = [0, 0], cut,
     },
   })
   const end = (at: number, out: number): Patch => ({
-    columns: 2, rows: 2, out: [out, 0, 0],
-    at: (column, row, spot) => { Object.assign(spot, { x: at, y: column === 0 ? bottom(at) : top(at), z: row === 0 ? high - CHAMFER * 0.5 : z, tint: bright(at) * 0.72 }) },
+    columns: 2, rows: 3, out: [out, 0, 0.5],
+    // Its first row is on the face, so there is no gap between them.
+    at: (column, row, spot) => { Object.assign(spot, { x: at - (row === 0 ? out * 0.01 : 0), y: column === 0 ? bottom(at) : top(at), z: row === 0 ? high : row === 1 ? high - CHAMFER * 0.5 : z, tint: bright(at) * ([1, 0.92, 0.72] as const)[row as 0] }) },
   })
   return [
     { columns: places.length, rows: 2, out: [0, 0, 1], at: (column, row, spot) => {

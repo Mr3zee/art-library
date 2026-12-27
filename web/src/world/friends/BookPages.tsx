@@ -269,7 +269,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     if (!engine || !body) return
     const faces = facesOf(turned, low, high, plan, missing)
     const isTurning = faces.front !== null || faces.back !== null
-    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.slip) : null, to / Math.max(1, last))
+    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.bookPaper) : null, to / Math.max(1, last))
   }, [engine, body, turned, low, high, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return

@@ -83,11 +83,13 @@ const LIT_AT_NIGHT = '0.15'
  * light than `light.day-page` keeps only this part of the difference: its shadows stay visible, and its words stay readable.
  */
 const LESS_BY_DAY = '0.15'
+/** A page that passes near the bulb gets more light than its paper can give back. Without this limit, its folds and its edges are lost in one flat white. */
+const MOST_BY_DAY = '1.0'
 
 const lightOnPage = /* glsl */ `
   const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
   float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
-  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : 1.0);
+  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : lit > ${MOST_BY_DAY} ? mix(${MOST_BY_DAY}, lit, ${LESS_BY_DAY}) / lit : 1.0);
   outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);`
 
 /**

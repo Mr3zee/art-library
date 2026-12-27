@@ -57,6 +57,15 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
   /** The light of the cards whose color `setNear` changes. */
   const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  /** How much of the light of the pages the address book has: none in its rack, and all of it in front of the reader. */
+  let inHand = 0
+  const bookNight: NightUniforms = {
+    uNight: { get value() { return night.uNight.value * inHand } },
+    uNightPage: night.uNightPage,
+    uDayPage: { get value() { return night.uDayPage.value * inHand } },
+    // In its rack, the book is a thing of the room, and it is as dark as the letters beside it.
+    uOwnLight: { get value() { return inHand } },
+  }
   let nearness = 1
   /** The shader multiplies the page by the color, so a brighter color needs a darker page. */
   const lightLowPages = () => {
@@ -130,6 +139,15 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
     ),
+    /** The pages of the address book, and the label on its cover. */
+    bookPaper: createSolidMaterial(
+      { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: bookNight },
+    ),
+    bookLabel: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: bookNight },
+    ),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
@@ -185,9 +203,10 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The faces of the wheel on the stamp. They are matt, so a reflection never hides a number. */
     wheelFace: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
     rubber: createPlainMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
-    eraser: createPlainMaterial({ color: tokens['color.eraser.base'], roughness: 1 }),
-    eraserSleeve: createPlainMaterial({ color: tokens['color.eraser.sleeve'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal }),
-    eraserCrumb: createPlainMaterial({ color: tokens['color.eraser.crumb'], roughness: 1 }),
+    /** The rubber works on the pages, so it has their light, also at the lower edge of the window where the lamp is weak. */
+    eraser: createSolidMaterial({ color: tokens['color.eraser.base'], roughness: 1 }, { night }),
+    eraserSleeve: createSolidMaterial({ color: tokens['color.eraser.sleeve'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal }, { night }),
+    eraserCrumb: createSolidMaterial({ color: tokens['color.eraser.crumb'], roughness: 1 }, { night }),
   }
   return {
     ...all,
@@ -203,6 +222,9 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     night,
     lightPages,
     setNearness,
+    bookNight,
+    /** @param share the part of the way of the address book to the reader, from 0 to 1 */
+    setBookInHand: (share: number) => { inHand = share },
     floorEnd,
     /** Each atlas with the pictures of many items needs this, see `limitVersions`. */
     keepItemsApart: (atlas: Texture) => { limitVersions(renderer, atlas) },

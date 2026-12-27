@@ -8,7 +8,7 @@ import { createFeatherMaterials } from './featherMaterial.ts'
 import type { SharedMaterials } from './materials.ts'
 import type { PatientCompiler } from './patience.ts'
 import { createHaloMaterial } from './softMaterials.ts'
-import { createPlainMaterial, createShelfShadow, createSolidMaterial, shareSides, type ShelfUniforms } from './solidMaterial.ts'
+import { createPlainMaterial, createShelfShadow, createSolidMaterial, shareSides, type ShelfUniforms, type NightUniforms } from './solidMaterial.ts'
 import { bakeOak, bakeSurface } from './surfaces.ts'
 
 export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['materials']
@@ -21,7 +21,7 @@ const SHADE_MM = 110
  * room stands. `finish` draws the pictures, when the shaders are ready.
  */
 export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens, look: RoomLook, shared: SharedMaterials, compiler: PatientCompiler) {
-  const { surfaces, recipes, floorEnd } = shared
+  const { surfaces, recipes, floorEnd, bookNight, night } = shared
   const baker = new Baker(renderer)
   const [upper, lower] = [bakeSurface(baker, look.wall.surface), bakeSurface(baker, look.lowerWall.surface)]
   const grain = look.wood === 'as the desk' ? surfaces.oak : bakeOak(baker, tokens, look.wood)
@@ -47,6 +47,21 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   /** The words on a label. The picture has the color of the tape, so the material is white. */
   const label = (shelf?: ShelfUniforms) =>
     tape ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, ...(shelf ? { shelf } : {}) }) : paper(shelf)
+  /** The night light of the card beside the bell. It is weaker than on a paper in the hand, so the card doesn't glow beside the other things of the room. */
+  const dimPage = new Color()
+  const bellNight: NightUniforms = {
+    uNight: night.uNight,
+    uNightPage: { get value() { return dimPage.copy(night.uNightPage.value).multiplyScalar(0.5) } },
+    uDayPage: night.uDayPage,
+  }
+  /** A label with a light of its own. */
+  const card = (light: NightUniforms) =>
+    tape
+      ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, night: light })
+      : createSolidMaterial(
+          { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+          { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night: light },
+        )
   const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
 
   /** A tape that the user types on. Paper in the hand has the material of the other papers. */
@@ -76,12 +91,15 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     /** The back of the sign. It has the picture of `sign`. */
     refusal: message(),
     note: message(),
-    bellCard: label(),
+    /** The card beside the bell. By night, it keeps enough light to show its fold and its cut edges. */
+    bellCard: card(bellNight),
     /** The cover of the address book. Its threads are fine, so their relief is low. */
     bookCloth: createSolidMaterial(
       { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.3, 0.3) },
-      { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile },
+      { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile, night: bookNight },
     ),
+    /** The word on its cover. It has the picture of `bellCard`. */
+    bookCard: card(bookNight),
     crateTag: paper(),
     spareLabel: label(),
     /** The words on the signs of the ways. The picture has the color of the enamel. */
