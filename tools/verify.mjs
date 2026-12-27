@@ -30,6 +30,7 @@ const PARTS = [
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, test names in the lists, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test:names'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
+  { id: 'budgets', stage: 1, tier: 'optional', what: 'Room: the draw calls and the triangles of a frame, in WebKit. The part room has these tests too', cwd: web, commands: [['pnpm', 'test:budgets']] },
   { id: 'e2e', stage: 2, tier: 'optional', what: 'The shortest user stories in Firefox on a real instance', commands: [['tools/e2e.sh', '--project', `${name}-e2e`, '--smoke']] },
   { id: 'slow', stage: 2, tier: 'nightly', what: 'Kotlin: the slow tests', commands: [['./gradlew', 'slowTest', '--continue', '--console=plain']] },
   { id: 'stress', stage: 2, tier: 'nightly', what: 'Room without a browser: random actions with a fixed list of seeds, see web/headless', cwd: web, commands: [['pnpm', 'test:stress']] },
@@ -66,7 +67,7 @@ log files. It ends with code 1 when a part fails.
 The parts of a merge:
 ${PARTS.filter(({ tier }) => tier === 'merge' || tier === 'merge-only').map(line).join('\n')}
 
-A part that runs only with --only:
+The parts that run only with --only:
 ${PARTS.filter(({ tier }) => tier === 'optional').map(line).join('\n')}
 
 The parts of a night. It also has the parts of a merge, except \`room\`:
@@ -114,7 +115,7 @@ if (unknown.length > 0 || only?.length === 0) {
 if (!only && !isMainCheckout(root)) {
   console.error(`The complete merge check belongs to the coordinator, and it runs on \`main\` after the merge. In a worktree, run these checks:
 
-  tools/verify.sh --only package,ids,site,web
+  tools/verify.sh --only package,ids,site,web,budgets
   pnpm test:quick <the specs that you touched, and the ones that your brief names>   (in web/)
 
 Run \`tools/verify.sh --only room\` only when your brief names it.`)
@@ -122,7 +123,7 @@ Run \`tools/verify.sh --only room\` only when your brief names it.`)
 }
 
 const chosen = PARTS.filter((part) => (only ? only.includes(part.id) : part.tier === 'merge' || part.tier === (isNightly ? 'nightly' : 'merge-only')))
-const needsDocker = chosen.some(({ id }) => !['ids', 'site', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
+const needsDocker = chosen.some(({ id }) => !['ids', 'site', 'web', 'package', 'budgets', 'room', 'room-full', 'stress'].includes(id))
 if (needsDocker && spawnSync('tools/docker-space.sh', ['--check'], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1)
 
 const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim()

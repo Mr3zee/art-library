@@ -1940,7 +1940,17 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-The room at rest has 132 draw calls with 2,000 books, and 146 with a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
+The room at rest has 144 draw calls with 2,000 books and a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
+
+Three rules keep the counts low and change no pixel:
+
+- The boards of all shelves are one geometry, and `VisibleRows` gives the graphics card only the triangles near the opening.
+- A thing whose shadow nobody can see needs no `castShadow`. A solid one gets the mark `SOLID`, so the collision check still finds it. Compare the pictures
+  of the catalog too: there, a thing stands alone, and its shadow can be in sight.
+- A side that nobody can see, for example the back of the cart's sign, isn't visible until it turns.
+
+`pnpm test:budgets` counts the draw calls and the triangles in WebKit. Run it before a merge as a part of `tools/verify.sh --only package,ids,site,web,budgets`.
+The complete check doesn't have the part `budgets`, because its part `room` has the same tests.
 
 The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
