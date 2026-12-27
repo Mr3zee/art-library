@@ -8,7 +8,7 @@ import {
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
-import { jointAt, layBoard } from './floorBoard.ts'
+import { AWAY_SHADE, jointAt, layBoard } from './floorBoard.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
 import { roundEnd } from './roundEnd.ts'
@@ -26,6 +26,9 @@ const WAINSCOT = 300
 const BETWEEN_ROWS = { share: 0.731, tileMm: 290 }
 
 /** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
+/** The front of the ledge over the drawers, from its top at the back around to the front. */
+const LEDGE = [[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0]] as const
+
 export function buildCase(room: Room, tokens: Tokens) {
   const wood = new SolidBuilder()
   const { bookcase, opening, bays } = room
@@ -48,21 +51,27 @@ export function buildCase(room: Room, tokens: Tokens) {
   const baseHeight = opening.bottom - bookcase.bottom
   wood.block({ x: left - 3, y: bookcase.bottom, z: -depth, width: width + 6, height: 9, depth: depth + 7, bevel: 1.4, grain: 'x', seed: 12 })
   wood.molding([[7, 9], [5, 10.4], [3.4, 12], [2.6, 14], [-20, 14]].map(([z = 0, y = 0]) => [z, bookcase.bottom + y] as const), left - 3, bookcase.right + 3, 15)
-  wood.molding([[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0], [-40, 0]].map(([z = 0, y = 0]) => [z, opening.bottom + y] as const), left - 4, bookcase.right + 4, 13)
+  wood.molding([...LEDGE, [-40, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const), left - 4, bookcase.right + 4, 13)
+  // The ledge goes around the corner to the wall.
+  for (const x of [left - 4, bookcase.right]) wood.block({ x, y: opening.bottom - 9, z: -depth, width: 4, height: 9, depth: depth - 20, bevel: 0.8, grain: 'z', seed: 14 })
+  const ledge = [...LEDGE, [-20, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const)
+  for (const x of [left - 4, bookcase.right + 4]) wood.cap(ledge, x, x < left ? -1 : 1, 14)
   const { drawers } = room
   const first = drawers[0]
+  // Its ends are behind the sides of the bookcase: at the same depth, the two of them would show through each other.
+  const [darkLeft, darkRight] = [left + 1, bookcase.right - 1]
   // The dark inside of the base has a hole for each drawer with its cards.
   const dark = (x: number, y: number, z: number, right: number, top: number) => {
     wood.block({ x, y, z, width: right - x, height: top - y, depth: -22 - z, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
   }
   const [low, high] = [bookcase.bottom, opening.bottom - 0.4]
-  if (!first) dark(left, low, -depth, bookcase.right, high)
+  if (!first) dark(darkLeft, low, -depth, darkRight, high)
   else {
     const inside = -DRAWER_DEPTH - 2
-    dark(left, low, -depth, bookcase.right, first.y)
-    dark(left, first.y + first.height, -depth, bookcase.right, high)
-    wood.block({ x: left, y: first.y, z: -depth, width, height: first.height, depth: depth + inside, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
-    const edges = [left, ...drawers.flatMap(({ x, width: each }) => [x, x + each]), bookcase.right]
+    dark(darkLeft, low, -depth, darkRight, first.y)
+    dark(darkLeft, first.y + first.height, -depth, darkRight, high)
+    wood.block({ x: darkLeft, y: first.y, z: -depth, width: darkRight - darkLeft, height: first.height, depth: depth + inside, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
+    const edges = [darkLeft, ...drawers.flatMap(({ x, width: each }) => [x, x + each]), darkRight]
     for (let index = 0; index < edges.length; index += 2) dark(edges[index] ?? left, first.y, inside, edges[index + 1] ?? left, first.y + first.height)
   }
   // The ends of the base are boards too.
@@ -82,13 +91,13 @@ export function buildCase(room: Room, tokens: Tokens) {
   const top = opening.top
   const step = (bookcase.top - top) / 30
   const profile = [
-    [-60, 0], [0.8, 0], [1.6, 0.8], [1.6, 3.6], [3.2, 4.2], [3.4, 5.4], [3.4, 11], [5.4, 11.6], [6, 12.8], [8.6, 15.6], [12, 17.6], [13.6, 18.2], [13.6, 19.8],
+    [-6, 0], [0.8, 0], [1.6, 0.8], [1.6, 3.6], [3.2, 4.2], [3.4, 5.4], [3.4, 11], [5.4, 11.6], [6, 12.8], [8.6, 15.6], [12, 17.6], [13.6, 18.2], [13.6, 19.8],
     [16.6, 20.4], [17.8, 21.4], [18.2, 23.4], [18.2, 28.2], [17.2, 29.4], [15.4, 30], [-depth, 30],
   ].map(([z = 0, y = 0]) => [z, top + y * step] as const)
   wood.molding(profile, left - 6, bookcase.right + 6, 21)
   for (const x of [left - 6, bookcase.right + 6]) wood.cap(profile, x, x < left ? -1 : 1, 23)
-  // The underside of the top behind the cornice. Without it, the wall shines through above the boards while they move.
-  wood.block({ x: left, y: top + 0.4, z: -depth - 6, width, height: 8, depth: depth - 50, bevel: 0.6, grain: 'x', seed: 24, tint: 0.4 })
+  // The dark underside of the top, from the front edge of the cornice. Without it, the wall shines through above the boards while they move.
+  wood.block({ x: left, y: top - 0.02, z: -depth - 6, width, height: 8, depth: depth + 2, bevel: 0.6, grain: 'x', seed: 24, tint: 0.4 })
   const count = Math.floor(width / 13)
   for (let index = 0; index < count; index++) {
     wood.block({ x: left + (index + 0.2) * (width / count), y: top + 5.6 * step, z: 2, width: (width / count) * 0.6, height: 5.2 * step, depth: 4.4, bevel: 0.6, grain: 'y', seed: index })
@@ -113,7 +122,8 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
     }
     for (let board = -1; board < rows; board++) {
       const y = -(board + 1) * row
-      wood.block({ x: left - 4, y, z: -depth - 5, width: bayWidth + 8, height: plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
+      // The lip goes a little lower than the board, so nobody sees the corner of the board behind the round end of the lip.
+      wood.block({ x: left - 4, y: y + 0.06 * plank, z: -depth - 5, width: bayWidth + 8, height: 0.94 * plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
       // The front edge has a rounded lip, which many hands made smooth.
       const lip = LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const)
       const [from, to, seed] = [left - 4, left + bayWidth + 4, 251 + bay * 53 + board]
@@ -126,7 +136,7 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
 
 /** The radius at the ends of the lip. */
 const LIP_ROUND_MM = 1.4
-const LIP = [[-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
+const LIP = [[-1, 0.1], [-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
 
 /** How far the brass of a post is in the space of the books. */
 const RIM_BESIDE_MM = 0.15
@@ -251,7 +261,7 @@ export function buildRoom(room: Room) {
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      const board = { left: Math.max(first, jointAt(start + part * 1080, holes)), right: Math.min(last, jointAt(start + (part + 1) * 1080, holes) - 0.4), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      const board = { left: Math.max(first, jointAt(start + part * 1080, holes)), right: Math.min(last, jointAt(start + (part + 1) * 1080, holes)), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
       const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.76 + ((seed * 53) % 40) / 83 }
       layBoard(floor, board, holes, { ...look, isAtWall: index === 0 })
@@ -269,7 +279,7 @@ const JOIST_TINT = 0.3
 /** The dark shaft under the trapdoor of the crate: a frame of beams under the boards, and below it only the dark. Its left side has space for books that lean while they fall. */
 function addShaft(floor: SolidBuilder, room: Room) {
   const { left, right, back, front } = trapOpening(room)
-  const side = (x: number, z: number, width: number, depth: number) => {
+  const side = (x: number, z: number, width: number, depth: number, light = 1) => {
     const grain = width > depth ? 'x' : 'z'
     const beam = new BoxGeometry(width, JOIST_MM, depth)
     const [points, normals, uv] = [beam.getAttribute('position'), beam.getAttribute('normal'), beam.getAttribute('uv')]
@@ -278,12 +288,12 @@ function addShaft(floor: SolidBuilder, room: Room) {
       normals.setXYZ(index, 0, 1, 0)
       uv.setXY(index, (width > depth ? points.getX(index) : points.getZ(index)) / (GRAIN_TILE.length * 0.1), points.getY(index) / (GRAIN_TILE.width * 0.2))
     }
-    floor.add(beam, new Matrix4().makeTranslation(x + width / 2, room.floor - FLOOR_MM - JOIST_MM / 2, z + depth / 2), JOIST_TINT, 90)
+    floor.add(beam, new Matrix4().makeTranslation(x + width / 2, room.floor - FLOOR_MM - JOIST_MM / 2, z + depth / 2), JOIST_TINT * light, 90)
     floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM - JOIST_MM, depth, bevel: 0.2, grain, seed: 91, tint: 0.02 })
   }
   const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
   side(from - 4, back - 4, 4, front - back + 8)
-  side(to, back - 4, 4, front - back + 8)
+  side(to, back - 4, 4, front - back + 8, AWAY_SHADE)
   side(from, back - 4, to - from, 4)
   side(from, front, to - from, 4)
 }

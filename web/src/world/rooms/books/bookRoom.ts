@@ -51,7 +51,9 @@ export const room: RoomDescription = {
     bookCloth: tokens['color.ribbon.dropped'],
     // The things of the reading corner.
     paints: {
-      leather: ({ surfaces: { leather } }) => createSolidMaterial({ color: colors.leather, roughness: 0.48, normalMap: leather.normal, normalScale: new Vector2(0.4, 0.4) }, { ...leather, tile: FURNITURE_LEATHER, polish: 1 }),
+      leather: ({ surfaces: { leather } }) => createSolidMaterial({ color: colors.leather, roughness: 0.48, normalMap: leather.normal, normalScale: new Vector2(0.2, 0.2) }, { ...leather, tile: FURNITURE_LEATHER }),
+      // Old nails are dull. On a smooth one, the window by night is a patch with a hard end, and the round head looks like a small bolt.
+      nails: ({ recipes }) => Object.assign(recipes.brass(), { roughness: 0.55 }),
       cover: ({ surfaces: { cloth } }) => createSolidMaterial({ color: colors.cover, roughness: 0.85, normalMap: cloth.normal, normalScale: new Vector2(0.7, 0.7) }, cloth),
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
     },

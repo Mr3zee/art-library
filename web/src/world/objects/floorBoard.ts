@@ -16,8 +16,8 @@ const OF_ADD = [0.1, 0.2] as const
 const BEVEL_MM = 2.2
 /** A knot lies on its board, so close that nobody sees a step. */
 const KNOT_LIFT_MM = 0.06
-/** Two boards meet end to end without a groove. The edges are a little worn, and not the same at each joint. */
-const END_BEVEL_MM = { least: 0.6, more: 0.5 }
+/** Two boards meet end to end and touch there. The edges are a little worn, and not the same at each joint. */
+const END_BEVEL_MM = { least: 0.4, more: 0.4 }
 /**
  * Feet and mops leave dirt beside a joint, so the wood gets darker to it on this way. From far, a joint is thinner than a pixel, and without this soft
  * edge its line breaks into dashes.
@@ -27,10 +27,15 @@ const WORN = { way: 7, shade: 0.76 }
 const WALL_SHADE = [[0, 0.42], [15, 0.5], [26, 0.78], [60, 1]] as const
 /** Dirt fills the groove between two boards, and almost no light gets into it: the brightness at the edge of the board, at the lip, and below it. In a hole, the cut wood is in the shade. */
 const GROOVE = { edge: 0.42, lip: 0.12, below: 0.04 }
-/** Two ends meet without a groove, so their line is thin and not so dark. */
-const END = { edge: 0.62, lip: 0.24, below: 0.04 }
+/**
+ * The brightness of the thin line where two ends meet. It is the same everywhere in the line, and the line has only one point of the grain: with more of it,
+ * a reader who looks along the joint sees a ribbed cord. The shader knows the joint by this and makes it fainter from far, see `JOINT` in `solidMaterial.ts`.
+ */
+export const JOINT_SHADE = 0.2
 /** The saw leaves a sharp edge, and it catches the light. */
 const CUT = { bevel: 0.7, edge: 1.24, lip: 0.6, below: 0.2 }
+/** The lamp hangs at the right of a hole, so the end that looks to the left is in the shade. */
+export const AWAY_SHADE = 0.62
 /**
  * The cut end of a board shows its rings as arcs around the middle of the tree, which is below the board: how far below in millimeters, how much closer
  * the rings are than on the long side, how much shorter the pores are, and the parts that bend the arcs.
@@ -116,19 +121,19 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
     const shades: number[] = []
     const inner = { left: left + (ends.left ? atSide(left) : 0), right: right - (ends.right ? atSide(right) : 0), back: back + (ends.back ? atLine(back) : 0), front: front - (ends.front ? atLine(front) : 0) }
     /** @param grain the place of the board whose wood shows here */
-    const push = (x: number, y: number, z: number, shade: number, [grainX, grainZ]: readonly [number, number] = [x, z]) => {
+    const push = (x: number, y: number, z: number, shade: number, [grainX, grainZ]: readonly [number, number] = [x, z + top - y]) => {
       positions.push(x, y, z)
-      uvs.push((turnU * (grainX - middleX)) / GRAIN_TILE.length / OF_ADD[0], (turnV * (grainZ - middleZ + top - y)) / GRAIN_TILE.width / OF_ADD[1])
+      uvs.push((turnU * (grainX - middleX)) / GRAIN_TILE.length / OF_ADD[0], (turnV * (grainZ - middleZ)) / GRAIN_TILE.width / OF_ADD[1])
       shades.push(shade)
     }
     /** Four points, against the clock for a reader in front of the face. */
-    const face = (points: readonly (readonly [x: number, y: number, z: number])[], shade: readonly number[] = [1, 1, 1, 1]) => {
+    const face = (points: readonly (readonly [x: number, y: number, z: number])[], shade: readonly number[] = [1, 1, 1, 1], grain?: readonly [number, number]) => {
       const start = positions.length / 3
-      points.forEach(([x, y, z], index) => { push(x, y, z, shade[index] ?? 1) })
+      points.forEach(([x, y, z], index) => { push(x, y, z, shade[index] ?? 1, grain) })
       indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
     }
     /** The sawn end of the board in a hole, from its lower side to the sharp edge. */
-    const cutEnd = (x: number, low: number, bottom: number, fromZ: number, toZ: number) => {
+    const cutEnd = (light: number, x: number, low: number, bottom: number, fromZ: number, toZ: number) => {
       const start = positions.length / 3
       const pith = { z: board.back + (board.front - board.back) * (0.25 + 0.5 * hash(seed, 17, 5)), y: bottom - RINGS.below * (0.5 + hash(seed, 19, 5)) }
       for (let part = 0; part <= RINGS.parts; part++) {
@@ -136,7 +141,7 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
         for (const [y, shade] of [[bottom, CUT.below], [low, CUT.lip]] as const) {
           positions.push(x, y, z)
           uvs.push((Math.atan2(z - pith.z, y - pith.y) * RINGS.below * RINGS.shorter) / GRAIN_TILE.length / OF_ADD[0], (Math.hypot(z - pith.z, y - pith.y) * RINGS.closer) / GRAIN_TILE.width / OF_ADD[1])
-          shades.push(shade)
+          shades.push(y === low ? shade * light : shade)
         }
         const at = start + part * 2
         if (part < RINGS.parts) indices.push(at, at + 2, at + 3, at, at + 3, at + 1)
@@ -156,11 +161,15 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
         face([[fromX, top, toZ], [toX, top, toZ], [toX, top, fromZ], [fromX, top, fromZ]], [fromShade * near, toShade * near, toShade * far, fromShade * far])
       })
     })
+    // The long grooves go on past a joint, and the joint stops at them.
+    const [isLeftJoint, isRightJoint] = [ends.left && left === board.left, ends.right && right === board.right]
+    const groove = { left: isLeftJoint ? left : inner.left, right: isRightJoint ? right : inner.right }
+    const [behind, before] = [inner.back, inner.front]
     for (const [isEnd, out, one, two] of [
-      [ends.front, [0, 0, 1], [[inner.left, inner.front], [left, front]], [[inner.right, inner.front], [right, front]]],
-      [ends.back, [0, 0, -1], [[inner.right, inner.back], [right, back]], [[inner.left, inner.back], [left, back]]],
-      [ends.left, [-1, 0, 0], [[inner.left, inner.back], [left, back]], [[inner.left, inner.front], [left, front]]],
-      [ends.right, [1, 0, 0], [[inner.right, inner.front], [right, front]], [[inner.right, inner.back], [right, back]]],
+      [ends.front, [0, 0, 1], [[groove.left, inner.front], [left, front]], [[groove.right, inner.front], [right, front]]],
+      [ends.back, [0, 0, -1], [[groove.right, inner.back], [right, back]], [[groove.left, inner.back], [left, back]]],
+      [ends.left, [-1, 0, 0], [[inner.left, behind], [left, isLeftJoint ? behind : back]], [[inner.left, before], [left, isLeftJoint ? before : front]]],
+      [ends.right, [1, 0, 0], [[inner.right, before], [right, isRightJoint ? before : front]], [[inner.right, behind], [right, isRightJoint ? behind : back]]],
     ] as const) {
       if (!isEnd) continue
       const [[x0, z0], [outX0, outZ0]] = one
@@ -168,11 +177,22 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       const [low, bottom] = [top - (out[0] === 0 ? Math.abs(outZ0 - z0) : Math.abs(outX0 - x0)), top - thickness]
       // A side of the board itself is in a groove. All others are cut wood in a hole.
       const isDirty = out[0] === 0 ? outZ0 === (out[2] > 0 ? board.front : board.back) : outX0 === (out[0] > 0 ? board.right : board.left)
-      const { edge, lip, below } = !isDirty ? CUT : out[0] === 0 ? GROOVE : END
+      if (out[0] !== 0 && isDirty) {
+        // Beside the wall, the joint gets darker together with the wood.
+        lines.slice(1).forEach(([nearZ, nearLight], line) => {
+          const [farZ, farLight] = lines[line] ?? [nearZ, nearLight]
+          const [[fromZ, from], [toZ, to]] = out[0] < 0 ? [[farZ, farLight], [nearZ, nearLight]] : [[nearZ, nearLight], [farZ, farLight]]
+          const shade = [from * JOINT_SHADE, to * JOINT_SHADE, to * JOINT_SHADE, from * JOINT_SHADE]
+          face([[outX0, low, fromZ], [outX0, low, toZ], [x0, top, toZ], [x0, top, fromZ]], shade, [x0, middleZ])
+          face([[outX0, bottom, fromZ], [outX0, bottom, toZ], [outX0, low, toZ], [outX0, low, fromZ]], shade, [x0, middleZ])
+        })
+        continue
+      }
+      const { edge, lip, below } = isDirty ? GROOVE : CUT
       face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [lip, lip, edge, edge])
       // The reader is always in front of the floor, so the lower part of a rear side is never visible.
       if (out[2] === -1 && isDirty && ends.front) continue
-      if (out[0] !== 0 && !isDirty) cutEnd(outX0, low, bottom, outZ0, outZ1)
+      if (out[0] !== 0) cutEnd(out[0] < 0 ? AWAY_SHADE : 1, outX0, low, bottom, outZ0, outZ1)
       else face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], [below, below, lip, lip])
     }
     const outer = { left, right, back, front }

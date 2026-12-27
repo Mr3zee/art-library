@@ -24,7 +24,7 @@ const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
 const SKIRTING = { height: 74, depth: 12 } as const
 /** The ash boards of the floor. The gap is between two rows, and two boards of a row meet end to end. */
-const BOARD = { width: 140, length: 1700, gap: 1.6, end: 0.4, rows: 18 } as const
+const BOARD = { width: 140, length: 1700, gap: 1.6, rows: 18 } as const
 
 /** The front of the cabinet in the room. */
 export const CABINET_FRONT_Z = WALL_Z + FROM_WALL.cabinetFront
@@ -38,7 +38,7 @@ function buildFloor({ floor, ends: { left, right } }: Ground): BufferGeometry {
     const start = left - ((row * 617) % BOARD.length)
     for (let part = 0; start + part * BOARD.length < right; part++) {
       const from = Math.max(left, start + part * BOARD.length)
-      const to = Math.min(right, start + (part + 1) * BOARD.length - BOARD.end)
+      const to = Math.min(right, start + (part + 1) * BOARD.length)
       const seed = 40 + row * 11 + part * 5
       if (to > from) layBoard(wood, { left: from, right: to, back: WALL_Z + row * BOARD.width, front: WALL_Z + (row + 1) * BOARD.width - BOARD.gap }, [], { top: floor, thickness: FLOOR_MM, seed, isAtWall: row === 0, tint: 0.93 + ((seed * 53) % 40) / 330 })
     }

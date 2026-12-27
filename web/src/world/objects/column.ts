@@ -20,6 +20,11 @@ type Point = readonly [number, number]
 const FLUTE = { step: 16, half: 5.8, deep: 4.4, count: 4, parts: 8 }
 /** The hollows of the side to the room, as distances from the wall. */
 const SIDE_FLUTES = Array.from({ length: 9 }, (_, index) => ({ at: 169 - index * 17, half: 6.2, deep: 4.4 }))
+/**
+ * How much darker the bottom of a hollow is. A reader sees the hollows of the side flat, with only one wall of each. By night no lamp gives them a
+ * shadow there, so their own shade is stronger and begins at the edge.
+ */
+const shadeOf = (deep: number, isSide: boolean) => isSide ? 1 - 0.74 * deep : 1 - 0.5 * deep ** 2
 /** Above the base, the shaft is smooth. Then each hollow starts with a round end, so high as the half of its width. */
 const FLUTE_FOOT = { y: 124, rise: 6 }
 const EDGE = 5
@@ -161,7 +166,7 @@ function shaftRows(at: (x: number, y: number, z: number) => Vector3, sign: numbe
     const { points } = shaftOutline(open)
     const { points: seen, deep } = shaftOutline(Math.max(0.2, open))
     // The light doesn't reach the bottom of a hollow, and nobody dusts it.
-    const rows = rowsOf(seen, ([x, z]) => [at(x, y, z), at(x, y, z)], turn, (index) => 1 - 0.5 * ((deep[index] ?? 0) * open) ** 2)
+    const rows = rowsOf(seen, ([x, z]) => [at(x, y, z), at(x, y, z)], turn, (index) => shadeOf((deep[index] ?? 0) * open, (seen[index]?.[1] ?? 0) < COLUMN_DEPTH - EDGE))
     // The round end of a hollow looks up a little.
     const rise = high < 1 ? Math.min(1.6, (FLUTE.deep / FLUTE_FOOT.rise) * ((1 - high) / Math.max(0.25, open))) : 0
     return { y, rows: rows.map((pair, facet) => pair.map((row, side): Row => {

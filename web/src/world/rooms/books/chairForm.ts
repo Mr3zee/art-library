@@ -124,19 +124,40 @@ function pleatAt(x: number, y: number): number {
 
 /** A button pulls the leather into a small hollow, in millimeters. */
 const DIMPLE = { deep: 4.2, wide: 5.5 }
+/** The leather is level under a button and rises only beside it. On a slope, the leather would cover a part of the button, and the rest would look like an egg. */
+const LEVEL = { under: 5.6, beside: 10 }
+
+/** The nearest button to a point of the back, and the way to it. */
+function nearestButton(x: number, y: number): { button: Point; way: number } {
+  let nearest: { button: Point; way: number } = { button: [0, 0], way: Infinity }
+  for (const button of BUTTONS) {
+    const way = Math.hypot(x - button[0], y - button[1])
+    if (way < nearest.way) nearest = { button, way }
+  }
+  return nearest
+}
 
 /** From a point of the back to the nearest button. */
-export const toButton = (x: number, y: number) => Math.min(...BUTTONS.map(([buttonX, buttonY]) => Math.hypot(x - buttonX, y - buttonY)))
+export const toButton = (x: number, y: number) => nearestButton(x, y).way
 
 /** How far the leather of the back comes out at a point. It is deep at the buttons, and shallow folds go from one to the next. */
 export function puffAt(x: number, y: number): number {
+  const { button, way } = nearestButton(x, y)
+  const share = Math.min(1, Math.max(0, (LEVEL.beside - way) / (LEVEL.beside - LEVEL.under)))
+  const level = share * share * (3 - 2 * share)
+  const free = level < 1 ? foldsAt(x, y) : 0
+  return free + ((level > 0 ? foldsAt(...button) : 0) - free) * level - DIMPLE.deep * Math.exp(-((way / DIMPLE.wide) ** 2))
+}
+
+/** The folds and the filling between them, without the buttons. */
+function foldsAt(x: number, y: number): number {
   const [u, v] = [x / TUFT.x + (y + TUFT.low) / TUFT.y, x / TUFT.x - (y + TUFT.low) / TUFT.y]
   const [a, b] = [Math.abs(Math.sin(Math.PI * u)), Math.abs(Math.sin(Math.PI * v))]
   const { inside } = insideTufts(x, y)
   const share = Math.min(1, Math.max(0, (PLEATS.from - inside) / (PLEATS.from - PLEATS.full)))
   const quilted = 0.42 * foldAt(a) * foldAt(b) + 0.58 * ((a * a + b * b) / 2) ** 0.4
   const puff = quilted + (pleatAt(x, y) - quilted) * share * share * (3 - 2 * share)
-  return -4 + Math.sqrt(1 - (1 - Math.min(1, Math.max(0, inside) / 18)) ** 2) * (16 + puff * 13) - DIMPLE.deep * Math.exp(-((toButton(x, y) / DIMPLE.wide) ** 2))
+  return -4 + Math.sqrt(1 - (1 - Math.min(1, Math.max(0, inside) / 18)) ** 2) * (16 + puff * 13)
 }
 
 /** How far a point is inside of the outline of the tufted part, and the direction from the outline to the outside. */

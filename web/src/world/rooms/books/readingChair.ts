@@ -128,7 +128,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75), (_, y) => 0.95 + 0.5 * Math.min(1, Math.max(0, (y - roll.height + 40) / 34)) ** 1.5)
+    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3, 20)), at(x, low, -75), (_, y) => 0.95 + 0.95 * Math.min(1, Math.max(0, (y - roll.height + 40) / 34)) ** 1.5)
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   const seat = chain(at(0, low + 62 + SEAT.height / 2, 14), turnX(0.02))
@@ -136,7 +136,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   add(pad(SEAT), seat, (x, y, z) => {
     if (y < SEAT.height / 2 - 1) return 1.05
     const [across, along] = [Math.abs(x) / (SEAT.width / 2), Math.abs(z) / (SEAT.depth / 2)]
-    return 0.9 + 0.5 * Math.max(0, 1 - Math.max(across, along) ** 2.4) + 0.14 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.07 + 2)
+    return 0.95 + 0.85 * Math.max(0, 1 - Math.max(across, along) ** 2.4) + 0.14 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.07 + 2)
   })
   const seam = roundOutline(SEAT.width - 5, SEAT.depth - 5, SEAT.round - 2.5, 8)
   for (const y of [SEAT.height / 2 - 4, 4 - SEAT.height / 2]) add(cord([...seam, ...seam.slice(0, 1)], (x, z) => [x, y, z], 2.2), seat, 0.95)
@@ -211,7 +211,7 @@ function addOpenBook(cover: SolidBuilder, pages: SolidBuilder, brass: SolidBuild
 /** The end of the room beside the shelves of the wishlist: a place to read. */
 export const readingChair: Extension = {
   build: (middle, { floor }, materials): Piece[] => {
-    const { wood, brass, footShade } = materials
+    const { wood, footShade } = materials
     const parts = { leather: new SolidBuilder(), wood: new SolidBuilder(), brass: new SolidBuilder() }
     const [cover, pages] = [new SolidBuilder(), new SolidBuilder()]
     const chair = new Matrix4().compose(new Vector3(middle + PLACES.chair.x, floor, PLACES.chair.z), new Quaternion().setFromEuler(new Euler(0, CHAIR.turn, 0)), new Vector3(1, 1, 1))
@@ -227,7 +227,7 @@ export const readingChair: Extension = {
       { geometry: parts.leather.build(), material: paintNamed(materials, 'leather'), name: 'chair' },
       { geometry: parts.wood.build(), material: wood, name: 'chair' },
       // The nails, the wheels, and the leaves stand in the shadow of the leather and of the cover, so they need none of their own.
-      { geometry: parts.brass.build(), material: brass, name: 'chair', castsShadow: false },
+      { geometry: parts.brass.build(), material: paintNamed(materials, 'nails'), name: 'chair', castsShadow: false },
       { geometry: cover.build(), material: paintNamed(materials, 'cover'), name: 'chair' },
       { geometry: pages.build(), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
       { geometry: shades, material: footShade, castsShadow: false, receivesShadow: false },

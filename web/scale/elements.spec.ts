@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { ELEMENTS } from '../catalog/elements.ts'
 import { drawFrames } from '../catalog/frames.ts'
-import { addStand, crop, frame, rectOf, select, setGround } from '../catalog/shots.ts'
+import { addStand, crop, frame, openDesk, rectOf, select, setGround, shootElement } from '../catalog/shots.ts'
 import type { WorldElement } from '../catalog/types.ts'
 import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.ts'
 
@@ -75,6 +75,25 @@ for (const id of ['books-lever', 'paper-find-card']) {
     await expectSame(page, first, second)
   })
 }
+
+test('the pointer is on its element in the picture of the day and of the night', async ({ page, browser, baseURL, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit can\'t write the WebP pictures of the catalog, which takes them with Firefox.')
+  if (!baseURL) throw new Error('There is no server.')
+  const drawers = find('books-drawers')
+  const states = drawers.states.filter(({ name }) => name === 'One drawer, shut' || name === 'Under the pointer')
+  const { shots, errors } = await shootElement(browser, baseURL, await openDesk(page.context()), { ...drawers, states, motions: [] })
+  expect(errors).toEqual([])
+  const pictureOf = (name: string) => {
+    const file = shots.files.get(name)
+    if (!file) throw new Error(`There is no picture ${name}.`)
+    return file
+  }
+  // The drawer comes out a little under the pointer. In the night, the last thing that moved was the lamp.
+  for (const light of ['day', 'night']) {
+    const found = await compare(page, pictureOf(`one-drawer-shut-front-${light}.webp`), pictureOf(`under-the-pointer-front-${light}.webp`))
+    expect(found.count, light).toBeGreaterThan(MOST_VALUES * 5)
+  }
+})
 
 test('the catalog records the same frame of a motion each time', async ({ page }) => {
   const element = find('books-bell')

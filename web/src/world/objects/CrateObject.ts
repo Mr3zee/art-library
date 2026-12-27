@@ -187,12 +187,9 @@ export class CrateObject implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
-    // Nobody sees the bottom, and the ring is thin, so they throw no shadow.
+    // The ring is thin, so it throws no shadow. The bottom throws one: without it, the lamp shines through the crate and makes light spots on the floor under it.
     this.ringMesh.castShadow = false
-    for (const board of [this.closed, ...this.boards]) {
-      board.castShadow = false
-      board.userData[SOLID] = true
-    }
+    for (const board of [this.closed, ...this.boards]) board.userData[SOLID] = true
     this.placeRing()
     const low = new Vector3(room.crate.x - width / 2, room.floor, BACK)
     const high = new Vector3(room.crate.x + width / 2, room.floor + height, BACK + DEPTH)

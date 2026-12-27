@@ -21,6 +21,12 @@ const slats = [
 /** The shade of the drum goes so far below it, in pixels. It is higher than the rail, so the rail gets dark from its upper edge down. */
 const SHADE = 170
 
+/**
+ * The fibers of the rail. The browser draws them in the size of the screen, so they are sharp beside the brass on each screen. The picture of the wood is
+ * so much larger there that it has only the soft figure.
+ */
+const FIBERS = '<svg width="100%" height="100%"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".006 .6" numOctaves="3"/><feColorMatrix values="0 0 0 0 .01 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.62"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>'
+
 /** Without the app, the paper with the link to try again comes after this time. */
 const LIMIT_S = 20
 
@@ -85,7 +91,7 @@ export function firstPicture(): Plugin {
 /** @param hasChoice the page knows both signs of progress */
 export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
   const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
-  const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
+  const things = `${plate()}<i class="first-rail">${FIBERS}<i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
   const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
   return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '') + curtainStyles(tokens)).replace(/\s*\n\s*/g, '').replace(/([:;,{]) +/g, '$1').replace(/;? *}/g, '}').replace(/ \/ /g, '/').replace(/([ (,:-])0\./g, '$1.')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${curtain()}${note()}</div>`
 }
@@ -118,7 +124,7 @@ function styles(tokens: Tokens): string {
     .first-leaks > i { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${slat}); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000); opacity: 0.8; }
     .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + SHADE)}; background: linear-gradient(#050201f5, #050201c7 14%, #0502018c 30%, #0502014d 50%, #0502011f 74%, #0000); }
     .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
-    .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / calc(2080 * var(--u)) calc(${String(SLATS.count * 92)} * var(--u)); box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
+    .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / calc(1300 * var(--u)) calc(${String(SLATS.count * 57)} * var(--u)); box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
     .first-gauge { left: 50%; top: calc(13 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(19 * var(--u)); translate: -50% 0; border-radius: 3px; background:
       radial-gradient(circle at calc(8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
       radial-gradient(circle at calc(100% - 8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
@@ -157,12 +163,12 @@ const brassOf = (id: string) => `<linearGradient id="${id}" x2="0" y2="1"><stop 
 
 function plate(): string {
   const screws = [14, 236].map((x) => `<circle cx="${String(x)}" cy="37" r="4.2" fill="#c99b4b" stroke="#4d3510"/><path d="M${String(x - 3)} 35l6 4" stroke="#3a260a" stroke-width="1.4"/>`).join('')
-  const text = (y: number, fill: string) => `<text x="125" y="${String(y)}" text-anchor="middle" font-family="Georgia,serif" font-size="25" letter-spacing="2" fill="${fill}">Art Library</text>`
-  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brassOf('first-brass')}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.5" y="8.5" width="199" height="57" rx="3" fill="none" stroke="#4d3510" stroke-opacity=".7"/><path d="M26 66.500h198" stroke="#f3d998" stroke-opacity=".5"/>${screws}${text(47, '#f3d99899')}${text(46, '#2c1c07')}</svg>`
+  const text = (y: number, fill: string) => `<text x="125" y="${String(y)}" fill="${fill}">Art Library</text>`
+  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brassOf('first-brass')}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.5" y="8.5" width="199" height="57" rx="3" fill="none" stroke="#4d3510b3"/><path d="M26 66.5h198" stroke="#f3d99880"/>${screws}<g text-anchor="middle" font-family="Georgia,serif" font-size="25" letter-spacing="2">${text(47, '#f3d99899')}${text(46, '#2c1c07')}</g></svg>`
 }
 
 const pull = () =>
-  `<svg class="first-pull" viewBox="0 0 132 34"><defs><linearGradient id="first-cup" x2="0" y2="1"><stop stop-color="#7a5620"/><stop offset=".16" stop-color="#d9b25e"/><stop offset=".3" stop-color="#fff1c4"/><stop offset=".4" stop-color="#cf9f48"/><stop offset=".72" stop-color="#7d5822"/><stop offset="1" stop-color="#3d290c"/></linearGradient><linearGradient id="first-turn"><stop stop-color="#2a1a05" stop-opacity=".75"/><stop offset=".2" stop-color="#2a1a05" stop-opacity="0"/><stop offset=".8" stop-color="#2a1a05" stop-opacity="0"/><stop offset="1" stop-color="#2a1a05" stop-opacity=".8"/></linearGradient></defs><rect x="1" y="1" width="130" height="9" rx="2.500" fill="url(#first-brass)" stroke="#3d290c"/>${[8, 124].map((x) => `<circle cx="${String(x)}" cy="5.500" r="2.600" fill="#d5ab58" stroke="#4d3510"/><path d="M${String(x - 2)} 6.500l4-2" stroke="#3a260a"/>`).join('')}<path d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z" fill="url(#first-cup)" stroke="#3d290c"/><path d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z" fill="url(#first-turn)"/><path d="M25 27q41 6 82 0-6 5-14 5.500-27 2-54 0Q31 32 25 27z" fill="#120901"/><path d="M26 27.500q40 5.500 80 0" stroke="#f0cf86" stroke-width="1.200" fill="none"/></svg>`
+  `<svg class="first-pull" viewBox="0 0 132 34"><defs><path id="cup" d="M16 4q50-5 100 0 4 14-9 23-41 6-82 0Q12 18 16 4z"/><linearGradient id="first-cup" x2="0" y2="1"><stop stop-color="#7a5620"/><stop offset=".16" stop-color="#d9b25e"/><stop offset=".3" stop-color="#fff1c4"/><stop offset=".4" stop-color="#cf9f48"/><stop offset=".72" stop-color="#7d5822"/><stop offset="1" stop-color="#3d290c"/></linearGradient><linearGradient id="first-turn"><stop stop-color="#2a1a05" stop-opacity=".75"/><stop offset=".2" stop-color="#2a1a05" stop-opacity="0"/><stop offset=".8" stop-color="#2a1a05" stop-opacity="0"/><stop offset="1" stop-color="#2a1a05" stop-opacity=".8"/></linearGradient></defs><rect x="1" y="1" width="130" height="9" rx="2.5" fill="url(#first-brass)" stroke="#3d290c"/>${[8, 124].map((x) => `<circle cx="${String(x)}" cy="5.5" r="2.6" fill="#d5ab58" stroke="#4d3510"/><path d="M${String(x - 2)} 6.500l4-2" stroke="#3a260a"/>`).join('')}<use href="#cup" fill="url(#first-cup)" stroke="#3d290c"/><use href="#cup" fill="url(#first-turn)"/><path d="M25 27q41 6 82 0-6 5-14 5.5-27 2-54 0Q31 32 25 27z" fill="#120901"/><path d="M26 27.500q40 5.5 80 0" stroke="#f0cf86" stroke-width="1.2" fill="none"/></svg>`
 
 /** A link to the page itself loads it again, also without a script. */
 const note = () =>
