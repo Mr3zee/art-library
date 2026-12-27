@@ -47,6 +47,16 @@ function partsOf(text: string, isBrokenAtSigns: boolean): { part: string; space:
 }
 
 /**
+ * The part of its size that a text needs so that its longest word fits into the width, from `least` to 1.
+ *
+ * @param measure the width of a text in its full size
+ */
+export function shareForWords(text: string, width: number, least: number, measure: (text: string) => number): number {
+  const longest = Math.max(...partsOf(text, true).map(({ part }) => measure(part)))
+  return Math.max(least, Math.min(1, width / longest))
+}
+
+/**
  * Breaks a text into lines of a similar length. The last line has an ellipsis when the text is too long.
  *
  * @param count the largest number of lines

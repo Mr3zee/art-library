@@ -4,8 +4,11 @@ import { fontFamilies } from '../../design/fonts.ts'
 import { colorsOfBook } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { surnames } from './text.ts'
-import { breakLines, directionOf, remember, shorten } from './textFit.ts'
+import { breakLines, directionOf, remember, shareForWords, shorten } from './textFit.ts'
 import { toCapitals } from '../../texts/Formats.ts'
+
+/** A long word makes the title smaller, down to this part of its size. Only a longer one loses letters. */
+const LEAST_TITLE = 0.6
 
 /** Draws the front of a book without a picture: a frame with the title and the author. The cloth isn't a part of it. */
 export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pixelWidth: number, pixelHeight: number) {
@@ -29,8 +32,9 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   const title = isUppercase ? toCapitals(book.title) : book.title
-  const size = tokens['size.cover-title']
-  const lines = breakLines(title, room, 5, setFont(title, size))
+  const usual = tokens['size.cover-title']
+  const size = usual * shareForWords(title, room, LEAST_TITLE, setFont(title, usual))
+  const lines = breakLines(title, room, 5, setFont(title, size), true)
   lines.forEach((line, index) => {
     context.fillText(line, middle, height * 0.3 + (index - (lines.length - 1) / 2) * size * 1.2)
   })
