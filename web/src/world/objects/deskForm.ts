@@ -162,13 +162,19 @@ export function addThroat(brass: SolidBuilder) {
   }
 }
 
-/** The rail as [distance to its middle, y]: a flat strip on the wood with a round bead for the shoe that runs on it. */
-const RAIL_SIDE = [[DESK.rail.base, -0.05], [DESK.rail.base, 0.25], [4.7, 0.4], [1.95, 0.45], [DESK.rail.bead, 0.75], [1.42, 1.15], [0.95, 1.52]] as const
+/** One side of the rail as [distance to its middle, y]: a flat strip on the wood, and a round bead on it for the shoe that runs there. */
+const STRIP = [[DESK.rail.base, -0.05], [DESK.rail.base, 0.25], [4.7, 0.4]] as const
+const BEAD_ON_STRIP = [[DESK.rail.bead, 0.4], [DESK.rail.bead, 0.8], [1.42, 1.15], [0.95, 1.52], [0, DESK.rail.height]] as const
 
 /** The rail along the desk top, with a block at each end that stops what runs on it. */
 export function addRail(brass: SolidBuilder) {
-  const { left, right, z, height, base, stop } = DESK.rail
-  brass.molding([...RAIL_SIDE.map(([away, y]) => [z + away, y] as const), [z, height], ...RAIL_SIDE.map(([away, y]) => [z - away, y] as const).reverse()], left - stop, right + stop, 887)
+  const { left, right, z, base, stop } = DESK.rail
+  // Two pieces: the collision check sees each one as solid from its front to its back.
+  for (const side of [STRIP, BEAD_ON_STRIP]) {
+    const front = side.map(([away, y]) => [z + away, y] as const)
+    const back = side.filter(([away]) => away > 0).map(([away, y]) => [z - away, y] as const)
+    brass.molding([...front, ...back.reverse()], left - stop, right + stop, 887)
+  }
   for (const [from, middle] of [[left - stop, left - stop / 2], [right, right + stop / 2]] as const) {
     brass.block({ x: from, y: 0, z: z - base - 0.8, width: stop, height: 5.4, depth: 2 * base + 1.6, bevel: 1.1, grain: 'z', seed: 889 })
     addScrewOnTop(brass, middle, 5.4, z, 1.9, 0.6)

@@ -118,7 +118,12 @@ function solidsOf(root: Object3D, isIncluded: (mesh: Mesh) => boolean): Box3[] {
     const { geometry, matrixWorld } = object as Mesh
     const corners = cornersOf(geometry).map((corner) => corner.applyMatrix4(matrixWorld))
     const parts = (geometry.userData['parts'] as { start: number; end: number; back?: number }[] | undefined) ?? [{ start: 0, end: corners.length }]
-    for (const { start, end } of parts) boxes.push(new Box3().setFromPoints(corners.slice(start, end)))
+    for (const { start, end, back } of parts) {
+      const box = new Box3().setFromPoints(corners.slice(start, end))
+      // A molding is solid up to its back, as in `collisions.ts`.
+      if (back !== undefined) box.min.z = Math.min(box.min.z, back + matrixWorld.elements[14])
+      boxes.push(box)
+    }
   })
   return boxes
 }
