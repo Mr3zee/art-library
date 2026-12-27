@@ -17,20 +17,13 @@ export const ON_FLOOR: readonly Point[] = [onSleeve(PLUG.sleeve - 6), onSleeve(P
 const RISES: readonly Point[] = [[189, 9, -143], [181.5, 25, -150], [177.6, 52, -156], [176.6, 92, -161], [177.2, 142, -165], [177, 196, -167]]
 
 /** A smooth line through the points. Between two of them, the curve can swing below them, and the floor holds it there. */
-class CableLine extends CatmullRomCurve3 {
-  constructor(points: readonly Point[]) {
-    super(points.map((point) => new Vector3(...point)), false, 'centripetal')
-  }
-
-  override getPoint(share: number, target?: Vector3): Vector3 {
-    const point = super.getPoint(share, target)
-    point.y = Math.max(LIES, point.y)
-    return point
-  }
+const lineOf = (points: readonly Point[]) => {
+  const line = new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, 'centripetal')
+  return new CatmullRomCurve3(line.getSpacedPoints(120).map(({ x, y, z }) => new Vector3(x, Math.max(LIES, y), z)), false, 'centripetal')
 }
 
 /** The complete cable. @param end the last points, at the projector */
-export const floorCable = (end: readonly Point[]): BufferGeometry => new TubeGeometry(new CableLine([...ON_FLOOR, ...RISES, ...end]), 220, CABLE_RADIUS, 16)
+export const floorCable = (end: readonly Point[]): BufferGeometry => new TubeGeometry(lineOf([...ON_FLOOR, ...RISES, ...end]), 220, CABLE_RADIUS, 16)
 
 /** How far the soft shadow of a thing on the floor goes, from its middle, and how high it lies above the floor. */
 const SHADE = { cable: 8.5, socket: 15, above: 0.5 } as const
@@ -43,7 +36,7 @@ export function contactShade(): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
-  const line = new CableLine([...ON_FLOOR, ...RISES.slice(0, 1)])
+  const line = lineOf([...ON_FLOOR, ...RISES.slice(0, 1)])
   const parts = 90
   for (let part = 0; part <= parts; part++) {
     const [{ x, y, z }, way] = [line.getPointAt(part / parts), line.getTangentAt(part / parts)]
