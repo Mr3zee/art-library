@@ -87,6 +87,13 @@ export class CartSign implements Body {
       this.papers.push(paper)
       this.board.add(paper)
     })
+    this.showBack()
+  }
+
+  /** The board hides the words on its back until it turns. */
+  private showBack() {
+    const [, back] = this.papers
+    if (back) back.visible = this.board.rotation.x !== 0
   }
 
   refuse(isRefused: boolean) {
@@ -99,6 +106,7 @@ export class CartSign implements Body {
     const isTurning = this.turn.step(seconds)
     const isComing = this.near.step(seconds)
     this.board.rotation.x = this.turn.value
+    this.showBack()
     const larger = (NEAR.scale - 1) * this.near.value
     this.group.scale.setScalar(1 + larger)
     // Its lower end stays above the books.
