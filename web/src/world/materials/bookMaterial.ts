@@ -693,7 +693,8 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           // A lying item has only air or the next item over it, and no neighbor along its cover.
           float isSide = (uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35) * (1.0 - 0.75 * lies);
           float occlusion = occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, lies), back), uSpace, isSide, uKind < ${String(RIBBON)} ? 0.8 * lies * vCan.y : 0.0);
-          if (uKind == ${String(COVER)} && vPart > 0.5) occlusion = max(occlusion, 0.3 * exp(back / 160.0));
+          // The reader sees a side only where no neighbor covers it, at the end of a row or above a lower book, so the light of the room gets there.
+          if (uKind == ${String(COVER)} && vPart > 0.5) occlusion = max(occlusion, 0.65 * exp(back / 260.0));
           occlusion = mix(occlusion, 1.0, isOpen);
           // The joint beside the spine is a deep groove.
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
@@ -716,7 +717,8 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           // more at its upper end. Its weak spots come from the paper.
           if (uKind == ${String(COVER)} && uCase.z > 0.5 && vPart > 0.5 && vPart < 500.0) {
             float flatAngle = 1.0 - abs(dot(nonPerturbedNormal, normalize(vViewPosition)));
-            vec3 ofRoom = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.02));
+            // The limit is below the darkest cover: a higher one takes the gloss from the covers that need it most.
+            vec3 ofRoom = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.0005));
             float upper = smoothstep(0.0, 1.0, vInBook.y / vBookSize.y);
             reflectedLight.indirectSpecular += ofRoom * (0.08 + 0.18 * flatAngle * flatAngle * flatAngle) * (0.2 + 1.2 * upper) * (0.55 + 0.9 * detail.r) * (1.0 - print);
           }
