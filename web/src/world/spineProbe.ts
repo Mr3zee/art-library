@@ -45,7 +45,7 @@ export function readLetters(engine: Engine, least: number): SpineLetters[] {
   const transform = new Matrix4()
   return field.visible.flatMap(({ place, matrix, size, mode, hasText }): SpineLetters[] => {
     const { book } = place
-    const top = (place.area === 'cart' ? engine.cart.top : room.opening.top) - place.board * room.row + engine.travels[place.area].position
+    const top = field.floorOf(place) + room.space
     const [low, high] = place.area === 'cart' ? [engine.cart.bottom, engine.cart.top] : [room.opening.bottom, room.opening.top]
     // A part of a board at the edge of the opening isn't visible.
     if (mode !== 'shelf' || !hasText || top > high + 1 || top - room.row < low - 1) return []

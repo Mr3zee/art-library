@@ -7,7 +7,7 @@ import type { CoverShelf } from '../books/CoverShelf.ts'
 import type { ItemField } from '../books/ItemField.ts'
 import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
 import { smooth, type Pose } from '../books/pose.ts'
-import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
+import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
@@ -622,7 +622,7 @@ export class OpenCase implements OpenItem {
     const { thickness, height, depth } = this.size
     const upWay = this.isCrated ? UP_WAY_OF_CRATE : 0
     const up = this.isCrated ? smooth(0, upWay, way) * (Math.max(0, field.crateTop - start.y) + thickness * Math.sin(Math.abs(start.lean))) : 0
-    const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
+    const near = this.isCrated ? BEFORE_CRATE_MM : field.clearOf(home.itemId)
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
     const level = this.levelOf(plan)
@@ -655,7 +655,7 @@ export class OpenCase implements OpenItem {
     this.placeCard(plan)
     hand.can.updateMatrixWorld()
     const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
-    const isInRow = !this.isCrated && place !== undefined && field.isInView(home.itemId) && way < OUT_WAY + 0.1 && ((turn === 0 && box.position.z - depth < 0) || !this.isOpen)
+    const isInRow = !this.isCrated && place !== undefined && field.isInView(home.itemId) && way < OUT_WAY + 0.1 && ((turn === 0 && box.position.z - depth < field.ledgeOf(place).z) || !this.isOpen)
     field.setPulled({
       inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: Math.min(top - bottom, height), isFixed: true } : null,
       y: start.y,
