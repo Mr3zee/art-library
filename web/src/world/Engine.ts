@@ -949,7 +949,8 @@ export class Engine {
     this.root.add(extra.group)
     if (this.density > 0) extra.print?.(this.density)
     extra.place?.()
-    this.motor.redraw()
+    // A thing that isn't in the view changes nothing in the picture.
+    if (extra.group.visible) this.motor.redraw()
     return () => {
       this.extras.delete(name)
       extra.group.removeFromParent()

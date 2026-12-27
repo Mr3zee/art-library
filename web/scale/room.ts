@@ -339,6 +339,14 @@ export const press = async (page: Page, name: string) => {
   const { x, y } = await objectOf(page, name)
   await page.mouse.click(x, y)
 }
+/** The frame around the thing with the focus, on the canvas or on a paper. A line that the reader writes on has its caret and its own line. */
+export const focusFrame = (page: Page) => page.evaluate(() => {
+  const active = document.activeElement
+  if (window.room.focusMark) return `a frame in the room, on ${active?.getAttribute('data-object') ?? 'nothing'}`
+  if (!active || active === document.body || active.matches('input') || !active.matches(':focus-visible')) return null
+  const { outlineStyle, outlineWidth } = getComputedStyle(active)
+  return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 && active.closest('.paper, .page') ? `an outline around "${active.textContent}"` : null
+})
 /** The name of the item of a label. */
 export const labelOf = async (page: Page, name: string) => (await page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` }).getAttribute('data-object')) ?? ''
 
