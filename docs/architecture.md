@@ -1754,7 +1754,8 @@ Papers in front of the reader:
   shadows (`joinWithShadow`), because each frame of the lamp draws the shadows two times.
 - The strip of the crate (`CrateStrip`, `stripRect.ts`) has its home behind the books. While it moves there or comes from there, `Papers.hasPaperBehind` holds the
   next change of the library. While it goes home, the books in the crate keep their heights and the gap stays open. A paper starts on its way in a layout
-  effect, before the room gets its new books.
+  effect, before the room gets its new books. `drawnOut.ts` has its way: the strip always goes through one line above the books, its upper edge comes to the
+  reader first, and below the lever it only slides along its own plane. Each room says with `lever.below` how low its lever ends.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
 - `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the
   words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
