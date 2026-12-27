@@ -7,7 +7,7 @@ import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
 import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
-import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
+import { isOutOfView, KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
 
 /** What the app wants at the keeper's side. */
@@ -37,6 +37,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private stops: readonly number[] = [KEEPER_SIDE.middle]
   /** The place of the board in the last step. */
   private boardWas: number | null = null
+  private isSliding = false
   private state: KeeperState = { isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }
 
   constructor(engine: Engine) {
@@ -80,11 +81,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     const before = this.state
     this.state = state
     this.key.tag.setTag(state.tag)
-    if (before.isAtKeeper !== state.isAtKeeper) {
-      // The shoe of the board slides on the rail.
-      playSound('slide-out', { weight: 0.2 })
-      this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
-    }
+    if (before.isAtKeeper !== state.isAtKeeper) this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
     if (before.isKeeper !== state.isKeeper) this.desk.wakeGuest()
   }
 
@@ -145,13 +142,19 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     const { way } = this.key
     if (!way.isAtRest) return true
     // A new key waits until the card is down. A key that has to go doesn't wait: the card makes way for it.
-    if (this.state.isKeeper) return way.value === 0 && this.desk.cards.isAllGone && this.desk.walk.isHome
+    if (this.state.isKeeper) return this.isAwaited
     return way.value === 1
   }
 
-  /** The board goes along with the walk from its place beside the card. */
+  /** The board isn't on the desk yet, and nothing is in its way. */
+  private get isAwaited(): boolean {
+    const { cards, walk } = this.desk
+    return this.state.isKeeper && this.key.way.value === 0 && cards.isAllGone && walk.x === 0
+  }
+
+  /** The board goes along with the walk from its place beside the card, so a board that comes is there first. */
   get canWalk(): boolean {
-    return this.key.way.isAtRest
+    return this.key.way.isAtRest && !this.isAwaited
   }
 
   get isMoving(): boolean {
@@ -167,17 +170,27 @@ export class KeeperSide implements RoomExtra, DeskGuest {
       if (desk.edge === null || this.engine.isBeforeFirstPicture) {
         way.jump(goal)
         this.boardWas = null
-      } else if (!way.isAtRest || (desk.cards.isAllGone && desk.walk.isHome)) way.aim(goal)
+      } else if (!way.isAtRest || (goal === 0 && desk.cards.isAllGone && desk.walk.isHome)) way.aim(goal)
+      // The hook of the cord goes to the board first, and then the cord goes with the board.
+      else if (this.isAwaited && desk.rail.reach(key.away - KEY_PLACE.halfWidth)) way.aim(goal)
     }
     way.step(seconds)
+    // Nobody sees the rest of the way, and the card comes only when the key and its board are gone.
+    if (goal === 0 && !way.isAtRest && way.target === 0 && isOutOfView(key.boardX, key.away)) way.jump(0)
     // The board has its new place after the last step, see `show`.
-    key.swing(seconds, seconds > 0 && this.boardWas !== null ? (key.boardX - this.boardWas) / seconds : 0)
+    const moved = this.boardWas === null ? 0 : key.boardX - this.boardWas
+    key.swing(seconds, seconds > 0 ? moved / seconds : 0)
     this.boardWas = key.boardX
+    // The shoe of the board slides on the rail.
+    if (moved !== 0 && !this.isSliding) playSound('slide-out', { weight: 0.2 })
+    this.isSliding = moved !== 0
     if (goal === 0 && way.value === 0 && desk.walk.isHome) this.onGone()
   }
 
   readonly show = () => {
-    this.key.apply(keyShare(this.stops, this.desk.walk.x))
+    const { key, desk } = this
+    key.apply(keyShare(this.stops, desk.walk.x))
+    if (key.way.value > 0) desk.rail.carry({ left: key.boardX - KEY_PLACE.halfWidth, right: key.boardX + KEY_PLACE.halfWidth })
   }
 
   /** The keeper's side goes along with the desk top. */
@@ -215,7 +228,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   probe() {
     const { way, metal, boardX } = this.key
     const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
-    return { stops: this.stops, way: way.value, x: boardX, metal: { min: box.min.toArray(), max: box.max.toArray() } }
+    return { stops: this.stops, way: way.value, x: boardX, rail: this.desk.rail.probe(), metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {

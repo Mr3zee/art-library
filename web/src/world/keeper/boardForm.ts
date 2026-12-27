@@ -4,6 +4,7 @@ import { layFelt } from '../objects/feltCap.ts'
 import { addGrain } from '../objects/paperSheet.ts'
 import { at, facing } from '../objects/parts.ts'
 import { nearTurned } from '../objects/nearTurned.ts'
+import { addRing } from '../objects/railForm.ts'
 import { extrude, tube } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
@@ -19,12 +20,12 @@ export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1 } 
 export const LEAN = 0.2
 /**
  * The brass shoe below the foot. It runs on the rail of the desk: its two cheeks are beside the bead, and the bead is in the channel between them.
- * It doesn't touch the wood of the desk. `channel` is a half of its width.
+ * It doesn't touch the wood of the desk. The hook of the cord holds the ring at its left end. `channel` is a half of its width. The lip is the round front, which goes almost down to the wood and hides the gap.
  */
-export const SHOE = { width: 2 * KEY_PLACE.halfWidth, front: 9, back: -23, bottom: 0.6, roof: 1.9, top: 2.9, channel: 2.2 } as const
+export const SHOE = { width: 2 * KEY_PLACE.halfWidth, front: 9, back: -23, bottom: 0.6, roof: 1.9, top: 2.9, channel: 2.2, lip: { back: -2.1, bottom: 0.15 } } as const
 /**
  * The foot stands on the shoe: a flat slab, a lip in front of the board, and a bar behind it. The board stands on the slab, `floor` above the shoe.
- * The slab is long behind the board, because the board leans to that side. It ends in front of the pen.
+ * The slab is long behind the board, because the board leans to that side.
  */
 export const FOOT = { width: SHOE.width - 3, slab: 2.6, back: -23, front: 8, lip: { from: 1.7, height: 6.4 }, rail: { depth: 6, to: -3.6, height: 8 }, floor: 2.75 } as const
 /** The hook, with the thickness of its arm. The ring of the key lies on the arm. */
@@ -67,13 +68,29 @@ const BEVEL = 0.55
 /** The shoe on the rail. The desk top is at Y = 0. */
 export function buildShoe(): BufferGeometry {
   const brass = new SolidBuilder()
-  const { width, front, back, bottom, roof, top, channel } = SHOE
+  const { width, front, back, bottom, roof, top, channel, lip } = SHOE
   const bead = DESK.rail.z - KEY_PLACE.z
-  for (const [from, to] of [[back, bead - channel], [bead + channel, front]] as const) {
-    brass.block({ x: -width / 2, y: bottom, z: from, width, height: top - bottom, depth: to - from, bevel: 0.45, grain: 'x', seed: 891 })
+  // One soft curve from the wood to the top. A narrow bevel would be thinner than a pixel, and its light would break into dots.
+  const edge = 0.12
+  const [low, high, far, near] = [lip.bottom + edge, top - edge, lip.back + edge, front - edge]
+  const face = new Shape().moveTo(far, low).lineTo(near - 0.3, low).quadraticCurveTo(near, low, near, low + 0.4)
+  face.bezierCurveTo(near, high - 0.7, near - 0.8, high, near - 2, high).lineTo(far, high).closePath()
+  brass.add(extrude(face, width, edge, 1, 10), at(width / 2, 0, 0).multiply(new Matrix4().makeRotationY(-Math.PI / 2)), 1, 891)
+  for (const [from, to] of [[back, bead - channel], [bead + channel, lip.back + 0.1]] as const) {
+    brass.block({ x: -width / 2, y: bottom, z: from, width, height: top - bottom, depth: to - from, bevel: 0.1, grain: 'x', seed: 891 })
   }
   brass.block({ x: 0.6 - width / 2, y: roof, z: bead - channel - 1, width: width - 1.2, height: top - roof, depth: 2 * channel + 2, bevel: 0.1, grain: 'x', seed: 891 })
-  return brass.build()
+  addRing(brass, -width / 2, top - 0.2, DESK.rail.cord, bead)
+  const shoe = brass.build()
+  // The shoe is polished by the rail. Lines and dull spots on such a low, wide front would look like the grain of wood.
+  const picture = shoe.getAttribute('uv')
+  // Its ends look to the dark sides of the room, so they are polished more.
+  const [tint, normal] = [shoe.getAttribute('tint'), shoe.getAttribute('normal')]
+  for (let index = 0; index < picture.count; index++) {
+    picture.setXY(index, 0.5, 0.5)
+    tint.setX(index, tint.getX(index) * (1 + 2 * Math.abs(normal.getX(index))))
+  }
+  return shoe
 }
 
 /** The foot of the board. Its lower side is on the shoe, and the lower edge of the board is above Z = 0. */

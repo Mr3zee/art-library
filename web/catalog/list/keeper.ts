@@ -20,6 +20,8 @@ const loseRole: Drive = (page) => page.evaluate(() => {
   keeper.update = () => { update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }) }
   keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
+/** `loseRole` keeps the hidden board as the guest of the desk. In the product it leaves then, and the weight draws the empty hook to its wheel. */
+const letBoardLeave: Drive = (page) => page.evaluate(() => { window.room.engine.objects.desk.setGuest(null) })
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
 const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, (page: Page) => page.evaluate((tag) => {
   ;(window.room.engine.extras.get('keeper') as unknown as { key: { tag: { setTag: (tag: string) => void } } }).key.tag.setTag(tag)
@@ -35,6 +37,19 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key') },
       { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK, parts: [...ON_DESK.parts, 'objects.deskBell'] },
       { name: 'Goes out of the view', how: 'The account is no administrator any more.', before: atDesk, play: loseRole, ...ON_DESK },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-rail', name: 'Rail of the desk with its cord, its pulley, and its catch', files: ['world/objects/RailRun.ts', 'world/objects/railForm.ts', 'world/objects/DeskWalk.ts'], parts: ['objects.desk.furniture', ...BOARD], turn: [30, 24],
+    context: 'Each desk has the rail, the cord, and the catch. Only the desk of an administrator has the board that runs on the rail.',
+    states: [
+      { name: 'The catch holds the board beside the card', fit: ['objects.desk.rail.pieces.tooth', 'extras.keeper.key.board.group'], near: [0.12, 0.96], go: atDesk },
+      { name: 'The cord goes over the wheel and down', fit: ['objects.desk.rail.pieces.wheel', 'extras.keeper.key.board.group'], near: [0.08, 0.93], go: atKeeper },
+      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], go: inTurn(atDesk, loseRole, letBoardLeave) },
+    ],
+    motions: [
+      { name: 'The catch lets the board go', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
+      { name: 'The reader draws the board back into the catch', how: 'Press the brass key again.', before: atKeeper, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
     ],
   },
   {

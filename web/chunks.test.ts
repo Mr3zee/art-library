@@ -13,7 +13,7 @@ const FIRST: Limits = {
   index: [8.9, 4.3],
   design: [22.2, 7.1],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [402.2, 142.6],
+  World: [414.5, 147.2],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [160.3, 61],
   /** The objects that more than one room has. */
@@ -35,7 +35,7 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [70.7, 24.2],
   /** Only a reader with films loads it. */
-  filmRoom: [133.8, 51.4],
+  filmRoom: [135.9, 52],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
   filmParts: [15.8, 6.7],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
