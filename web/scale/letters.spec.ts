@@ -160,6 +160,11 @@ for (const { room, isSeries, thing, papers } of [
     release()
     // Nothing else happens in the room: the file is the only reason for a new picture.
     for (const paper of papers) await expect.poll(async () => (await readPictures(page, itemId))[paper] === before[paper], `The paper "${paper}" keeps the letters of the system.`).toBe(false)
+    // The italic letters of the authors are the last file.
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
+    })
     await rest(page)
     await restTexts(page)
     const late = await readPictures(page, itemId)

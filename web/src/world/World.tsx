@@ -248,8 +248,12 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const arrivedFonts = useArrivedFonts()
-  // The picture of an open page in the 3D scene gets the letters that its elements have now.
-  useEffect(() => { page.current?.paint() }, [arrivedFonts])
+  // The picture of an open page in the 3D scene gets the letters that its elements have now. The papers measure their lines first, and that can take
+  // words such as "More below" away.
+  useEffect(() => {
+    const request = requestAnimationFrame(() => { page.current?.paint() })
+    return () => { cancelAnimationFrame(request) }
+  }, [arrivedFonts])
   const labelActions = useLabels(shelves, shelvesModel, announce)
   const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem, catalog: catalog.problem }, announce)
   useItemNews(openBook.card, openBook.isSeries ? SERIES_WORDS : isFilm ? FILM_WORDS : BOOK_WORDS, announce)
