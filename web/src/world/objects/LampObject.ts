@@ -13,6 +13,7 @@ import {
   Vector3,
   type BufferGeometry,
   type IUniform,
+  type Material,
   type Scene,
 } from 'three'
 import { tokens } from '../../design/design.ts'
@@ -58,6 +59,20 @@ const SWING_SECONDS = tokens['motion.lamp'] / 3300
 const SWING_DAMPING = 0.2
 /** The chain: the balls hang on a wire, and the space between two of them is smaller than a ball. */
 const CHAIN = { step: 2.7, ball: 1.12, wire: 0.42 }
+/**
+ * A mesh that also draws the shadows of its neighbors, so the shadow of the complete lamp is one drawing. The neighbors must not move on their own.
+ */
+function withShadowOf(own: BufferGeometry, others: readonly BufferGeometry[], material: Material): Mesh {
+  const count = (own.getIndex() ?? own.getAttribute('position')).count
+  const mesh = new Mesh(joinGeometries([own, ...others]), material)
+  const { geometry } = mesh
+  geometry.setDrawRange(0, count)
+  mesh.castShadow = true
+  mesh.onBeforeShadow = () => { geometry.setDrawRange(0, Infinity) }
+  mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }
+  return mesh
+}
+
 /** The pointer touches the chain, and it sways by this speed. */
 const TOUCH_SPEED = 1.1
 /** The start speed that pulls the cord as far as the token. */
@@ -182,12 +197,7 @@ export class LampObject implements Body {
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
     const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse()).translate(0, -drop, 0)
-    const shade = new Mesh(
-        shape([...outside, [radius, -height]]),
-        materials.enamel,
-      )
     body.add(
-      shade,
       // The white enamel is rolled around the rim, also on its inner side: a reader who looks up sees the far rim from there.
       new Mesh(
         shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius + 0.2, -height - 3.1], [radius - 1.1, -height - 2.8], [radius - 1.7, -height - 1.8], [radius - 1.4, -height - 0.8], [radius - 0.8, -height - 0.2]]),
@@ -210,8 +220,9 @@ export class LampObject implements Body {
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), at(0, -drop, 0))
-    const [fitting, cord] = [new Mesh(brass.build(), materials.brass), new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord)]
-    body.add(fitting, cord)
+    const [fitting, cord] = [brass.build(), braid(12, GRIP.hole + 0.4 - drop)]
+    const shade = withShadowOf(shape([...outside, [radius, -height]]), [fitting, cord], materials.enamel)
+    body.add(shade, new Mesh(fitting, materials.brass), new Mesh(cord, materials.cord))
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / CHAIN.step)
@@ -220,8 +231,7 @@ export class LampObject implements Body {
     chain.add(turned(KNOB), at(0, -CORD_MM, 0))
     const string = new Mesh(chain.build(), materials.hand)
     this.string.add(string)
-    // All of the lamp has a shadow on the wall, by day and at night.
-    for (const each of [shade, fitting, cord, string]) each.castShadow = true
+    string.castShadow = true
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
   }

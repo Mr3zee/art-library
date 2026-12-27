@@ -219,8 +219,8 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float branch = smoothstep(0.62, 0.54, knotReach);
       float branchRings = 0.5 + 0.5 * sin(knotReach * 46.0 + uneven * 5.0);
       color = mix(color, uDark, 0.55 * exp(-max(0.0, knotReach - 0.55) * 5.0));
-      color = mix(color, mix(uDark, uGrain, 0.2 + 0.4 * branchRings), branch * 0.85);
-      color = mix(color, uGrain, max(0.8 * exp(-pow((knotReach - 0.58) / 0.06, 2.0)), 0.9 * smoothstep(0.16, 0.05, knotReach)));
+      color = mix(color, mix(uDark, uGrain, 0.2 + 0.4 * branchRings), branch * 0.68);
+      color = mix(color, uGrain, max(0.62 * exp(-pow((knotReach - 0.58) / 0.06, 2.0)), 0.75 * smoothstep(0.16, 0.05, knotReach)));
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`
