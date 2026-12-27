@@ -1,11 +1,11 @@
-import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, TorusGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, TorusGeometry } from 'three'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
 import { addScrew, at, facing } from '../objects/parts.ts'
 import { hash } from '../../design/noise.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
 import { CARD, DOOR } from './doorPlan.ts'
-import { buildShades, type ShadeBox } from './softShade.ts'
+import { buildShades, SHADE_POINTS, type ShadeBox } from './softShade.ts'
 
 /** The door is near to the reader, so its grain is finer than the one of the bookcase. */
 const GRAIN = 1.5
@@ -26,11 +26,15 @@ const SLOPE = 17
 
 /** The rail and the wheels. The rail stays with the reader, and the wheels roll on its upper edge. */
 export const RAIL = { bottom: HALF - 46, height: 13, z: 6, depth: 4, length: DOOR.widest + 60, drop: 64 } as const
-export const WHEEL = { radius: 12.5, groove: 1.2, z: 3.4, depth: 9.2 } as const
+export const WHEEL = { radius: 12.5, groove: 1.2, /** The rims at both sides are so much higher. */ rim: 1.6, z: 3.4, depth: 9.2 } as const
 export const WHEEL_Y = RAIL.bottom + RAIL.height + WHEEL.radius - WHEEL.groove
-const STRAP = { width: 20, z: 14, depth: 3.2, bottom: HALF - 82 }
+const STRAP = { width: 20, z: 14, depth: 3.2, bottom: HALF - 76 }
+/** The first wheel is behind the part of the door that stays in the window during a visit. So nothing hangs there without its rail. */
+const FIRST_HANGER = 46
+/** The two parts of the rail meet this far from the edge of the open door: beside the window, and before the first wheel. */
+export const RAIL_JOINT = 31
 /** The places of the wheels along the door. */
-export const HANGERS = Array.from({ length: Math.ceil(DOOR.modules / 2) }, (_, index) => (index === 0 ? DOOR.first / 2 : DOOR.first - DOOR.stile / 2 + index * 2 * DOOR.module))
+export const HANGERS = Array.from({ length: Math.ceil(DOOR.modules / 2) }, (_, index) => (index === 0 ? FIRST_HANGER : DOOR.first - DOOR.stile / 2 + index * 2 * DOOR.module))
 
 export const HANDLE = { x: 9, bottom: -178, height: 92, z: 19, radius: 4.2 } as const
 /** The middle of the bolt, and how far it goes out of the door. */
@@ -61,60 +65,117 @@ export function buildDoorWood(): BufferGeometry {
   return fine(wood.build(), GRAIN)
 }
 
+/**
+ * The surface of a frame from its outer edge inwards: how far a line is inside of the edge, and its depth. A board for the molding is cut to this
+ * profile first, and then its ends are cut at 45 degrees.
+ */
+type Profile = readonly (readonly [inside: number, z: number])[]
+/** From the flat upright a small groove, a round, and the steep side that goes down to the panel. */
+const OVOLO: Profile = [[0, -0.6], [0.5, -2], [1, -2.2], [1.5, -1.5], [2.3, -1.4], [3.3, -1.9], [4.3, -3], [5.2, -4.7], [5.9, -6.8], [6.5, -9.4], [MOLD, SUNK]]
+/** The panel comes up from the groove in a hollow, and it gets level before its field. A small round step is around the field. */
+const HOLLOW = 7
+const FIELD: Profile = [
+  ...Array.from({ length: HOLLOW + 1 }, (_, step) => {
+    const way = step / HOLLOW
+    return [SLOPE * way, SUNK + 6.2 * (1 - (1 - way) ** 2.2)] as const
+  }),
+  [SLOPE + 0.5, SUNK + 6.6], [SLOPE + 1, SUNK + 7.3], [SLOPE + 1.8, SUNK + 7.8], [SLOPE + 3, SUNK + 8],
+]
+/** The two pieces of a molding meet in a fine dark line. So far from it, the wood has its usual tone, in millimeters. */
+const JOINT = 0.7
+
+interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** The four sides of a frame: the direction to the inside, and the direction along the side. */
+const FRAME_SIDES = [
+  { in: [1, 0], along: [0, 1] },
+  { in: [-1, 0], along: [0, 1] },
+  { in: [0, 1], along: [1, 0] },
+  { in: [0, -1], along: [1, 0] },
+] as const
+
+/**
+ * The sides of a frame, which meet at 45 degrees in the corners. Each line of the profile has its own normal, so the light goes softly over it.
+ *
+ * @param grain the coordinates of the wood at a place of a side
+ * @param tone the brightness at a place, by the number of the side and by the distance to the corner
+ */
+function frameOf({ x, y, width, height }: Rect, profile: Profile, grain: (x: number, y: number, side: number) => readonly [number, number], tone: (side: number, fromCorner: number, inside: number) => number) {
+  const [positions, normals, uvs, tints, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []]
+  for (const [side, { in: [inX, inY], along: [alongX, alongY] }] of FRAME_SIDES.entries()) {
+    const long = alongX === 1 ? width : height
+    const start = positions.length / 3
+    for (const [line, [inside, z]] of profile.entries()) {
+      const [before, after] = [profile[Math.max(0, line - 1)] ?? [inside, z], profile[Math.min(profile.length - 1, line + 1)] ?? [inside, z]]
+      const [level, up] = [after[0] - before[0], after[1] - before[1]]
+      const length = Math.hypot(level, up) || 1
+      for (const [from, sign] of [[0, 1], [JOINT, 1], [JOINT, -1], [0, -1]] as const) {
+        const along = sign > 0 ? inside + from : long - inside - from
+        const across = [inX < 0 ? x + width - inside : x + inside, inY < 0 ? y + height - inside : y + inside] as const
+        const at = alongX === 1 ? ([x + along, across[1]] as const) : ([across[0], y + along] as const)
+        positions.push(...at, z)
+        normals.push((-up / length) * inX, (-up / length) * inY, level / length)
+        uvs.push(...grain(...at, side))
+        tints.push(tone(side, from, inside))
+      }
+    }
+    // Seen from the front, the first direction and the second one make a left turn or a right one.
+    const isLeft = alongX * inY - alongY * inX > 0
+    for (let line = 0; line < profile.length - 1; line++) {
+      for (let column = 0; column < 3; column++) {
+        const [a, c] = [start + line * 4 + column, start + (line + 1) * 4 + column]
+        indices.push(...(isLeft ? [a, a + 1, c + 1, a, c + 1, c] : [a, c + 1, a + 1, a, c, c + 1]))
+      }
+    }
+  }
+  return { positions, normals, uvs, tints, indices }
+}
+
+type Surface = ReturnType<typeof frameOf>
+
+function addSurface(wood: SolidBuilder, { positions, normals, uvs, tints, indices }: Surface, seed: number) {
+  const geometry = new BufferGeometry()
+  for (const [name, values, size] of [['position', positions, 3], ['normal', normals, 3], ['uv', uvs, 2]] as const) geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size))
+  geometry.setIndex(indices)
+  let index = 0
+  wood.add(geometry, new Matrix4(), () => tints[index++] ?? 1, seed)
+  geometry.dispose()
+}
+
 /** A raised panel with a molding around it. */
 function addPanel(wood: SolidBuilder, x: number, y: number, width: number, height: number, seed: number) {
-  const mold = { z: SUNK - 3, depth: 13.4, bevel: 5.2 } as const
-  wood.block({ ...mold, x, y, width: MOLD, height, grain: 'y', seed: seed + 401, tint: 1.04 })
-  wood.block({ ...mold, x: x + width - MOLD, y, width: MOLD, height, grain: 'y', seed: seed + 402, tint: 0.97 })
-  wood.block({ ...mold, x: x + MOLD - 1.5, y, width: width - 2 * MOLD + 3, height: MOLD, grain: 'x', seed: seed + 403, tint: 1.03 })
-  wood.block({ ...mold, x: x + MOLD - 1.5, y: y + height - MOLD, width: width - 2 * MOLD + 3, height: MOLD, grain: 'x', seed: seed + 404, tint: 0.92 })
+  // `SolidBuilder.add` makes the coordinates smaller.
+  const ofWood = (along: number, across: number) => [(along / GRAIN_TILE.length) * 10, (across / GRAIN_TILE.width) * 5] as const
+  // The four pieces of the molding are from four places of a board.
+  const piece = [1.02, 0.95, 1.04, 0.93]
+  addSurface(wood, frameOf({ x, y, width, height }, OVOLO, (px, py, side) => (side < 2 ? ofWood(py, px + side * 61) : ofWood(px, py + side * 47)), (side, fromCorner, inside) => (piece[side] ?? 1) * (fromCorner === 0 ? 0.72 : 1) * (inside === MOLD ? 0.7 : 1)), seed + 401)
+
   // Each panel is another board: its own brightness, and a grain that leans a little.
   const own = 0.82 + 0.25 * hash(seed, 4, 5)
   const lean = (hash(seed, 6, 5) - 0.5) * 0.09
-  const [left, low, wide, high] = [x + MOLD - 1, y + MOLD - 1, width - 2 * MOLD + 2, height - 2 * MOLD + 2]
-  const tint = (px: number, py: number) => {
-    const inside = Math.min(px - left, left + wide - px, py - low, low + high - py)
-    // Beside the molding, less light comes in, and one corner of a panel is always brighter than the other one.
-    return own * (inside < 1 ? 0.74 : 1) * (1.04 - 0.05 * ((px - left) / wide) + 0.03 * ((py - low) / high))
+  const isMirrored = hash(seed, 7, 5) < 0.5
+  const board = { x: x + MOLD - 0.4, y: y + MOLD - 0.4, width: width - 2 * MOLD + 0.8, height: height - 2 * MOLD + 0.8 }
+  const grain = (px: number, py: number) => ofWood(py, (isMirrored ? -px : px) + py * lean)
+  // Beside the molding, less light comes in, and it comes back over a few millimeters.
+  const deep = (inside: number) => 1 - 0.34 * Math.exp(-inside / 3)
+  const surface = frameOf(board, FIELD, grain, (_, __, inside) => own * deep(inside))
+  // One corner of a field is always brighter than the other one.
+  const [last = [0, 0]] = FIELD.slice(-1)
+  const start = surface.positions.length / 3
+  for (const [px, py] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+    const at = [board.x + last[0] + px * (board.width - 2 * last[0]), board.y + last[0] + py * (board.height - 2 * last[0])] as const
+    surface.positions.push(...at, last[1])
+    surface.normals.push(0, 0, 1)
+    surface.uvs.push(...grain(...at))
+    surface.tints.push(own * (1.02 - 0.05 * px + 0.03 * py))
   }
-  wood.add(raised(left, low, wide, high, lean, hash(seed, 7, 5) < 0.5), new Matrix4(), tint, seed)
-}
-
-/**
- * The sloped border and the flat field of a panel. The grain goes up.
- *
- * @param lean how far the grain goes to the side on its way up
- * @param isMirrored the board has its other side to the front
- */
-function raised(x: number, y: number, width: number, height: number, lean: number, isMirrored: boolean): BufferGeometry {
-  const low = SUNK
-  const step = SUNK + 6.4
-  const high = SUNK + 8
-  const positions: number[] = []
-  const normals: number[] = []
-  const uvs: number[] = []
-  const quad = (corners: readonly (readonly [number, number, number])[]) => {
-    const [a, b, c, d] = corners.map((corner) => new Vector3(...corner))
-    if (!a || !b || !c || !d) return
-    const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize()
-    for (const point of [a, b, c, a, c, d]) {
-      positions.push(...point.toArray())
-      normals.push(...normal.toArray())
-      // `SolidBuilder.add` makes the coordinates smaller.
-      uvs.push((point.y / GRAIN_TILE.length) * 10, (((isMirrored ? -point.x : point.x) + point.y * lean) / GRAIN_TILE.width) * 5)
-    }
-  }
-  const ring = (inset: number, z: number) => [[x + inset, y + inset, z], [x + width - inset, y + inset, z], [x + width - inset, y + height - inset, z], [x + inset, y + height - inset, z]] as const
-  const rings = [ring(0, low), ring(SLOPE, step), ring(SLOPE + 1.4, high)]
-  for (const [index, outer] of rings.slice(0, -1).entries()) {
-    const inner = rings[index + 1]
-    if (!inner) continue
-    for (const side of [0, 1, 2, 3]) quad([outer[side] ?? outer[0], outer[(side + 1) % 4] ?? outer[0], inner[(side + 1) % 4] ?? inner[0], inner[side] ?? inner[0]])
-  }
-  quad(ring(SLOPE + 1.4, high))
-  const geometry = new BufferGeometry()
-  for (const [name, values, size] of [['position', positions, 3], ['normal', normals, 3], ['uv', uvs, 2]] as const) geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size))
-  return geometry
+  surface.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+  addSurface(wood, surface, seed)
 }
 
 function fine(geometry: BufferGeometry, times: number): BufferGeometry {
@@ -134,7 +195,7 @@ export function buildDoorBrass(): BufferGeometry {
   for (const [index, x] of HANGERS.entries()) {
     brass.plate({ x: x - width / 2, y: bottom, z, width, height: top - bottom, depth, bevel: 1.1, round: 8, crown: 0.34, corners: 6 })
     // Below the rail, two spacers hold the strap on the wood.
-    for (const y of [bottom + 9, bottom + 24]) {
+    for (const y of [bottom + 7, bottom + 21]) {
       brass.add(between(4.4, z), facing(x, y, z / 2))
       addScrew(brass, x, y, z + depth, 3.6, index * 1.3 + y)
     }
@@ -191,12 +252,15 @@ function bar(x: number, y: number, z: number, width: number, height: number, dep
   return new LiveForm([front, flat(y, -1), flat(y + height, 1), end(x, -1), end(x + width, 1), back], 8).geometry
 }
 
+/** The stop comes up so far above the rail. */
+const STOP = { width: 6, over: 5 }
+
 /**
- * The flat bar with the arms that carry it. Its left end has a stop for the wheels.
+ * The flat bar with the arms that carry it.
  *
- * @param hasStop the other part of the rail goes on from the end of the first one
+ * @param wheel the place of the first wheel of the shut door on this bar. A block stops the wheel there. The other part of the rail has none.
  */
-export function buildRail(length: number, hasStop: boolean): BufferGeometry {
+export function buildRail(length: number, wheel: number | null): BufferGeometry {
   const brass = new SolidBuilder()
   const { bottom, height, z, depth } = RAIL
   const flat = bar(0, bottom, z, length, height, depth)
@@ -206,7 +270,9 @@ export function buildRail(length: number, hasStop: boolean): BufferGeometry {
     return () => tint.getX(index++)
   })(), 71)
   flat.dispose()
-  if (hasStop) brass.block({ x: 0, y: bottom - 2, z: z - 1.4, width: 6, height: height + 7, depth: depth + 2.6, bevel: 1.2, grain: 'y', seed: 72 })
+  // The wheel touches the upper edge of the block with its rim.
+  const touch = Math.sqrt((WHEEL.radius + WHEEL.rim) ** 2 - (WHEEL.radius - WHEEL.groove - STOP.over) ** 2)
+  if (wheel !== null) brass.block({ x: wheel - touch - STOP.width, y: bottom - 2, z: z - 1.4, width: STOP.width, height: height + 2 + STOP.over, depth: depth + 2.6, bevel: 1.2, grain: 'y', seed: 72 })
   for (let x = ARM.first; x < length - ARM.width; x += ARM.every) {
     // The wheels and their straps go past in front of the arm.
     brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.3, tint: 1.1 })
@@ -214,6 +280,15 @@ export function buildRail(length: number, hasStop: boolean): BufferGeometry {
     addScrew(brass, x, bottom + height / 2, z + depth - 0.1, 3.4, x)
   }
   return fine(brass.build(), 1.5)
+}
+
+/** The shadow of the rail is the first one in `buildDoorShades`. It goes up with the rail. @param up how far the rail is above its place */
+export function liftRailShade(shades: BufferGeometry, up: number) {
+  const position = shades.getAttribute('position')
+  const [low, high] = [position.getY(0), RAIL.bottom - 11 + up]
+  if (low === high) return
+  for (let index = 0; index < SHADE_POINTS; index++) position.setY(index, position.getY(index) + high - low)
+  position.needsUpdate = true
 }
 
 /** The shadows of the brass on the wood. They go to the right and down, because the light comes from the upper left. */
@@ -233,9 +308,9 @@ export function buildDoorShades(): BufferGeometry {
 /** A wheel with a groove and five holes in its web. Its axis is Z. */
 export function buildWheel(): BufferGeometry {
   const brass = new SolidBuilder()
-  const { radius, depth, groove } = WHEEL
+  const { radius, depth, groove, rim } = WHEEL
   const [half, neck] = [depth / 2, radius - groove]
-  brass.add(turned([[0, -half + 1.4], [radius - 4, -half + 1.4], [radius - 3, -half], [radius + 1.4, -half], [radius + 1.6, -half + 1.4], [neck, -2.2], [neck, 2.2], [radius + 1.6, half - 1.4], [radius + 1.4, half], [radius - 3, half], [radius - 4, half - 1.4], [0, half - 1.4]], 44), facing(0, 0, 0))
+  brass.add(turned([[0, -half + 1.4], [radius - 4, -half + 1.4], [radius - 3, -half], [radius + 1.4, -half], [radius + rim, -half + 1.4], [neck, -2.2], [neck, 2.2], [radius + rim, half - 1.4], [radius + 1.4, half], [radius - 3, half], [radius - 4, half - 1.4], [0, half - 1.4]], 44), facing(0, 0, 0))
   for (let hole = 0; hole < 5; hole++) {
     const angle = (hole / 5) * Math.PI * 2
     brass.add(new TorusGeometry(1.9, 0.55, 6, 12), at(Math.cos(angle) * 6, Math.sin(angle) * 6, half - 1.3), 0.7)
@@ -259,13 +334,12 @@ export function buildHolder(): BufferGeometry {
     // The plate covers the joint of the two rims, and one screw holds both of them.
     brass.plate({ x: direction < 0 ? -x - 5 : x - 6.6, y: -y - 5.2, z: 5, width: 11.6, height: 11.6, depth: 1, bevel: 0.4, round: 2.4, crown: 0.26 })
     addScrew(brass, direction * (x - 0.8), -y + 0.6, 6, 2.3, direction)
-    addScrew(brass, direction * (x - 34), -y - 2.4, 5.2, 1.5, direction)
   }
   return fine(brass.build(), BRUSHED)
 }
 
 /** The pin of the note: a thin needle, and a round head above the paper. The point where the needle goes in is the origin. */
-export const PIN = { radius: 3.3, needle: 0.55, length: 7.5, lean: 0.34 } as const
+export const PIN = { radius: 3.3, needle: 0.55, length: 4.4, lean: 0.24 } as const
 
 export function buildPin(): BufferGeometry {
   const brass = new SolidBuilder()

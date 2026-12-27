@@ -7,7 +7,7 @@ import { PatientCompiler } from '../materials/patience.ts'
 import { roundedSheet } from '../objects/DeskCards.ts'
 import type { Hotspot } from '../objects/RoomObject.ts'
 import { Spring } from '../springs.ts'
-import { BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, RAIL, WHEEL, WHEEL_Y } from './doorParts.ts'
+import { BOLT, buildBolt, buildDoorBrass, buildDoorShades, buildDoorWood, buildHolder, buildPin, buildRail, buildWheel, HANDLE, HANGERS, liftRailShade, RAIL, RAIL_JOINT, WHEEL, WHEEL_Y } from './doorParts.ts'
 import { CARD, DOOR, NOTE, type DoorPlan } from './doorPlan.ts'
 import type { PassageGoal, PassagePlace } from './passage.ts'
 import { buildShades } from './softShade.ts'
@@ -40,8 +40,9 @@ export interface DoorPaperPlace {
  * The door between the own room and the room of a friend. It belongs to the place of the reader, as the front desk does: it is always at
  * the same distance from the camera, and in front of all other things.
  *
- * The door follows a hand that starts softly, so it is heavy. A part of the rail always holds the door at the edge of the window. The other part
- * hangs on its arms from the beam above the window. It comes down before the wheels roll on it, and it goes up after them.
+ * The door follows a hand that starts softly, so it is heavy. A part of the rail always holds the door beside the window. The other part hangs on
+ * its arms from the beam above the window. It comes down before the wheels roll on it, and it goes up after them. The two parts meet beside the
+ * window, so no piece of a rail stays on the open door.
  */
 export class SlidingDoor implements RoomExtra {
   readonly group = new Group()
@@ -90,7 +91,7 @@ export class SlidingDoor implements RoomExtra {
     mesh(buildDoorWood(), door.wood, this.leaf)
     mesh(buildDoorBrass(), door.brass, this.leaf)
     mesh(buildBolt(), door.brass, this.bolt)
-    mesh(buildRail(RAIL.length, false), door.brass, this.parked)
+    mesh(buildRail(RAIL.length, null), door.brass, this.parked)
     this.shades = [mesh(buildDoorShades(), shade, this.leaf), mesh(cardShade(), shade, this.holder), mesh(noteShade(), shade, this.holder), mesh(pinShade(), shade, this.note)]
     for (const each of this.shades) each.castShadow = false
     mesh(buildHolder(), door.brass, this.holder)
@@ -129,10 +130,9 @@ export class SlidingDoor implements RoomExtra {
 
   setPlan(plan: DoorPlan) {
     this.plan = plan
-    // The two parts of the rail meet at the edge of the window.
     this.railMesh?.geometry.dispose()
     this.railMesh?.removeFromParent()
-    this.railMesh = new Mesh(buildRail(plan.edge - plan.shut + RAIL_AHEAD, true), this.engine.materials.door.brass)
+    this.railMesh = new Mesh(buildRail(plan.edge - plan.shut + RAIL_AHEAD + RAIL_JOINT, RAIL_AHEAD + (HANGERS[0] ?? 0)), this.engine.materials.door.brass)
     this.railMesh.castShadow = true
     this.railMesh.renderOrder = DRAW_ORDER.door
     this.rail.add(this.railMesh)
@@ -284,7 +284,9 @@ export class SlidingDoor implements RoomExtra {
     leaf.position.set(left, 0, 0)
     rail.position.set(plan.shut - RAIL_AHEAD, RAIL.drop * guide.value, 0)
     rail.visible = guide.value < 1
-    parked.position.set(Math.max(left, plan.edge), 0, 0)
+    parked.position.set(Math.max(left, plan.edge) + RAIL_JOINT, 0, 0)
+    const [brassShade] = this.shades
+    if (brassShade) liftRailShade(brassShade.geometry, RAIL.drop * guide.value)
     bolt.position.set(BOLT.x - BOLT.travel * this.shot.value + this.shake.value, BOLT.y, BOLT.z)
     const size = plan.cardUnit / plan.unit
     holder.position.set(plan.holder.x, plan.holder.y, 0)
@@ -392,10 +394,10 @@ const noteShade = () => {
     { x: x - 2, y: y - 8, z: 0, width: NOTE.width + 11, height: NOTE.height + 7, soft: 9 },
   ])
 }
-/** The shadow of the needle begins where the needle goes in, and it ends at the one of the head. */
+/** The shadow of the needle begins where the needle goes in, and it ends at the one of the head. The head is near the paper, so it lies on its shadow. */
 const pinShade = () => {
   const z = NOTE.thickness / 2 + 0.06
   const needle = [0, 0.25, 0.5, 0.75].map((share) => ({ x: PIN_SHADE.x * share, y: PIN_Y + PIN_SHADE.y * share, z: z + share * 0.01, radius: 1.1, strength: 0.75 }))
   return buildShades([], [...needle, { x: PIN_SHADE.x, y: PIN_Y + PIN_SHADE.y, z: z + 0.02, radius: 4.8, strength: 1 }])
 }
-const PIN_SHADE = { x: 2.6, y: -3.4 }
+const PIN_SHADE = { x: 1.1, y: -1.7 }
