@@ -11,7 +11,8 @@ import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
 import { halfOf, tearLine } from '../papers/tearLine.ts'
-import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
+import { TornCard3D } from './TornCard3D.ts'
+import type { HalfPlace } from './tornFall.ts'
 
 const UNIT = tokens['size.slip-grain']
 /** The first pull lifts the card. */

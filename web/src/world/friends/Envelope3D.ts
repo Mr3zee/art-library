@@ -12,7 +12,8 @@ import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solids.ts'
 import type { Motor } from '../springs.ts'
-import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
+import { cutPaper, TornCard3D, type Layer } from './TornCard3D.ts'
+import type { HalfPlace } from './tornFall.ts'
 
 /** The envelope is larger than its sheet by this at each side, in units of the sheet. */
 export const MARGIN = 3.4

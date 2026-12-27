@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fallOf } from './TornCard3D.ts'
+import { fallOf } from './tornFall.ts'
 
 const HEIGHT = 150
 const TIMES = Array.from({ length: 121 }, (_, index) => index / 60)
