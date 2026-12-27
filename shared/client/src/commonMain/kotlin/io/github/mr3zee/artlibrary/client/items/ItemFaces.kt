@@ -76,8 +76,10 @@ data class SeriesCase(val cans: List<SeasonCan>, val firstSeason: Int?, val last
     companion object {
         const val MAX_CANS = 20
 
-        fun widthOf(cans: Int): Double = EMPTY_MM + CAN_MM * cans
+        fun widthOf(cans: Int): Double = maxOf(LEAST_MM, EMPTY_MM + CAN_MM * cans)
 
+        /** A case for one can is wider than its can, so its title has up to three lines. It stays narrower than a case for two cans. */
+        private const val LEAST_MM = 44.0
         private const val EMPTY_MM = 12.0
         private const val CAN_MM = 19.4
     }

@@ -1,14 +1,15 @@
 import { Color } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { BUCKLE, BUCKLE_SHARE, CORNER_MM, FRONT_WALL_MM, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
+import { BUCKLE, BUCKLE_SHARE, CORNER_MM, FRONT_WALL_MM, HINGE, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
 
 /** The number of the travel case among the parts of an item, see `bookMaterial.ts`. */
 export const CASE_KIND = 4
 
 /** The number of a corner has the parts of its place after the point: 1/8 for the right side, and 2/8 for the upper one. The left buckle has 1/8, and the right one 2/8. */
-export const CASE_PART = { panel: 0, leather: 1, corner: 2, strap: 3, buckle: 4, poster: 5, lining: 6 } as const
+export const CASE_PART = { panel: 0, leather: 1, corner: 2, strap: 3, buckle: 4, poster: 5, lining: 6, hinge: 7 } as const
 
 const glsl = (value: number) => value.toFixed(4)
+const [STRAP_MIDDLE, STRAP_HALF] = [glsl((STRAP.from + STRAP.to) / 2), glsl((STRAP.to - STRAP.from) / 2)] as const
 const LINING = `vec3(${new Color(colors.case.lining).toArray().map(glsl).join()})`
 
 /** `vCan` has the color of the strap and the height on a plate, and `vAcross` is the way across it. Both go from 0 to 1. */
@@ -79,15 +80,17 @@ export const casePars = /* glsl */ `
  * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
  * - `printed` is the width of the paper with the print. The cell in the atlas has its proportions. A case that folds is less wide than its paper, and
  *   the panel shows the left part of the paper then. So the print keeps its size.
- * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It ends with a cut edge on the paper. The frame
+ * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It is a paper of its own: its cut edge is pale and
+ *   throws a soft shadow, so the picture ends also on a paper of the same color. The frame
  *   is a thin round wire.
  * - Leather: the seam where the front wall opens, a round waxed thread beside the edges of the front, and worn edges. One of the three distances is the
  *   one to the face itself, and the next one (`toNext`) is to its nearest edge.
  * - Corner: a plate with one round corner to the middle of the case. `inward` is the way from the edges of the case to the middle of the plate. The plate
  *   bends over these edges, its free rim is round, and the head of the rivet is a dome.
- * - Strap: woven cloth in the color of the status, as the tape of a can.
+ * - Strap: woven cloth in the color of the status, as the tape of a can (`clothTone` in `canShader.ts`).
  * - Buckle: a wire with round corners and a bar in its middle. The strap goes through it, and the wire throws a soft shadow on it.
  * - Lining: red cloth with a fine weave.
+ * - Hinge: a barrel of brass. Dark lines are between its knuckles.
  */
 export const caseColor = /* glsl */ `
     vec3 leather = uBand[0] * (0.62 + 0.76 * detail.r);
@@ -120,7 +123,10 @@ export const caseColor = /* glsl */ `
         float toCut = isWide ? place.x - at.x : place.y - at.y;
         float line = max(0.05, fwidth(toCut) * 0.75);
         float isPicture = smoothstep(-line, line, toCut) * isOnPrint;
+        float cut = image.a * isOnPrint;
+        paper *= 1.0 - 0.42 * cut * exp(min(toCut, 0.0) * 0.9);
         paper = mix(paper, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPicture * image.a);
+        paper = mix(paper, vec3(0.74, 0.69, 0.58), 0.7 * cut * isPicture * (1.0 - smoothstep(0.35, 0.35 + line, toCut)));
       }
       vec2 inAtlas = vAtlas.xy + clamp(at / vec2(printed, whole.y), 0.0, 1.0) * vAtlas.zw;
       vec4 text = readCell(uAtlas, inAtlas, toRight, toTop, prepareCell(uAtlas, vAtlas, fwidth(vPart) > 0.001, inAtlas, toRight, toTop));
@@ -187,15 +193,8 @@ export const caseColor = /* glsl */ `
       foil = isPlate;
       bare = isPlate;
     } else if (vPart < 3.5) {
-      float along = abs(vInBook.x) < 0.3 || vInBook.x > vBookSize.x - 0.3 ? vInBook.z : vInBook.x;
-      vec2 thread = vec2(along, vInBook.y) / 1.1;
-      float fine = 1.0 - smoothstep(0.25, 0.6, max(fwidth(thread.x), fwidth(thread.y)));
-      vec2 wave = thread * 6.2832;
-      float rib = thread.x * 1.5708;
-      float ribs = 1.0 - smoothstep(0.7, 1.8, fwidth(rib));
-      float selvage = smoothstep(0.38, 0.5, abs((vInBook.y - ${glsl((STRAP.from + STRAP.to) / 2)}) / ${glsl(STRAP.to - STRAP.from)}));
-      diffuseColor.rgb = vCan.rgb * (0.9 + 0.2 * fineGrain(vec2(along, vInBook.y) * 3.0) + 0.3 * sin(wave.x) * sin(wave.y) * fine + 0.16 * sin(rib) * ribs) * (1.0 - 0.25 * selvage);
-      dent = vec2(-cos(rib) * ribs * 0.4 - cos(wave.x) * sin(wave.y) * fine * 0.35, 0.0);
+      float along = abs(vInBook.x) < 1.0 || vInBook.x > vBookSize.x - 1.0 ? vInBook.z : vInBook.x;
+      diffuseColor.rgb = vCan.rgb * clothTone(vec2(along, vInBook.y - ${STRAP_MIDDLE}), ${STRAP_HALF}, dent);
       letter = 1.0;
     } else if (vPart < 4.5) {
       vec2 mm = (vec2(vAcross, vCan.w) - 0.5) * vec2(${glsl(BUCKLE.width)}, ${glsl(BUCKLE.height)});
@@ -209,11 +208,16 @@ export const caseColor = /* glsl */ `
       bool isOnFront = vInBook.z > -${glsl(BUCKLE.front + 0.05)};
       vec2 outward = min(toRound.x, toRound.y) > 0.0 ? normalize(toRound) * sign(mm) : toRound.x > toRound.y ? vec2(sign(mm.x), 0.0) : vec2(0.0, sign(mm.y));
       float shade = mix(0.35, 0.85, smoothstep(0.0, 2.2, min(toOuter - 2.4, abs(mm.x) - 0.9))) * (mm.y > 0.0 ? 0.9 : 1.0);
-      float weave = 0.9 + 0.16 * sin(vInBook.x / 1.1 * 1.5708) * (1.0 - smoothstep(0.7, 1.8, fwidth(vInBook.x / 1.1 * 1.5708)));
-      vec3 below = (abs(mm.y) < ${glsl((STRAP.to - STRAP.from) / 2)} ? vCan.rgb * weave : leather) * (toOuter < 0.0 ? 0.5 : shade);
+      vec2 bend;
+      float weave = clothTone(vec2(vInBook.x, mm.y), ${STRAP_HALF}, bend);
+      vec3 below = (abs(mm.y) < ${STRAP_HALF} ? vCan.rgb * weave : leather) * (toOuter < 0.0 ? 0.5 : shade);
       diffuseColor.rgb = isOnFront ? mix(below, metal, isMetal) : metal;
       foil = isOnFront ? isMetal : 1.0;
       dent = !isOnFront ? vec2(0.0) : isBar > isFrame ? vec2(mm.x * 0.9, 0.0) * isBar : outward * (1.0 - toOuter / 1.2) * 0.85 * isFrame;
+    } else if (vPart > 6.5) {
+      float knuckle = abs(fract((vInBook.x - 0.5 * vBookSize.x) / ${glsl(HINGE.knuckle)}) - 0.5) * ${glsl(HINGE.knuckle)};
+      diffuseColor.rgb = metal * mix(0.25, 1.0, smoothstep(0.15, 0.15 + max(0.25, fwidth(vInBook.x)), knuckle));
+      foil = 1.0;
     } else if (vPart > 5.5) {
       vec2 onCloth = (abs(vInBook.x - vBookSize.x * 0.5) > vBookSize.x * 0.5 - 8.0 ? vInBook.zy : vInBook.y < 8.0 || vInBook.y > vBookSize.y - 8.0 ? vInBook.xz : vInBook.xy) / 0.8;
       float isNear = 1.0 - smoothstep(0.25, 0.6, max(fwidth(onCloth.x), fwidth(onCloth.y)));

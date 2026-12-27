@@ -498,12 +498,13 @@ The trolley has the same panel in small. It shows only the counter.
 
 | Seasons | Closed case: width × height × depth | On the shelf |
 |---|---|---|
-| 1 | 31 × 200 × 200 mm | A little wider than a film can |
+| 1 | 44 × 200 × 200 mm | A little wider than a thick film can |
 | 5 | 109 × 200 × 200 mm | As wide as 5 film cans |
 | 20 | 400 × 200 × 200 mm | Fills a bay of 440 mm, with space for one can |
 | 40 | Two cases of 400 mm | Two bays |
 
-- **Rule:** the width is 12 mm for the walls, and 19.4 mm for each can. A case holds at most 20 seasons. A longer series has more than one case, for example "Seasons 1 – 20" and "Seasons 21 – 40".
+- **Rule:** the width is 12 mm for the walls, and 19.4 mm for each can, but at least 44 mm. With 44 mm, the title of a case for one season has up to
+  three lines, and the can is in the middle of the case. A case holds at most 20 seasons. A longer series has more than one case, for example "Seasons 1 – 20" and "Seasons 21 – 40".
 - **A deeper case with two rows doesn't work:** two rows of cans need 370 mm, and the shelf is 200 mm deep. So the case has one row, and the open case is the same object as the closed one.
 - The case is 16 mm higher than a can. More isn't possible, because the space above a board is 205 mm.
 
@@ -1222,7 +1223,7 @@ What is specific to books today, all in `web/src/world`:
 | Films on one row | About 36 with separators. 2,000 films need 56 rows, or 28 views. |
 | Bays of the games cabinet | Eight in the view. Each is 214 wide and 205 high. The wall between two bays of a unit is 11 thick. |
 | Games on one row | About 56 in four bays. 2,000 games need 36 rows, or 18 views. |
-| Travel case | Height 200, depth 200. Width: 12, and 19.4 for each season. At most 20 seasons in one case. |
+| Travel case | Height 200, depth 200. Width: 12, and 19.4 for each season, and at least 44. At most 20 seasons in one case. |
 
 The open travel case and its cans have the same size as the closed one.
 

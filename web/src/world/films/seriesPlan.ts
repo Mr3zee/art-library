@@ -7,10 +7,14 @@ import { CASE_WALL_MM, FRONT_WALL_MM } from './travelCaseForm.ts'
 export const SEASON_CAN = { thickness: 19, height: 184, depth: 184 } as const
 /** The space in front of the cans and below them. */
 export const CAN_IN_CASE = { front: 12, foot: 8 } as const
-export const slotOf = (index: number) => CASE_WALL_MM + index * SLOT_MM + (SLOT_MM - SEASON_CAN.thickness) / 2
+/** A case for one can has this width, so its title has space. */
+const LEAST_WIDTH_MM = 44
 
-/** The width of a case that isn't folded, see `BookcaseRows.kt`. */
-export const wholeWidth = (cans: number) => Math.round(2 * CASE_WALL_MM + SLOT_MM * cans)
+/** The width of a case that isn't folded, see `SeriesCase` in `shared/client`. */
+export const wholeWidth = (cans: number) => Math.round(Math.max(LEAST_WIDTH_MM, 2 * CASE_WALL_MM + SLOT_MM * cans))
+
+/** The left side of a can in the case. The cans are in the middle of the case. */
+export const slotOf = (index: number, cans: number) => (wholeWidth(cans) - SLOT_MM * cans) / 2 + index * SLOT_MM + (SLOT_MM - SEASON_CAN.thickness) / 2
 
 /** A longer series has more cases (P-176). */
 export const CANS_OF_CASE = 20

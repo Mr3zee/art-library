@@ -79,12 +79,18 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
   /** The light of the cards whose color `setNear` changes. */
   const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  /** The guide cards have another paper by day. By night, all index cards have one tone. */
+  const guideNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: lowNight.uDayPage }
+  const guideTone = new Color(tokens['color.paper.light'])
+  const slipTone = new Color(tokens['color.paper.slip'])
+  const toGuide = new Color(guideTone.r / slipTone.r, guideTone.g / slipTone.g, guideTone.b / slipTone.b)
   const { uniforms: bookNight, setShare: setBookInHand } = nightInHand(night, BOOK_LIGHT)
   const { uniforms: letterNight, setShare: setLetterInHand } = nightInHand(night)
   let nearness = 1
   /** The shader multiplies the page by the color, so a brighter color needs a darker page. */
   const lightLowPages = () => {
     lowNight.uNightPage.value.copy(nightPage(tokens)).multiplyScalar(1 / nearness)
+    guideNight.uNightPage.value.copy(lowNight.uNightPage.value).multiply(toGuide)
     lowNight.uDayPage.value = night.uDayPage.value / nearness
   }
   /** @param light the light of the lamp, from 0 to 1 */
@@ -179,7 +185,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     ),
     lowSlip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: lowNight },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: guideNight },
     ),
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(

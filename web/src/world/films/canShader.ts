@@ -28,26 +28,25 @@ export const canVertex = /* glsl */ `
     vNormalMapUv = onCan / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17));`
 
 /**
- * Woven cloth: the threads go over and under, and coarse ribs go across the tape. From far away, only their mean tone is there. `mm` is the way along the
- * tape and the way from its middle, and `most` is half of its width. The cut edges are darker. `bend` gets the slope of the threads along and across.
+ * Woven cloth: fine threads go over and under, and some of them are thicker or paler. From far away, only their mean tone is there. `mm` is the way along
+ * the cloth and the way from its middle, and `most` is half of its width. The edges are darker. `bend` gets the slope of the threads along and across.
  */
 export const canPars = /* glsl */ `
-  float clothTone(vec2 mm, float most, float grain, out vec2 bend) {
-    vec2 thread = mm / 1.1;
+  float clothTone(vec2 mm, float most, out vec2 bend) {
+    vec2 thread = mm / 0.9;
     float fine = 1.0 - smoothstep(0.25, 0.6, max(fwidth(thread.x), fwidth(thread.y)));
     vec2 wave = thread * 6.2832;
-    float rib = thread.x * 1.5708;
-    float ribs = 1.0 - smoothstep(0.7, 1.8, fwidth(rib));
+    float uneven = fineGrain(vec2(mm.x * 0.16, thread.y * 2.0)) + fineGrain(vec2(thread.x * 2.0, mm.y * 0.16 + 40.0)) - 1.0;
     float toEdge = most - abs(mm.y);
-    bend = vec2(-cos(rib) * ribs * 0.4 - cos(wave.x) * sin(wave.y) * fine * 0.35, sign(mm.y) * smoothstep(0.7, 0.0, toEdge) * 0.7);
-    return (0.85 + 0.3 * grain + 0.3 * sin(wave.x) * sin(wave.y) * fine + 0.16 * sin(rib) * ribs) * (1.0 - 0.22 * smoothstep(most * 0.28, 0.0, toEdge));
+    bend = vec2(-cos(wave.x) * sin(wave.y), -sin(wave.x) * cos(wave.y)) * fine * 0.2 + vec2(0.0, sign(mm.y) * smoothstep(0.6, 0.0, toEdge) * 0.6);
+    return (1.0 + 0.2 * uneven + 0.2 * sin(wave.x) * sin(wave.y) * fine) * (1.0 - 0.25 * smoothstep(0.9, 0.0, toEdge));
   }`
 
 /**
  * The color of a can.
  *
- * - Tin: the lines of the brush without the spots of the tarnish of the brass, because the texture is the one of brass. Its gloss is the same everywhere: at
- *   night, single glossy lines of the brush are points of light.
+ * - Tin: the sheet turned while it was polished, so its fine lines go around the axis (`spun` is their way), and the light makes a wedge across them, see
+ *   `metalReflection` in `bookMaterial.ts`. Its gloss is the same everywhere: at night, single glossy lines are points of light.
  * - Rim: two rolled lips, and the paper band between them, with a cut edge at both ends. The light alone makes the lips of a can on a board (`vPart` below 0.1).
  * - The texts come from the atlas. On a can that lies on its side, the year and the rating stand upright, each in its own part of the band. The ways to
  *   the pixels beside come from the can and not from the place in the atlas, so no line shows between two parts. The year is right above the sticker in the
@@ -60,8 +59,14 @@ export const canPars = /* glsl */ `
  */
 export const canColor = /* glsl */ `
     float radius = 0.5 * vBookSize.y;
-    detail.r += 0.24 * detail.b;
+    vec2 fromAxis = vec2(vInBook.y - radius, vInBook.z + radius);
+    float away = length(fromAxis);
+    vec2 outward = fromAxis / max(0.001, away);
+    detail.r = vPart < 0.5
+      ? 0.4 + 0.2 * fineGrain(vec2(vInBook.x * 7.0, vCan.w * 9.0))
+      : 0.44 + 0.1 * fineGrain(vec2(away * 7.0, outward.x * 4.0 + outward.y * 2.6)) + 0.03 * fineGrain(vec2(away * 1.7, outward.y * 3.0));
     detail.g = 1.0;
+    spun = vPart < 0.5 ? vec2(0.0, 1.0) : vPart < 3.0 ? vec2(-outward.y, outward.x) : vec2(0.0);
     vec3 tin = mix(uBand[0], uBand[1], fract(vTraits.x * 13.7)) * (0.72 + 0.56 * detail.r);
     if (vPart < 0.5) {
       float toEnd = min(vInBook.x, vBookSize.x - vInBook.x);
@@ -90,13 +95,14 @@ export const canColor = /* glsl */ `
       vec2 toRight = vec2(dFdx(right), dFdx(down));
       vec2 toTop = vec2(dFdy(right), dFdy(down));
       float hasText = 1.0;
-      if (vAcross > 0.5 && down > ${glsl(BAND.rule - 0.5)}) {
+      if (vAcross > 0.5 && down > ${glsl(LYING_BAND.from)}) {
         bool isYear = down < ${glsl(LYING_BAND.year + LYING_BAND.yearHalf)};
         float middle = isYear ? ${glsl(LYING_BAND.year)} : ${glsl(LYING_BAND.rating)};
         float high = isYear ? ${glsl(1 / Math.cos(BAND.year / 92))} : 1.0;
-        onText = vec2(down - middle, (isYear ? ${glsl(BAND.year)} : ${glsl(BAND.rating)}) - right * high);
-        toRight = vec2(toRight.y, -toRight.x * high);
-        toTop = vec2(toTop.y, -toTop.x * high);
+        float wide = isYear ? ${glsl(LYING_BAND.narrow)} : 1.0;
+        onText = vec2((down - middle) * wide, (isYear ? ${glsl(BAND.year)} : ${glsl(BAND.rating)}) - right * high);
+        toRight = vec2(toRight.y * wide, -toRight.x * high);
+        toTop = vec2(toTop.y * wide, -toTop.x * high);
         hasText = isYear ? step(abs(right * high), ${glsl(BAND.yearHalf)}) : step(max(max(-right, right + 0.9), abs(down - middle)), ${glsl(BAND.ratingHalf + 0.9)});
       }
       vec2 mmInAtlas = vAtlas.zw / vBookSize.xy;
@@ -113,7 +119,7 @@ export const canColor = /* glsl */ `
         float across = (vCan.w - ${glsl(TAPE.angle)}) * radius;
         float most = ${glsl(TAPE.half)} * radius;
         vec2 bend;
-        vec3 cloth = vCan.rgb * clothTone(vec2(vInBook.x, across), most, detail.r, bend);
+        vec3 cloth = vCan.rgb * clothTone(vec2(vInBook.x, across), most, bend);
         cloth *= 1.0 - 0.3 * smoothstep(1.2, 0.0, abs(toEnd - ${glsl(LIP_MM + 0.5)}));
         float isTape = smoothstep(-along, along, most - abs(across));
         diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(1.5, 0.0, abs(across) - most)), cloth, isTape);
@@ -122,10 +128,8 @@ export const canColor = /* glsl */ `
         letter = isTape;
       }
     } else if (vPart < 3.0) {
-      vec2 at = vec2(vInBook.y - radius, vInBook.z + radius);
-      float away = length(at);
+      vec2 at = fromAxis;
       float ring = away / radius;
-      vec2 outward = at / max(0.001, away);
       vec2 pressed = vec2(ring - ${glsl(RINGS[0])}, ring - ${glsl(RINGS[1])}) * radius;
       vec2 round = pressed * exp(-pressed * pressed / 1.1);
       dent = outward * (round.x + round.y) * 1.15;
@@ -144,7 +148,7 @@ export const canColor = /* glsl */ `
           vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
           color *= 0.93 + 0.08 * fineGrain(at * vec2(2.0, 5.0)) + 0.06 * fineGrain(at * 0.8);
           color = mix(color, color * 0.5 + vec3(0.34, 0.31, 0.25), 0.75 * smoothstep(0.55, 0.25, toCut));
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.5 * image.a * smoothstep(-2.2, 0.0, toCut + 0.35 * (outward.x - outward.y))), color, isPoster);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.5 * image.a * smoothstep(-2.2, 0.0, toCut + 0.35 * (outward.x - outward.y))) * (1.0 - 0.6 * image.a * smoothstep(-0.8, -0.1, toCut)), color, isPoster);
           foil = 1.0 - isPoster;
           print = isPoster;
           dent *= 1.0 - isPoster;
@@ -160,7 +164,7 @@ export const canColor = /* glsl */ `
           float soft = max(0.04, fwidth(across) * 0.75);
           float isTape = smoothstep(-soft, soft, inside) * step(0.0, dot(at, WAY));
           vec2 bend;
-          vec3 cloth = vCan.rgb * clothTone(vec2(-along, across), most, detail.r, bend);
+          vec3 cloth = vCan.rgb * clothTone(vec2(-along, across), most, bend);
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.5 * smoothstep(-1.6, 0.0, inside) * step(0.0, dot(at, WAY))), cloth * (1.0 - 0.25 * smoothstep(3.6, 2.4, along)), isTape);
           foil *= 1.0 - isTape;
           print *= 1.0 - isTape;

@@ -10,7 +10,9 @@ export const LEATHER = { side: 0.9, end: 0.5, front: 1.6, round: 3.2 } as const
 /** The metal on each corner. */
 export const CORNER_MM = 14
 /** The strap goes around the case below the upper corners. It has the color of the status. */
-export const STRAP = { from: 171, to: 184, front: 0.9 } as const
+export const STRAP = { from: 171, to: 184, front: 1.15, thick: 0.45 } as const
+/** The barrel of the hinge below the opening of the case. The closed front wall hides it. */
+export const HINGE = { radius: 2, up: 2.6, back: 9.2, side: 11, knuckle: 21 } as const
 export const BUCKLE = { width: 17, height: 17, front: 0.1 } as const
 /** The printed paper on the front, with its thin metal frame. */
 export const PANEL = { side: 1.5, from: 11, to: 167, front: 1, frame: 1 } as const
@@ -31,9 +33,9 @@ export const bucklesOf = (cans: number): 0 | 1 => (cans >= TWO_BUCKLES_FROM ? 1 
 
 export const panelSize = (thickness: number) => ({ width: thickness - 2 * PANEL.side, height: PANEL.to - PANEL.from })
 
-/** The place of the poster on the panel: a strip at the top of a narrow case, a wide picture at the top, or the left part of a wide case. */
+/** The place of the poster on the panel: a strip at the top of a narrow case, whose title is turned and needs the height, a wide picture at the top, or the left part of a wide case. */
 export const PICTURE = {
-  narrow: { below: 60, height: 22 },
+  narrow: { below: 75, height: 22 },
   middle: { below: 170, height: 60 },
   wide: { share: 0.44 },
 } as const

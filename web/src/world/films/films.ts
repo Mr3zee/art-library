@@ -4,7 +4,7 @@ import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens as design } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { createItems } from '../books/createItems.ts'
-import { FRONT_STICKER_MM, frontMarksOf, frontSticker, type FrontMarks } from '../books/frontMarks.ts'
+import { frontMarksOf } from '../books/frontMarks.ts'
 import type { ItemBox, ItemKind, PartOfKind, PositionsOfKind } from '../books/itemKind.ts'
 import { clearSpine } from '../books/paintSpine.ts'
 import { ratingText } from '../books/text.ts'
@@ -12,16 +12,17 @@ import { createCanMaterial, createTravelCaseMaterial } from '../materials/bookMa
 import { disposeMaterials } from '../materials/furnitureMaterials.ts'
 import { createSolidMaterial } from '../materials/solidMaterial.ts'
 import { createItemMaterials, type CanMaterials, type ItemMaterials } from '../materials/itemMaterials.ts'
-import { BAND, canBoxes, frontFoot, LEAN_BACK, lidTape, LYING_BAND, rimBox, STAND, STAND_RISE, TAPE } from './canForm.ts'
+import { BAND, canBoxes, frontFoot, LEAN_BACK, LYING_BAND, rimBox, STAND, STAND_RISE, TAPE } from './canForm.ts'
 import { createShelfCan, createStand, STAND_TRIANGLES } from './canGeometry.ts'
 import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
-import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand, STICKER_CORNER_MM, STICKER_MM } from './paintBand.ts'
+import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
 import { createFilmMaterial } from './filmMaterial.ts'
+import { edgeSize, filmMarks, filmSticker } from './filmMarks.ts'
 import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
-import { bucklesOf, caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide } from './travelCaseForm.ts'
+import { bucklesOf, caseBoxes, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
 import { createTravelCase } from './travelCaseGeometry.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
@@ -31,46 +32,13 @@ function cansOf({ can }: ItemMaterials): CanMaterials {
 
 const stackRules = getStackRules()
 
-/** The front shows the sticker of the edge larger. */
-const CORNER_MM = (STICKER_CORNER_MM * FRONT_STICKER_MM) / STICKER_MM
-
-/** The tape goes from the band onto the lid, and the sticker is on the right lower corner of the label, inside of the rings. */
-const frontMarks: FrontMarks = {
-  cloth: (_, size) => lidTape(size),
-  sticker: (_, { height }) => ({ y: height * 0.19, across: height * 0.645 }),
-  printed: canSticker,
-  printedAt: (film) => {
-    const { width, height } = canSticker(film)
-    return { x: (film.thicknessMm - width) / 2, y: film.heightMm / 2 + BAND.rating - height / 2 }
-  },
-  corner: CORNER_MM,
-}
-
-/** The strap goes around a travel case, so its front needs no cloth of its own. The sticker is on the lower corner of the poster. */
-const caseMarks: FrontMarks = {
-  cloth: (_, size) => strapOnSide(size),
-  sticker: () => ({ y: 20, across: 119 }),
-  printed: stickerOnPanel,
-  // The year can be at the left of it, so it isn't in the middle.
-  printedAt: stickerOnPanel,
-  corner: CORNER_MM,
-}
-const marksOnFront = (item: BookView) => (item.case ? caseMarks : frontMarks)
-const anyFrontMarks: FrontMarks = {
-  cloth: (item, size) => marksOnFront(item).cloth(item, size),
-  sticker: (item, size) => marksOnFront(item).sticker(item, size),
-  printed: (item) => marksOnFront(item).printed(item),
-  printedAt: (item) => marksOnFront(item).printedAt(item),
-  corner: CORNER_MM,
-}
-
 /** Each item is a can or a travel case, and never both. */
 const onlyCans = (part: PartOfKind): PartOfKind => ({ ...part, of: (item, size) => (item.case ? null : part.of(item, size)) })
 
 const travelCase: PartOfKind = {
   name: 'travel case',
   createGeometry: createTravelCase,
-  triangles: 136,
+  triangles: 268,
   materialOf: (materials) => cansOf(materials).case,
   hasPictures: true,
   of: (series, size) => (series.case
@@ -101,7 +69,7 @@ const canParts: readonly PartOfKind[] = [
     },
   },
 ]
-const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), { ...frontSticker(anyFrontMarks), isOnlyWithFront: true }, travelCase]
+const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), filmSticker, travelCase]
 
 const canPositions: PositionsOfKind = {
   // The rim is 3 mm down in the groove, so the can goes up before it comes out.
@@ -140,7 +108,7 @@ export const films: ItemKind = {
   parts,
   boxesOf: (size) => (isCaseSize(size) ? caseBoxes(size) : canBoxes(size)),
   marksOf: (film, size, position) => {
-    if (position === 'face-out') return frontMarksOf(film, size, anyFrontMarks)
+    if (position === 'face-out') return frontMarksOf(film, size, filmMarks)
     if (film.case) {
       const { x, y, width, height } = stickerOnPanel(film)
       return {
@@ -159,7 +127,7 @@ export const films: ItemKind = {
   },
   edge: {
     widest: 40,
-    sizeOf: (film) => (film.case ? panelSize(film.thicknessMm) : { width: film.thicknessMm, height: film.heightMm }),
+    sizeOf: edgeSize,
     plan: (context, film) => (film.case ? planCase : planBand)(context, film),
     clear: clearSpine,
     paint: (context, film) => { (film.case ? paintCase : paintBand)(context, film) },
@@ -194,8 +162,9 @@ export const films: ItemKind = {
       stripBack: createSolidMaterial({ color: colors.strip.fold, roughness: 0.95, side: BackSide }, { isTinted: false }),
       tag: createSolidMaterial({ roughness: design['material.paper.roughness'] }, { isTinted: false, hasPictures: true, night: shared.night }),
       leather: createSolidMaterial({ color: colors.case.leather, roughness: 0.7, normalMap: leather.normal, shadowSide: null }, { detail: leather.detail, tile: leather.tile }),
-      strap: createSolidMaterial({ roughness: 0.95, normalMap: cloth.normal, shadowSide: null }, { detail: cloth.detail, tile: cloth.tile }),
-      tip: createSolidMaterial({ color: colors.strip.next, roughness: 0.6 }, { isTinted: false, night: shared.night }),
+      strap: createSolidMaterial({ roughness: 0.95, normalMap: cloth.normal, shadowSide: null }, { detail: cloth.detail, tile: cloth.tile, isTinted: false }),
+      // Matt and dark, so both arrows of a row have one color. A bright or shiny orange gets pink at the side that is nearer to the lamp.
+      tip: createSolidMaterial({ color: colors.strip.arrow, roughness: 1 }, { isTinted: false, night: shared.night }),
       // Without the detail of the brass, whose spots of tarnish aren't on steel.
       reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.38, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { tile: shared.surfaces.brass.tile, isMetal: true }),
       film: createSolidMaterial({ color: colors.acetate, roughness: 0.34 }),

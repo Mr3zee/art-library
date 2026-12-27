@@ -1,17 +1,20 @@
-import { CanvasTexture, LinearFilter, type IUniform, type Texture } from 'three'
+import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type IUniform, type Texture } from 'three'
 import type { Rect } from '../papers/rect.ts'
 import { paintInk } from './inkPainter.ts'
 
 /** The text of a page as a picture for the 3D scene. It keeps its canvas and its texture while the page has the same size. */
 export class InkPicture {
   private readonly uniform: IUniform<Texture | null>
+  private readonly getsSmall: boolean
   private canvas: HTMLCanvasElement | null = null
   private texture: CanvasTexture | null = null
   /** The place of the picture on the window, and the size of the window. */
   place: { rect: Rect; width: number; height: number } | null = null
 
-  constructor(uniform: IUniform<Texture | null>) {
+  /** @param getsSmall the page gets much smaller on its way, as the card of a can. Without smaller copies of the picture, its thin lines blink then. */
+  constructor(uniform: IUniform<Texture | null>, getsSmall = false) {
     this.uniform = uniform
+    this.getsSmall = getsSmall
   }
 
   /** @param scale pixels of the picture for one CSS pixel */
@@ -24,8 +27,8 @@ export class InkPicture {
     if (!this.texture) {
       this.texture = new CanvasTexture(this.canvas)
       this.texture.premultiplyAlpha = true
-      this.texture.generateMipmaps = false
-      this.texture.minFilter = LinearFilter
+      this.texture.generateMipmaps = this.getsSmall
+      this.texture.minFilter = this.getsSmall ? LinearMipmapLinearFilter : LinearFilter
       this.texture.anisotropy = 4
     }
     this.texture.needsUpdate = true

@@ -15,12 +15,13 @@ export const TAPE = { angle: 1, half: 0.1 } as const
  * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. `year` and `rating` are the
  * middles of two squares.
  */
-export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf: 7.4, rating: 68, ratingHalf: 12.4 } as const
+export const BAND = { title: { from: -80.8, to: 37 }, rule: 40.6, year: 50.2, yearHalf: 7.4, rating: 73.4, ratingHalf: 12.4 } as const
 /**
  * On a can that lies on its side, the year and the rating stand upright, one beside the other. So the year is as long along the rim there as it is wide
- * on a standing can, and the sticker makes space for it.
+ * on a standing can, and the sticker makes space for it. This part of the band begins at `from`, and it has no rule.
+ * The numbers are narrower by `narrow`, so they have space at the title and at the sticker.
  */
-export const LYING_BAND = { year: 54, yearHalf: 13.2, rating: 80.6 } as const
+export const LYING_BAND = { from: 38.6, year: 52.8, yearHalf: 14, narrow: 1.13, rating: 80.6 } as const
 /** The cans of the seasons in one case show one poster over all their rims. It has this place, and it isn't narrower than `least`. */
 export const SEASON_PICTURE = { from: -84, to: 7, least: 78, top: 0.22 } as const
 /** The place of a season's can in its case. It is here and not in `seriesPlan.ts`, because each reader loads the shader of the cans. */
@@ -79,8 +80,8 @@ export const boardBelow = (x: number) => -(STAND_RISE + x * Math.sin(SLOPE)) / M
 
 /** The stand of a can that shows its lid: two rails of bent wire, where the round can lies. The feet below this box reach the board. */
 export const STAND: ItemBox = [[-5, -4, -128], [4, 14, -56]]
-/** The wire, the distance of the rails from the middle of the can, and the round of a bend. */
-export const WIRE = { radius: 1.5, rail: 31, bend: 2 } as const
+/** The wire, the distance of the rails from the middle of the can, the round of a bend, and the drops of solder below the middle of a rail. */
+export const WIRE = { radius: 1.5, rail: 31, bend: 2, solder: { radius: 2.1, below: 1.5 } } as const
 /** The loop below the rails at the lid stands this far behind the lid. */
 export const FRONT_FOOT_MM = 5
 /** The middle of the wire of the front foot. The board is lower there for a thicker can. */

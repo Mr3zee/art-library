@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Path, Shape } from 'three'
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, LatheGeometry, Path, Shape, Vector2 } from 'three'
 import { addScrew, at, facing } from '../objects/parts.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
-import { turned } from '../objects/turned.ts'
+import { rounded } from '../objects/turned.ts'
 import { FLANGE, WOUND } from './leaderPath.ts'
 
 /** The reel in the can, in parts of the radius of the can. It has five openings, as a projector reel. */
@@ -9,12 +9,17 @@ const REEL = { edge: FLANGE.edge, hub: 0.24, hole: 0.045, rim: FLANGE.rim, spoke
 const FLANGE_MM = FLANGE.thickness
 /** Enough sides that the edge of the reel is round in front of the reader. */
 const FACES = 128
+/** The reel in front of the reader is so many times larger than on a shelf, so a turned part needs more sides than its size alone says. */
+const NEAR = 3.5
 /** The turns of the film that the reader sees as single lines. Real film has more of them than the screen has pixels. */
 const TURNS = 104
 /** The edges of the turns look a little to the middle and a little away from it, so the light makes two long wedges on them, as on a record. */
 const ROUND = 0.34
-/** The depth of the wound film behind its front, in millimeters. */
+/** The depth of the wound film behind its front, in millimeters, and the place of its front behind the front flange. */
 const DEEP = 20
+export const FILM_BEHIND = 2.2
+/** From the front of the reel to the back of its rear flange. */
+export const REEL_DEPTH = FILM_BEHIND + DEEP + FLANGE_MM
 /** The spokes are pressed this much lower than the hub and the rim, in millimeters. */
 const PRESSED = 0.55
 /** The three screws of the hub: their distance from the axis and their radius, in millimeters of a can with a radius of 92. */
@@ -37,25 +42,45 @@ function createPlate(radius: number): BufferGeometry {
   }
   shape.holes.push(new Path().absarc(0, 0, (REEL.hole + 0.006) * radius, 0, Math.PI * 2, true))
   const plate = new ExtrudeGeometry(shape, { depth: FLANGE_MM - PRESSED - 0.5, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2, curveSegments: FACES / 2 })
-  const uv = plate.getAttribute('uv')
-  // The metal is brushed in one direction. The builder makes the picture larger, so the lines get their size here.
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, (uv.getX(index) * 10) / GRAIN_TILE.length, (uv.getY(index) * 5) / GRAIN_TILE.width)
+  const [place, uv] = [plate.getAttribute('position'), plate.getAttribute('uv')]
+  // The lines of the brush go along each spoke. The builder makes the picture larger, so the lines get their size here.
+  for (let first = 0; first < uv.count; first += 3) {
+    const corners = [first, first + 1, first + 2]
+    const [x, y] = [corners.reduce((sum, index) => sum + place.getX(index), 0), corners.reduce((sum, index) => sum + place.getY(index), 0)]
+    const spoke = Math.round((Math.atan2(y, x) - Math.PI / 2) / step)
+    const [cos, sin] = [Math.cos(Math.PI / 2 + spoke * step), Math.sin(Math.PI / 2 + spoke * step)]
+    for (const index of corners) {
+      const [along, across] = [place.getX(index) * cos + place.getY(index) * sin, place.getY(index) * cos - place.getX(index) * sin]
+      uv.setXY(index, (along * 10) / GRAIN_TILE.length + spoke * 0.37, (across * 5) / GRAIN_TILE.width + spoke * 0.23)
+    }
+  }
   return plate
 }
 
-/** The front flange of the reel. Its axis is Z, and its front is at Z = 0: a pressed plate, its rolled rim, and the turned hub with three screws. */
-export function createFlange(radius: number): BufferGeometry {
+/** A turned part of the reel. Its lines go around the axis. */
+const turnedPart = (profile: readonly (readonly [number, number])[]) => rounded(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), FACES), NEAR)
+
+/**
+ * The metal of the reel. Its axis is Z, and its front is at Z = 0. The front flange is a pressed plate with a rolled rim and a turned hub with three
+ * screws. The rear flange is an equal plate behind the film.
+ */
+export function createReel(radius: number): BufferGeometry {
   const steel = new SolidBuilder()
-  const [rim, edge, hub, groove, hole] = [REEL.rim * radius + 0.4, REEL.edge * radius, REEL.hub * radius - 1.2, 0.195 * radius, REEL.hole * radius]
+  const [rim, edge, hub, groove, hole] = [REEL.rim * radius - 0.3, REEL.edge * radius, REEL.hub * radius - 1.2, 0.195 * radius, REEL.hole * radius]
   const [web, low] = [-PRESSED - 0.02, -0.34]
   steel.add(createPlate(radius), at(0, 0, 0.25 - FLANGE_MM))
-  steel.add(turned([[edge, -FLANGE_MM], [edge, -0.6], [edge - 0.3, -0.16], [edge - 0.9, 0], [edge - 1.4, 0], [rim + 1.4, 0], [rim + 0.9, 0], [rim + 0.35, -0.12], [rim, web]], FACES, 1), facing(0, 0, 0))
+  // A narrow turned ring covers the place where the lines of the spokes meet.
+  steel.add(turnedPart([[REEL.hub * radius + 0.3, web - 0.2], [REEL.hub * radius + 0.2, web + 0.04], [hub - 0.1, web + 0.04]]), facing(0, 0, 0))
+  const rear = -REEL_DEPTH
+  steel.add(createPlate(radius), at(0, 0, rear + 0.25))
+  steel.add(turnedPart([[rim, rear + 0.3], [rim, rear], [edge - 0.6, rear], [edge, rear + 0.6], [edge, rear + FLANGE_MM - 0.6], [edge - 0.6, rear + FLANGE_MM], [rim, rear + FLANGE_MM], [rim, rear + 0.3]]), facing(0, 0, 0))
+  steel.add(turnedPart([[edge, -FLANGE_MM], [edge, -0.6], [edge - 0.3, -0.16], [edge - 0.9, 0], [edge - 1.4, 0], [rim + 1.4, 0], [rim + 0.9, 0], [rim + 0.35, -0.12], [rim, web]]), facing(0, 0, 0))
   // The screws are in a shallow turned ring.
   const [inner, outer] = [SCREW.away - SCREW.radius - 1, SCREW.away + SCREW.radius + 1]
-  steel.add(turned([
+  steel.add(turnedPart([
     [hub, web], [hub - 0.2, -0.14], [hub - 0.7, 0], [hub - 1.1, 0], [groove + 1.1, 0], [groove + 0.7, 0], [groove, -0.35], [groove - 0.7, 0], [groove - 1.1, 0],
     [outer + 0.6, 0], [outer, low], [inner, low], [inner - 0.6, 0], [hole + 0.8, 0], [hole + 0.4, -0.05], [hole, -0.4], [hole, -FLANGE_MM],
-  ], FACES, 1), facing(0, 0, 0))
+  ]), facing(0, 0, 0))
   for (let index = 0; index < 3; index++) {
     const angle = Math.PI / 2 + (index * 2 * Math.PI) / 3
     addScrew(steel, Math.cos(angle) * SCREW.away, Math.sin(angle) * SCREW.away, low, SCREW.radius, index * 1.3 + 0.5)

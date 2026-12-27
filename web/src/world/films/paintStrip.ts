@@ -12,8 +12,29 @@ import { DIAL, partsOfRow, RATING_RADIUS, ringsOf, rowPlace, type StripPlan } fr
 /** The smallest letters have this height on the window. */
 const LEAST_PX = 11.3
 
+/** The lines and the mark of a row go this far beyond its words. */
+const ROW_END_MM = 3
+
+/** A rider beside the row of the season that is out: an arrow with a thickness. It sits on the leather bar, or it holds the edge of the paper. */
+export const TIP = { width: 5, height: 9, depth: 1.6, bevel: 0.45, onPaper: 1.6 } as const
+
 /** The place of a small card that says "a review is here". */
 const ICON = { width: 9.4, height: 7 } as const
+
+/** The soft shadow of the left arrow. The lamp hangs above, so it is below the arrow. @param middle the middle of the arrow */
+function paintShadowOfTip(context: CanvasRenderingContext2D, middle: number) {
+  context.fillStyle = colors.strip.hole
+  context.globalAlpha = 0.075
+  for (let step = 0; step < 6; step++) {
+    const wide = TIP.bevel + step * 0.28
+    context.beginPath()
+    context.moveTo(0, middle + 0.9 - TIP.height / 2 - wide)
+    context.lineTo(TIP.onPaper + TIP.width / 2 + wide * 1.4, middle + 0.9)
+    context.lineTo(0, middle + 0.9 + TIP.height / 2 + wide)
+    context.fill()
+  }
+  context.globalAlpha = 1
+}
 
 /** The picture of the strip: the head, and below it all rows. The strip shows a part of the rows. */
 export class StripPicture {
@@ -37,9 +58,14 @@ export class StripPicture {
     this.texture.generateMipmaps = false
   }
 
-  /** @returns `false` when the picture is the same */
-  paint(print: StripPrint): boolean {
-    const key = JSON.stringify([print, lettersSoFar()])
+  /**
+   * @param top the upper edge of the marked row, below the head. The mark goes with the arrows from one row to the next one.
+   * @param hasTip the left arrow is on the paper, so the paper has its shadow
+   * @returns `false` when the picture is the same
+   */
+  paint(print: StripPrint, top = rowPlace(this.plan, print.current).top, hasTip = false): boolean {
+    const mark = Math.round(top * this.pixels) / this.pixels
+    const key = JSON.stringify([print, mark, hasTip, lettersSoFar()])
     const context = this.canvas.getContext('2d')
     if (!context || key === this.key) return false
     this.key = key
@@ -50,11 +76,19 @@ export class StripPicture {
     context.fillStyle = colors.strip.paper
     context.fillRect(0, 0, plan.width, plan.head + plan.rowsHeight)
     this.paintHead(context, print)
+    if (!plan.isSingle && print.seasons.length > 0) {
+      const { left, width, height } = rowPlace(plan, print.current)
+      context.fillStyle = colors.strip.current
+      context.globalAlpha = 0.62
+      context.fillRect(left - ROW_END_MM, plan.head + mark + 0.4, width + 2 * ROW_END_MM, height - 0.8)
+      context.globalAlpha = 1
+      if (hasTip && plan.columns.length === 1) paintShadowOfTip(context, plan.head + mark + height / 2)
+    }
     print.seasons.forEach((season, index) => {
       const place = rowPlace(plan, index)
       context.save()
       context.translate(place.left, plan.head + place.top)
-      this.paintRow(context, season, place, index === print.current && !plan.isSingle)
+      this.paintRow(context, season, place)
       context.restore()
     })
     this.texture.needsUpdate = true
@@ -62,27 +96,23 @@ export class StripPicture {
   }
 
   private paintHead(context: CanvasRenderingContext2D, { title, subtitle, hasReview }: StripPrint) {
-    const { plan: { width, head }, least } = this
+    const { plan: { width, head, columns }, least } = this
     const space = width - 2 * 24
     context.fillStyle = tokens['color.ink.print']
     writeFit(context, title, familyOf('font.print'), { x: width / 2, y: head * 0.33, size: Math.max(least, Math.min(15, width / 18)), least, width: space, weight: 600 })
     writeFit(context, subtitle, familyOf('font.typewriter'), { x: width / 2, y: head * 0.74, size: Math.max(least, 7.6), least, width: space })
     if (hasReview) paintIcon(context, width - 15, head * 0.44)
     context.fillStyle = colors.strip.margin
-    context.fillRect(4, head - 0.5, width - 8, 0.5)
+    // The line ends where the rows end.
+    const [first, last] = [columns[0], columns.at(-1)]
+    if (first && last) context.fillRect(first.left - ROW_END_MM, head - 0.5, last.left + last.width - first.left + 2 * ROW_END_MM, 0.5)
   }
 
-  private paintRow(context: CanvasRenderingContext2D, season: StripSeason, { width, height }: { width: number; height: number }, isCurrent: boolean) {
+  private paintRow(context: CanvasRenderingContext2D, season: StripSeason, { width, height }: { width: number; height: number }) {
     const { plan: { isSingle }, least } = this
     const parts = partsOfRow({ width, height }, this.plan)
-    if (isCurrent) {
-      context.fillStyle = colors.strip.current
-      context.globalAlpha = 0.62
-      context.fillRect(-3, 0.4, width + 6, height - 0.8)
-      context.globalAlpha = 1
-    }
     context.fillStyle = colors.strip.rule
-    if (!isSingle) context.fillRect(0, height - 0.35, width, 0.35)
+    if (!isSingle) context.fillRect(-ROW_END_MM, height - 0.35, width + 2 * ROW_END_MM, 0.35)
     context.fillStyle = tokens['color.ink.print']
     writeFit(context, season.label, familyOf('font.typewriter'), { ...parts.number, size: Math.max(least, 10), least: least * 0.98, width: this.plan.numberWidth - 1 })
     context.save()
@@ -91,11 +121,18 @@ export class StripPicture {
     context.restore()
     context.fillStyle = tokens['color.ink.print']
     if (parts.counter && season.counter) writeFit(context, season.counter, familyOf('font.typewriter'), { ...parts.counter, size: Math.max(least, 9), least, width: width - parts.counter.x, align: 'left' })
-    context.fillStyle = tokens['color.ink.pen']
-    if (season.date) writeFit(context, season.date, familyOf('font.handwriting'), { ...parts.date, size: Math.max(least * 1.15, 10.5), least: least * 1.05, align: 'left' })
-    if (season.offer) {
-      context.fillStyle = colors.strip.next
-      writeFit(context, season.offer, familyOf('font.handwriting'), { ...parts.date, size: Math.max(least * 1.15, 10.5), least, align: 'left' })
+    const words = season.offer || season.date
+    if (words) {
+      context.save()
+      if (season.written !== undefined) {
+        context.beginPath()
+        context.rect(parts.date.x - 1, 0, (parts.date.width + 2) * season.written, height)
+        context.clip()
+      }
+      // The offer lies on the orange row, so it has the ink of the print.
+      context.fillStyle = tokens[season.offer ? 'color.ink.print' : 'color.ink.pen']
+      writeFit(context, words, familyOf('font.handwriting'), { ...parts.date, size: Math.max(least * 1.15, 10.5), least: season.offer ? least : least * 1.05, align: 'left' })
+      context.restore()
     }
     if (season.hasReview && parts.icon) paintIcon(context, parts.icon.x, parts.icon.y)
     if (season.rating) paintRating(context, season.rating, parts.rating, least)

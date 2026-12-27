@@ -19,7 +19,7 @@ const FIRST: Limits = {
   /** The objects that more than one room has. */
   things: [305.1, 102.4],
   /** The room that the reader sees first. */
-  bookRoom: [50, 19.6],
+  bookRoom: [51, 20],
   client: [1910, 525],
   three: [980, 255],
   react: [230, 71],
@@ -35,9 +35,9 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [77.2, 26.6],
   /** Only a reader with films loads it. */
-  filmRoom: [135.9, 52],
+  filmRoom: [141, 54.2],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
-  filmParts: [15.8, 6.7],
+  filmParts: [17.3, 7.4],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */

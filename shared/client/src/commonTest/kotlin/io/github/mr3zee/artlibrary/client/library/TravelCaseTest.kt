@@ -41,7 +41,7 @@ class TravelCaseTest {
     fun theSeasonsGiveTheWidthOfTheCase() = runTest {
         val library = library()
         fun sizes(count: Int) = library.withSeasons("series-4", count).let { it.bookFace(it.series("series-4"), shape) }.let { face -> (listOf(face) + face.furtherCases).map { it.look.thicknessMm } }
-        assertEquals(listOf(listOf(31), listOf(31), listOf(109), listOf(400), listOf(400, 31), listOf(400, 400), listOf(400, 400, 31)), listOf(0, 1, 5, 20, 21, 40, 41).map(::sizes))
+        assertEquals(listOf(listOf(44), listOf(44), listOf(51), listOf(109), listOf(400), listOf(400, 44), listOf(400, 400), listOf(400, 400, 44)), listOf(0, 1, 2, 5, 20, 21, 40, 41).map(::sizes))
         val face = library.bookFace(library.series("series-5"), shape)
         assertEquals(200 to 186, face.look.heightMm to face.look.widthMm)
         assertTrue(face.look.heightMm <= shape.canSpaceMm - 5)

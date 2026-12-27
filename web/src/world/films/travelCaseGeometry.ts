@@ -1,7 +1,7 @@
 import { Vector3, type BufferGeometry } from 'three'
 import { ShapeBuilder } from './canGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
-import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
+import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, HINGE, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
 
 type Triple = readonly [number, number, number]
 /** A point as a share of the size of the case and a distance in millimeters, for each axis. The third axis goes to the back. */
@@ -28,6 +28,16 @@ class CaseBuilder {
 
 const AXES = [0, 1, 2] as const
 const BOTH = [0, 1] as const
+
+/** Four corners around a flat face, in any direction. The face looks to the side of `out`. */
+function addFace(builder: CaseBuilder, points: readonly At[], out: Triple, part: number, { normals = points.map(() => out), locals = [] }: { normals?: readonly Triple[]; locals?: readonly (readonly [number, number])[] } = {}) {
+  const [a, b, c] = points.map(({ share, offset }) => new Vector3(...share).multiplyScalar(100).add(new Vector3(...offset)))
+  if (!a || !b || !c) return
+  // The third axis is turned around in the room.
+  const isOut = b.sub(a).cross(c.sub(a)).dot(new Vector3(...out)) < 0
+  const ordered = <T>(all: readonly T[]) => (isOut ? all : [...all].reverse())
+  builder.quad(ordered(points), ordered(normals), part, ordered(locals))
+}
 
 /** A block with straight faces. Only the wanted faces are there. @param low, high share and distance for each axis */
 function addBlock(builder: CaseBuilder, low: At, high: At, part: number, sides: readonly (readonly [axis: 0 | 1 | 2, side: 0 | 1])[]) {
@@ -103,29 +113,103 @@ function addLeather(builder: CaseBuilder, ends: Ends = WHOLE) {
 }
 
 const STRAP_MIDDLE = (STRAP.from + STRAP.to) / 2
+/** The rim of a plate is a little inside of its end, so the shader draws metal there. */
+const PLATE_RIM = 0.985
 
-/** The plates of metal on four corners. @param side 0 for the corners at the front of the case, and 1 for the ones at its back @param from, depth their place from this end */
+/**
+ * The plates of metal on four corners. Each plate has a rim that goes down to the leather, so it doesn't stand off from it.
+ *
+ * @param side 0 for the corners at the front of the case, and 1 for the ones at its back @param from, depth their place from this end
+ */
 function addCorners(builder: CaseBuilder, side: 0 | 1, from = 0, depth: number = CORNER_MM) {
   for (const x of BOTH) for (const y of BOTH) {
     const [near, far] = side === 0 ? [from, from + depth] : [-depth, 0]
     const low: At = { share: [x, y, side], offset: [x * -CORNER_MM, y * -CORNER_MM, near] }
     const high: At = { share: [x, y, side], offset: [(1 - x) * CORNER_MM, (1 - y) * CORNER_MM, far] }
-    addBlock(builder, low, high, CASE_PART.corner + (x + 2 * y) / 8, [[0, x], [1, y], [2, side]])
+    const part = CASE_PART.corner + (x + 2 * y) / 8
+    addBlock(builder, low, high, part, [[0, x], [1, y], ...(from === 0 ? [[2, side]] as const : [])])
+    const sides = [x, y, side] as const
+    const below = [LEATHER.side, LEATHER.end, side === 0 ? LEATHER.front : LEATHER.end] as const
+    const ends = [[0, CORNER_MM], [0, CORNER_MM], [from, from + depth]] as const
+    /** The place on a plate goes from the left lower corner of the case, as in `addBlock`. */
+    const local = (share: number, end: 0 | 1) => (end === 0 ? share : 1 - share)
+    for (const face of AXES) {
+      if (face === 2 && from > 0) continue
+      for (const across of AXES) {
+        if (across === face) continue
+        const along = (3 - face - across) as 0 | 1 | 2
+        const rims = across === 2 && from > 0 ? [0, 1] as const : [1] as const
+        for (const rim of rims) {
+          const out = AXES.map((axis) => (axis === across ? (sides[axis] === 0 ? 1 : -1) * (rim === 1 ? 1 : -1) : 0)) as unknown as Triple
+          const at = (down: number, way: number): At => {
+            const distance = AXES.map((axis) => (axis === face ? down : axis === across ? ends[axis][rim] : way))
+            return { share: sides, offset: distance.map((each, axis) => (sides[axis] === 0 ? each : -each)) as unknown as Triple }
+          }
+          const [low, high] = ends[along]
+          const place = (way: number): readonly [number, number] => {
+            const on = AXES.map((axis) => (axis === across ? (ends[axis][rim] / CORNER_MM) * PLATE_RIM : way / CORNER_MM))
+            const [first, second] = [face === 0 ? 2 : 0, face === 1 ? 2 : 1] as const
+            return [local(on[first] ?? 0, x), local(on[second] ?? 0, y)]
+          }
+          addFace(builder, [at(0, low), at(0, high), at(below[face], high), at(below[face], low)], out, part, { locals: [place(low), place(high), place(high), place(low)] })
+        }
+      }
+    }
   }
 }
 
 type Plane = readonly [share: number, offset: number]
 
-/** One plate of the strap. */
-function addStrap(builder: CaseBuilder, [left, right]: readonly [Plane, Plane], [front, back]: readonly [Plane, Plane], ...sides: (readonly [axis: 0 | 2, side: 0 | 1])[]) {
-  addBlock(builder, { share: [left[0], 0, front[0]], offset: [left[1], STRAP.from, front[1]] }, { share: [right[0], 0, back[0]], offset: [right[1], STRAP.to, back[1]] }, CASE_PART.strap, [[1, 0], [1, 1], ...sides])
-}
-const STRAP_SIDES: readonly [Plane, Plane] = [[0, 0.2], [1, -0.2]]
+/** A corner of the strap on its way around the case, seen from above: its place, and the direction of its light. */
+interface Turn { x: Plane; z: Plane; normal: readonly [x: number, z: number] }
 
-/** The strap on the two sides of an open part. It stays outside of the leather, so it doesn't go through the cans or through the tray. */
-function addStrapSides(builder: CaseBuilder, ...depth: readonly [Plane, Plane]) {
-  addStrap(builder, [[0, 0.2], [0, LEATHER.side + 0.1]], depth, [0, 0], [2, 0], [2, 1])
-  addStrap(builder, [[1, -LEATHER.side - 0.1], [1, -0.2]], depth, [0, 1], [2, 0], [2, 1])
+/** The strap keeps its distance to the leather on a round edge, so its corner is a little farther along the case. */
+const TURN_MM = LEATHER.round + STRAP.thick * Math.tan(Math.PI / 8)
+const strapTurn = (x: 0 | 1, end: 0 | 1): readonly [side: Turn, end: Turn] => {
+  const surface = end === 0 ? LEATHER.front : LEATHER.end
+  const place = (which: 0 | 1, offset: number): Plane => [which, which === 0 ? offset : -offset]
+  return [
+    { x: place(x, LEATHER.side - STRAP.thick), z: place(end, surface + TURN_MM), normal: [x === 0 ? -1 : 1, 0] },
+    { x: place(x, LEATHER.side + TURN_MM), z: place(end, surface - STRAP.thick), normal: [0, end === 0 ? -1 : 1] },
+  ]
+}
+
+/** The cloth of the strap lies on the leather and goes around its round edges. @param turns its way around the case. An open way has a cut end at both sides. */
+function addStrap(builder: CaseBuilder, turns: readonly Turn[], isClosed: boolean) {
+  /** Down to the leather, and a little into it. */
+  const inside = STRAP.thick + 0.1
+  const at = ({ x, z, normal }: Turn, height: number, down: number): At => ({ share: [x[0], 0, z[0]], offset: [x[1] - normal[0] * down, height, z[1] - normal[1] * down] })
+  const outOf = ({ normal }: Turn): Triple => [normal[0], 0, normal[1]]
+  const { from, to } = STRAP
+  for (let index = 0; index + (isClosed ? 0 : 1) < turns.length; index++) {
+    const [a, b] = [turns[index], turns[(index + 1) % turns.length]]
+    if (!a || !b) continue
+    const [first, second] = [outOf(a), outOf(b)]
+    const middle = AXES.map((axis) => first[axis] + second[axis]) as unknown as Triple
+    addFace(builder, [at(a, from, 0), at(b, from, 0), at(b, to, 0), at(a, to, 0)], middle, CASE_PART.strap, { normals: [first, second, second, first] })
+    for (const [height, up] of [[from, -1], [to, 1]] as const) addFace(builder, [at(a, height, 0), at(b, height, 0), at(b, height, inside), at(a, height, inside)], [0, up, 0], CASE_PART.strap)
+  }
+  if (isClosed) return
+  for (const [end, next] of [[turns[0], turns[1]], [turns.at(-1), turns.at(-2)]]) {
+    if (!end || !next) continue
+    // Both ends are on the sides of the case, at the seam of the front wall.
+    const back = Math.sign((next.z[0] - end.z[0]) * 100 + next.z[1] - end.z[1])
+    addFace(builder, [at(end, from, 0), at(end, to, 0), at(end, to, inside), at(end, from, inside)], [0, 0, -back], CASE_PART.strap)
+  }
+}
+
+/** The end of the strap at the seam of the front wall. */
+const strapEnd = (x: 0 | 1): Turn => ({ x: [x, x === 0 ? LEATHER.side - STRAP.thick : STRAP.thick - LEATHER.side], z: [0, FRONT_WALL_MM], normal: [x === 0 ? -1 : 1, 0] })
+
+/** A barrel of brass with the pin of the hinge. The lid turns around it. */
+function addHinge(builder: CaseBuilder) {
+  const sides = 10
+  const at = (x: 0 | 1, angle: number): At => ({ share: [x, 0, 0], offset: [x === 0 ? HINGE.side : -HINGE.side, HINGE.up + Math.sin(angle) * HINGE.radius, HINGE.back - Math.cos(angle) * HINGE.radius] })
+  const outOf = (angle: number): Triple => [0, Math.sin(angle), -Math.cos(angle)]
+  for (let side = 0; side < sides; side++) {
+    const [from, to] = [(side / sides) * 2 * Math.PI, ((side + 1) / sides) * 2 * Math.PI]
+    addFace(builder, [at(0, from), at(1, from), at(1, to), at(0, to)], outOf((from + to) / 2), CASE_PART.hinge, { normals: [outOf(from), outOf(from), outOf(to), outOf(to)] })
+  }
 }
 
 /** Both buckles are in the middle, and the shader moves them apart, see `caseVertex`. So all cases on the shelves are one draw call. */
@@ -182,7 +266,7 @@ export function createTravelCase(): BufferGeometry {
   const builder = new CaseBuilder()
   addLeather(builder)
   for (const side of BOTH) addCorners(builder, side)
-  addStrap(builder, STRAP_SIDES, [[0, STRAP.front], [1, -STRAP.front]], [0, 0], [0, 1], [2, 0], [2, 1])
+  addStrap(builder, [...strapTurn(0, 0), ...strapTurn(1, 0).toReversed(), ...strapTurn(1, 1), ...strapTurn(0, 1).toReversed()], true)
   addFront(builder)
   addSidePoster(builder)
   return builder.shape.build()
@@ -195,7 +279,8 @@ export function createOpenCase(): BufferGeometry {
   addLining(builder, CASE_WALL_MM - 0.4, [0, FRONT_WALL_MM], [1, -4], 0)
   addCorners(builder, 0, FRONT_WALL_MM, CORNER_MM - FRONT_WALL_MM)
   addCorners(builder, 1)
-  addStrapSides(builder, [0, FRONT_WALL_MM], [1, -STRAP.front])
+  addStrap(builder, [strapEnd(0), ...strapTurn(0, 1), ...strapTurn(1, 1).toReversed(), strapEnd(1)], false)
+  addHinge(builder)
   addSidePoster(builder)
   return builder.shape.build()
 }
@@ -206,8 +291,7 @@ export function createFrontWall(): BufferGeometry {
   addLeather(builder, { front: WHOLE.front, back: [0, FRONT_WALL_MM], open: 'back' })
   addLining(builder, TRAY.wall, [0, FRONT_WALL_MM], [0, FRONT_WALL_MM - TRAY.depth], 1)
   addCorners(builder, 0, 0, FRONT_WALL_MM + 0.2)
-  addStrap(builder, STRAP_SIDES, [[0, STRAP.front], [0, LEATHER.front + 0.1]], [2, 0])
-  addStrapSides(builder, [0, STRAP.front], [0, FRONT_WALL_MM])
+  addStrap(builder, [strapEnd(0), ...strapTurn(0, 0), ...strapTurn(1, 0).toReversed(), strapEnd(1)], false)
   addFront(builder)
   return builder.shape.build()
 }

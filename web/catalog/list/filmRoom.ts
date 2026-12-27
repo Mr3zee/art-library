@@ -27,6 +27,8 @@ const ON_TROLLEY = 'On the wishlist trolley'
 const NEW_CARD = '.catalog-card:not([inert])'
 /** The case of a series on the trolley. It is folded there. */
 const TROLLEY_CASE = 'The Long Tea Interval'
+/** The can with a rating turns its lid to the front. */
+const lidToFront = turnedTimes(titled(SEEN), 2)
 const LAST_ON_BOARD: Pick = (items) => {
   const last = items.filter(({ board }) => board === 'cart 1').at(-1)
   if (!last) throw new Error('The trolley has nothing on its first board.')
@@ -159,8 +161,10 @@ export const FILM_ROOM: readonly WorldElement[] = [
     items: stackOf('FILM', 3), states: [{ name: 'At rest', go: inTurn(...THREE_CANS.map((title) => turnedTimes(titled(title), 1))) }], motions: [],
   },
   {
-    id: 'can-front', name: 'Can with its lid to the front', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/filmSheets.ts', 'world/films/filmLabel.ts'], url: '/?room=films&turned=1&books=300', parts: [], papers: [], ground: 'floor',
-    items: oneWith('film can with its lid to the front', ({ kind, position }) => kind === 'FILM' && position === 'face-out'), states: [{ name: 'With its label', near: [0.5, 0.4] }], motions: [],
+    id: 'can-front', name: 'Can with its lid to the front', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/filmSheets.ts', 'world/films/filmLabel.ts', 'world/films/filmMarks.ts', 'world/films/handSticker.ts'], url: '/?room=films&turned=1&books=300', parts: [], papers: [], ground: 'floor',
+    items: oneWith('film can with its lid to the front', ({ kind, position }) => kind === 'FILM' && position === 'face-out'),
+    states: [{ name: 'With its label', near: [0.5, 0.4] }, { name: 'With a rating', url: ROOM, items: titled(SEEN), near: [0.7, 0.75], go: lidToFront }],
+    motions: [{ name: 'Comes out and opens', how: 'Turn a can with a rating until its lid is to the front, and press it.', url: ROOM, items: titled(SEEN), parts: ['pulled'], papers: CAN_PAPERS, before: lidToFront, play: pressedItem(SEEN) }],
   },
   {
     id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenFilmItem.ts', 'world/films/HandCan.ts', 'world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
@@ -201,10 +205,11 @@ export const FILM_ROOM: readonly WorldElement[] = [
     items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the trolley, without the trolley', near: [0.5, 0.4] }], motions: [],
   },
   {
-    id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',
+    id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/handSticker.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',
     states: [{ name: 'Five seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(SERIES) }, { name: 'Twenty seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(LONG_SERIES) }],
     motions: [
       { name: 'Comes out and opens', how: 'Press the case.', items: titled(SERIES), play: pressedItem(SERIES) },
+      { name: 'Comes out with its front to the room', how: 'Turn the case with its front to the room, and press it.', items: titled(SERIES), before: turnedTimes(titled(SERIES), 1), play: pressedItem(SERIES) },
       { name: 'Shuts and goes back', how: 'Press the room beside the case.', items: titled(SERIES), before: openCase(SERIES), play: pressedBeside },
       { name: 'Another can comes out', how: 'Press the row of a season on the strip.', before: openCase(SERIES), play: clicked('.strip-rows li:first-child .strip-row') },
     ],
@@ -220,7 +225,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'The can of a season opens, and its card comes out', how: 'Press the can beside the case.', parts: ['pulled'], papers: ['.series-page', '.series-card-page'], before: openCase(SERIES), play: clicked('.series-can') }],
   },
   {
-    id: 'film-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Papers', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card'], ground: 'air', turn: null,
+    id: 'film-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Papers', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card', '.catalog-guide'], ground: 'air', turn: null,
     states: [{ name: 'With three seasons', near: [0.4, 0.4], go: inTurn(pressed('drawer-7'), word('Series', '.catalog-card, .catalog-guide'), word('Seasons…'), word('+ Season'), word('+ Season'), word('+ Season')) }], motions: [],
   },
   {

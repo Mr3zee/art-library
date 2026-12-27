@@ -7,15 +7,16 @@ import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
 import type { FrontFace, ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
 import { PageText } from '../books/PageText.ts'
 import { smooth } from '../books/pose.ts'
-import { createSheet } from '../books/sheetGeometry.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import type { Rect } from '../papers/rect.ts'
 import { canBoxes, LID, SEAM_MM, WALL_MM } from './canForm.ts'
 import { createLid, createOpenCan } from './canGeometry.ts'
+import { createCard } from './cardGeometry.ts'
+import { HandSticker } from './handSticker.ts'
 import type { OpenCanPose } from './openCanPose.ts'
 import { createPaperClip } from './paperClip.ts'
-import { createFlange, createWoundFilm } from './reelGeometry.ts'
+import { createReel, createWoundFilm, FILM_BEHIND, REEL_DEPTH } from './reelGeometry.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 
 const QUARTER = Math.PI / 2
@@ -28,9 +29,9 @@ const LOW_REEL_MM = 3.2
 const CARD_MM = 3
 /**
  * The card passes this far above the lip of the can, in millimeters of the can, and it goes down after the share `until` of its way. The card of a
- * film also passes above the leader, which is below the can in a high window. The card of a season stays below the bar of the punch strip.
+ * film also passes above the leader, which is below the can in a high window. The card of a season passes in front of the bar of the punch strip.
  */
-const CARD_LIFT = { film: { mm: 26, until: 0.84 }, season: { mm: 10, until: 0.7 } } as const
+const CARD_LIFT = { film: { mm: 26, until: 0.84 }, season: { mm: 14, until: 0.84 } } as const
 /** The folded note comes out from under its clip to the right. The open one is above the lip of the can and above the leader. */
 const NOTE = { out: 14, folded: 0.6, open: 5 }
 /** The usual radius of a can. */
@@ -62,6 +63,8 @@ export class HandCan {
   readonly note: FoldedNote
   /** The label for friends on the card of a film. The card of a season has none, so nobody starts it there. */
   readonly plate: Bookplate3D
+  /** The rating on the lid of a film can. The can of a season has none. */
+  readonly sticker: HandSticker
   readonly text: PageText
   readonly later: readonly Mesh[]
   private readonly materials: CanMaterials
@@ -77,7 +80,7 @@ export class HandCan {
   private notePlaces = ''
   private picture: CoverPicture | null = null
   private item: BookView | null = null
-  private cardSize: CardSize = { width: 1, height: 1 }
+  private cardSize: CardSize = { width: 10, height: 10 }
   size: ItemSize = { thickness: 0, height: 0, depth: 0 }
 
   constructor(parts: ItemParts, own: CanMaterials, covers: CoverShelf) {
@@ -89,21 +92,22 @@ export class HandCan {
     this.plate = new Bookplate3D(materials, motor)
     // The page of a book looks along X, and the card looks to the reader.
     this.plate.group.rotation.y = -QUARTER
-    this.text = new PageText(materials, rig, motor, this.note, this.plate)
+    this.text = new PageText(materials, rig, motor, this.note, this.plate, true)
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
-    this.lidHolder.add(this.lid.mesh)
-    const [film, flange] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createFlange(CAN_RADIUS), own.reel)]
-    film.position.z = -2.2
+    this.sticker = new HandSticker(parts)
+    this.lidHolder.add(this.lid.mesh, this.sticker.mesh)
+    const [film, flange] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createReel(CAN_RADIUS), own.reel)]
+    film.position.z = -FILM_BEHIND
     this.reel.add(film, flange)
     this.reel.rotation.y = QUARTER
-    this.sheet = solidPiece(createSheet({ left: 0, top: 0, width: 1, height: 1 }, 'none'), materials.card)
+    this.sheet = solidPiece(createCard(this.cardSize), materials.card)
     this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
     this.clip = solidPiece(createPaperClip(), own.clip)
     this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'
-    this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip]
+    this.later = [this.base.mesh, this.lid.mesh, this.sticker.mesh, film, flange, this.sheet, this.shade, this.clip]
   }
 
   /** The picture on the lid, for the frames of the film. */
@@ -119,14 +123,17 @@ export class HandCan {
   build(item: BookView, { size, card, poster, pixels, material }: HandCanLook) {
     this.item = item
     this.size = size
+    this.sticker.mesh.visible = false
     const { thickness, height, depth } = size
     this.base.mesh.material = this.lid.mesh.material = material
     this.picture = new CoverPicture(item, pixels, this.covers.imageOf(item), poster)
     this.materials.poster.value = this.picture.texture
     this.text.setSize(card)
-    this.reel.scale.set(height / 2 / CAN_RADIUS, height / 2 / CAN_RADIUS, 1)
+    const front = thickness - SEAM_MM - (thickness < 25 ? LOW_REEL_MM : REEL_MM)
+    // A thin can has a reel for narrower film, so the rear flange stays above the floor.
+    this.reel.scale.set(height / 2 / CAN_RADIUS, height / 2 / CAN_RADIUS, Math.min(1, (front - WALL_MM - 0.2) / REEL_DEPTH))
     this.reel.rotation.z = 0
-    this.reel.position.set(thickness - SEAM_MM - (thickness < 25 ? LOW_REEL_MM : REEL_MM), height / 2, -depth / 2)
+    this.reel.position.set(front, height / 2, -depth / 2)
     this.setCard(card)
   }
 
@@ -140,7 +147,7 @@ export class HandCan {
     if (card.width === this.cardSize.width && card.height === this.cardSize.height) return
     this.cardSize = card
     this.sheet.geometry.dispose()
-    this.sheet.geometry = createSheet({ left: 0, top: 0, ...card }, 'none')
+    this.sheet.geometry = createCard(card)
     for (const part of [this.sheet, this.plate.group]) part.position.set(-card.width / 2, -card.height / 2, 0)
     this.shade.geometry.dispose()
     this.shade.geometry = new PlaneGeometry(card.width + 8, card.height + 8).translate(1, -1.6, -0.5)
@@ -178,7 +185,7 @@ export class HandCan {
       out: new Vector3(NOTE.out, 0, 0),
       lift: new Vector3(0, 0, NOTE_LIFT_MM),
     })
-    this.clip.position.set(folded.left + 9 - width / 2, height / 2 - folded.top - 1, 0)
+    this.clip.position.set(folded.left + 9 - width / 2, -height / 2, 0)
   }
 
   /** The size of one CSS pixel in the room at this depth. */
@@ -246,7 +253,7 @@ export class HandCan {
     this.clear()
     this.text.forget()
     for (const mesh of this.later) mesh.geometry.dispose()
-    for (const { mesh } of [this.base, this.lid]) mesh.dispose()
+    for (const { mesh } of [this.base, this.lid, this.sticker]) mesh.dispose()
   }
 }
 

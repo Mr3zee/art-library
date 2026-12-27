@@ -13,7 +13,7 @@ import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, THIN_BOOK_MM, type Binding } from '../books/caseGeometry.ts'
 import { AROUND_HEAD, FRONT_MARKS } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canPars, canVertex } from '../films/canShader.ts'
-import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
+import { CASE_KIND, CASE_PART, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { readCell } from './readCell.ts'
 import { shareShadow } from './shadows.ts'
@@ -450,6 +450,7 @@ const partColor = /* glsl */ `
   float print = 0.0;
   vec2 dent = vec2(0.0);
   float bare = 0.0;
+  vec2 spun = vec2(0.0);
   if (uKind == ${String(CAN_KIND)}) {
 ${canColor}
   } else if (uKind == ${String(CASE_KIND)}) {
@@ -572,6 +573,9 @@ ${caseColor}
 /**
  * The tin of the cans and the metal of the cases reflect the room as the other metals do, see `solidMaterial.ts`: the picture of the light is soft, so a
  * bright reflection gets brighter, and a dark one darker. The brightest light keeps its color and the lines of the brush.
+ *
+ * Fine lines around an axis (`spun`) reflect the lamp only where they are across the way of its light. So a flat lid has two bright wedges, which turn when
+ * the can or the reader moves. Without them, a flat piece of tin has one even tone, as wood or plastic. By night the wedges are weak.
  */
 const metalReflection = /* glsl */ `
   #if defined( RE_IndirectSpecular )
@@ -580,7 +584,13 @@ const metalReflection = /* glsl */ `
       float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
       share *= max(0.2, 1.0 + (detail.r - 0.5) * 3.0);
       float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0);
-      radiance = max(radiance * mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil), irradiance * RECIPROCAL_PI * 0.45 * foil);
+      vec3 line = tbn * vec3(spun, 0.0);
+      float across = dot(line, normalize(geometryViewDir + normalize((viewMatrix * vec4(0.35, 0.75, 0.55, 0.0)).xyz)));
+      float wedge = dot(spun, spun) > 0.5 ? mix(0.55, 1.75, exp(-across * across * 14.0)) * (1.0 + (detail.r - 0.5) * 1.6) : 1.0;
+      radiance = max(radiance * mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil), irradiance * RECIPROCAL_PI * mix(0.9, 0.45, night) * foil);
+      // The tin is a light metal by day. By night it is darker than a paper, so the label on the lid keeps its form.
+      if (uKind == ${String(CAN_KIND)}) radiance *= mix(1.0, 0.46, night * foil);
+      radiance *= mix(1.0, wedge, foil * mix(1.0, 0.25, night));
     }
   #endif`
 
@@ -766,6 +776,12 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
             reflectedLight.directDiffuse *= mix(1.0, occlusion, 0.35);
             reflectedLight.directSpecular *= mix(1.0, occlusion, 0.35);
             sheenSpecularIndirect *= occlusion;
+          }
+          // The lining of a case is matt cloth. While the lid falls, it looks straight into the lamp, and its red must not become pink.
+          if (uKind == ${String(CASE_KIND)} && abs(vPart - ${glsl(CASE_PART.lining)}) < 0.5) {
+            float lit = max(1e-4, dot(reflectedLight.directDiffuse, vec3(1.0)) / max(1e-4, dot(material.diffuseColor, vec3(1.0))));
+            reflectedLight.directDiffuse *= min(lit, 1.2 + 0.2 * max(0.0, lit - 1.2)) / lit;
+            reflectedLight.directSpecular *= 0.2;
           }
           if (uKind == ${String(COVER)} && uCase.z > 0.5 && vPart > 0.5 && vPart < 500.0) {
             float flatAngle = 1.0 - abs(dot(nonPerturbedNormal, normalize(vViewPosition)));

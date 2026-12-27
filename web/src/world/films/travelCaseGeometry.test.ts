@@ -9,7 +9,7 @@ import { CASE_PART } from './travelCaseShader.ts'
 const SIZES = [[31, 200, 186], [109, 200, 186], [400, 200, 186]] as const
 
 for (const size of SIZES) {
-  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 136], ['an open case', createOpenCase(), 130], ['a front wall', createFrontWall(), 132]] as const) {
+  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 268], ['an open case', createOpenCase(), 252], ['a front wall', createFrontWall(), 188]] as const) {
     const [anchor, position, normal] = (['anchor', 'position', 'normal'] as const).map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute]
     const index = geometry.getIndex()
     assert.ok(index)
@@ -35,19 +35,24 @@ for (const size of SIZES) {
   }
 }
 
-/** Behind the front of the leather, only the two sides of an open part have the strap. A plate from one side to the other goes through the cans or the tray. */
+/** The strap goes around the leather. A plate from one side to the other would go through the cans or the tray. */
 for (const [name, geometry] of [['an open case', createOpenCase()], ['a front wall', createFrontWall()]] as const) {
   void test(`the strap of ${name} stays outside of its leather`, () => {
     const [anchor, position, part] = (['anchor', 'position', 'part'] as const).map((each) => geometry.getAttribute(each)) as [BufferAttribute, BufferAttribute, BufferAttribute]
     const index = geometry.getIndex()
     assert.ok(index)
+    const [width, , depth] = SIZES[1]
+    /** How far a point is below the surface of the leather. */
+    const below = (x: number, back: number) => Math.min(x - LEATHER.side, width - LEATHER.side - x, back - LEATHER.front, depth - LEATHER.end - back)
     let seen = 0
     for (let each = 0; each < index.count; each += 3) {
       const corners: number[] = [0, 1, 2].map((corner) => index.getX(each + corner))
       if (!corners.every((point) => part.getX(point) === CASE_PART.strap)) continue
       seen++
-      const isOnFront = corners.every((point) => anchor.getZ(point) === 0 && position.getZ(point) >= -LEATHER.front - 0.2)
-      assert.ok(isOnFront || new Set(corners.map((point) => anchor.getX(point))).size === 1, `triangle ${String(each / 3)}`)
+      const middle = (of: (point: number) => number) => corners.reduce((sum, point) => sum + of(point) / 3, 0)
+      const deep = below(middle((point) => anchor.getX(point) * width + position.getX(point)), middle((point) => anchor.getZ(point) * depth - position.getZ(point)))
+      // The edges of the leather are round, so the corner of its box is empty, and the cut edge of the cloth goes 0.1 mm into the leather.
+      assert.ok(deep < LEATHER.round * (1 - Math.SQRT1_2) + 0.1, `triangle ${String(each / 3)} is ${String(deep)} mm in the leather`)
     }
     assert.ok(seen > 0)
   })

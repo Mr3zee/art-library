@@ -91,7 +91,7 @@ export class SeasonCans {
   hide(away: number | null) {
     for (let index = 0; index < this.count; index++) {
       const size = index === away ? 0 : 1
-      this.mesh.setMatrixAt(index, this.matrix.makeScale(size, size, size).setPosition(slotOf(index), CAN_IN_CASE.foot, -CAN_IN_CASE.front))
+      this.mesh.setMatrixAt(index, this.matrix.makeScale(size, size, size).setPosition(slotOf(index, this.count), CAN_IN_CASE.foot, -CAN_IN_CASE.front))
     }
     this.mesh.instanceMatrix.needsUpdate = true
   }

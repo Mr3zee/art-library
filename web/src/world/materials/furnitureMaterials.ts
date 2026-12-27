@@ -13,6 +13,8 @@ import { bakeOak, bakeSurface } from './surfaces.ts'
 
 export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['materials']
 
+/** The light of the tag of the crate by night, in parts of the light on a page in the hand. */
+const TAG_AT_NIGHT = 0.6
 /**
  * The light at night on the ring of old labels when the reader is near: `share` of the light of the wall changes into a light that is `page` times as
  * strong as on a page in the hand. It gets the tone of the night, so it is weaker on the screen. The brass reflects `brass` times more.
@@ -120,6 +122,15 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     inHand.value = share
     if (!tape) flyingLabel.color.lerpColors(onWall, byHand, share)
   }
+  /** The tag of the crate. By night, its cardboard stays lighter than its ink, but it is darker than a page in the hand. */
+  const tagNight = { uNight: shared.night.uNight, uNightPage: { value: shared.night.uNightPage.value.clone().multiplyScalar(TAG_AT_NIGHT) }, uDayPage: shared.night.uDayPage }
+  const crateTag = Object.assign(
+    createSolidMaterial(
+      { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night: tagNight },
+    ),
+    { night: tagNight },
+  )
   const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
 
   /** Glass that melted on steel. It has a soft gloss, because a harder one shows the moon as a spot that looks like a smudge. */
@@ -158,9 +169,9 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.3, 0.3) },
       { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile, night: bookNight },
     ),
+    crateTag,
     /** The word on its cover. It has the picture of `bellCard`. */
     bookCard: label(undefined, bookNight),
-    crateTag: paper(),
     spareLabel: label(),
     /** The papers of the ring. They have the picture of `spareLabel`. */
     oldLabel: Object.assign(label(undefined, nearLight), { near }),
@@ -175,7 +186,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     wayLamp: { left: createWayLamp(), right: createWayLamp() },
     /** Rough boards without wax. */
     crate: look.cratePaint
-      ? createSolidMaterial({ color: look.cratePaint, normalMap: surfaces.oak.normal, roughness: tokens['material.paint.roughness'] })
+      ? // The paint fills the grain. With the complete relief, the light along the side boards makes dark lines on them.
+        createSolidMaterial({ color: look.cratePaint, normalMap: surfaces.oak.normal, normalScale: new Vector2(0.3, 0.3), roughness: tokens['material.paint.roughness'] })
       : createSolidMaterial(
           { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
           { hasRoots: true, wear: tokens['texture.wear.strength'] },

@@ -15,7 +15,8 @@ import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
 import { CRATE, CRATE_BOTTOM_MM, CRATE_LIFT_MM, isWide, LEAN, POST_BELOW_MM, raiseOf, type PlacedInCrate } from './crateForm.ts'
 import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
-import { createPaper } from './paperSheet.ts'
+import { joinGeometries } from './joinGeometries.ts'
+import { CARD_MM, createTagCard } from './tagCard.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
 import type { Engine } from '../Engine.ts'
 import { tube } from './shapes.ts'
@@ -27,8 +28,12 @@ const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
 const TAG = { width: 92, height: 55, x: -26, top: 19 }
 /** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
 const LETTERS = { name: 16, words: 14 }
-/** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */
-const TAG_OUT_MM = TAG.height / 2 + 1.5
+/** The tag hangs from its nail: the nail above the upper edge of the tag, and the hole below that edge. All are in millimeters. */
+const HANG = { nail: 9.6, hole: 3.4, radius: 1.5, string: 0.6 } as const
+/** The nail is this far below the upper edge of the crate, and its middle is this far in front of the boards. */
+const NAIL = { below: 9.4, out: 2.6, radius: 1.9 } as const
+/** The tag turns around its string in this time. */
+const TAG_TURN = { ...tokens['motion.settle'], duration: (tokens['motion.turn'] / 1000) * 1.3 }
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
 const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 30 }
 /** The eye around the wire of the ring, and the cord that begins in the wire of the eye. */
@@ -69,11 +74,11 @@ export class CrateObject implements Body {
   private readonly room: Room
   private readonly sizeOf: BodyParts['sizeOf']
   private sheet: TextSheet | null = null
-  /** The two sides of the tag. Only one of them has the words of now. */
-  private readonly papers: Mesh[] = []
+  /** The tag is two cards, back to back. Each has its words, and only one of them looks to the reader. */
+  private paper: Mesh | null = null
   private readonly card = new Group()
   /** Half turns of the tag. */
-  private readonly turn = new Spring(0, 0.003, tokens['motion.settle'])
+  private readonly turn = new Spring(0, 0.003, TAG_TURN)
   private readonly crateWords: CrateWords
   private words = t('crate.tag')
   private shownWords = this.words
@@ -154,7 +159,7 @@ export class CrateObject implements Body {
     })
     this.closed = new Mesh(whole.build(), materials.crate)
     // The nail that holds the tag.
-    nails.add(new SphereGeometry(1.9, 18, 10), at(TAG.x, height - 14 + 4.6, DEPTH + 2.6))
+    nails.add(new SphereGeometry(NAIL.radius, 18, 10), at(TAG.x, height - NAIL.below, DEPTH + NAIL.out))
     // The cord of the ring comes out of a brass eyelet.
     nails.add(new TorusGeometry(HOLE_MM, 1, 8, 24), at(RING.x, RING.y + RING.cord, DEPTH + 0.8))
     const ring = new SolidBuilder()
@@ -170,23 +175,22 @@ export class CrateObject implements Body {
     this.cordPoints = Array.from({ length: points.count }, (_, index) => ({ index, y: points.getY(index), share: Math.min(1, (points.getY(index) - CORD.foot) / (cord - 4 - CORD.foot)) })).filter(({ y, share }) => y > EYE.radius + EYE.wire && share > 0)
     this.ringGroup.add(this.ringMesh)
     const twine = new SolidBuilder()
-    // A loop of twine goes from the nail through the eyelet of the tag.
-    const loop = [[0, 5.2], [1.5, 4], [1.9, 1], [1.3, -2.6], [0.4, -6.8], [-0.5, -6.8], [-1.4, -2.6], [-1.8, 1], [-1.3, 4]].map(([x = 0, y = 0]) => new Vector3(x, y, 0.9))
-    twine.add(new TubeGeometry(new CatmullRomCurve3(loop, true), 40, 0.72, 7, true), at(0, 0, 0))
-    twine.add(new SphereGeometry(1.4, 18, 12), at(0.2, -3.6, 1.3))
-    // The eyelet is at the edge of the tag, above the first line of the words.
-    twine.add(new TorusGeometry(1.4, 0.45, 10, 28), at(0, -6.9, 0.5), 0.7)
-    this.tag.add(new Mesh(twine.build(), materials.twine))
-    this.card.position.y = -5 - TAG.height / 2
-    this.tag.add(this.card)
-    this.tag.position.set(TAG.x, height - 14, DEPTH + 2.2)
+    // A loop of twine goes around the nail, through the hole of the tag, and back behind the tag. The nail is the origin.
+    const hole = -HANG.nail - HANG.hole
+    const loop = [[0, 2.6, 0], [2, 1.7, 0], [2.4, 0, 0], [1.4, -3, 0.2], [0.4, -5.2, 0.6], [0.2, -9, 1.3], [0.1, hole + 0.8, 1.3], [0, hole, 0], [-0.1, hole + 0.8, -1.3], [-0.2, -9, -1.3], [-0.4, -5.2, 0], [-1.4, -3, 0], [-2.4, 0, 0], [-2, 1.7, 0]] as const
+    twine.add(new TubeGeometry(new CatmullRomCurve3(loop.map((point) => new Vector3(...point)), true, 'centripetal'), 72, HANG.string, 7, true), at(0, 0, 0))
+    twine.add(new SphereGeometry(1.3, 18, 12), at(0, -5.2, 0.4))
+    const string = new Mesh(twine.build(), materials.twine)
+    this.tag.add(string, this.card)
+    this.tag.position.set(TAG.x, height - NAIL.below, DEPTH + NAIL.out)
     this.group.add(this.closed, ...this.boards, this.ringGroup, new Mesh(wood.build(), materials.crate), new Mesh(nails.build(), materials.darkBrass), this.tag)
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
     })
-    // The ring is thin, so it throws no shadow. The bottom throws one: without it, the lamp shines through the crate and makes light spots on the floor under it.
-    this.ringMesh.castShadow = false
+    // The ring and the string of the tag are thin, so they throw no shadow. The bottom throws one: without it, the lamp shines through the crate and makes
+    // light spots on the floor under it.
+    this.ringMesh.castShadow = string.castShadow = false
     for (const board of [this.closed, ...this.boards]) board.userData[SOLID] = true
     this.placeRing()
     const low = new Vector3(room.crate.x - width / 2, room.floor, BACK)
@@ -210,9 +214,9 @@ export class CrateObject implements Body {
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.sheet?.texture.dispose()
-    for (const paper of this.papers.splice(0)) {
-      this.card.remove(paper)
-      paper.geometry.dispose()
+    if (this.paper) {
+      this.card.remove(this.paper)
+      this.paper.geometry.dispose()
     }
     this.density = density
     const texts = tagTexts(this.crateWords)
@@ -221,15 +225,16 @@ export class CrateObject implements Body {
     this.sheet = new TextSheet(texts.map((words) => ({ width: TAG.width, height: TAG.height, ...words, font: 'font.typewriter', lines: 3 })), density * 1.1)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
-    for (const side of [0, 1]) {
-      const geometry = createPaper(TAG.width, TAG.height, this.rectOf(this.shownWords)).translate(0, TAG.height / 2, side === 0 ? 0.05 : -0.05)
-      const paper = new Mesh(side === 0 ? geometry : geometry.rotateX(Math.PI).translate(0, 0, -0.1), this.material)
-      if (side === 0) paper.userData[SOLID] = true
-      paper.receiveShadow = true
-      this.papers.push(paper)
-      this.card.add(paper)
-    }
-    this.showSide()
+    const sides = [0, Math.PI].map((turn) => createTagCard(TAG.width, TAG.height, this.rectOf(this.shownWords), { below: HANG.hole, radius: HANG.radius }).translate(0, -HANG.nail, CARD_MM).rotateY(turn))
+    const geometry = joinGeometries(sides)
+    for (const side of sides) side.dispose()
+    // The cut edge of the cardboard is darker than its front.
+    const [tint, normal] = [geometry.getAttribute('tint'), geometry.getAttribute('normal')]
+    for (let index = 0; index < tint.count; index++) tint.setX(index, Math.abs(normal.getZ(index)) < 0.6 ? 0.66 : 1)
+    this.paper = new Mesh(geometry, this.material)
+    this.paper.userData[SOLID] = true
+    this.paper.castShadow = this.paper.receiveShadow = true
+    this.card.add(this.paper)
   }
 
   private rectOf(text: string) {
@@ -238,15 +243,6 @@ export class CrateObject implements Body {
 
   private get side(): 0 | 1 {
     return Math.round(this.turn.target / Math.PI) % 2 === 0 ? 0 : 1
-  }
-
-  /** At rest, only the side with the words is there. The tag lies on the boards of the crate then, so nobody sees its shadow. */
-  private showSide() {
-    const isMoving = [this.turn, this.swing, this.rock].some(({ isAtRest }) => !isAtRest)
-    this.papers.forEach((paper, side) => {
-      paper.visible = !this.turn.isAtRest || side === this.side
-      paper.castShadow = side === 0 && isMoving
-    })
   }
 
   /** What the crate says on its tag. */
@@ -270,10 +266,12 @@ export class CrateObject implements Body {
     // A crate with more things than fit has them pressed together, and their number has no picture yet.
     if (!this.texts.includes(this.words)) this.print(this.density)
     this.shownWords = this.words
-    const hidden = this.papers[1 - this.side]
-    const rects = hidden?.geometry.getAttribute('pictureRect')
+    const rects = this.paper?.geometry.getAttribute('pictureRect')
     if (rects instanceof BufferAttribute) {
-      for (let index = 0; index < rects.count; index++) rects.setXYZW(index, ...(this.rectOf(this.words) as [number, number, number, number]))
+      // The first half of the points is the front, and the second one is the back.
+      const half = rects.count / 2
+      const first = (1 - this.side) * half
+      for (let index = first; index < first + half; index++) rects.setXYZW(index, ...(this.rectOf(this.words) as [number, number, number, number]))
       rects.needsUpdate = true
     }
     this.turn.aim(this.turn.target + Math.PI)
@@ -449,10 +447,9 @@ export class CrateObject implements Body {
     const isTurning = this.turn.step(seconds)
     const isPulling = [this.ring.step(seconds), this.ringSwing.step(seconds)].includes(true)
     this.group.rotation.z = this.rock.value * 0.05
-    this.tag.rotation.z = this.swing.value * 0.16
-    this.card.rotation.x = this.turn.value
-    this.tag.position.z = DEPTH + 2.2 + TAG_OUT_MM * Math.sin(Math.min(Math.PI, Math.max(0, Math.PI - Math.abs(this.turn.target - this.turn.value))))
-    this.showSide()
+    // The tag hangs from its nail the whole time. While it turns around its string, it swings up to the reader, so its edges pass the boards.
+    this.card.rotation.y = this.turn.value
+    this.tag.rotation.set(-Math.atan2((TAG.width / 2) * Math.abs(Math.sin(this.turn.value)), HANG.nail), 0, this.swing.value * 0.16)
     this.placeRing()
     this.onMove()
     return isRocking || isSwinging || isTurning || isPulling || this.words !== this.shownWords

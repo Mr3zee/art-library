@@ -25,8 +25,8 @@ const DENSITY = 0.22
 const LETTERS = 0.46
 /** The size of the letters of a number of the countdown. */
 const NUMBER = 0.46
-/** Below this brightness, the ground is dark, and the letters are pale. */
-const DARK_GROUND = 0.42
+/** The dye of the head is at least so bright, because all its letters are dark. Pale letters have the tone of the dye by night (P-219). */
+const LEAST_BRIGHT = 0.62
 
 const familyOf = (name: string) => (isFontFamily(name) ? `"${name}", ${fontFamilies[name]}` : name)
 
@@ -81,8 +81,9 @@ export class LeaderPicture {
 
 /** Paints the colored head with its words, and returns its number of frames. */
 function paintHead(context: CanvasRenderingContext2D, film: BookView): number {
-  const ground = ribbonColor(film, new Color()) ?? new Color(colors.undyed)
-  const { r, g, b } = ground.clone().convertLinearToSRGB()
+  const ground = (ribbonColor(film, new Color()) ?? new Color(colors.undyed)).convertLinearToSRGB()
+  const bright = 0.3 * ground.r + 0.59 * ground.g + 0.11 * ground.b
+  ground.lerp(new Color(1, 1, 1), Math.max(0, (LEAST_BRIGHT - bright) / (1 - bright))).convertSRGBToLinear()
   const words = [filmStatus(film), film.shelfRating && ratingText(film.shelfRating)].filter(Boolean).join('  ·  ')
   const font = (size: number) => { context.font = `600 ${String(size)}px ${familyOf(tokens['font.spine.condensed'])}` }
   font(LETTERS)
@@ -91,7 +92,7 @@ function paintHead(context: CanvasRenderingContext2D, film: BookView): number {
   context.fillStyle = `#${ground.getHexString()}`
   context.fillRect(0, 0, frames * FRAME, 1)
   if (words) {
-    context.fillStyle = 0.3 * r + 0.59 * g + 0.11 * b < DARK_GROUND ? colors.band.paleInk : colors.band.darkInk
+    context.fillStyle = colors.band.darkInk
     const share = Math.min(1, (frames * FRAME - 2 * MARGIN) / wide)
     font(LETTERS * share)
     context.fillText(words, MARGIN, 0.5 + LETTERS * share * 0.36)

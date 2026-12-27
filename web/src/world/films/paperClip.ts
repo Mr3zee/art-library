@@ -2,12 +2,12 @@ import type { BufferGeometry } from 'three'
 import { tube } from '../objects/shapes.ts'
 
 const WIRE_MM = 0.3
-/** The outer turn is behind the note, and the inner one is in front of it. The middle of the clip is at the upper edge of the note. */
-const [BACK, FRONT] = [0.3, 0.95]
+/** The wire in front of the note, and the one behind the card. The middle of the clip is on the lower edge of the card. */
+const [FRONT, BACK] = [0.95, -0.8]
 
-/** The clip that holds the private note on a card: one wire with three round turns. */
+/** The clip that holds the private note on a card: one wire with three round turns. It is on the edge of the card, as a real clip must be. */
 export const createPaperClip = (): BufferGeometry => tube([
-  [-3, 3, BACK], [-3, -6.6, BACK], [-2.1, -8.7, BACK], [0, -9.6, BACK], [2.1, -8.7, BACK], [3, -6.6, BACK],
-  [3, 0.6, BACK], [3, 6.2, 0.6], [2.2, 8, FRONT], [0.4, 8.8, FRONT], [-1.4, 8, FRONT], [-2.2, 6.2, FRONT],
-  [-2.2, -4.5, FRONT], [-1.6, -5.9, FRONT], [-0.2, -6.5, FRONT], [1.2, -5.9, FRONT], [1.8, -4.5, FRONT], [1.8, 4, FRONT],
+  [2.4, 1.2, FRONT], [2.4, 7.6, FRONT], [1.7, 9.4, FRONT], [0, 10.1, FRONT], [-1.7, 9.4, FRONT], [-2.4, 7.6, FRONT],
+  [-2.4, -1.2, FRONT], [-1.9, -2.8, 0.5], [-0.6, -3.6, 0], [0.7, -2.8, -0.6], [1.2, -1.2, BACK],
+  [1.2, 6.4, BACK], [0.8, 7.5, BACK], [0, 7.9, BACK], [-0.8, 7.5, BACK], [-1.2, 6.4, BACK], [-1.2, 2, BACK],
 ], WIRE_MM, 5, 8)

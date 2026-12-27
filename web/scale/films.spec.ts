@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
-import { BAND } from '../src/world/films/canForm.ts'
+import { BAND, LIP_MM } from '../src/world/films/canForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -255,8 +255,8 @@ test('the sticker of a can has its rating, and only a rated can has one', async 
     ;[canvas.width, canvas.height] = [book.thicknessMm * 4, book.heightMm * 4]
     context.scale(4, 4)
     kind.edge.paint(context, book)
-    // The square of the sticker, from 56 to 80 mm below the middle.
-    const { data } = context.getImageData(4, (92 + 56) * 4, canvas.width - 8, 24 * 4)
+    // The square of the sticker, from 62 to 85 mm below the middle.
+    const { data } = context.getImageData(4, (92 + 62) * 4, canvas.width - 8, 23 * 4)
     return { isRated: book.shelfRating !== null && book.shelfRating !== undefined, hasMark: rating !== null, hasStatus: status !== null, isRibbon: Boolean(book.ribbon), ink: data.filter((value, index) => index % 4 === 3 && value > 128).length }
   }))
   expect(cans.filter(({ isRated }) => isRated).length).toBeGreaterThan(5)
@@ -324,7 +324,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
       return {
         title: film.title, inner: film.thicknessMm - 3.2, lines: drawn.map(({ text, size, length }) => ({ text, length, pixels: size * scale })),
         // The rim is round, so the reader sees the height of the year smaller.
-        year, yearText: yearDrawn?.text ?? null, yearLength: yearDrawn?.length ?? 0, yearPixels: (yearDrawn?.size ?? 0) * scale * Math.cos((yearDrawn ? 48 : 0) / radius), ratingPixels: rating && rating.size * scale,
+        year, yearText: yearDrawn?.text ?? null, yearLength: yearDrawn?.length ?? 0, yearPixels: (yearDrawn?.size ?? 0) * scale * Math.cos((yearDrawn ? 50.2 : 0) / radius), ratingPixels: rating && rating.size * scale,
       }
     })
   })
@@ -344,6 +344,55 @@ test('each title, each year, and each rating in a library of 2,000 films has let
   expect(wrong.slice(0, 5)).toEqual([])
   // A title of up to 17 Latin letters is always complete.
   expect(cut.filter(({ title }) => /^[A-Za-z ',]{1,17}$/.test(title)).map(({ title }) => title)).toEqual([])
+})
+
+test('the ink of a title is complete on its band, and no line touches another one', async ({ page }) => {
+  await openFilms(page)
+  // The Cyrillic letters have a font of their own, and it comes with the first text that needs it.
+  const bands = await page.evaluate(async () => {
+    const { engine } = window.room
+    const { kind } = engine.field
+    const { shelves, cart } = Reflect.get(engine, 'whole') as BookcaseView
+    const films = [...shelves.flatMap((shelf) => shelf.books), ...cart.books].map(({ book }) => book).filter((book) => !book.case)
+    const thinnest = films.reduce((least, film) => (film.thicknessMm < least.thicknessMm ? film : least))
+    const titled = (title: string, thicknessMm = thinnest.thicknessMm) => Object.create(thinnest, { title: { value: title }, thicknessMm: { value: thicknessMm } }) as typeof thinnest
+    const chosen = {
+      accentAbove: titled('Стеклянный трамвай', 33), accentOnThinCan: titled('Ångström Shadow Letters'),
+      commaAbove: titled('Goodnight, Velvet Tractor'), tailBelow: titled('Our Summer at Pebble Quay'), plain: titled('Teacups in Zero Weather'),
+    }
+    await document.fonts.load('700 100px "Raleway Variable"', 'Й')
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) throw new Error('There is no canvas.')
+    let drawn: { text: string; top: number; bottom: number; pixels: number }[] = []
+    const write = context.fillText.bind(context)
+    context.fillText = (text, x, y) => {
+      const { a, c, d, e } = context.getTransform()
+      const high = Math.hypot(c, d)
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = context.measureText(text)
+      // Only a title is turned. The top of its letters is at the right.
+      if (Math.abs(a) < 0.001) drawn.push({ text, top: e + (up - y) * high, bottom: e - (y + down) * high, pixels: high * 100 * engine.project(0, 0, 0).scale })
+      write(text, x, y)
+    }
+    const bandOf = (film: typeof thinnest) => {
+      drawn = []
+      kind.edge.paint(context, film)
+      return { title: film.title, width: film.thicknessMm, lines: drawn }
+    }
+    return { all: films.map(bandOf), chosen: Object.fromEntries(Object.entries(chosen).map(([name, film]) => [name, bandOf(film)])) }
+  })
+  const isWrong = ({ width, lines }: (typeof bands.all)[number]) => lines.length === 0 || lines.some(({ top, bottom, pixels }, index) =>
+    // The paper is between the two lips.
+    top > width - LIP_MM || bottom < LIP_MM || pixels < 10.95 || (index > 0 && top > (lines[index - 1]?.bottom ?? 0) - 0.9))
+  expect(bands.all.length).toBeGreaterThan(1900)
+  expect(bands.all.filter(({ lines }) => lines.length === 2).length).toBeGreaterThan(900)
+  expect([...bands.all, ...Object.values(bands.chosen)].filter(isWrong).slice(0, 5)).toEqual([])
+  const textOf = (name: string) => bands.chosen[name]?.lines.map(({ text }) => text)
+  expect(textOf('accentAbove')).toEqual(['СТЕКЛЯННЫЙ', 'ТРАМВАЙ'])
+  expect(textOf('commaAbove')).toEqual(['GOODNIGHT,', 'VELVET TRACTOR'])
+  expect(textOf('tailBelow')).toEqual(['OUR SUMMER', 'AT PEBBLE QUAY'])
+  expect(textOf('plain')).toEqual(['TEACUPS IN', 'ZERO WEATHER'])
+  // The ring of the "Å" has no space over two lines on the thinnest can, so the title has one line with its three dots.
+  expect(textOf('accentOnThinCan')).toEqual([expect.stringMatching(/^ÅNGSTRÖM .*…$/)])
 })
 
 test('the mirror says the words of each can, and only the keys take one out, move it, and put it back', async ({ page }) => {

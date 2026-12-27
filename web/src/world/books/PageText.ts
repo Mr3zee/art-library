@@ -25,13 +25,14 @@ export class PageText {
   /** The papers are at rest in front of the reader. */
   isReading = false
 
-  constructor(materials: Materials, rig: CameraRig, motor: Motor, note: FoldedNote, plate?: Bookplate3D) {
+  /** @param getsSmall see `InkPicture` */
+  constructor(materials: Materials, rig: CameraRig, motor: Motor, note: FoldedNote, plate?: Bookplate3D, getsSmall = false) {
     this.materials = materials
     this.rig = rig
     this.motor = motor
     this.note = note
     this.plate = plate
-    this.ink = new InkPicture(materials.ink.uInk)
+    this.ink = new InkPicture(materials.ink.uInk, getsSmall)
   }
 
   /** The memory has a picture of the text. */

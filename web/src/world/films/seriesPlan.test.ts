@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { planSeries, shapeOf, wholeWidth } from './seriesPlan.ts'
+import { planSeries, SEASON_CAN, shapeOf, slotOf, wholeWidth } from './seriesPlan.ts'
 import { foldsAt, foldStrip } from './stripGeometry.ts'
+import { CASE_WALL_MM } from './travelCaseForm.ts'
 import { farthestRun, planStrip, ringsOf, rowPlace, runTo, STRIP_PLACE } from './stripPlan.ts'
 
 const WINDOWS = [[1150, 650], [1920, 1080], [2560, 1440], [820, 600], [390, 844]] as const
@@ -22,9 +23,16 @@ for (const [width, height] of WINDOWS) {
 }
 
 void test('a case has the width of the design, and season 21 is in the second one', () => {
-  assert.deepEqual([1, 5, 9, 20].map(wholeWidth), [31, 109, 187, 400])
+  assert.deepEqual([1, 2, 5, 9, 20].map(wholeWidth), [44, 51, 109, 187, 400])
   assert.deepEqual(shapeOf(40, 25), { width: 400, hasOther: true })
-  assert.equal(shapeOf(21, 20).width, 31)
+  assert.equal(shapeOf(21, 20).width, 44)
+})
+
+void test('the cans are in the middle of their case, and none is in a wall', () => {
+  for (const cans of [1, 2, 5, 20]) {
+    const [first, last] = [slotOf(0, cans), slotOf(cans - 1, cans) + SEASON_CAN.thickness]
+    assert.ok(first >= CASE_WALL_MM && Math.abs(first - (wholeWidth(cans) - last)) < 0.5, `${String(cans)} cans: ${String(first)}, ${String(last)}`)
+  }
 })
 
 void test('the strip shows at most eight rows, and the run brings each season into the view', () => {

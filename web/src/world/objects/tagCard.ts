@@ -3,7 +3,7 @@ import { addGrain } from './paperSheet.ts'
 import { slab } from './shapes.ts'
 
 /** The thickness of the card of a tag. */
-const CARD_MM = 0.7
+export const CARD_MM = 0.7
 /** The edge of the card has the color of its paper, a little inside of the picture. */
 const INSIDE = 0.02
 

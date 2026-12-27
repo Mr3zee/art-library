@@ -225,8 +225,10 @@
   fill: var(--color-paper-light);
 }
 
+/* By night, the cut edge is lighter than the hole, so the hole stays a hole. */
 .page[data-night='true'] .series-ring[data-state='seen'] {
   fill: var(--color-paper-rule);
+  stroke: color-mix(in srgb, var(--color-paper-rule) 70%, var(--color-ink-faded));
 }
 
 .series-hole {
@@ -246,9 +248,9 @@
 
 .series-facts {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: calc(var(--mm) * 5);
-  margin-top: calc(var(--mm) * 2);
+  margin: calc(var(--mm) * 1.2) 0 calc(var(--mm) * 0.8);
 }
 
 .series-facts .film-copies {
@@ -264,7 +266,7 @@
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
   font-size: max(var(--size-page-small), var(--least));
-  line-height: calc(var(--mm) * 7);
+  line-height: calc(var(--mm) * 5.4);
   white-space: nowrap;
   cursor: pointer;
 }

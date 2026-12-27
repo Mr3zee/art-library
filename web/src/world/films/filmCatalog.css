@@ -36,6 +36,7 @@
 
 .film-seasons li {
   display: flex;
+  align-items: baseline;
   gap: calc(var(--size-card-line) * 0.364);
   height: var(--line);
   scroll-snap-align: start;
@@ -88,7 +89,10 @@
   color: var(--color-ink-stamp);
 }
 
+/* The cross stands high in its font, so it goes down to the middle of the small letters. */
 .film-seasons li .paper-word {
+  position: relative;
+  top: calc(var(--line) * 0.17);
   flex: none;
   font-size: calc(var(--size-card-line) * 0.8);
 }

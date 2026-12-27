@@ -80,7 +80,7 @@ async function onServer(page: Page, index: number) {
   return row.locator('.strip-ring[aria-pressed="true"]').count()
 }
 
-for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as const) {
+for (const [seasons, width] of [[1, 44], [5, 109], [20, 400], [40, 400]] as const) {
   test(`a case of ${String(seasons)} seasons opens with its strip and closes again`, async ({ page }) => {
     await openRoom(page)
     const itemId = await openSeries(page, seasons)

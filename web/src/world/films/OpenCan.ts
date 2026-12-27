@@ -174,7 +174,7 @@ export class OpenCan implements OpenItem {
 
   /** The reader pulls the leader, and it comes a little further. */
   pullRibbon() {
-    this.run.push(0.5)
+    this.run.push(1.4)
     playSound('ribbon')
     this.parts.motor.start(this.step)
   }
@@ -353,6 +353,7 @@ export class OpenCan implements OpenItem {
   private writeTape(item: BookView) {
     const text = this.atlas.find(item)
     this.hand.write([item.variation / 10_000, 0, tapeOf(item)], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null)
+    this.hand.sticker.write(item, this.size, this.atlas)
   }
 
   coversChanged() {

@@ -143,14 +143,15 @@
 .film-stamp {
   box-sizing: border-box;
   height: calc(var(--mm) * 7);
-  padding: 0 calc(var(--mm) * 1.6);
+  /* The small letters are high in their line, so the line is a little lower than the middle of the box. */
+  padding: calc(var(--mm) * 1.1) calc(var(--mm) * 1.6) 0;
   border: calc(var(--mm) * 0.45) solid transparent;
   border-radius: calc(var(--mm) * 0.8);
   background: none;
   color: var(--color-ink-faded);
   font-family: var(--font-stamp);
   font-size: max(min(var(--size-page-small), 5cqi), var(--least));
-  line-height: calc(var(--mm) * 6);
+  line-height: calc(var(--mm) * 5);
   white-space: nowrap;
 }
 
@@ -167,7 +168,25 @@ button.film-stamp {
   gap: 0;
 }
 
+/* These words are on one line with the handwriting, and its letters are lower in their row. */
+.film-venues .film-stamp {
+  position: relative;
+  top: calc(var(--line) * 0.07);
+}
+
+.film-page .entry .page-rating {
+  position: relative;
+  top: calc(var(--line) * 0.13);
+}
+
+/* The thick part of a ring is wider than its place, and the card cuts what is outside of its lines. */
+.film-page .page-line .page-rating {
+  margin-inline-end: calc(var(--mm) * 0.8);
+}
+
 .page-venue {
+  position: relative;
+  top: calc(var(--line) * 0.17);
   align-self: center;
   margin-inline-start: calc(var(--mm) * 2.5);
   color: var(--color-ink-stamp);

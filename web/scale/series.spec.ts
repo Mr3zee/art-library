@@ -50,7 +50,7 @@ const rowOf = (page: Page, itemId: string) => mirrored(page, itemId).evaluate((e
 
 test('a series stands on the shelf in a case that is as wide as its seasons need', async ({ page }) => {
   await openRoom(page)
-  for (const [seasons, width] of [[1, 31], [5, 109], [10, 206], [20, 400], [40, 400]] as const) {
+  for (const [seasons, width] of [[1, 44], [5, 109], [10, 206], [20, 400], [40, 400]] as const) {
     const own = await caseWith(page, seasons)
     expect(own.size, String(seasons)).toEqual({ thickness: width, height: 200, depth: 186 })
     expect(own.position).toBe('standing')

@@ -1,4 +1,4 @@
-import { Mesh, PlaneGeometry } from 'three'
+import { Color, Mesh, PlaneGeometry } from 'three'
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { hash } from '../../../design/noise.ts'
@@ -128,6 +128,8 @@ function buildStripes(width: number, front: number) {
   return stripes.build()
 }
 
+const NIGHT_ON_PACKING = new Color(1.25, 1.65, 2.6)
+
 /** The transport box of a film exchange: ivory paint, steel corners, and two orange stripes. */
 class FilmCrate extends CrateObject {
   constructor(parts: BodyParts) {
@@ -136,6 +138,8 @@ class FilmCrate extends CrateObject {
     const [width, height, front] = [tokens['size.crate-width'], tokens['size.crate-height'], CRATE.depth]
     // The sheet on the crate is brown packing paper, so it stands out from the ivory paint.
     materials.crateTag.color.set(colors.packing)
+    // Brown paper would be yellow in the light of the moon, and as dark as its ink.
+    materials.crateTag.night.uNightPage.value.multiply(NIGHT_ON_PACKING)
     const steel = new SolidBuilder()
     for (const side of [-1, 1]) {
       for (const y of [1, height - CORNER - 1]) {

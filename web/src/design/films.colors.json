@@ -31,8 +31,8 @@
   "sage": "#8d9a84",
   "green": "#123528",
   "tin": {
-    "light": "#aea796",
-    "dark": "#7d7768"
+    "light": "#c9c6bd",
+    "dark": "#a8a59b"
   },
   "case": {
     "leather": "#4a3020",
@@ -47,6 +47,7 @@
     "hole": "#2b1a10",
     "ring": "#66502f",
     "next": "#dd5520",
+    "arrow": "#a83a14",
     "current": "#f2b277"
   },
   "undyed": "#d9caa5",

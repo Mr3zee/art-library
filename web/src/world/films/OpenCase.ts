@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -11,17 +11,18 @@ import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
-import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { POSTER } from './canForm.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { SERIES_NOTE } from './filmSheets.ts'
 import { CaseTags } from './caseTags.ts'
 import { cardLift, part, solidPiece, type HandCan } from './HandCan.ts'
+import { HandSticker } from './handSticker.ts'
 import { openCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
 import { paintCase } from './paintCase.ts'
-import { StripPicture } from './paintStrip.ts'
+import { StripPicture, TIP } from './paintStrip.ts'
 import { punchedPrint, type StripPrint } from './stripPunch.ts'
 import { canLabel, firstOut } from './seriesPrint.ts'
 import { t } from '../../texts/texts.ts'
@@ -30,7 +31,7 @@ import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBet
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
-import { bucklesOf, panelSize, TRAY } from './travelCaseForm.ts'
+import { bucklesOf, FRONT_WALL_MM, panelSize, TRAY } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 
 /** The depth of the strip and of the cards. */
@@ -47,12 +48,15 @@ const NEARLY = 0.02
 const LONGEST_FRAME = 0.1
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
+/** The card of a season passes this far in front of the strip. The bar and its arrow are behind it. */
+const BEFORE_BAR_MM = BAR.depth + 3
 const ROD_RADIUS = 1.5
 
 /** The bar around its own middle. Its edges have a bevel, and the texture has its real size on it. */
 const createBar = () => new SolidBuilder().block({ x: -BAR.width / 2, y: -BAR.height / 2, z: -BAR.depth / 2, ...BAR, bevel: 0.8, grain: 'y', seed: 5 }).build()
 const QUARTER = Math.PI / 2
-const TIP = { width: 6, height: 11, air: 3.5 } as const
+/** While the front wall falls, the case comes forward to its lid, and both meet at the hinge. The lid goes up to the barrel by `up`. */
+const HINGE_WAY = { from: 0.5, up: 2, air: 0.6 } as const
 const MOST_PIXELS = 7
 const PRINT_PIXELS = 3
 /** On the reel, the card is smaller, so its corners stay in the can. */
@@ -121,6 +125,9 @@ function createStrapEnd(): BufferGeometry {
     place.setY(index, place.getY(index) * Math.min(1, 0.3 + fromEnd / 6))
     place.setZ(index, place.getZ(index) + Math.max(0, 16 - fromEnd) ** 2 / 140)
   }
+  // The weave has its real size.
+  const uv = cloth.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, (uv.getX(index) * STRAP_END.width) / GRAIN_TILE.length, (uv.getY(index) * STRAP_END.height) / GRAIN_TILE.width)
   cloth.computeVertexNormals()
   return cloth
 }
@@ -144,6 +151,8 @@ export class OpenCase implements OpenItem {
   private readonly covers: CoverShelf
   private readonly field: ItemField
   private readonly hand: HandCan
+  /** The ratings on the fronts of the open case and of the closed one beside it. */
+  private readonly stickers: readonly [HandSticker, HandSticker]
   private readonly box = new Group()
   private readonly wall = new Group()
   private readonly table = new Group()
@@ -208,8 +217,9 @@ export class OpenCase implements OpenItem {
     this.body = createSingle(createOpenCase(), own.caseHand, parts)
     this.front = createSingle(createFrontWall(), own.caseHand, parts)
     this.closed = createSingle(createTravelCase(), own.case, parts)
+    this.stickers = [new HandSticker(parts), new HandSticker(parts)]
     this.tags = new CaseTags(own.tag)
-    this.beside.add(this.closed.mesh, this.tags.meshes[1])
+    this.beside.add(this.closed.mesh, this.stickers[1].mesh, this.tags.meshes[1])
     this.beside.visible = false
     this.cans = new SeasonCans(own.season, own.seasonPrint, parts)
     this.face = solidPiece(this.paper, own.strip)
@@ -217,7 +227,7 @@ export class OpenCase implements OpenItem {
     this.face.frustumCulled = this.back.frustumCulled = false
     const bar = () => solidPiece(createBar(), own.leather)
     const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
-    const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
+    const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip)
     this.bars = [bar(), bar()]
     this.rods = [rod(), rod()]
     this.tips = [tip(1), tip(-1)]
@@ -226,10 +236,10 @@ export class OpenCase implements OpenItem {
     // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
     this.table.rotation.x = Math.PI
     this.wall.add(this.front.mesh, this.table)
-    this.box.add(this.body.mesh, this.cans.mesh, this.tags.meshes[0])
+    this.box.add(this.body.mesh, this.stickers[0].mesh, this.cans.mesh, this.tags.meshes[0])
     this.group.add(this.box, this.wall, this.beside)
     this.group.visible = false
-    this.later = [this.body.mesh, this.front.mesh, this.closed.mesh, this.tags.meshes[0], this.cans.mesh, this.face, this.back, this.strapEnd]
+    this.later = [this.body.mesh, this.front.mesh, this.closed.mesh, ...this.stickers.map(({ mesh }) => mesh), this.tags.meshes[0], this.cans.mesh, this.face, this.back, this.strapEnd]
     const open = tokens['motion.open'] / 1000
     const spring = (seconds: number) => new Spring(0, 0.0004, { duration: seconds, bounce: 0 })
     this.springs = {
@@ -649,9 +659,16 @@ export class OpenCase implements OpenItem {
     wall.position.copy(box.position)
     wall.rotation.set(box.rotation.x + clamp(fall) * Math.PI, box.rotation.y, box.rotation.z, 'YZX')
     wall.scale.set(wide, wide, mix(deep, wide, Math.min(1, fall * 4)))
+    const joined = smooth(HINGE_WAY.from, 1, clamp(fall))
+    const forward = joined * (FRONT_WALL_MM * deep - HINGE_WAY.air * wide)
+    box.position.z += forward
+    wall.position.y += joined * HINGE_WAY.up * wide
+    // The strip keeps its place on the window.
+    this.table.position.y = joined * HINGE_WAY.up
+    box.updateMatrixWorld()
     if (this.shown) this.placeStrip(plan)
     wall.updateMatrixWorld()
-    this.placeHand(plan, scale, front, deep)
+    this.placeHand(plan, scale, front + forward, deep)
     this.placeCard(plan)
     hand.can.updateMatrixWorld()
     const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
@@ -741,8 +758,8 @@ export class OpenCase implements OpenItem {
     const long = mix(deep, scale, turn)
     can.rotation.set(0, -QUARTER * turn, 0)
     can.scale.set(scale, scale, long)
-    const inCase = { x: box.position.x + slotOf(this.current % CANS_OF_CASE) * scale, y: box.position.y + CAN_IN_CASE.foot * scale, z: box.position.z - CAN_IN_CASE.front * deep }
-    const goal = { x: away.x - (depth * scale) / 2, y: away.y - (height * scale) / 2, z: front - thickness * scale }
+    const inCase = { x: box.position.x + slotOf(this.current % CANS_OF_CASE, cansInCase(this.all, caseOfCan(this.current))) * scale, y: box.position.y + CAN_IN_CASE.foot * scale, z: box.position.z - CAN_IN_CASE.front * deep }
+    const goal = { x: away.x - (depth * scale) / 2, y: away.y - (height * scale) / 2, z: this.levelOf(plan) - (LID_FRONT_MM + thickness) * scale }
     // While it passes the cans beside it, its back stays in front of the case.
     const free = front + 3 + Math.cos(-QUARTER * turn) * depth * long
     can.position.set(mix(inCase.x, goal.x, turn), mix(inCase.y, goal.y, turn), mix(mix(inCase.z, free, forward), goal.z, back))
@@ -765,8 +782,9 @@ export class OpenCase implements OpenItem {
     const scale = plan.unit * this.hand.unitAt(READING_Z)
     const ground = this.levelOf(plan)
     const mm = plan.scale * this.hand.unitAt(ground)
-    // Between the strip and the lid, so the card passes behind the leather bar. A card over the case is at the depth of the other papers.
-    const level = plan.isCardBeside ? ground - 0.3 * mm : READING_Z
+    // The card of a season comes out of its can, so it passes in front of the leather bar. The card of the series comes out from behind the strip.
+    // A card over the case is at the depth of the other papers.
+    const level = plan.isCardBeside ? ground + (cover.value > 0 ? BEFORE_BAR_MM : -0.3) * mm : READING_Z
     const levelUnit = plan.unit * this.hand.unitAt(level)
     const end = this.hand.toRoom(left + width / 2, top + height / 2, level, this.middle)
     if (cover.value > 0) {
@@ -794,8 +812,7 @@ export class OpenCase implements OpenItem {
     if (!picture) return
     const { plan: strip } = picture
     const out = clamp(springs.strip.value)
-    const left = (plan.strip.left - plan.hinge.left) / plan.scale + STRIP_SIDE_MM
-    const folds = foldStrip(left, plan.strip.width / plan.scale - STRIP_SIDES_MM, thickness)
+    const folds = foldsOf(plan, thickness)
     // It lies in the tray, and goes up over the edge of the lid before it goes to the side.
     const z = mix(LID_FRONT_MM - TRAY.depth + 0.3, LID_FRONT_MM, smooth(0, 0.08, out))
     const whole = strip.head + strip.rowsHeight
@@ -809,7 +826,7 @@ export class OpenCase implements OpenItem {
     bars[0].visible = isTwoSided
     bars[0].position.set(ends.left - BAR.width / 2 + 2, middle, z + BAR.depth / 2)
     bars[1].position.set(ends.right - BAR.width / 2, middle, z + BAR.depth / 2)
-    const long = Math.max(1, ends.right - ends.left - 2)
+    const long = Math.max(1, ends.right - ends.left)
     rods.forEach((rod, index) => {
       rod.scale.set(long, 1, 1)
       rod.position.set((ends.left + ends.right) / 2, index === 0 ? -STRIP_TOP_MM + ROD_RADIUS * 0.6 : -bottom - ROD_RADIUS * 0.6, z + 0.4)
@@ -820,7 +837,8 @@ export class OpenCase implements OpenItem {
     tips.forEach((tip, index) => {
       tip.visible = size > 0
       tip.scale.setScalar(Math.max(0.001, size))
-      tip.position.set(index === 0 ? ends.left - TIP.air + 2 : ends.right + TIP.air - 1, -STRIP_TOP_MM - strip.head - at, z + BAR.depth + 0.4)
+      const isOnBar = index === 1 || isTwoSided
+      tip.position.set(index === 1 ? ends.right - BAR.width / 2 : isTwoSided ? ends.left - BAR.width / 2 + 2 : ends.left + TIP.onPaper, -STRIP_TOP_MM - strip.head - at, isOnBar ? z + BAR.depth - 0.1 : z - 0.4)
     })
     strapEnd.position.set(Math.min(0, ends.left) + STRAP_END.width / 2 - STRAP_END.out * smooth(0.5, 1, out) + 1, -STRAP_END.top, 2)
     strapEnd.visible = out > 0.5
@@ -843,7 +861,8 @@ export class OpenCase implements OpenItem {
   private paintStrip() {
     const { shown, materials } = this
     if (!shown) return
-    const { scale } = this.planNow(0)
+    const series = this.planNow(0)
+    const { scale } = series
     const plan = this.stripPlan()
     const ratio = Math.min(2, window.devicePixelRatio)
     const key = [scale, ratio, plan.width, plan.rowsHeight].map((value) => value.toFixed(3)).join()
@@ -854,7 +873,7 @@ export class OpenCase implements OpenItem {
       materials.strip.map = this.picture.texture
       this.run.jump(Math.min(this.run.target, farthestRun(plan)))
     }
-    this.picture?.paint(this.printNow(shown).print)
+    this.picture?.paint(this.printNow(shown).print, this.tip.value, foldsOf(series, this.size.thickness).fixed === 0)
   }
 
   /** The print with the holes that the punch made until now. */
@@ -932,6 +951,7 @@ export class OpenCase implements OpenItem {
     const { view = item, home, cans = 1 } = cases[other] ?? {}
     const text = home ? this.atlas.find(view) : undefined
     closed.write([this.widthOf(other), height, depth], [item.variation / 10_000, bucklesOf(cans), tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(closed, view.itemId))
+    this.stickers[1].write(view, { thickness: this.widthOf(other), height, depth }, this.atlas)
     tags.paint(cases[active]?.label ?? '', cases[other]?.label ?? '')
   }
 
@@ -942,6 +962,7 @@ export class OpenCase implements OpenItem {
     const buckles = bucklesOf(this.cases[this.active]?.cans ?? 0)
     const tape = tapeOf(item)
     for (const part of [body, front]) part.write([thickness, height, depth], [item.variation / 10_000, buckles, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
+    this.stickers[0].write(this.home(item), this.size, this.atlas)
     const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
     materials.strap.color.setRGB(red, green, blue)
   }
@@ -1001,6 +1022,7 @@ export class OpenCase implements OpenItem {
     if (this.item) this.clear()
     this.cans.dispose()
     this.tags.dispose()
+    for (const sticker of this.stickers) sticker.dispose()
     this.paper.dispose()
     for (const each of [...this.bars, ...this.rods, ...this.tips, this.strapEnd]) each.geometry.dispose()
     for (const { mesh } of [this.body, this.front, this.closed]) {
@@ -1028,15 +1050,17 @@ function paintWhole(item: BookView, width: number, cans: number): CanvasTexture 
   return texture
 }
 
-/** A flat arrow that points to a row. @param side 1 for the one at the left, which points to the right */
-function createTip(side: 1 | -1): BufferGeometry {
-  const { width, height } = TIP
-  const geometry = new BufferGeometry()
-  const points = [[-width / 2, height / 2], [-width / 2, -height / 2], [width / 2, 0]].map(([x = 0, y = 0]) => [x * side, y, 0])
-  geometry.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
-  geometry.setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
-  geometry.setAttribute('uv', new Float32BufferAttribute([0, 0, 0, 1, 1, 0], 2))
-  geometry.setIndex(side === 1 ? [0, 1, 2] : [0, 2, 1])
-  return geometry
-}
+/** The panels of the strip. With a fixed panel, the strip opens to both sides, and each side has a bar. */
+const foldsOf = ({ strip, hinge, scale }: SeriesPlan, thickness: number) =>
+  foldStrip((strip.left - hinge.left) / scale + STRIP_SIDE_MM, strip.width / scale - STRIP_SIDES_MM, thickness)
 
+/** An arrow that points to a row. @param side 1 for the one at the left, which points to the right */
+function createTip(side: 1 | -1): BufferGeometry {
+  const { width, height, depth, bevel } = TIP
+  const arrow = new Shape()
+  arrow.moveTo((-width / 2) * side, height / 2)
+  arrow.lineTo((-width / 2) * side, -height / 2)
+  arrow.lineTo((width / 2) * side, 0)
+  arrow.closePath()
+  return new ExtrudeGeometry(arrow, { depth, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 1 })
+}

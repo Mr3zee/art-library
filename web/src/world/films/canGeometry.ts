@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { addWire } from '../objects/wire.ts'
+import { addSolder, addWire } from '../objects/wire.ts'
 import { FRONT_FOOT_MM, frontFoot, HAND_FACES, LID, SEAM_MM, SHELF_FACES, STAND, WALL_MM, WIRE } from './canForm.ts'
 
 /**
@@ -147,22 +147,22 @@ export const createLid = () => buildCan(HAND_FACES, LID_LIP, PART.shapedRim, [
 const RADIUS = 92
 /** The thickness of a usual can. The stand gets its form for this can, and then its front end moves with the size. */
 const USUAL_MM = 34
-/** Four wires with two bends each. */
-export const STAND_TRIANGLES = 1520
+/** Four wires with two bends each, and four drops of solder. */
+export const STAND_TRIANGLES = 1920
 
 /** The height of the middle of the rails, where the round can touches the wire. */
 export const railHeight = (radius: number) => radius - Math.sqrt((radius + WIRE.radius) ** 2 - WIRE.rail ** 2)
 
 /**
  * The stand of bent brass wire. Two rails carry the can, and their ends go up before the lid and behind the back, so it can't roll or slide. Two loops go
- * from the rails down to the board, which is lower at the lid.
+ * from the rails down to the board, which is lower at the lid. They are soldered to the rails.
  */
 export function createStand(): BufferGeometry {
   const [[left, , back], [right, top, front]] = STAND
   const [from, to] = [-1, 1].map((side) => (front + back) / 2 + side * WIRE.rail) as [number, number]
   const rail = railHeight(RADIUS)
-  // The loops touch the rails from below, as if they were soldered to them.
-  const under = rail - 2 * WIRE.radius + 0.3
+  // The ends of the loops are inside of the rails, and a drop of solder is around each joint.
+  const under = rail - 0.3
   const brass = new SolidBuilder()
   const wire = (points: readonly (readonly [number, number, number])[]) => { addWire(brass, points, WIRE.radius, WIRE.bend) }
   for (const side of [from, to]) wire([[-2.2, top - 3, side], [-2.2, rail, side], [USUAL_MM + 2.2, rail, side], [USUAL_MM + 2.2, top, side]])
@@ -171,6 +171,7 @@ export function createStand(): BufferGeometry {
   for (const thick of [2 * FRONT_FOOT_MM, USUAL_MM]) {
     const [x, floor] = [thick - FRONT_FOOT_MM, frontFoot(thick)]
     wire([[x, under, from], [x, floor, from], [x, floor, to], [x, under, to]])
+    addSolder(brass, [[x, rail - WIRE.solder.below, from], [x, rail - WIRE.solder.below, to]], WIRE.solder.radius)
   }
   // The place of each point in parts of the size: the lid, and the foot below it, move with the thickness of the can.
   const shape = new ShapeBuilder()
