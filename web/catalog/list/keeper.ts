@@ -16,6 +16,15 @@ const loseRole: Drive = (page) => page.evaluate(() => {
   const keeper = window.room.engine.extras.get('keeper') as unknown as { update: (state: { isKeeper: boolean; isAtKeeper: boolean; tag: string }) => void }
   keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
+/** The account of the demo still has the role, so the app gives the desk a new board after the old one is gone. The room of this state takes none. */
+const takeNoBoard: Drive = (page) => page.evaluate(() => {
+  const { engine } = window.room
+  const add = engine.addExtra.bind(engine)
+  engine.addExtra = (name, object) => (name === 'keeper' ? () => undefined : add(name, object))
+  const { desk } = engine.objects
+  const seat = desk.setGuest.bind(desk)
+  desk.setGuest = (guest) => { if (guest === null) seat(guest) }
+})
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
 const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, (page: Page) => page.evaluate((tag) => {
   ;(window.room.engine.extras.get('keeper') as unknown as { key: { tag: { setTag: (tag: string) => void } } }).key.tag.setTag(tag)
@@ -39,7 +48,7 @@ export const KEEPER: readonly WorldElement[] = [
     states: [
       { name: 'The catch holds the board beside the card', fit: ['objects.desk.rail.pieces.tooth', 'extras.keeper.key.board.group'], near: [0.12, 0.96], go: atDesk },
       { name: 'The cord goes over the wheel and down', fit: ['objects.desk.rail.pieces.wheel', 'extras.keeper.key.board.group'], near: [0.08, 0.93], go: atKeeper },
-      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], near: [0.25, 0.6], go: inTurn(atDesk, loseRole) },
+      { name: 'A desk without the board: the empty hook is at the wheel', fit: ['objects.desk.rail.pieces.wheel', 'objects.desk.rail.pieces.hook'], go: inTurn(atDesk, takeNoBoard, loseRole) },
     ],
     motions: [
       { name: 'The catch lets the board go', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), fit: ['extras.keeper.key.board.group'] },
