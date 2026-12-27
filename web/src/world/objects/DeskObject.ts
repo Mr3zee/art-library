@@ -252,12 +252,16 @@ export class DeskObject implements Body {
     this.apply()
   }
 
-  /** The place of the desk top in front of the camera. The walk moves the desk to the side. */
-  place(x: number, y: number, z: number) {
+  /**
+   * The place of the desk top in front of the camera. The walk moves the desk to the side.
+   *
+   * @param isAway the reader is near a thing on the wall, so the desk isn't in front of the camera
+   */
+  place(x: number, y: number, z: number, isAway: boolean) {
     this.group.position.set(x - this.walk.x, y, z)
     this.group.updateMatrixWorld()
     const edge = this.project(x, y, z + DESK.back).y
-    this.edge = edge < window.innerHeight ? edge : null
+    this.edge = edge < window.innerHeight && !isAway ? edge : null
     // In the library view, nothing of the desk costs a draw call.
     this.furniture.visible = this.edge !== null
     this.report()

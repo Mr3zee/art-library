@@ -477,7 +477,7 @@
   background: none;
   color: transparent;
   font-family: var(--font-label);
-  font-size: var(--letters);
+  font-size: calc(var(--letters) * var(--fit));
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;

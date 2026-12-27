@@ -50,7 +50,7 @@ export class CameraRig {
   private readonly motor: Motor
   private framing: Framing | null = null
   private stopBefore = 0
-  /** The height of the last near view. */
+  /** The height of the near view until the end of the way back, and 0 without one. */
   private nearHeight = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   /** The camera goes from one room to the next one. All springs have the values for the new room already. */
@@ -312,7 +312,11 @@ export class CameraRig {
     const isLeaning = [this.back.step(seconds), this.lift.step(seconds)].includes(true)
     this.apply()
     const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
-    if (!isMoving) this.onStill()
+    if (!isMoving) {
+      // The way back is over. A new size of the window is no near view.
+      if (!this.near) this.nearHeight = 0
+      this.onStill()
+    }
     return isMoving
   }
 

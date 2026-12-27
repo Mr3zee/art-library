@@ -1,6 +1,6 @@
 import type { KeptThingsView, KeptThingsViewModel } from 'art-library-client'
 import { Group } from 'three'
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
@@ -10,6 +10,7 @@ import { labelPaper } from '../objects/labelForm.ts'
 import { planNearView, QUESTION } from '../objects/ringPlan.ts'
 import { useNight } from '../useNight.ts'
 import { cutOut, outlineOf } from './cutOut.ts'
+import { fitLabel } from './fitLabel.ts'
 import { noticeText } from './noticeText.ts'
 import './papers.css'
 
@@ -55,9 +56,16 @@ interface Shown {
 }
 
 /** The sizes of the papers from near, in CSS pixels. */
-function sizesOf(scale: number): readonly (readonly [string, string])[] {
+function sizesOf(scale: number, letters: number): readonly (readonly [string, string])[] {
   const strip = labelPaper()
-  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.words], ['letters', tokens['size.label-text'] * 1.12]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
+  return ([['strip-width', strip.width], ['strip-height', strip.height], ['tag-width', QUESTION.width], ['tag-height', QUESTION.words], ['letters', letters]] as const).map(([name, size]) => [`--${name}`, `${(size * scale).toFixed(2)}px`])
+}
+
+/** How much smaller the print of a long name is. The words of the page lie on the print, so the line below a chosen name has its length. */
+function fitOf(engine: Engine | null, name: string): number {
+  if (!engine) return 1
+  const { letters } = engine.description.look.label
+  return fitLabel(name, labelPaper().width, letters) / letters
 }
 
 function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
@@ -108,7 +116,7 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
       if (look !== looked) {
         looked = look
         wanted = planNearView(oldLabels.bottom, screen, tokens['size.near-margin']).scale
-        for (const [name, value] of sizesOf(wanted)) layer.current?.style.setProperty(name, value)
+        for (const [name, value] of sizesOf(wanted, engine.description.look.label.letters)) layer.current?.style.setProperty(name, value)
         engine.lookAtRing(isOpen ? height : null)
       }
       const lay = (element: HTMLElement, id: string | null) => {
@@ -247,6 +255,7 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
             }}
             type="button"
             className="old-label"
+            style={{ '--fit': fitOf(engine, name) } as CSSProperties}
             data-label={id}
             aria-pressed={id === chosen?.id}
             aria-label={words.label(name, bookCount)}
