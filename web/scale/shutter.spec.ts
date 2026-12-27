@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
+import { BANDS } from '../src/world/first/roll.ts'
 import { pagePolicy } from './csp.ts'
 import { announced, expectStill, pass, rest, START_LIMIT, test } from './room.ts'
 
@@ -156,7 +157,7 @@ test.beforeEach(async ({ page }) => {
 
 /** The whole lift ran: the rail went from its place out of the window, with places between them, and nothing faded. */
 function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, height: number) {
-  expect(lifts).toHaveLength(5)
+  expect(lifts).toHaveLength(BANDS.length)
   for (const { elapsed, ...lift } of lifts) {
     expect(lift).toEqual({ duration, properties: ['transform'], isFinished: true })
     expect(elapsed).toBeGreaterThanOrEqual(duration - 20)
@@ -231,7 +232,7 @@ test('the shutter doesn’t come back when the session ends', async ({ page }) =
   await expect(password).toHaveValue('secret')
   await rest(page)
   await expect(shutter(page)).toHaveCount(0)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
 })
 
 test('the shutter waits for a motion of the style sheet in the room', async ({ page }) => {
@@ -243,7 +244,7 @@ test('the shutter waits for a motion of the style sheet in the room', async ({ p
   })
   await rest(page)
   const { lifts, runningAtLift } = await log(page)
-  expect(lifts).toHaveLength(5)
+  expect(lifts).toHaveLength(BANDS.length)
   expect(runningAtLift).toEqual([])
 })
 
@@ -330,7 +331,7 @@ test('the shutter opens on the dark room when neither the session nor the librar
   await page.route('**/api/**', (route) => route.abort())
   await page.goto('/?http=1')
   await rest(page)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
   expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
   await expect(announced(page)).toHaveText(/Pull the lamp cord to try again/)
   await expectStill(page)
@@ -413,7 +414,7 @@ test('the page works with the policy of the gateway', async ({ page }) => {
   })
   await page.goto('/?hold=1000')
   await rest(page)
-  expect((await log(page)).lifts).toHaveLength(5)
+  expect((await log(page)).lifts).toHaveLength(BANDS.length)
   // The covers of the demo data are on other sites, and the policy stops them.
   expect(await page.evaluate(() => (window as unknown as { problems: string[] }).problems.filter((each) => !each.startsWith('img-src https:')))).toEqual([])
 })

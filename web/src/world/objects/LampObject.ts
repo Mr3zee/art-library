@@ -5,12 +5,14 @@ import {
   CylinderGeometry,
   Group,
   MathUtils,
+  Matrix4,
   Mesh,
   PlaneGeometry,
   SphereGeometry,
   SpotLight,
   TubeGeometry,
   Vector3,
+  type BufferAttribute,
   type BufferGeometry,
   type IUniform,
   type Material,
@@ -60,17 +62,35 @@ const SWING_DAMPING = 0.2
 /** The chain: the balls hang on a wire, and the space between two of them is smaller than a ball. */
 const CHAIN = { step: 2.7, ball: 1.12, wire: 0.42 }
 /**
- * A mesh that also draws the shadows of its neighbors, so the shadow of the complete lamp is one drawing. The neighbors must not move on their own.
+ * A mesh that also draws the shadows of its neighbors, so the shadow of the complete lamp is one drawing.
+ *
+ * @param still neighbors that never move on their own
+ * @param chain a neighbor that does. `place` puts its shadow where the chain is.
  */
-function withShadowOf(own: BufferGeometry, others: readonly BufferGeometry[], material: Material): Mesh {
-  const count = (own.getIndex() ?? own.getAttribute('position')).count
-  const mesh = new Mesh(joinGeometries([own, ...others]), material)
+function withShadowOf(own: BufferGeometry, still: readonly BufferGeometry[], chain: BufferGeometry, material: Material) {
+  const mesh = new Mesh(joinGeometries([own, ...still, chain]), material)
   const { geometry } = mesh
+  const count = (own.getIndex() ?? own.getAttribute('position')).count
   geometry.setDrawRange(0, count)
   mesh.castShadow = true
   mesh.onBeforeShadow = () => { geometry.setDrawRange(0, Infinity) }
   mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }
-  return mesh
+  const [points, from] = [geometry.getAttribute('position') as BufferAttribute, chain.getAttribute('position')]
+  const first = points.count - from.count
+  const point = new Vector3()
+  const last = new Matrix4().makeScale(0, 0, 0)
+  const place = (matrix: Matrix4) => {
+    if (matrix.equals(last)) return
+    last.copy(matrix)
+    for (let index = 0; index < from.count; index++) {
+      point.fromBufferAttribute(from, index).applyMatrix4(matrix)
+      points.setXYZ(first + index, point.x, point.y, point.z)
+    }
+    points.clearUpdateRanges()
+    points.addUpdateRange(first * 3, from.count * 3)
+    points.needsUpdate = true
+  }
+  return { mesh, place }
 }
 
 /** The pointer touches the chain, and it sways by this speed. */
@@ -136,6 +156,8 @@ export class LampObject implements Body {
   private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
+  /** Puts the shadow of the chain where the chain is. */
+  private placeShadow: (matrix: Matrix4) => void = () => undefined
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   private readonly filament = new Filament(tokens['motion.light'] / 700)
   /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
@@ -209,10 +231,9 @@ export class LampObject implements Body {
     )
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
+    const form = [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.6, 27], [3.3, 30.6], [2.9, GRIP.top], [2.2, GRIP.top], [2, GRIP.top - 0.8], [2, GRIP.hole], [0, GRIP.hole]] as const
     brass.add(
-      turned(
-        [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.6, 27], [3.3, 30.6], [2.9, GRIP.top], [2.2, GRIP.top], [2, GRIP.top - 0.8], [2, GRIP.hole], [0, GRIP.hole]],
-      ),
+      turned(form),
       at(0, -drop, 0),
     )
     for (const angle of [-0.9, 0.1, 1.1]) {
@@ -220,18 +241,22 @@ export class LampObject implements Body {
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), at(0, -drop, 0))
-    const [fitting, cord] = [brass.build(), braid(12, GRIP.hole + 0.4 - drop)]
-    const shade = withShadowOf(shape([...outside, [radius, -height]]), [fitting, cord], materials.enamel)
-    body.add(shade, new Mesh(fitting, materials.brass), new Mesh(cord, materials.cord))
+    body.add(new Mesh(brass.build(), materials.brass), new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / CHAIN.step)
     for (let index = 0; index < count; index++) chain.add(new SphereGeometry(CHAIN.ball, 10, 8), at(0, -index * CHAIN.step, 0))
-    chain.add(new CylinderGeometry(CHAIN.wire, CHAIN.wire, CORD_MM, 6, 1, true), at(0, -CORD_MM / 2, 0), 0.8)
+    chain.add(rod(CHAIN.wire, 0, -CORD_MM), at(0, 0, 0), 0.8)
     chain.add(turned(KNOB), at(0, -CORD_MM, 0))
     const string = new Mesh(chain.build(), materials.hand)
     this.string.add(string)
-    string.castShadow = true
+    // A shadow is soft, so nobody sees the threads of the cord or the facets of a ball in it.
+    const still = [turned(form, 20).translate(0, -drop, 0), rod(1.8, 12, GRIP.hole - drop)]
+    const beads = Array.from({ length: count }, (_, index) => new SphereGeometry(CHAIN.ball, 6, 4).translate(0, -index * CHAIN.step, 0))
+    const hanging = joinGeometries([rod(CHAIN.wire, 0, -CORD_MM), ...beads, turned(KNOB, 12).translate(0, -CORD_MM, 0)])
+    const { mesh: shade, place } = withShadowOf(shape([...outside, [radius, -height]]), still, hanging, materials.enamel)
+    this.placeShadow = place
+    body.add(shade)
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
   }
@@ -394,6 +419,8 @@ export class LampObject implements Body {
     // The cord is light, so it stays behind the shade.
     this.string.rotation.z = -swing.value * 0.4 - swing.velocity * 0.12 + this.sway.value
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
+    this.string.updateMatrix()
+    this.placeShadow(this.string.matrix)
     const { enamelInside, enamelRim, bulb, halo } = materials
     for (const each of [enamelInside, enamelRim, bulb]) each.emissive.copy(warm)
     enamelInside.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, INSIDE_BY_DAY, light))
@@ -474,6 +501,10 @@ export function haloReach(light: number): number {
     else far = middle
   }
   return near
+}
+
+function rod(radius: number, top: number, bottom: number) {
+  return new CylinderGeometry(radius, radius, top - bottom, 6, 1, true).translate(0, (top + bottom) / 2, 0)
 }
 
 /** Two twisted strands with fabric. */

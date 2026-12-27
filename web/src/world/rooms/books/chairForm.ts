@@ -5,7 +5,7 @@ import { GRAIN_TILE, type SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 
 /** The distances of the buttons in the back, how far the pattern is below its middle, and the parts of the leather between two buttons. */
-export const TUFT = { x: 47, y: 42, low: 4.2, parts: 12 }
+export const TUFT = { x: 47, y: 42, low: 4.2, parts: 10 }
 
 /** A chain of steps from the thing to the room. The last one comes first. */
 export const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
@@ -36,29 +36,31 @@ interface Pad {
   crown: number
   /** How far the leather goes up and down in its folds. */
   folds: number
+  /** The points of a round corner, and the parts of the long and of the short sides. */
+  parts: readonly [corner: number, long: number, short: number]
 }
 
 /** The seat: a cushion with a filled top, a band around it, and a seam with a cord at both edges of the band. */
-export const SEAT: Pad = { width: 208, height: 44, depth: 166, round: 24, edge: 11, crown: 10, folds: 1.3 }
+export const SEAT: Pad = { width: 208, height: 44, depth: 166, round: 24, edge: 11, crown: 10, folds: 1.3, parts: [7, 12, 8] }
 /** The field on the front below the seat. It is a thin pad on the frame. */
-export const FIELD: Pad = { width: 192, height: 9, depth: 41, round: 6, edge: 3.4, crown: 4.6, folds: 0.35 }
+export const FIELD: Pad = { width: 192, height: 9, depth: 41, round: 6, edge: 3.4, crown: 4.6, folds: 0.35, parts: [4, 14, 4] }
 
 /** A filled piece of leather that lies on its back. */
-export function pad({ width, height, depth, round, edge, crown, folds }: Pad): BufferGeometry {
+export function pad({ width, height, depth, round, edge, crown, folds, parts: [corner, long, short] }: Pad): BufferGeometry {
   /** From the middle of the top to the edge of the band: the part of the way out, the inset, and the height. */
-  const half: { part: number; inset: number; y: number }[] = [0, 0.15, 0.3, 0.45, 0.6, 0.72, 0.82, 0.9, 0.96].map((part) => ({ part, inset: edge, y: height / 2 }))
-  for (let step = 0; step <= 6; step++) {
-    const angle = (step / 6) * (Math.PI / 2)
+  const half: { part: number; inset: number; y: number }[] = [0, 0.2, 0.4, 0.58, 0.74, 0.86, 0.95].map((part) => ({ part, inset: edge, y: height / 2 }))
+  for (let step = 0; step <= 5; step++) {
+    const angle = (step / 5) * (Math.PI / 2)
     half.push({ part: 1, inset: edge * (1 - Math.sin(angle)), y: height / 2 - edge * (1 - Math.cos(angle)) })
   }
   // The weight flattens the lower side.
-  const rings = [...half, ...half.toReversed().map(({ part, inset, y }) => ({ part, inset, y: -Math.min(y, height / 2) }))]
+  const rings = [...half, ...half.filter(({ part }) => part === 0 || part === 1).toReversed().map(({ part, inset, y }) => ({ part, inset, y: -Math.min(y, height / 2) }))]
   // The straight sides have points too. The light follows the filling only where the leather has points.
   const around = (inset: number) => {
-    const corners = roundOutline(width - 2 * inset, depth - 2 * inset, round - inset)
+    const corners = roundOutline(width - 2 * inset, depth - 2 * inset, round - inset, corner)
     return corners.flatMap(([x, z], index): Point[] => {
       const [nextX, nextZ] = corners[(index + 1) % corners.length] ?? [x, z]
-      const parts = index % 13 === 12 ? (index % 2 === 0 ? 20 : 12) : 1
+      const parts = index % (corner + 1) === corner ? (Math.abs(nextX - x) > Math.abs(nextZ - z) ? long : short) : 1
       return Array.from({ length: parts }, (_, part): Point => [x + ((nextX - x) * part) / parts, z + ((nextZ - z) * part) / parts])
     })
   }
@@ -212,18 +214,18 @@ const CASTOR = { radius: 5.6, half: 2.3, space: 0.5, cheek: 1.1 }
 export function addCastor(brass: SolidBuilder, place: Matrix4) {
   const { radius, half, space, cheek } = CASTOR
   const tread = [[0, -half], [1.5, -half], [2, -half + 0.6], [radius - 1.7, -half + 0.6], [radius - 1.1, -half], [radius - 0.45, -half + 0.35], [radius, 0]] as const
-  brass.add(turned([...tread, ...tread.slice(0, -1).toReversed().map(([r, y]) => [r, -y] as const)]), chain(place, facing(0, radius, 0)))
+  brass.add(turned([...tread, ...tread.slice(0, -1).toReversed().map(([r, y]) => [r, -y] as const)], 22), chain(place, facing(0, radius, 0)))
   for (const side of [-1, 1]) {
     const inner = side > 0 ? half + space : -half - space - cheek
     const shape = new Shape()
     shape.moveTo(-1.9, radius)
-    shape.absarc(0, radius, 1.9, Math.PI, 2 * Math.PI, false)
+    for (let step = 1; step <= 5; step++) shape.lineTo(-1.9 * Math.cos((step / 5) * Math.PI), radius - 1.9 * Math.sin((step / 5) * Math.PI))
     shape.lineTo(3.6, 12.2)
     shape.lineTo(-3.6, 12.2)
     shape.lineTo(-1.9, radius)
     brass.add(extrude(shape, cheek, 0.25, 1).translate(0, 0, inner), place, 0.92)
     // The head of the axle.
-    brass.add(turned([[1.25, 0], [1.1, 0.45], [0.6, 0.75], [0, 0.8]]), chain(place, at(0, radius, side * (half + space + cheek)), turnX((side * Math.PI) / 2)))
+    brass.add(turned([[1.25, 0], [1.1, 0.45], [0.6, 0.75], [0, 0.8]], 8), chain(place, at(0, radius, side * (half + space + cheek)), turnX((side * Math.PI) / 2)))
   }
-  brass.add(turned([[0, 11.4], [4.6, 11.4], [5, 11.9], [5, 12.7], [3.2, 13.2], [3.2, 13.8], [6.6, 14.2], [7.4, 14.8], [7.4, 17.4], [7.9, 18], [7.9, 19], [7.3, 19.4], [6.8, 19.4]]), place)
+  brass.add(turned([[0, 11.4], [4.6, 11.4], [5, 11.9], [5, 12.7], [3.2, 13.2], [3.2, 13.8], [6.6, 14.2], [7.4, 14.8], [7.4, 17.4], [7.9, 18], [7.9, 19], [7.3, 19.4], [6.8, 19.4]], 20), place)
 }
