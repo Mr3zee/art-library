@@ -171,6 +171,11 @@ export class PointerControl {
     return this.engine.pointAt(this.x / this.width, this.y / this.height, z)
   }
 
+  /** The point under the pointer on the plane where the boards there stand. */
+  private get boardPoint(): GrabPoint {
+    return this.pointAt(this.engine.depthOf(this.areaAt(this.x)))
+  }
+
   private areaAt(x: number): Area {
     const { room } = this.engine
     return this.engine.pointAt(x / this.width, 0.5, 0).x > (room.bookcase.right + room.cart.left) / 2 ? 'cart' : 'bookcase'
@@ -261,7 +266,7 @@ export class PointerControl {
     }
     // The keyboard has the book in the hand. A click puts it down, and it chooses the place of a book without one.
     if (this.actions.isHeld()) {
-      const point = this.pointAt(0)
+      const point = this.boardPoint
       const hit = this.actions.hasTarget() ? null : this.engine.locate(point.x, point.y)
       if (hit) this.actions.carryOver(hit.rowId, hit.board, hit.offsetMm)
       this.actions.drop()
@@ -388,7 +393,7 @@ export class PointerControl {
     const { book } = press.target.place
     const pose = this.engine.field.poseOf(book.itemId)
     if (!pose) return
-    const start = this.engine.pointAt(press.startX / this.width, press.startY / this.height, 0)
+    const start = this.engine.pointAt(press.startX / this.width, press.startY / this.height, this.engine.field.ledgeOf(press.target.place).z)
     press.state = 'dragging'
     press.gripX = pose.x - start.x
     press.gripY = pose.y - start.y
@@ -424,7 +429,7 @@ export class PointerControl {
     }
     const near = this.engine.pointAt(x, y, this.engine.field.handDepth)
     this.engine.field.carry(near.x + press.gripX, near.y + press.gripY)
-    const point = this.pointAt(0)
+    const point = this.boardPoint
     const hit = this.engine.locate(point.x + press.gripX + press.half, point.y)
     // The library looks at a new place only when the pointer is really at another one.
     const key = hit ? [hit.rowId, hit.board, Math.round(hit.offsetMm / 2)].join() : 'away'
@@ -442,7 +447,7 @@ export class PointerControl {
   private depthAtEdge(): { x: number; y: number } {
     const { room, rig, cart } = this.engine
     const { top, bottom } = this.areaAt(this.x) === 'cart' ? cart : room.opening
-    const point = this.pointAt(0)
+    const point = this.boardPoint
     const edge = EDGE_PX / this.scale
     const depthOf = (inside: number) => Math.min(1, Math.max(0, inside / edge))
     return {

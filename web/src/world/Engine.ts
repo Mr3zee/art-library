@@ -8,6 +8,7 @@ import { unitOf } from './books/positions.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
+import { ShelfRack } from './books/racks.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig, LENS } from './CameraRig.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
@@ -1346,7 +1347,7 @@ export class Engine {
     this.field.arrange(
       {
         boards,
-        openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
+        racks: { bookcase: new ShelfRack(room.row, room.opening), cart: new ShelfRack(room.row, this.cart) },
         heldId,
         kept,
         dustedAt: this.objects.duster.passesAt,
@@ -1582,7 +1583,12 @@ export class Engine {
     return { x: origin.x + direction.x * distance, y: origin.y + direction.y * distance }
   }
 
-  /** The board at a point of the front of the bookcase. */
+  /** The depth of the front edge of the boards that the reader sees. */
+  depthOf(area: Area): number {
+    return this.field.ledgeOf({ area, board: this.travels[area].shelf }).z
+  }
+
+  /** The board at a point of the plane where the boards there stand, see `depthOf`. */
   locate(x: number, y: number): Hit | null {
     return locate(this.room, this.plan, this.cart, x, y, { bookcase: this.travels.bookcase.position, cart: this.travels.cart.position })
   }
@@ -1683,7 +1689,8 @@ export class Engine {
     const { left, right, bottom: floor, top: head } = this.field.spaceOf(place)
     const { top, bottom } = area === 'cart' ? this.cart : this.room.opening
     if (floor < bottom - 1 || head > top) return null
-    return { order: 0, box: new Box3(new Vector3(left, floor, -2), new Vector3(right, head, 4)) }
+    const { z } = this.field.ledgeOf(place)
+    return { order: 0, box: new Box3(new Vector3(left, floor, z - 2), new Vector3(right, head, z + 4)) }
   }
 
   /** The pointer is over the empty place of the open book. */

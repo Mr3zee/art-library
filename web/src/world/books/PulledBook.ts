@@ -35,7 +35,7 @@ import { NOTE_CORNER_MM, noteSheets, signSheet } from './noteShape.ts'
 import { Bookplate3D } from './Bookplate3D.ts'
 import { FoldedNote, NOTE_LIFT_MM } from './FoldedNote.ts'
 import { PageText } from './PageText.ts'
-import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
+import { BEFORE_CRATE_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.ts'
@@ -401,13 +401,13 @@ export class PulledBook {
     const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
     // The open board rises on the end of the spine, and the book sinks by the same way. So the card on it stays below the stamp and the rubber.
     const lifted = liftOf(book) * smooth(0.35, 0.8, this.opened)
-    // A book of the cart passes the crate at once.
-    const near = this.isCrated || this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
+    const place = this.field.placeOf(book.itemId)
+    const near = this.isCrated ? BEFORE_CRATE_MM : this.field.clearOf(book.itemId)
     rotation.set((this.start?.tip ?? 0) * (1 - out), mix(pose.yaw, -Math.PI / 2, turn), pose.lean * (1 - turn))
     const reach = this.reach(book.thicknessMm * thick, book.heightMm * size, book.widthMm * deep)
     const front = mix(pose.z, near + reach, out)
     // The book grows while it turns, and its back must not go into the shelf again. A lying one also stands up.
-    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + reach
+    const clear = mix(near, Math.max(near, BEFORE_CRATE_MM), Math.min(1, turn * 8)) + reach
     position.set(
       mix(from.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(from.y, middle - (book.heightMm * scale) / 2, turn),
@@ -448,7 +448,7 @@ export class PulledBook {
     }
     this.group.updateMatrixWorld()
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
-    const isInRow = !this.isCrated && ((turn === 0 && position.z - reach < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1))
+    const isInRow = !this.isCrated && ((turn === 0 && position.z - reach < (place ? this.field.ledgeOf(place).z : 0)) || (!this.isOpen && this.way.value < OUT_WAY + 0.1))
     this.field.setPulled({
       inRow: isInRow ? this.inRow(book, pose) : null,
       y: pose.y,

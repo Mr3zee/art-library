@@ -9,7 +9,7 @@ import type { ItemField } from '../books/ItemField.ts'
 import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
 import { rulesOf } from '../books/positions.ts'
 import { smooth } from '../books/pose.ts'
-import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
+import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
@@ -265,7 +265,7 @@ export class OpenCan implements OpenItem {
     const upWay = this.isCrated ? UP_WAY_OF_CRATE : UP_WAY
     const lift = this.isCrated ? Math.max(0, field.crateTop - start.y) : rulesOf(field.kind, place?.position ?? 'standing', size).lift
     const up = smooth(0, upWay, way) * lift
-    const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
+    const near = this.isCrated ? BEFORE_CRATE_MM : field.clearOf(item.itemId)
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
     const scale = (2 * plan.can.radius * this.hand.unitAt(READING_Z)) / diameter
@@ -275,7 +275,7 @@ export class OpenCan implements OpenItem {
     can.rotation.set(start.tip * (1 - turn), mix(start.yaw, -QUARTER, turn), start.lean * (1 - turn))
     const front = mix(start.z, Math.max(start.z, near + hand.reach(1, 1)), out)
     // The can grows while it turns, and its back must not go into the shelf again.
-    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + hand.reach(thick, wide)
+    const clear = mix(near, Math.max(near, BEFORE_CRATE_MM), Math.min(1, turn * 8)) + hand.reach(thick, wide)
     const target = this.hand.toRoom(plan.can.x, plan.can.y, READING_Z, this.middle)
     can.position.set(
       mix(start.x - up * Math.tan(start.lean), target.x - (depth * scale) / 2, turn),
@@ -290,7 +290,7 @@ export class OpenCan implements OpenItem {
     this.placeCard(plan, pose, thick)
     this.placeLeader(plan, pose)
     const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
-    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && can.position.z - hand.reach(1, 1) < 0) || !this.isOpen)
+    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && can.position.z - hand.reach(1, 1) < field.ledgeOf(place).z) || !this.isOpen)
     field.setPulled({
       inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: top - bottom, isFixed: true } : null,
       y: start.y,
