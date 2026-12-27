@@ -8,12 +8,13 @@ const { Box3, Mesh, Vector3 } = await import('three')
 const { Engine } = await import('../src/world/Engine.ts')
 const { tokens } = await import('../src/design/design.ts')
 const { EXTENSION_MM } = await import('../src/world/ways.ts')
+const { FLOOR_MM, JOIST_MM } = await import('../src/world/objects/trapdoor.ts')
 const { SHUTTERS } = await import('../src/world/first/looks.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
 const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
 /** A thing touches its support when the gap is at most this. The pin of a note holds it in front of the picture rail. */
-const GAP_MM: Record<Fixing, number> = { wall: 13, cabinet: 2, cart: 2, boards: 2, floor: 2, ceiling: 2 }
+const GAP_MM: Record<Fixing, number> = { wall: 13, cabinet: 2, cart: 2, boards: 2, floor: 2, opening: 0, ceiling: 2 }
 const rooms = await Promise.all(ROOMS.map(async ({ id, wing, load }) => ({ id, wing, description: (await load()).room })))
 
 /** The things that don't reach what holds them, and the number of all things. */
@@ -39,6 +40,8 @@ function looseThings(description: RoomDescription): { count: number; loose: stri
     cart: (thing) => between(thing, cart),
     boards: (thing) => between(thing, cabinet),
     floor: ({ min }) => Math.abs(min.y - room.floor),
+    // The posts of the crate go through the opening of the floor. They reach the beams below its boards, and they don't go past them.
+    opening: ({ min }) => Math.max(0, min.y - (room.floor - FLOOR_MM), room.floor - FLOOR_MM - JOIST_MM - min.y),
     // The cord goes up through the edge of the window.
     ceiling: ({ max }) => Math.max(0, room.height - max.y),
   }
