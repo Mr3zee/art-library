@@ -15,4 +15,17 @@ export interface Staged {
   why: string
 }
 
-export const STAGED: readonly Staged[] = []
+export const STAGED: readonly Staged[] = [
+  {
+    id: 'books-drawers', since: '6b823f79, 2026-12-27 05:18 UTC', of: ['Under the pointer', 'A drawer shuts'],
+    why: 'The pointer stays on the drawer now. In the old pictures it was gone, so the drawer lost its cards.',
+  },
+  {
+    id: 'shutter-slats', since: '6b823f79, 2026-12-27 05:26 UTC', of: ['While the library loads', 'Rolls up'],
+    why: 'The library stops at another part of its load, so the progress has another place.',
+  },
+  {
+    id: 'shutter-curtain', since: '6b823f79, 2026-12-27 05:26 UTC', of: ['While the library loads', 'Goes up'],
+    why: 'The library stops at another part of its load, so more footlights are on.',
+  },
+]
