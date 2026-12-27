@@ -7,6 +7,7 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { RING } from '../objects/ringForm.ts'
 import { labelPaper } from '../objects/labelForm.ts'
+import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { fitLabel } from './fitLabel.ts'
 import { planFan } from './fan.ts'
 import { LabelFan3D, type LabelPose } from './LabelFan3D.ts'
@@ -298,6 +299,7 @@ const Words = ({ children }: { children: ReactNode }) => <div>{children}</div>
 const COUNT_SHARE = 0.27
 
 function LabelText({ name, count, width, height }: { name: string; count: number; width: number; height: number }) {
+  useArrivedFonts()
   const space = width * (1 - COUNT_SHARE)
   const size = fitLabel(name, space, Math.min(tokens['size.label-text'] * 1.12 * (width / labelPaper().width), height * 0.72))
   return (

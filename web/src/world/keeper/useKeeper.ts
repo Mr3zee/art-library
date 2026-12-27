@@ -9,7 +9,7 @@ import type { Framing } from '../framing.ts'
 import { useLateScript } from '../lateScript.ts'
 import type { RoomItem } from '../objects/RoomObject.ts'
 import type { DeskControls } from '../useDesk.ts'
-import { keeperStops } from './keeperPlan.ts'
+import { keeperStops, keyAway } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
 import type { KeyTag } from './keyTag.ts'
 
@@ -42,7 +42,7 @@ export function useKeeper({ engine, desk, framing }: {
   }, [model, isKeeper, isAtDesk, isAtKeeper])
   const script = useLateScript(keeperScript)
   const module = script.phase === 'ready' ? script.module : null
-  // The key goes back into the slot after the role is gone, so the 3D part leaves later than the items.
+  // The key goes out of the view after the role is gone, so the 3D part leaves later than the items.
   const [isInRoom, setIsInRoom] = useState(false)
   if (isKeeper && !isInRoom) setIsInRoom(true)
   const side = useMemo(() => (engine && module && isInRoom ? new module.KeeperSide(engine) : null), [engine, module, isInRoom])
@@ -60,7 +60,8 @@ export function useKeeper({ engine, desk, framing }: {
 
   const { width, height } = framing
   useLayoutEffect(() => {
-    side?.setStops(keeperStops({ width, plan: planDesk(framing, tokens) }))
+    const view = { width, plan: planDesk(framing, tokens) }
+    side?.setStops(keeperStops(view), keyAway(view))
     // Only the size of the window changes the stops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [side, width, height])

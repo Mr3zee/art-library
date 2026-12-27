@@ -217,7 +217,7 @@ void test('a thing of the desk that nobody sees joins the room without a frame',
   const group = new Group()
   group.visible = false
   engine.addExtra('guest', { group, kind: 'thing', dispose: () => undefined } as never)
-  desk.setGuest({ needsSlot: false, isLifted: false, isMoving: false, step: () => steps.push('step'), show: () => steps.push('show') })
+  desk.setGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => steps.push('step'), show: () => steps.push('show') })
   desk.wakeGuest()
   assert.deepEqual(steps, ['step', 'show'])
   assert.equal(redraws, 0)
@@ -231,7 +231,7 @@ void test('a hidden thing of the desk gets a frame when it comes into the view',
   const group = new Group()
   group.visible = false
   engine.addExtra('guest', { group, kind: 'thing', place: () => { group.visible = desk.edge !== null }, dispose: () => undefined } as never)
-  desk.setGuest({ needsSlot: false, isLifted: false, isMoving: false, step: () => undefined, show: () => undefined })
+  desk.setGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => undefined, show: () => undefined })
   let visibleFrames = 0
   const draw = motor.redraw.bind(motor)
   motor.redraw = () => { if (group.visible) visibleFrames++; draw() }

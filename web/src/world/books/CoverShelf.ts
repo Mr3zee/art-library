@@ -318,6 +318,14 @@ export class CoverShelf {
     }
   }
 
+  /** The drawn titles get the letters that are there now. */
+  lettersChanged() {
+    const titles = [...this.entries.values()].filter(({ title, state }) => title !== null && state === 'ready')
+    titles.forEach((entry, index) => {
+      this.paintEntry(entry, index === titles.length - 1)
+    })
+  }
+
   /** Draws the covers that arrived. Returns `true` when there is a new one. */
   paint(limit = 4): boolean {
     if (this.painted.length === 0) return false

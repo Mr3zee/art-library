@@ -5,6 +5,7 @@ import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.
 import { colorsOfBook, paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { breakLines, directionOf, remember } from '../books/textFit.ts'
 import { BAND, LIP_MM } from './canForm.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** One of so many cans has a pale band. The others are dark, so a full cabinet stays calm. */
 const PALE = { of: 7, count: 2 }
@@ -110,7 +111,7 @@ export function fitTitle(context: CanvasRenderingContext2D, text: string, { leng
 /** The lines of a title on the band of a can. */
 export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
   let title = known.get(film)
-  if (!title) known.set(film, (title = fitTitle(context, film.title.toUpperCase(), { length: BAND.title.to - BAND.title.from, height: innerWidth(film), largest: LARGEST_MM, lines: 2 })))
+  if (!title) known.set(film, (title = fitTitle(context, toCapitals(film.title), { length: BAND.title.to - BAND.title.from, height: innerWidth(film), largest: LARGEST_MM, lines: 2 })))
   return title
 }
 
@@ -198,7 +199,7 @@ export function drawLabel(context: CanvasRenderingContext2D, film: BookView, wid
   const font = familyOf('font.spine.geometric')
   setFont(context, font, film.title)
   const size = width * 0.12
-  const lines = breakLines(film.title.toUpperCase(), (width * 0.76) / size, 5, remember((value) => context.measureText(value).width / FONT_PX))
+  const lines = breakLines(toCapitals(film.title), (width * 0.76) / size, 5, remember((value) => context.measureText(value).width / FONT_PX))
   lines.forEach((line, index) => { write(context, font, line, [size, size], width / 2, height * 0.42 + (index - (lines.length - 1) / 2) * size * 1.2, 0, 'center') })
   if (film.year !== null && film.year !== undefined) write(context, font, String(film.year), [size * 0.8, size * 0.8], width / 2, height * 0.84, 0, 'center')
   context.restore()

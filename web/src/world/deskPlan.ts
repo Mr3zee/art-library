@@ -18,6 +18,11 @@ export const DESK = {
   list: { x: 88, width: 112, height: 27, z: 46, bottom: -43.4 },
   /** The brass slide with the engraved words of the motion. */
   slide: { left: -22, right: 134, z: 92, front: 107, text: 9.6 },
+  /**
+   * The brass rail on the desk top, in front of the pen and the ink, with a stop at each end. Things that go along the desk run on it. Its right end is
+   * outside of each view.
+   */
+  rail: { left: -702.5, right: 1400, z: 110.5, bead: 1.5, base: 5, height: 1.65, stop: 7 },
   /** The label on the front of the drawer. */
   label: { width: 64, height: 9.6, text: 6.6 },
 } as const

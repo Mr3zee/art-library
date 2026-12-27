@@ -1,7 +1,7 @@
 import type { BookView, RatingView } from 'art-library-client'
 import { CanvasTexture, Color, Matrix4, type InstancedMesh, type IUniform, type Material, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { tokens } from '../../design/design.ts'
+import { lettersSoFar, tokens } from '../../design/design.ts'
 import type { ItemParts } from '../books/itemKind.ts'
 import { fade } from '../books/spineColors.ts'
 import { createShelfCan } from './canGeometry.ts'
@@ -98,7 +98,7 @@ export class SeasonCans {
 
   /** @returns `false` when the print is the same */
   paint(series: BookView, cans: readonly CanPrint[]): boolean {
-    const key = JSON.stringify([series.itemId, cans])
+    const key = JSON.stringify([series.itemId, cans, lettersSoFar()])
     const context = this.canvas.getContext('2d')
     if (!context || key === this.key) return false
     this.key = key

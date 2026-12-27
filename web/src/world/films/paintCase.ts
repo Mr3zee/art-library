@@ -4,6 +4,7 @@ import { paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { directionOf } from '../books/textFit.ts'
 import { bandColors, CAPITALS, familyOf, fitTitle, FONT_PX, LEAST_MM, LINE, setFont, STICKER_CORNER_MM, STICKER_MM, write, type BandTitle } from './paintBand.ts'
 import { PANEL, panelSize, PICTURE, pictureOf } from './travelCaseForm.ts'
+import { toCapitals } from '../../texts/Formats.ts'
 
 /** From the frame to the letters. */
 const AIR_MM = PANEL.frame + 1.6
@@ -88,7 +89,7 @@ function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
       plan = { title: { ...title, x: width / 2, y: top + space / 2, angle: 0 }, ...below }
     } else {
       // Two lines fit on the case of one season, when they go up to its frame.
-      const title = fitTitle(context, series.title.toUpperCase(), { length: space, height: width - 2 * (PANEL.frame + 0.1), largest: 17, lines: 3 })
+      const title = fitTitle(context, toCapitals(series.title), { length: space, height: width - 2 * (PANEL.frame + 0.1), largest: 17, lines: 3 })
       plan = { title: { ...title, x: width / 2, y: top, angle: Math.PI / 2 }, ...below }
     }
   }

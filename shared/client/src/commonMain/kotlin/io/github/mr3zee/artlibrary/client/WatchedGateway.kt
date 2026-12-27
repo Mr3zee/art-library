@@ -51,17 +51,20 @@ internal val GatewayException.isSessionEnd: Boolean
 
 /**
  * Tells the app when a call finds that the session ended. The call still fails with its exception.
+ * Before an answer reaches the app, [prepare] gets it.
  *
  * Another tab of the browser can change the account of the cookie. The IDs in most calls belong to one account, so the
  * gateway rejects them for another one. The other calls first [verify] the account.
  *
  * @param session a value that changes with each session. An answer to a call from an older session has no effect.
+ * @param prepare must not fail
  */
 internal class WatchedGateway(
     private val api: GatewayApi,
     private val session: () -> Int,
     private val onSessionEnd: () -> Unit,
     private val verify: suspend () -> Unit,
+    private val prepare: suspend (Any?) -> Unit = {},
 ) : GatewayApi {
     override val auth: AuthApi = WatchedAuth(api.auth)
     override val wings: WingsApi = WatchedWings(api.wings)
@@ -79,7 +82,7 @@ internal class WatchedGateway(
     private suspend inline fun <T> watch(call: () -> T): T {
         val before = session()
         try {
-            return call()
+            return call().also { prepare(it) }
         } catch (e: GatewayException) {
             if (e.isSessionEnd && session() == before) onSessionEnd()
             throw e

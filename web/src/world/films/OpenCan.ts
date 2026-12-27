@@ -360,6 +360,12 @@ export class OpenCan implements OpenItem {
     if (item && hand.coversChanged() && hand.canvas) print?.paint(item, hand.canvas)
   }
 
+  lettersChanged() {
+    const { item, hand, print } = this
+    hand.lettersChanged()
+    if (item && hand.canvas) print?.paint(item, hand.canvas)
+  }
+
   private clear() {
     this.covers.hold(null)
     this.item = null
