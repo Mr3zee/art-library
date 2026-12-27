@@ -12,7 +12,7 @@ import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
 import { FRONT_MARKS } from '../books/bookForm.ts'
-import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
+import { CAN_KIND, canColor, canPars, canVertex } from '../films/canShader.ts'
 import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { readCell } from './readCell.ts'
@@ -91,13 +91,15 @@ const worldHeight = /* glsl */ `
 /**
  * A book on a hidden board has no pixels, but each of them runs the whole shader before `clipToFurniture` drops it. So all
  * points of such a book go to one place outside of the picture. A book on its way to a hidden board (`vIsCut`) stays.
+ * A ribbon hangs down from its origin, and it has no depth.
+ *
+ * The comments of all shaders here are outside of them, because their text goes to each browser.
  */
 const dropHidden = /* glsl */ `
   mat4 ofBook = modelMatrix * instanceMatrix;
   vec3 middle = vec3(0.5, 0.5, -0.5) * bookSize;
   float middleY = (ofBook * vec4(middle, 1.0)).y;
   float reach = dot(abs(vec3(ofBook[0].y, ofBook[1].y, ofBook[2].y)), 0.5 * bookSize) + ${SPARE_MM};
-  // A ribbon hangs down from its origin, and it has no depth.
   if (bookSize.z <= 1.0) reach += bookSize.y;
   vec2 limits = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
   if (vIsCut < 0.5 && (middleY + reach < limits.x || middleY - reach > limits.y)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`
@@ -153,10 +155,10 @@ const RIBBON = 2
 
 /**
  * A ribbon of silk. Its upper end is fixed, and the free part hangs to the floor in each position of the book: the matrix of the book gives the
- * direction. On a lying book, the ribbon lies on the spine and bends down. It ends over its own book: `room` is the space below it.
+ * direction. On a lying book, the ribbon lies on the spine and bends down. It ends over its own book: `room` is the space below it. `downInBook` is the way
+ * down in the book, and `silkBend` is the angle of the free end from the way to the foot of the book.
  */
 const silkVertexPars = /* glsl */ `
-  // The way down in the book, and the angle of the free end of a ribbon from the way to the foot of the book.
   vec3 downInBook() {
     vec3 down = -vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y);
     float size = length(down);
@@ -191,6 +193,17 @@ const BOUNCE = 0.3
 /** The widest ribbon on a spine. A thin spine has one of half its thickness. */
 const RIBBON_MM = tokens['size.ribbon']
 
+/**
+ * The places of a part in its textures, and the form of a ribbon.
+ *
+ * - `vFacing`: an item that shows its front has the light of the room on its complete side. Below 0, a book lies on its side: its foot isn't on the board,
+ *   so the dark corner there goes away.
+ * - Cover: on the spine, the texture goes along the curve. The shadow of the ribbon on the spine bends with the ribbon.
+ * - Pages: the ones of a paperback are cut straight, and they have glue and no headband.
+ * - Ribbon of silk: `vCan` has 1, the way to its cut end, its length, and its number for the threads. The silk is soft: it goes a little from the spine
+ *   and back. When the head comes to the reader, it hangs straight down in front of the spine.
+ * - Other ribbons: the free end hangs down and swings, and the upper end is fixed in the book.
+ */
 const partVertex = /* glsl */ `
   vInBook = inBook;
   vBookSize = bookSize;
@@ -200,10 +213,8 @@ const partVertex = /* glsl */ `
   vTraits = traits;
   vPart = part.x;
   vAcross = anchor.x;
-  // An item that shows its front has the light of the room on its complete side.
   vec3 sideways = (modelMatrix * vec4(instanceMatrix[0].xyz, 0.0)).xyz;
   vFacing = max(0.0, sideways.z / length(sideways));
-  // Below 0, a book lies on its side: its foot isn't on the board, so the dark corner there goes away.
   if (uKind != ${String(CAN_KIND)}) vFacing -= smoothstep(0.35, 0.95, sideways.y / max(1e-4, length(sideways)));
   vNormalMapUv = vec2(0.0);
   vCan = vec4(0.0);
@@ -212,13 +223,10 @@ ${canVertex}
   } else if (uKind == ${String(CASE_KIND)}) {
 ${caseVertex}
   } else if (uKind == ${String(COVER)}) {
-    // On the spine, the texture goes along the curve.
     vec2 onSurface = part.x < 0.5 ? vec2(part.z * bookSize.x, inBook.y) : vec2(-inBook.z, inBook.y);
     vNormalMapUv = onSurface / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17)) + part.x * 0.37;
-    // The shadow of the ribbon on the spine bends with it.
     if (shares.w > 0.0) vCan.x = silkBend(downInBook(), mod(shares.z, 100.0), shares.w);
   } else if (uKind == ${String(PAGES)}) {
-    // The pages of a paperback are cut straight, and they have glue and no headband.
     if (traits.y > 0.5 && traits.z < 0.5) {
       inBook.y = clamp(inBook.y, 0.0, bookSize.y);
       inBook.z = min(-anchor.z * bookSize.z, 0.0);
@@ -228,7 +236,6 @@ ${caseVertex}
   } else if (part.y > 1.5) {
     float free = part.z;
     float drop = bookSize.y;
-    // 1 for a ribbon of silk, the way to its cut end, its length, and its number for the threads.
     vCan = vec4(1.0, (1.0 - free) * drop, drop, traits.x);
     vAcross = part.y > ${glsl(SILK.front - 0.5)} && part.y < ${glsl(SILK.front + 0.5)} ? anchor.z : anchor.x;
     float wide = part.y > ${glsl(SILK.front - 0.5)} && part.y < ${glsl(SILK.front + 0.5)} ? bookSize.z : bookSize.x;
@@ -242,7 +249,6 @@ ${caseVertex}
       float side = (anchor.x - 0.5) * bookSize.x;
       inBook.x = 0.5 * bookSize.x + round * drop + side * cos(turn);
       inBook.y = position.y - along * drop + side * sin(turn);
-      // The silk is soft: it goes a little from the spine and back. When the head comes to the reader, it hangs straight down in front of the spine.
       inBook.z += 0.5 * sin(free * 5.5) * free + free * drop * max(0.0, down.z) + 0.8 * abs(sin(turn)) * (0.5 - anchor.x + 0.5);
     } else if (part.y > ${glsl(SILK.open - 0.5)}) {
       float past = free * drop - bookSize.z * drop;
@@ -251,13 +257,13 @@ ${caseVertex}
       inBook.z += 0.35 * (1.0 + sin(free * 11.0)) * (1.0 - hangs) + (past > 0.0 ? -1.9 * (1.0 - exp(-past / 3.0)) + 1.2 * sin(hangs * 4.0) * hangs : 0.0);
     }
   } else {
-    // The free end hangs down and swings, and the upper end is fixed in the book.
     float along = min(0.0, anchor.y);
     float bend = pow(-along, max(1.0, traits.x));
     inBook.x += traits.y * bend * min(bookSize.y, 60.0);
     inBook.z += (traits.z * along * along - 0.04 * bookSize.z * sin(along * 5.0)) * min(bookSize.y, 40.0);
   }`
 
+/** `shadeOf` is the soft shadow of a thin thing on a cover: 1 in the open, and less near its box. The light comes from the upper right. */
 const partFragmentPars = /* glsl */ `
   uniform int uKind;
   uniform sampler2D uAtlas;
@@ -288,10 +294,10 @@ const partFragmentPars = /* glsl */ `
   varying vec4 vCan;
   ${readCell}
   ${casePars}
+  ${canPars}
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }
-  // The soft shadow of a thin thing on a cover: 1 in the open, and less near its box. The light comes from the upper right.
   float shadeOf(vec2 point, vec2 middle, vec2 halfSize, float soft) {
     vec2 away = abs(point - middle - vec2(-0.5, -0.5) * soft) - halfSize;
     float reach = length(max(away, 0.0)) + min(max(away.x, away.y), 0.0);
@@ -301,16 +307,30 @@ const partFragmentPars = /* glsl */ `
 /**
  * The places in the atlases, and the ways to the pixels beside, come before all branches: see `readCell`. `isAtEdge` also has the round ends of the
  * spine (`toEnd`): their triangles are smaller than a pixel, and the card finds wrong ways there too.
+ *
+ * A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge. Such a title has few pixels, and its
+ * soft edges keep their form only with a mix in the tones that the eye sees. The sticker of a can keeps its look.
+ *
+ * - `letter` is the part of the ink that is a letter, a line, or the label. The panel behind a title is only a tint of the cloth, with its threads.
+ * - `bare` is the part without the grain of the texture.
+ * - `rubbed` is the wear: the threads at the ends and at the edges are pale, in the color of the book. The corners get the most of it.
+ * - `isOutside`: the open book shows the lining of its spine, and the text is only on the outside.
+ * - The sticker is paper with round corners, and one corner is loose.
+ * - `crease`: a paperback that was read has thin pale lines in its spine.
+ * - `place`: the shadow of the ribbon and of the sticker.
+ * - The threads of the headband go around its core. When they are thinner than a pixel, the band has the color between both.
+ * - The glue of a paperback goes some tenths of a millimeter between the pages.
+ * - `leaf`: the leaves of the open book are steps at the edge that opens. Each one has a bright upper edge and a shadow below.
+ * - The ribbon of silk has a woven edge on both sides, and very fine threads between. Its cut end lost some threads of its weft, so the warp hangs out in
+ *   tufts.
  */
 const partColor = /* glsl */ `
   vec4 detail = texture2D(uDetail, vNormalMapUv);
   float rubbed = 0.0;
-  // The part of the ink that is a letter, a line, or the label. The panel behind a title is only a tint of the cloth, with its threads.
   float letter = 0.0;
   float foil = 0.0;
   float print = 0.0;
   vec2 dent = vec2(0.0);
-  // The part without the grain of the texture.
   float bare = 0.0;
   if (uKind == ${String(CAN_KIND)}) {
 ${canColor}
@@ -318,7 +338,6 @@ ${canColor}
 ${caseColor}
   } else if (uKind == ${String(COVER)}) {
     diffuseColor.rgb *= vColor.rgb;
-    // The wear: the threads at the ends and at the edges are pale, in the color of the book. The corners get the most of it.
     float toEnd = min(vInBook.y, vBookSize.y - vInBook.y);
     float toSide = vPart < 0.5 ? min(vInBook.x, vBookSize.x - vInBook.x) : vPart < 500.0 ? vBookSize.z + vInBook.z : 99.0;
     if (vPart < 500.0) {
@@ -328,7 +347,6 @@ ${caseColor}
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(tone), 0.3) * 1.2 + 0.05, min(1.0, rubbed));
     }
     diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
-    // The open book shows the lining of its spine, and the text is only on the outside.
     bool isOutside = gl_FrontFacing || uKind != ${String(COVER)};
     float ink = 0.0;
     bool isAtEdge = fwidth(vPart) > 0.001 || toEnd < 1.5;
@@ -354,17 +372,13 @@ ${caseColor}
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
-      // A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge.
       print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.5 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
-      // A drawn title has few pixels. Its soft edges keep their form only with a mix in the tones that the eye sees.
       vec3 soft = mix(sqrt(diffuseColor.rgb), sqrt(color), print);
-      // The sticker of a can keeps its look.
       diffuseColor.rgb = vPart > 500.0 && vShares.z == 0.0 ? mix(diffuseColor.rgb, color, print) : soft * soft;
     }
     if (vPart > 500.0) {
-      // The sticker is paper with round corners, and one corner is loose.
       if (vShares.z > 0.0) {
         vec2 inSticker = vec2(-vInBook.z, vInBook.y);
         vec2 fromCorner = abs(inSticker - 0.5 * vBookSize.zy) - 0.5 * vBookSize.zy + vShares.z;
@@ -373,14 +387,12 @@ ${caseColor}
         diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(0.0, 0.6, loose) - 0.3 * smoothstep(0.6, 1.0, loose) * 0.5;
       }
     } else {
-      // A paperback that was read has thin pale lines in its spine.
       if (uCase.z > 0.5 && vPart < 0.5) {
         float across = vInBook.x / vBookSize.x + (detail.b - 0.5) * 0.03;
         float crease = max(1.0 - abs(across - 0.5 - (vTraits.x - 0.5) * 0.3) * vBookSize.x / 0.35, 1.0 - abs(across - 0.16) * vBookSize.x / 0.3);
         float isWorn = smoothstep(0.35, 0.8, vTraits.y) * smoothstep(0.35, 0.6, detail.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + 0.035, clamp(crease, 0.0, 1.0) * isWorn * 0.6 * (1.0 - letter));
       }
-      // The shadow of the ribbon and of the sticker.
       float place = mod(vShares.z, 100.0);
       if (vPart < 0.5 && vShares.w > 0.0) {
         float down = vBookSize.y - vInBook.y;
@@ -400,18 +412,14 @@ ${caseColor}
     }
   } else if (uKind == ${String(PAGES)}) {
     diffuseColor.rgb *= 0.5 + detail.r;
-    // The threads of the headband. When they are thinner than a pixel, the band has the color between both.
     float thread = vInBook.x / 1.9;
     float blur = fwidth(thread);
     float isDark = mix(clamp((0.25 - abs(fract(thread) - 0.75)) / max(blur, 0.001) + 0.5, 0.0, 1.0), 0.5, smoothstep(0.3, 0.7, blur));
     if (vTraits.y < 0.5 && vInBook.z > -2.65) {
-      // The silk of the headband goes around its core.
       diffuseColor.rgb = mix(uBand[0], uBand[1], isDark) * (0.72 + 0.28 * smoothstep(0.0, 0.9, max(vInBook.y - vBookSize.y, -vInBook.y)));
     } else if (vTraits.y > 0.5) {
-      // The glue of a paperback goes some tenths of a millimeter between the pages.
       diffuseColor.rgb *= mix(vec3(0.82, 0.76, 0.66), vec3(1.0), smoothstep(-0.5, -1.4, vInBook.z));
     }
-    // The leaves of the open book are steps at the edge that opens: each one has a bright upper edge and a shadow below.
     if (vTraits.z > 0.5) {
       float toOutside = vInBook.z + vBookSize.z - ${glsl(FAN_MM)};
       float leaf = toOutside / 0.45;
@@ -424,11 +432,9 @@ ${caseColor}
     float thread = vAcross * 22.0;
     float own = fract(sin(floor(thread) * 12.9898 + vCan.w * 78.233) * 43758.5453);
     float near = 1.0 - smoothstep(0.3, 0.9, fwidth(thread));
-    // The cut end lost some threads of its weft, so the warp hangs out in tufts.
     float cut = 0.4 + 1.3 * own * near + 1.1 * abs(vAcross - 0.45);
     if (vCan.y < cut || (vCan.y < 2.6 && near > 0.5 && fract(thread) > 0.3 + 0.27 * vCan.y)) discard;
     diffuseColor *= vColor;
-    // A woven edge on both sides, and very fine threads between.
     float toEdge = min(vAcross, 1.0 - vAcross);
     diffuseColor.rgb *= 0.93 + 0.14 * own * near;
     diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.1, 0.07, toEdge) + 0.12 * smoothstep(0.05, 0.0, toEdge);
@@ -437,6 +443,30 @@ ${caseColor}
     diffuseColor *= vColor;
   }`
 
+/**
+ * The tin of the cans and the metal of the cases reflect the room as the other metals do, see `solidMaterial.ts`: the picture of the light is soft, so a
+ * bright reflection gets brighter, and a dark one darker. The brightest light keeps its color and the lines of the brush.
+ */
+const metalReflection = /* glsl */ `
+  #if defined( RE_IndirectSpecular )
+    if (uKind >= ${String(CAN_KIND)} && foil > 0.0) {
+      const vec3 SEEN = vec3(0.2126, 0.7152, 0.0722);
+      float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
+      share *= max(0.2, 1.0 + (detail.r - 0.5) * 3.0);
+      float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0);
+      radiance = max(radiance * mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil), irradiance * RECIPROCAL_PI * 0.45 * foil);
+    }
+  #endif`
+const metalHighlight = /* glsl */ `
+  if (uKind >= ${String(CAN_KIND)} && foil > 0.0) {
+    float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+    float most = mix(0.62, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0));
+    if (light > 0.5) outgoingLight *= mix(1.0, (1.0 + (detail.r - 0.5) * 1.4 * smoothstep(0.5, 1.0, light)) * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light, foil);
+  }`
+
+/** The side of a can or of a case at the end of a row has no neighbor. It keeps this part of the light of the room, and its form. */
+const LEAST_ON_SIDE = '0.62'
+
 /** Only cloth has a sheen. Without this branch, each pixel of the other books computes it for nothing. */
 const sheenOnlyOnCloth = ShaderChunk.lights_physical_pars_fragment.replace(
   /#ifdef USE_SHEEN\n(\s*(?:sheenSpecularDirect \+=|float sheenAlbedo)[\s\S]*?)#endif/g,
@@ -444,7 +474,16 @@ const sheenOnlyOnCloth = ShaderChunk.lights_physical_pars_fragment.replace(
 )
 if (sheenOnlyOnCloth.split('max3(material.sheenColor) > 0.0').length !== 4) throw new Error('three.js computes the sheen in another way: compare `sheenOnlyOnCloth` with its chunk `lights_physical_pars_fragment`.')
 
-/** Gives a part of a book the shader of all parts. */
+/**
+ * Gives a part of a book the shader of all parts.
+ *
+ * - Normals: the stamp presses the grain and the threads flat, so they don't cut the letters. The silk has soft waves along its length. It is almost flat
+ *   across, so its gloss is a band over its width and no point of light.
+ * - Sheen: the fibers shine, and the ink on them doesn't.
+ * - Occlusion: the joint beside the spine is a deep groove, and the curve of the spine turns into the gap between two books. A mark has its own low corner,
+ *   and not the one of its item.
+ * - Around a book in the hand, the walls and its own pages give the light of the lamp back, so the side that turns away from the lamp keeps its color.
+ */
 function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms: BookUniforms, own: Record<string, IUniform>) {
   const all = {
     uKind: { value: kind },
@@ -495,15 +534,13 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         /* glsl */ `
         if (uKind != ${String(RIBBON)}) {
           vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-          // The stamp presses the grain and the threads flat, so they don't cut the letters.
-          mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
+          mapN.xy *= 1.0 - max(foil * (uKind == ${String(CAN_KIND)} ? 0.96 : 0.8), min(1.0, letter * 1.6));
           mapN.xy *= 1.0 - 0.8 * print;
           mapN = mix(mapN, vec3(0.0, 0.0, 1.0), bare);
           mapN.xy *= reliefShare(normal, vViewPosition);
           mapN.xy += dent;
           normal = normalize(tbn * mapN);
         } else if (vCan.x > 0.5) {
-          // Soft waves along its length. It is almost flat across, so the gloss of the silk is a band over its width and no point of light.
           float wave = vNormalMapUv.y * 10.0;
           vec2 slope = vec2((vAcross - 0.5) * 0.1, 0.16 * sin(wave * 0.42 + vCan.w * 6.0) + 0.06 * sin(wave * 1.1 + vAcross * 2.0));
           normal = normalize(tbn * vec3(slope, 1.0));
@@ -512,30 +549,30 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
       .replace(
         '#include <lights_physical_fragment>',
         /* glsl */ `#include <lights_physical_fragment>
-        // The fibers shine, and the ink on them doesn't.
         material.sheenColor *= 1.0 - letter;`,
       )
+      // The focus is a warm line of light around the spine, and around a front that the reader sees. Light on all of it would change the colors of the cover.
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `
-        // The focus is a warm line of light around the spine.
         if (uKind == ${String(COVER)} && vFocus > 0.5) {
           float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
-          // A front that the reader sees has the same line. Light on all of it would change the colors of the cover.
           float toFrontEdge = min(min(-vInBook.z, vBookSize.z + vInBook.z), min(vInBook.y, vBookSize.y - vInBook.y));
           float onSide = mix(0.0, vPart < 1.5 ? smoothstep(2.4, 1.2, toFrontEdge) : 0.0, smoothstep(0.1, 0.7, vFacing));
           totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) : onSide);
         } else if (uKind == ${String(CAN_KIND)} && vFocus > 0.5) {
           float toRim = 0.5 * vBookSize.y - length(vec2(vInBook.z + 0.5 * vBookSize.z, vInBook.y - 0.5 * vBookSize.y));
-          float onLid = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) : 0.0, smoothstep(0.1, 0.7, vFacing));
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : onLid);
+          float onLid = vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) * smoothstep(0.1, 0.7, vFacing) : 0.0;
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) : vPart < 3.0 ? onLid : 0.0);
         } else if (uKind == ${String(CASE_KIND)} && vFocus > 0.5) {
           vec2 toFront = min(vInBook.xy, vBookSize.xy - vInBook.xy);
           vec2 toSide = min(vec2(-vInBook.z, vInBook.y), vec2(vBookSize.z + vInBook.z, vBookSize.y - vInBook.y));
-          float line = vInBook.z > -4.0 ? smoothstep(3.4, 2.0, min(toFront.x, toFront.y)) + 0.05 : mix(0.12, smoothstep(3.4, 2.0, min(toSide.x, toSide.y)), smoothstep(0.1, 0.7, vFacing));
+          float line = vInBook.z > -4.0 ? smoothstep(3.4, 2.0, min(toFront.x, toFront.y)) : smoothstep(3.4, 2.0, min(toSide.x, toSide.y)) * smoothstep(0.1, 0.7, vFacing);
           totalEmissiveRadiance += uFocus * line;
         }`,
       )
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${metalReflection}`)
+      .replace('#include <opaque_fragment>', `${metalHighlight}\n#include <opaque_fragment>`)
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
@@ -543,12 +580,10 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           bool isCover = uKind == ${String(COVER)} || uKind >= ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35);
           if (uKind == ${String(COVER)} && vPart > 0.5 && vArea < 1.5) occlusion = max(occlusion, 0.3 * exp(vInBook.z / 160.0));
-          // The joint beside the spine is a deep groove.
+          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, ${LEAST_ON_SIDE} * exp(vInBook.z / 400.0));
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
           if (uKind == ${String(COVER)} && vPart > 0.5 && vPart < 500.0) occlusion *= 1.0 - (uCase.z > 0.5 ? 0.35 : 0.6) * exp(-toJoint * toJoint / (uCase.z > 0.5 ? 0.3 : 2.2));
-          // A mark has its own low corner, and not the one of its item.
           if (uKind == ${String(COVER)} && vPart > 500.0 && vArea < 1.5) occlusion = 0.8;
-          // The curve of the spine turns into the gap between two books.
           if (uKind == ${String(COVER)} && vPart < 0.5) {
             float side = abs(vInBook.x / vBookSize.x * 2.0 - 1.0);
             occlusion *= 1.0 - 0.5 * smoothstep(0.62, 1.0, side);
@@ -561,7 +596,6 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
             sheenSpecularIndirect *= occlusion;
           }
           #if NUM_SPOT_LIGHTS > 0
-          // Around a book in the hand, the walls and its own pages give the light of the lamp back, so the side that turns away from the lamp keeps its color.
           if (uKind == ${String(COVER)} && vArea > 1.5) {
             IncidentLight beam;
             for (int i = 0; i < NUM_SPOT_LIGHTS; i++) {

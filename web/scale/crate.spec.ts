@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 import { announced, expectStill, lift, objectOf, press, rest, someBook, test } from './room.ts'
 import { expectSolid } from './watch.ts'
+import { LEAST_SIZE } from './words.ts'
 
 /** Opens the demo with books in the crate: `full`, or their number. */
-async function openCrate(page: Page, crate: number | 'full', books = 2000) {
-  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}`)
+async function openCrate(page: Page, crate: number | 'full', books = 2000, room = '') {
+  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}${room && `&room=${room}`}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.some(({ mode }) => mode === 'crate'))
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -53,6 +54,109 @@ test('the first pull at the ring only opens a gap, and the second one empties th
   await expect(group(page)).toHaveAttribute('aria-label', 'Crate for books to give away, empty')
   await expect(announced(page)).toHaveText(`${String(before.length)} books fell through the floor.`)
   expect(await countBooks(page)).toBe(books)
+})
+
+test('the crate of the films names its cans and its cases, and the letters on the tag are large enough', async ({ page }) => {
+  await page.setViewportSize({ width: 1150, height: 650 })
+  // The tag prints its texts one time, so the test reads the size of the letters when the browser writes them.
+  await page.addInitScript(() => {
+    const written: { line: string; size: number }[] = []
+    Object.assign(window, { written })
+    const fillText = Reflect.get(CanvasRenderingContext2D.prototype, 'fillText')
+    CanvasRenderingContext2D.prototype.fillText = function (line, ...rest) {
+      written.push({ line, size: Number(/([\d.]+)px/.exec(this.font)?.[1]) })
+      fillText.call(this, line, ...rest)
+    }
+  })
+  await openCrate(page, 3, 0, 'films')
+  await expect(group(page)).toHaveAttribute('aria-label', 'Crate for cans and cases to give away, 2 cans and 1 case')
+  await expectSolid(page, 'the first pull', () => press(page, 'crate-ring'))
+  expect(await stateOf(page)).toMatchObject({ tag: '2 cans and 1 case will fall', isGapOpen: true })
+  await expect(strip(page)).toContainText('2 cans and 1 case will fall.')
+  await expect(ring(page)).toHaveText('Pull again to let 2 cans and 1 case fall. They are gone for good.')
+  const lines = await page.evaluate(() => {
+    const { engine } = window.room
+    const { written } = window as unknown as { written: { line: string; size: number }[] }
+    const { scale } = engine.project(engine.room.crate.x, engine.room.floor + 50, engine.objects.crate.hotspot.box.max.z)
+    // Only the tag has these words, each on a line without the full stop of the strip.
+    return written.filter(({ line }) => /^(\d+ (cans?|cases?)( and| will fall)?|and \d+ cases?|\d+ cases?|will fall|No space( for( this)?)?|(for )?this (can|case)|can|case)$/.test(line)).map(({ line, size }) => ({ line, size: size * scale }))
+  })
+  expect(lines.length).toBeGreaterThan(20)
+  for (const word of [/can$/, /case$/]) expect(lines.filter(({ line }) => /^(for |this |can$|case$)/.test(line) && word.test(line))).not.toEqual([])
+  expect(lines.filter(({ size }) => size < LEAST_SIZE)).toEqual([])
+  await press(page, 'crate-ring')
+  await rest(page)
+  await expect(announced(page)).toHaveText('2 cans and 1 case fell through the floor.')
+  expect(await stateOf(page)).toMatchObject({ tag: 'Give away', isShut: true })
+})
+
+test('the strip and the tag call a can a can, and a case a case', async ({ page }) => {
+  await openCrate(page, 3, 0, 'films')
+  const kindOf = (itemId: string) => page.evaluate((itemId) => (window.room.engine.field.bookOf(itemId)?.case ? 'case' : 'can'), itemId)
+  const things = await Promise.all((await idsOf(page)).map(async (itemId) => ({ itemId, kind: await kindOf(itemId) })))
+  expect(things.map(({ kind }) => kind).sort()).toEqual(['can', 'can', 'case'])
+  const said: string[] = []
+  for (const { itemId, kind } of things) {
+    await group(page).locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+    await rest(page)
+    await strip(page).getByRole('button', { name: 'Let it fall' }).press('Enter')
+    await rest(page)
+    await expect(strip(page)).toContainText(new RegExp(`The ${kind} is gone for good\\.|Gone for good, with `))
+    said.push(await strip(page).locator('small').innerText())
+    expect(await stateOf(page)).toMatchObject({ tag: `1 ${kind} will fall` })
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  expect(said).toContain('The can is gone for good.')
+  expect(said).toContain('The case is gone for good.')
+  await openCrate(page, 'full', 0, 'films')
+  for (const kind of ['can', 'case'] as const) {
+    const thing = await page.evaluate((kind) => {
+      const { engine, openings } = window.room
+      const found = window.room.books.find(({ itemId, area, mode, top, bottom }) => area === 'bookcase' && mode === 'shelf' && top > openings.bookcase.top - 4 && bottom < openings.bookcase.bottom + 4 && Boolean(engine.field.bookOf(itemId)?.case) === (kind === 'case'))
+      return found && { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+    }, kind)
+    if (!thing) throw new Error(`There is no ${kind} in the view.`)
+    const { x, y } = await overCrate(page)
+    await lift(page, thing)
+    await page.mouse.move(x, y, { steps: 10 })
+    await expect.poll(async () => (await stateOf(page)).tag).toBe(`No space for this ${kind}`)
+    await page.mouse.up()
+    await expect(announced(page)).toHaveText(new RegExp(`^(The crate is full\\. Empty it, or take a can or a case out|No space for this ${kind}\\. Take something out of the crate)\\.$`))
+    await expect.poll(async () => (await stateOf(page)).tag).toMatch(/^(Full|Give away)$/)
+    await rest(page)
+  }
+})
+
+for (const room of ['books', 'films']) test(`the furniture cuts nothing that comes back from the crate: ${room}`, async ({ page }) => {
+  await openCrate(page, 3, 0, room)
+  for (const itemId of await idsOf(page)) {
+    await group(page).locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+    await rest(page)
+    await page.evaluate((itemId) => {
+      const seen = { frames: 0, cut: 0, isOver: false }
+      Object.assign(window, { seen })
+      const look = () => {
+        const own = window.room.engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+        // In front of the furniture, the item is a whole thing.
+        if (own?.mode === 'flight' && own.pose.z > 60) {
+          seen.frames++
+          if (own.cut !== 2) seen.cut++
+        }
+        if (!seen.isOver) requestAnimationFrame(look)
+      }
+      look()
+    }, itemId)
+    await strip(page).getByRole('button', { name: /^Put it back on / }).press('Enter')
+    await rest(page)
+    const { frames, cut } = await page.evaluate(() => {
+      const { seen } = window as unknown as { seen: { frames: number; cut: number; isOver: boolean } }
+      seen.isOver = true
+      return seen
+    })
+    expect(frames, itemId).toBeGreaterThan(3)
+    expect(cut, itemId).toBe(0)
+  }
 })
 
 test('two quick clicks at the ring are only the first pull', async ({ page }) => {

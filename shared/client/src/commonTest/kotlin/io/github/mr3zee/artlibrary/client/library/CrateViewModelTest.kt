@@ -305,22 +305,23 @@ class CrateViewModelTest {
     }
 
     @Test
-    fun theCrateOfAnotherRoomHasTheWordsOfItsKind() = runTest {
+    fun theCrateOfAnotherRoomHasTheWordsOfTheKindOfTheItem() = runTest {
         val server = InMemoryGateway(openWings = Wing.entries.toSet())
-        for ((wing, words) in mapOf(
-            Wing.VIDEO to setOf(ClientMessages.crateFullCans(), ClientMessages.crateNoSpaceCan()),
-            Wing.GAMES to setOf(ClientMessages.crateFullGames(), ClientMessages.crateNoSpaceGame()),
+        for ((kind, words) in mapOf(
+            ItemKind.FILM to listOf(ClientMessages.crateFullCans(), ClientMessages.crateNoSpaceCan()),
+            ItemKind.SERIES to listOf(ClientMessages.crateFullCans(), ClientMessages.crateNoSpaceCase()),
+            ItemKind.GAME to listOf(ClientMessages.crateFullGames(), ClientMessages.crateNoSpaceGame()),
         )) {
-            val room = LibraryStore(server.library(wing))
+            val room = LibraryStore(server.library(if (kind == ItemKind.GAME) Wing.GAMES else Wing.VIDEO))
             val found = listOf(5.0, 21.0).map { innerMm ->
                 val model = CrateViewModel(room, UnconfinedTestDispatcher(testScheduler), CrateShape(innerMm)).apply { subscribe {} }
                 room.load()
                 val library = room.state.value.library!!
-                val thickest = library.items.maxBy { library.bookFace(it.id, BookcaseShape())!!.look.thicknessMm }
+                val thickest = library.items.filter { it.kind == kind }.maxBy { library.bookFace(it.id, BookcaseShape())!!.look.thicknessMm }
                 model.put(thickest.id)
                 model.state.value.notice?.message.also { model.close() }
             }
-            assertEquals(words, found.toSet())
+            assertEquals(words, found, "$kind")
         }
     }
 

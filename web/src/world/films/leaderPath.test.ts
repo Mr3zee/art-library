@@ -12,9 +12,9 @@ const CAN_MM = 92
 const FLAT = -7.5
 
 /** The way in CSS pixels, without the view of the room: Y goes up, and Z is the depth in pixels. */
-function wayOf(plan: CanPlan) {
+function wayOf(plan: CanPlan, floor = -40) {
   const { can } = plan
-  return new LeaderWay(plan, FLAT, CAN_MM).place(1, (x, y, depth, target) => target.set(x - can.x, can.y - y, (depth / CAN_MM) * can.radius))
+  return new LeaderWay(plan, FLAT, CAN_MM, floor).place(1, (x, y, depth, target) => target.set(x - can.x, can.y - y, (depth / CAN_MM) * can.radius))
 }
 const forAll = (check: (way: LeaderWay, plan: CanPlan, name: string) => void) => {
   for (const [width, height] of SIZES) {
@@ -105,4 +105,18 @@ void test('the holes have the pitch of 35 mm film in each bend, and a frame has 
       last = middle.clone()
     }
   })
+})
+
+void test('the film on the reel stays above the floor of the thinnest can, and the film outside of the can has its complete width', () => {
+  const floor = -30 + 1.7 + 1.2
+  for (const [width, height] of SIZES) {
+    const plan = planCan(width, height)
+    const way = wayOf(plan, floor)
+    const mm = CAN_MM / plan.can.radius
+    for (const { middle, across, low, distance } of along(way, -way.before, way.length)) {
+      const where = `${String(width)}x${String(height)} at ${String(distance / way.width)}`
+      assert.ok((middle.z + across.z * low * way.width) * mm > floor || Math.hypot(middle.x, middle.y) > plan.can.radius * 0.98, `${where}: ${((middle.z + across.z * low * way.width) * mm).toFixed(2)} mm, ring ${(Math.hypot(middle.x, middle.y) / plan.can.radius).toFixed(2)}`)
+      if (Math.hypot(middle.x, middle.y) > plan.can.radius) assert.equal(low, -0.5, where)
+    }
+  }
 })
