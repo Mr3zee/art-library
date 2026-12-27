@@ -133,7 +133,8 @@ test('the frames of a motion show each step alone, though each one has only the 
     return canvas.toDataURL()
   }), { size, steps })
   const { file, frames } = await drawFrames(page, urls, size, 50, 1400)
-  expect(frames.map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[0, 0, 200, 120], [10, 31, 91, 40], [61, 31, 109, 40]])
+  // Each rectangle has 16 pixels more on each side than the change, inside of the picture.
+  expect(frames.map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[0, 0, 200, 120], [0, 15, 117, 72], [45, 15, 141, 72]])
   expect(frames.map(({ milliseconds }) => milliseconds)).toEqual([100, 50, 1400])
   // The box is at one place at each time. A frame that leaves something of the one before would show two.
   const places = await page.evaluate(async ({ url, frames, size }) => {

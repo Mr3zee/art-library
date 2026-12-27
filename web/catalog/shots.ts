@@ -44,9 +44,8 @@ const LONGEST_WAIT_MS = 45_000
 const STILL_FRAMES = 18
 /** The page waits at its end before it starts again. */
 const PAUSE_MS = 1400
-const STRIP = { count: 10, columns: 5, width: 480 }
 
-const QUALITY = { still: 0.92, strip: 0.88 }
+const QUALITY = 0.92
 
 export interface Still {
   state: string
@@ -66,11 +65,8 @@ export interface Recorded {
   /** The file with all frames. */
   sheet: string
   frames: MotionFrame[]
-  strip: string
   width: number
   height: number
-  stripWidth: number
-  stripHeight: number
   /** The time of the motion in the product. */
   milliseconds: number
 }
@@ -177,13 +173,13 @@ export function stayInWindow({ left, top, width, height, zoom: wanted }: Frame):
 }
 
 /** Takes a picture of a part of the window with the element. */
-export async function crop(page: Page, { left, top, width, height, zoom }: Frame, density: number, hasPapers: boolean, quality: number): Promise<Buffer> {
+export async function crop(page: Page, { left, top, width, height, zoom }: Frame, density: number, hasPapers: boolean, quality: number | null): Promise<Buffer> {
   await page.evaluate(([left, top, width, height, zoom, density]) => { window.stand.crop({ left, top }, width, height, zoom, density) }, [left, top, width, height, zoom, density] as const)
   return take(page, width, height, hasPapers, quality)
 }
 
 /** The picture of the stand. The words of the page are only in a picture of the browser. */
-async function take(page: Page, width: number, height: number, hasPapers: boolean, quality: number): Promise<Buffer> {
+async function take(page: Page, width: number, height: number, hasPapers: boolean, quality: number | null): Promise<Buffer> {
   if (!hasPapers) {
     const data = await page.evaluate((quality) => window.stand.toFile(quality), quality)
     await page.evaluate(() => { window.stand.showPage() })
@@ -248,7 +244,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       await state.go?.(page)
       const name = `${slug(state.name)}-front-day.webp`
       const size = { width: WINDOW.width * DENSITY, height: WINDOW.height * DENSITY }
-      shots.files.set(name, await compose(desk, [{ file: await page.screenshot({ animations: 'allow' }), x: 0, y: 0, ...size }], size.width, size.height, QUALITY.still))
+      shots.files.set(name, await compose(desk, [{ file: await page.screenshot({ animations: 'allow' }), x: 0, y: 0, ...size }], size.width, size.height, QUALITY))
       shots.stills.push({ state: state.name, light: 'day', view: 'front', file: name, ...size, zoom: 1 })
       if (state.onlyDay) shots.notes.push(`${state.name}: only by day. ${state.onlyDay}`)
       return
@@ -287,17 +283,17 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
         const name = `${slug(state.name)}-${view}-${light}.webp`
         const size = { width: width * DENSITY, height: height * DENSITY }
-        shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY.still) : file)
+        shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY) : file)
         shots.stills.push({ state: state.name, light, view, file: name, ...size, zoom })
       }
       const wanted = frame(rect, WIDTH, HEIGHTS, isGround ? 1 : undefined)
       const front = isInWindow ? stayInWindow(wanted) : wanted
-      await save('front', await crop(page, front, DENSITY, hasPapers, QUALITY.still), front.width, front.height, front.zoom)
+      await save('front', await crop(page, front, DENSITY, hasPapers, QUALITY), front.width, front.height, front.zoom)
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
         const [around, above] = turn ?? TURN
         await page.evaluate(([around, above, width, height, density, isWide]) => { window.stand.turn(around, above, width, height, density, isWide) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true] as const)
-        await save('side', await take(page, WIDTH, front.height, false, QUALITY.still), WIDTH, front.height, null)
+        await save('side', await take(page, WIDTH, front.height, false, QUALITY), WIDTH, front.height, null)
       }
       // A small element is larger than that from the front already.
       if (front.zoom >= NEAR) continue
@@ -306,7 +302,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const close = isInWindow ? stayInWindow(near) : near
       const share = await page.evaluate((part) => window.stand.fillOf(part), { left: close.left, top: close.top, right: close.left + close.width / close.zoom, bottom: close.top + close.height / close.zoom })
       if (share < LEAST_NEAR) throw new Error(`${state.name}: the element fills only ${(share * 100).toFixed(0)}% of the near picture. Give the state another place in "near".`)
-      await save('near', await crop(page, close, DENSITY, hasPapers, QUALITY.still), WIDTH, NEAR_HEIGHT, NEAR)
+      await save('near', await crop(page, close, DENSITY, hasPapers, QUALITY), WIDTH, NEAR_HEIGHT, NEAR)
     }
   } finally {
     await page.context().close()
@@ -403,7 +399,8 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const page = await startMotion(browser, server, element, motion, light)
   try {
     if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
-    await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, QUALITY.still)) }, every)
+    // Each frame has only its changes, and the noise of a compression would be a change too.
+    await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, null)) }, every)
   } finally {
     await page.context().close()
   }
@@ -436,20 +433,16 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
   await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, FRAMES_IN_PICTURE, seen.length * FRAMES_IN_PICTURE, shots)
 }
 
-/** Joins the pictures of a motion to the sheet of its frames, and to the strip. */
+/** Joins the pictures of a motion to the sheet of its frames. */
 async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots) {
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
   if (pictures.length < 2) throw new Error(`${motion.name}: nothing changes in the picture. The action doesn't reach the element.`)
   const { file, frames } = await drawFrames(desk, pictures.map(urlOf), size, Math.round((every * 1000) / 60), PAUSE_MS)
-  const cell = { width: STRIP.width, height: Math.round((STRIP.width * size.height) / size.width) }
-  const chosen = Array.from({ length: Math.min(STRIP.count, pictures.length) }, (_, index) => pictures[Math.round((index * (pictures.length - 1)) / Math.max(1, Math.min(STRIP.count, pictures.length) - 1))]).filter((each) => each !== undefined)
-  const strip = { width: STRIP.width * STRIP.columns, height: cell.height * Math.ceil(chosen.length / STRIP.columns) }
   const name = `${slug(motion.name)}-${light}`
   shots.files.set(`frames-${name}.webp`, file)
-  shots.files.set(`strip-${name}.webp`, await compose(desk, chosen.map((file, index) => ({ file, x: (index % STRIP.columns) * cell.width, y: Math.floor(index / STRIP.columns) * cell.height, ...cell })), strip.width, strip.height, QUALITY.strip))
-  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, strip: `strip-${name}.webp`, ...size, stripWidth: strip.width, stripHeight: strip.height, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60) })
+  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, ...size, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60) })
 }
 
 /** All pictures of one element. A part that fails is an error in the result, and the other parts go on. */

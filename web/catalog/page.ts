@@ -4,7 +4,7 @@ import { launch, prepare } from '../scale/silent.ts'
 import { readAudit, readShared } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
 import { motionKey, stillKey, writePage, type Build, type Entry, type Region, type Sheet } from './html.ts'
-import { isSameMotion, isSamePicture, stampOf, type Pixels, type Timed } from './look.ts'
+import { hasSameShape, isSameMotion, isSamePicture, stampOf, type Pixels, type Timed } from './look.ts'
 import { currentCommit, OUT, readResult, shotOf, type Result } from './results.ts'
 import { layoutSheet } from './sheet.ts'
 import { compose, openDesk } from './shots.ts'
@@ -25,25 +25,27 @@ const QUALITY = 0.8
 
 /** The pictures of an element with their files, before they are on the page. */
 interface Draft { sheet: Sheet; files: Map<string, Buffer> }
+/** The draft of now also has the still pictures of the shoot, by the names of `stillKey`. */
+interface NewDraft extends Draft { shots: Map<string, Buffer> }
 
-/** Puts all pictures of an element on one sheet, and gives each motion the file with its frames. */
-async function draw(desk: Page, from: string, result: Result): Promise<Draft> {
+/** Puts all pictures of an element on one sheet, and gives each motion the file with its frames. Equal pictures of two states have one place. */
+async function draw(desk: Page, from: string, result: Result): Promise<NewDraft> {
   const { stills, motions, id } = result
-  const layout = layoutSheet(result)
   const read = (name: string) => readFileSync(`${from}/${id}/${name}`)
-  const names = [...stills.map(({ file }) => file), ...motions.map(({ strip }) => strip)]
-  const tiles = [...layout.stills, ...layout.strips].map((place, index) => ({ file: read(names[index] ?? ''), ...place }))
+  const pictures = stills.map((still) => ({ still, file: read(still.file) }))
+  const own = pictures.filter(({ file }, index) => pictures.findIndex((each) => each.file.equals(file)) === index)
+  const layout = layoutSheet(own.map(({ still }) => still))
+  const tiles = own.map(({ file }, index) => ({ file, ...(layout.stills[index] ?? NOWHERE) }))
   const name = `${id}.webp`
   const files = new Map([[name, await compose(desk, tiles, layout.width, layout.height, QUALITY)]])
-  const sheet: Sheet = { name, width: layout.width, height: layout.height, stills: {}, strips: {}, motions: {} }
-  for (const [index, still] of stills.entries()) sheet.stills[stillKey(still)] = layout.stills[index] ?? NOWHERE
+  const sheet: Sheet = { name, width: layout.width, height: layout.height, stills: {}, motions: {} }
+  for (const { still, file } of pictures) sheet.stills[stillKey(still)] = layout.stills[own.findIndex((each) => each.file.equals(file))] ?? NOWHERE
   for (const [index, motion] of motions.entries()) {
     const file = `${id}-${String(index + 1)}.webp`
     files.set(file, read(motion.sheet))
-    sheet.strips[motionKey(motion)] = layout.strips[index] ?? NOWHERE
     sheet.motions[motionKey(motion)] = { file, width: motion.width, height: motion.height, frames: motion.frames }
   }
-  return { sheet, files }
+  return { sheet, files, shots: new Map(pictures.map(({ still, file }) => [stillKey(still), file])) }
 }
 
 const NOWHERE: Region = { x: 0, y: 0, width: 0, height: 0 }
@@ -54,13 +56,21 @@ const STEP_MS = 50
 
 const pixelsOf = ({ width, height, data }: { width: number; height: number; data: string }): Pixels => ({ width, height, data: Buffer.from(data, 'base64') })
 
-/** Reads pictures out of a file. @param layers the parts that lie on each other to make one picture, and each picture lies on the one before it */
-async function readPixels(desk: Page, file: Buffer, size: { width: number; height: number }, layers: readonly (Region & { left: number; top: number })[], share: number): Promise<Pixels[]> {
-  const found = await desk.evaluate(async ({ url, size, layers, share }) => {
+interface Size { width: number; height: number }
+
+/**
+ * Reads pictures out of a file.
+ *
+ * @param size the size of a picture in the file
+ * @param wanted the size of the result
+ * @param layers one part for each picture, and each picture lies on the one before it
+ */
+async function readPixels(desk: Page, file: Buffer, size: Size, wanted: Size, layers: readonly (Region & { left: number; top: number })[]): Promise<Pixels[]> {
+  const found = await desk.evaluate(async ({ url, size, wanted, layers }) => {
     const image = new Image()
     image.src = url
     await image.decode()
-    const canvas = Object.assign(document.createElement('canvas'), { width: Math.ceil(size.width * share), height: Math.ceil(size.height * share) })
+    const canvas = Object.assign(document.createElement('canvas'), wanted)
     const whole = Object.assign(document.createElement('canvas'), size).getContext('2d')
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context || !whole) throw new Error('No canvas')
@@ -73,23 +83,33 @@ async function readPixels(desk: Page, file: Buffer, size: { width: number; heigh
       for (let at = 0; at < data.length; at += 0x8000) text += String.fromCharCode(...data.subarray(at, at + 0x8000))
       return { width: canvas.width, height: canvas.height, data: btoa(text) }
     })
-  }, { url: `data:image/webp;base64,${file.toString('base64')}`, size, layers, share })
+  }, { url: `data:image/webp;base64,${file.toString('base64')}`, size, wanted, layers })
   return found.map(pixelsOf)
 }
 
+const partOf = ({ width, height }: Size, share: number): Size => ({ width: Math.ceil(width * share), height: Math.ceil(height * share) })
+
+/** If both sheets have the same size and each picture at the same place. */
+const hasSamePlaces = (a: Sheet, b: Sheet) => a.width === b.width && a.height === b.height && Object.entries(a.stills).every(([key, { x, y }]) => b.stills[key]?.x === x && b.stills[key].y === y)
+
 /** @returns the names of the pictures and motions that look as in the last build */
-async function findSame(desk: Page, before: Draft, after: Draft): Promise<ReadonlySet<string>> {
+async function findSame(desk: Page, before: Draft, after: NewDraft): Promise<ReadonlySet<string>> {
   const same = new Set<string>()
   const fileOf = ({ files }: Draft, name: string) => files.get(name) ?? Buffer.alloc(0)
-  const readStill = async (draft: Draft, { x, y, width, height }: Region) => (await readPixels(desk, fileOf(draft, draft.sheet.name), { width, height }, [{ x: 0, y: 0, width, height, left: x, top: y }], SHARE.still))[0]
-  const isSameSheet = fileOf(before, before.sheet.name).equals(fileOf(after, after.sheet.name))
-  for (const [key, place] of Object.entries(after.sheet.stills)) {
+  const readStill = async (file: Buffer, { x, y, width, height }: Region) => (await readPixels(desk, file, { width, height }, partOf({ width, height }, SHARE.still), [{ x: 0, y: 0, width, height, left: x, top: y }]))[0]
+  const lastSheet = fileOf(before, before.sheet.name)
+  const known = Object.entries(after.sheet.stills).flatMap(([key, place]) => {
     const last = before.sheet.stills[key]
-    if (!last) continue
-    const [old, now] = isSameSheet ? [] : [await readStill(before, last), await readStill(after, place)]
+    return last && hasSameShape(last, place) ? [{ key, last }] : []
+  })
+  // On a sheet with more or fewer pictures, a picture has another size or lies in other blocks of the compression. So the new pictures lie at the last places for this.
+  const newSheet = hasSamePlaces(after.sheet, before.sheet) ? fileOf(after, after.sheet.name) : await compose(desk, known.map(({ key, last }) => ({ file: after.shots.get(key) ?? Buffer.alloc(0), ...last })), before.sheet.width, before.sheet.height, QUALITY)
+  const isSameSheet = lastSheet.equals(newSheet)
+  for (const { key, last } of known) {
+    const [old, now] = isSameSheet ? [] : [await readStill(lastSheet, last), await readStill(newSheet, last)]
     if (isSameSheet || (old && now && isSamePicture(old, now))) same.add(key)
   }
-  const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => (await readPixels(desk, fileOf(draft, file), { width, height }, frames, SHARE.motion)).map((pixels, index) => ({ pixels, milliseconds: frames[index]?.milliseconds ?? 0 }))
+  const readMotion = async (draft: Draft, { file, width, height, frames }: Sheet['motions'][string]): Promise<Timed[]> => (await readPixels(desk, fileOf(draft, file), { width, height }, partOf({ width, height }, SHARE.motion), frames)).map((pixels, index) => ({ pixels, milliseconds: frames[index]?.milliseconds ?? 0 }))
   for (const [key, motion] of Object.entries(after.sheet.motions)) {
     const last = before.sheet.motions[key]
     if (!last) continue
@@ -138,7 +158,7 @@ async function build(from: string, to: string): Promise<{ red: string[]; files: 
       const stamp = stampOf(before && kept, shotOf(result), pictures, same)
       if (last && stamp !== kept?.stamp) changed.push(element.id)
       // The same look keeps its files too. So many small differences never add up to a large one without a new stamp.
-      const isKept = before !== undefined && same.size === pictures.length && picturesOf(before.sheet).length === pictures.length
+      const isKept = before !== undefined && same.size === pictures.length && picturesOf(before.sheet).length === pictures.length && hasSamePlaces(before.sheet, draft.sheet)
       const { sheet, files } = isKept ? before : draft
       for (const [name, file] of files) write(name, file)
       elements[element.id] = { stamp, shot: shotOf(result), sheet }
