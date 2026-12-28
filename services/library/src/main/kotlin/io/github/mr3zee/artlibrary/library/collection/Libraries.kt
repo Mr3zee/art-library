@@ -120,6 +120,7 @@ class Libraries(
             val status = statusAt(place, before = null)
             val order = itemIds(place).inserted(itemId, target.index)
             val pose = poseAt(target.pose, order, itemId, before = StoredPose(stackId = null, faceOut = false))
+            val trays = if (place == Place.Cart) traysAt(target.tray, order, itemId) else emptyMap()
             val item = Item(
                 id = itemId,
                 kind = kind,
@@ -133,9 +134,11 @@ class Libraries(
                 stackId = pose.stackId,
                 faceOut = pose.faceOut,
                 edition = checkedEdition,
+                tray = trays[itemId],
             )
             insertItem(item, order.indexOf(itemId))
             setItemOrder(order)
+            setTrays(trays)
             forgetHandOrder(place)
             changeOf(place, items = listOf(item))
         })
@@ -151,6 +154,7 @@ class Libraries(
             val before = itemIds(place)
             val order = (before - item.id).inserted(item.id, target.index)
             val pose = poseAt(target.pose, order, item.id, before = StoredPose(item.stackId, item.faceOut))
+            val trays = if (place == Place.Cart) traysAt(target.tray, order, item.id) else emptyMap()
             if (order != before) {
                 forgetOldShelvesOf(item.id)
                 forgetHandOrder(item.place, place)
@@ -165,10 +169,12 @@ class Libraries(
                 it[cratedFromPosition] = null
                 it[stackId] = pose.stackId
                 it[faceOut] = pose.faceOut
+                it[tray] = trays[item.id]
             }
             setItemOrder(order)
+            setTrays(trays)
             if (item.place != place) setItemOrder(itemIds(item.place))
-            val moved = item.copy(place = place, status = status, cratedFrom = null, stackId = pose.stackId, faceOut = pose.faceOut)
+            val moved = item.copy(place = place, status = status, cratedFrom = null, stackId = pose.stackId, faceOut = pose.faceOut, tray = trays[item.id])
             changeOf(item.place, place, items = listOf(moved))
         }
     }
@@ -195,6 +201,36 @@ class Libraries(
         }
     }
 
+    /**
+     * The trays of all items of the wishlist after one item comes to its place in [order] (P-235). An item keeps its tray, except for the items that
+     * the request names: they must be the last ones of the tray, so an ID from another place or of another account changes nothing.
+     *
+     * @param tray `null` when the item goes to the tray of the item before it, or of the item after it at the start of the wishlist
+     */
+    private fun AccountLibrary.traysAt(tray: TargetTray?, order: List<Uuid>, itemId: Uuid): Map<Uuid, Int> {
+        val before = trays()
+        val others = before - itemId
+        if (tray == null) {
+            val index = order.indexOf(itemId)
+            val beside = order.getOrNull(index - 1) ?: order.getOrNull(index + 1)
+            return others + (itemId to (beside?.let(others::getValue) ?: 0))
+        }
+        val opened = others.mapValues { (_, number) -> if (tray.opened != null && number >= tray.opened) number + 1 else number }
+        val crossing = tray.crossingItemIds.map(::parseId)
+        val onTray = order.filter { opened[it] == tray.number }
+        if (onTray.takeLast(crossing.size) != crossing) wishlistChanged()
+        val last = maxOf(opened.values.maxOrNull() ?: -1, before[itemId] ?: -1)
+        if (tray.number > last + 1) wishlistChanged()
+
+        val trays = opened + crossing.filterNotNull().associateWith { tray.number + 1 } + (itemId to tray.number)
+        val numbers = order.map(trays::getValue)
+        if (numbers != numbers.sorted()) wishlistChanged()
+        return trays
+    }
+
+    private fun wishlistChanged(): Nothing =
+        fail(ErrorKind.CHANGED_ELSEWHERE, "The wishlist changed. Try again.", RefusalReason.WISHLIST_CHANGED)
+
     /** @param expectedCrateIds the items that the client counted for the space in the crate */
     suspend fun putInCrate(accountId: String, itemId: String, expectedCrateIds: List<String>): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
@@ -209,6 +245,7 @@ class Libraries(
         updateItem(item.id) {
             it[shelfId] = null
             it[position] = crate.size
+            it[tray] = null
             it[crated] = true
             it[cratedFromShelfId] = item.place.shelfId
             it[cratedFromPosition] = oldIndex
@@ -594,7 +631,10 @@ class Libraries(
             val place = Place.OnShelf(old.id)
             val sources = items(old.itemIds).map { it.place }.distinct()
             forgetHandOrder(*sources.toTypedArray())
-            ItemTable.update({ ItemTable.id eq anyFrom(old.itemIds) }) { it[shelfId] = old.id }
+            ItemTable.update({ ItemTable.id eq anyFrom(old.itemIds) }) {
+                it[shelfId] = old.id
+                it[tray] = null
+            }
             setItemOrder(old.itemIds)
             for (source in sources) setItemOrder(itemIds(source))
 
@@ -849,6 +889,12 @@ private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == nu
 private fun Target.check() {
     checkIndex(index)
     if (pose != null && place == TargetPlace.Cart) invalid("Only an item on a shelf stands or lies.")
+    if (tray == null) return
+    if (place != TargetPlace.Cart) invalid("Only an item on the wishlist has a tray.", RefusalReason.WRONG_TRAY)
+    checkIndex(tray.number)
+    val isNextOpened = tray.opened == tray.number + 1 && tray.crossingItemIds.isNotEmpty()
+    if (tray.opened != null && tray.opened != tray.number && !isNextOpened)
+        invalid("Only the tray of the item or of the crossing items can be new.", RefusalReason.WRONG_TRAY)
 }
 
 private fun checkIndex(index: Int) {

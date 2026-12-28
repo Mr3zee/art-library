@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.common.toRefusal
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.ktor.http.BadContentTypeFormatException
@@ -42,8 +43,8 @@ internal fun ApplicationCall.checkContentType(vararg allowed: ContentType): Cont
     )
 }
 
-internal fun badRequest(message: String): Nothing =
-    throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, message)
+internal fun badRequest(message: String, reason: ApiErrorReason? = null): Nothing =
+    throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, message, reason = reason)
 
 internal fun notFound(): Nothing =
     throw ApiException(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND, defaultMessage(ApiErrorCode.NOT_FOUND))

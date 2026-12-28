@@ -19,7 +19,9 @@ import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
+import io.github.mr3zee.artlibrary.client.library.packedTrays
 import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.firstShelfName
@@ -27,7 +29,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
-internal class MemoryAccount(var account: Account, var password: String, createdAt: Instant) {
+internal class MemoryAccount(private val state: MemoryState, var account: Account, var password: String, createdAt: Instant) {
     /** In the order of the rooms. A new account has none. */
     var wings: List<MemoryWing> = emptyList()
         private set
@@ -64,7 +66,7 @@ internal class MemoryAccount(var account: Account, var password: String, created
             revision = 0,
             accountId = account.id,
         )
-        wings = wings + MemoryWing(this, library)
+        wings = wings + MemoryWing(state, this, library)
     }
 
     /** The demo has an account without this wing. No reader can close a wing. */
@@ -78,7 +80,7 @@ internal class MemoryAccount(var account: Account, var password: String, created
     }
 }
 
-internal class MemoryWing(private val account: MemoryAccount, library: Library) {
+internal class MemoryWing(private val state: MemoryState, private val account: MemoryAccount, library: Library) {
     val wing: Wing = library.wing
 
     /** Friends see the wing. They see a new one at once (P-163). */
@@ -122,6 +124,7 @@ internal class MemoryWing(private val account: MemoryAccount, library: Library) 
             shelves = change.shelves.map { it.copy(handOrder = kept.handOrders[it.id].orEmpty()) },
             shelfOrder = change.shelfOrder,
             cart = change.cart,
+            cartTrays = change.cartTrays,
             customStatuses = change.customStatuses,
             editions = change.editions,
             crate = change.crate,
@@ -129,9 +132,11 @@ internal class MemoryWing(private val account: MemoryAccount, library: Library) 
             cutStatuses = if (kept.cutStatuses == this.kept.cutStatuses) null else kept.cutStatuses.map { it.toApi() },
             records = change.records,
         )
-        library = (library.with(next) as ApplyResult.Applied).library
+        val changed = (library.with(next) as ApplyResult.Applied).library
+        val packed = if (next.cart != null && next.cartTrays == null) state.withRecords(changed).packedTrays(BookcaseShape()) else null
+        library = if (packed == null) changed else changed.copy(cartTrays = packed)
         this.kept = kept
-        return next
+        return if (packed == null) next else next.copy(cartTrays = packed)
     }
 }
 
@@ -142,6 +147,8 @@ internal data class MemoryChange(
     val shelves: List<Shelf> = emptyList(),
     val shelfOrder: List<String>? = null,
     val cart: List<String>? = null,
+    /** `null` with a new [cart]: the items fill the trays without a gap. */
+    val cartTrays: List<Int>? = null,
     val customStatuses: List<CustomStatus>? = null,
     val editions: List<BookEdition> = emptyList(),
     val crate: List<CratedBook>? = null,
@@ -237,12 +244,19 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
             displayName = displayName,
             role = if (accounts.isEmpty()) AccountRole.ADMINISTRATOR else AccountRole.MEMBER,
         )
-        return MemoryAccount(account, password, clock.now()).also { accounts[userName] = it }
+        return MemoryAccount(this, account, password, clock.now()).also { accounts[userName] = it }
     }
 
     fun openWing(account: MemoryAccount, wing: Wing): MemoryWing {
         if (account.wings.none { it.wing == wing }) account.open(wing, nextId("shelf"))
         return account.wing(wing)
+    }
+
+    /** The library with its current editions or records. A stored library doesn't have them, and without them, a thing doesn't have its real size. */
+    fun withRecords(library: Library): Library {
+        val ids = (library.items + library.crate.map { it.item }).map { it.recordId }
+        return if (library.wing == Wing.BOOKS) library.copy(editions = ids.mapNotNull { editions[it]?.edition })
+        else library.copy(records = ids.mapNotNull { records[it]?.toApi() })
     }
 
     fun store(edition: BookEdition): BookEdition =

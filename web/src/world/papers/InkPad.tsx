@@ -8,10 +8,10 @@ import { digitOf, FACES, StepCounter, type RatingStamp } from './RatingStamp.ts'
 import type { Rect } from './rect.ts'
 import { PAD, PAD_PARTS, padMiddle } from './padPlace.ts'
 import { buildPad } from './stampForm.ts'
-import { PAGE_Z } from './StampTool.ts'
+import { PAGE_Z } from '../depths.ts'
 
 /** The pad comes and goes in front of the cover, which can turn at the same time. */
-const HOME_Z = 700
+const HOME_Z = PAGE_Z + 442
 /** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
 const CONTACT_MM = 1.9
 

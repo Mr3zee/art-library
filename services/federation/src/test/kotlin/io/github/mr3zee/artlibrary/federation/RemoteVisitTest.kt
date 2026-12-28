@@ -93,6 +93,21 @@ class RemoteVisitTest {
         assertEquals(3, setOf(all, without, less).map { it.version }.toSet().size)
     }
 
+    /** The visitor gets the tray of each visible item of the wishlist, and nothing about the other trays (P-243). */
+    @Test
+    fun showsTheTraysOfTheVisibleItems() = test {
+        val books = List(3) { tray -> FakeBook(isOnCart = true, facts = { this.tray = tray }) }
+        owner.setBooks { books }
+        assertEquals(listOf(0, 1, 2), visit().items().map { it.tray })
+        owner.hide(books[1])
+        val hidden = visit()
+        assertEquals(listOf(books[0].id to 0, books[2].id to 2), hidden.items().map { it.id to it.tray })
+        owner.setBooks { listOf(books[0], books[2]) }
+        val takenAway = visit()
+        assertEquals(takenAway.version, hidden.version)
+        assertEquals(takenAway.content, hidden.content)
+    }
+
     @Test
     fun confirmsAnOpenRoomWithOneMessage() = test {
         owner.setBooks { listOf(FakeBook()) }

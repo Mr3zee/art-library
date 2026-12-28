@@ -99,6 +99,12 @@ enum class ApiErrorReason {
     /** Not each kind of item in this wing can have the status. */
     STATUS_NOT_IN_WING,
 
+    /** Another device changed the wishlist, so the tray or the items that go to the next tray aren't the ones that the user saw. */
+    WISHLIST_CHANGED,
+
+    /** The item can't go to this tray: a shelf has no trays, or the new tray isn't the one of a moved item. */
+    WRONG_TRAY,
+
     // The records and their covers.
 
     /** Another account of this instance made the edition or the record. */

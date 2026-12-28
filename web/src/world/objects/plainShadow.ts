@@ -1,6 +1,7 @@
-import { Box3, BoxGeometry, LatheGeometry, Mesh, Vector2, Vector3, type BufferAttribute, type BufferGeometry, type Material } from 'three'
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, LatheGeometry, Mesh, Vector2, Vector3, type BufferAttribute, type Material } from 'three'
 import { joinGeometries } from './joinGeometries.ts'
 import type { SolidPart } from './SolidBuilder.ts'
+import { SOLID } from '../solids.ts'
 
 /** A box that throws the shadow of a piece. */
 export function shadowBox({ min, max }: Box3): BufferGeometry {
@@ -126,6 +127,36 @@ export function coarseTriangles(geometry: BufferGeometry, cell: number): number[
     coarse.push(a, b, c)
   }
   return coarse
+}
+
+/** A geometry with only the corners of the coarser form, see `coarseTriangles`. */
+function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
+  const [places, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
+  const numbers = new Map<number, number>()
+  const index = coarseTriangles(geometry, cell).map((point) => {
+    const number = numbers.get(point) ?? numbers.size
+    numbers.set(point, number)
+    return number
+  })
+  const points = [...numbers.keys()]
+  const listOf = (from: typeof places) => new Float32BufferAttribute(points.flatMap((point) => [from.getX(point), from.getY(point), from.getZ(point)]), 3)
+  return new BufferGeometry().setAttribute('position', listOf(places)).setAttribute('normal', listOf(normals)).setIndex(index)
+}
+
+/**
+ * Lets the first mesh throw the shadow of all of them, in one drawing. The shadow has their coarser forms, see `coarseTriangles`.
+ *
+ * @param meshes parts of one thing with the same parent. They never move against each other.
+ */
+export function shareShadow(meshes: readonly Mesh[], cell: number) {
+  const [first, ...others] = meshes
+  if (!first) return
+  setPlainShadow(first, meshes.map(({ geometry, matrix }) => coarseForm(geometry, cell).applyMatrix4(matrix)))
+  for (const mesh of others) {
+    mesh.castShadow = false
+    // The collision check still finds it.
+    mesh.userData[SOLID] = true
+  }
 }
 
 /** Lets a mesh throw the shadow of its own coarser form, for a piece that has no plain form. Its picture stays as it is. See `coarseTriangles`. */

@@ -7,7 +7,7 @@ import type { DrawnPart } from './ItemInstances.ts'
 import { createPose, mixPose, smooth, type Pose } from './pose.ts'
 import { belowOf, frontOf, poseAt, positionOf, rulesOf, spaceOf, standing, type Unit } from './positions.ts'
 import type { RowBook } from './rowSpace.ts'
-import type { Ledge } from './racks.ts'
+import type { Ledge } from '../objects/wheelPlan.ts'
 import { BEFORE_CRATE_MM, FRONT_MM, IN_SECONDS, moveOnTrack, type Shuffle, type Track } from './shuffle.ts'
 
 export type Area = 'bookcase' | 'cart'
@@ -27,6 +27,8 @@ export interface Ground {
   ledgeOf: (place: Pick<Place, 'area' | 'board'>) => Ledge
   /** The depth from which an item can go to the side in front of the furniture between two points. Behind it, the item can only come straight out or go straight in. */
   clearAt: (left: number, right: number) => number
+  /** How far something between two points is beside furniture that stands further out than this depth, in millimeters. */
+  besideAt: (left: number, right: number, depth: number) => number
 }
 
 /** An open drawer: its free space in the room, in front of its index cards. */
@@ -135,6 +137,11 @@ const TURN_SHARE = 0.55
 const OVER_SHARE = 0.4
 /** The parts of `motion.emerge` for the way from a drawer to a board. */
 const OUT_OF_DRAWER = { rise: 0.2, forth: 0.18, across: 0.38, in: 0.24 }
+/**
+ * The mean speed of the way to the lane in front of the reading wheel is at most this many millimeters in a second. The books of a list come from
+ * the drawers. They are faster, because the next book waits for each one.
+ */
+const FORTH_SPEED = { lift: 850, drawer: 1700 }
 /** A book this far over the edge of a drawer is out of it. */
 const OVER_MM = 14
 /** A book this far out of its row is on its way. A book under the pointer is less far out. */
@@ -1097,7 +1104,8 @@ export class Actor {
           isMoving = true
         }
       }
-      for (const spring of [this.handYaw, this.handLean]) isMoving = spring.step(seconds) || isMoving
+      isMoving = this.turnInHand(seconds) || isMoving
+      isMoving = this.handLean.step(seconds) || isMoving
     }
     else {
       this.handTip.value = Math.max(0, Math.min(this.mostTip, this.handTip.value))
@@ -1120,9 +1128,29 @@ export class Actor {
 
   /** The furniture there comes out further than the back of the book, so the hand waits beside it until the book is in its lane. */
   private isStoppedAt(x: number): boolean {
+    const turn = Math.max(Math.abs(this.pose.yaw), Math.abs(this.handYaw.target))
+    const beside = this.besideFurniture(x, turn)
+    // The way out is always free.
+    return beside > 0 && beside >= this.besideFurniture(this.pose.x, turn)
+  }
+
+  /** How far the book would be beside furniture that comes out further than its back. @param turn how far the book is turned to the reader */
+  private besideFurniture(x: number, turn: number): number {
     const { left, right } = this.front
+    // The swing of the book moves its upper end to the side, and its turn moves its back.
+    const swing = this.size.height * Math.abs(Math.sin(this.pose.lean)) + this.width * Math.sin(turn)
     const way = x - this.pose.x
-    return this.pose.z - this.width < this.ground.clearAt(left + way, right + way) - 1
+    return this.ground.besideAt(left + way - swing, right + way + swing, this.pose.z - this.width + 1)
+  }
+
+  /** The book turns to the reader only where its back has the space for it. */
+  private turnInHand(seconds: number): boolean {
+    const before = this.handYaw.value
+    const isMoving = this.handYaw.step(seconds)
+    const turn = Math.abs(this.handYaw.value)
+    if (turn <= Math.abs(before) || this.besideFurniture(this.handX.value, turn) === 0) return isMoving
+    this.handYaw.hold(before, 0)
+    return false
   }
 
   private stepFlight(seconds: number, isOpen: IsOpen): 'moving' | 'over' {
@@ -1145,6 +1173,11 @@ export class Actor {
       if (leg.seconds > 0 && leg.name === 'lane' && this.isUnderStack(isOpen)) return 'moving'
       flight.from = { ...pose }
       flight.time = 0
+      // The lane in front of the reading wheel is far from the drawers and from the lift, so the way to it takes longer.
+      if (leg.name === 'forth' && leg.seconds > 0 && this.place.area === 'cart') {
+        const most = this.isFromLift ? FORTH_SPEED.lift : FORTH_SPEED.drawer
+        leg.seconds = Math.max(leg.seconds, (this.laneZ - pose.z) / most / this.speed)
+      }
     }
     flight.time += seconds
     const share = leg.seconds === 0 ? 1 : leg.name === 'raise' ? Number(this.drawer?.platform?.isUp !== false) : Math.min(1, flight.time / leg.seconds)

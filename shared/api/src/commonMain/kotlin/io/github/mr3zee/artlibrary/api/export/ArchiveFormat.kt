@@ -69,6 +69,8 @@ data class ArchiveRoom(
     val shelves: List<ArchiveShelf>,
     /** The IDs of the items, in the order of the cart. */
     val wishlist: List<String>,
+    /** The number of the tray of each item of the wishlist, in the same order, from 0. */
+    val wishlistTrays: List<Int>,
     /** The oldest one is first. */
     val crate: List<ArchiveCrated>,
     /** The oldest one is first. */

@@ -158,24 +158,24 @@ function createProbe(engine: Engine) {
      * that the graphics card draws, also of the book under the pointer.
      */
     findCollisions(): string[] {
-      const { room, cart, travels } = engine
+      const { room } = engine
       const problems: string[] = []
       const standing = engine.field.visible.filter(({ mode, isAway }) => mode === 'shelf' && !isAway).map(({ place, matrix, size, isOut, foot }) => {
         const { book, area, board, x } = place
         const inner = area === 'cart' ? { left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth } : room.bays.find(({ left, right }) => x >= left - 1 && x <= right)
-        const top = area === 'cart' ? cart.top : room.opening.top
-        const floor = top - (board + 1) * room.row + room.plank + travels[area].position + foot
+        const { y, z: edge } = engine.field.ledgeOf(place)
+        const floor = y + foot
         const own = engine.field.sizeOf(book)
-        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, size, isTall: size[1] !== own.height || size[0] !== own.thickness, box: boxFrom(matrix, size) }
+        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, edge, size, isTall: size[1] !== own.height || size[0] !== own.thickness, box: boxFrom(matrix, size) }
       })
-      for (const { id, isOut, inner, floor, isTall, box: { min, max } } of standing) {
+      for (const { id, isOut, inner, floor, edge, isTall, box: { min, max } } of standing) {
         if (isTall) problems.push(`${id} doesn't have its own size.`)
         if (!inner || min.x < inner.left - CONTACT || max.x > inner.right + CONTACT) problems.push(`${id} is inside of a side.`)
         if (min.y < floor - CONTACT) problems.push(`${id} is inside of its board.`)
         if (min.y > floor + CONTACT) problems.push(`${id} floats.`)
         if (max.y > floor + room.space) problems.push(`${id} is inside of the board above.`)
-        if (min.z < -tokens['size.board-depth']) problems.push(`${id} is inside of the back.`)
-        if (max.z > 0 && !isOut) problems.push(`${id} is out of its shelf.`)
+        if (min.z < edge - tokens['size.board-depth']) problems.push(`${id} is inside of the back.`)
+        if (max.z > edge && !isOut) problems.push(`${id} is out of its shelf.`)
       }
       standing.forEach((first, index) => {
         for (const second of standing.slice(index + 1)) {
@@ -290,7 +290,7 @@ function createProbe(engine: Engine) {
       const { opening, cart } = engine.room
       return {
         bookcase: boxOf(opening.left, opening.bottom, 0, opening.right - opening.left, opening.top - opening.bottom),
-        cart: boxOf(cart.left, engine.cart.bottom, 0, cart.right - cart.left, engine.cart.top - engine.cart.bottom),
+        cart: boxOf(cart.boardLeft, engine.cart.bottom, engine.field.racks.cart.depth, cart.boardWidth, engine.cart.top - engine.cart.bottom),
       }
     },
     /** The fold and the upper edge of the open book on the screen, or `null`. */
@@ -333,7 +333,11 @@ function createProbe(engine: Engine) {
       const without = read()
       ribbon.visible = true
       engine.takePicture()
-      const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
+      const differ = (one: ArrayLike<number> | undefined, other: ArrayLike<number> | undefined) => Array.from(one ?? []).some((value, channel) => Math.abs(value - (other?.[channel] ?? 0)) > VISIBLE)
+      const seen = places.flatMap((_, at) => (differ(shown[at], without[at]) ? [at] : []))
+      // A pale label behind the ribbon can have its color by night. Then this place looks like the nearest one where the ribbon is certain.
+      const nearest = (at: number) => seen.reduce((best, each) => (Math.abs(each - at) < Math.abs(best - at) ? each : best), seen[0] ?? -1)
+      const gaps = places.filter((_, at) => !seen.includes(at) && (seen.length === 0 || differ(shown[at], shown[nearest(at)]))).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },
     /** The solid things between the reader and an object of the room. It looks only at places where the reader would see the object, not at the free corners around it. */
@@ -524,11 +528,10 @@ function createProbe(engine: Engine) {
     },
     /** The board under a point of the window, from the top of the furniture. */
     boardAt(x: number, y: number) {
-      const point = engine.pointAt(x / window.innerWidth, y / window.innerHeight, 0)
-      const { room, cart, travels } = engine
-      const area = point.x > (room.bookcase.right + room.cart.left) / 2 ? 'cart' : 'bookcase'
-      const top = area === 'cart' ? cart.top : room.opening.top
-      return Math.floor((top - point.y + travels[area].position) / room.row)
+      const { room, field: { racks }, travels } = engine
+      const area = engine.pointAt(x / window.innerWidth, y / window.innerHeight, 0).x > (room.bookcase.right + room.cart.left) / 2 ? 'cart' : 'bookcase'
+      const point = engine.pointAt(x / window.innerWidth, y / window.innerHeight, racks[area].depth)
+      return racks[area].boardAt({ y: point.y - room.row / 2 + room.plank, z: racks[area].depth }, travels[area].position)
     },
   }
 }

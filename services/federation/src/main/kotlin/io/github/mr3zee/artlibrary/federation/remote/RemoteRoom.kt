@@ -137,6 +137,7 @@ private val OWN_CODE_LENGTH = 2..3
 internal val SEASON_NUMBERS = 0..9_999
 internal val EPISODES = 0..10_000
 private val MINUTES = 0..6_000_000
+private val TRAYS = 0 until MAX_ITEMS
 private val RATING_QUARTERS = 4..40
 internal val COVER_SIDE = 1..2_000
 
@@ -320,6 +321,7 @@ private fun SharedItem.cleaned(knownRecord: SharedItem.Record, shownPose: Shared
     if (item.presence.hasTotalMinutes && ItemFact.MINUTES.isOf(kind) && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
     if (item.presence.hasStandingCrop) item.standingCrop.takeIf { it.isValid() }?.let { standingCrop = it }
     if (item.presence.hasLyingCrop) item.lyingCrop.takeIf { it.isValid() }?.let { lyingCrop = it }
+    if (item.presence.hasTray && isOnCart && item.tray in TRAYS) tray = item.tray
 }
 
 private fun SharedPose.cleaned(): SharedPose = when (this) {

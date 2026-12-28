@@ -4,12 +4,14 @@ import { test } from 'node:test'
 import './fakeBrowser.ts'
 import type { Ground, Place } from '../src/world/books/Actor.ts'
 import type { ItemKind } from '../src/world/books/itemKind.ts'
-import type { Ledge, Rack } from '../src/world/books/racks.ts'
+import type { Rack } from '../src/world/books/racks.ts'
+import type { Ledge } from '../src/world/objects/wheelPlan.ts'
 
 // The fake browser must be there before the code of the room loads.
 const { Actor, firstLane, LANE_MM } = await import('../src/world/books/Actor.ts')
 const { Boards } = await import('../src/world/books/Boards.ts')
-const { ShelfRack } = await import('../src/world/books/racks.ts')
+const { ShelfRack, WheelRack } = await import('../src/world/books/racks.ts')
+const { BOOK_WHEEL, WheelWay } = await import('../src/world/objects/wheelPlan.ts')
 const { FRONT_MM } = await import('../src/world/books/shuffle.ts')
 
 const ROW = 289
@@ -46,8 +48,23 @@ void test('boards behind an opening have the height of their row and no depth', 
   assert.deepEqual(flatRack.ledgeAt(0, 0), { y: 700 - ROW + 21, z: 0 })
   assert.deepEqual(flatRack.ledgeAt(3, 2 * ROW), flatRack.ledgeAt(1, 0))
   for (const board of [0, 1, 5]) assert.equal(flatRack.boardAt(flatRack.ledgeAt(board, 130), 130), board)
-  assert.deepEqual([flatRack.nearAt(0), flatRack.nearAt(ROW), flatRack.nearAt(1.5 * ROW)], [[0, 2], [0, 3], [0, 4]])
-  assert.deepEqual([flatRack.viewAt(0), flatRack.viewAt(ROW), flatRack.viewAt(1.5 * ROW)], [[0, 1], [1, 2], [1, 3]])
+  assert.deepEqual([flatRack.nearAt(0), flatRack.nearAt(ROW), flatRack.nearAt(1.5 * ROW)], [[0, 1, 2], [0, 1, 2, 3], [0, 1, 2, 3, 4]])
+  assert.deepEqual([flatRack.viewAt(0), flatRack.viewAt(ROW), flatRack.viewAt(1.5 * ROW)], [[0, 1], [1, 2], [1, 2, 3]])
+})
+
+void test('the wheel has two boards at rest and three while it turns, and each one goes in front of the last one', () => {
+  const way = new WheelWay(BOOK_WHEEL)
+  const wheel = new WheelRack(ROW, BOOK_WHEEL, way, { left: 1167, right: 1503 })
+  assert.deepEqual([wheel.nearAt(0), wheel.nearAt(0.5 * ROW), wheel.nearAt(ROW)], [[0, 1], [0, 1, 2], [1, 2]])
+  assert.deepEqual([wheel.nextTo(0), wheel.nextTo(4)], [[2], [3, 6]])
+  for (const position of [0, 0.3 * ROW, 0.8 * ROW, ROW]) for (const board of wheel.nearAt(position)) assert.equal(wheel.boardAt(wheel.ledgeAt(board, position), position), board)
+  assert.equal(wheel.ledgeAt(0, 0).z, wheel.ledgeAt(1, 0).z)
+  // A board that isn't on the wheel is behind the front trays.
+  assert.ok(wheel.ledgeAt(40, 0).z < 100)
+  const turn = way.aim(100, 0)
+  const [first, last] = [wheel.nearAt((turn - 0.5) * ROW), wheel.nearAt(turn * ROW)]
+  assert.deepEqual([first, last], [[99, 100, 101], [100, 101]])
+  assert.equal(new Set(Array.from({ length: turn * 20 }, (_, step) => wheel.nearAt((step / 20) * ROW).length)).size, 2)
 })
 
 void test('an item needs a lane further in front only beside deep furniture', () => {
@@ -58,6 +75,15 @@ void test('an item needs a lane further in front only beside deep furniture', ()
   const lane = firstLane(boards.clearAt(1200, 1230))
   assert.equal(lane, 2)
   assert.ok(FRONT_MM + lane * LANE_MM >= FRONT_MM + DEEP.front)
+})
+
+void test('a held thing is beside deep furniture only while its back is behind the front of it', () => {
+  const boards = boardsOf([])
+  const front = FRONT_MM + DEEP.front
+  assert.equal(boards.besideAt(100, 1159, 100), 0)
+  // The way out gets this number smaller, and the way in gets it larger.
+  assert.deepEqual([boards.besideAt(1100, 1161, 100), boards.besideAt(1100, 1165, 100)], [1161 - DEEP.left, 1165 - DEEP.left])
+  assert.equal(boards.besideAt(1100, 1165, front), 0)
 })
 
 void test('a scroll tells the way of each board in both directions', () => {

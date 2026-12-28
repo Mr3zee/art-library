@@ -33,12 +33,11 @@ class SharingMigrationTest {
         val config = TestPostgres.createDatabase()
         Flyway.configure().dataSource(config.jdbcUrl, config.user, config.password)
             .locations("classpath:db/library").target("2").load().migrate()
-        val account = Uuid.random()
-        val item = Uuid.random()
+        val (account, shelf, item) = List(3) { Uuid.random() }
         val sql = """
             INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'ADMINISTRATOR', 7, now());
-            INSERT INTO shelf VALUES ('${Uuid.random()}', '$account', 'S', 0);
-            INSERT INTO item VALUES ('$item', '$account', '${Uuid.random()}', NULL, 0, NULL, NULL, NULL, now());
+            INSERT INTO shelf VALUES ('$shelf', '$account', 'S', 0);
+            INSERT INTO item VALUES ('$item', '$account', '${Uuid.random()}', '$shelf', 0, 'UNREAD', NULL, NULL, now());
         """.trimIndent()
         execute(config, sql)
 
@@ -54,7 +53,7 @@ class SharingMigrationTest {
             assertTrue(sharing.updateSettings("$account", switches).hasFriendsLetter)
             val snapshot = sharing.sharedOutline("$account", Wing.BOOKS, kinds)
             assertEquals(2, snapshot.sharingCounter)
-            assertEquals(1, snapshot.content.cartItemCount)
+            assertEquals(listOf(1), snapshot.content.shelves.map { it.itemCount })
             assertEquals(listOf(item), sharing.sharedItems("$account", Wing.BOOKS, kinds, null, null).content?.items?.map { it.id })
             val library = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY).get("$account", Wing.BOOKS)
             assertEquals(7, library.revision)

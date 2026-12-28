@@ -60,6 +60,8 @@ data class Item(
     val totalMinutes: Int? = null,
     val standingCrop: CoverCrop? = null,
     val lyingCrop: CoverCrop? = null,
+    /** Only on the wishlist: the tray of the reading wheel, from 0. */
+    val tray: Int? = null,
 ) {
     /** @param number `null` for the complete work */
     fun opinionOf(number: Int?): Opinion? = if (number == null) opinion else season(number)?.opinion
@@ -153,6 +155,8 @@ data class Library(
     val crate: List<Item> = emptyList(),
     val oldShelves: List<OldShelf> = emptyList(),
     val cutStatuses: List<CutStatus> = emptyList(),
+    /** The tray of each item of [cart], in the same order. */
+    val cartTrays: List<Int> = emptyList(),
 )
 
 /** The entities and the lists that one call changed. Each one is complete. `null` means no change. */
@@ -168,6 +172,8 @@ data class LibraryChange(
     val crate: List<Item>? = null,
     val oldShelves: List<OldShelf>? = null,
     val cutStatuses: List<CutStatus>? = null,
+    /** The tray of each item of [cart], in the same order. It isn't `null` when [cart] isn't. */
+    val cartTrays: List<Int>? = null,
 )
 
 /** @property id the new entity */
@@ -180,7 +186,15 @@ sealed interface TargetPlace {
 }
 
 /** @property pose `null`: an item keeps how it stands or lies, and a new item stands */
-data class Target(val place: TargetPlace, val index: Int, val pose: Pose? = null)
+data class Target(val place: TargetPlace, val index: Int, val pose: Pose? = null, val tray: TargetTray? = null)
+
+/**
+ * The tray of the wishlist for an item, and what the change does with the other trays. All numbers are the ones after the change.
+ *
+ * @property opened an empty tray comes in with this number, and all trays from there on get the next number
+ * @property crossingItemIds the last items of the tray. They go to the start of the next one. They aren't checked.
+ */
+data class TargetTray(val number: Int, val opened: Int? = null, val crossingItemIds: List<String> = emptyList())
 
 /** How the user puts an item on a shelf. The item stores it as a stack or as `faceOut`, and never as both. */
 sealed interface Pose {

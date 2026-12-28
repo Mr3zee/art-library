@@ -170,7 +170,7 @@ test('on a slow network, a second Enter at the desk and a second click in the dr
   await word(page, ON_CART).dblclick()
   await expect.poll(() => answers.length).toBe(1)
   answers.shift()?.()
-  await expect(announced(page)).toHaveText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toHaveText('On the wishlist wheel: Matilda')
   await expect(item(page, 'Matilda')).toHaveCount(1)
   expect(sent).toEqual(['/api/v1/library/items'])
 })

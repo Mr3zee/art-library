@@ -56,8 +56,6 @@ const CONE_SHADE: ShadeForm = {
 const CORD_MM = 34
 /** The brass knob at the lower end of the chain, from below. A cap with a bead holds the last ball. */
 const KNOB = [[0, -11.2], [0.9, -11.1], [1.8, -10.75], [2.7, -10.05], [3.4, -9.1], [3.95, -7.9], [4.15, -6.6], [3.95, -5.3], [3.35, -4.1], [2.5, -3.2], [1.75, -2.55], [1.5, -2.1], [1.75, -1.65], [2.1, -1.2], [2.1, -0.7], [1.75, -0.2], [1.3, 0.25], [0.8, 0.6], [0, 0.75]] as const
-/** The part of the lamp that is always below the upper edge of the furniture view. */
-const VISIBLE_MM = 74
 /** The lamp hangs free: it needs about three swings to come to rest, and a swing loses little of its motion. */
 const SWING_SECONDS = tokens['motion.lamp'] / 3300
 const SWING_DAMPING = 0.2
@@ -131,11 +129,8 @@ const INSIDE_BY_DAY = 0.4
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
 
-/** The height of the rim of the shade. */
-const rimOf = ({ height }: Pick<Room, 'height'>) => height - VISIBLE_MM
-
 /** Where the light of the lamp on the fronts comes from. */
-export const lightPlace = (room: Room, light: LampLight) => beamPlace(room, light, rimOf(room))
+export const lightPlace = (room: Room, light: LampLight) => beamPlace(room, light, room.lamp.rim)
 
 /** The distance from the bulb to the nearest enamel. */
 const NEAREST = 23
@@ -205,8 +200,8 @@ export class LampObject implements Body {
       Object.assign(this.filament, { isOn, heat })
     }
     const top = room.lamp.top
-    this.drop = top - room.height + VISIBLE_MM - SHADE.height
-    this.key = lampBeam(room, look.light, rimOf(room))
+    this.drop = top - room.lamp.rim - SHADE.height
+    this.key = lampBeam(room, look.light, room.lamp.rim)
     this.moon = moonBeam(room, tokens)
     for (const each of [this.key, this.moon]) this.group.add(each, each.target)
     this.cone = new SpotLight(look.light.color, 0, room.height * 1.6, CONE, 0.3, 2)

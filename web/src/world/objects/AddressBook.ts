@@ -2,7 +2,6 @@ import { Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { smooth } from '../books/pose.ts'
-import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import { BOOK, COVER_WIDTH, type BookPlan, type Side } from '../friends/bookPlan.ts'
 import { buildShutTabs } from '../friends/paperSlab.ts'
 import { isFront, type Quad } from '../friends/quad.ts'
@@ -18,9 +17,9 @@ import { createPaper } from './paperSheet.ts'
 import { withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { READING_Z, TABLE_Z } from '../depths.ts'
 
 /** The depth of the pages in front of the reader, as for the open book of the library. */
-const READING_Z = 250
 /** The part of the way until the book is out of its rack. */
 const OUT_WAY = 0.3
 const OPEN_ANGLE = Math.PI
@@ -377,7 +376,7 @@ export class AddressBook implements Body {
       const { innerWidth, innerHeight } = window
       const pixels = ((innerHeight / view.height) * view.distance) / (view.distance - READING_Z)
       const scale = plan.unit / pixels
-      const depth = Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / BOOK.thickness)
+      const depth = Math.min(scale, (READING_Z - TABLE_Z) / BOOK.thickness)
       // A closed book has its middle where the open one has its fold.
       const fold = plan.hasTwoPages ? plan.fold - ((COVER_WIDTH * plan.unit) / 2) * (1 - smooth(0, 1, opened)) : plan.fold
       // It comes in front of the bell and of the cornice before it grows.

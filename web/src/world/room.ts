@@ -1,5 +1,6 @@
 import type { ShapeView } from 'art-library-client'
 import { Vector3 } from 'three'
+import { ACROSS, type WheelSize } from './objects/wheelPlan.ts'
 import type { Tokens } from '../design/schema.ts'
 import { bookLift, type LiftPlace } from './objects/liftPlan.ts'
 import { drawersOf, type DrawerPlace } from './objects/plans.ts'
@@ -29,6 +30,8 @@ export interface Room {
   lift: LiftPlace | null
   bayWidth: number
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
+  /** The reading wheel of the wishlist. In a room without one, the wishlist is on a cart. */
+  wheel: WheelSize | null
   duster: { x: number; y: number }
   bell: { x: number; y: number }
   /** The bell of the front desk, on top of the bookcase. */
@@ -40,7 +43,8 @@ export interface Room {
   /** The hook for the ring of old labels. */
   ring: { x: number; y: number }
   crate: { x: number }
-  lamp: { x: number; top: number }
+  /** The hook of the lamp, and the height of the rim of its shade. */
+  lamp: { x: number; top: number; rim: number }
   /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
   lever: LeverPlace & {
     /** The lever ends so far below its axis. A strip of paper from the crate goes to the front below it. */
@@ -73,11 +77,16 @@ export interface Bay {
 }
 
 /** The tangent of a half of the angle of the usual lens. The objects on the wall stand between the furniture for it. */
-const LENS = 0.14
+export const LENS = 0.14
 /** The lever of the cart is small, and it stands out at the right side. */
 const CART_LEVER_SIZE = 0.52
 const CART_LEVER_MM = 26
 const CART_ROWS = 2
+/** The crank stands out at the right side of the stand of a wheel. */
+const CRANK_MM = 62
+/** The rim of the lamp is so far below the upper edge of the room. The highest books of a wheel pass below it. */
+const LAMP_MM = 74
+const LAMP_OVER_WHEEL_MM = 40
 /** The wall and the floor go on beyond the furniture, for a very wide window. */
 const BESIDE_MM = 2600
 /** The note stands completely above the first bay and not in front of the bell. */
@@ -87,7 +96,8 @@ const NOTE_BESIDE_BELL_MM = 263
 
 export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'canSpaceMm' | 'cartBoardMm'>
 
-export function createRoom(shape: Shape, tokens: Tokens): Room {
+/** @param wheel the reading wheel of the wishlist, or `null` for a cart */
+export function createRoom(shape: Shape, tokens: Tokens, wheel: WheelSize | null = null): Room {
   const plank = tokens['size.plank']
   const stile = tokens['size.stile']
   const margin = tokens['size.margin']
@@ -103,7 +113,8 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
   const top = opening.top + tokens['size.cornice']
   const height = top + tokens['size.wall-above']
   const cartLeft = opening.right + tokens['size.aisle']
-  const cartRight = cartLeft + shape.cartBoardMm + 2 * post
+  const cartRight = cartLeft + (wheel ? ACROSS.width + CRANK_MM : shape.cartBoardMm + 2 * post)
+  const boardLeft = cartLeft + (wheel ? ACROSS.board : post)
   const aisle = opening.right + tokens['size.aisle'] * 0.5
   const bays = Array.from({ length: shape.bays }, (_, bay) => {
     const left = margin + stile + bay * (shape.boardMm + stile)
@@ -111,7 +122,7 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
   })
   // An upright between two bays is in the view from each of them.
   const upright = (bays[Math.max(0, Math.ceil(shape.bays / 2) - 1)]?.right ?? 0) + stile / 2
-  const width = cartRight + CART_LEVER_MM + margin
+  const width = cartRight + (wheel ? 0 : CART_LEVER_MM) + margin
   const lift = bookLift(bays.at(-1) ?? { left: 0, right: 0 }, floor, opening.bottom)
   return {
     width,
@@ -128,20 +139,21 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     drawers: drawersOf({ bays, bayWidth: shape.boardMm, floor }, tokens).filter(({ x, width: each }) => x + each <= lift.counter.left - lift.over),
     lift,
     bayWidth: shape.boardMm,
-    cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
+    cart: { left: cartLeft, right: cartRight, boardLeft, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
+    wheel,
     duster: { x: aisle, y: opening.top - 6 },
     bell: { x: aisle + 14, y: opening.top - 14 - tokens['size.duster'] * 1.14 },
     deskBell: { x: upright },
     note: { x: upright - NOTE_BESIDE_BELL_MM },
-    // It hangs above the rail of the wall and above the books in the crate, with space for the ring of old labels. From the middle of the room, the back post of the cart is in front of the
-    // right part of the aisle.
-    spare: { x: aisle + 12, y: floor + 358.5 },
+    // It hangs above the rail of the wall and above the books in the crate, with space for the ring of old labels. From the middle of the room, the back post of the cart or the wheel is in
+    // front of the right part of the aisle. The wheel is deeper, so it hides more on a phone.
+    spare: { x: aisle + (wheel ? 7 : 12), y: floor + 358.5 },
     // The middle of the free wall, right below the holders.
     ring: { x: aisle - 21, y: floor + 337.5 },
     crate: { x: aisle + 1 },
     lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1, below: 64 },
     cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
-    lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },
+    lamp: { x: boardLeft + shape.cartBoardMm / 2, top: height + 150, rim: height - (wheel ? LAMP_OVER_WHEEL_MM : LAMP_MM) },
   }
 }
 

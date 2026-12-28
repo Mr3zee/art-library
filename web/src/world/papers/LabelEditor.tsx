@@ -23,8 +23,8 @@ import type { Rect } from './rect.ts'
 import { fromWall } from './route.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { Targets } from './Targets.tsx'
+import { LABEL_Z } from '../depths.ts'
 
-const LABEL_Z = 150
 const TAG = { gap: tokens['size.tag-gap'], height: tokens['size.tag-height'], short: tokens['size.tag-short'], inset: tokens['size.tag-inset'] }
 const MARGIN = tokens['size.near-margin']
 

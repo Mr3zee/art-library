@@ -1,5 +1,5 @@
 import { DRAW_ORDER } from '../../drawOrder.ts'
-import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom } from '../../objects/furniture.ts'
+import { buildBoards, buildCase, buildFootShades, buildRoom } from '../../objects/furniture.ts'
 import type { FurnitureBuilders } from '../RoomDescription.ts'
 
 const FLAT = { castsShadow: false, receivesShadow: false }
@@ -21,15 +21,6 @@ export const furniture: FurnitureBuilders = {
   // Its base is behind the drawers.
   cabinet: (room, { wood }, tokens) => [{ geometry: buildCase(room, tokens).wood, material: wood, name: 'bookcase', order: DRAW_ORDER.bookcase }],
   boards: (room, rows, tokens) => buildBoards(room, rows, tokens).wood,
-  cart: (room, plan, materials, tokens) => {
-    const { wood, brass, rubber } = buildCart(room, plan, tokens)
-    return [
-      { geometry: wood, material: materials.wood, name: 'cart' },
-      { geometry: brass, material: materials.brass, name: 'cart' },
-      { geometry: rubber, material: materials.rubber, name: 'cart' },
-    ]
-  },
-  cartBoards: (room, rows, tokens) => buildCartBoards(room, rows, tokens).wood,
   shades: (room, { shade, footShade }, tokens) => {
     const { flat, ofReader, ofGuest } = buildFootShades(room, tokens)
     return [

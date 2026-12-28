@@ -78,6 +78,8 @@ const NEAR_DEPTH_MM = 20
 /** Books are right behind it then. */
 const NEAR_BOOKS_MM = 2
 const NEAR_HOOK_MM = 6
+/** The feathers and the handle go this far to each side of the hand. */
+const BESIDE_MM = 80
 const NEAR_SHELF_MM = 12
 /** The part of the time that the duster needs to go to the left end of the shelf. */
 const THERE = 0.4
@@ -157,6 +159,8 @@ export class DusterObject implements Body {
   onTags: () => void = () => undefined
   /** The depth in front of the books that fly now. */
   frontOf: () => number = () => 0
+  /** The depth in front of the furniture between two places. */
+  clearAt: (left: number, right: number) => number = () => 0
   /** No book is in front of the hook, and none comes there. */
   isHookFree: () => boolean = () => true
   /** Books come out behind the duster and wait until it is home, so the hand can't take it. */
@@ -330,6 +334,9 @@ export class DusterObject implements Body {
     this.y.configure(tokens['motion.follow'])
     this.x.aim(x - 20)
     this.y.aim(y + tokens['size.duster'] * 0.8)
+    // The trays of a wheel stand far in front of the shelves, so the duster comes out to the reader before it goes there.
+    const [from, to] = [this.x.value, this.x.target]
+    this.depth = Math.max(this.depth, this.clearAt(Math.min(from, to) - BESIDE_MM, Math.max(from, to) + BESIDE_MM))
     this.motor.start(this.step)
   }
 

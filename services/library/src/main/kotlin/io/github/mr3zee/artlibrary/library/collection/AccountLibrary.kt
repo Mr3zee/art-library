@@ -31,6 +31,7 @@ import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ArrayColumnType
 import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.IntegerColumnType
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -74,6 +75,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
                 Shelf(id, row[ShelfTable.name], lists[Place.OnShelf(id)].orEmpty(), handOrders[id].orEmpty())
             },
             cart = lists[Place.Cart].orEmpty(),
+            cartTrays = items.filter { it.place == Place.Cart }.map { checkNotNull(it.tray) },
             items = items,
             customStatuses = customStatuses(),
             revision = revision,
@@ -179,6 +181,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             it[hidden] = item.hidden
             it[stackId] = item.stackId
             it[faceOut] = item.faceOut
+            it[tray] = item.tray
             it.setGameCopy(edition, item.edition)
         }
     }
@@ -245,6 +248,25 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         .map { it[ItemTable.id] }
 
     fun setItemOrder(ids: List<Uuid>) = setPositions("item", ids)
+
+    /** The items on the wishlist with their trays, in the order of the wishlist. */
+    fun trays(): Map<Uuid, Int> = ItemTable.select(ItemTable.id, ItemTable.tray)
+        .where { ItemTable.isOwn() and ItemTable.tray.isNotNull() }
+        .orderBy(ItemTable.position)
+        .associate { it[ItemTable.id] to checkNotNull(it[ItemTable.tray]) }
+
+    /** @param trays items that are on the wishlist */
+    fun setTrays(trays: Map<Uuid, Int>) {
+        if (trays.isEmpty()) return
+        transaction.exec(
+            "UPDATE item SET tray = target.tray FROM unnest(?::uuid[], ?::integer[]) AS target (id, tray) " +
+                "WHERE item.id = target.id AND item.tray IS DISTINCT FROM target.tray",
+            args = listOf(
+                ArrayColumnType<Uuid, List<Uuid>>(UuidColumnType()) to trays.keys.toList(),
+                ArrayColumnType<Int, List<Int>>(IntegerColumnType()) to trays.values.toList(),
+            ),
+        )
+    }
 
     // Experiences.
 
@@ -527,12 +549,14 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
                 val id = it[ShelfTable.id]
                 Shelf(id, it[ShelfTable.name], itemIds(Place.OnShelf(id)), handOrders[id].orEmpty())
             }
+        val trays = if (Place.Cart in places) trays() else null
         return LibraryChange(
             wing = wing,
             revision = 0,
             items = items,
             shelves = shelves,
-            cart = if (Place.Cart in places) itemIds(Place.Cart) else null,
+            cart = trays?.keys?.toList(),
+            cartTrays = trays?.values?.toList(),
             crate = if (Place.Crate in places) crate() else null,
         )
     }
@@ -584,6 +608,7 @@ private fun ResultRow.toItem(experiences: List<Experience>, privateNotes: String
     totalMinutes = getOrNull(ItemTable.totalMinutes),
     standingCrop = this[ItemTable.standingCrop]?.toCrop(),
     lyingCrop = this[ItemTable.lyingCrop]?.toCrop(),
+    tray = this[ItemTable.tray],
 )
 
 private fun UpdateBuilder<*>.setGameCopy(columns: GameCopyColumns, copy: GameCopy?) {

@@ -15,9 +15,12 @@ import { buildHolder } from '../../objects/labelForm.ts'
 import { lamp } from '../../objects/LampObject.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { letters } from '../../objects/Letters.ts'
-import { cartLever, lever } from '../../objects/LeverObject.ts'
+import { lever } from '../../objects/LeverObject.ts'
 import { lift } from '../../objects/LiftObject.ts'
-import { note, sign } from '../../objects/PaperSigns.ts'
+import { wheelOf } from '../../objects/WheelObject.ts'
+import { BOOK_WHEEL } from '../../objects/wheelPlan.ts'
+import { wheelSignOf } from '../../objects/WheelSign.ts'
+import { note } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
@@ -42,7 +45,7 @@ export const room: RoomDescription = {
   ...onlyItems(false),
   crateWords: bookWords,
   shelfWords: bookShelfWords,
-  layout: createRoom,
+  layout: (shape, tokens) => createRoom(shape, tokens, BOOK_WHEEL),
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
     lowerWall: { surface: paint, color: tokens['color.wall.dark'] },
@@ -72,10 +75,10 @@ export const room: RoomDescription = {
   },
   shutter: 'slats',
   furniture,
-  objects: { lever, cartLever, lamp, bell, duster, drawers, lift, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
+  objects: { lever, wheel: wheelOf(BOOK_WHEEL), lamp, bell, duster, drawers, lift, note, sign: wheelSignOf(BOOK_WHEEL), labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
   fixings: {
     lever: 'cabinet',
-    cartLever: 'cart',
+    wheel: 'floor',
     lamp: 'ceiling',
     bell: 'wall',
     duster: 'wall',
@@ -98,7 +101,7 @@ export const room: RoomDescription = {
   visit: {
     colors: { wall: tokens['color.wall.friend'], lowerWall: tokens['color.wall.friend-dark'] },
     hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
-    usable: ['lever', 'cart-lever', 'lamp', 'bell'],
+    usable: ['lever', 'crank', 'lamp', 'bell'],
   },
   extensions: { left: readingChair, right: readingChair },
   budgets: { lights: 4, textures: 42, textBytes: 70_000_000, programs: 40, drawCalls: 210, triangles: 860_000 },

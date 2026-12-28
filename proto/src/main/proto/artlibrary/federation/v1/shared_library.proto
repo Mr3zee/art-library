@@ -130,6 +130,8 @@ enum Wing {
 //   absent.
 // - A copy with an unknown platform, case, or medium: absent. An unknown store: not set.
 // - An unknown `pose`: the item stands. `SHARED_POSE_ON_ITEM_BEFORE` after an item that doesn't lie: the item starts a stack.
+// - A `tray` of an item on a shelf, or one outside of its limits: not set. When an item on the cart has no tray, or the numbers go down: the caller fills the
+//   trays itself, without gaps.
 //
 // A message without a known `part` is ignored, but it counts for the signature.
 message ReadSharedLibraryResponse {
@@ -244,6 +246,10 @@ message SharedItem {
   // The part of the cover on a standing and on a lying item. Absent: the room chooses it.
   optional SharedCoverCrop standing_crop = 15;
   optional SharedCoverCrop lying_crop = 16;
+  // Only for an item on the cart: the tray of the owner's reading wheel that has the item, 0 to 199,999. The numbers never go down in the order of the cart.
+  // A number that no item has is a gap: a tray that shows nothing. The sender adds nothing about it. So the receiver can't tell whether the owner took the
+  // last item away, or hides it. Absent: the sender has an older release.
+  optional int32 tray = 17;
 }
 
 // How an item stands or lies among the items of its list that this message format shows. It is never the ID of a stack: with it, a friend can learn that a

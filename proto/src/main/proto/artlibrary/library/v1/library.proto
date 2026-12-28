@@ -44,6 +44,12 @@ import "google/protobuf/timestamp.proto";
 // - An index larger than the size of the list means the end of the list.
 // - A negative index is INVALID_ARGUMENT.
 //
+// Rules for the trays of the wishlist (P-235):
+// - The cart is a reading wheel with trays. Each item on the cart has the number of its tray, from 0. The numbers never go down in the order of the cart.
+// - An item stays on its tray until the user moves it. So a tray can have a gap, and a tray between two others can be empty.
+// - The service doesn't know how wide a thing is. The client decides which tray has space, and `Target.tray` tells it.
+// - Without a `Target.tray`, the item goes to the tray of the item before it. The first item goes to the tray of the item after it.
+//
 // Rules for standing, lying, and face-out:
 // - An item stands, it lies in a stack, or it is face-out: its front cover is to the reader. A face-out item is never in a stack.
 // - Items beside each other on a shelf with the same `stack_id` are one stack, and the first one is at the bottom. Two stacks can be beside each other.
@@ -139,9 +145,9 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the kind is unspecified or unknown, the target has no place, the target is the crate, the index is negative, the pose is empty
-  //   or belongs to the cart, the edition is not valid or not for a game, or `record_id` is not a UUID.
+  //   or belongs to the cart, the tray is not valid or belongs to a shelf, the edition is not valid or not for a game, or `record_id` is not a UUID.
   // - NOT_FOUND: the account didn't open the wing of the kind, or no shelf of the account has the ID.
-  // - ABORTED: the pose names an item that doesn't lie directly before or after the target.
+  // - ABORTED: the pose names an item that doesn't lie directly before or after the target, or the tray doesn't fit the cart, see `Tray`.
   // - ALREADY_EXISTS: the account has an item with this record, in the library, on the cart, or in the crate. The description says when it is in the
   //   crate.
   rpc AddItem(AddItemRequest) returns (AddItemResponse);
@@ -158,10 +164,11 @@ service LibraryService {
   // Changes: the item, and each list that lost or got the item, also the crate.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or the pose is empty or belongs to the cart.
+  // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, the pose is empty or belongs to the cart, or the tray is not valid or
+  //   belongs to a shelf.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
   // - FAILED_PRECONDITION: the target is the cart, and the item has something that keeps it off the cart. See the rules for the wishlist.
-  // - ABORTED: the pose names an item that doesn't lie directly before or after the target.
+  // - ABORTED: the pose names an item that doesn't lie directly before or after the target, or the tray doesn't fit the cart, see `Tray`.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -672,6 +679,20 @@ message Target {
   int32 index = 2;
   // How the item stands or lies after the call. Absent: an item keeps it, and a new item stands. Only a target on a shelf can have one.
   optional Pose pose = 3;
+  // Only a target on the cart can have one. See the rules for the trays at LibraryService.
+  optional Tray tray = 4;
+}
+
+// The tray for an item, and what the change does with the other trays. All numbers are the ones after the call.
+//
+// ABORTED: the cart changed, so the numbers go down somewhere, the number is more than one above the last tray, or `crossing_item_ids` aren't the
+// last items of the tray.
+message Tray {
+  int32 number = 1;
+  // An empty tray comes in with this number, and all trays from there on get the next number. It is `number`, or the next number for the items that cross.
+  optional int32 opened = 2;
+  // The last items of the tray, in their order. They go to the start of the next tray, because the tray is full.
+  repeated string crossing_item_ids = 3;
 }
 
 message Pose {
@@ -792,6 +813,8 @@ message ShelfOrder {
 message Cart {
   // All wishlist items, in the order of the cart.
   repeated string item_ids = 1;
+  // The number of the tray of each item, in the same order.
+  repeated int32 trays = 2;
 }
 
 // The items that the user put away. They stay until EmptyCrate or MoveItem.

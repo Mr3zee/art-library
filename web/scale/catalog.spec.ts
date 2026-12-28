@@ -17,7 +17,7 @@ const card = (page: Page) => page.locator('.catalog-card:not([inert])')
 const cards = (page: Page) => page.locator('.catalog-card')
 /** The guide behind the card. */
 const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
-const CART = 'On the wishlist cart'
+const CART = 'On the wishlist wheel'
 const SHELF = 'On a shelf, unread'
 const SHELF_OF_LIST = 'On a shelf, as unread books'
 const word = (page: Page, name: string) => card(page).getByRole('button', { name })
@@ -75,7 +75,7 @@ test('the new book comes also when the server answers after the card is away', a
   })
   await word(page, CART).click()
   await expect(cards(page)).toHaveCount(0)
-  await expect(announced(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toContainText('On the wishlist wheel: Matilda')
   await rest(page)
   await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
 })
@@ -91,7 +91,7 @@ test('an ISBN brings its book without Enter, and the book comes up with the lift
   await expect(word(page, CART)).toBeVisible()
   const result = await watchNewBooks(page)
   await word(page, CART).click()
-  await expect(announced(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toContainText('On the wishlist wheel: Matilda')
   await expect(cards(page)).toHaveCount(0)
   await rest(page)
   expect(await result()).toMatchObject({ count: 1, popped: 0 })
@@ -646,8 +646,8 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     await expect(card(page).getByRole('button', { name: /on a shelf/i })).toBeVisible()
     await rest(page)
     expect(await findLostWords(page)).toEqual([])
-    await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
-    await expect(announced(page)).toContainText(/On the wishlist cart: /)
+    await card(page).getByRole('button', { name: /on the (wishlist )?wheel/i }).click()
+    await expect(announced(page)).toContainText(/On the wishlist wheel: /)
   })
 }
 
@@ -674,7 +674,7 @@ test('the words of a list on its way stay on the card with each title', async ({
   await openDrawer(page)
   await page.getByRole('button', { name: /a list/i }).first().click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
-  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
+  await card(page).getByRole('button', { name: /on the (wishlist )?wheel/i }).click()
   const stop = card(page).getByRole('button', { name: /stop here/i })
   await expect(stop).toBeVisible()
   await expect(card(page)).toHaveAttribute('data-still', 'true')
@@ -700,7 +700,7 @@ test('1,000 lines without a book stay on their cards', async ({ page }) => {
   await openDrawer(page)
   await page.getByRole('button', { name: /a list/i }).first().click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 1000 }, (_, index) => `not an ISBN ${String(index)} ${LONG}`).join('\n'))
-  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
+  await card(page).getByRole('button', { name: /on the (wishlist )?wheel/i }).click()
   await expect(card(page).getByRole('button', { name: /look again/i })).toBeVisible()
   await rest(page)
   expect(await findLostWords(page)).toEqual([])
@@ -771,7 +771,7 @@ test('one book comes while a list is on its way, and one more after lines withou
   await tab(page, 'One book').click()
   await line(page).fill(isbnOf(200))
   await word(page, CART).click()
-  await expect(announced(page)).toContainText('On the wishlist cart: ')
+  await expect(announced(page)).toContainText('On the wishlist wheel: ')
   await expect(cards(page)).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(LIST_MS, LIST_FRAMES) }).toBe(false)
   await openDrawer(page)
@@ -782,7 +782,7 @@ test('one book comes while a list is on its way, and one more after lines withou
   await tab(page, 'One book').click()
   await line(page).fill(isbnOf(201))
   await word(page, CART).click()
-  await expect(announced(page)).toContainText('On the wishlist cart: ')
+  await expect(announced(page)).toContainText('On the wishlist wheel: ')
   await rest(page)
   expect(await findProblems(page)).toEqual([])
 })

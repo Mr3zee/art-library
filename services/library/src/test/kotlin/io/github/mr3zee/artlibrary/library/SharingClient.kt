@@ -233,8 +233,9 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches, sha
         SharedLibrary.Shelf(shelf.id, shelf.name, shelf.itemIds.filter { it in visible })
     }
     val visibleCart = if (switches.showWishlist) cart.itemIds.filter { it in visible } else null
+    val trays = cart.itemIds.zip(cart.trays).toMap()
     val shown = (visibleShelves.map { it.itemIds } + listOf(visibleCart.orEmpty())).flatMap { ids ->
-        ids.mapIndexed { index, id -> visible.getValue(id).shared(switches, before = ids.getOrNull(index - 1)?.let(visible::getValue)) }
+        ids.mapIndexed { index, id -> visible.getValue(id).shared(switches, before = ids.getOrNull(index - 1)?.let(visible::getValue), trays[id]) }
     }
     val used = shown.filter { it.presence.hasStatus }
         .mapNotNull { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }
@@ -243,7 +244,7 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches, sha
     )
 }
 
-private fun Item.shared(switches: SharingSwitches, before: Item?): SharedItem {
+private fun Item.shared(switches: SharingSwitches, before: Item?, ownTray: Int?): SharedItem {
     val item = this
     return SharedItem {
         id = item.id
@@ -256,6 +257,7 @@ private fun Item.shared(switches: SharingSwitches, before: Item?): SharedItem {
         copies = item.holdings
         if (item.presence.hasStandingCrop) standingCrop = item.standingCrop
         if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop
+        ownTray?.let { tray = it }
         reads = item.experiences.map { read ->
             val content = read.content
             SharedRead {

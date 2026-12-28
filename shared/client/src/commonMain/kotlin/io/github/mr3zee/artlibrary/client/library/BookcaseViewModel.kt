@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.ClientMessages
@@ -64,8 +65,9 @@ class BookcaseViewModel(
         if (state.value.held != null) return
         val crated = library.cratedBook(itemId)
         val item = library.item(itemId) ?: crated?.item ?: return
-        val origin = ItemTarget(item.place, library.itemIds(item.place).orEmpty().indexOf(itemId))
-        val target = if (crated == null) origin else crated.from?.let { it.copy(index = it.index.coerceAtMost(library.sizeOf(it.place))) }
+        val tray = if (item.place == ItemPlace.Cart) library.trays?.get(itemId)?.let { ItemTray(it) } else null
+        val origin = ItemTarget(item.place, library.itemIds(item.place).orEmpty().indexOf(itemId), tray = tray)
+        val target = if (crated == null) origin else crated.from?.let { library.withTray(it.copy(index = it.index.coerceAtMost(library.sizeOf(it.place))), library.bookFace(item, shape), shape) }
         update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null) }
     }
 
@@ -81,9 +83,17 @@ class BookcaseViewModel(
         // The boards are only on the shelves and on the cart. [CrateViewModel] has the crate.
         if (place == ItemPlace.Crate) return
         // Without the held book. Otherwise the gap for the book moves the books that decide its place.
-        val slots = library?.itemIds(place)?.minus(held.face.itemId)?.let { rows.arrange(place, it) } ?: return
-        aim(place, rows.landingAt(slots, board, offsetMm, held.face))
+        val ids = library?.itemIds(place)?.minus(held.face.itemId) ?: return
+        val trays = traysWithout(held)
+        val slots = rows.arrange(place, ids, trays)
+        val landing = rows.landingAt(slots, board, offsetMm, held.face)
+        aim(place, if (place == ItemPlace.Cart && trays != null) landing.copy(tray = rows.trayOf(board, slots, trays)) else landing)
     }
+
+    /** The trays of the wishlist without the held book. */
+    private fun traysWithout(held: HeldBook): Map<String, Int>? = library?.trays?.minus(held.face.itemId)
+
+    private fun wheelFor(held: HeldBook): WishlistTrays? = library?.trays?.let { trays -> WishlistTrays(trays, held.face, shape.cartBoardMm) { rows.faces[it] } }
 
     /** The held book isn't over a board. When the user drops it, it goes back. */
     fun carryAway() {
@@ -116,12 +126,29 @@ class BookcaseViewModel(
 
     private fun carryAside(from: ItemTarget, step: Int) {
         val held = state.value.held ?: return
+        if (from.place == ItemPlace.Cart) return carryAlongWheel(held, from, step)
         val slots = rows.arrange(from.place, library?.itemIds(from.place).orEmpty() - held.face.itemId)
         val isOnStack = from.pose is ItemPose.StackOf || (from.pose == null && slots.any { it.index == from.index - 1 && isInStackOf(it) })
         val now = Landing(from.index, onItemId = "".takeIf { isOnStack }).order
         val landings = rows.landings(slots, held.face)
         val next = if (step < 0) landings.lastOrNull { it.order < now } else landings.firstOrNull { it.order > now }
         aim(from.place, next ?: landings.minBy { abs(it.order - now) })
+    }
+
+    /** The end of a tray and the start of the next one are two places, but they are the same position in the list. */
+    private fun carryAlongWheel(held: HeldBook, from: ItemTarget, step: Int) {
+        val wheel = wheelFor(held) ?: return
+        val places = (0..wheel.last).flatMap { tray -> (0..wheel.sizeOf(tray)).map { Landing(wheel.startOf(tray) + it, tray = tray) } }
+        val tray = from.tray
+        // From one place to the next one, either the index or the tray gets larger by 1. A thing on a new tray was at the end of the tray before it.
+        val now = from.index + (tray?.number ?: 0) - if (tray?.opened == tray?.number && tray != null) 1 else 0
+        val further = if (step < 0) places.filter { it.index + (it.tray ?: 0) < now }.reversed() else places.filter { it.index + (it.tray ?: 0) > now }
+        for (landing in further) {
+            // At the end of a full tray, the thing crosses to the next one, and it can be there already.
+            if (targetAt(ItemPlace.Cart, landing, held, held.position) == held.target) continue
+            aim(ItemPlace.Cart, landing)
+            return
+        }
     }
 
     /** The held book comes from the stack of this item. */
@@ -134,7 +161,9 @@ class BookcaseViewModel(
         val current = from.place to (slot?.board ?: 0)
         // The boards that have a book without the held one. An empty row has one board to land on.
         val boards = (state.shelves + state.cart).flatMap { row ->
-            val used = rows.arrange(row.place, library?.itemIds(row.place).orEmpty() - held.face.itemId).map { row.place to it.board }
+            val slots = rows.arrange(row.place, library?.itemIds(row.place).orEmpty() - held.face.itemId, traysWithout(held).takeIf { row.place == ItemPlace.Cart })
+            // An empty tray of the wheel between two others is a place too.
+            val used = if (row.place == ItemPlace.Cart) (0..(slots.lastOrNull()?.board ?: 0)).map { row.place to it } else slots.map { row.place to it.board }
             (used.ifEmpty { listOf(row.place to 0) } + listOfNotNull(current.takeIf { it.first == row.place }))
                 .distinct().sortedBy { it.second }
         }
@@ -151,9 +180,15 @@ class BookcaseViewModel(
     private fun aim(place: ItemPlace, landing: Landing, position: ItemPosition? = state.value.held?.position) {
         val held = state.value.held ?: return
         val isRefused = place == ItemPlace.Cart && (held.face.reads.isNotEmpty() || held.face.opinion != null)
-        val target = ItemTarget(place, landing.index, poseAt(place, landing, held.face, position))
+        val target = targetAt(place, landing, held, position)
         val next = held.copy(target = target.takeUnless { isRefused }, isRefused = isRefused, position = position)
         if (next != held) update { it.copy(held = next) }
+    }
+
+    private fun targetAt(place: ItemPlace, landing: Landing, held: HeldBook, position: ItemPosition?): ItemTarget {
+        val wheel = if (place == ItemPlace.Cart) wheelFor(held) else null
+        if (wheel == null) return ItemTarget(place, landing.index, poseAt(place, landing, held.face, position))
+        return if (landing.tray == null) wheel.targetAt(landing.index) else wheel.targetAt(landing.tray, landing.index)
     }
 
     /**
@@ -379,7 +414,7 @@ class BookcaseViewModel(
             when {
                 held == null -> library
                 held.target == null -> library.withoutItem(held.face.itemId)
-                else -> library.withMovedItem(held.face.itemId, held.target)
+                else -> library.withMovedItem(held.face.itemId, held.target.inHand)
             }
         }
         if (library == null) {

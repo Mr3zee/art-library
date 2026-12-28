@@ -127,6 +127,71 @@ class SharingServiceTest {
         assertEquals(afterDelete.version, withHidden.version)
     }
 
+    // The trays of the wishlist (P-243). A friend sees the same gaps as the owner. A gap never tells whether the owner took a book away, or hides it.
+
+    private suspend fun wishOn(tray: Int): String = calls.addItem(CART, Int.MAX_VALUE, tray = tray(tray)).itemId
+
+    /** All that a friend gets about the trays: each visible book with its tray. */
+    private suspend fun visibleTrays(): List<Pair<String, Int>> = room().run {
+        val trays = items.associate { it.id to it.tray }
+        cart!!.itemIds.map { it to trays.getValue(it) }
+    }
+
+    @Test
+    fun aFriendSeesEachBookOnTheTrayOfTheOwner() = test {
+        val book = add()
+        val (first, second, third) = listOf(wishOn(0), wishOn(0), wishOn(1))
+        assertEquals(listOf(first to 0, second to 0, third to 1), visibleTrays())
+        // The other books stay on their trays, so there is a gap.
+        calls.moveItem(second, shelf(shelf), 0)
+        assertEquals(listOf(first to 0, third to 1), visibleTrays())
+        assertFalse(room().items.single { it.id == book }.presence.hasTray)
+    }
+
+    /** One room has a hidden book, and the owner of the other room took the same book away. The two answers are equal, byte for byte. */
+    @Test
+    fun aGapOfAHiddenBookIsTheGapOfABookThatWasTakenAway() = test {
+        for (trays in listOf(
+            "between two books of one tray" to listOf(0, 0, 0),
+            "alone on a tray between two others" to listOf(0, 1, 2),
+            "the last one of its tray" to listOf(0, 0, 1),
+        )) {
+            val (before, secret, after) = trays.second.map { wishOn(it) }
+            sharing.setHidden(secret)
+            val hidden = sharing.visit()
+            assertEquals(listOf(before to trays.second[0], after to trays.second[2]), visibleTrays(), trays.first)
+
+            calls.removeItem(secret)
+            val takenAway = sharing.visit()
+            assertEquals(takenAway.outline.outline, hidden.outline.outline, trays.first)
+            assertEquals(takenAway.library.itemBytes, hidden.library.itemBytes, trays.first)
+            assertEquals(takenAway.version, hidden.version, trays.first)
+            for (id in listOf(before, after)) calls.removeItem(id)
+        }
+    }
+
+    /** A book on the last tray leaves no gap for a friend, so nothing shows that there is one more tray. */
+    @Test
+    fun aHiddenBookOnTheLastTrayLeavesNoTrace() = test {
+        val first = wishOn(0)
+        val without = sharing.visit()
+        val secret = wishOn(1)
+        sharing.setHidden(secret)
+        val withHidden = sharing.visit()
+        assertEquals(listOf(first to 0), visibleTrays())
+        assertEquals(without.outline.outline, withHidden.outline.outline)
+        assertEquals(without.library.itemBytes, withHidden.library.itemBytes)
+        assertEquals(without.version, withHidden.version)
+    }
+
+    @Test
+    fun withoutTheWishlistNoTrayIsInTheAnswer() = test {
+        add()
+        wishOn(0)
+        sharing.setSwitches(switches(wishlist = false))
+        assertTrue(room().items.none { it.presence.hasTray })
+    }
+
     @Test
     fun allBooksHiddenLookLikeEmptyShelves() = test {
         val shelves = listOf(shelf) + List(3) { calls.createShelf("Shelf $it", it + 1).shelfId }

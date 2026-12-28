@@ -23,6 +23,8 @@ import "artlibrary/library/v1/library.proto";
 // 3. Only the custom statuses that a visible item has stay.
 //
 // The answer for a library with hidden items or with items in the crate is equal, byte for byte, to the answer after these items are deleted.
+// This is also the rule for the trays of the wishlist (P-243): a friend sees the gaps of the wheel, and a gap of a hidden item is the same as one of an item
+// that the owner took away.
 //
 // The calls that a friend causes (GetShared... and GetSharingCounter) answer FAILED_PRECONDITION while the account is off. The caller
 // treats it as a pause.
@@ -129,7 +131,7 @@ message SharingSettings {
 }
 
 // The visible library without its items. This type and `SharedItem` have no field for "hidden", a number of hidden items, a stored
-// position, the ID of a stack, the time of AddItem, a revision, an account ID, the ID of a read, or a wing that friends don't see. Don't add one.
+// position on a shelf, the ID of a stack, the time of AddItem, a revision, an account ID, the ID of a read, or a wing that friends don't see. Don't add one.
 //
 // All items have one order: the items of the first shelf from left to right, then of the second shelf, and so on, and then of the
 // cart.
@@ -184,6 +186,8 @@ message SharedItem {
   optional int32 total_minutes = 12;
   optional CoverCrop standing_crop = 13;
   optional CoverCrop lying_crop = 14;
+  // As the number in `Cart.trays`. Present for each item on the cart. Absent for each item on a shelf. No field tells about a tray without a visible item.
+  optional int32 tray = 15;
 }
 
 // How an item stands or lies among the visible items of its shelf. It isn't the ID of the stack: with the ID, a friend can see one stack two times with

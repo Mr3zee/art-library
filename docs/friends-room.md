@@ -417,7 +417,7 @@ today (`isRoomBusy`). So nothing is between the door and the room (P-089).
 | Shelves, lever, labels | Can be changed | The lever works. A label is only a print. |
 | Books | Drag to a place | A book can go into the hand, into the bag, or back. It can't get another place. |
 | Open book | Library card with a free line, stamp, ribbon, private note | The library card with its lines only. No free line, no stamp, no corner of a note, no bookplate. The ribbon can't move. |
-| Cart with the sign "Wishlist" | Own cart | The friend's cart. When `cartItemCount` is `null`, no cart stands there. |
+| Cart with the sign "Wishlist" | Own cart | The friend's cart, with each thing on the friend's tray (P-243). When `cartItemCount` is `null`, no cart stands there. |
 | Drawers of the card catalog | Letters | The fronts without letters. They don't open. |
 | Duster, spare labels, crate | There | Not there. The bag hangs on the hook of the duster. |
 | Lamp | The cord switches the light and loads the library | The same: it asks for a newer version of the visit |
@@ -583,7 +583,8 @@ The services enforce these rules. The room must not break them. Each line is a c
 
 - [ ] No text says "hidden". A missing rating, date, or review is an empty place, because the client can't tell the reason. A cart that isn't there is the
   only visible choice of the owner.
-- [ ] No gap, no number, and no empty board for a hidden book. The boards come from the visible books only.
+- [ ] No gap, no number, and no empty board for a hidden book on a shelf. The boards come from the visible books only. On the wheel of the wishlist, a hidden book leaves the same gap as a book
+  that the friend took away (P-243).
 - [ ] Private notes: no corner in the pocket, no element in the DOM, and no word in the mirror.
 - [ ] No friends, no visitors, and no number of friends of the owner (P-010).
 

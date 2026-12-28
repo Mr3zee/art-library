@@ -221,8 +221,8 @@ export async function findProblems(page: Page) {
       const key = [book.area, book.board, book.area === 'cart' ? 0 : bay].join()
       boards.set(key, [...(boards.get(key) ?? []), book])
       if (!area || book.x < area.left - tolerance || book.x + book.thickness > area.right + tolerance) problems.push(`${id} leaves its board.`)
-      const top = book.area === 'cart' ? engine.cart.top : engine.room.opening.top
-      const floor = top - (book.board + 1) * row + plank + window.room.scroll[book.area]
+      // The trays of the wheel go around its axle. Their places have unit tests.
+      const floor = book.area === 'cart' ? engine.field.floorOf(book) : engine.room.opening.top - (book.board + 1) * row + plank + window.room.scroll.bookcase
       // A can stands in the groove of its board.
       const rise = engine.field.kind.positionsOf({ thickness: book.thickness, height: book.height, depth: 0 }).standing?.rise ?? 0
       if (Math.abs(book.y - floor - rise) > tolerance) problems.push(`${id} doesn't stand on its board.`)
@@ -297,7 +297,8 @@ export async function someBook(page: Page, area: 'bookcase' | 'cart' = 'bookcase
   const book = await page.evaluate(
     ([area, offset]) => {
       const { top, bottom } = window.room.openings[area]
-      const board = Math.ceil(window.room.scroll[area] / window.room.scroll.row) + offset
+      // After a far jump, the turn of the wheel isn't the number of the board.
+      const board = Math.ceil(area === 'cart' ? window.room.engine.travels.cart.progress : window.room.scroll.bookcase / window.room.scroll.row) + offset
       const found = window.room.books.find((each) => each.area === area && each.board === board && each.top > top - 4 && each.bottom < bottom + 4 && each.thickness > 14)
       return found && { itemId: found.itemId, title: found.title, board, x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
     },
@@ -308,7 +309,7 @@ export async function someBook(page: Page, area: 'bookcase' | 'cart' = 'bookcase
 }
 
 /** The place of the shelves, in shelves. */
-export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.scroll[area] / window.room.scroll.row, area)
+export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => (area === 'cart' ? window.room.engine.travels.cart.progress : window.room.scroll.bookcase / window.room.scroll.row), area)
 
 /** Nothing draws a frame while nothing moves. */
 export async function expectStill(page: Page) {

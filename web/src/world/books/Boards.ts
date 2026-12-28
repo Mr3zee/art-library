@@ -1,7 +1,8 @@
 import type { BookView } from 'art-library-client'
 import type { Area, Ground, Place } from './Actor.ts'
 import { belowOf, positionOf } from './positions.ts'
-import { ShelfRack, type Ledge, type Rack, type Range } from './racks.ts'
+import type { Ledge } from '../objects/wheelPlan.ts'
+import { ShelfRack, type BoardList, type Rack } from './racks.ts'
 import type { Sides } from './rowSpace.ts'
 import { FRONT_MM } from './shuffle.ts'
 
@@ -16,7 +17,6 @@ const WITH_GAPS = 1.12
  * numbers: it has no motion and no graphics.
  */
 export class Boards implements Ground {
-  private readonly row: number
   private readonly printOf: (item: BookView) => number
   private boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
   private places = new Map<string, Place>()
@@ -25,12 +25,12 @@ export class Boards implements Ground {
   private readonly scrolls: Record<Area, number> = { bookcase: 0, cart: 0 }
   /** The scrolls before the last one. */
   private readonly before: Record<Area, number> = { bookcase: 0, cart: 0 }
-  private readonly ranges: Record<Area, Range> = { bookcase: [0, -1], cart: [0, -1] }
+  private readonly near: Record<Area, BoardList> = { bookcase: [], cart: [] }
   /** The first board at the end of the travel, or `null` while it isn't known. */
   private readonly stops: Record<Area, number | null> = { bookcase: 0, cart: 0 }
 
   /** The boards in the view while a finger holds the shelves, also between two stops, or `null`. */
-  private readonly held: Record<Area, Range | null> = { bookcase: null, cart: null }
+  private readonly held: Record<Area, BoardList | null> = { bookcase: null, cart: null }
 
   /** The sides of the boards. A bookcase has more than one part. */
   readonly sides: Record<Area, readonly Sides[]>
@@ -40,7 +40,6 @@ export class Boards implements Ground {
    * @param printOf the width of the text of an item in its texture
    */
   constructor(row: number, sides: Record<Area, readonly Sides[]>, printOf: (item: BookView) => number) {
-    this.row = row
     this.printOf = printOf
     this.sides = sides
     this.racks = { bookcase: new ShelfRack(row, NO_OPENING), cart: new ShelfRack(row, NO_OPENING) }
@@ -62,7 +61,7 @@ export class Boards implements Ground {
     this.racks = racks
     this.places = new Map()
     for (const area of AREAS) for (const places of boards[area]) for (const place of places) this.places.set(place.book.itemId, place)
-    for (const area of AREAS) this.ranges[area] = this.racks[area].nearAt(this.scrolls[area])
+    for (const area of AREAS) this.near[area] = this.racks[area].nearAt(this.scrolls[area])
     return before
   }
 
@@ -75,15 +74,14 @@ export class Boards implements Ground {
     this.before[area] = this.scrolls[area]
     const hasMoved = this.scrolls[area] !== position
     this.scrolls[area] = position
-    const [first, last] = this.racks[area].nearAt(position)
+    const near = this.racks[area].nearAt(position)
     const before = this.held[area]
-    const held: Range | null = isHeld && stop !== null ? this.viewOf(area) : null
-    const hasNewStop = this.stops[area] !== stop || (held !== null && (before?.[0] !== held[0] || before[1] !== held[1]))
+    const held: BoardList | null = isHeld && stop !== null ? this.viewOf(area) : null
+    const hasNewStop = this.stops[area] !== stop || (held !== null && !isSameList(before, held))
     this.stops[area] = stop
     this.held[area] = held
-    const range = this.ranges[area]
-    const hasNewRange = first !== range[0] || last !== range[1]
-    this.ranges[area] = [first, last]
+    const hasNewRange = !isSameList(this.near[area], near)
+    this.near[area] = near
     return { hasMoved, hasNewRange, hasNewStop }
   }
 
@@ -101,10 +99,7 @@ export class Boards implements Ground {
 
   nearView(): Map<string, Place> {
     const near = new Map<string, Place>()
-    for (const area of AREAS) {
-      const [first, last] = this.ranges[area]
-      for (const places of this.boards[area].slice(first, last + 1)) for (const place of places) near.set(place.book.itemId, place)
-    }
+    for (const area of AREAS) for (const board of this.near[area]) for (const place of this.boards[area][board] ?? []) near.set(place.book.itemId, place)
     return near
   }
 
@@ -116,12 +111,10 @@ export class Boards implements Ground {
       const stop = this.stops[area]
       if (stop === null) continue
       const held = this.held[area]
-      const [first, last] = held ? this.ranges[area] : this.racks[area].nearAt(stop * this.row)
-      for (let board = first; board <= last; board++) {
-        const isVisible = held ? board >= held[0] && board <= held[1] : board >= stop && board < last
-        const books = isVisible ? visible : hidden
-        for (const { book } of this.boards[area][board] ?? []) books.push(book)
-      }
+      const inFront = held ?? Array.from({ length: this.rowsOf(area) }, (_, index) => stop + index)
+      const others = held ? this.near[area].filter((board) => !held.includes(board)) : this.racks[area].nextTo(stop)
+      for (const board of inFront) for (const { book } of this.boards[area][board] ?? []) visible.push(book)
+      for (const board of others) for (const { book } of this.boards[area][board] ?? []) hidden.push(book)
     }
     return { visible, hidden }
   }
@@ -131,7 +124,7 @@ export class Boards implements Ground {
     const books: BookView[] = []
     for (let step = 1; step <= count; step++) {
       for (const area of AREAS) {
-        const [first, last] = this.ranges[area]
+        const [first = 0, last = 0] = [this.near[area][0], this.near[area].at(-1)]
         for (const board of [last + step, first - step]) for (const { book } of this.boards[area][board] ?? []) books.push(book)
       }
     }
@@ -139,19 +132,22 @@ export class Boards implements Ground {
   }
 
   isNearView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
-    const [first, last] = this.ranges[area]
-    return board >= first && board <= last
+    return this.near[area].includes(board)
   }
 
   /** A part of the board is visible. The boards near the view aren't. */
   isInView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
-    const [first, last] = this.viewOf(area)
-    return board >= first && board <= last
+    return this.viewOf(area).includes(board)
   }
 
-  /** The first and the last board with a visible part. */
-  private viewOf(area: Area): Range {
+  /** The boards with a visible part. */
+  private viewOf(area: Area): BoardList {
     return this.racks[area].viewAt(this.scrolls[area])
+  }
+
+  /** The way of the boards now, see `Rack`. */
+  positionOf(area: Area): number {
+    return this.scrolls[area]
   }
 
   /** The place of the board under a book. */
@@ -173,6 +169,11 @@ export class Boards implements Ground {
   clearAt(left: number, right: number): number {
     const fronts = AREAS.map((area) => this.racks[area].reach).filter((reach) => reach.left < right && left < reach.right).map(({ front }) => front)
     return FRONT_MM + Math.max(0, ...fronts)
+  }
+
+  besideAt(left: number, right: number, depth: number): number {
+    const deeper = AREAS.map((area) => this.racks[area].reach).filter(({ front }) => FRONT_MM + front > depth)
+    return Math.max(0, ...deeper.map((reach) => Math.min(right - reach.left, reach.right - left)))
   }
 
   /** The item some steps beside this one. An upright of the bookcase is a wall: an item behind it is no neighbor. */
@@ -213,6 +214,8 @@ export class Boards implements Ground {
     return sum
   }
 }
+
+const isSameList = (one: BoardList | null | undefined, other: BoardList) => one?.length === other.length && one.every((board, index) => board === other[index])
 
 export function isSamePlace(first: Place, second: Place): boolean {
   return first.row === second.row && first.board === second.board && Math.abs(first.x - second.x) < 0.5 && positionOf(first) === positionOf(second) && belowOf(first) === belowOf(second)

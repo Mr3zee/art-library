@@ -40,6 +40,8 @@ private fun ApiError.messageOf(reason: ApiErrorReason): Message? = when (reason)
     ApiErrorReason.LAST_SHELF -> ClientMessages.shelfLast()
     ApiErrorReason.SHELF_HAS_ITEMS -> ClientMessages.shelfChooseOther()
     ApiErrorReason.STATUS_NOT_IN_WING -> ClientMessages.refusalStatusNotInRoom()
+    ApiErrorReason.WISHLIST_CHANGED -> ClientMessages.refusalWishlistChanged()
+    ApiErrorReason.WRONG_TRAY -> ClientMessages.refusalWrongTray()
 
     ApiErrorReason.OTHER_CREATOR -> ClientMessages.refusalOtherCreator()
     ApiErrorReason.RECORDS_OF_THE_DAY -> ClientMessages.catalogTooManyCards()

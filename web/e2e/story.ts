@@ -130,7 +130,7 @@ export async function ringBell(page: Page) {
 // The card catalog.
 export const catalogCard = (page: Page) => page.locator('.catalog-card:not([inert])')
 export const word = (page: Page, name: string) => catalogCard(page).getByRole('button', { name })
-export const ON_CART = 'On the wishlist cart'
+export const ON_CART = 'On the wishlist wheel'
 export const ON_SHELF = 'On a shelf, unread'
 export async function openDrawer(page: Page) {
   await press(object(page, 'drawer-2'))

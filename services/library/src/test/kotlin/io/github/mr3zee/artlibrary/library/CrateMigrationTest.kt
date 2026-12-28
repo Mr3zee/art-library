@@ -19,7 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.flywaydb.core.Flyway
 
 class CrateMigrationTest {
-    /** The database has each kind of item of the versions before the crate. */
+    /** The database has items on the shelves of a version before the crate. */
     @Test
     fun existingItemsStayAndCanGoIntoTheCrate() = runBlocking {
         val config = TestPostgres.createDatabase()
@@ -35,9 +35,9 @@ class CrateMigrationTest {
                 ('${items[0]}', '$account', '${Uuid.random()}', '$first', 0, 'DROPPED', NULL, NULL, now(), false),
                 ('${items[1]}', '$account', '${Uuid.random()}', '$first', 1, NULL, '$status', 'EBOOK', now(), false),
                 ('${items[2]}', '$account', '${Uuid.random()}', '$second', 0, 'READ', NULL, 'PAPER', now(), true),
-                ('${items[3]}', '$account', '${Uuid.random()}', NULL, 0, NULL, NULL, NULL, now(), false),
-                ('${items[4]}', '$account', '${Uuid.random()}', NULL, 1, NULL, NULL, 'AUDIOBOOK', now(), true),
-                ('${items[5]}', '$account', '${Uuid.random()}', NULL, 2, NULL, NULL, NULL, now(), false);
+                ('${items[3]}', '$account', '${Uuid.random()}', '$second', 1, 'UNREAD', NULL, NULL, now(), false),
+                ('${items[4]}', '$account', '${Uuid.random()}', '$second', 2, 'UNREAD', NULL, 'AUDIOBOOK', now(), true),
+                ('${items[5]}', '$account', '${Uuid.random()}', '$second', 3, 'UNREAD', NULL, NULL, now(), false);
             INSERT INTO read (id, item_id, date, rating_quarters, review) VALUES
                 ('${Uuid.random()}', '${items[2]}', NULL, 35, 'Good'), ('${Uuid.random()}', '${items[2]}', '2020-03', NULL, NULL);
             UPDATE item SET opinion_rating_quarters = 16, opinion_review = 'Slow' WHERE id = '${items[0]}';
@@ -51,8 +51,7 @@ class CrateMigrationTest {
             val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
             val before = libraries.get("$account", Wing.BOOKS)
             assertEquals(emptyList(), before.crate)
-            assertEquals(listOf(items.slice(0..1), items.slice(2..2)), before.shelves.map { it.itemIds })
-            assertEquals(items.slice(3..5), before.cart)
+            assertEquals(listOf(items.slice(0..1), items.slice(2..5)), before.shelves.map { it.itemIds })
             val stored = before.items.associateBy { it.id }
             assertEquals(items.toSet(), stored.keys)
             for (item in stored.values) assertEquals(null, item.cratedFrom)
@@ -65,7 +64,7 @@ class CrateMigrationTest {
             val crate = libraries.get("$account", Wing.BOOKS).crate
             val places = listOf(
                 Place.OnShelf(first) to 0, Place.OnShelf(first) to 0, Place.OnShelf(second) to 0,
-                Place.Cart to 0, Place.Cart to 0, Place.Cart to 0,
+                Place.OnShelf(second) to 0, Place.OnShelf(second) to 0, Place.OnShelf(second) to 0,
             )
             val expected = items.zip(places) { id, (place, index) ->
                 stored.getValue(id).copy(place = Place.Crate, cratedFrom = OldPlace(place, index))

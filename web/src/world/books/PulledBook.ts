@@ -39,9 +39,9 @@ import { BEFORE_CRATE_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.ts'
+import { clearInTurn, READING_Z, TABLE_Z } from '../depths.ts'
 
 /** The depth of the pages in front of the reader. */
-const READING_Z = 250
 /** The part of the way until the book is out of its row. */
 const OUT_WAY = 0.4
 /** The part of the way until a book from the crate is over its edge. */
@@ -406,7 +406,7 @@ export class PulledBook {
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
     // The open book lies in front of the shelves. A very thick one is flatter there, which the reader can't see from the front.
-    const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / (book.thicknessMm - board + liftOf(book))), turn)
+    const thick = mix(1, Math.min(scale, (READING_Z - TABLE_Z) / (book.thicknessMm - board + liftOf(book))), turn)
     const size = mix(1, scale, turn)
     // A very wide book is narrower on its board, like the drawn one there. It gets its real width while it turns.
     const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
@@ -418,7 +418,7 @@ export class PulledBook {
     const reach = this.reach(book.thicknessMm * thick, book.heightMm * size, book.widthMm * deep)
     const front = mix(pose.z, near + reach, out)
     // The book grows while it turns, and its back must not go into the shelf again. A lying one also stands up.
-    const clear = mix(near, Math.max(near, BEFORE_CRATE_MM), Math.min(1, turn * 8)) + reach
+    const clear = clearInTurn(near, turn) + reach
     position.set(
       mix(from.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(from.y, middle - (book.heightMm * scale) / 2, turn),

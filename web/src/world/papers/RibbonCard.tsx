@@ -17,10 +17,10 @@ import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { layOutRolls, layOutStrips, shareOfStrip, type Cell } from './swatches.ts'
+import { RIBBON_CARD_Z } from '../depths.ts'
 
 const COLORS = getStatusColors()
 const createCutRibbons = (wing: string) => createCutRibbonsViewModel(shelfGatewayOf(wing))
-const CARD_Z = 263
 /** The parts of the card in millimeters of the book. */
 const EDGE = 6
 const HEAD = 15
@@ -243,9 +243,9 @@ export function RibbonCard({ engine, wing, words, isOpen, view, model, rect, uni
       isOpen={isOpen}
       rect={rect}
       unit={unit}
-      z={CARD_Z}
+      z={RIBBON_CARD_Z}
       // From the right side. From below, the card would go through the floor in a high window.
-      home={(): ScreenPose => ({ x: window.innerWidth + rect.width * 0.62, y: rect.top + rect.height * 0.56, scale: 1, angle: 0.13, z: CARD_Z })}
+      home={(): ScreenPose => ({ x: window.innerWidth + rect.width * 0.62, y: rect.top + rect.height * 0.56, scale: 1, angle: 0.13, z: RIBBON_CARD_Z })}
       build={build}
       onGone={onGone}
       style={{ '--mm': `${String(unit)}px` } as CSSProperties}

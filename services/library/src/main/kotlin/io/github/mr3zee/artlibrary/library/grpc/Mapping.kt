@@ -42,6 +42,7 @@ import io.github.mr3zee.artlibrary.library.collection.SeasonProgress
 import io.github.mr3zee.artlibrary.library.collection.Shelf
 import io.github.mr3zee.artlibrary.library.collection.Target
 import io.github.mr3zee.artlibrary.library.collection.TargetPlace
+import io.github.mr3zee.artlibrary.library.collection.TargetTray
 import io.github.mr3zee.artlibrary.library.collection.WingState
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
@@ -83,6 +84,7 @@ import io.github.mr3zee.artlibrary.library.v1.SeasonProgress as ProtoSeasonProgr
 import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
 import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
+import io.github.mr3zee.artlibrary.library.v1.Tray as ProtoTray
 import io.github.mr3zee.artlibrary.library.v1.Venue as ProtoVenue
 import io.github.mr3zee.artlibrary.library.v1.VideoMedium as ProtoVideoMedium
 import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
@@ -121,7 +123,10 @@ internal fun ProtoTarget.toCore() = Target(
     },
     index = index,
     pose = if (presence.hasPose) pose.toCore() else null,
+    tray = if (presence.hasTray) tray.toCore() else null,
 )
+
+private fun ProtoTray.toCore() = TargetTray(number, if (presence.hasOpened) opened else null, crossingItemIds)
 
 private fun ProtoPose.toCore(): Pose = when (val kind = kind) {
     is ProtoPose.Kind.Standing -> Pose.Standing
@@ -290,7 +295,7 @@ internal fun LibraryChange.toProto() = ProtoLibraryChange {
     removedItemIds = change.removedItemIds.toTexts()
     shelves = change.shelves.map { it.toProto() }
     change.shelfOrder?.let { shelfOrder = ShelfOrder { shelfIds = it.toTexts() } }
-    change.cart?.let { cart = it.toCart() }
+    change.cart?.let { cart = it.toCart(change.cartTrays.orEmpty()) }
     change.customStatuses?.let { customStatuses = it.toProto() }
     revision = change.revision
     change.crate?.let { crate = it.toCrate() }
@@ -489,7 +494,11 @@ internal fun List<CutStatus>.toCutStatuses() = CutStatuses {
     }
 }
 
-internal fun List<Uuid>.toCart() = Cart { itemIds = this@toCart.toTexts() }
+/** @param numbers the tray of each item, in the same order */
+internal fun List<Uuid>.toCart(numbers: List<Int>) = Cart {
+    itemIds = this@toCart.toTexts()
+    trays = numbers
+}
 
 internal fun List<CustomStatus>.toProto() = CustomStatuses {
     statuses = this@toProto.map { it.toProto() }

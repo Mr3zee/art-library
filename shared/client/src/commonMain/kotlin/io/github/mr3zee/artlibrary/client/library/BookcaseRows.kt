@@ -39,7 +39,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         val oldRows = rows
         heldFace = held?.let { faceAtTarget(library, it.face.itemId) }
         val shelfRows = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held, minBoards, it.handOrder.isNotEmpty()) }
-        val cartRow = row(oldRows, ItemPlace.Cart, name = "", library.cart, held, minBoards)
+        val cartRow = row(oldRows, ItemPlace.Cart, name = "", library.cart, held, minBoards, trays = library.trays)
         rows = (shelfRows + cartRow).associateBy { it.row.place }
         shelves = shelfRows.map { it.row }
         cart = cartRow.row
@@ -74,14 +74,15 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         held: HeldBook?,
         minBoards: Map<ItemPlace, Int>,
         hasHandOrder: Boolean = false,
+        trays: Map<String, Int>? = null,
     ): ComputedRow {
         val heldHere = held?.face?.itemId?.takeIf { held.target?.place == place }
-        val key = listOf(name, widthOf(place), minBoards[place], heldHere?.let(::faceOf), hasHandOrder)
+        val key = listOf(name, widthOf(place), minBoards[place], heldHere?.let(::faceOf), hasHandOrder, trays)
         val old = oldRows[place]
         if (old != null && old.key == key && old.ids == ids && (old.faces === faces || ids.all { old.faces[it] === faces[it] })) {
             return if (old.faces === faces) old else ComputedRow(old.row, ids, faces, key)
         }
-        val slots = arrange(place, ids, heldHere)
+        val slots = arrange(place, ids, trays, heldHere)
         val boards = maxOf((slots.lastOrNull()?.board ?: 0) + 1, minBoards[place] ?: 1)
         val books = slots.map { PlacedBook(checkNotNull(faceOf(it.itemId)).at(place, it.caseNumber), it) }
         return ComputedRow(BookRow(place, name, books, boards, hasHandOrder), ids, faces, key)
@@ -89,9 +90,40 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
 
     private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) shape.cartBoardMm else shape.boardMm
 
-    fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
+    /** @param trays the tray of each item of the wishlist, or `null` when the items fill the boards without a gap */
+    fun arrange(place: ItemPlace, ids: List<String>, trays: Map<String, Int>? = null, heldId: String? = null): List<BookSlot> {
         val items = ids.mapNotNull(::faceOf).flatMapIndexed { index, face -> face.onBoard(place, index, canLean = face.canLean && face.itemId != heldId) }
-        return arrangeOnBoards(items, widthOf(place), tallestStackOf(ids))
+        if (place != ItemPlace.Cart || trays == null) return arrangeOnBoards(items, widthOf(place), tallestStackOf(ids))
+        // A thing can get thicker when its card changes, for example with another number of pages. Then the last things of its tray need one more board.
+        var further = 0
+        return items.groupBy { trays.getValue(it.itemId) }.flatMap { (tray, onTray) ->
+            val slots = (onFullTray(onTray, heldId) ?: arrangeOnBoards(onTray, shape.cartBoardMm)).map { it.copy(board = tray + further + it.board) }
+            further = slots.last().board - tray
+            slots
+        }
+    }
+
+    /**
+     * The held thing is in front of a full tray, so there is no gap for it, and the other things stay. `null` when all things have space.
+     * The things of one tray can need two boards, see [arrange]. Then the held thing is on the board of the thing before it.
+     */
+    private fun onFullTray(onTray: List<BoardItem>, heldId: String?): List<BookSlot>? {
+        val held = onTray.find { it.itemId == heldId } ?: return null
+        val others = arrangeOnBoards(onTray - held, shape.cartBoardMm)
+        val withHeld = arrangeOnBoards(onTray, shape.cartBoardMm)
+        val hasSpace = withHeld.last().board == (others.lastOrNull()?.board ?: 0) && withHeld.filter { it.itemId != heldId }.map { it.board } == others.map { it.board }
+        if (hasSpace) return null
+        val at = onTray.indexOf(held)
+        val before = others.getOrNull(at - 1)
+        val offset = before?.let { it.offsetMm + it.widthMm } ?: 0.0
+        val slot = BookSlot(held.itemId, held.index, before?.board ?: 0, minOf(offset, shape.cartBoardMm - held.widthMm), leanDegrees = 0.0, held.widthMm)
+        return others.take(at) + slot + others.drop(at)
+    }
+
+    /** The tray that a board of the wishlist shows. Usually it has the same number. */
+    fun trayOf(board: Int, slots: List<BookSlot>, trays: Map<String, Int>): Int {
+        val before = slots.lastOrNull { it.board <= board } ?: return board
+        return trays.getValue(before.itemId) + board - before.board
     }
 
     /** The face of one case. On the cart, a series has one case, and a long one is folded. */
@@ -101,17 +133,15 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
     /** All items of a room are of one kind, so the first one decides. */
     private fun tallestStackOf(ids: List<String>): Int = shape.tallestStackMm(ids.firstNotNullOfOrNull(::faceOf)?.isCan == true)
 
-    /** On the cart, all items stand (P-158). */
     private fun BookFace.onBoard(place: ItemPlace, index: Int, canLean: Boolean): List<BoardItem> {
-        val position = if (place == ItemPlace.Cart) ItemPosition.STANDING else position
-        val cases = if (place == ItemPlace.Cart) listOf(folded) else listOf(this) + furtherCases
-        return cases.map { BoardItem(itemId, it.look.thicknessMm, look.heightMm, canLean, look.variation, position, it.widthMm(position), stackId, index, it.caseNumber) }
+        if (place == ItemPlace.Cart) return listOf(onTray(index, canLean))
+        return (listOf(this) + furtherCases).map { BoardItem(itemId, it.look.thicknessMm, look.heightMm, canLean, look.variation, position, it.widthMm(position), stackId, index, it.caseNumber) }
     }
 
     /** The place for a book whose center is at this point of a board. Over a stack with enough space, the book goes on the stack. */
     fun landingAt(slots: List<BookSlot>, board: Int, offsetMm: Double, held: BookFace): Landing {
         val onBoard = slots.filter { it.board == board }
-        if (onBoard.isEmpty()) return Landing(slots.lastOrNull()?.let { it.index + 1 } ?: 0)
+        if (onBoard.isEmpty()) return Landing(slots.lastOrNull { it.board < board }?.let { it.index + 1 } ?: 0)
         val stack = onBoard.filter { it.stackId != null && offsetMm >= it.offsetMm && offsetMm <= it.offsetMm + it.widthMm }
         if (stack.isNotEmpty() && canLieOn(stack, held)) return Landing(stack.last().index + 1, stack.last().itemId)
         // The cases of one series stay together, so nothing lands between them.
@@ -141,8 +171,9 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
  *
  * @property index in the list without the book
  * @property onItemId the upper item of a stack, when the book goes on it
+ * @property tray only for the wishlist: the tray under the hand
  */
-internal data class Landing(val index: Int, val onItemId: String? = null) {
+internal data class Landing(val index: Int, val onItemId: String? = null, val tray: Int? = null) {
     /** Its number from the left. The place on a stack is before the place beside the stack. */
     val order: Int get() = index * 2 + if (onItemId == null) 1 else 0
 }

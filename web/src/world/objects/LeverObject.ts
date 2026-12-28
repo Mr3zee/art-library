@@ -376,4 +376,3 @@ export const leverOf = (area: Area, build: LeverBuilder = buildBrassLever) =>
   })
 
 export const lever = leverOf('bookcase')
-export const cartLever = leverOf('cart')

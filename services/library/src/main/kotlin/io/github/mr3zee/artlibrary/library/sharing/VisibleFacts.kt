@@ -19,6 +19,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
  * | Kind, status, format | Always |
  * | How the item stands or lies among the visible items, see [VisiblePoses] | Always |
  * | The two parts of the cover (P-141) | Always |
+ * | The tray of an item on the wishlist (P-243). A tray without a visible item isn't in the answer. | With the wishlist |
  * | The edition of a game on the shelf, and each copy: platform, case, store, own name and code, medium | Always (P-162) |
  * | The number of the lines (reads, watches, plays), their order, and the season of each line | Always |
  * | The date and the place of a line | With the dates |
@@ -52,6 +53,7 @@ internal class VisibleFacts(private val switches: SharingSwitches, wing: Wing) {
     fun shows(fact: Column<*>): Boolean = when (fact) {
         ItemTable.kind, ItemTable.builtInStatus, ItemTable.customStatusId, ItemTable.format -> true
         ItemTable.standingCrop, ItemTable.lyingCrop -> true
+        ItemTable.tray -> switches.showWishlist
         in ItemTable.edition.all, in FACTS_OF_COPY -> true
         ExperienceTable.season -> true
 
@@ -78,7 +80,7 @@ internal class VisibleFacts(private val switches: SharingSwitches, wing: Wing) {
     companion object {
         val FACTS_OF_ITEM: List<Column<*>> = listOf<Column<*>>(
             ItemTable.kind, ItemTable.builtInStatus, ItemTable.customStatusId, ItemTable.format, ItemTable.standingCrop, ItemTable.lyingCrop,
-            ItemTable.opinionRatingQuarters, ItemTable.opinionReview, ItemTable.totalMinutes,
+            ItemTable.opinionRatingQuarters, ItemTable.opinionReview, ItemTable.totalMinutes, ItemTable.tray,
         ) + ItemTable.edition.all
 
         /** A line is a read, a watch, or a play. */

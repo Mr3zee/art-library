@@ -39,9 +39,9 @@ A search shows several editions. Compare the authors and the year, or use the IS
 
 They are a free service, and sometimes they need a pause. Your library is fine. Try again later, or write the card by hand.
 
-## Why can't I put this book on the cart?
+## Why can't I put this book on the wheel?
 
-It has a line on its card, so you have read it or written about it. The cart is only for books that you wish for. The [sign on the cart](room.md#the-sign-on-the-cart) says so too.
+It has a line on its card, so you have read it or written about it. The wheel is only for books that you wish for. The [sign on the wheel](room.md#the-sign-on-the-wheel) says so too.
 
 ## I gave a book away by mistake
 

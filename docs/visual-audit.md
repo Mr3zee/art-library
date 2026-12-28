@@ -10,7 +10,7 @@ One change of a shared material or of a shared motion can repair many rows. Afte
 
 | Fault | What it looks like | Elements |
 |---|---|---|
-| Paper is a flat fill | No sheet has a thickness, a cut edge, or fibers. The noise in the paper has square blocks, clear by night. | `books-cart-sign`, `books-duster`, `films-spare-label`, `can-friends-label`, `friends-card`, `friends-empty-card`, `friends-letter` |
+| Paper is a flat fill | No sheet has a thickness, a cut edge, or fibers. The noise in the paper has square blocks, clear by night. | `books-duster`, `films-spare-label`, `can-friends-label`, `friends-card`, `friends-empty-card`, `friends-letter` |
 | Papers have no holes for what holds them | The strings, the cords, and the hooks end at the edge of the paper or on a black disc. | `films-spare-label` |
 | Things don't touch what carries them | A gap shows between a thing and its cord, its pin, or its axle. | `films-lamp` |
 | The browser shows | A gray block stands behind a chosen word, a blue box is around the focus, or a frame has dashes. | `can-card` |
@@ -45,6 +45,7 @@ How to write a row:
 | Name | ID | Since | Why |
 |---|---|---|---|
 | Library cart of the wishlist | `books-cart` | 2026-12-28 | The stakeholder: "remove it, we don't use it anymore". The reading wheel replaces the cart (P-229). |
+| Standing sign on the cart | `books-cart-sign` | 2026-12-28 | The sign on the axle of the reading wheel is in its place (P-234). |
 | Lever of the cart | `books-cart-lever` | 2026-12-28 | The stakeholder's word. The crank of the reading wheel replaces the lever (P-234). |
 | Trolley of the wishlist | `films-trolley` | 2026-12-28 | The stakeholder: "Not used anymore, remove". The reading wheel replaces the trolley (P-229). |
 | Lever of the trolley | `films-trolley-lever` | 2026-12-28 | The stakeholder's word. The crank of the reading wheel replaces the lever (P-234). |
@@ -60,7 +61,9 @@ How to write a row:
 | `books-lever` | Brass lever on the side of the bookcase | Findings open | The pull starts fast; To ask: by night, the lever is black | The light on the plate keeps the lines of the brush, and the links of the chain are round | `f9e3b518` |
 | `books-drawers` | Card catalog drawers | Fixed, to check again | | Each board has its own part of the grain, and its end shows the rings. The grain of the front goes on over the round edges at its ends. The cut edges at the ends are dull and even, and the grain of the front goes on over the upper edge. Where a round edge cuts the fibers, they have one tone and no relief, so the edge is one even line by night. The index cards have lines, each knob is turned brass with a rose, a neck, and a shadow that fits, and by night the raised field and its edges keep the form of a front. On the stakeholder's "Text still not centered": the ink of the letters is in the middle of the part of the label that shows, at each drawer. Browsers print letters on complete pixels, so each print was a little too high or too low, and the label now shows the part of the picture with the ink in its middle. The label also lies close behind its frame | `4afd5992` |
 | `books-lift` | Lift for new books | Fixed, to check again | | The counter stands 13 mm farther to the front, so the left flap opens in front of the knobs of the doors and touches none of them | `0c93790f` |
-| `books-cart-sign` | Standing sign on the cart | Findings open | The paper is one flat fill; By night, the sign with a reason is pale gray, and the one with the name is dark blue | The shadow has a clean edge | `7584cd98` |
+| `books-wheel` | Reading wheel of the wishlist | Not checked | | The wheel is in the place of the library cart (P-229). Its trays turn, and no edge cuts a book | |
+| `books-wheel-sign` | Sign on the axle of the wheel | Not checked | | The sign is a board on the axle between the two front trays | |
+| `books-wheel-crank` | Crank, scale, and counter of the wheel | Not checked | | The crank is in the place of the lever | |
 | `books-lamp` | Hanging lamp | Passed | | The chain comes out of a brass switch beside the socket, and a pull brings hidden links out of it. The glow stands behind the shade, so no step is on the rim. The light on the enamel has a bright core, and the bulb lights the inside of the shade. The catalog shows how the chain sways. A pull brings the side of the chain down first | `f2700e32` |
 | `books-bell` | Brass bell on the wall | Findings open | To ask: by night, the bell is black | The hood is felt with fibers instead of threads, and the shadow has a clean edge | `f9e3b518` |
 | `books-duster` | Feather duster on its hook | Findings open | The paper of the tags is one flat fill; The shadow of the handle has steps | The feathers are loose plumes, the cords hang straight, the tags come out and go in by a motion, and each word has free space around it. The stakeholder: "The feathers didn't render". They are there from the side by day now, because the shader of the feathers takes the light of the catalog's stand | `15bcf30d` |

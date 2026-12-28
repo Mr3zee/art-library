@@ -32,7 +32,7 @@ class ExperienceMigrationTest {
         val (account, shelf, films, stack) = List(4) { Uuid.random() }
         val statuses = listOf("UNREAD", "READING", "READ", "POSTPONED", "DROPPED")
         val books = List(statuses.size) { Uuid.random() }
-        val (wish, film, read, undated) = List(4) { Uuid.random() }
+        val (film, read, undated) = List(3) { Uuid.random() }
         val (watch, crossedRead, crossedOpinion, crossedNotes) = List(4) { Uuid.random() }
         val onShelf = books.withIndex().joinToString { (index, id) ->
             "('$id', '$account', 'BOOKS', 'BOOK', gen_random_uuid(), '$shelf', $index, '${statuses[index]}', now(), ${if (index < 2) "'$stack'" else "NULL"})"
@@ -43,12 +43,11 @@ class ExperienceMigrationTest {
                 ('$account', 'BOOKS', 0, 7, 5, true), ('$account', 'VIDEO', 1, 3, 2, NULL);
             INSERT INTO shelf (id, account_id, wing, name, position) VALUES ('$shelf', '$account', 'BOOKS', 'S', 0), ('$films', '$account', 'VIDEO', 'S', 0);
             INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at, stack_id) VALUES $onShelf,
-                ('$film', '$account', 'VIDEO', 'FILM', gen_random_uuid(), '$films', 0, 'READ', now(), NULL),
-                ('$wish', '$account', 'BOOKS', 'BOOK', gen_random_uuid(), NULL, 0, NULL, now(), NULL);
+                ('$film', '$account', 'VIDEO', 'FILM', gen_random_uuid(), '$films', 0, 'READ', now(), NULL);
             UPDATE item SET opinion_rating_quarters = 16, opinion_review = 'Slow' WHERE id = '${books[1]}';
             INSERT INTO read (id, item_id, date, rating_quarters, review) VALUES
                 ('$read', '${books[2]}', '2024-05', 35, 'Good'), ('$undated', '${books[2]}', NULL, NULL, NULL), ('$watch', '$film', '2020', 40, NULL);
-            INSERT INTO private_notes VALUES ('${books[2]}', 'Mine'), ('$wish', 'Wish'), ('$film', 'Film');
+            INSERT INTO private_notes VALUES ('${books[2]}', 'Mine'), ('$film', 'Film');
             INSERT INTO crossed_out_line (id, item_id, kind, date, rating_quarters, text, read_sequence) VALUES
                 ('$crossedRead', '${books[2]}', 'READ', '2024-05', 20, 'Old', 1000),
                 ('$crossedOpinion', '${books[2]}', 'OPINION', NULL, 8, NULL, NULL),
@@ -95,7 +94,6 @@ class ExperienceMigrationTest {
                 ),
                 finished,
             )
-            assertEquals("Wish" to null, items.getValue(wish).let { it.privateNotes to it.status })
             val video = libraries.get("$account", Wing.VIDEO).items.single()
             assertEquals(listOf(Experience(watch, null, ExperienceValues("2020", 40, null))) to "Film", video.experiences to video.privateNotes)
 

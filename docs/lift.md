@@ -13,7 +13,7 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 
 ### One new thing
 
-1. The reader fills the index card and presses "On the wishlist cart", "On the wishlist trolley", or the name of a shelf, as today.
+1. The reader fills the index card and presses "On the wishlist wheel", "On the wishlist trolley", or the name of a shelf, as today.
 2. The card goes down into its drawer, and the drawer slides shut. Today the drawer stays open, because the thing comes out of it.
 3. In a narrow window, the view moves to the lift. In a wide window, the lift is always in the view.
 4. The crank on the front of the counter turns. The two flaps in the top swing up, one to the left and one to the right.
@@ -27,7 +27,7 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 |---|---|---|
 | One thing | As above. The book stands with its cover to the reader. | As above. A can or a case stands as on a shelf, with its rim or its spine to the reader. |
 | Several in a row | The flaps stay open. The platform goes down and up for each book. The next book comes up when the one before it is clear. | The same. Films have no list, but a second card can be ready before the first film is at its place. |
-| To the wishlist | The book passes in front of the crate to the cart or the wheel. | The same, to the trolley or the wheel. |
+| To the wishlist | The book passes in front of the crate to the wheel. | The same, to the trolley or the wheel. |
 | To a shelf | The boards travel to the place first, as today. The book waits on the platform or in front of the shelves. | The same. |
 | To the crate | This way doesn't exist. The card offers only the wishlist and the shelves. A thing comes to the crate from the hand. | The same. |
 | A correction of a record | The lift doesn't move. The open book goes back to its place, its card comes out of a drawer, and after "Write it down" the room shows the book (P-188). | The same, with the card in the orange drawer. |
@@ -246,8 +246,8 @@ sizes from the room.
 - **Collisions:** `collisions` with the lift, and new cases: a book in the hand over the counter; a sixth drawer that opens beside it; a door of a bay during a rise.
 - **Budgets:** `places` (below 150 at rest) and `budgets` with the motions "a new book" and "the lamp".
 - **Catalog:** an element `books-lift` with the states "Shut", "Open and empty", "With the largest book", and "With the thinnest book", and the motions "A new book comes up", "Three
-  books come up", and "It shuts". All start with the pointer. The way to the cart is a part of the first
-  two motions. The cart's own element left the catalog on 28 December, and the reading wheel brings its own.
+  books come up", and "It shuts". All start with the pointer. `books-drawers` and `books-wheel` have a motion with a drawer that changes: "A new book comes from the
+  drawer".
 
 ### Step 2: The lift of the film room
 

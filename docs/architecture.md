@@ -570,7 +570,7 @@ All these routes need a session.
 | `PUT /library/wings` | `ReorderWingsRequest`: each open wing exactly once | `Wings` | 409 `WINGS_CHANGED` |
 | `GET /library?wing={wing}` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | 404 `NOT_FOUND` |
 | `POST /library/items?wing={wing}` | `AddItemRequest`. A game can have its main edition, and a target on a shelf can have a pose. | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY`, 409 `SHELF_CHANGED` (the stack of the pose) |
-| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose) |
+| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose, or `WISHLIST_CHANGED`), 400 `BAD_REQUEST` (`WRONG_TRAY`) |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
 | `DELETE /library/items/{itemId}` | Only for a new item on the cart. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_NEW` |
@@ -825,6 +825,8 @@ each body. The types are in `api.federation`.
 | `ITEM_HAS_LINES`, `ITEM_HAS_EPISODES`, `ITEM_HAS_PLAY_TIME` | The user did something with the item, so it can't move to the cart |
 | `LAST_SHELF`, `SHELF_HAS_ITEMS` | The shelf can't go away |
 | `STATUS_NOT_IN_WING` | Not each item of this wing can have the status |
+| `WISHLIST_CHANGED` | Another device changed the trays of the wishlist |
+| `WRONG_TRAY` | The item can't go to this tray, for example because its place is a shelf |
 | `OTHER_CREATOR` | Another account wrote the edition or the record |
 | `RECORDS_OF_THE_DAY` | The account wrote `max` records in 24 hours |
 | `COVERS_OF_THE_DAY` | The account added `max` covers in 24 hours |
@@ -1826,6 +1828,10 @@ Papers in front of the reader:
   effect, before the room gets its new books. `drawnOut.ts` has its way: the strip always goes through one line above the books, its upper edge comes to the
   reader first, and below the lever it only slides along its own plane. Each room says with `lever.below` how low its lever ends.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
+- `WheelObject` is the reading wheel of the wishlist, see [The reading wheels](reading-wheels.md). `wheelPlan.ts` has its sizes and the places of its trays, and
+  `wheelForm.ts` has its geometry. `WheelWay` says which board of the pile lies on which tray. A load changes only while the wheel is at a whole tray, because then
+  nobody sees the trays behind the front ones. So `Travel` draws one picture at each whole tray that a turn passes. `Rack` (`books/racks.ts`) gives the
+  place of a board for the bookcase and for the wheel.
 - `OldLabels` has the words of the ring from near. The ring never leaves the wall: `CameraRig.goNear` brings the camera to it and back to the same place, and the
   words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
   and the camera goes to the label with the focus. A tear goes through a case and its label below the hole. The large part turns and falls
@@ -2063,7 +2069,7 @@ Three rules keep the counts low and change no pixel:
 - The boards of all shelves are one geometry, and `VisibleRows` gives the graphics card only the triangles near the opening.
 - A thing whose shadow nobody can see needs no `castShadow`. A solid one gets the mark `SOLID`, so the collision check still finds it. Compare the pictures
   of the catalog too: there, a thing stands alone, and its shadow can be in sight.
-- A side that nobody can see, for example the back of the cart's sign, isn't visible until it turns.
+- A side that nobody can see, for example the back of the wheel's sign, isn't visible until it turns.
 
 `pnpm test:budgets` counts the draw calls and the triangles in WebKit. Run it before a merge as a part of `tools/verify.sh --only package,ids,site,web,budgets`.
 The complete check doesn't have the part `budgets`, because its part `room` has the same tests.

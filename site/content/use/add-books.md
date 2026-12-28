@@ -12,7 +12,7 @@ The card catalog is the row of small drawers at the foot of the bookcase. Each d
 1. Press a drawer. Its card comes out.
 2. Write an ISBN, a title, or an author. The number is on the back of most books, near the bar code.
 3. With a complete ISBN, the book appears at once. With a title or an author, choose one of the cards. "More cards" shows the next ones.
-4. Choose the place: "On the wishlist cart", or "On a shelf" and then the shelf.
+4. Choose the place: "On the wishlist wheel", or "On a shelf" and then the shelf.
 
 The card goes back into its drawer. Then the crank of the low counter beside the drawers turns, its two flaps open, and the book comes up and goes to its place. If you have the book already, the card says where it stands.
 
@@ -54,7 +54,7 @@ Use this for a book that the catalog doesn't know.
 
 1. Press a drawer, and then the tab "A list".
 2. Write or paste one ISBN on each line. The list takes no titles.
-3. Choose the wishlist cart or a shelf. All books of the list go to the same place.
+3. Choose the wishlist wheel or a shelf. All books of the list go to the same place.
 
 The books come out of the drawer one after the other. A large list needs some minutes, because the catalog on the internet answers slowly on purpose. You can close the drawer in the meantime. "Stop here" ends the list. A book that you don't want goes into the crate, like each other book.
 

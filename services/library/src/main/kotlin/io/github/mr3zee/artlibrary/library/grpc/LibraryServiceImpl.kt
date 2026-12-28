@@ -107,7 +107,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
         val library = libraries.get(message.accountId, message.wing.toCore())
         GetLibraryResponse {
             shelves = library.shelves.map { it.toProto() }
-            cart = library.cart.toCart()
+            cart = library.cart.toCart(library.cartTrays)
             items = library.items.map { it.toProto() }
             customStatuses = library.customStatuses.toProto()
             revision = library.revision

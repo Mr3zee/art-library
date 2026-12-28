@@ -192,7 +192,7 @@ const SHOTS: Record<string, Shot> = {
       return bookBox(page)
     },
   },
-  cart: { take: async (page) => ({ ...around(await cartBox(page), 24, 0), bottom: 560 }) },
+  wheel: { take: async (page) => ({ ...around(await wheelBox(page), 24, 0), bottom: 560 }) },
   duster: {
     take: async (page) => {
       await press(page, 'duster')
@@ -263,8 +263,8 @@ const SHOTS: Record<string, Shot> = {
   },
 }
 
-/** The cart with its sign, from the floor to the sign. */
-const cartBox = (page: Page) => page.evaluate(() => {
+/** The wheel, from the floor to its upper edge. */
+const wheelBox = (page: Page) => page.evaluate(() => {
   const { left, right } = window.room.openings.cart
   return { left: left - 50, right: Math.min(window.innerWidth, right + 60), top: 140, bottom: window.innerHeight - 40 }
 })

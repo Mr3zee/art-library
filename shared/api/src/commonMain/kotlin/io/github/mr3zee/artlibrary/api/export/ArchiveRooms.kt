@@ -17,6 +17,7 @@ internal fun Library.toArchive(records: List<ArchiveRecord>) = ArchiveRoom(
     wing = wing,
     shelves = shelves.map { ArchiveShelf(it.id, it.name, it.itemIds, it.handOrder) },
     wishlist = cart,
+    wishlistTrays = cartTrays,
     crate = crate.map { it.toArchive() },
     ownStatuses = customStatuses.map { ArchiveStatus(it.id, it.name, it.color) },
     oldShelves = oldShelves.map { ArchiveOldShelf(it.id, it.name, it.itemIds, it.index) },

@@ -22,14 +22,14 @@ A line of light shows where you are. On the pages of a book and on the papers, i
 | R | [Turn the book](shelves.md#turn-a-book): it stands, lies, or shows its front cover |
 | Escape | One step back: close the book, put the card away, send the desk away |
 
-On a lever, Up and Down move the shelves by one step, and Home and End go to the first and the last shelf.
+On a lever, Up and Down move the shelves by one step, and Home and End go to the first and the last shelf. On the crank of the wishlist wheel, the same keys turn the wheel.
 
 ## Move a book
 
 | Key | What it does |
 |---|---|
 | Space, or M | Lift the book |
-| Arrow keys | Carry it along the shelf, to another shelf, or to the cart |
+| Arrow keys | Carry it along the shelf, to another shelf, or to the wheel |
 | R | Turn it |
 | Space or Enter | Put it down |
 | Escape | Put it back where it was |

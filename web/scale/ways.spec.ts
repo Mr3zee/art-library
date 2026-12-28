@@ -217,7 +217,7 @@ test('the hand pulls the newest label from the ring to a place in the bookcase',
     await page.mouse.up()
     await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
   })
-  expect(await shelvesOf(page)).toEqual(['Ideas', 'Other worlds', 'Classics', 'Wishlist cart'])
+  expect(await shelvesOf(page)).toEqual(['Ideas', 'Other worlds', 'Classics', 'Wishlist wheel'])
   await expect(page.locator(RING)).toHaveCount(0)
 })
 
@@ -675,8 +675,8 @@ const actions: { name: string; prepare?: (page: Page) => Promise<void>; act: (pa
     act: async (page) => {
       await press(page, 'drawer-2')
       await page.getByLabel('ISBN, title, or author').fill(MATILDA)
-      await card(page).getByRole('button', { name: 'On the wishlist cart' }).click()
-      await expect(announced(page)).toHaveText('On the wishlist cart: Matilda')
+      await card(page).getByRole('button', { name: 'On the wishlist wheel' }).click()
+      await expect(announced(page)).toHaveText('On the wishlist wheel: Matilda')
     },
     back: (page) => giveAway(page, 'Matilda'),
   },
@@ -686,8 +686,8 @@ const actions: { name: string; prepare?: (page: Page) => Promise<void>; act: (pa
       await press(page, 'drawer-2')
       await page.getByRole('button', { name: 'A list' }).click()
       await card(page).getByRole('textbox').fill([MATILDA, DRACULA].join('\n'))
-      await card(page).getByRole('button', { name: 'On the wishlist cart' }).click()
-      await expect(announced(page)).toHaveText('On the wishlist cart: 2 new books.')
+      await card(page).getByRole('button', { name: 'On the wishlist wheel' }).click()
+      await expect(announced(page)).toHaveText('On the wishlist wheel: 2 new books.')
     },
     back: async (page) => {
       await giveAway(page, 'Matilda')

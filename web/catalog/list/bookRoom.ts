@@ -1,7 +1,8 @@
-import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, turned, turnedTimes, wheeled, word } from '../drives.ts'
+import type { Page } from '@playwright/test'
+import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
-import type { Drive, WorldElement } from '../types.ts'
+import type { Drive, Step, WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
@@ -13,10 +14,48 @@ const FULL_BOARD: Pick = (items) => {
 }
 /** The furniture under the books that go to another board. The picture is as large as the books need. */
 const ON_BOARDS = { parts: ['piece:bookcase', 'piece:bookcase boards'], fit: 'items', ground: 'air' } as const
-const CART = ['piece:cart', 'piece:cart boards', 'objects.sign', 'objects.cartLever'] as const
+const WHEEL = ['objects.wheel', 'objects.sign'] as const
+/** The library with 300 books has more boards on the wishlist than the wheel has trays. */
+const LONG_WISHLIST = '/?books=300'
 /** The ISBN of a book that the catalog of the demo knows and the library doesn't have. */
 const NEW_BOOK = '9780142410370'
-const ON_CART = 'On the wishlist cart'
+const ON_CART = 'On the wishlist wheel'
+/**
+ * An unread book of the library, and the place before the first book of the wheel. The wheel takes no book that the reader has read.
+ *
+ * @param isThick the thickest one, which has no space on a full tray
+ */
+const toFirstTray = async (page: Page, isThick = false): Promise<[from: Point, to: Point]> => {
+  const way = await page.evaluate((isThick) => {
+    const unread = new Set([...document.querySelectorAll('.mirror [data-item]')].filter((each) => each.textContent.includes(', Unread')).map((each) => each.getAttribute('data-item')))
+    const { bookcase } = window.room.openings
+    const seen = window.room.books.filter((each) => each.area === 'bookcase' && unread.has(each.itemId) && each.top > bookcase.top && each.bottom < bookcase.bottom)
+    const book = isThick ? seen.sort((a, b) => b.right - b.left - (a.right - a.left))[0] : seen[0]
+    const first = window.room.books.filter(({ area, board }) => area === 'cart' && board === 0).sort((a, b) => a.left - b.left)[0]
+    return book && first && { from: { x: (book.left + book.right) / 2, y: (book.top + book.bottom) / 2 }, to: { x: first.left + 2, y: (first.top + first.bottom) / 2 } }
+  }, isThick)
+  if (!way) throw new Error('The reader sees no unread book, or the first tray is empty.')
+  return [way.from, way.to]
+}
+/** Puts some books on the first tray, one after the other. */
+const fillFirstTray = (count: number) => inTurn(...Array.from({ length: count }, (): Drive => async (page) => {
+  const [from, to] = await toFirstTray(page)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 15 })
+  await rest(page)
+  await page.mouse.up()
+}))
+const putOnFirstTray = (isThick = false) => async (page: Page, step: Step) => {
+  const [from, to] = await toFirstTray(page, isThick)
+  await drag(page, step, from, to, 50)
+}
+const LAST_ON_BOARD: Pick = (items) => {
+  const first = items.filter(({ board }) => board === 'cart 1')
+  const last = first.at(-1)
+  if (!last) throw new Error('The cart has no book on its first board.')
+  return [last]
+}
 const ON_TWO_BOARDS = ['books on two boards', (items: readonly ShownItem[]) => new Set(items.map(({ board }) => board)).size === 2] as const
 const IN_CRATE = ['the book in the crate', (items: readonly ShownItem[]) => items.every(({ board }) => board === 'crate')] as const
 /** The library with 300 books has one. */
@@ -106,16 +145,20 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       { name: 'With the thinnest book', items: NEW_ONES, fit: ['objects.lift', 'objects.drawers'], near: [0.7, 0.4], go: waitsOnLift(THINNEST_BOOK) },
     ],
     motions: [
-      { name: 'A new book comes up', how: 'Find a book with a card of a drawer, and press "On the wishlist cart".', parts: [...LIFT, ...CART], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: found(TALLEST_BOOK), play: word(ON_CART, '.catalog-card') },
-      { name: 'Three books come up', how: 'Add three books, one after the other, before the first one is on the cart.', parts: [...LIFT, ...CART], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], play: async (page, step) => {
+      { name: 'A new book comes up', how: 'Find a book with a card of a drawer, and press "On the wishlist wheel".', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], atNight: true, before: found(TALLEST_BOOK), play: word(ON_CART, '.catalog-card') },
+      { name: 'Three books come up', how: 'Add three books, one after the other, before the first one is on the wheel.', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], play: async (page, step) => {
         for (const isbn of [NEW_BOOK, TALLEST_BOOK, THINNEST_BOOK]) {
           const field = page.locator('.catalog-card').getByRole('textbox', { name: 'ISBN, title, or author' }).first()
           const place = page.locator('.catalog-card').getByRole('button', { name: ON_CART }).first()
+          const still = page.locator('.catalog-card[data-still="true"]').getByRole('button', { name: ON_CART }).first()
           if (!(await field.isVisible())) await press(page, 'drawer-2')
           for (let waits = 0; waits < 60 && !(await field.isVisible()); waits++) await step(5)
           await field.fill(isbn)
-          for (let waits = 0; waits < 60 && !(await place.isVisible()); waits++) await step(5)
-          await place.click()
+          for (let waits = 0; waits < 60 && !(await still.isVisible()); waits++) await step(5)
+          // The room stands still between two steps, so "click" would wait without an end for the next frame of a card that moves.
+          const box = await place.boundingBox()
+          if (!box) throw new Error('The card has no place for the book.')
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
           await step(30)
         }
       } },
@@ -123,7 +166,36 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'books-cart-sign', name: 'Standing sign on the cart', room: 'books', zone: 'Cart', files: ['world/objects/PaperSigns.ts', 'world/objects/paperSheet.ts', 'world/objects/TextSheet.ts'], url: '/', parts: ['objects.sign'], ground: 'air',
+    ...NO_WORDS, id: 'books-wheel', name: 'Reading wheel of the wishlist', room: 'books', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts', 'world/objects/wheelPlan.ts'], url: '/', parts: WHEEL, ground: 'floor',
+    states: [
+      { name: 'Empty', near: [0.2, 0.1] },
+      { name: 'With two books', parts: WHEEL, items: titled('The Handmaid\'s Tale', 'Kafka on the Shore'), near: [0.4, 0.3] },
+      { name: 'With the books of the wishlist', parts: WHEEL, itemsOf: ['cart'], near: [0.4, 0.3] },
+      { name: 'Full, with more boards than trays', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], near: [0.4, 0.7] },
+    ],
+    motions: [
+      { name: 'One tray further', how: 'Turn the mouse wheel over the trays, or swipe over them with a finger.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: wheeled('cart', 120) },
+      { name: 'One tray back', how: 'Turn the mouse wheel over the trays in the other direction.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], before: (page) => page.evaluate(() => { window.room.scrollTo('cart', 3 * window.room.scroll.row) }), play: wheeled('cart', -120) },
+      { name: 'The crank is held', how: 'Pull the crank down, hold it, and let it go.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: (page, step) => pull(page, step, 'crank', { x: 0, y: 45 }) },
+      { name: 'The wheel turns while a book waits at the edge', how: 'Drag a book to the lower edge of the trays, hold it there, and let it go.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: async (page, step) => {
+        const from = await placeOf(page, LAST_ON_BOARD)
+        const { bottom } = await page.evaluate(() => window.room.openings.cart)
+        await page.mouse.move(from.x, from.y)
+        await page.mouse.down()
+        await glide(page, step, from, { x: from.x, y: bottom - 4 }, 40)
+        await step(60)
+        await page.mouse.up()
+      } },
+      { name: 'A book gets another place', how: 'Drag a book to another place on the trays.', parts: WHEEL, itemsOf: ['cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Kafka on the Shore'), await pointOf(page, 'Labyrinths')) } },
+      { name: 'A full tray gives its last book to the next one', how: 'Drag an unread book of the library to the start of the first tray, which is full.', url: LONG_WISHLIST, parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards'], itemsOf: ['bookcase', 'cart'], before: fillFirstTray(3), play: putOnFirstTray(true) },
+      { name: 'A new tray comes between two full ones', how: 'Drag an unread book of the library to the start of the first tray. This tray and the next one are full.', url: LONG_WISHLIST, parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards'], itemsOf: ['bookcase', 'cart'], before: fillFirstTray(1), play: putOnFirstTray() },
+      { name: 'A book goes to a shelf', how: 'Drag a book from the wheel to a shelf. It belongs to the library then.', parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'The Goldfinch'), await pointOf(page, 'Sapiens'), 50) } },
+      { name: 'A new book comes from the lift', how: 'Find a book with a card of a drawer, and press "On the wishlist wheel".', parts: [...WHEEL, 'piece:bookcase', 'objects.lift', 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
+      { name: 'Pushes a book of the library back', how: 'Drag a book of the library to the wheel, and let it go.', parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'books-wheel-sign', name: 'Sign on the axle of the wheel', room: 'books', zone: 'Wishlist wheel', files: ['world/objects/WheelSign.ts', 'world/objects/paperSheet.ts', 'world/objects/TextSheet.ts'], url: '/', parts: ['objects.sign'], ground: 'air',
     states: [{ name: 'With the name of the wishlist' }, {
       name: 'With the reason of a refusal', go: async (page) => {
         const [from, to] = [await pointOf(page, 'The Hobbit'), await pointOf(page, 'The Handmaid\'s Tale')]
@@ -132,13 +204,17 @@ export const BOOK_ROOM: readonly WorldElement[] = [
         await page.mouse.move(to.x, to.y, { steps: 12 })
       },
     }],
-    motions: [{ name: 'The sign turns to the reason', how: 'Hold a book of the library over the cart.', parts: CART, items: titled('The Hobbit'), itemsOf: ['cart'], play: async (page, step) => {
+    motions: [{ name: 'The sign turns to the reason', how: 'Hold a book of the library over the wheel.', parts: WHEEL, items: titled('The Hobbit'), itemsOf: ['cart'], play: async (page, step) => {
       const [from, to] = [await pointOf(page, 'The Hobbit'), await pointOf(page, 'The Handmaid\'s Tale')]
       await page.mouse.move(from.x, from.y)
       await page.mouse.down()
       await glide(page, step, from, to, 20)
       await step(60)
     } }],
+  },
+  {
+    ...NO_WORDS, id: 'books-wheel-crank', name: 'Crank, scale, and counter of the wheel', room: 'books', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts'], url: '/?books=300', context: 'The wheel, because the crank turns it with the small gear on its toothed rim.', parts: ['objects.wheel'], fit: ['objects.wheel.driving'], ground: 'floor', states: [{ name: 'At rest', near: [0.4, 0.86] }],
+    motions: [{ name: 'Pulled down and let go', how: 'Pull the crank down, and let it go.', play: (page, step) => pull(page, step, 'crank', { x: 0, y: 45 }) }],
   },
   {
     ...NO_WORDS, id: 'books-lamp', name: 'Hanging lamp', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LampObject.ts', 'world/objects/filament.ts', 'world/objects/beams.ts'], url: '/', parts: ['objects.lamp'], ground: 'air',

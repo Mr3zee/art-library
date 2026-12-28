@@ -56,7 +56,7 @@ const shelfOf = (room: HeadlessRoom, name: string) => {
   return shelf.id
 }
 
-void test('a single new book comes up with the lift, for a shelf and for the cart', async () => {
+void test('a single new book comes up with the lift, for a shelf and for the wheel', async () => {
   const room = await createHeadlessRoom(300)
   await room.rest()
   const check = room.watch()

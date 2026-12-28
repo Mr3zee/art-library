@@ -43,7 +43,7 @@ const MOTION = { width: 480, density: 2, heights: [270, 480], mask: 0.5 } as con
 const FRAMES_IN_PICTURE = 3
 const MOST_PICTURES = 64
 /** A motion that takes longer than this never ends. */
-const LONGEST_FRAMES = 60 * 14
+const LONGEST_FRAMES = 60 * 17
 /** The longest time without a step in the action of a motion. It is longer than the waits of Playwright, which have better words. */
 const LONGEST_WAIT_MS = 45_000
 /** Nothing moves for so long at the end, so no late motion is missing. */

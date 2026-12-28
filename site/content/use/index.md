@@ -8,7 +8,7 @@ Art Library keeps the books that you own, read, and wish for. It doesn't look li
 
 It isn't a social network. Nobody counts your books, and no stranger can look at them. Only a person whom you accept as a [friend](friends.md) can visit you. Your library belongs to one instance, a computer that you or somebody you know takes care of. That person is the administrator, and can give you an invite.
 
-![The room with the bookcase, the wishlist cart, the lamp, and the crate.](room.webp "The room. Your shelves are on the left, and your wishlist stands on the cart.")
+![The room with the bookcase, the wishlist wheel, the lamp, and the crate.](room.webp "The room. Your shelves are on the left, and your wishlist lies on the trays of the wheel.")
 
 ![An open book: the library card is on the left page, and the title is on the right page.](open-book.webp "An open book. Your reads are lines on its library card.")
 

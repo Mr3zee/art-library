@@ -273,6 +273,7 @@ changes many files and nothing else.
 | `face_out` | All | The third position (P-158). The check `item_face_out_in_no_stack` rejects it together with a `stack_id`. |
 | `edition_platform`, `edition_case`, `edition_store`, `edition_own_name`, `edition_own_code` | Game | The main edition. The size, the color, and the code of the spine depend on it. Only `PC` has a store, and only `OTHER` has an own name with its code. |
 | `total_minutes` | Game | The total that the user wrote. Empty: the total is the sum of the plays. Never on the cart. |
+| `tray` | All | The tray of the reading wheel, from 0 (P-235). Each item on the wishlist has one, and no other item. |
 | `standing_crop`, `lying_crop` | All | The part of the cover (P-141): left edge, upper edge, and height, in units of 1/10,000 of the cover |
 | `built_in_status` | All | The seven names. `WAITING` only for a series, `ENDLESS` only for a game. |
 

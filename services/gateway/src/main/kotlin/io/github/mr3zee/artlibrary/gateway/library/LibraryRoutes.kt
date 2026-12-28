@@ -193,6 +193,7 @@ internal suspend fun readOwnLibrary(
         wing = room,
         shelves = response.shelves.map { it.toApi() },
         cart = response.cart.itemIds,
+        cartTrays = response.cart.trays,
         items = response.items.sortedBy { it.id }.map { it.toApi() },
         customStatuses = response.customStatuses.statuses.map { it.toApi() },
         editions = editions.sortedBy { it.id },

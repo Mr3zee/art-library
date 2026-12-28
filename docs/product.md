@@ -55,17 +55,17 @@ Every function of the app is an object in the room (P-006, P-021):
 | Function | Object | Action |
 |---|---|---|
 | Library | Bookcase with named shelves | Drag a book between shelves. |
-| Wishlist | Library cart next to the bookcase | Drag a book from the cart to a shelf to move it to the library. |
+| Wishlist | Reading wheel of the wishlist | Trays hang between two large wheels, and two of them stand in front of the reader. Each book stays on its tray until the reader moves it (P-235). Drag a book from the wheel to a shelf to move it to the library. |
 | Book details | The book | Pull the book from the shelf. The book turns its cover to the user and opens. |
 | Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
 | Quarters of a rating | Brass wheel on the rating stamp | A click, the mouse wheel, a drag, or the arrows turn it to .00, .25, .50, or .75. A whole rating stays one press (P-082). |
 | Why a book isn't finished, and the next lines of a long card | Foot of the library card | It offers to write why a book isn't finished. On a long card it shows the next lines. |
 | Private note | Folded note in the pocket of the library card | A press takes it out and unfolds it on the title page. "Fold it back", a press beside it, or Escape saves it and puts it back. Only the owner sees it (P-084). |
-| Hide a book from friends | Bookplate on the title page | One side says "Friends see this book", and the other side "Only for me". Press the plate to turn it over, and press it again to turn it back. It is there also before the first friend, and for a book on the cart. The spine has no sign of it (P-110). |
+| Hide a book from friends | Bookplate on the title page | One side says "Friends see this book", and the other side "Only for me". Press the plate to turn it over, and press it again to turn it back. It is there also before the first friend, and for a book on the wheel. The spine has no sign of it (P-110). |
 | Hide a film from friends | Label on the print inspection card of the open can | One side says "Friends see this film", and the other side "Only for me". It turns over and back as the bookplate of a book. It is there also for a film on the trolley. The can has no sign of it (P-110). |
 | Latest rating | Sticker at the foot of the spine | The whole number in a ring. The filled part of the ring shows the quarters. It is the rating of the latest read, or of the line "Not finished" (P-027, P-083). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
-| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf. The crank of the low counter beside the drawers turns, its two flaps open, and the book comes up on the platform of the lift and goes to its place. An unwanted book goes into the crate. |
+| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the wheel or a shelf. The crank of the low counter beside the drawers turns, its two flaps open, and the book comes up on the platform of the lift and goes to its place. An unwanted book goes into the crate. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
 | Correct a book added by hand | The words "Correct the record" on the title page | The book goes back, and its filled card comes out of the drawer. "Write it down" saves the changes, and "Leave it" keeps the record as it was. |
 | Add many books | The card "A list" in the drawer | Write one ISBN on each line. "Stop here" ends the list. Each unwanted book goes into the crate. The books will arrive in the delivery crate (P-095). Until the crate exists, they come out of the drawer and go to their places one by one. |
@@ -75,8 +75,9 @@ Every function of the app is an object in the room (P-006, P-021):
 | Give a book away | Wooden crate on the floor | Drop the book into the crate. It stays there until you empty the crate. Press a book to put it back. Pull the ring two times, and the books fall through the floor for good. |
 | Reason why something isn't saved | Paper slip | It says why, for example that the server doesn't answer. "Try again" does the action again, and "Put away" removes the slip. It has no time limit. Each action has its own way back in the world (P-116, P-117, `docs/ways-back.md`). |
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
-| Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
+| Reason for a refused drop | Sign on the axle of the wheel | The sign names the wishlist. When the wheel refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
+| Move through the wishlist | Crank, scale, and counter of the wheel | Pull the crank up or down. The wheel turns and always stops at a whole tray (P-229). The mouse wheel and a swipe turn it too. |
 | Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. On a full board, the last items go to the next board. |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
 | A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
@@ -109,7 +110,7 @@ has one design, the warm wooden study (P-017). The design editor is in milestone
 Friends are in milestone 2. The design is [Friends and federation](federation.md).
 
 - A user visits another library only when the two users are explicit friends (P-009). A friend can be on another instance (P-012).
-- A visitor moves the shelves, takes a book, opens it, and reads the library card. A visitor can put a copy of a book on the own wishlist cart. A visitor changes nothing in the room of the owner, and can't comment (P-010, P-047).
+- A visitor moves the shelves, takes a book, opens it, and reads the library card. A visitor can put a copy of a book on the own wishlist wheel. A visitor changes nothing in the room of the owner, and can't comment (P-010, P-047).
 - A user can't see the friends of a friend (P-010). The app has no search for users and no list of users (P-045).
 - The owner doesn't learn about visits (P-049).
 
@@ -132,6 +133,6 @@ The objects for friends (P-048):
 
 What friends see (P-042 to P-044):
 
-- The wishlist cart, unless the owner hides it.
+- The wishlist wheel, unless the owner hides it.
 - The ratings, the dates, and the reviews of the reads. The owner has one switch for each of the three.
 - Every book, except the books that the owner hides. A hidden book leaves no gap and no number.

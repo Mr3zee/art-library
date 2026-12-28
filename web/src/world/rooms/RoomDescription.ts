@@ -156,9 +156,9 @@ export interface FurnitureBuilders {
   cabinet(room: Room, materials: Materials, tokens: Tokens): Piece[]
   /** The boards and the back, from the top of the first board down. */
   boards(room: Room, rows: number, tokens: Tokens): BufferGeometry
-  /** The cart or trolley of the wishlist. */
-  cart(room: Room, plan: CartPlan, materials: Materials, tokens: Tokens): Piece[]
-  cartBoards(room: Room, rows: number, tokens: Tokens): BufferGeometry
+  /** The trolley of the wishlist. A room with a reading wheel has none, see `WheelObject`. */
+  cart?(room: Room, plan: CartPlan, materials: Materials, tokens: Tokens): Piece[]
+  cartBoards?(room: Room, rows: number, tokens: Tokens): BufferGeometry
   /** What the boards of the cart hang on. It moves with them, and it has the same origin. */
   cartCarrier?(room: Room, rows: number, tokens: Tokens): BufferGeometry
   /** The dark places where the furniture stands on the floor, and where metal lies on the wall. */

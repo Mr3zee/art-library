@@ -8,7 +8,8 @@ import { RUBBER } from '../papers/rubberForm.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useRubbing } from '../papers/useRubbing.ts'
 import { CardInHand, type CardHandle } from './CardInHand.tsx'
-import { CARD_Z, placeCard } from './cardPlace.ts'
+import { placeCard } from './cardPlace.ts'
+import { POCKET_CARD_Z } from '../depths.ts'
 import { canVisit, inGroups, nameOnCard, writtenState } from './friendTexts.ts'
 
 /** The first press shows what happens. `rub`: the reader takes a sent request back. */
@@ -58,7 +59,7 @@ export function FriendCard({ engine, card, slot, unit, isOpen, asks, isTorn, isR
   const rubbing = useRubbing({
     engine,
     unit,
-    z: CARD_Z,
+    z: POCKET_CARD_Z,
     rest: { x: place.left + place.width - (RUBBER.width / 2 + 2) * unit, y: place.top + place.height - WORDS_FOOT - RUBBER.width * 0.3 * unit },
     holdsPad: false,
     onPlace: (outline) => {

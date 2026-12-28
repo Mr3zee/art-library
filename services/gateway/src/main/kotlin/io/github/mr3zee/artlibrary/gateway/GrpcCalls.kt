@@ -123,6 +123,8 @@ internal fun RefusalReason.toApi(): ApiErrorReason = when (this) {
     RefusalReason.LAST_SHELF -> ApiErrorReason.LAST_SHELF
     RefusalReason.SHELF_HAS_ITEMS -> ApiErrorReason.SHELF_HAS_ITEMS
     RefusalReason.STATUS_NOT_IN_WING -> ApiErrorReason.STATUS_NOT_IN_WING
+    RefusalReason.WISHLIST_CHANGED -> ApiErrorReason.WISHLIST_CHANGED
+    RefusalReason.WRONG_TRAY -> ApiErrorReason.WRONG_TRAY
     RefusalReason.OTHER_CREATOR -> ApiErrorReason.OTHER_CREATOR
     RefusalReason.RECORDS_OF_THE_DAY -> ApiErrorReason.RECORDS_OF_THE_DAY
     RefusalReason.COVERS_OF_THE_DAY -> ApiErrorReason.COVERS_OF_THE_DAY

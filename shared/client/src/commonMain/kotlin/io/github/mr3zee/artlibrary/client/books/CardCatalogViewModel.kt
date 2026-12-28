@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.save
+import io.github.mr3zee.artlibrary.client.library.withTray
 import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
@@ -256,7 +257,7 @@ class CardCatalogViewModel(
         val problem = store.save(
             // The item has no ID until the server answers, so the user can't move it before.
             preview = { it },
-            send = { addItem(edition.id, target).change },
+            send = { library -> addItem(edition.id, library.withTray(target, edition.newBookFace(shape), shape)).change },
             // Not a book in the crate: another device put it there, and it isn't at the place that the user chose.
             isSaved = { library -> library.items.any { it.recordId == edition.id } },
         )

@@ -65,6 +65,7 @@ data class SharedShelf(val id: Uuid, val name: String, val itemCount: Int)
  * @property edition only for a game: the copy whose case is on the shelf
  * @property copies the copies of a film or of a series, and the ones of a game beside [edition]
  * @property totalMinutes only for a game: the total that the owner wrote
+ * @property tray only on the wishlist
  */
 data class SharedItem(
     val id: Uuid,
@@ -81,6 +82,7 @@ data class SharedItem(
     val totalMinutes: Int?,
     val standingCrop: CoverCrop?,
     val lyingCrop: CoverCrop?,
+    val tray: Int?,
 )
 
 /** What the owner saw of a season, and "Not finished". It has at least one visible value. */

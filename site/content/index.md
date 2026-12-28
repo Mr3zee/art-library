@@ -3,11 +3,11 @@ title: Art Library
 description: A home for your books, in a room that you can touch.
 ---
 
-Art Library is a personal digital library. It runs in a web browser and looks like a small study: an oak bookcase, a cart, a card catalog, and a lamp. You put your books on the shelves by hand, and each book has a library card for your ratings and reviews.
+Art Library is a personal digital library. It runs in a web browser and looks like a small study: an oak bookcase, a reading wheel, a card catalog, and a lamp. You put your books on the shelves by hand, and each book has a library card for your ratings and reviews.
 
 Nobody runs it for you. You, or somebody you know, runs a copy of it on a computer at home or on a rented server. Such a copy is called an instance. Your books and your notes stay there.
 
-![The room: a bookcase with two shelves of books on the left, a wishlist cart on the right, and a lamp above it.](room.webp "The room. Each thing in it does something.")
+![The room: a bookcase with two shelves of books on the left, a large wooden wheel with the wishlist on the right, and a lamp above it.](room.webp "The room. Each thing in it does something.")
 
 > [!WARNING]
 > This is an early version. There is no release yet, and an update can break an instance or lose its data. Keep a backup, and don't make it the only place for something that you can't write again.

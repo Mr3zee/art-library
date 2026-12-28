@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.CutStatus as ApiCutStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.OldShelf as ApiOldShelf
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
@@ -434,7 +435,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             library.editions.forEach { editions[it.id] = it }
             GetLibraryResponse {
                 shelves = library.shelves.map { it.toProto() }
-                cart = Cart { itemIds = library.cart }
+                cart = Cart { itemIds = library.cart; trays = library.cartTrays }
                 items = library.items.map { it.toProto() }
                 customStatuses = CustomStatuses { statuses = library.customStatuses.map { it.toProto() } }
                 revision = library.revision
@@ -758,7 +759,7 @@ private fun ApiLibraryChange.toProto(): LibraryChange {
         removedItemIds = api.removedItemIds
         shelves = api.shelves.map { it.toProto() }
         api.shelfOrder?.let { shelfOrder = ShelfOrder { shelfIds = it } }
-        api.cart?.let { cart = Cart { itemIds = it } }
+        api.cart?.let { cart = Cart { itemIds = it; trays = api.cartTrays.orEmpty() } }
         api.customStatuses?.let { all -> customStatuses = CustomStatuses { statuses = all.map { it.toProto() } } }
         api.crate?.let { crate = it.toProto() }
         api.oldShelves?.let { oldShelves = it.toOldShelves() }
@@ -914,6 +915,7 @@ private fun Target.toApi() = ItemTarget(
         null -> throw GrpcStatusCode.INVALID_ARGUMENT.asException("The target has no place.")
     },
     index = index,
+    tray = if (presence.hasTray) ItemTray(tray.number, if (tray.presence.hasOpened) tray.opened else null, tray.crossingItemIds) else null,
 )
 
 private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {

@@ -50,7 +50,11 @@
     "shelf.cart": "use/keyboard#screen-readers",
     "shelf.moved": "use/shelves#move-a-shelf",
     "shelf.row": "use/keyboard#screen-readers",
-    "status": "use/library-card#the-ribbon-shows-the-status"
+    "status": "use/library-card#the-ribbon-shows-the-status",
+    "wheel.crank": "use/room#turn-the-wheel",
+    "wheel.place": "use/room#turn-the-wheel",
+    "wheel.refusal": "use/room#the-sign-on-the-wheel",
+    "wheel.sign": "use/room#the-wishlist-wheel"
   },
   "builtButNotReachable": {
     "film": "next#films-and-series",

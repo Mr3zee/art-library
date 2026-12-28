@@ -2,13 +2,14 @@ import { tokens } from '../../design/design.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
+import { POCKET_CARD_Z } from '../depths.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import { createPaperSheet } from '../papers/Sheet3D.ts'
 import { fromHand } from '../papers/slipRect.ts'
 
 const UNIT = tokens['size.slip-grain']
 const SIZE = { width: 270, height: 132 }
-const Z = 330
+const Z = POCKET_CARD_Z
 
 const build = (materials: Materials) => createPaperSheet(materials, SIZE.width / UNIT, SIZE.height / UNIT)
 

@@ -12,8 +12,8 @@ test('all books stand on their boards, at each scroll position', async ({ page }
   const seen = new Set<string>()
   const labeled = new Set<string>()
   for (const area of ['bookcase', 'cart'] as const) {
-    // Two boards are visible at the same time, and one more at each end is ready.
-    for (let board = 0; ; board += IS_FULL ? 2 : 4) {
+    // Two boards are visible at the same time. In the bookcase, one more at each end is ready.
+    for (let board = 0; ; board += IS_FULL || area === 'cart' ? 2 : 4) {
       const isLast = await page.evaluate(
         ([area, board]) => {
           const { scroll } = window.room
@@ -115,7 +115,7 @@ test('a new size of the window moves only the camera', async ({ page }) => {
     const { openings, bays, objects, canPan } = await page.evaluate(() => ({
       openings: window.room.openings,
       bays: window.room.bays,
-      objects: ['lamp', 'bell', 'duster', 'lever', 'cart-lever'].map((each) => {
+      objects: ['lamp', 'bell', 'duster', 'lever', 'crank'].map((each) => {
         const box = window.room.object(each)
         return box && { ...box, top: Math.max(0, box.top) }
       }),

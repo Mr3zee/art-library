@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -81,12 +82,12 @@ class CrateViewModel(
             return
         }
         change(
-            preview = { library -> if (library.cratedBook(itemId) == null) library else library.withMovedItem(itemId, target) },
+            preview = { library -> if (library.cratedBook(itemId) == null) library else library.withMovedItem(itemId, library.withTrayOf(itemId, target)) },
             isSaved = { it.item(itemId) != null },
         ) { current ->
             // Another device took the book back or let it fall. A move now would only change its new place.
             val book = current.cratedBook(itemId) ?: throw GatewayException("The item left the crate.", isSent = false, reason = ClientMessages.crateChanged())
-            moveItem(itemId, book.from ?: target)
+            moveItem(itemId, current.withTrayOf(itemId, book.from ?: target))
         }
         store.markPlaced(itemId)
     }
@@ -163,6 +164,10 @@ class CrateViewModel(
 
     /** The floor stays open while the books fall. */
     private fun CrateFloor.closed(): CrateFloor = if (this is CrateFloor.Ajar) CrateFloor.Closed else this
+
+    /** On the wishlist, the book goes to a tray with space. */
+    private fun Library.withTrayOf(itemId: String, target: ItemTarget): ItemTarget =
+        cratedBook(itemId)?.let { withTray(target, bookFace(it.item, bookcase), bookcase) } ?: target
 
     private fun layoutOf(library: Library): CrateLayout = shape.arrange(library.crate.map { library.bookFace(it.item, bookcase).folded })
 

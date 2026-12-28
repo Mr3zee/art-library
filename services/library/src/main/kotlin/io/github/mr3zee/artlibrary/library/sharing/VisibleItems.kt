@@ -372,6 +372,7 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
                 totalMinutes = item.getOrNull(ItemTable.totalMinutes),
                 standingCrop = item[ItemTable.standingCrop]?.toCrop(),
                 lyingCrop = item[ItemTable.lyingCrop]?.toCrop(),
+                tray = item.getOrNull(ItemTable.tray),
             )
         }
     }

@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.library
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
+import io.github.mr3zee.artlibrary.client.library.packedTrays
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +35,13 @@ class SeedGeneratorTest {
         assertTrue(editions.all { it.cover?.coverUrl?.startsWith("data:") != false })
         assertEquals(25, library.items.mapNotNull { it.status }.distinct().size)
         assertTrue(library.items.count { it.status is StatusRef.Custom } > 100)
+    }
+
+    /** The gateway stores the books without their editions, but it needs the real thickness of each book. */
+    @Test
+    fun theWishlistFillsItsTraysWithTheRealThickness() = runTest {
+        val library = library(2_000)
+        assertEquals(library.packedTrays(BookcaseShape()), library.cartTrays)
     }
 
     @Test

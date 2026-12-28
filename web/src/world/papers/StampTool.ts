@@ -10,6 +10,7 @@ import { placeOnScreen, type PaperStage } from './Papers.ts'
 import { RatingWheel } from './RatingWheel.ts'
 import { buildStamp } from './stampForm.ts'
 import { STAMP } from './wheelShape.ts'
+import { PAGE_Z } from '../depths.ts'
 
 export { PAD } from './padPlace.ts'
 
@@ -27,8 +28,6 @@ interface Pose {
   angle: number
 }
 
-/** The depth of the papers of the open book. */
-export const PAGE_Z = 258
 /** A half of the size of the round foot and of the long one. */
 const RATING_FOOT = { width: STAMP.radius, height: STAMP.radius }
 const WORD_FOOT = { width: 17, height: 6 }

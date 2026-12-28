@@ -442,6 +442,18 @@ class RemoteRoomTest {
         assertFalse(wrong.presence.run { hasStandingCrop || hasLyingCrop })
     }
 
+    /** Only an item on the cart has a tray. An owner with an older release sends none, and the item stays. */
+    @Test
+    fun usesNoTrayForAWrongOne() {
+        fun trayOf(tray: Int?, isOnCart: Boolean = true): Int? {
+            val sent = item("1") { tray?.let { this.tray = it } }
+            val page = if (isOnCart) first(1, emptyList(), cart = 1) else first(1, listOf(shelf("s", 1)))
+            return open(page, batch(sent)).page.items.single().let { if (it.presence.hasTray) it.tray else null }
+        }
+        assertEquals(listOf(0, 199_999, null, null, null), listOf(0, 199_999, 200_000, -1, null).map { trayOf(it) })
+        assertEquals(null, trayOf(0, isOnCart = false))
+    }
+
     @Test
     fun usesAFallbackForAWrongFactOfAGame() {
         fun game(platform: String, case: String = "OTHER", change: SharedGameCopy.Builder.() -> Unit = {}) =

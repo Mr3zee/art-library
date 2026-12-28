@@ -7,7 +7,8 @@ import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
-import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
+import { homeOf, middleOf } from './cardPlace.ts'
+import { POCKET_CARD_Z } from '../depths.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
 import { halfOf, tearLine } from '../papers/tearLine.ts'
@@ -127,8 +128,8 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
   return (
-    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
-      <RubberPaper engine={engine} unit={bookUnit} z={CARD_Z} waits={false} onPlace={cover}>
+    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={POCKET_CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+      <RubberPaper engine={engine} unit={bookUnit} z={POCKET_CARD_Z} waits={false} onPlace={cover}>
       <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn}>
         {isTorn
           ? (['left', 'right'] as const).map((side) => (

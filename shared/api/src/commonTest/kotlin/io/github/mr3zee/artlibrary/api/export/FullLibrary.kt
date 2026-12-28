@@ -55,6 +55,7 @@ internal object FullLibrary {
         wing = Wing.BOOKS,
         shelves = listOf(Shelf("shelf-1", "Novels", listOf("book-1", "book-2"), handOrder = listOf("book-2", "book-1"))),
         cart = listOf("book-3"),
+        cartTrays = listOf(1007),
         items = listOf(
             LibraryItem(
                 id = "book-1",

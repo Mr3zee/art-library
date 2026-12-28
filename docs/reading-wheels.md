@@ -1,6 +1,6 @@
 # The reading wheels for the wishlist
 
-Status: a plan. Nothing of it is built. It follows P-229: the book cart and the film trolley become reading wheels, after the book wheel of Ramelli (1588).
+Status: steps 1 and 2 are built, and step 3 is a plan. [What the build changed](#what-the-build-changed) has the differences from the first plan. It follows P-229: the book cart and the film trolley become reading wheels, after the book wheel of Ramelli (1588).
 
 - Sections 1 and 2 are for the stakeholder, with the [questions](#7-questions-for-the-stakeholder).
 - Sections 3 to 6 are for the builders.
@@ -15,7 +15,7 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 
 - Two large wheels stand side by side on one stand with casters. Level trays hang between them. Two whole trays stand free in front, one above the other.
 - The sign "Wishlist" is a board on the still axle, between the two trays.
-- A post at the right front has the crank, the scale with the pointer, and the counter with the number of the tray.
+- At the right front, a brass box has the crank and the counter with the number of the tray. A post beside it has the scale with the pointer.
 
 ### What the reader does
 
@@ -25,8 +25,9 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 | Turn back | The same motion in the other direction |
 | Hold the crank | The wheels turn as long as the reader holds it, faster with a longer pull. After the reader lets go, they stop at the next whole tray, as the boards do today. |
 | Turn with a finger on the trays | The trays follow the finger, and the wheels stop at a whole tray. |
-| Take a thing off | The hand draws it forward off its tray, and it is in front of the wheel. The other things on the tray close up. The wheels stand still, also when the tray gets lighter. |
+| Take a thing off | The hand draws it forward off its tray, and it is in front of the wheel. The other things on the tray close up, and a gap stays at the end of the tray (P-235). The wheels stand still, also when the tray gets lighter. |
 | Put a thing on | The hand holds it in front of a tray, the others make room, and the thing goes in. When the hand waits at the upper or the lower edge, the wheels turn, as the boards do today. |
+| Put a thing on a full tray | In front of a full tray, nothing makes room. When the hand opens, the wheels turn until this tray and the next one are in front. The last thing of the tray crosses to the next tray, and then the new thing goes in. See [Things stay on their tray](#things-stay-on-their-tray). |
 | Bring a thing that can't go there | The sign turns around its long side and shows the reason. It stays on its axle and keeps its size. |
 | Open a thing | It comes to the reader as today, and goes back to its tray. |
 | Get a new thing from the lift | The wheels turn until its tray is in front. Then the thing crosses the room and goes in. |
@@ -39,13 +40,33 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 | A pile of up to 3 trays (books) or 4 (films) | Each tray has one load for good. |
 | A long pile, for example 500 things | About 70 to 100 trays of things. Two are in front. The other loads change where nobody sees it, see [The long pile](#the-long-pile). |
 | A far jump in a long pile, for example to a new thing | The wheels turn at most two full turns, and the last trays that come up are the right ones. The pointer goes along its whole way. |
-| A friend's visit | The guest can turn the wheel, take a thing, and open it, as today. When the friend hides the wishlist, the wheel isn't there. |
+| A friend's visit | The guest can turn the wheel, take a thing, and open it, as today. Each thing is on the tray where the friend has it, with the same gaps (P-243). When the friend hides the wishlist, the wheel isn't there. |
 | Calm motion | The right trays are in front at once. |
 | Night | The brass of the wheels and the crank catch the pale light. No new light. |
 | A narrow window | The view stops at the wheel, as it stops at the cart today. |
 | A browser without WebGL | No wheel. The wishlist is a list of buttons, as today. |
 
-The order of the pile doesn't change. The boards are the same, 186 wide, with the same things in the same places (P-037).
+The order of the pile doesn't change. A tray is 186 wide, as the boards of the cart.
+
+### Things stay on their tray
+
+On the shelves, the books fill the boards without a gap, so one new book can move the last book of each board after it. On the wheel, a thing stays on its tray until the reader moves it
+(P-235).
+
+| Case | What happens |
+|---|---|
+| A thing leaves its tray | The gap stays. No thing comes from another tray. |
+| The tray of the new thing has space | No other tray changes. |
+| The tray is full, and the next one has space | The last thing of the tray crosses to the start of the next tray. A thick new thing can need the space of two thin ones, and then as few as possible cross. When the place is at the end of the full tray, the new thing itself goes to the next tray. |
+| The next tray is full too | A new tray comes in between the two, and the last thing goes there (P-242). |
+| A new thing without a place, for example from the lift | It goes to the end of the last tray, or to a new tray. |
+| All things of a tray leave | The empty tray stays while a later one has things. |
+
+**The new tray.** The wheels turn back until the later trays are behind the front ones. Nobody sees there that these trays get other places on the wheel. Then the wheels turn on, the empty
+tray comes up, and the thing crosses to it. For a new tray after the first one, the empty tray before the start of the pile comes to the upper place for this moment.
+
+**A friend's room (P-243).** The answer has the tray of each visible thing and nothing else about the trays. A thing that the friend hides leaves the same gap as a thing that the friend took
+away, so the guest can't tell which one it is. "Hidden data" in `docs/federation.md` has the rule.
 
 ## 2. The mechanism and its real sizes
 
@@ -53,7 +74,7 @@ The order of the pile doesn't change. The boards are the same, 186 wide, with th
 
 | Part | Motion | What drives it |
 |---|---|---|
-| Crank on the front post | Turns | The reader. It also turns when the mouse wheel or a finger moves the trays. |
+| Crank on the box in front of the right leg | Turns | The reader. It also turns when the mouse wheel or a finger moves the trays. |
 | Wheels with brass teeth on the rim | Turn together around the axle | A small gear and a shaft from the crank |
 | Trays | Go around, and stay level | Each one hangs on two pins above its load, so its weight keeps it level. |
 | Pointer | Up and down on the scale | A cord on the shaft of the crank |
@@ -79,9 +100,10 @@ I calculated the way of each tray with its largest load as solid boxes.
 | Trays | 2 boards in the view, on a long strip | 3 | 4 |
 | Board of a tray | 186 × 200, 21 thick | 186 × 200, 10 thick | The same, with the groove for cans |
 | Largest load | 262 and 200 high | 262: the tallest book | 200: a travel case |
-| Radius of the pins | None | 210 | 210 |
-| Axle | None | Y 391, Z 71 | Y 360, Z 71 |
-| Outer radius of a wheel | None | 216 or more | About 255, see [The long pile](#the-long-pile) |
+| Radius of the pins | None | 210 | 218 |
+| Axle | None | Y 391, Z 71 | Y 368, Z 71 |
+| Outer radius of a wheel | None | 216 | 278, see [The long pile](#the-long-pile) |
+| Back of a tray over its board | None | 268 | 214 |
 | Top of the two front trays | Y 91 and 380; 91 and 317 | Y 80 and 444 | Y 114 and 410 |
 | Front edge at rest | Z 0 | Z 276 | Z 319 |
 | Front edge while it turns | Z 0 | Z 381 | Z 381 |
@@ -92,7 +114,48 @@ I calculated the way of each tray with its largest load as solid boxes.
 
 - The feet of the stand end at Z 228 with their casters, as in the sketch. The floor ends at Z 243 at the lower edge of a very wide window, so a foot further in front would be cut.
 - The trays stand out over the feet. The stand is still stable, because the axle and all loads together have their middle at Z 71.
-- A tray has low ends today. It gets a full back and full ends, so that a book can't fall off and nobody looks through it.
+- A tray has low ends today. It gets a full back, and ends that go down to a low front, so that a book can't fall off and nobody looks through it.
+
+### What the build changed
+
+These sizes and forms differ from the sketch and from the first plan. The tests in `objects/wheelPlan.test.ts` and `objects/wheelSight.test.ts` hold them.
+
+| Part | First plan | Now | Reason |
+|---|---|---|---|
+| Back of a tray | As wide as the tray | 5 wider at each side, and it starts at the underside of the board | The gap between a tray and its wheel showed the load of the hidden tray. |
+| Board of the sign | 186 wide, with a strip of felt below it | A panel of the oak of the wheel, 202 wide, from wheel to wheel, without felt. The small label of the cart is on it, in the same size and with the same brass frame | The same gap was at both ends of the sign. |
+| Thickness of the sign's board | 6 | 10 | The axle is 9 thick and goes through the board. |
+| Left wheel | Panels between the spokes | The same panels. Its brass hoop is round across its width | The panels are the only way to close the view from the middle of the room. The round hoop has a bright line, also at night. |
+| Radius of the pins, film room | 210 | 218 | Two trays with travel cases came nearer than 2.5 to each other. Now they keep 5. |
+| Axle, film room | Y 360 | Y 368 | The larger wheel needs the same 8 of air above the floor. |
+| Backs, film room | 205 | 214 | From a high camera, the reader saw the upper edge of the hidden cases. |
+| Rim, film room | About 255 | 278 | With 255, a corner of the hidden load was in the view beside the wheel. |
+| Teeth | On both wheels | 132 on the right wheel, and a plain brass hoop on the left one | Only the right wheel touches the small gear of the crank. |
+| Crank | At the right side of the post, with an arm of 27 | In front of the right leg, on a box of dark brass. It faces the reader, and its arm is 13 long | At the side of the post it was outside of the window, because a nearer thing looks larger. In front, the reader sees its whole turn beside the small gear on the toothed rim. |
+| Counter | At the upper end of the post | On the box of the crank | The edge of the window cut it. |
+| Post, film room | As high as in the book room | Its upper end is at Y 213 | The large rim hides everything above that from the middle of the room. |
+| Ends of a tray | As high as the back | As high as the back in their back half, and then down in a curve to 30 percent at the front, as on the desks of Ramelli | The back hides the load of the tray behind it, so it is 6 higher than the highest book. The front half of an end hides nothing. |
+
+One turn of the crank is one tray in both rooms. The gears that make this ratio are in the brass box behind the crank.
+
+#### The depths of the papers and of an open thing
+
+A tray reaches Z 276 at rest and Z 381 in a turn, and in the film room Z 319 at rest. Before the wheels, the papers and the open book were nearer to the wall than that, so a tray
+would go through them. They come nearer to the reader now. Each one keeps its size in the picture, because its size follows its depth. All of them are in `web/src/world/depths.ts`.
+
+| Thing | Z before | Z now | Reason |
+|---|---|---|---|
+| Veil behind an open thing | 96 | 324 | It covers the front trays at rest, also the ones of the film room. |
+| Card on the table, before it comes near | 104 | 330 | In front of the veil |
+| Open book, can, and case, and the open address book | 250 | 494 | A page or a lid that turns goes behind this plane, and it stays in front of the veil and of the wheel. |
+| Page, stamp, eraser, and ink pad | 258 | 502 | 8 in front of the open book, as before |
+| Card of the ribbons | 263 | 507 | 13 in front of the open book, as before |
+| Card of a friend, card in the pocket, and clasp | 330 | 574 | 80 in front of the open book, as before |
+| Editor of a label | 150 | 340 | In front of the veil |
+| Slip about a problem | 1,180 | 1,180 | It is in front of all things. |
+| Cards of the index | 34 | 34 | They are beside the wheel and never in front of it. |
+
+The wheels don't turn while a thing is open.
 
 ### The wider room
 
@@ -105,6 +168,7 @@ A thing at Z 225 looks 9 % larger than one at Z = 0, so the crank needs more wid
 | Because of | The crank and its post | The same |
 
 The sketches said 60 to 75 more. The larger wheel and its place beside the crate make it about 82. The crank can't go behind the right wheel, because the wheel then hides it.
+In this width there is space for a small crank only. A crank with an arm twice as long needs about 25 more. The box and the post have at least 4 of wall beside them in each window that shows the whole room.
 
 What the reader gets:
 
@@ -145,10 +209,10 @@ between the front trays. A change there would pop. These parts close the view:
 |---|---|
 | Thin panels between the spokes of the left wheel | The view from the left |
 | A full back on each tray, up to 268 high | The view through and over the front trays |
-| The board of the sign on the axle: 186 wide and 86 high in the book room, 80 in the film room | The gap between the front trays, which is 86 and 81 high |
-| A larger rim in the film room (about 255) | The corners above and below the wheel |
+| The board of the sign on the axle: 202 wide and 86 high | The gap between the front trays |
+| A larger rim in the film room (278) | The corners above and below the wheel |
 
-With all four, 1 % is left in the calculation: a slit of about 4 mm below the board of the sign. A strip of felt closes it. A test must show zero, see [step 2](#step-2-the-wheel-of-the-book-room).
+With all four, no line of sight is left. `objects/wheelSight.test.ts` checks it for ten sizes of the window and all places of the camera.
 
 ## 3. What changes in the product
 
@@ -173,6 +237,7 @@ of the plane where the hand holds a thing today.
 
 | Module | Content |
 |---|---|
+| `books/newTray.ts` | Finds the new tray and the things that cross in a change of the library |
 | `objects/wheelPlan.ts` | Pure functions: the place of each tray for a position, the load of each tray, the width that the room needs |
 | `objects/wheelForm.ts` | The geometries: wheels, trays, stand, crank. Each room gives its profile and materials. |
 | `objects/WheelObject.ts` | The turning parts, the crank, the pointer, the counter, and the sounds. It takes the place of the lever of the cart. |
@@ -199,11 +264,14 @@ of the plane where the hand holds a thing today.
 
 ### Data and texts
 
-- **Kotlin:** no change in the data. `BookcaseShape.cartBoardMm` stays 186, so `BoardLayout` gives the same boards. The names `ItemPlace.Cart` and `cart` stay in the code and in the
+- **The number of the tray:** the server stores it for each item of the wishlist (`item.tray`), because the layout can't compute the gaps. The server doesn't know how wide a thing is. So the client
+  decides the tray and sends it with the place (`ItemTarget.tray`: the number, a new tray, and the items that cross), and the server checks it. An answer has the numbers beside the IDs
+  (`Library.cartTrays`), because a new tray changes many of them. `WishlistTrays.kt` in `shared/client` has the rules of the client, and `Libraries.traysAt` the ones of the server.
+- **Kotlin:** `BookcaseShape.cartBoardMm` stays 186. The names `ItemPlace.Cart` and `cart` stay in the code and in the
   contracts. A long case still folds to 109 (P-206).
 - **Texts:** only with a new name, see [question 5](#7-questions-for-the-stakeholder). They are in `shared/messages/en-US.json` (`shelf.cart.spoken`, `catalog.to-cart`, `catalog.added.cart.spoken`,
   `catalog.list.added.cart.spoken`, `crate.book.from-cart.spoken`, `crate.strip.put-back.cart`, `crate.back.cart.spoken`, `films.to-cart`, `films.added.cart.spoken`, `film.cart.spoken`,
-  `client.catalog.on-cart.*`), in `Messages.ON_CART`, and in `LeverObject.ts` ("Lever of the cart").
+  `client.catalog.on-cart.*`), `client.refusal.*`, and in `LeverObject.ts` ("Lever of the cart").
 - **Documents:** `docs/architecture.md`, `docs/media-rooms.md`, `docs/visual-audit.md`. For the coordinator: the rows "Wishlist" and "Reason for a refused drop" in `docs/product.md`.
 - **Site:** `use/room.md` ("The wishlist cart", "The sign on the cart", and the lever of the cart), `use/index.md`, `use/add-books.md`, `use/questions.md`, `use/keyboard.md`, `use/shelves.md`, `use/friends.md`,
   and `index.md`, with new pictures `room.webp` and `cart.webp`.

@@ -1,8 +1,6 @@
 import type { BookcaseView, RowView } from 'art-library-client'
 import type { RoomDescription } from '../rooms/RoomDescription.ts'
-
-/** The same object with other values for some of its members. The views of the client have their members on the prototype, so a copy would lose them. */
-const change = <T extends object>(view: T, values: Partial<T>): T => Object.create(view, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, enumerable: true }]))) as T
+import { change } from './change.ts'
 
 const empty = (row: RowView): RowView => change(row, { books: [], boards: 1 })
 

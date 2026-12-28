@@ -20,7 +20,7 @@ When you decline a request, the other person doesn't learn it.
 | Ratings | Yes, with a switch to hide them |
 | Dates of your reads | Yes, with a switch to hide them |
 | Reviews | Yes, with a switch to hide them |
-| Wishlist cart | Yes, with a switch to hide it |
+| Wishlist wheel | Yes, with a switch to hide it |
 | Your name | Yes |
 | **Private notes** | **Never** |
 | Hidden books, and how many there are | Never |
@@ -116,8 +116,10 @@ Each open book has a small printed plate on its title page. It says "Friends see
 
 With the keyboard, go to the plate with Tab, and press Enter or Space.
 
-- You can hide books before you have a friend, and also books on the wishlist cart.
-- Friends don't see that a book is missing: there is no gap and no number. What a friend saw or copied before stays with them.
+- You can hide books before you have a friend, and also books on the wishlist wheel.
+- Friends don't see that a book is missing from a shelf: there is no gap and no number.
+- On the wishlist wheel, a hidden book leaves a gap on its tray. A book that you took away leaves the same gap, so a friend can't tell which one it is.
+- What a friend saw or copied before stays with them.
 - The spine of a hidden book looks like each other spine. Only the open book shows it.
 - In the crate, the plate can't turn. Friends never see a book in the crate.
 

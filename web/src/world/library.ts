@@ -4,7 +4,7 @@ export type Step = 'left' | 'right' | 'up' | 'down' | 'home' | 'end'
 
 export const rowsOf = (view: BookcaseView): RowView[] => [...view.shelves, view.cart]
 
-export const rowName = (row: RowView): string => row.name || 'the wishlist cart'
+export const rowName = (row: RowView): string => row.name || 'the wishlist wheel'
 
 /** The items of a row. A long series has more than one case on its boards, and it is one item. */
 export const itemsOf = (row: RowView): PlacedBookView[] => row.books.filter(({ book }) => book.caseNumber === 0)

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -291,6 +292,102 @@ class BookcaseViewModelTest {
             assertEquals(item, saved(ItemPlace.Cart).first())
             assertNull(model.state.value.cart.books.first().face.ribbon)
             assertEquals(1, api.loads)
+        }
+    }
+
+    // The trays of the wishlist (P-235, P-242).
+
+    private fun BookcaseViewModel.trays(): Map<String, Int> = state.value.cart.books.associate { it.face.itemId to it.slot.board }
+
+    private suspend fun savedTrays(): Map<String, Int> = gateway.library.getLibrary().run { cart.zip(cartTrays).toMap() }
+
+    /** Unread books of the shelves go to the end of the wishlist until it has three trays. */
+    private suspend fun fillThreeTrays() {
+        while (true) {
+            val library = gateway.library.getLibrary()
+            if (library.cartTrays.max() == 2) return
+            val item = library.shelves.flatMap { it.itemIds }.first { id -> library.items.single { it.id == id }.status == StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED) }
+            val target = ItemTarget(ItemPlace.Cart, library.cart.size)
+            gateway.library.moveItem(item, library.withTray(target, library.bookFace(item, BookcaseShape())!!, BookcaseShape()))
+        }
+    }
+
+    @Test
+    fun aTakenBookLeavesAGapOnItsTray() = runTest {
+        fillThreeTrays()
+        model(cartBoardMm = BookcaseShape().cartBoardMm).start().use { model ->
+            val before = savedTrays()
+            assertEquals(before, model.trays())
+            val item = before.keys.first()
+            model.pickUp(item)
+            model.carryOver(shelf(2), board = 0, offsetMm = 0.0)
+            model.drop()
+            assertEquals(before - item, savedTrays())
+            assertEquals(before - item, model.trays())
+        }
+    }
+
+    /** A book in the hand moves no other book of the wheel. When it lands on a full tray, only the last ones of this tray cross. */
+    @Test
+    fun aFullTrayGivesItsLastBookWhenTheHandOpens() = runTest {
+        fillThreeTrays()
+        model(cartBoardMm = BookcaseShape().cartBoardMm).start().use { model ->
+            val before = savedTrays()
+            val item = gateway.library.getLibrary().unreadItem(shelf(0))
+            model.pickUp(item)
+            model.carryOver(ItemPlace.Cart, board = 0, offsetMm = 0.0)
+            assertEquals(before + (item to 0), model.trays())
+            assertEquals(item, model.ids(ItemPlace.Cart).first())
+
+            model.drop()
+            val after = savedTrays()
+            assertEquals(after, model.trays())
+            assertEquals(0, after[item])
+            val onFirst = before.filterValues { it == 0 }.keys
+            val crossed = onFirst.filter { after[it] != 0 }
+            assertTrue(crossed.isNotEmpty())
+            assertEquals(onFirst.toList().takeLast(crossed.size), crossed)
+            assertEquals(setOf(1), crossed.map { after[it] }.toSet())
+            // The other trays have the same books together as before.
+            fun Map<String, Int>.groups() = (this - onFirst - item).entries.groupBy({ it.value }) { it.key }.values.toList()
+            assertEquals(before.groups(), after.groups())
+        }
+    }
+
+    /** Books can get thicker after they came to their tray. Then the last ones have a board of their own, and a book in the hand changes nothing for them. */
+    @Test
+    fun theBooksOfATooFullTrayStandSideBySideUnderTheHand() = runTest {
+        fillThreeTrays()
+        val item = gateway.library.getLibrary().unreadItem(shelf(0))
+        for (trayMm in 60..150 step 5) model(cartBoardMm = trayMm.toDouble()).start().use { model ->
+            val boards = model.state.value.cart.books.maxOf { it.slot.board }
+            assertTrue(boards > savedTrays().values.max())
+            model.pickUp(item)
+            for (board in 0..boards) for (offsetMm in listOf(0.0, trayMm / 2.0, trayMm - 1.0)) {
+                model.carryOver(ItemPlace.Cart, board, offsetMm)
+                assertTrue(model.state.value.cart.books.any { it.slot.itemId == item })
+                val others = model.state.value.cart.books.map { it.slot }.filter { it.itemId != item }
+                for ((left, right) in others.zipWithNext()) {
+                    assertTrue(left.board < right.board || (left.board == right.board && left.offsetMm + left.widthMm <= right.offsetMm), "$trayMm: $left and $right")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theKeyboardGoesToEachEndOfATray() = runTest {
+        model(cartBoardMm = 1000.0).start().use { model ->
+            val (first, second) = gateway.library.getLibrary().cart
+            gateway.library.moveItem(second, ItemTarget(ItemPlace.Cart, 1, tray = ItemTray(0)))
+            for (item in gateway.library.getLibrary().cart.drop(2)) gateway.library.removeItem(item)
+            gateway.library.moveItem(second, ItemTarget(ItemPlace.Cart, 1, tray = ItemTray(1)))
+            model.reload()
+            assertEquals(mapOf(first to 0, second to 1), model.trays())
+            model.pickUp(first)
+            val places = List(4) {
+                model.state.value.held!!.target!!.run { index to tray!!.number }.also { model.carry(CarryDirection.RIGHT) }
+            }
+            assertEquals(listOf(0 to 0, 0 to 1, 1 to 1, 1 to 1), places)
         }
     }
 

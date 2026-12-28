@@ -10,6 +10,7 @@ import type { PatientCompiler } from './materials/patience.ts'
 import { joinPieces } from './joinPieces.ts'
 import { buildHalfColumn } from './objects/column.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
+import { WheelWay } from './objects/wheelPlan.ts'
 import type { Bodies, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
 import { coarsenShadow } from './objects/plainShadow.ts'
@@ -32,7 +33,7 @@ interface Parts {
   rig: CameraRig
   compiler: PatientCompiler
   desk: DeskObject
-  createTravel: (area: Area) => Travel
+  createTravel: (area: Area, way: WheelWay | null) => Travel
   /** The room that leaves. The light goes on as it was there. */
   before: StandingRoom | null
 }
@@ -59,6 +60,8 @@ export class StandingRoom {
   plan: Shelving = { sections: [], ends: [], rows: 0 }
   /** The number of the geometries that the room made, for the tests. */
   builds = 0
+  /** Which boards of the wishlist lie on which tray of the wheel, or `null` for a cart. */
+  readonly way: WheelWay | null
   private readonly cartParts: Mesh[] = []
   /** The pieces that only one of the two kinds of readers sees. */
   private guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
@@ -87,7 +90,8 @@ export class StandingRoom {
     this.materials = materials
     this.items = description.items.create({ renderer, materials, motor, rig, room })
     this.cart = planCart(1, room, tokens)
-    this.travels = { bookcase: createTravel('bookcase'), cart: createTravel('cart') }
+    this.way = room.wheel && new WheelWay(room.wheel)
+    this.travels = { bookcase: createTravel('bookcase', null), cart: createTravel('cart', this.way) }
     const parts: BodyParts = { materials, room, crateWords: description.crateWords, look: description.look, sizeOf: description.items.sizeOf, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
     const own = Object.entries(description.objects).map(([name, object]) => [name, object.create(parts)] as const)
     this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
@@ -133,10 +137,9 @@ export class StandingRoom {
     const { room, materials, cart, description: { furniture } } = this
     this.surround(room, NO_WAYS)
     for (const piece of furniture.cabinet(room, materials, tokens)) this.add(piece)
-    this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
+    if (furniture.cart) this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
-    const spare = this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
-    this.addCarrier(cart.rows, spare)
+    if (furniture.cartBoards) this.addCarrier(cart.rows, this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows))
   }
 
   /** Builds what depends on the ways: the walls, the things in front of the longer walls, the columns, and the shades of all things on the floor. */
@@ -201,7 +204,7 @@ export class StandingRoom {
       this.rows.bookcase = new VisibleRows(this.boards.mesh.geometry, room.row)
       this.showRows('bookcase')
     }
-    if (cart.boards > (this.cartBoards?.rows ?? 0)) {
+    if (furniture.cartBoards && cart.boards > (this.cartBoards?.rows ?? 0)) {
       this.remove(this.cartBoards?.mesh)
       this.cartBoards = { rows: cart.boards, mesh: this.addBoards('cart', furniture.cartBoards(room, cart.boards, tokens), 'cart boards') }
       this.rows.cart = new VisibleRows(this.cartBoards.mesh.geometry, room.row)
@@ -212,8 +215,12 @@ export class StandingRoom {
     }
   }
 
-  /** Moves the shelves. @param y the height of the top of the first shelf */
-  scroll(area: Area, y: number) {
+  /** Moves the shelves. @param y the height of the top of the first shelf @param position their way, in millimeters */
+  scroll(area: Area, y: number, position: number) {
+    if (area === 'cart' && this.objects.wheel) {
+      this.objects.wheel.show(position / this.room.row)
+      return
+    }
     this.contents[area].position.y = y
     this.showRows(area)
   }
@@ -236,7 +243,7 @@ export class StandingRoom {
   showCart(isThere: boolean): boolean {
     const { contents, objects, cartParts } = this
     if (contents.cart.visible === isThere) return false
-    for (const part of [contents.cart, objects.cartLever.group, objects.sign.group, ...cartParts]) part.visible = isThere
+    for (const part of [contents.cart, objects.sign.group, ...[objects.cartLever, objects.wheel].flatMap((body) => body?.group ?? []), ...cartParts]) part.visible = isThere
     return true
   }
 

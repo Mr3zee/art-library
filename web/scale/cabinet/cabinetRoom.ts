@@ -42,7 +42,7 @@ export function createCabinetRoom(first: RoomDescription) {
     library: (view) => withoutItems(first.library(view)),
     layout: (shape, tokens) => {
       const room = first.layout(shape, tokens)
-      return { ...room, width: FRAME.width, height: FRAME.height, lamp: { x: FRAME.lamp, top: FRAME.height + 150 } }
+      return { ...room, width: FRAME.width, height: FRAME.height, lamp: { x: FRAME.lamp, top: FRAME.height + 150, rim: FRAME.height - 74 } }
     },
     look: {
       ...first.look,

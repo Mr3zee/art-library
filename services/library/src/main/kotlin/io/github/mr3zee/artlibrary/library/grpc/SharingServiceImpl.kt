@@ -189,6 +189,7 @@ private fun SharedItem.toProto() = ProtoSharedItem {
     item.totalMinutes?.let { totalMinutes = it }
     item.standingCrop?.let { standingCrop = it.toProto() }
     item.lyingCrop?.let { lyingCrop = it.toProto() }
+    item.tray?.let { tray = it }
 }
 
 private fun SharedPose.toProto(): ProtoSharedPose = when (this) {

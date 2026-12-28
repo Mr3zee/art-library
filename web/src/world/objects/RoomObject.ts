@@ -187,6 +187,8 @@ export interface SliderItem extends ItemBase {
   last: number
   valueText: string
   set: (value: number) => void
+  /** The points of `grab` are on the plane at this depth. Without it, they are on the plane of the bookcase front. */
+  depth?: number
   grab: (point: GrabPoint) => Grip
 }
 

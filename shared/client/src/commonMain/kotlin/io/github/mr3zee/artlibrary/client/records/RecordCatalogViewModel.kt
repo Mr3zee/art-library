@@ -22,15 +22,16 @@ import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.items.faceOf
 import io.github.mr3zee.artlibrary.client.items.toItemProblem
-import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.trySave
+import io.github.mr3zee.artlibrary.client.library.withTray
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.GameCase
@@ -80,6 +81,7 @@ class RecordCatalogViewModel(
     /** The search. A new one cancels the old one, so an old answer never shows. */
     private var work: Job? = null
     private var draftOwner = drafts.owner
+    private val shape = BookcaseShape()
 
     /** The platforms that the user named in their games, or `null` before the first answer. */
     private var ownPlatforms: List<OwnPlatform>? = null
@@ -185,7 +187,7 @@ class RecordCatalogViewModel(
     private fun recordInHand(record: MediaRecord, copy: GameCopy?) = RecordInHand(
         record,
         record.newFace(copy),
-        bookFace = if (record.kind == ItemKind.GAME) null else record.newBookFace(record.kind, BookcaseShape()),
+        bookFace = if (record.kind == ItemKind.GAME) null else record.newBookFace(record.kind, shape),
         copy = copy,
     )
 
@@ -235,7 +237,7 @@ class RecordCatalogViewModel(
         val result = store.trySave(
             // The item has no ID until the server answers, so the user can't move it before.
             preview = { it },
-            send = { addItem(hand.record.id, target, hand.copy).change },
+            send = { library -> addItem(hand.record.id, library.withTray(target, hand.record.newBookFace(hand.record.kind, shape), shape), hand.copy).change },
             isSaved = { library -> library.items.any { it.recordId == hand.record.id } },
         ) ?: return null
         val problem = result.toItemProblem()

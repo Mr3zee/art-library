@@ -16,11 +16,16 @@ import type { Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 import type { WaySigns } from './WaySigns.ts'
+import type { WheelObject } from './WheelObject.ts'
+import type { WheelSign } from './WheelSign.ts'
 
 /** What each object of a room can do, whatever it looks like: the lever can be a handle or a loop of film, and the bell can be a phone. */
 interface RoleBodies {
   lever: Public<LeverObject>
-  cartLever: Public<LeverObject>
+  /** The lever of a trolley. */
+  cartLever?: Public<LeverObject>
+  /** The reading wheel of the wishlist, with its crank. */
+  wheel?: Public<WheelObject>
   lamp: Public<LampObject>
   /** It reads the newest version of the library. */
   bell: Public<BellObject>
@@ -30,8 +35,8 @@ interface RoleBodies {
   /** The lift for a single new thing. In a room without it, the thing comes out of a drawer. */
   lift?: Public<LiftObject>
   note: Public<PinnedNote>
-  /** The sign of the cart. */
-  sign: Public<CartSign>
+  /** The sign of the wishlist. */
+  sign: Public<CartSign | WheelSign>
   /** The names of the shelves. */
   labels: Public<ShelfLabels>
   spareLabel: Public<SpareLabel>

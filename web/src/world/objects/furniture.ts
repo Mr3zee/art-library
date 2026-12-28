@@ -1,9 +1,7 @@
 import {
   BoxGeometry,
-  CylinderGeometry,
   Matrix4,
   PlaneGeometry,
-  SphereGeometry,
   type BufferGeometry,
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
@@ -13,11 +11,12 @@ import { joinGeometries } from './joinGeometries.ts'
 import { addCounter, addLiftShaft, shaftBottom, shaftOf } from './liftForm.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
 import { packNormals, roundedMolding } from './roundedMolding.ts'
-import { addFrame, addKnob, addRules, addScrew, at, facing, KNOB_ROSE, knobShadow, lying, WALL_Z } from './parts.ts'
+import { addFrame, addKnob, addRules, at, KNOB_ROSE, knobShadow, WALL_Z } from './parts.ts'
 import { barShadows } from './plainShadow.ts'
-import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
+import { STAND } from './wheelForm.ts'
+import { ACROSS } from './wheelPlan.ts'
+import { DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type DrawerPlace } from './plans.ts'
 import { frontOfBlock, GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
-import { turned } from './turned.ts'
 import { wallSheet } from './wallSheet.ts'
 
 /** The wall goes on above the furniture, for a very high window. */
@@ -156,9 +155,6 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
 const LIP_ROUND_MM = 1.1
 /** The front of a board from its lower side to its top. Each point is there some hundred times, so it has no point that nobody sees. */
 const LIP = [[-0.5, 0.025], [1.5, 0.07], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.88], [2, 0.985], [-3, 1]] as const
-
-/** How far the brass of a post is in the space of the books. */
-const RIM_BESIDE_MM = 0.15
 
 /** From one index card of a drawer to the next one. */
 const CARD_STEP_MM = 1.9
@@ -361,8 +357,10 @@ export function buildFootShades(room: Room, tokens: Tokens, more: readonly Buffe
   flat.push(lay(new PlaneGeometry(width + 150, 130), room.bookcase.left + width / 2, 26))
   const { lift } = room
   if (lift) flat.push(lay(new PlaneGeometry(lift.counter.right - lift.counter.left + 70, 130), (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26))
-  for (const { x, z } of wheelsOf(room, tokens)) round.push(lay(new PlaneGeometry(58, 40), x - 3, z + 2))
-  round.push(lay(new PlaneGeometry(330, 300), (room.cart.left + room.cart.right) / 2 - 14, -depth / 2))
+  const { wheel, cart } = room
+  for (const { x, z } of wheel ? castersOf(room) : wheelsOf(room, tokens)) round.push(lay(new PlaneGeometry(58, 40), x - 3, z + 2))
+  // The trays of a wheel hang near to the floor, in front of its axle and behind it.
+  round.push(wheel ? lay(new PlaneGeometry(400, 520), cart.left + ACROSS.width / 2 - 14, wheel.axle.z) : lay(new PlaneGeometry(330, 300), (cart.left + cart.right) / 2 - 14, -depth / 2))
   // The plate of the bell and the rosette of the hook lie on the wallpaper.
   const bell = behind(room, room.bell.x, room.bell.y, WALL_Z)
   round.push(new PlaneGeometry(52, 82).translate(bell.x - 2, bell.y + 9, WALL_Z + 0.5))
@@ -374,104 +372,12 @@ export function buildFootShades(room: Room, tokens: Tokens, more: readonly Buffe
   return merged
 }
 
+const castersOf = ({ cart }: Room) => [ACROSS.leg / 2, ACROSS.rightLeg + ACROSS.leg / 2].flatMap((x) => STAND.casters.map((z) => ({ x: cart.left + x, z })))
+
 function wheelsOf({ cart }: Room, tokens: Tokens) {
   const post = tokens['size.cart-post']
   return [cart.left, cart.right - post].flatMap((x) => [-post, -tokens['size.board-depth']].map((z) => ({ x: x + post / 2, z: z + post / 2 })))
 }
 
-/** The profiles of a tire and of the disc in it, in parts of the radius of the wheel: a flat tread, and a dish with a rim. */
-const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -0.25], [0.94, -0.19], [1, -0.1], [1, 0.1], [0.94, 0.19], [0.83, 0.25], [0.79, 0.22], [0.76, 0.26], [0.62, 0.27], [0.5, 0.2]] as const
-const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0.26, 0.15], [0.2, 0.24], [0, 0.26]] as const
-
-/** The slats of the cart go so far into the posts, with their round ends. */
-const SLAT_IN_MM = 4.5
-
 /** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
 export const CART_POST_MM = 11
-
-/** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
-export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
-  const wood = new SolidBuilder()
-  const brass = new SolidBuilder()
-  const rubber = new SolidBuilder()
-  const { cart, row, plank, floor } = room
-  const post = tokens['size.cart-post']
-  const depth = tokens['size.board-depth']
-  const radius = tokens['size.caster'] / 2
-  const low = floor + tokens['size.caster'] * CASTER_HEIGHT - 2
-  const top = plan.top + CART_POST_MM
-
-  for (const { x, z } of wheelsOf(room, tokens)) {
-    // The tire touches the floor.
-    const axle = floor + radius
-    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, axle, z))
-    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
-    for (let spoke = 0; spoke < 5; spoke++) {
-      const angle = (spoke / 5) * Math.PI * 2
-      brass.add(new SphereGeometry(radius * 0.09, 8, 6), at(x + Math.cos(angle) * radius * 0.34, axle + Math.sin(angle) * radius * 0.34, z + radius * 0.18), 0.35)
-    }
-    brass.add(new CylinderGeometry(radius * 0.13, radius * 0.13, radius * 1.05, 16), facing(x, axle, z))
-    // The round nut at the front end of the axle.
-    brass.add(turned([[radius * 0.2, 0], [radius * 0.2, 0.7], [radius * 0.15, 1.3], [0, 1.6]]), facing(x, axle, z + radius * 0.44 + 0.7))
-    // The fork holds the wheel at both sides and turns under a plate.
-    for (const side of [-1, 1]) {
-      brass.plate({ x: x - radius * 0.27, y: axle - radius * 0.27, z: z + side * radius * 0.44 - 0.8, width: radius * 0.54, height: radius * 1.57, depth: 1.6, bevel: 0.6, round: radius * 0.26, crown: 0.3 })
-    }
-    brass.block({ x: x - radius * 0.34, y: axle + radius * 1.24, z: z - radius * 0.56, width: radius * 0.68, height: 2, depth: radius * 1.12, bevel: 0.6, grain: 'x', seed: 6, crown: 0.2 })
-    brass.add(turned([[0, -1.6], [radius * 0.42, -1.6], [radius * 0.52, -0.9], [radius * 0.52, 0.3], [radius * 0.44, 0.9]]), at(x, low - 0.4, z))
-  }
-  for (const x of [cart.left, cart.right - post]) {
-    for (const z of [-post, -depth]) {
-      wood.block({ x, y: low, z, width: post, height: top - low, depth: post, bevel: 2, grain: 'y', seed: 401 + Math.round(x + z) })
-      // Brass at both ends of a post, and a turned ball on it.
-      for (const [y, rim] of [[low - 0.2, 7], [top - 9, 0]] as const) {
-        // Beside the post, the first book of a board touches it, so the brass is only a little wider there.
-        const [beside, wide] = [x === cart.left ? 0 : RIM_BESIDE_MM, RIM_BESIDE_MM]
-        brass.block({ x: x - (beside || 0.7), y, z: z - 0.7, width: post + 0.7 + wide, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
-        // The rolled rim where the cap ends on the wood.
-        brass.block({ x: x - (beside || 1.5), y: y + rim, z: z - 1.5, width: post + 1.5 + wide, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
-      }
-      brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]]), at(x + post / 2, top, z + post / 2))
-    }
-    // Slats at the sides keep the books on the cart.
-    for (let board = 0; board < plan.rows; board++) {
-      for (const share of [0.32, 0.62]) {
-        const y = plan.bottom + board * row + plank + share * (row - plank)
-        wood.block({ x: x + post / 2 - 2.5, y, z: -depth + post - SLAT_IN_MM, width: 5, height: 15, depth: depth - 2 * (post - SLAT_IN_MM), bevel: 1.4, grain: 'z', seed: 431 + board })
-      }
-      for (const z of [-post / 2]) addScrew(brass, x + post / 2, plan.bottom + board * row + plank / 2, z + post / 2, 1.9, x)
-    }
-  }
-  const bar = (y: number, z: number) => {
-    brass.add(new CylinderGeometry(2.6, 2.6, cart.right - cart.left - post, 24, 1), lying((cart.left + cart.right) / 2, y, z))
-    // A round flange where the bar goes into a post.
-    const flange = () => turned([[2.5, 2.8], [3.1, 2.6], [3.5, 1.6], [4.8, 1.1], [5.2, 0.4], [5.2, -0.2]].reverse() as [number, number][])
-    brass.add(flange(), lying(cart.right - post, y, z))
-    brass.add(flange(), at(cart.left + post, y, z).multiply(new Matrix4().makeRotationZ(-Math.PI / 2)))
-  }
-  // The books pass below the rails.
-  bar(plan.top + 5.7, -post / 2)
-  bar(plan.top + 5.7, -depth + post / 2)
-  return { wood: wood.build(), brass: brass.build(), rubber: rubber.build() }
-}
-
-const CART_PLANKS = 3
-/** The front edge of a board of the cart: a round nose above a bead. */
-const CART_LIP = [[-1, 0.02], [0.8, 0.03], [1.9, 0.08], [2.4, 0.17], [2.2, 0.27], [1.2, 0.34], [0.9, 0.39], [1.4, 0.43], [2.6, 0.48], [3.1, 0.6], [3.1, 0.82], [2.7, 0.93], [1.8, 0.985], [0, 1], [-3, 1]] as const
-
-/** The boards of the cart, which scroll when there are many. */
-export function buildCartBoards(room: Room, boards: number, tokens: Tokens) {
-  const wood = new SolidBuilder()
-  const { cart, row, plank } = room
-  const depth = tokens['size.board-depth']
-  for (let board = 0; board < boards; board++) {
-    const y = -(board + 1) * row
-    // Three planks with a thin joint between them.
-    const all = depth - 5.6
-    for (let part = 0; part < CART_PLANKS; part++) {
-      wood.block({ x: cart.boardLeft - 2, y, z: -depth + 2 + (part * all) / CART_PLANKS, width: cart.boardWidth + 4, height: plank, depth: all / CART_PLANKS - (part + 1 < CART_PLANKS ? 0.5 : 0), bevel: 1, grain: 'x', seed: 451 + board * 3 + part })
-    }
-    wood.molding(CART_LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), cart.boardLeft, cart.boardLeft + cart.boardWidth, 471 + board)
-  }
-  return { wood: wood.build() }
-}

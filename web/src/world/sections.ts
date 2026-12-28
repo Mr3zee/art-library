@@ -1,5 +1,4 @@
 import { getCartRowId, type BookcaseView, type RowView } from 'art-library-client'
-import type { Area } from './books/Actor.ts'
 import type { Room } from './room.ts'
 
 export const CART = getCartRowId()
@@ -38,18 +37,20 @@ export interface Hit {
   offsetMm: number
 }
 
-export type Scrolls = Record<Area, number>
-
-/** The board at a point of the plane of the bookcase front, or `null` beside the furniture. */
-export function locate(room: Room, plan: Shelving, cart: { boards: number; top: number; bottom: number }, x: number, y: number, scrolls: Scrolls): Hit | null {
+/**
+ * The board at a point of the plane where the boards there stand, or `null` beside the furniture.
+ *
+ * @param cart the space of the wishlist, and the number of its board at a height
+ * @param scroll the way of the boards of the bookcase
+ */
+export function locate(room: Room, plan: Shelving, cart: { boards: number; top: number; bottom: number; boardAt: (y: number) => number }, x: number, y: number, scroll: number): Hit | null {
   const slack = (room.cart.left - room.bookcase.right) * 0.35
   if (x > room.cart.left - slack && x < room.cart.right + slack && y < cart.top + slack && y > cart.bottom - slack * 2) {
-    const board = Math.floor((cart.top - y + scrolls.cart) / room.row)
-    return { rowId: CART, board: Math.min(cart.boards - 1, Math.max(0, board)), offsetMm: x - room.cart.boardLeft }
+    return { rowId: CART, board: Math.min(cart.boards - 1, Math.max(0, cart.boardAt(y))), offsetMm: x - room.cart.boardLeft }
   }
   const { opening } = room
   if (x < opening.left - slack || x > opening.right + slack || y > opening.top + slack || y < opening.bottom - slack) return null
-  const inside = Math.max(0, Math.min(opening.top - opening.bottom - 1, opening.top - y)) + scrolls.bookcase
+  const inside = Math.max(0, Math.min(opening.top - opening.bottom - 1, opening.top - y)) + scroll
   const board = Math.floor(inside / room.row)
   const bay = room.bays.reduce((best, each, index) => {
     const middle = (each.left + each.right) / 2

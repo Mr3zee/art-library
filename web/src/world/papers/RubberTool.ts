@@ -10,7 +10,7 @@ import { placeOnScreen, type PaperStage } from './Papers.ts'
 import { RubberCrumbs } from './RubberCrumbs.ts'
 import { ease, HELD, mix, RubberRows, type RubberPlace, type RubberPose } from './rubberRows.ts'
 import { buildRubber, buildSleeve, OUTLINE, RUBBER, WORN } from './rubberForm.ts'
-import { PAGE_Z } from './StampTool.ts'
+import { PAGE_Z } from '../depths.ts'
 
 /** The hand lifts the rubber so far on its way. */
 const LIFT_MM = 15

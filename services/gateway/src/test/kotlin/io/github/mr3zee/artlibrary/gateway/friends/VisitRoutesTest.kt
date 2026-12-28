@@ -111,8 +111,9 @@ private fun page(vararg all: SharedItem, change: FriendLibraryPage.Builder.() ->
     })
 }
 
-private fun item(itemId: String) = SharedItem {
+private fun item(itemId: String, change: SharedItem.Builder.() -> Unit = {}) = SharedItem {
     id = itemId
+    change()
     record = SharedItem.Record.Edition(SharedEdition { title = itemId })
 }
 
@@ -176,7 +177,7 @@ class VisitRoutesTest {
                 review = "Slow"
             }
         }
-        val visits = FakeVisits(page(full, item("i2")) {
+        val visits = FakeVisits(page(full, item("i2") { tray = 3 }) {
             library = SharedLibraryHeader {
                 ownerDisplayName = "Kim"
                 wings = listOf(SharedWing.BOOKS, SharedWing.UNRECOGNIZED(9), SharedWing.GAMES)
@@ -233,7 +234,7 @@ class VisitRoutesTest {
                     reads = listOf(VisitedRead("2024", 35, "Good"), VisitedRead()),
                     opinion = VisitedOpinion(16, "Slow"),
                 ),
-                VisitedItem("i2", VisitedEdition("i2")),
+                VisitedItem("i2", VisitedEdition("i2"), tray = 3),
             ),
             nextPage = "__4",
         )

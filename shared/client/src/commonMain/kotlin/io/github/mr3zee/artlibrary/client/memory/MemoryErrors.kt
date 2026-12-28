@@ -12,7 +12,7 @@ import io.github.mr3zee.artlibrary.domain.ValidationError
 internal fun fail(status: Int, code: ApiErrorCode, message: String, reason: ApiErrorReason? = null, values: ApiErrorValues? = null): Nothing =
     throw GatewayException(message, status, ApiError(code, message, reason, values))
 
-internal fun badRequest(message: String): Nothing = fail(400, ApiErrorCode.BAD_REQUEST, message)
+internal fun badRequest(message: String, reason: ApiErrorReason? = null): Nothing = fail(400, ApiErrorCode.BAD_REQUEST, message, reason)
 
 internal fun notFound(message: String): Nothing = fail(404, ApiErrorCode.NOT_FOUND, message)
 

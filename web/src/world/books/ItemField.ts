@@ -14,7 +14,8 @@ import type { ItemKind, ItemSize } from './itemKind.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
 import { belowOf, frontOf, positionOf, spaceOf } from './positions.ts'
-import type { Ledge, Rack } from './racks.ts'
+import type { Ledge } from '../objects/wheelPlan.ts'
+import type { Rack } from './racks.ts'
 import { hasGap, moveRow, stayers, type RowBook, type Sides } from './rowSpace.ts'
 import { BEFORE_CRATE_MM, FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
@@ -882,6 +883,8 @@ export class ItemField {
       const next = waiting.find(({ isMany }) => !isMany) ?? waiting.find(({ place }) => this.boards.isInView(place)) ?? waiting[0]
       if (!next || (this.isBlocked && !next.isMany) || !(next.drawer.platform ? this.counterLift?.run.isFree : this.isOut(next.drawer)) || this.isCardWaiting() || !this.isCardAway()) break
       const { place, drawer, isMany, since } = next
+      // The rest of a list lets the thing on the platform go first, so the furniture turns to its board one time and not after each book.
+      if (!drawer.platform && [...this.moving].some((actor) => actor.isOnLift && actor.place.area === place.area)) break
       const { book } = place
       // Books that wait for a free way across the shelves go before the next new one.
       if (!prefersReducedMotion() && (this.shuffle?.time === 0 || !this.isWayFree(0, false) || [...this.actors.values()].some((actor) => actor.isOver(drawer)))) break
@@ -1052,11 +1055,11 @@ export class ItemField {
     return (actor.isBackFromCrate ? [actor.end] : [actor.pose, actor.end]).every(({ y }) => y > bottom - 1 && y + actor.size.height < top + 1)
   }
 
-  /** The boards have the place of the book in the opening. */
+  /** The place of the book is in the view, and the book can go there. */
   private isShownWhole(actor: Actor): boolean {
-    const { top, bottom } = this.boards.racks[actor.place.area].opening
+    const { place: { area, board }, size: { height } } = actor
     const floor = this.floorOf(actor.place)
-    return actor.isCut || (floor > bottom - 1 && floor + actor.size.height < top + 1)
+    return actor.isCut || this.boards.racks[area].showsWhole(board, this.boards.positionOf(area), floor, floor + height)
   }
 
   /**
@@ -1070,9 +1073,19 @@ export class ItemField {
     const { area } = actor.place
     if (!this.isStill(area) && !this.isHeld(area)) return false
     const served = this.served.get(area)
+    // The furniture would turn to the thing on the platform and back again before this thing can go.
+    if (actor.isOnLift && !this.isShownWhole(actor) && this.isServingOther(actor)) return false
     const isFree = !served || served === actor || this.actors.get(served.place.book.itemId) !== served || !served.isEmerging || served.isGoingAcross || (served.isAtDrawer && !actor.isAtDrawer)
     if (isFree) this.served.set(area, actor)
     return this.isShownWhole(actor) || (isFree && this.onHidden(actor.place))
+  }
+
+  /** A new book that already left the drawer waits for another board of the same furniture. A book that needs the place of the open flaps doesn't count. */
+  private isServingOther(actor: Actor): boolean {
+    return [...this.moving].some((other) => {
+      if (other === actor || !other.isEmerging || other.isFromLift || other.isGoingAcross || other.place.area !== actor.place.area) return false
+      return !other.isAtDrawer || (other.drawerRegion !== null && this.isLiftClear(other.drawerRegion))
+    })
   }
 
   /** Books come out of the boards of this furniture or go to them. The boards wait for them. */
@@ -1433,6 +1446,10 @@ export class ItemField {
   }
 
   /** The place of a board in the room. */
+  get racks(): Readonly<Record<Area, Rack>> {
+    return this.boards.racks
+  }
+
   ledgeOf(place: Pick<Place, 'area' | 'board'>): Ledge {
     return this.boards.ledgeOf(place)
   }
@@ -1441,12 +1458,16 @@ export class ItemField {
     return this.ledgeOf(place).y
   }
 
-  /** The depth where a book of a board can go to the side on its way to the reader. A book of the cart passes the crate at once. */
+  /** The depth where a book of a board can go to the side on its way to the reader, while the boards stand still. A book of the cart passes the crate at once. */
   clearOf(itemId: string): number {
     const place = this.boards.of(itemId)
     if (!place) return FRONT_MM
-    const { left, right } = this.spaceOf(place)
-    return Math.max(place.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM, this.boards.clearAt(left, right))
+    return Math.max(place.area === 'cart' ? BEFORE_CRATE_MM : 0, this.boards.racks[place.area].depth + FRONT_MM)
+  }
+
+  /** The depth in front of the furniture between two places, also while its boards move. */
+  clearAt(left: number, right: number): number {
+    return this.boards.clearAt(left, right)
   }
 
   private clearBetween(actor: Actor, from: Pose, to: { x: number; y: number }): number {
@@ -1456,8 +1477,9 @@ export class ItemField {
 
   /** The first lane in front of the furniture where the book is, where it goes, and between them. */
   private leastLane(actor: Actor): number {
-    const { pose, place, mode, handGoal } = actor
-    return firstLane(this.clearBetween(actor, pose, mode === 'hand' ? handGoal : { x: place.x, y: pose.y }))
+    const { pose, place, handGoal } = actor
+    // A book that the hand just let go is on its way to its place, and the hand can be beside the wheel at that moment.
+    return firstLane(this.clearBetween(actor, pose, actor === this.held ? handGoal : { x: place.x, y: pose.y }))
   }
 
   private uploadMatrices() {

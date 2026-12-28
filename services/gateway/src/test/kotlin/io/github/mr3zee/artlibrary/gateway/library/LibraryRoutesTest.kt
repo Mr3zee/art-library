@@ -756,6 +756,8 @@ class LibraryRoutesTest {
             ADD_TO_BOOKS to """{"recordId":"e"}""",
             ADD_TO_BOOKS to ADD_ITEM.replace("SHELF", "BOX"),
             "PUT /items/i/place" to """{"target":{"place":{"type":"CART"},"index":-1}}""",
+            "PUT /items/i/place" to """{"target":{"place":{"type":"CART"},"index":0,"tray":{"number":-1}}}""",
+            "PUT /items/i/place" to """{"target":{"place":{"type":"SHELF","shelfId":"s"},"index":0,"tray":{"number":0}}}""",
             "PUT /items/i/status" to """{"status":{"type":"BUILT_IN","status":"NEW"}}""",
             "PUT /items/i/status" to """{"status":null}""",
             "PUT /items/i/format" to "{}",
@@ -854,7 +856,7 @@ class LibraryRoutesTest {
                 },
             )
             shelfOrder = ShelfOrder { shelfIds = listOf("s") }
-            cart = Cart {}
+            cart = Cart { itemIds = listOf("j"); trays = listOf(4) }
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
             crate = protoCrate
         }
@@ -867,20 +869,21 @@ class LibraryRoutesTest {
                     removedItemIds = listOf("old"),
                     shelves = listOf(ApiShelf("s", "S", listOf("i"))),
                     shelfOrder = listOf("s"),
-                    // An empty cart is a change, an absent cart is not.
-                    cart = emptyList(),
+                    cart = listOf("j"),
+                    cartTrays = listOf(4),
                     customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
                     crate = apiCrate,
                 ),
                 client.send("DELETE /items/old").read(),
             )
         }
-        // An empty crate is a change too.
+        // An empty cart and an empty crate are a change, and an absent one is not.
         testGateway(library = FakeLibrary(LibraryChange {
             wing = Wing.BOOKS
+            cart = Cart {}
             crate = Crate {}
         })) {
-            assertEquals(ApiLibraryChange(DomainWing.BOOKS, revision = 0, crate = emptyList()), client.send("DELETE /items/old").read())
+            assertEquals(ApiLibraryChange(DomainWing.BOOKS, revision = 0, cart = emptyList(), cartTrays = emptyList(), crate = emptyList()), client.send("DELETE /items/old").read())
         }
     }
 
@@ -894,7 +897,7 @@ class LibraryRoutesTest {
                     itemIds = listOf("i")
                 },
             )
-            cart = Cart { itemIds = listOf("j") }
+            cart = Cart { itemIds = listOf("j"); trays = listOf(4) }
             items = listOf(fullItem, cartItem)
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
             revision = 4
@@ -906,6 +909,7 @@ class LibraryRoutesTest {
                 wing = DomainWing.BOOKS,
                 shelves = listOf(ApiShelf("s", "S", listOf("i"))),
                 cart = listOf("j"),
+                cartTrays = listOf(4),
                 items = listOf(apiFullItem, apiCartItem),
                 customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
                 // The catalog doesn't have the edition of the item on the cart.

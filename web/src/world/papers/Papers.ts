@@ -6,6 +6,7 @@ import { smooth } from '../books/pose.ts'
 import { LENS } from '../CameraRig.ts'
 import { cutOut, outlineOf, type Placement, type Point } from './cutOut.ts'
 import type { Rect } from './rect.ts'
+import { LOW_Z } from '../depths.ts'
 
 /** Where the middle of a paper is on the window, in CSS pixels. */
 export interface ScreenPose {
@@ -94,8 +95,6 @@ export interface PaperStage {
   onChange: () => void
 }
 
-/** A paper behind this depth is where the books move: an index card at the doors, or a label in front of the reader. */
-const LOW_Z = 200
 /** Such a paper goes to this depth when books move behind it. It is in front of all lanes and behind the slip. */
 const NEAR_Z = 1115
 /** The thread of an index card goes so far below the card, in its units. */

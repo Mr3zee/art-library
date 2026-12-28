@@ -34,19 +34,31 @@ With many books, the bookcase shows only a part of your shelves. The lever moves
 | Finger | Swipe up or down. |
 | Keyboard | Page Up and Page Down, wherever you are |
 
-The cart has a small lever of its own.
+The wishlist wheel has a crank, see [Turn the wheel](#turn-the-wheel).
 
-## The wishlist cart {objects: Library cart next to the bookcase}
+## The wishlist wheel {objects: Reading wheel of the wishlist}
 
-The cart holds books that you want and don't have yet. You add a book to it from the [card catalog](add-books.md). When you get the book, drag it from the cart to a shelf. Then it is a part of your library.
+The wheel holds books that you want and don't have yet. Its trays hang between two large wheels, and two trays stand in front of you. You add a book to it from the [card catalog](add-books.md). When you get the book, drag it from the wheel to a shelf. Then it is a part of your library.
 
-![The wooden cart with the sign Wishlist and six books on its upper board.](cart.webp "The cart with a wishlist")
+![Two trays with books between two large wooden wheels, with the sign Wishlist between the trays and a crank at the right side.](wheel.webp "The wheel with a wishlist")
 
-A book on the cart has no status, no ratings, and no reads, because you don't have it yet. It can have a [private note](library-card.md#the-private-note).
+A book on the wheel has no status, no ratings, and no reads, because you don't have it yet. It can have a [private note](library-card.md#the-private-note).
 
-## The sign on the cart {objects: Standing sign on the cart}
+Each book stays on its tray until you move it. When you take one away, the gap stays. When you put a book on a full tray, the last book of this tray goes to the next one. If that tray is full too, the wheel gets a new tray between the two.
 
-The sign says "Wishlist". A book that you have read can't go back to the cart, because its card would lose your words. When you try, the sign turns and tells you why. The book goes back to its shelf.
+### Turn the wheel {objects: Crank, scale, and counter of the wheel}
+
+With many books, the front trays show only a part of your wishlist. Turn the wheel, and the next tray comes to the front. The wheel always stops at a whole tray. The counter below the crank shows where you are.
+
+| With | Turn the wheel |
+|---|---|
+| Mouse | Turn the mouse wheel over the trays, or pull the crank up or down. |
+| Finger | Swipe up or down over the trays. |
+| Keyboard | Go to the crank with Tab, and press Up or Down |
+
+## The sign on the wheel {objects: Sign on the axle of the wheel}
+
+The sign says "Wishlist". A book that you have read can't go back to the wheel, because its card would lose your words. When you try, the sign turns and tells you why. The book goes back to its shelf.
 
 ## The lamp {objects: Hanging lamp}
 
@@ -71,11 +83,11 @@ When something goes wrong, a note hangs above the bookcase. It says what happene
 
 ## The bell on the wall {objects: Small bell with a red felt hood on the wall}
 
-A small bell with a red felt hood hangs between the bookcase and the cart. Press it to switch the sounds of the room off or on. The bell with the felt cap in the [drawer of the desk](#the-drawer-of-the-desk) does the same.
+A small bell with a red felt hood hangs between the bookcase and the wheel. Press it to switch the sounds of the room off or on. The bell with the felt cap in the [drawer of the desk](#the-drawer-of-the-desk) does the same.
 
 ## The feather duster {objects: Feather duster on a hook}
 
-The duster tidies one shelf. It hangs on a hook between the bookcase and the cart. [Tidy up a shelf](shelves.md#tidy-up-a-shelf) has the steps.
+The duster tidies one shelf. It hangs on a hook between the bookcase and the wheel. [Tidy up a shelf](shelves.md#tidy-up-a-shelf) has the steps.
 
 ## The spare label holders {objects: Spare label holders on the wall}
 

@@ -33,11 +33,9 @@ import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
 import { FRONT_WALL_MM, frontTrait, panelSize, TRAY } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
+import { clearInTurn, READING_Z, TABLE_Z } from '../depths.ts'
 
 /** The depth of the strip and of the cards. */
-const READING_Z = 250
-/** The back of the case is in front of the veil, which makes the room dark. */
-const TABLE_Z = 104
 /** The first part of the way is straight out of the row. A case of the crate goes up to its rim first. */
 const OUT_WAY = 0.45
 const UP_WAY_OF_CRATE = 0.24
@@ -649,7 +647,7 @@ export class OpenCase implements OpenItem {
     box.position.set(
       mix(start.x - up * Math.tan(start.lean), target.x, turn),
       mix(start.y + up, target.y, turn),
-      Math.max(mix(before, front, turn), turn > 0 && turn < 1 ? mix(before, near + depth * deep, Math.min(1, turn * 8)) : -Infinity),
+      Math.max(mix(before, front, turn), turn > 0 && turn < 1 ? mix(before, clearInTurn(near, turn) + depth * deep, Math.min(1, turn * 8)) : -Infinity),
     )
     box.scale.set(wide, wide, deep)
     if (this.cases.length > 1) this.placeOther(plan, out, turn, scale, front, near)
@@ -691,7 +689,7 @@ export class OpenCase implements OpenItem {
     if (field.isInView(itemId)) return field.poseOf(itemId)
     const level = this.levelOf(plan)
     const { x, y } = this.hand.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
-    return { x, y, z: BEFORE_CRATE_MM + size.depth, yaw: 0, tip: 0, lean: 0 }
+    return { x, y, z: TABLE_Z + size.depth, yaw: 0, tip: 0, lean: 0 }
   }
 
   /** The closed case at the left side. It comes with the open one, and both change their places for a season of the other one. */

@@ -66,6 +66,7 @@ import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.Tray
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.Venue
@@ -136,10 +137,18 @@ fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {
     review?.let { this.review = it }
 }
 
-fun target(place: Place, index: Int, pose: Pose? = null) = Target {
+fun target(place: Place, index: Int, pose: Pose? = null, tray: Tray? = null) = Target {
     this.place = place
     this.index = index
     pose?.let { this.pose = it }
+    tray?.let { this.tray = it }
+}
+
+/** @param crossing the last items of the tray that go to the next one */
+fun tray(number: Int, opened: Int? = null, crossing: List<String> = emptyList()) = Tray {
+    this.number = number
+    opened?.let { this.opened = it }
+    crossingItemIds = crossing
 }
 
 val STANDING = Pose { kind = Pose.Kind.Standing(Standing {}) }
@@ -195,20 +204,21 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         itemKind: ItemKind = kindOf(ownWing),
         pose: Pose? = null,
         shownEdition: GameCopy? = null,
+        tray: Tray? = null,
     ): AddItemResponse =
         service.addItem(AddItemRequest {
             accountId = account
             kind = itemKind
             recordId = record
-            target = target(place, index, pose)
+            target = target(place, index, pose, tray)
             shownEdition?.let { edition = it }
         })
 
-    suspend fun moveItem(item: String, place: Place, index: Int, pose: Pose? = null): LibraryChange =
+    suspend fun moveItem(item: String, place: Place, index: Int, pose: Pose? = null, tray: Tray? = null): LibraryChange =
         service.moveItem(MoveItemRequest {
             accountId = account
             itemId = item
-            target = target(place, index, pose)
+            target = target(place, index, pose, tray)
         }).change
 
     suspend fun removeItem(item: String): LibraryChange = service.removeItem(RemoveItemRequest {
@@ -477,6 +487,7 @@ data class ClientLibrary(
     val crate: List<CratedItem>,
     val oldShelves: List<OldShelf>,
     val cutStatuses: List<CutStatus>,
+    val trays: List<Int>,
 ) {
     constructor(library: GetLibraryResponse) : this(
         wing = library.wing,
@@ -488,8 +499,11 @@ data class ClientLibrary(
         crate = library.crate.items,
         oldShelves = library.oldShelves.shelves,
         cutStatuses = library.cutStatuses.statuses,
+        trays = library.cart.trays,
     ) {
         assertEquals(items.size, library.items.size)
+        assertEquals(cart.size, trays.size)
+        assertEquals(trays.sorted(), trays)
         assertEquals((shelves.flatMap { it.itemIds } + cart).sorted(), items.keys.sorted())
         assertTrue(crate.all { it.item.id !in items && it.item.place.kind is Place.Kind.Crate })
     }
@@ -509,6 +523,7 @@ data class ClientLibrary(
             crate = if (change.presence.hasCrate) change.crate.items else crate,
             oldShelves = if (change.presence.hasOldShelves) change.oldShelves.shelves else oldShelves,
             cutStatuses = if (change.presence.hasCutStatuses) change.cutStatuses.statuses else cutStatuses,
+            trays = if (change.presence.hasCart) change.cart.trays else trays,
         )
     }
 }

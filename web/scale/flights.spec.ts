@@ -49,13 +49,13 @@ test('the books of a list go through nothing on their way to the cart', async ({
   await page.getByRole('button', { name: /a list/i }).first().click()
   await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: LIST }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
-  await choice(page, /on the (wishlist )?cart/i).click()
+  await choice(page, /on the (wishlist )?wheel/i).click()
   // The books come with the answers of the server, and the last one leaves the drawer after its answer.
   await page.waitForFunction((count) => {
     const { known } = window as unknown as { known: Set<string> }
     return [...window.room.boards.keys()].filter((itemId) => !known.has(itemId)).length === count && !window.room.engine.hasBooksInDrawer
   }, LIST, { timeout: within(listMs(LIST), LIST_FRAMES) })
-  await expect(announced(page)).toHaveText(`On the wishlist cart: ${String(LIST)} new books.`)
+  await expect(announced(page)).toHaveText(`On the wishlist wheel: ${String(LIST)} new books.`)
   await rest(page)
   const out = await there()
   expect(out.contacts).toEqual([])

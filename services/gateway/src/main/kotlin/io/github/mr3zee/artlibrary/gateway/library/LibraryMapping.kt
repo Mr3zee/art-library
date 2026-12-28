@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.library
 
 import com.google.protobuf.kotlin.toInstant
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
@@ -10,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
@@ -42,6 +44,7 @@ import io.github.mr3zee.artlibrary.library.v1.FaceOut
 import io.github.mr3zee.artlibrary.library.v1.NewStack
 import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.Tray
 import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -93,6 +96,7 @@ internal fun ProtoLibraryChange.toApi() = LibraryChange(
     shelves = shelves.map { it.toApi() },
     shelfOrder = if (presence.hasShelfOrder) shelfOrder.shelfIds else null,
     cart = if (presence.hasCart) cart.itemIds else null,
+    cartTrays = if (presence.hasCart) cart.trays else null,
     customStatuses = if (presence.hasCustomStatuses) customStatuses.statuses.map { it.toApi() } else null,
     crate = if (presence.hasCrate) crate.toApi() else null,
     oldShelves = if (presence.hasOldShelves) oldShelves.toApi() else null,
@@ -220,6 +224,8 @@ internal fun ItemTarget.toProto(): Target {
     val validIndex = validPosition(index)
     val protoPose = pose?.toProto()
     if (protoPose != null && place !is ItemPlace.OnShelf) badRequest("Only an item on a shelf stands or lies.")
+    val protoTray = tray?.toProto()
+    if (protoTray != null && place != ItemPlace.Cart) badRequest("Only an item on the wishlist has a tray.", ApiErrorReason.WRONG_TRAY)
     val protoKind = when (val place = place) {
         ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
         is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
@@ -229,6 +235,16 @@ internal fun ItemTarget.toProto(): Target {
         place = Place { kind = protoKind }
         index = validIndex
         protoPose?.let { pose = it }
+        protoTray?.let { tray = it }
+    }
+}
+
+private fun ItemTray.toProto(): Tray {
+    val target = this
+    return Tray {
+        number = validPosition(target.number)
+        target.opened?.let { opened = it }
+        crossingItemIds = target.crossingItemIds
     }
 }
 

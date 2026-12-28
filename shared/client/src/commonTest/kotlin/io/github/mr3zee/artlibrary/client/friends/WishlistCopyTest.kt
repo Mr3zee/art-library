@@ -214,8 +214,8 @@ class WishlistCopyTest {
         }
         val failed = assertIs<CopyResult.NotPlaced>(copy(visited, library = broken))
         val copy = WishlistCopy(gateway.books, gateway.library, NoVisits)
-        assertIs<CopyResult.Added>(copy.place(failed.edition))
-        assertEquals(CopyResult.AlreadyInLibrary, copy.place(failed.edition))
+        assertIs<CopyResult.Added>(copy.place(failed.edition, gateway.library.getLibrary()))
+        assertEquals(CopyResult.AlreadyInLibrary, copy.place(failed.edition, gateway.library.getLibrary()))
     }
 
     private val notFound = GatewayException("No", 404, ApiError(ApiErrorCode.EDITION_NOT_FOUND, "No"))

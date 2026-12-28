@@ -57,8 +57,16 @@ internal class VisitedRooms {
             editions = known.values.mapNotNull { it.edition },
             revision = 0,
             records = known.values.mapNotNull { it.record },
+            cartTrays = room.trays(),
         )
     }
+}
+
+/** The trays of the friend's wheel. Empty when the friend's instance sends no numbers, or wrong ones: then the items fill the trays without a gap. */
+private fun VisitedLibrary.trays(): List<Int> {
+    val trays = items.associate { it.id to it.tray }
+    val numbers = cart.orEmpty().mapNotNull(trays::get)
+    return numbers.takeIf { it.size == cart?.size && it == it.sorted() }.orEmpty()
 }
 
 /** The own library has an ID for each stack. Here it is the ID of the item at the bottom, so it tells the visitor nothing new. */

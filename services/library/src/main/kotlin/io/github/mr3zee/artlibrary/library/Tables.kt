@@ -154,6 +154,9 @@ internal object ItemTable : WingTable("item") {
     val stackId = uuid("stack_id").nullable()
     val faceOut = bool("face_out").databaseGenerated()
 
+    /** The tray of the reading wheel. Only for an item on the wishlist, and then always. */
+    val tray = integer("tray").nullable()
+
     /** Only for a game: the edition whose case is on the shelf. */
     val edition = GameCopyColumns(this, platform = "edition_platform", case = "edition_case", prefix = "edition_")
 

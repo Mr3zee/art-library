@@ -24,4 +24,6 @@ export const KNOWN_ROUNDS: readonly KnownRound[] = [
   { rule: 'a book from the crate lands with its group while the doors wait', books: 0, seed: 13, rounds: 3, haste: 0 },
   { rule: 'a book on its way into the crate comes into it before it falls', books: 0, seed: 17, rounds: 3, haste: 0 },
   { rule: 'the boards open for the lean of a falling book', books: 2000, seed: 13, rounds: 7, haste: 0 },
+  { rule: 'a book that the hand lets go beside the wheel comes in front of the trays first', books: 0, seed: 4, rounds: 4, haste: 0 },
+  { rule: 'the wheel hides its trays for a new one only after the book from the drawer landed', books: 2000, seed: 2, rounds: 7 },
 ]

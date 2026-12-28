@@ -1,8 +1,7 @@
 import type { ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
+import { READING_Z } from '../depths.ts'
 
-/** In front of the pages of the open book, and behind the slip. */
-export const CARD_Z = 330
 const MARGIN = 12
 
 /** Where a card of this size comes to the reader. It stays near its slits and inside the window. */
@@ -17,4 +16,4 @@ export function placeCard(slot: Rect, least: { width: number; height: number }):
 export const middleOf = ({ left, top, width, height }: Rect) => ({ x: left + width / 2, y: top + height / 2 })
 
 /** The pose of a card in its slits. A card in the hand is higher than its slits, so its lower part is still behind the page. At this depth, it is in front of the paper of the pocket. */
-export const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262.5, peek: Math.min(1, slot.height / ((slot.width / width) * height)) })
+export const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: READING_Z + 12.5, peek: Math.min(1, slot.height / ((slot.width / width) * height)) })

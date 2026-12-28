@@ -1,5 +1,6 @@
 import type { Tokens } from '../../design/schema.ts'
 import type { Room } from '../room.ts'
+import { trayAt } from './wheelPlan.ts'
 
 export const DRAWER_GAP = 4
 
@@ -35,9 +36,13 @@ export interface CartPlan {
   bottom: number
 }
 
-/** The cart always has the same boards, also when it has only a few books. */
+/** The cart always has the same boards, also when it has only a few books. For a wheel, the space is the one of the trays in front. */
 export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
-  const { rows } = room.cart
+  const { cart: { rows }, wheel } = room
+  if (wheel) {
+    const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, rows - 1, 0)]
+    return { rows, boards: Math.max(rows, boards), bottom: lower.y - wheel.board.thickness, top: upper.y + room.space }
+  }
   const bottom = room.floor + tokens['size.caster'] * CASTER_HEIGHT
   return { rows, boards: Math.max(rows, boards), bottom, top: bottom + rows * room.row }
 }

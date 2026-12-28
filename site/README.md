@@ -8,7 +8,7 @@ The public site has two parts: "Use your library" for readers and "Run an instan
 | Preview, with a new build after each change | `pnpm dev`, or `PORT=5433 pnpm dev` |
 | Build into `dist` | `pnpm build` |
 | Build, and run all checks | `pnpm test` |
-| Take the pictures again | `pnpm site:shoot` in `web/`. With names, only these: `pnpm site:shoot rating cart`. |
+| Take the pictures again | `pnpm site:shoot` in `web/`. With names, only these: `pnpm site:shoot rating wheel`. |
 
 ## Files
 
@@ -40,7 +40,7 @@ description: After this page, you can name, move, sort, and remove your shelves.
 | Form | Result |
 |---|---|
 | `[Backup](../run/backup.md#restore-a-backup)` | A link. The build and the check find a wrong one. |
-| `![Text for a reader who can't see it](cart.webp "Caption")` | A picture from `images/` |
+| `![Text for a reader who can't see it](wheel.webp "Caption")` | A picture from `images/` |
 | `> [!NOTE]`, `[!TIP]`, `[!WARNING]`, `[!COMING]` | An index card. "Coming" is for a thing that doesn't work yet. |
 | `## The lamp {objects: Hanging lamp}` | The section explains this object of the tables in `docs/product.md`. Use a semicolon between two objects. |
 | ```` ```yaml file=deploy/proxies/nginx.yaml ```` | A file of the repository, so the example can't get old |

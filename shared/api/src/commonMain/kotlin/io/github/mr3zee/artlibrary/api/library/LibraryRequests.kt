@@ -14,9 +14,22 @@ import kotlinx.serialization.Serializable
  * @property index the position in the list after the request, from 0. For a move inside one list, it
  * refers to the list without the item. An index after the end of the list means the end of the list.
  * @property pose only for a shelf. `null`: an item keeps how it stands or lies, and a new item stands.
+ * @property tray only for the wishlist. `null`: the tray of the item before it, or of the item after it at the start of the list.
  */
 @Serializable
-data class ItemTarget(val place: ItemPlace, val index: Int, val pose: ItemPose? = null)
+data class ItemTarget(val place: ItemPlace, val index: Int, val pose: ItemPose? = null, val tray: ItemTray? = null)
+
+/**
+ * The tray of the wishlist for an item (P-235). The client decides it, because the server doesn't know how wide a thing is. The request fails with
+ * `SHELF_CHANGED` when the numbers or the items don't fit the wishlist of the server.
+ *
+ * @property number the number after the request, from 0. At most one more than the last tray.
+ * @property opened a new empty tray comes in with this number, and all trays from there on get the next number. It is [number], or the next one for the
+ *   crossing items.
+ * @property crossingItemIds the last items of a full tray, in their order. They go to the start of the next tray.
+ */
+@Serializable
+data class ItemTray(val number: Int, val opened: Int? = null, val crossingItemIds: List<String> = emptyList())
 
 /** How the user puts an item on a shelf (P-140, P-158). [LibraryItem.stackId] and [LibraryItem.faceOut] have the result. */
 @Serializable

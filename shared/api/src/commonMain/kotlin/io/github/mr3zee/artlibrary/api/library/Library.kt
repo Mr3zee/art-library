@@ -45,6 +45,11 @@ data class Library(
     val cutStatuses: List<CutStatus> = emptyList(),
     /** The same as [editions] for the films, the series, and the games. */
     val records: List<MediaRecord> = emptyList(),
+    /**
+     * The number of the tray of each item of [cart], in the same order (P-235). The first tray is 0, and the numbers never go down. A tray without an
+     * item is empty.
+     */
+    val cartTrays: List<Int> = emptyList(),
 )
 
 /**

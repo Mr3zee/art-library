@@ -142,7 +142,7 @@ class CopyStore(
             if (edition == null) copier.copy(friendId, item, own, target)
             else if (own.items.any { it.recordId == edition.id }) CopyResult.AlreadyInLibrary
             else if (own.isInCrate(edition)) CopyResult.InCrate
-            else copier.place(edition, target)
+            else copier.place(edition, own, target)
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
             return outcome(CopyKind.FAILED, problem = e.toProblem())

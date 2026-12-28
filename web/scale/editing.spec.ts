@@ -372,7 +372,7 @@ test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }
   await page.locator(`[data-object="${await labelOf(page, 'Classics')}"]`).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Move the shelf one place earlier' }).press('Enter')
-  await expect.poll(order).toEqual(['Classics', 'Other worlds', 'Ideas', 'Wishlist cart'])
+  await expect.poll(order).toEqual(['Classics', 'Other worlds', 'Ideas', 'Wishlist wheel'])
   await page.keyboard.press('Escape')
   await expectSound(page)
 
@@ -383,7 +383,7 @@ test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }
   await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 })
   await page.mouse.move(to.x, to.y, { steps: 6 })
   await page.mouse.up()
-  await expect.poll(order).toEqual(['Other worlds', 'Ideas', 'Classics', 'Wishlist cart'])
+  await expect.poll(order).toEqual(['Other worlds', 'Ideas', 'Classics', 'Wishlist wheel'])
   await expectSound(page)
 })
 

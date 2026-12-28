@@ -4,13 +4,14 @@ import { test } from 'node:test'
 import { parseDesign } from '../design/validate.ts'
 import { frameRoom, nearestStop } from './framing.ts'
 import { createRoom } from './room.ts'
+import { BOOK_WHEEL } from './objects/wheelPlan.ts'
 
 const design = new URL('../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(design, 'utf8')))
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL)
 
 void test('a wide window shows the whole room', () => {
-  for (const [width, height] of [[1150, 650], [1000, 600], [1300, 700], [1440, 900], [1920, 1080], [2560, 1100], [3440, 1440], [1000, 420]] as const) {
+  for (const [width, height] of [[1150, 650], [1060, 600], [1300, 700], [1440, 900], [1920, 1080], [2560, 1100], [3440, 1440], [1000, 420]] as const) {
     const { scale, y, stops } = frameRoom(width, height, room, tokens)
     const name = `${String(width)}x${String(height)}`
     assert.equal(stops.length, 1, name)
@@ -20,7 +21,7 @@ void test('a wide window shows the whole room', () => {
 })
 
 void test('a narrow window shows one bay with readable spines, and the camera reaches all furniture', () => {
-  for (const [width, height] of [[834, 1112], [390, 844], [600, 900]] as const) {
+  for (const [width, height] of [[834, 1112], [390, 844], [600, 900], [1000, 600]] as const) {
     const { scale, stops } = frameRoom(width, height, room, tokens)
     const half = width / scale / 2
     assert.ok(stops.length > 1)

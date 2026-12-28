@@ -25,6 +25,8 @@ data class LibraryChange(
     /** The IDs of all shelves in the order of the bookcase. A shelf that isn't in it is deleted. */
     val shelfOrder: List<String>? = null,
     val cart: List<String>? = null,
+    /** See [Library.cartTrays]. It comes with each [cart]. */
+    val cartTrays: List<Int>? = null,
     val customStatuses: List<CustomStatus>? = null,
     /** The edition of a new item. A change of an old item has no edition. */
     val editions: List<BookEdition> = emptyList(),
@@ -75,6 +77,7 @@ fun Library.with(change: LibraryChange): ApplyResult {
             oldShelves = change.oldShelves ?: oldShelves,
             cutStatuses = change.cutStatuses ?: cutStatuses,
             records = (records + change.records).associateBy { it.id }.values.filter { it.id in recordIds },
+            cartTrays = change.cartTrays ?: cartTrays,
         ),
     )
 }

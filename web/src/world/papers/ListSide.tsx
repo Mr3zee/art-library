@@ -32,8 +32,8 @@ export function NewList({ catalog, model, letters, text }: SideProps & { text: s
         {count === 0 ? 'Only ISBNs, no titles.' : `${String(count)} ${count === 1 ? 'line' : 'lines'}. Where do the books go?`}
       </p>
       <div className="card-row">
-        <Tick label="On the wishlist cart" isOff={count === 0} onTick={() => { catalog.startList(CART) }}>
-          On the wishlist cart
+        <Tick label="On the wishlist wheel" isOff={count === 0} onTick={() => { catalog.startList(CART) }}>
+          On the wishlist wheel
         </Tick>
         <Tick label="On a shelf, as unread books" isOff={count === 0} onTick={() => { catalog.turn(true) }}>
           On a shelf

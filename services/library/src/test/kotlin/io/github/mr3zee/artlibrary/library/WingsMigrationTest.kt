@@ -24,20 +24,20 @@ class WingsMigrationTest {
         val config = TestPostgres.createDatabase()
         Flyway.configure().dataSource(config.jdbcUrl, config.user, config.password)
             .locations("classpath:db/library").target("13").load().migrate()
-        val (account, other, first, second) = List(4) { Uuid.random() }
+        val (account, other, first, second, third) = List(5) { Uuid.random() }
         val (status, old, cut, line) = List(4) { Uuid.random() }
         val items = List(5) { Uuid.random() }
         val editions = List(5) { Uuid.random() }
         val sql = """
             INSERT INTO account (id, user_name, display_name, password_hash, role, revision, created_at, sharing_counter) VALUES
                 ('$account', 'ann', 'Ann', 'x', 'ADMINISTRATOR', 7, now(), 5), ('$other', 'bob', 'Bob', 'x', 'MEMBER', 0, now(), 0);
-            INSERT INTO shelf VALUES ('$first', '$account', 'First', 0), ('$second', '$account', 'Second', 1), ('${Uuid.random()}', '$other', 'S', 0);
+            INSERT INTO shelf VALUES ('$first', '$account', 'First', 0), ('$second', '$account', 'Second', 1), ('$third', '$other', 'S', 0);
             INSERT INTO custom_status (id, account_id, name, color) VALUES ('$status', '$account', 'Lent', '#aabbcc');
             INSERT INTO item (id, account_id, edition_id, shelf_id, position, built_in_status, custom_status_id, format, added_at, hand_position) VALUES
                 ('${items[0]}', '$account', '${editions[0]}', '$first', 0, 'DROPPED', NULL, NULL, now(), 1),
                 ('${items[1]}', '$account', '${editions[1]}', '$first', 1, NULL, '$status', 'EBOOK', now(), 0),
-                ('${items[2]}', '$account', '${editions[2]}', NULL, 0, NULL, NULL, 'PAPER', now(), NULL),
-                ('${Uuid.random()}', '$other', '${editions[0]}', NULL, 0, NULL, NULL, NULL, now(), NULL);
+                ('${items[2]}', '$account', '${editions[2]}', '$second', 0, 'UNREAD', NULL, 'PAPER', now(), NULL),
+                ('${Uuid.random()}', '$other', '${editions[0]}', '$third', 0, 'UNREAD', NULL, NULL, now(), NULL);
             INSERT INTO item (id, account_id, edition_id, position, built_in_status, added_at, crated, crated_from_shelf_id, crated_from_position) VALUES
                 ('${items[3]}', '$account', '${editions[3]}', 0, 'READ', now(), true, '$second', 0),
                 ('${items[4]}', '$account', '${editions[4]}', 1, NULL, now(), true, NULL, 2);
@@ -57,9 +57,8 @@ class WingsMigrationTest {
             assertEquals(1, libraries.get("$other", Wing.BOOKS).items.size)
             val library = libraries.get("$account", Wing.BOOKS)
             assertEquals(Wing.BOOKS to 7L, library.wing to library.revision)
-            assertEquals(listOf(items.take(2), emptyList()), library.shelves.map { it.itemIds })
+            assertEquals(listOf(items.take(2), listOf(items[2])), library.shelves.map { it.itemIds })
             assertEquals(items.take(2).reversed(), library.shelves.first().handOrder)
-            assertEquals(listOf(items[2]), library.cart)
             assertEquals(items.drop(3), library.crate.map { it.id })
             val all = (library.items + library.crate).associateBy { it.id }
             assertEquals(items.zip(editions).toMap(), all.mapValues { it.value.recordId })
@@ -73,7 +72,7 @@ class WingsMigrationTest {
             val sharing = Sharing(database, BOOKS_ONLY)
             sharing.updateSettings("$account", sharing.settings("$account").switches)
             val snapshot = sharing.sharedOutline("$account", Wing.BOOKS, setOf(ItemKind.BOOK))
-            assertEquals(7L to listOf(2, 0), snapshot.sharingCounter to snapshot.content.shelves.map { it.itemCount })
+            assertEquals(7L to listOf(2, 1), snapshot.sharingCounter to snapshot.content.shelves.map { it.itemCount })
             libraries.restoreShelf("$account", "$old", index = null, expectedOldShelfIds = listOf("$old"))
             libraries.restoreCustomStatus("$account", "$cut", listOf("$cut"))
             val after = libraries.get("$account", Wing.BOOKS)

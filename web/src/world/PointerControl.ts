@@ -171,6 +171,11 @@ export class PointerControl {
     return this.engine.pointAt(this.x / this.width, this.y / this.height, z)
   }
 
+  /** The point under the pointer on the plane of the thing that the hand holds. */
+  private gripPoint(item: Item | null): GrabPoint {
+    return this.pointAt(item?.role === 'slider' ? item.depth ?? 0 : 0)
+  }
+
   /** The point under the pointer on the plane where the boards there stand. */
   private get boardPoint(): GrabPoint {
     return this.pointAt(this.engine.depthOf(this.areaAt(this.x)))
@@ -295,7 +300,7 @@ export class PointerControl {
     const isLongPress = press.isTouch && target?.kind === 'item' && target.item.role !== 'slider' && target.item.needsLongPress === true
     if (target?.kind === 'item' && target.item.grab && !isLongPress) {
       press.state = 'holding'
-      press.grip = target.item.grab(this.pointAt(0))
+      press.grip = target.item.grab(this.gripPoint(target.item))
       return
     }
     if (!press.isTouch) return
@@ -345,7 +350,7 @@ export class PointerControl {
       return
     }
     if (press.state === 'holding') {
-      press.grip?.move?.(this.pointAt(0))
+      press.grip?.move?.(this.gripPoint(press.target?.kind === 'item' ? press.target.item : null))
       return
     }
     if (press.state === 'scrolling' || press.state === 'panning') {
@@ -376,7 +381,7 @@ export class PointerControl {
   private pickUp(press: Press) {
     if (press.target?.kind !== 'item' || !press.target.item.grab) return
     press.state = 'holding'
-    press.grip = press.target.item.grab(this.pointAt(0))
+    press.grip = press.target.item.grab(this.gripPoint(press.target.item))
     press.grip.onLift?.()
   }
 
@@ -510,7 +515,7 @@ export class PointerControl {
     if (given !== null) this.actions.give(given)
     else if (press.state === 'dragging') this.actions.drop()
     // The times of the events, not of these calls: a long frame between them must not make a click longer.
-    else if (press.state === 'holding') press.grip?.end(this.pointAt(0), isStill && event.timeStamp - press.startedAt < CLICK_MS)
+    else if (press.state === 'holding') press.grip?.end(this.gripPoint(press.target?.kind === 'item' ? press.target.item : null), isStill && event.timeStamp - press.startedAt < CLICK_MS)
     else if (press.state === 'pressed' && isStill) {
       if (!press.target) this.actions.leave()
       else if (press.target.kind === 'book') this.actions.open(press.target.place.book.itemId)

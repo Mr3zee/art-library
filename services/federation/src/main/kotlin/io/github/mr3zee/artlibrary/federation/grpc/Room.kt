@@ -332,6 +332,7 @@ internal fun LibraryItem.toShared(record: SharedItem.Record, pose: SharedPose) =
     if (item.presence.hasTotalMinutes) totalMinutes = item.totalMinutes
     if (item.presence.hasStandingCrop) standingCrop = item.standingCrop.toShared()
     if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop.toShared()
+    if (item.presence.hasTray) tray = item.tray
 }
 
 internal fun LibraryPose.toShared(): SharedPose = when (this) {

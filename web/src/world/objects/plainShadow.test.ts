@@ -4,7 +4,8 @@ import { Box3, BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMateria
 import { buildDome } from './bellForm.ts'
 import { receiverBody } from '../rooms/films/phoneForm.ts'
 import { addKnob, at, knobShadow } from './parts.ts'
-import { coarsenShadow, coarseTriangles, shadowBox, turnedShadow, withPlainShadow } from './plainShadow.ts'
+import { coarsenShadow, coarseTriangles, shadowBox, shareShadow, turnedShadow, withPlainShadow } from './plainShadow.ts'
+import { SOLID } from '../solids.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -104,4 +105,24 @@ void test('only the picture of the shadow has the coarse form', () => {
   assert.ok(drawn().length < own.length)
   call(mesh, 'onAfterShadow')
   assert.deepEqual(drawn(), own)
+})
+
+void test('the parts of one thing throw one shadow, and each part keeps its own picture', () => {
+  const parts = [0, 40].map((x) => new Mesh(new SolidBuilder().block({ x, y: 0, z: 0, width: 30, height: 12, depth: 12, bevel: 1, grain: 'x', seed: 1 }).build()))
+  const [first, second] = parts
+  const own = pointsOf(first.geometry, trianglesOf(first.geometry))
+  shareShadow(parts, CELL)
+  const drawn = () => {
+    const { geometry } = first
+    return pointsOf(geometry, trianglesOf(geometry).slice(geometry.drawRange.start, geometry.drawRange.start + geometry.drawRange.count))
+  }
+  const across = new Vector3(1, 0, 0)
+  assert.deepEqual(reachOf(drawn(), across), reachOf(own, across))
+  call(first, 'onBeforeShadow')
+  const [low, high] = reachOf(drawn(), across)
+  assert.ok(low >= 0 && low < 1.5 && high > 68.5 && high <= 70, `${String(low)}, ${String(high)}`)
+  call(first, 'onAfterShadow')
+  assert.equal(drawn().length, own.length)
+  assert.deepEqual(parts.map(({ castShadow }) => castShadow), [true, false])
+  assert.equal(second.userData[SOLID], true)
 })

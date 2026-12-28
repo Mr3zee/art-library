@@ -124,6 +124,11 @@ data class VisitedItem(
     val seasons: List<VisitedSeason> = emptyList(),
     /** Only for a game: the total time that the friend wrote. `null`: the total is the sum of the plays, or the friend hides it. */
     val ownTotalMinutes: Int? = null,
+    /**
+     * Only on the wishlist: the tray of the friend's wheel, from 0. A tray without an item is a gap, and nothing tells why. `null`: the instance of the friend has
+     * an older release.
+     */
+    val tray: Int? = null,
 ) {
     val kind: ItemKind get() = record.kind
 }

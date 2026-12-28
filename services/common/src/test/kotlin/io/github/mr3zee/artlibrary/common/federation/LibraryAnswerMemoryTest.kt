@@ -45,7 +45,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, the field 6 the opinion, the fields 7 to 9 the records of films, series, and games, and the fields 11 to 16 their facts. */
+/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, the field 6 the opinion, the fields 7 to 9 the records of films, series, and games, and the fields 11 to 17 their facts. */
 class LibraryAnswerMemoryTest {
     private fun number(value: Int): ByteArray {
         val parts = generateSequence(value) { it ushr 7 }.takeWhile { it > 0 }.toList().ifEmpty { listOf(0) }
@@ -132,7 +132,7 @@ class LibraryAnswerMemoryTest {
             "parts of the cover" to items(field(15, empty) + field(16, empty)),
             "parts of the cover with all values" to items(field(15, ones(1, 2, 3)) + field(16, ones(1, 2, 3))),
             "item with all values" to items(
-                field(1, x) + field(2, empty) + field(3, empty) + ones(4, 10, 14) + field(5, empty) + field(6, empty) + field(11, gameCopy) +
+                field(1, x) + field(2, empty) + field(3, empty) + ones(4, 10, 14) + number(17 shl 3) + byteArrayOf(1) + field(5, empty) + field(6, empty) + field(11, gameCopy) +
                     field(12, empty) + field(13, empty) + field(15, empty) + field(16, empty),
             ),
             // The parser joins them.
@@ -198,6 +198,7 @@ class LibraryAnswerMemoryTest {
         pose = SharedPose.ON_ITEM_BEFORE
         standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
         lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+        tray = 199_999
     }
 
     /** One item of each kind without its reads, with each value at the limit of the contract. */

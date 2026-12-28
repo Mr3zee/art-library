@@ -93,6 +93,20 @@ class VisitedRoomsTest {
         assertEquals(copy to 90, game.edition to game.ownTotalMinutes)
     }
 
+    /** A friend's wheel has the gaps of its owner (P-243). Without good numbers, the items fill the trays from the start. */
+    @Test
+    fun theThingsAreOnTheTraysOfTheFriend() {
+        fun trays(vararg trays: Int?): List<Int> {
+            val items = trays.mapIndexed { index, tray -> VisitedItem("w$index", VisitedEdition("T"), tray = tray) }
+            val room = VisitedLibrary("Ann", Wing.BOOKS, listOf(Wing.BOOKS), emptyList(), cart = items.map { it.id }, items = items)
+            return VisitedRooms().toLibrary(room).cartTrays
+        }
+        assertEquals(listOf(1, 1, 4), trays(1, 1, 4))
+        assertEquals(emptyList(), trays(null, null))
+        assertEquals(emptyList(), trays(0, null, 1))
+        assertEquals(emptyList(), trays(2, 1))
+    }
+
     @Test
     fun keepsThePartsOfTheCover() {
         val room = room(listOf(VisitedPose.LYING))

@@ -14,7 +14,10 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.newBookFace
+import io.github.mr3zee.artlibrary.client.library.withTray
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -57,6 +60,8 @@ sealed interface CopyResult {
  * The friend doesn't learn about the copy. The instance of the friend sees one more request for a cover, as in a visit.
  */
 class WishlistCopy(private val books: BooksApi, private val library: LibraryApi, private val visits: VisitApi) {
+    private val shape = BookcaseShape()
+
     /**
      * Fails with a [GatewayException] when a step before the cart fails for another reason than [CopyResult] has.
      *
@@ -69,11 +74,11 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
         val own = ownLibrary.editions.filter { it.isSameSource(book) || it.isSameText(book) }
         if (own.isNotEmpty()) return if (own.all(ownLibrary::isInCrate)) CopyResult.InCrate else CopyResult.AlreadyInLibrary
         return when (val found = findPublic(book)) {
-            is Found.Edition -> if (ownLibrary.isInCrate(found.edition)) CopyResult.InCrate else place(found.edition, target)
+            is Found.Edition -> if (ownLibrary.isInCrate(found.edition)) CopyResult.InCrate else place(found.edition, ownLibrary, target)
             Found.NotAvailable -> CopyResult.SourceNotAvailable
             Found.Nothing -> {
                 val cover = if (book.cover == null) null else copyCover(friendId, item.id)
-                val result = place(books.createManual(book.toManual().copy(coverKey = cover?.key)), target)
+                val result = place(books.createManual(book.toManual().copy(coverKey = cover?.key)), ownLibrary, target)
                 if (result is CopyResult.Added) result.copy(isCoverMissing = book.cover != null && cover == null) else result
             }
         }
@@ -87,8 +92,9 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
         null
     }
 
-    suspend fun place(edition: BookEdition, target: ItemTarget = END_OF_CART): CopyResult = try {
-        CopyResult.Added(library.addItem(edition.id, target))
+    /** @param ownLibrary the last state of the own library */
+    suspend fun place(edition: BookEdition, ownLibrary: Library, target: ItemTarget = END_OF_CART): CopyResult = try {
+        CopyResult.Added(library.addItem(edition.id, ownLibrary.withTray(target, edition.newBookFace(shape), shape)))
     } catch (e: GatewayException) {
         if (e.error?.code == ApiErrorCode.ALREADY_IN_LIBRARY) CopyResult.AlreadyInLibrary else CopyResult.NotPlaced(edition, e)
     }

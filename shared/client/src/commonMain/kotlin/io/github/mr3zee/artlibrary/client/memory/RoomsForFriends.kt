@@ -23,6 +23,7 @@ import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.SeasonProgress
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.client.library.trays
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 
@@ -52,7 +53,8 @@ internal fun MemoryState.visitedRecord(item: LibraryItem): VisitedRecord? =
 
 /** An item without a record in the catalog is absent everywhere, as a hidden item. */
 internal fun Library.visible(ownerName: String, switches: SharingSwitches, record: (LibraryItem) -> VisitedRecord?): VisitedLibrary {
-    val visibleItems = items.filter { !it.hidden }.mapNotNull { item -> record(item)?.let { item.id to item.toVisited(it, switches) } }.toMap()
+    val trays = trays.orEmpty()
+    val visibleItems = items.filter { !it.hidden }.mapNotNull { item -> record(item)?.let { item.id to item.toVisited(it, switches).copy(tray = trays[item.id]) } }.toMap()
     val visibleShelves = shelves.map { shelf -> shelf.copy(itemIds = shelf.itemIds.filter(visibleItems::containsKey)) }
     val visibleCart = if (switches.showWishlist) cart.filter(visibleItems::containsKey) else null
     // The order of the visible lists. The order of the stored items can show that the owner moved a hidden item.

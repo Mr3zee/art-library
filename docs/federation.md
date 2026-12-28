@@ -1361,7 +1361,7 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 3. It removes each fact whose switch is off, and the cart: see [What a friend gets](#what-a-friend-gets). The switches for the ratings and the reviews
    also apply to the opinions. An opinion without a value that is left goes away.
 4. It keeps only the custom statuses that a visible item has.
-5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position, or a revision. So
+5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position on a shelf, or a revision. So
    `federation` can't send these data by mistake. The answer also has a hash of the `SharedLibrary`. `federation` adds
    the editions and makes the `version` for the friend from this hash and the editions.
 
@@ -1370,10 +1370,16 @@ position. The owner has books at the positions 0, 1, 2, 3, and the book at 1 is 
 books at 0, 1, 2. The app of the visitor computes the boards of a shelf from these books. The number of boards that the
 owner has isn't in the answer.
 
+**Trays of the wishlist (P-243).** A thing on the reading wheel stays on its tray, so the wheel of the owner has gaps. A friend sees the same gaps: each visible item of the wishlist has
+the number of its tray (`SharedItem.tray`). A gap is a number that no item has, and the answer adds nothing about it. The answer is the same, byte for byte, when the owner hides an item
+and when the owner takes it away. A friend can guess that a gap has a hidden item, and nothing confirms it. An instance with an older release sends no numbers. Then the app of the visitor
+fills the trays without gaps.
+
 | Possible leak | Rule |
 |---|---|
 | Number of items | `item_count` is the number of visible items. |
 | Gap, position, size of a shelf | Only the list of visible items. No stored position and no number of boards. |
+| Gap on the wheel of the wishlist | Visible (P-243). The number of a tray is only in a visible item. A tray without one isn't in the answer: no number, no mark, and no reason. After the last visible item, nothing tells that there are more trays. |
 | Shelf with only hidden items | The same as an empty shelf. Its name is visible, and the settings text says so. |
 | Revision | Not in the answer. `version` is a hash of the visible data, so a change of a hidden book doesn't change it. |
 | Custom status that only a hidden item has | Not in the answer |
@@ -1390,7 +1396,7 @@ owner has isn't in the answer.
 
 | A friend | Answer |
 |---|---|
-| Visits the room | The book isn't there: no gap, no number, and no custom status that only this book has |
+| Visits the room | The book isn't there: no gap on a shelf, no number, and no custom status that only this book has. A book from the wishlist leaves the gap of a book that the owner took away (P-243). |
 | Has a visit open when the owner puts the book into the crate | The next page ends the visit, as for each visible change. The app starts it again, and the book is gone. |
 | Asks for its cover, or copies it | `NOT_FOUND` with the same text and the same query as for a hidden, a deleted, and an unknown book (P-046). A copy that runs goes on without the cover. |
 | Visits when the owner takes the book back | The same bytes as before the crate |

@@ -30,7 +30,7 @@ internal fun fail(kind: ErrorKind, message: String, refusal: Refusal = Refusal()
 
 internal fun fail(kind: ErrorKind, message: String, reason: RefusalReason): Nothing = fail(kind, message, Refusal(reason))
 
-internal fun invalid(message: String): Nothing = fail(ErrorKind.INVALID_VALUE, message)
+internal fun invalid(message: String, reason: RefusalReason? = null): Nothing = fail(ErrorKind.INVALID_VALUE, message, Refusal(reason))
 
 internal fun notFound(message: String): Nothing = fail(ErrorKind.NOT_FOUND, message)
 

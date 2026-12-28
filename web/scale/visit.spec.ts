@@ -17,7 +17,7 @@ test('a friend\'s room has the books of the friend, and nothing that changes the
   await openHome(page)
   await visit(page, 'mila', 'Mila Stern, mila@a.example')
   const objects = await page.evaluate(() => [...document.querySelectorAll('.mirror [data-object]')].map((each) => each.getAttribute('data-object')))
-  expect(objects).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'door-handle'])
+  expect(objects).toEqual(['lever', 'crank', 'lamp', 'bell', 'door-handle'])
   const books = page.locator('.mirror [data-item]')
   await expect(books).toHaveCount(7)
   for (const text of await books.allTextContents()) expect(text).toContain(', in the library of Mila Stern')

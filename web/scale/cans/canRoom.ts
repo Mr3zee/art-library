@@ -105,7 +105,6 @@ export function createCanRoom(first: RoomDescription) {
     furniture: ownsCans ? furniture : {
       ...furniture,
       boards: (own, rows, tokens) => mergeBoards([furniture.boards(own, rows, tokens), packNormals(strips(own.bays, rows, own))]),
-      cartBoards: (own, rows, tokens) => mergeBoards([furniture.cartBoards(own, rows, tokens), strips([{ left: own.cart.boardLeft, right: own.cart.boardLeft + own.cart.boardWidth }], rows, own)]),
     },
   }
   return {

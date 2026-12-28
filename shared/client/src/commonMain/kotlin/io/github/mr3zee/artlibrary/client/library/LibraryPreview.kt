@@ -22,7 +22,7 @@ internal fun Library.itemIds(place: ItemPlace): List<String>? = when (place) {
 }
 
 internal fun Library.withItemIds(place: ItemPlace, ids: List<String>): Library = when (place) {
-    ItemPlace.Cart -> copy(cart = ids)
+    ItemPlace.Cart -> copy(cart = ids, cartTrays = trays?.let { trays -> ids.mapNotNull(trays::get) } ?: cartTrays)
     is ItemPlace.OnShelf ->
         copy(shelves = shelves.map { if (it.id == place.shelfId && it.itemIds != ids) it.copy(itemIds = ids, handOrder = emptyList()) else it })
 
@@ -44,9 +44,12 @@ internal fun Library.withMovedItem(itemId: String, target: ItemTarget): Library 
     val moved = posed(item, target.pose, ids).copy(place = target.place, status = statusAt(target.place, item.status))
     val nextItems = if (item.place == ItemPlace.Crate) items + moved else items.map { if (it.id == itemId) moved else it }
     // At its old place, the book didn't move, and the shelf keeps everything. It can still turn there.
-    if (ids == itemIds(target.place)) return if (moved == item) this else copy(items = nextItems)
+    // On the wishlist, the same place in the list can be another tray.
+    val newTrays = trays?.takeIf { target.place == ItemPlace.Cart }?.let { traysAfter(it, ids, itemId, target.tray) ?: traysAfter(it, ids, itemId, null) }
+    if (ids == itemIds(target.place) && (newTrays == null || newTrays == cartTrays)) return if (moved == item) this else copy(items = nextItems)
     return without
         .withItemIds(target.place, ids)
+        .let { if (newTrays == null) it else it.copy(cartTrays = newTrays) }
         .withoutOldShelvesOf(itemId)
         .let { if (moved.status == item.status) it else it.withoutCutStatusOf(itemId) }
         .copy(items = nextItems)

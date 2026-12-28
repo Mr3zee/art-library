@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -711,6 +712,26 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(hidden, visit())
     }
 
+    // The trays of the wishlist (P-243).
+
+    /** The friend sees each gap of the owner, and the answer is the same for a hidden book and for one that the owner took away. */
+    @Test
+    fun aGapDoesNotTellWhyItIsThere() = test {
+        val (first, secret, last) = listOf("First", "Secret", "Last").map { add(it, isOnCart = true) }
+        person("ann") {
+            library.moveItem(last, ItemTarget(ItemPlace.Cart, 2, tray = ItemTray(1)))
+            library.moveItem(last, ItemTarget(ItemPlace.Cart, 2, tray = ItemTray(2)))
+            library.moveItem(secret, ItemTarget(ItemPlace.Cart, 1, tray = ItemTray(1)))
+        }
+        suspend fun trays() = room().items.map { it.id to it.tray }
+        assertEquals(listOf(first to 0, secret to 1, last to 2), trays())
+        hide(secret)
+        assertEquals(listOf(first to 0, last to 2), trays())
+        val hidden = visit()
+        person("ann") { library.removeItem(secret) }
+        assertEquals(hidden, visit())
+    }
+
     // The copy to the own wishlist.
 
     private suspend fun copy(book: VisitedItem): CopyResult {
@@ -758,7 +779,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         person("bob") {
             val copy = WishlistCopy(books, library, visits)
             val failed = assertIs<CopyResult.NotPlaced>(copy.copy(friend, book, library.getLibrary(), ItemTarget(ItemPlace.OnShelf("wrong"), 0)))
-            assertIs<CopyResult.Added>(copy.place(failed.edition))
+            assertIs<CopyResult.Added>(copy.place(failed.edition, library.getLibrary()))
         }
         assertEquals(1, person("bob") { library.getLibrary() }.cart.size)
     }

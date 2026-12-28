@@ -5,7 +5,7 @@ import { goTo, heading, openHome } from './visits.ts'
 
 const MATILDA = '9780142410370'
 const DRAWER = 'drawer-2'
-const CART = 'On the wishlist cart'
+const WHEEL = 'On the wishlist wheel'
 const SHELF = 'On a shelf, unread'
 /** At least so many looks at the way, otherwise the test saw nothing. */
 const ENOUGH = 20
@@ -62,18 +62,18 @@ async function watch(page: Page) {
 async function find(page: Page, isbn: string, drawer = DRAWER) {
   await press(page, drawer)
   await card(page).getByLabel('ISBN, title, or author').fill(isbn)
-  await expect(word(page, CART)).toBeVisible()
+  await expect(word(page, WHEEL)).toBeVisible()
 }
 
-/** @param shelf without it, the book goes to the cart */
+/** @param shelf without it, the book goes to the wheel */
 async function put(page: Page, shelf?: string) {
-  if (shelf === undefined) return word(page, CART).click()
+  if (shelf === undefined) return word(page, WHEEL).click()
   await word(page, SHELF).click()
   await word(page, new RegExp(`^${shelf}$`)).click()
 }
 
 for (const [shelf, books] of [[undefined, 0], ['Other worlds', 0], [undefined, 2000], ['Shelf 3', 2000]] as const) {
-  test(`the lift brings a new book for ${shelf ?? 'the cart'} with ${String(books)} more books`, async ({ page }) => {
+  test(`the lift brings a new book for ${shelf ?? 'the wheel'} with ${String(books)} more books`, async ({ page }) => {
     await open(page, books)
     await find(page, MATILDA)
     const there = await watch(page)
@@ -223,7 +223,7 @@ test('the reader hears where the new book of the lift is', async ({ page }) => {
   await open(page, 0)
   await find(page, MATILDA)
   await put(page)
-  await expect(announced(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toContainText('On the wishlist wheel: Matilda')
   await rest(page)
   await expect(item(page, 'Matilda')).toBeFocused()
 })

@@ -46,6 +46,8 @@ import io.github.mr3zee.artlibrary.client.library.partialDate
 import io.github.mr3zee.artlibrary.client.library.privateNotesOf
 import io.github.mr3zee.artlibrary.client.library.progressOf
 import io.github.mr3zee.artlibrary.client.library.statusAt
+import io.github.mr3zee.artlibrary.client.library.trays
+import io.github.mr3zee.artlibrary.client.library.traysAfter
 import io.github.mr3zee.artlibrary.client.library.with
 import io.github.mr3zee.artlibrary.client.library.withOpinion
 import io.github.mr3zee.artlibrary.client.library.withPrivateNotes
@@ -120,11 +122,7 @@ internal class MemoryLibraryApi(
     override suspend fun loadLibrary(known: String?): TaggedLibrary? = call {
         if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The library doesn't answer.")
         val own = state.session().wing(wing)
-        val library = own.library.run {
-            val ids = (items + crate.map { it.item }).map { it.recordId }
-            if (wing == Wing.BOOKS) copy(editions = ids.mapNotNull { state.editions[it]?.edition })
-            else copy(records = ids.mapNotNull { state.records[it]?.toApi() })
-        }
+        val library = state.withRecords(own.library)
         val answer = own.tagged?.takeIf { it.library == library } ?: TaggedLibrary(library, "library-${state.nextTag()}")
         own.tagged = answer
         answer.takeIf { it.tag != known }
@@ -162,7 +160,7 @@ internal class MemoryLibraryApi(
             edition = copy,
         )
         val list = library.idsAt(target.place).inserted(item.id, target.index)
-        val change = library.changeLists(mapOf(target.place to list), listOf(library.posed(item, target.pose, list)))
+        val change = library.changeLists(mapOf(target.place to list), listOf(library.posed(item, target.pose, list))).copy(cartTrays = library.traysAt(target, list, item.id))
         val kept = session.kept.withoutHandOrders(listOf(target.place))
         val new = if (wing == Wing.BOOKS) change.copy(editions = listOfNotNull(book)) else change.copy(records = listOfNotNull(record?.toApi()))
         AddItemResponse(item.id, session.apply(new, kept))
@@ -186,8 +184,15 @@ internal class MemoryLibraryApi(
         var kept = session.kept
         if (lists.getValue(target.place) != library.idsAt(target.place)) kept = kept.withoutOldShelvesOf(itemId).withoutHandOrders(lists.keys)
         if (status != item.status) kept = kept.withoutCutStatusOf(itemId)
-        session.apply(library.changeLists(lists, listOf(library.posed(item.copy(place = target.place, status = status), target.pose, list))), kept)
+        val change = library.changeLists(lists, listOf(library.posed(item.copy(place = target.place, status = status), target.pose, list)))
+        session.apply(if (target.place == ItemPlace.Cart) change.copy(cartTrays = library.traysAt(target, list, itemId)) else change, kept)
     }
+
+    /** @param list the list with the item at its new place. @return `null` for a shelf */
+    private fun Library.traysAt(target: ItemTarget, list: List<String>, itemId: String): List<Int>? =
+        if (target.place != ItemPlace.Cart) null
+        else traysAfter(trays.orEmpty(), list, itemId, target.tray)
+            ?: conflict(ApiErrorCode.SHELF_CHANGED, "The wishlist changed. Try again.", ApiErrorReason.WISHLIST_CHANGED)
 
     /** @param list the list with the item at its new place */
     private fun Library.posed(item: LibraryItem, pose: ItemPose?, list: List<String>): LibraryItem = when (pose) {
@@ -641,6 +646,12 @@ private fun Library.checkPlace(place: ItemPlace) {
 private fun checkTarget(target: ItemTarget) {
     if (target.place == ItemPlace.Crate) badRequest("The crate isn't a place for this request.")
     if (target.pose != null && target.place == ItemPlace.Cart) badRequest("Only an item on a shelf stands or lies.")
+    val tray = target.tray ?: return
+    if (target.place != ItemPlace.Cart) badRequest("Only an item on the wishlist has a tray.", ApiErrorReason.WRONG_TRAY)
+    checkIndex(tray.number)
+    val isNextOpened = tray.opened == tray.number + 1 && tray.crossingItemIds.isNotEmpty()
+    if (tray.opened != null && tray.opened != tray.number && !isNextOpened)
+        badRequest("Only the tray of the item or of the crossing items can be new.", ApiErrorReason.WRONG_TRAY)
 }
 
 private fun crateChanged(): Nothing =
@@ -703,6 +714,8 @@ private fun Library.changeLists(lists: Map<ItemPlace, List<String>>, items: List
             (place as? ItemPlace.OnShelf)?.let { shelf(it.shelfId).copy(itemIds = ids) }
         },
         cart = lists[ItemPlace.Cart],
+        // The other items stay on their trays. A new one gets its tray from the call.
+        cartTrays = lists[ItemPlace.Cart]?.mapNotNull(trays.orEmpty()::get),
         crate = lists[ItemPlace.Crate]?.let { ids -> crate.filter { it.item.id in ids } },
     )
 

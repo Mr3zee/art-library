@@ -346,7 +346,7 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
   await page.locator(`[data-object="${await labelOf(page, 'Ideas')}"]`).press('Enter')
   const field = page.getByRole('textbox', { name: 'Name of the shelf' })
   await field.fill('Half a na')
-  for (const [way, last] of [['earlier', 'Ideas'], ['later', 'Wishlist cart']] as const) {
+  for (const [way, last] of [['earlier', 'Ideas'], ['later', 'Wishlist wheel']] as const) {
     const word = page.getByRole('button', { name: `Move the shelf one place ${way}` })
     await word.focus()
     for (let step = 0; step < 4; step++) {
@@ -369,8 +369,9 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
   for (const [width, height] of [...WINDOWS, [1300, 700], [1440, 900], [1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await rest(page)
-    // A narrow window shows only one bay of the bookcase.
-    if (width < height) {
+    // A narrow window shows only a part of the room, and the camera moves to the side.
+    const canPan = await page.evaluate(() => window.room.engine.rig.canPan)
+    if (canPan) {
       await page.evaluate(() => { window.room.engine.rig.goTo(0) })
       await rest(page)
       await failMove(page, 'Other worlds', 'Ideas')
@@ -381,8 +382,8 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
     })
     if (!crate) throw new Error('There is no crate.')
     const size = `${String(width)}x${String(height)}`
-    // In a narrow window, the camera moves to the side, so only the heights tell that the slip is never over the crate.
-    const isAbove = paper.bottom <= (await objectOf(page, 'crate')).bottom - 40 && width < height
+    // Where the camera moves, only the heights tell that the slip is never over the crate.
+    const isAbove = paper.bottom <= (await objectOf(page, 'crate')).bottom - 40 && canPan
     expect(paper.left >= crate.right || paper.right <= crate.left || isAbove, size).toBe(true)
     expect(paper.left >= 0 && paper.right <= width && paper.top >= 0 && paper.bottom <= height, size).toBe(true)
     // A narrow slip has its two actions below each other.

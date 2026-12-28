@@ -25,7 +25,7 @@ test('a reader finds a book by its ISBN, and an unwanted one goes into the crate
   await openDrawer(page)
   await page.keyboard.type('9780142410370')
   await word(page, ON_CART).click()
-  await expect(announced(page)).toHaveText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toHaveText('On the wishlist wheel: Matilda')
   await expect(item(page, 'Matilda')).toContainText('Matilda by Roald Dahl')
   expect((await api.places())['cart']).toEqual(['Matilda'])
   // No paper offers a way back for some seconds.

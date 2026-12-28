@@ -70,7 +70,7 @@ The first turn lays it down. The second one shows its cover, and the third one l
 - A lying book and a front cover need more space than a spine. When the board is full, its last books go to the next board. The order stays the same.
 - To take a turn back, turn the book again.
 
-The library remembers how each book is, also when you sort the shelf. Your friends see it too. On the wishlist cart and in the crate, all books stand.
+The library remembers how each book is, also when you sort the shelf. Your friends see it too. On the wishlist wheel and in the crate, all books stand.
 
 ## Tidy up a shelf
 

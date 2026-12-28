@@ -2,6 +2,7 @@ import { DataTexture, DataUtils, Frustum, HalfFloatType, LightShadow, LinearFilt
 import type { Tokens } from '../../design/schema.ts'
 import { isCut, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
+import { trayAt } from './wheelPlan.ts'
 
 /** The points in the picture of a beam. At the sides of the room, the light ends on a short way, so the picture has more points in a row. */
 const PICTURE = { wide: 256, high: 128 }
@@ -57,15 +58,20 @@ interface Frame {
  * number of points in the picture of the shadows. Along the beam, a point far from the light would be 4 mm wide, and the edge of a shadow
  * there would look like a saw.
  */
-function frameOf({ width, height, floor, ends, lamp }: Room, from: Vector3): Frame {
+function frameOf({ width, height, floor, ends, lamp, wheel, cart }: Room, from: Vector3): Frame {
   const sides = [Math.max(ends.left, -BESIDE), Math.min(ends.right, width + BESIDE)]
-  const places = [
+  const places: (readonly [number, number, number])[] = [
     ...[FARTHEST_Z, 0].flatMap((z) => sides.flatMap((x) => [0, height].map((y) => [x, y, z] as const))),
     // A tall window shows the wall above the furniture, where the light of the moon has its upper edge.
     ...sides.map((x) => [x, lamp.top, WALL_Z] as const),
     // The view gets narrower to the reader.
     ...[0.1, 0.9].flatMap((share) => [floor, height * 0.95].map((y) => [width * share, y, NEAR_Z] as const)),
   ]
+  if (wheel) {
+    // The trays of the wheel come nearer to the reader than all other things.
+    const front = trayAt(wheel, 0, 0.5)
+    places.push(...[cart.left, cart.right].flatMap((x) => [front.y - wheel.board.thickness, front.y + wheel.back].map((y) => [x, y, front.z] as const)))
+  }
   const across = places.map(([x, , z]) => (x - from.x) / (from.z - z))
   const up = places.map(([, y, z]) => (y - from.y) / (from.z - z))
   return { left: Math.min(...across), right: Math.max(...across), bottom: Math.min(...up), top: Math.max(...up) }

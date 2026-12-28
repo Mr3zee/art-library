@@ -86,6 +86,7 @@ message SharedItem
   14 optional int32 total_minutes
   15 optional SharedCoverCrop standing_crop
   16 optional SharedCoverCrop lying_crop
+  17 optional int32 tray
 message SharedCopy
   1 oneof kind SharedVideoMedium video
   2 oneof kind SharedGameCopy game

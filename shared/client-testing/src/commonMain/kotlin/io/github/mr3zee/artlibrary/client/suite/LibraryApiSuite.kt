@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -206,6 +207,49 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         assertEquals(listOf(b, a), client.cart)
         assertEquals(emptyList(), change.shelves)
         assertNull(item(b).status)
+    }
+
+    // The trays of the wishlist (P-235).
+
+    private suspend fun wish(tray: Int): String = library.addItem(newRecord(), ItemTarget(cart, Int.MAX_VALUE, tray = ItemTray(tray))).also { it.change.applied() }.itemId
+
+    private fun assertTrays(vararg expected: Pair<String, Int>) = assertEquals(expected.toList(), client.cart.zip(client.cartTrays))
+
+    @Test
+    fun theOtherItemsStayOnTheirTrays() = test {
+        val (a, b, c) = listOf(wish(0), wish(0), wish(1))
+        val d = wish(2)
+        move(a, shelf(), index = 0)
+        assertTrays(b to 0, c to 1, d to 2)
+        library.removeItem(c).applied()
+        assertTrays(b to 0, d to 2)
+        library.moveItem(a, ItemTarget(cart, 1, tray = ItemTray(1))).applied()
+        assertTrays(b to 0, a to 1, d to 2)
+        // Without a tray, an item goes to the one of the item before it.
+        val e = add(cart)
+        assertTrays(b to 0, a to 1, d to 2, e to 2)
+    }
+
+    @Test
+    fun theLastItemsOfAFullTrayCross() = test {
+        val (a, b, c) = listOf(wish(0), wish(0), wish(1))
+        val d = library.addItem(newRecord(), ItemTarget(cart, 0, tray = ItemTray(0, crossingItemIds = listOf(b)))).also { it.change.applied() }.itemId
+        assertTrays(d to 0, a to 0, b to 1, c to 1)
+        library.moveItem(c, ItemTarget(cart, 0, tray = ItemTray(0, opened = 1, crossingItemIds = listOf(a)))).applied()
+        assertTrays(c to 0, d to 0, a to 1, b to 2)
+    }
+
+    @Test
+    fun rejectsATrayThatDoesNotFit() = test {
+        val (a, b) = listOf(wish(0), wish(1))
+        val onShelf = add()
+        for (tray in listOf(ItemTray(0), ItemTray(3), ItemTray(1, crossingItemIds = listOf(a)), ItemTray(1, crossingItemIds = listOf(onShelf)))) {
+            assertError(409, ApiErrorCode.SHELF_CHANGED, ApiErrorReason.WISHLIST_CHANGED) { library.moveItem(onShelf, ItemTarget(cart, 2, tray = tray)) }
+        }
+        for (target in listOf(ItemTarget(shelf(), 0, tray = ItemTray(0)), ItemTarget(cart, 0, tray = ItemTray(0, opened = 1)))) {
+            assertError(400, ApiErrorCode.BAD_REQUEST, ApiErrorReason.WRONG_TRAY) { library.moveItem(b, target) }
+        }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(b, ItemTarget(cart, 0, tray = ItemTray(-1))) }
     }
 
     @Test
