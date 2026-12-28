@@ -289,6 +289,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-278 | 2026-12-28 | At night the room behind the desk doesn't get darker at the desk. The darkening of P-275 is for the day. | The stakeholder, asked for a third or a half at night: "Night was okay already". |
 | P-279 | 2026-12-28 | The question of the first choice, "Which room do you want to open first?", stands on a paper strip that leans at the two bases and comes and goes with the figures. | The stakeholder chose it over a card that comes out of the card slot. The question and the things to choose are one group. |
 | P-280 | 2026-12-28 | A phone shows one large figure at a time. A swipe or the arrow keys go to the next figure. | The stakeholder chose it over a view from further back with both figures and names of 12 px. Three figures would need these stops in any case. |
+| P-281 | 2026-12-28 | When all found books of a list have a place and lines without a book are left, the card on the bookcase stays until the reader corrects those lines or strikes them out. | The stakeholder chose it over lines that go away with the trolley. Nothing of a list is lost without the reader. |
+| P-282 | 2026-12-28 | When the reader closes the app after "All to the wheel" or "All to one shelf", the books stay where they are and no card shows the next time. "Bring them back" ends when the next list comes. | The stakeholder chose it over a trolley that comes back after a restart. |
+| P-283 | 2026-12-28 | A book that goes from the trolley into the crate "Give away" has no "Bring them back". The reader takes it out of the crate. | The stakeholder chose it over a second way back. The crate is the way back already (P-116). |
 
 ## Technical decisions
 
