@@ -193,6 +193,9 @@ Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and t
   opens with the same number as before. The tests of the budgets visit the desk first (`visitDesk`).
 - With the lift, the television, and the wheel, the room has 153 draw calls at rest, and 205 with 792,094 triangles when the lamp changes.
 
+**The look comes first.** The stakeholder said about a limit: "don't sacrifice quality for numbers". So the table gets its glass, its lamp, its feet, and a real shadow as they should look. Step 4 measures
+what they cost in the deciding frames. If a number goes over a limit, the stakeholder decides about the limit, and the table doesn't get plainer to fit.
+
 What the table costs is an estimate:
 
 | | Draw calls | Textures, film | Textures, series |
@@ -206,9 +209,9 @@ What the table costs is an estimate:
 - **Triangles:** less than 5,000 for the table, so about 765,000 without the wheel.
 - **Shaders:** 0. The glass is a bright material that the room has.
 - **At rest, the table costs nothing.** The room builds it when it is used, and takes it apart after its way back.
-- **The table throws one shadow:** its fixed parts share one coarse form for it from the start, as the projector and the trolley do.
+- **The table throws a real shadow:** its fixed parts share one form for it from the start, as the projector and the trolley do. The form has the outline of the table with its feet and its handle, so the shadow looks the same as one of the parts themselves.
 - **The moving brass parts are one mesh:** the bars, the window, and its corner, with `PartsMesh`, as in the television.
-- **No limit moves.** Measure again when the wheel is on main, before step 4.
+- **Measure again** when the wheel is on main, before step 4, and with the table in the room.
 - **Numbers of the branch of the film wheel**, with the shared shadows, before its landing: at rest 136 draw calls, 502,972 triangles, and 42 textures. A line is written with 171 and
   719,978. The deciding frame is a can that opens while the lamp changes: 197 and 794,030, so 5,970 triangles are left. A long series with the lamp has 211 draw calls of 215.
 - **The lamp** that changes while a thing opens has almost no space below the limits: a can has 797,627 of 800,000 triangles, without the table. So the table and a change of the lamp never come together.
@@ -286,7 +289,7 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 | Point | What to do |
 |---|---|
 | The sketches are drawings, not the room. They show a flat table, no real light, and no television on the cabinet. The frames with the lift leave out the open can. | Pictures of the real table go to the stakeholder before step 5 |
-| The costs of the table are estimates, and the numbers of the open can are without the wheel | Measure at the start of step 4. When a limit is too near, the table gets simpler, and the limit stays. |
+| The costs of the table are estimates, and the numbers of the open can are without the wheel | Measure at the start of step 4, and again with the table. When a number goes over a limit, the stakeholder gets the number and decides about the limit. |
 | The film room has 48 of 48 textures in some states of the open can and of the open series (D-F7-1) | The can and its papers leave before the table comes, and the glass and the lid share [one texture](#the-shared-texture). |
 | The large image is drawn one time when the table comes | Measure the bytes. The opening of a can already sends 2.6 MB of textures in one frame. |
 | The poster on a board comes from the shared picture of all covers, which has the middle part of 2:3 | Step 2 draws the stored part into it. A can on a board changes only when nobody looks at it or when the reader puts it back (P-119). |
