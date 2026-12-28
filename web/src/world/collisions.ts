@@ -301,7 +301,7 @@ export class CollisionCheck {
       if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: child.name, clip: none }
     }
     for (const child of engine.shelves.children) {
-      if (child instanceof Mesh && child.name) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: 'bookcase', clip: inOpening }
+      if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: 'bookcase', clip: inOpening }
     }
     for (const [name, { isMover = false }] of objectsOf(engine.description)) {
       const body = engine.objects[name] as Body

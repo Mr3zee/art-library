@@ -13,6 +13,7 @@
 | `rest.test.ts`, `stacks.test.ts` | Changes of the library whose places can't be in the view together, a lying book on its way onto a stack, and one that the server takes back from it. |
 | `crossing.test.ts` | A book of the reader that lands on a far tray of the wheel while things of a full tray go to the next one. |
 | `collisionCheck.test.ts` | What the collision check must see: the round form of the wheel, thin papers, and a thing that goes through another one between two samples. |
+| `checkSees.test.ts` | Each solid thing that the room draws is in the collision check: in the library, at the desk, on the keeper's side, during a visit, and on the way to another room. |
 | `floor.test.ts` | A book that swings in the hand near the floor. |
 | `crateTag.test.ts` | The turn of the crate's tag and the books that go over the edge of the crate. |
 | `stress.test.ts`, `stressAtOnce.test.ts` | The short form in `pnpm test`, with and without pauses. Each one plays all its seeds and lists each failure at the end. `pnpm test:stress` is the long form with a fixed list of seeds, and `tools/verify.sh --nightly` runs it. |

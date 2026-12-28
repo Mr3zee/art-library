@@ -3,6 +3,8 @@ import { registerHooks } from 'node:module'
 /** Files that a bundler understands and Node doesn't. */
 registerHooks({
   resolve(specifier, context, next) {
+    // Only the bundler knows the version of the app.
+    if (specifier.endsWith('/version.ts')) return { url: 'data:text/javascript,export const VERSION = ""', shortCircuit: true }
     if (specifier.startsWith('@fontsource') || specifier.endsWith('.css')) return { url: 'data:text/javascript,', shortCircuit: true }
     if (specifier.endsWith('.json')) return { ...next(specifier, { ...context, importAttributes: { type: 'json' } }), importAttributes: { type: 'json' } }
     return next(specifier, context)

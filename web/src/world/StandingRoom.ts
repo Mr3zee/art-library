@@ -279,7 +279,8 @@ export class StandingRoom {
 
   /** @param geometry the boards from the top of the first shelf down */
   private addSpares(geometry: BufferGeometry, rows: number) {
-    const mesh = this.addBoards(geometry)
+    // The collision check finds the boards by this name.
+    const mesh = this.addBoards(geometry, 'bookcase boards')
     // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
     mesh.position.set(0, rows * this.room.row - 0.3, -0.4)
     mesh.visible = false
