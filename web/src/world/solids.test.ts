@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry } from 'three'
 import { BENT, type BentSheet } from './solidMarks.ts'
-import { box, depthBetween, passage, piecesOf, type Piece } from './solids.ts'
+import { box, depthBetween, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
 
 const place = (x: number, y = 0, z = 0, turn = 0) => new Matrix4().makeRotationZ(turn).setPosition(x, y, z).elements
 
@@ -17,6 +17,11 @@ void test('a thin sheet in the middle of a book is deep in it', () => {
   const book = box(place(0), [0, 0, 0], [20, 200, 130])
   const sheet = box(place(-50, 100, 65), [0, 0, 0], [100, 100, 0.2])
   assert.ok(depthBetween(book, sheet) > 49)
+})
+
+void test('a face has no thickness, also after the rounding, and a sheet of paper has one', () => {
+  assert.equal(thicknessOf(box(place(1228), [0, 0, 0], [1e-14, 10, 200])), 0)
+  assert.ok(Math.abs(thicknessOf(box(place(1228), [0, 0, 0], [0.05, 10, 200])) - 0.05) < 1e-9)
 })
 
 void test('a book that leans on another one only touches it', () => {

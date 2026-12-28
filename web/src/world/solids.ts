@@ -188,7 +188,12 @@ export function wayBetween(from: Solid, to: Solid): number {
 }
 
 /** The least size of a solid. */
-export const thicknessOf = ({ half }: Solid) => 2 * Math.min(...half)
+export function thicknessOf({ half }: Solid): number {
+  const thin = 2 * Math.min(...half)
+  return thin < ROUNDING_MM ? 0 : thin
+}
+/** A face has no thickness, but its place in the room can leave a tiny one after the rounding. No sheet is so thin. */
+const ROUNDING_MM = 1e-6
 
 /**
  * The shortest way that takes two boxes apart, or a number that isn't positive when they don't touch. A thin sheet in the
