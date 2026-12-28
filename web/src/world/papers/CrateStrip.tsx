@@ -10,7 +10,6 @@ import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
-import { SLIP_Z } from './slipRect.ts'
 import { behindBooks, STRIP } from './stripRect.ts'
 import { useKept } from './useKept.ts'
 
@@ -19,6 +18,8 @@ interface CrateStripProps {
   crate: CrateControls
   /** The space above the crate where the strip can lie. */
   rect: Rect
+  /** Its depth in front of the reader. */
+  depth: number
   /** The upper edge of the highest book in the crate on the window, also while it stands higher. */
   booksTop: number
   /** The user closed the strip with one of its words. */
@@ -33,7 +34,7 @@ type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } |
 const UNIT = tokens['size.slip-grain']
 
 /** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
-export function CrateStrip({ engine, crate, rect, booksTop, onClose, onStill }: CrateStripProps) {
+export function CrateStrip({ engine, crate, rect, depth, booksTop, onClose, onStill }: CrateStripProps) {
   const { words, books, gap, news } = crate
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
   const note = useMemo<StripNote | null>(() => {
@@ -58,7 +59,7 @@ export function CrateStrip({ engine, crate, rect, booksTop, onClose, onStill }: 
   // The strip goes back behind the book that it came from. That book can be gone already, and then the strip still goes to its place.
   const itemId = kept?.kind === 'book' ? kept.crated.book.itemId : null
   return (
-    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={(room) => behindBooks(room, itemId, rect, booksTop)} build={build} onStill={onStill}>
+    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={depth} home={(room) => behindBooks(room, itemId, rect, depth, booksTop)} build={build} onStill={onStill}>
       {kept && (
         <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
           <StripText note={kept} words={crate.words} />

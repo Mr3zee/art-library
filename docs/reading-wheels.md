@@ -152,6 +152,7 @@ would go through them. They come nearer to the reader now. Each one keeps its si
 | Card of the ribbons | 263 | 507 | 13 in front of the open book, as before |
 | Card of a friend, card in the pocket, and clasp | 330 | 574 | 80 in front of the open book, as before |
 | Editor of a label | 150 | 340 | In front of the veil |
+| Lamp's light and moon's light on the fronts, while a thing is open | As far away as always | 244 nearer to the reader | An open thing gets the same light as before the wheels. At its usual place, the light is so near that the edge of its picture crosses the thing. |
 | Slip about a problem | 1,180 | 1,180 | It is in front of all things. |
 | Cards of the index | 34 | 34 | They are beside the wheel and never in front of it. |
 

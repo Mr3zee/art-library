@@ -27,6 +27,8 @@ export interface Drawn {
   over: number
   /** The lower front edge of the thing that hangs over the way, with some air. */
   under: { y: number; z: number }
+  /** The sheet goes to the side only in front of this depth, where nothing stands beside its way. */
+  free: number
 }
 
 /** The part of the way after which the sheet is clear of all things. */
@@ -44,7 +46,7 @@ const UPRIGHT = 0.7
  *
  * @param value the part of the way, from 0 behind the things to 1 in front of the reader
  */
-export function drawnOut({ height, from, to, over, under }: Drawn, value: number): SheetPose {
+export function drawnOut({ height, from, to, over, under, free }: Drawn, value: number): SheetPose {
   if (value >= 1) return { ...to, tilt: 0 }
   const most = Math.min(MOST_TILT, Math.atan2(under.z - from.z, Math.max(0.001, under.y - over)))
   /** The length of the sheet above the line: below 0, all of it is behind the things. */
@@ -64,5 +66,6 @@ export function drawnOut({ height, from, to, over, under }: Drawn, value: number
   /** The sheet leaves the things with the speed that it has there, and it comes to rest in front of the reader. */
   const speed = ((last - first) / CLEAR) * (1 - CLEAR)
   const go = (a: number, b: number, along: number) => a + (b - a) * part * part * (3 - 2 * part) + along * speed * part * (1 - part) * (1 - part)
-  return { x: go(start.x, to.x, 0), y: go(start.y, to.y, Math.cos(most)), z: go(start.z, to.z, Math.sin(most)), tilt: most * (1 - smooth(0, UPRIGHT, part)) }
+  const z = go(start.z, to.z, Math.sin(most))
+  return { x: start.x + (to.x - start.x) * smooth(free, to.z, z), y: go(start.y, to.y, Math.cos(most)), z, tilt: most * (1 - smooth(0, UPRIGHT, part)) }
 }

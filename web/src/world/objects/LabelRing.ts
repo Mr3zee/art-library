@@ -8,7 +8,7 @@ import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade,
 import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
-import { labelPaper } from './labelForm.ts'
+import { labelPaper, labelSize } from './labelForm.ts'
 import { buildSheet, createPaper, PAPER_MM } from './paperSheet.ts'
 import { buildPin } from './ringForm.ts'
 import { freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
@@ -22,6 +22,8 @@ import { RIP_SECONDS, tornPose } from './tornTag.ts'
 const HAND_Z = 82
 /** The label goes to the side when it is this far in front of the furniture, and back only this near to its place. */
 const FREE_Z = 60
+/** The label goes in front of the wheel when it is this near to its depth there. */
+const CLEAR_MM = 1
 const NEAR_MM = 1
 /** The ring comes from above the room, in front of everything. Then it goes over the end of the hook, and drops into it. */
 const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12 }
@@ -154,6 +156,7 @@ export class LabelRing implements Body {
   /** The label that the hand gave to a shelf. */
   private takenId: string | null = null
   private hand: GrabPoint | null = null
+  private readonly wheelLeft: number
   /** The time that the ring is without a label, in seconds. */
   private emptySeconds = 0
   /** No case on the ring is free, so the ring goes up and comes back with one more case for the next label. */
@@ -164,12 +167,15 @@ export class LabelRing implements Body {
   private spare: SpareText | null = null
   private isFirst = true
   onMove: () => void = () => undefined
+  /** The depth in front of the furniture between two places. */
+  clearAt: (left: number, right: number) => number = () => 0
   private onPose: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
     this.motor = motor
     this.hook = hookOf(room)
+    this.wheelLeft = room.cart.left
     const { box: { top }, z: front } = crateFront(room)
     this.free = freeBelow(room, { top, back: CRATE.back, front })
     this.top = room.height - this.hook.y
@@ -839,10 +845,16 @@ export class LabelRing implements Body {
     const { hand, newest, place } = this
     if (!hand && [this.x, this.y, this.z].every(({ isAtRest, value }) => isAtRest && value === 0)) return false
     const isFree = newest?.out.value === 1
-    this.x.aim(hand && isFree ? hand.x - place.x : 0)
+    // The trays of a wheel stand far in front of the shelves. The label comes out to the reader beside them before it goes there.
+    const half = labelSize().width / 2
+    const [from, to] = [place.x + this.x.value, hand && isFree ? hand.x : place.x]
+    const depth = Math.max(HAND_Z, this.clearAt(Math.min(from, to) - half, Math.max(from, to) + half))
+    const limit = this.wheelLeft - 2 - half
+    const mustWait = from <= limit && place.z + this.z.value <= depth - CLEAR_MM
+    this.x.aim((mustWait ? Math.min(to, limit) : to) - place.x)
     this.y.aim(hand && isFree ? hand.y - place.y : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
-    this.z.aim((hand && isFree) || isAside ? HAND_Z - place.z : 0)
+    this.z.aim((hand && isFree) || isAside ? depth - place.z : 0)
     const isInFront = this.z.value > FREE_Z - place.z
     return [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true) || hand !== null
   }

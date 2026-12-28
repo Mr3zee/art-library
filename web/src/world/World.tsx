@@ -36,7 +36,7 @@ import { CatalogCard } from './papers/CatalogCard.tsx'
 import { catalogOfBooks, catalogOfRecords, modelOfBooks, modelOfRecords } from './papers/catalogKind.ts'
 import { placeCard } from './papers/catalogRect.ts'
 import { CrateStrip } from './papers/CrateStrip.tsx'
-import { stripRect } from './papers/stripRect.ts'
+import { stripDepth, stripRect } from './papers/stripRect.ts'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { OldLabels } from './papers/OldLabels.tsx'
@@ -916,7 +916,7 @@ export default function World() {
       />
       {!hasRecords && <CatalogCard {...catalogCards} view={bookCatalog} model={bookCatalogModel} />}
       {hasRecords && filmPapers.phase === 'ready' && <filmPapers.module.FilmCatalog {...catalogCards} view={recordCatalog} model={recordCatalogModel} />}
-      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} booksTop={fullCrate?.top ?? 0} onClose={closeCrate} onStill={refresh} />
+      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} depth={stripDepth(framing)} booksTop={fullCrate?.top ?? 0} onClose={closeCrate} onStill={refresh} />
       <ProblemSlip
         engine={hasScene ? engine : null}
         // At the desk and with the letters, the slip waits below the window. A letter itself can only fail with its boxes.

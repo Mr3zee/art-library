@@ -122,6 +122,8 @@ export class ShelfLabels implements Body {
   canMove: () => boolean = () => true
   /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
   onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
+  /** The depth in front of the furniture between two places. */
+  clearAt: (left: number, right: number) => number = () => 0
 
   constructor({ materials, room, look, motor }: BodyParts) {
     this.materials = materials
@@ -305,7 +307,7 @@ export class ShelfLabels implements Body {
     const isHeld = label.shelfId === this.dragged
     if (isHeld) this.followHand(label, seconds)
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
-    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
+    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? this.handDepth(label, label.x.target) : over)
     // A label that waited in front of the doors comes back to the depth of the hand first.
     if (label.origin && label.z.value > FROM_RING_Z && label.z.value < HAND_Z + 1) {
       label.origin = null
@@ -321,10 +323,19 @@ export class ShelfLabels implements Body {
     return isMoving || (!isHeld && (!isPlaced(label) || label.z.value !== 0 || label.holder.value !== 1))
   }
 
-  /** A label that isn't in front of the crate and its books yet waits beside them. */
+  /** The depth of a label in the hand on its way to a place. The trays of a wheel stand far in front of the shelves, so the label comes out to the reader there. */
+  private handDepth({ x }: Label, to: number): number {
+    const half = labelSize().width / 2
+    return Math.max(HAND_Z, this.clearAt(Math.min(x.value, to) - half, Math.max(x.value, to) + half))
+  }
+
+  /** A label that isn't in front of the crate and its books yet, or of the wheel, waits beside them. */
   private reachOf(label: Label, x: number): number {
-    const limit = this.room.crate.x - tokens['size.crate-width'] / 2 - 2 - labelSize().width / 2
-    if (x <= limit || label.x.value > limit || label.z.value > HAND_Z - CLEAR_MM) return x
+    const half = labelSize().width / 2
+    const { crate, cart } = this.room
+    const limits = [[crate.x - tokens['size.crate-width'] / 2 - 2 - half, HAND_Z], [cart.left - 2 - half, this.handDepth(label, x)]] as const
+    const limit = limits.find(([limit, depth]) => x > limit && label.x.value <= limit && label.z.value <= depth - CLEAR_MM)?.[0]
+    if (limit === undefined) return x
     this.isLate = true
     return limit
   }
@@ -406,7 +417,7 @@ export class ShelfLabels implements Body {
       this.handX = x
       if (!this.isLate) label.x.jump(this.reachOf(label, x))
       label.y.jump(y)
-      label.z.aim(HAND_Z)
+      label.z.aim(this.handDepth(label, x))
     }
     this.motor.start(this.step)
   }

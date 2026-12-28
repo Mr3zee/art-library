@@ -2,7 +2,9 @@ import { DataTexture, DataUtils, Frustum, HalfFloatType, LightShadow, LinearFilt
 import type { Tokens } from '../../design/schema.ts'
 import { isCut, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
-import { trayAt } from './wheelPlan.ts'
+import { FRONT_MM } from '../books/shuffle.ts'
+import { LIGHT_COMES_MM, READING_Z } from '../depths.ts'
+import { reachOf } from './wheelPlan.ts'
 
 /** The points in the picture of a beam. At the sides of the room, the light ends on a short way, so the picture has more points in a row. */
 const PICTURE = { wide: 256, high: 128 }
@@ -17,9 +19,10 @@ const BESIDE_WINDOW = 0.05
 
 /** The fronts of the things beside the room are about here. */
 const FRONT_Z = -60
-/** The wall is behind all things that throw a shadow, and the things in front of the reader come up to `NEAR_Z`. */
+/** The wall is behind all things that throw a shadow. */
 const BACK_Z = -270
-const NEAR_Z = 300
+/** An open thing in front of the reader comes up to this depth, measured in the light, which comes to the reader with it. Its front is up to 50 in front of its pages. */
+const NEAR_Z = READING_Z + 50 - LIGHT_COMES_MM
 /** The catalog of elements puts a wall behind one thing alone. For a deep thing, that wall is behind the wall of the room. */
 const FARTHEST_Z = -600
 /** The room at the sides of the furniture that a usual window shows. */
@@ -68,9 +71,9 @@ function frameOf({ width, height, floor, ends, lamp, wheel, cart }: Room, from: 
     ...[0.1, 0.9].flatMap((share) => [floor, height * 0.95].map((y) => [width * share, y, NEAR_Z] as const)),
   ]
   if (wheel) {
-    // The trays of the wheel come nearer to the reader than all other things.
-    const front = trayAt(wheel, 0, 0.5)
-    places.push(...[cart.left, cart.right].flatMap((x) => [front.y - wheel.board.thickness, front.y + wheel.back].map((y) => [x, y, front.z] as const)))
+    // Nothing is open while the wheel turns or while the hand carries a thing in front of it, so the light is at its place then.
+    const [tray, front] = [wheel.axle.y - wheel.hang, reachOf(wheel) + FRONT_MM]
+    places.push(...[cart.left, cart.right].flatMap((x) => [tray - wheel.board.thickness, tray + wheel.back].map((y) => [x, y, front] as const)))
   }
   const across = places.map(([x, , z]) => (x - from.x) / (from.z - z))
   const up = places.map(([, y, z]) => (y - from.y) / (from.z - z))
@@ -85,6 +88,8 @@ export class BeamLight extends SpotLight {
   readonly full: number
   private readonly home: number
   private readonly aimedAt: number
+  /** The depths of the light and of its target when nothing is open. */
+  private readonly depths: { light: number; target: number }
   private readonly cone = new PerspectiveCamera()
   private frame: Frame
 
@@ -101,6 +106,7 @@ export class BeamLight extends SpotLight {
     this.target.position.copy(target)
     this.home = position.x
     this.aimedAt = target.x
+    this.depths = { light: position.z, target: target.z }
     this.full = power * distance * distance
     this.castShadow = true
     const { shadow } = this
@@ -147,6 +153,8 @@ export class BeamLight extends SpotLight {
 
   /** Lights the walls beside the room up to the columns. In the room, the light stays the same. */
   reachTo({ ends }: Room) {
+    const before = this.position.z - this.depths.light
+    this.comeNear(0)
     this.frame = this.look({ ...this.room, ends })
     this.shadow.needsUpdate = true
     const { frame, room, position, target, angle, penumbra, shape, beside } = this
@@ -194,6 +202,7 @@ export class BeamLight extends SpotLight {
       // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
       return own * MathUtils.lerp(1, Math.min(most, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, MathUtils.lerp(SOFT_END, 1, onFloor)))
     })
+    this.comeNear(before)
   }
 
   /** The place of the light when the lamp swings. */
@@ -202,10 +211,17 @@ export class BeamLight extends SpotLight {
     this.target.position.x = this.aimedAt + x
   }
 
-  setShadowSize(size: number) {
+  /** The light comes to the reader with an open thing, see `LIGHT_COMES_MM`. @param way in millimeters */
+  comeNear(way: number) {
+    this.position.z = this.depths.light + way
+    this.target.position.z = this.depths.target + way
+  }
+
+  /** @param wide the points in a row, as a part of the ones in a column */
+  setShadowSize(size: number, wide = 1) {
     const { shadow } = this
-    if (shadow.mapSize.x === size) return
-    shadow.mapSize.set(size, size)
+    if (shadow.mapSize.y === size) return
+    shadow.mapSize.set(Math.round(size * wide), size)
     shadow.map?.dispose()
     shadow.map = null
     shadow.needsUpdate = true

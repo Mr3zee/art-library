@@ -16,6 +16,8 @@ const GAP = 2
 export const GUIDE_BEHIND = 10
 /** The air between a card and the counter of the lift below it, in millimeters. */
 const OVER_COUNTER = 2
+/** The air between a card and the wheel at the right of the bookcase, in millimeters. */
+const BESIDE_WHEEL = 3
 
 export interface CardPlace {
   rect: Rect
@@ -43,8 +45,10 @@ export function placeCard(framing: Framing, room: Room, drawer: number, isList: 
   const front = placeOnWindow(framing, { left: place.x, right: place.x + place.width, bottom: place.y, top: place.y + place.height }, CARD_Z, stop)
   const tilt = (drawer % 2 === 0 ? 1 : -1) * (0.018 + ((drawer * 37) % 5) * 0.002)
   const drawerX = front.left + front.width / 2
-  const last = framing.width - margin - width
-  const [left, right] = [front.left + OVERLAP - width, front.left + front.width - OVERLAP]
+  // The wheel stands in front of the depth of the card, so the card and its thread end beside it.
+  const wheel = placeOnWindow(framing, { left: room.cart.left - BESIDE_WHEEL, right: room.cart.right, bottom: 0, top: 0 }, CARD_Z, stop).left
+  const last = Math.max(margin, Math.min(framing.width - margin, wheel - Math.abs(Math.sin(tilt)) * (height / 2)) - width)
+  const [left, right] = [front.left + OVERLAP - width, Math.min(last, front.left + front.width - OVERLAP)]
   const centered = Math.max(margin, Math.min(last, drawerX - width / 2))
   const beside = target === null ? [] : target > middle ? [left, right] : [right, left]
   const x = beside.find((each) => each >= margin && each <= last) ?? centered

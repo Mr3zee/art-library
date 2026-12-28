@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { drawnOut, type Drawn, type SheetPose } from './drawnOut.ts'
 
 /** The strip of the crate in a low window: books up to `over`, and the lever above their way. */
-const strip = (over: number): Drawn => ({ height: 98, from: { x: 1068, y: 80, z: -98 }, to: { x: 1000, y: 400, z: 1180 }, over, under: { y: 373, z: -2 } })
+const strip = (over: number): Drawn => ({ height: 98, from: { x: 1068, y: 80, z: -98 }, to: { x: 1000, y: 400, z: 1180 }, over, under: { y: 373, z: -2 }, free: 324 })
 const STEPS = 2000
 const each = (drawn: Drawn, look: (pose: SheetPose, value: number) => void) => { for (let step = 0; step <= STEPS; step++) look(drawnOut(drawn, step / STEPS), step / STEPS) }
 /** The points of the sheet from its lower to its upper edge: [height, depth]. */
@@ -34,5 +34,12 @@ void test('the strip starts and ends upright at its places, its upper edge comes
     assert.ok(Math.hypot(pose.x - last.x, pose.y - last.y, pose.z - last.z) < 5)
     assert.ok(Math.abs(pose.tilt - last.tilt) < 0.02)
     last = pose
+  })
+})
+
+void test('the strip goes to the side only when all of it is in front of the wheel', () => {
+  const drawn = strip(290)
+  each(drawn, (pose, value) => {
+    if (pointsOf(pose, drawn.height).some(([, z]) => z < drawn.free - drawn.height)) assert.equal(pose.x, drawn.from.x, `At ${String(value)}`)
   })
 })

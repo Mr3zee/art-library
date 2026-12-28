@@ -1,6 +1,9 @@
 import { expect, type Page } from '@playwright/test'
+import { READING_Z } from '../src/world/depths.ts'
+import { planCan } from '../src/world/films/canPlan.ts'
 import { readWords } from './contrast.ts'
-import { announced, failMove, holdObjects, item, labelOf, open, openBook, pass, press, rest, test } from './room.ts'
+import { announced, failMove, holdObjects, item, labelOf, open, openBook, pass, press, rest, START_LIMIT, test } from './room.ts'
+import { openHome } from './visits.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -56,14 +59,13 @@ const look = (page: Page): Promise<Light> =>
       const place = engine.project(x, y, -262)
       return lightOf(place.x - 12, place.x + 12, place.y - 6, place.y + 6)
     }
-    const rim = room.height - 74
     return {
       'left bay': bay(0),
       'right bay': bay(room.bays.length - 1),
       cart: lightOf(cart.left, cart.right, cart.top, cart.bottom),
-      // The wall between the duster and the cart.
-      'above the shade': wall(room.lamp.x - 150, rim + 62),
-      'below the shade': wall(room.lamp.x - 150, rim - 130),
+      // The wall at the left of the wheel, above its shadow and beside the duster.
+      'above the shade': wall(room.lamp.x - 176, room.lamp.rim + 62),
+      'below the shade': wall(room.lamp.x - 176, room.lamp.rim - 50),
     }
   })
 
@@ -252,7 +254,8 @@ test('the light follows the wire of the bulb and never goes below the night', as
   await startTime(page)
   await rest(page)
   const off = await look(page)
-  const share = (light: Light | undefined) => ((light?.cart ?? 0) - off.cart) / (on.cart - off.cart)
+  // The things in the wheel are near the lamp, and a very bright place shows a change of the light less.
+  const share = (light: Light | undefined) => ((light?.['right bay'] ?? 0) - off['right bay']) / (on['right bay'] - off['right bay'])
   // 80, 180, and 380 ms after the switch. A linear fade would lose the same part in the same time.
   expect(share(cooling[1])).toBeLessThan(0.6)
   expect(share(cooling[3])).toBeLessThan(0.25)
@@ -388,8 +391,170 @@ test('at the front desk, only the desk has warm light', async ({ page }) => {
       pixels.forEach((value, at) => { if (at % 4 < 3) sum[at % 4] = (sum[at % 4] ?? 0) + value })
       return (sum[0] ?? 0) / Math.max(1, sum[2] ?? 0)
     }
-    return { desk: ratioAt(0.3, 0.83), wall: ratioAt(0.88, 0.2) }
+    // The wall between the duster and the wheel.
+    const { room } = engine
+    const wall = engine.project(room.lamp.x - 176, room.lamp.rim - 50, -262)
+    return { desk: ratioAt(0.3, 0.83), wall: ratioAt(wall.x / innerWidth, wall.y / innerHeight) }
   })
   expect(warmth.desk).toBeGreaterThan(1.5)
   expect(warmth.wall).toBeLessThan(0.8)
+})
+
+for (const [room, kind] of [['books', 'book'], ['films', 'can'], ['films', 'case']] as const) {
+  test(`the lights and their shadows reach each part of a ${kind} on its whole way to the reader and back`, async ({ page }) => {
+    await page.goto(`/?room=${room}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    await page.evaluate((reach) => {
+      const { engine } = window.room
+      const lights: import('three').SpotLight[] = []
+      let top: import('three').Object3D = engine.field.group
+      while (top.parent) top = top.parent
+      top.traverse((each) => { if ('isSpotLight' in each && each.castShadow) lights.push(each as import('three').SpotLight) })
+      const seen = { frames: 0, outside: [] as string[], lights: lights.length }
+      Object.assign(window, { seen })
+      engine.inspect = (time, step) => {
+        const { group, progress } = engine.pulled
+        if (progress > 0) {
+          seen.frames++
+          group.updateWorldMatrix(true, true)
+          for (const [index, light] of lights.entries()) {
+            light.updateWorldMatrix(true, true)
+            light.target.updateWorldMatrix(true, true)
+            light.shadow.updateMatrices(light)
+            group.traverseVisible((each) => {
+              if (!('isMesh' in each) || !each.castShadow || 'isInstancedMesh' in each) return
+              const { geometry } = each as import('three').Mesh
+              const { position } = geometry.attributes
+              if (!position) return
+              const { start, count } = geometry.drawRange
+              const drawn = Math.min(start + count, geometry.index?.count ?? position.count)
+              // Some hundred points of a part are enough: the picture of a light has no holes.
+              for (let at = start; at < drawn; at += Math.max(1, Math.floor((drawn - start) / 300))) {
+                const place = engine.rig.camera.position.clone().fromBufferAttribute(position, geometry.index?.getX(at) ?? at).applyMatrix4(each.matrixWorld)
+                // A cover or a lid that stands to the reader while it turns goes out of the picture, and the reader sees only its edge.
+                if (place.z > reach) continue
+                const text = place.toArray().map(Math.round).join()
+                const far = Math.max(...place.project(light.shadow.camera).toArray().map(Math.abs))
+                if (far > 1 && seen.outside.length < 5) seen.outside.push(`light ${String(index)}, ${progress.toFixed(2)} of the way: ${text} is at ${far.toFixed(2)}`)
+              }
+            })
+          }
+        }
+        step(time)
+      }
+    }, READING_Z + 50)
+    const itemId = await page.evaluate((isCase) => window.room.books.find((each) => each.mode === 'shelf' && each.area === 'bookcase' && Boolean(window.room.engine.field.bookOf(each.itemId)?.case) === isCase)?.itemId, kind === 'case')
+    await page.locator(`.mirror [data-item="${itemId ?? ''}"]`).focus()
+    await page.keyboard.press('Enter')
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { frames: number; outside: string[]; lights: number })
+    expect(seen.lights).toBe(2)
+    expect(seen.frames).toBeGreaterThan(10)
+    expect(seen.outside).toEqual([])
+  })
+}
+
+/** The places of the lights with shadows. */
+const lightPlaces = (page: Page) =>
+  page.evaluate(() => {
+    const places: number[][] = []
+    let top: import('three').Object3D = window.room.engine.field.group
+    while (top.parent) top = top.parent
+    top.traverse((each) => { if ('isSpotLight' in each && each.castShadow) places.push(each.position.toArray()) })
+    return places
+  })
+/** Notes the largest step of a light toward the reader or back in one frame, in millimeters. */
+const watchLights = (page: Page) =>
+  page.evaluate(() => {
+    const { engine } = window.room
+    const { lamp } = engine.objects
+    const seen = { most: 0, farthest: 0 }
+    Object.assign(window, { lightSteps: seen })
+    const comeNear = lamp.comeNear.bind(lamp)
+    let last = 0
+    lamp.comeNear = (share) => {
+      seen.most = Math.max(seen.most, Math.abs(share - last))
+      seen.farthest = Math.max(seen.farthest, share)
+      last = share
+      comeNear(share)
+    }
+  })
+const lightSteps = (page: Page) => page.evaluate(() => Reflect.get(window, 'lightSteps') as { most: number; farthest: number })
+
+const openFirst = async (page: Page) => {
+  await page.locator('.mirror [data-item]').first().focus()
+  await page.keyboard.press('Enter')
+  await rest(page)
+}
+const openLetter = async (page: Page) => {
+  await press(page, 'letters')
+  await expect(page.locator('.letter-text:not([inert])')).toHaveCount(1)
+  await rest(page)
+}
+const clickWord = (page: Page, name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
+
+/** A light that rests almost at its place changes the whole room a little, and the reader sees a jump. */
+for (const [thing, room, open] of [
+  ['a book', 'books', openFirst],
+  ['a film', 'films', openFirst],
+  ['the address book', 'books', async (page: Page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
+  ['a letter that goes back', 'books', openLetter],
+  ['a letter that tears', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
+  ['a letter that becomes a card', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],
+] as const) {
+  test(`after ${thing}, the lights are exactly at their places again`, async ({ page }) => {
+    // The letters are in the hall of the reader.
+    if (thing.includes('letter')) await openHome(page)
+    else {
+      await page.goto(`/?room=${room}`)
+      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+      await rest(page)
+    }
+    const before = await lightPlaces(page)
+    expect(before).toHaveLength(2)
+    await watchLights(page)
+    await open(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    const { most, farthest } = await lightSteps(page)
+    expect(farthest).toBeGreaterThan(0.9)
+    expect(most).toBeLessThan(0.25)
+    expect(await lightPlaces(page)).toEqual(before)
+  })
+}
+
+/** The most that the red of the lid changes from one row of 4 pixels to the next one, from 0 to 255. */
+const MOST_STEP = 5
+
+test('the light on the lid of an open can has no edge', async ({ page }) => {
+  await page.goto('/?room=films')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await rest(page)
+  const itemId = await page.evaluate(() => window.room.books.find((each) => each.mode === 'shelf' && each.area === 'bookcase' && !window.room.engine.field.bookOf(each.itemId)?.case)?.itemId)
+  await page.locator(`.mirror [data-item="${itemId ?? ''}"]`).focus()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  const { width = 0, height = 0 } = page.viewportSize() ?? {}
+  const { lid } = planCan(width, height)
+  /** The brightness of the plain poster beside its circle, from the top to the bottom. */
+  const rows = await page.evaluate(({ x, y, radius }) => {
+    const { engine } = window.room
+    const picture = engine.takePicture()
+    const ratio = engine.renderer.getPixelRatio()
+    const [left, wide] = [Math.floor((x - radius * 0.42) * ratio), Math.floor(radius * 0.06 * ratio)]
+    const rows: number[] = []
+    for (let top = y - radius * 0.5; top < y + radius * 0.6; top += 4) {
+      const pixels = picture.read(left, Math.floor(engine.renderer.getContext().drawingBufferHeight - (top + 4) * ratio), wide, Math.floor(4 * ratio))
+      let sum = 0
+      for (let at = 0; at < pixels.length; at += 4) sum += pixels[at] ?? 0
+      rows.push(sum / (pixels.length / 4))
+    }
+    return rows
+  }, lid)
+  const steps = rows.slice(1).map((row, at) => Math.abs(row - (rows[at] ?? 0)))
+  expect(Math.min(...rows)).toBeGreaterThan(40)
+  expect(Math.max(...steps)).toBeLessThan(MOST_STEP)
 })

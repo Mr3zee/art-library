@@ -149,7 +149,7 @@ export function createRoom(shape: Shape, tokens: Tokens, wheel: WheelSize | null
     note: { x: upright - NOTE_BESIDE_BELL_MM },
     // It hangs above the rail of the wall and above the books in the crate, with space for the ring of old labels. From the middle of the room, the back post of the cart or the wheel is in
     // front of the right part of the aisle. The wheel is deeper, so it hides more on a phone.
-    spare: { x: aisle + (wheel ? 7 : 12), y: floor + 358.5 },
+    spare: { x: aisle + (wheel ? 7 : 12), y: floor + (wheel ? 364.5 : 358.5) },
     // The middle of the free wall, right below the holders.
     ring: { x: aisle - 21, y: floor + 337.5 },
     crate: { x: aisle + 1 },

@@ -19,11 +19,12 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
-import { behind, type Box } from '../room.ts'
+import { behind, type Box, type Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
 import { at, lying, WALL_Z } from './parts.ts'
 import { hangDuster, putDuster } from './dusterActions.ts'
+import { farthestOverShelf, farthestWithRail, GROOVES, GROOVES_MIDDLE, halfOfRail, handleLength, lengthOfRail, placeOnRail, RAIL, shareOfRail, TAG, TAGS_OUT } from './dusterRail.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SOLID } from '../solids.ts'
 import { lightPlace } from './LampObject.ts'
@@ -43,7 +44,6 @@ const SORTS = [
 /** One more tag brings back the order that the user made by hand. It hangs there only when there is such an order. */
 const MOST_TAGS = SORTS.length + 1
 
-const TAG = { width: 62, height: 30, gap: 8, string: 26 }
 /** The brass eye of a tag: its middle is this far below the upper edge of the card. */
 const EYE = { below: 4, radius: 2.1, wire: 0.6 }
 /** The tags lie flat behind the handle with short threads until the rail comes out. In these parts of the way, they swing down. */
@@ -56,11 +56,6 @@ const TOO_NEAR_MM = 700
 /** The ring of the handle rests on the peg at this height, and the hand lifts it over the ball of the peg. */
 const PEG = { y: 5.9, radius: 1.8, ball: 2.9, front: 6.4, lift: 2.6 }
 const RING = { y: 4, radius: 4.6, wire: 0.9 }
-/** The brass rail of the tags hangs on two cords straight below the handle, and below the feathers. */
-const RAIL = { radius: 1.3, beside: 8, drop: 54 }
-/** The two grooves of the handle with a cord around them, in parts of its length, and the radius of the wood there. */
-const GROOVES = [{ at: 9.2 / 64, radius: 2.6 }, { at: 51.5 / 64, radius: 3.2 }] as const
-const GROOVES_MIDDLE = (GROOVES[0].at + GROOVES[1].at) / 2
 const UP = new Vector3(0, 1, 0)
 const HAND_Z = 84
 const LAY_Z = 40
@@ -68,10 +63,6 @@ const LAY_Z = 40
 const TAGS_Z = 96
 /** The length of a cord when the rail hangs in front of its shelf. */
 const TWIST_MM = RAIL.drop
-/** The time in seconds for the way of the tags out of the handle and back. */
-const TAGS_OUT = { open: 0.95, shut: 0.6 }
-/** In this part of the time, the rail comes out. */
-const RAIL_OUT = 0.55
 const DEGREES = Math.PI / 180
 /** The duster goes to the side only when it is this near to its depth, in front of the furniture and the books. */
 const NEAR_DEPTH_MM = 20
@@ -143,6 +134,7 @@ export class DusterObject implements Body {
   private readonly shown = new Stroke()
   /** The tags get their swing when they come down. */
   private hasSwung = true
+  private readonly room: Room
   private readonly papers: Group[] = []
   private readonly ends: Mesh[]
   /** The place of the light, and the materials of the duster with their colors in the usual light. */
@@ -177,6 +169,7 @@ export class DusterObject implements Body {
   constructor({ materials, room, look, motor }: BodyParts, colors: { handle: Material; metal: Material } = { handle: materials.toolWood, metal: materials.toolBrass }) {
     this.motor = motor
     this.materials = materials
+    this.room = room
     this.light = lightPlace(room, look.light)
     this.paints = [materials.feather, materials.toolWood, materials.toolBrass].map((material) => ({ material, color: material.color.clone() }))
     this.hook = behind(room, room.duster.x, room.duster.y, WALL_Z + 36)
@@ -344,7 +337,7 @@ export class DusterObject implements Body {
   private lay(box: Box) {
     this.state = 'shelf'
     this.travel()
-    const middle = (box.left + box.right) / 2
+    const middle = Math.min((box.left + box.right) / 2, farthestOverShelf(this.room, MOST_TAGS))
     const top = box.top - 34
     this.stayInFront(TAGS_Z)
     // The handle is over the middle of the shelf, and the rail with the tags hangs from it.
@@ -507,6 +500,8 @@ export class DusterObject implements Body {
     }
     this.changeTags()
     this.showTagsAtShelf()
+    // Its hook is near the wheel. The rail is still out when the duster starts its way there, so the duster waits until the rail is short enough.
+    if (this.state === 'hook') this.x.aim(this.shown.value > 0 ? Math.min(this.hook.x, farthestWithRail(this.room, this.count, this.shown.value, this.angle.value)) : this.hook.x)
     const isFree = (this.state === 'sweep' && this.sweepTime > 0) || (this.state === 'hook' && isAtHook) || this.isInFront
     for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
     // The hook stops the handle, so it can't swing into the wall.
@@ -583,8 +578,7 @@ export class DusterObject implements Body {
     const onHandle = (at: number) => new Vector3(sin * handle * at, -cos * handle * at, 0).add(body.position)
     tags.position.copy(onHandle(GROOVES_MIDDLE))
     tags.position.y -= RAIL.drop * share
-    // At first the rail is inside the handle, and it is never shorter than the way between its two cords.
-    const long = Math.max(0.2, share)
+    const long = lengthOfRail(this.shown.value)
     rail.scale.set(long, 1, 1)
     this.ends.forEach((end, index) => {
       end.position.x = (index === 0 ? -1 : 1) * halfOfRail(this.count) * long
@@ -703,12 +697,6 @@ export const duster = defineObject({
   },
 })
 
-/** @param way the part of the time of the tags */
-const shareOfRail = (way: number) => MathUtils.smootherstep(way, 0, RAIL_OUT)
-
-/** The place of a tag, from the middle of the rail. */
-const placeOnRail = (index: number, count: number) => (index - (count - 1) / 2) * (TAG.width + TAG.gap)
-
 /** The thread of a tag: one loop of twine that goes over the rail and through the eye of the card, with a knot above the card. */
 function buildThread(): BufferGeometry {
   const over = RAIL.radius + 0.5
@@ -736,8 +724,6 @@ function buildTwist(): BufferGeometry {
   }
   return twist.build().scale(1, 1 / TWIST_MM, 1)
 }
-
-const halfOfRail = (tags: number) => placeOnRail(tags - 1, tags) + RAIL.beside
 
 /** The rail for the tags. The balls at its ends are own things, because the rail gets longer. */
 function buildRail(tags: number): BufferGeometry {
@@ -786,8 +772,6 @@ function buildDuster() {
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))
   return { wood: wood.build(), brass: brass.build(), handle }
 }
-
-const handleLength = () => tokens['size.duster'] * 0.42
 
 /** @param isLight a head with fewer and wider plumes, for a slow graphics card */
 const buildFeathers = (isLight: boolean) => buildFeatherHead(tokens['size.duster'] - handleLength() - FERRULE, isLight).translate(0, -FERRULE, 0)

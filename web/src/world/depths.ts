@@ -12,6 +12,12 @@ export const VEIL_Z = TRAYS_MM + 5
 export const TABLE_Z = VEIL_Z + 6
 /** The pages of the open book, and the front of an open case or can. The thickest things fit between this plane and `TABLE_Z`. */
 export const READING_Z = TABLE_Z + 164
+/**
+ * The lights of the room come so far to the reader with an open thing. So the thing has the same place in the light as in a room without a wheel, where its pages
+ * were at a depth of 250. Without this, it would be so near to the light that its rays go past the picture of the light and of the shadows, or into the part of
+ * it that lights the walls beside the room.
+ */
+export const LIGHT_COMES_MM = READING_Z - 250
 /** The tools and the papers that touch the pages. */
 export const PAGE_Z = READING_Z + 8
 /** The card of the ribbon. */

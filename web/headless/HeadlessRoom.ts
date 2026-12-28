@@ -304,6 +304,11 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       }
       return Infinity
     },
+    /** The last shelf goes away. Its items go to the first one, and its label hangs on the ring. */
+    removeLastShelf: () => {
+      const { shelves } = model.getSnapshot()
+      shelvesModel.removeShelf(shelves.at(-1)?.id ?? '', shelves[0]?.id ?? null)
+    },
     watch: () => new CollisionCheck(engine),
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),

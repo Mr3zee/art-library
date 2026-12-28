@@ -377,6 +377,8 @@ export class PulledBook {
 
   private end() {
     this.clear()
+    // The lights of the room follow the way, so it has to end at its start and not almost there.
+    this.way.jump(0)
     this.field.setAway(null)
     this.onChange()
   }

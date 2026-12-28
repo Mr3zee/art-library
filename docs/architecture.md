@@ -1428,6 +1428,7 @@ How the tokens become a room:
     the bookcase, and the floor. The eye needs `motion.light` to get used to it.
   - The bulb throws a cone below the shade. The cone hangs on the lamp and swings with it. A second light at the height of
     the rim brings the light to the fronts of the furniture (`beams.ts`). The wall above the shade stays dark.
+  - An open thing stands far in front of the furniture. The lights on the fronts come to the reader with it (`LIGHT_COMES_MM` in `depths.ts`), and go back with it.
   - `Filament` gives the light of the bulb: about 200 ms to warm up, and a long orange glow after the switch.
   - Each of the two lights with shadows draws its shadows only while it is visible.
   - `environment.ts` adds the light around the furniture of the lamp and of the night into one picture, only while it changes.
@@ -1655,7 +1656,8 @@ Frames:
   - `facetsOf` in `objects/roundness.ts` gives a round thing its facets from its radius. At four times the usual size, a facet is a third of a pixel away
     from the real curve. `turned`, `slab`, `tube`, and `SolidBuilder` use it, also for a cylinder, a sphere, or a ring of three.js.
   - A form with less than 13 segments keeps its corners: a nut has six. A form with many more segments than it needs stays as its caller drew it.
-  - `BeamLight` looks straight at the wall, and its frame ends at the room. So a point of the picture of the shadows is smaller than 1.6 mm on the whole
+  - `BeamLight` looks straight at the wall, and its frame ends at the room. Outside of its frame, a light has its full brightness and no shadow, so the frame covers each place
+    of an open thing and of a wheel that turns. A point of the picture of the shadows is smaller than 1.6 mm on the whole
     wall. `smoothShadows` reads 5 x 5 points with 9 reads.
 - Two ways to save the room behind an open book were measured, and they are not in the code:
   - The room as a kept picture, with only its shadows drawn again. The picture was right, but the same frame cost 116 % (1366x768) and 133 % (1440x900,

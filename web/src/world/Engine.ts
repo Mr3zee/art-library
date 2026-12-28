@@ -427,7 +427,7 @@ export class Engine {
       this.placeFocusLine()
     }
     duster.frontOf = () => this.field.front
-    duster.clearAt = (left, right) => this.field.clearAt(left, right)
+    for (const thing of [duster, labels, this.objects.oldLabels]) thing.clearAt = (left: number, right: number) => this.field.clearAt(left, right)
     this.field.trap = this.objects.crate.trap
     this.field.crateTop = this.objects.crate.rim
     this.field.onTrap = () => {
@@ -606,7 +606,9 @@ export class Engine {
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
-    const dim = Math.max(this.pulled.progress, this.friends.nearness) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
+    const nearness = Math.max(this.pulled.progress, this.friends.nearness)
+    this.objects.lamp.comeNear(nearness)
+    const dim = nearness ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())

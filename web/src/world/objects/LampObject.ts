@@ -22,6 +22,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
+import { LIGHT_COMES_MM } from '../depths.ts'
 import type { LampLight } from '../rooms/RoomDescription.ts'
 import { LAMP, type Room } from '../room.ts'
 import { uniformsOf } from '../picture/reach.ts'
@@ -126,6 +127,8 @@ const NIGHT_BESIDE_LAMP = 0.4
 const INSIDE_AT_NIGHT = 0.3
 /** The light on the fronts of the furniture doesn't reach the opening. The enamel has the light of the bulb, see `glowInside`. */
 const INSIDE_BY_DAY = 0.4
+/** The moon shines from the left, so the wheel at the right makes the picture of its shadows wide. With more points in a row, a point stays as small on the shelves. */
+const MOON_WIDE = 1.3
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
 
@@ -304,6 +307,11 @@ export class LampObject implements Body {
     return mesh
   }
 
+  /** The lights on the fronts come to the reader with an open thing. @param share from 0 for a thing at its place to 1 for an open one */
+  comeNear(share: number) {
+    for (const each of [this.key, this.moon]) each.comeNear(share * LIGHT_COMES_MM)
+  }
+
   /** A weak graphics card gets a smaller picture of the shadows. */
   get shadowSize(): number {
     return this.key.shadow.mapSize.x
@@ -313,7 +321,7 @@ export class LampObject implements Body {
     if (this.key.shadow.mapSize.x === size) return
     this.key.setShadowSize(size)
     // The shadows of the night are softer.
-    this.moon.setShadowSize(size / 2)
+    this.moon.setShadowSize(size / 2, MOON_WIDE)
     this.onMove()
   }
 
