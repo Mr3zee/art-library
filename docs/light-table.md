@@ -109,7 +109,8 @@ An item has up to three parts of its picture: `standing_crop` and `lying_crop` f
 
 Two points wait for an answer:
 
-- **A part for the front of a case** is one more column, only for a series. It depends on [question 2](#8-questions-for-the-stakeholder).
+- **A part for the front of a standing case** is one more column, only for a series. It depends on [question 2](#8-questions-for-the-stakeholder).
+  Without it, the front keeps the part of today (P-252).
   Its shape changes with the case, and the stored `left` fits only one shape. So the rectangle must also keep its middle from left to right when the shape changes.
 - **The least size of a part,** a third of the picture's height, depends on [question 3](#8-questions-for-the-stakeholder). Today each height from 1/10,000 is valid.
 
@@ -125,7 +126,8 @@ The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it
 A stored part has no width: the shape of the place decides it. If the part is wider than the picture, it gets lower around the same middle. `CoverCrop.partFor` in `shared/domain`
 calculates this for the room, the page without WebGL, and the tests.
 
-Without a stored part, everything looks as today: the middle of the picture on a lid, and the part from 30% on the front of a case.
+Without a stored part, everything looks as today: the middle of the picture on a lid, and the part from 30% on the front of a standing case. Only a folded case shows the
+complete poster (P-252).
 
 ## 5. Security of the upload
 
@@ -213,12 +215,15 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 | B. A small folding table in the orange drawer. | The glass is about half as large. The drawer comes out farther than the others. |
 | C. A lantern that throws the picture onto the lid. | It replaces the table that you approved. |
 
-**2. A series shows its poster in two shapes: upright on the lids, on the side of the case, and on the front of a folded case, and cut to a wide or square picture on the front of the other cases. How many parts does the reader choose?**
+**2. A series shows its poster in two shapes: upright on the lids, on the side of the case, and on the front of a folded case, and cut to a wide or square picture on the front of a standing case. How many parts does the reader choose?**
+
+Decided (P-252): a standing case keeps the part that it shows today, and only the folded case shows the complete poster. Open: can the reader choose another part for the
+front of a standing case?
 
 | Option | What it costs |
 |---|---|
-| A (recommended). Two. A switch on the table says "Poster" or "Front". The front follows the poster until the reader moves it. | One more control, only for a series |
-| B. One, for the poster. The library cuts the picture of the front out of it. | A face can be cut on the front of a small or an unfolded case, and the reader can't change it. |
+| A (recommended). Two. A switch on the table says "Poster" or "Front". The front keeps the part of today until the reader moves it. | One more control, only for a series |
+| B. One, for the poster. The front of a standing case always has the part of today. | A face can be cut on this front, and the reader can't change it. |
 
 **3. Can the reader make the part smaller, so that the picture gets larger on the lid?**
 
