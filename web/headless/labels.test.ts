@@ -218,3 +218,40 @@ for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', creat
     }
   })
 }
+
+// Two labels at the low counter go out to the same depth, so they would go through each other there.
+void test('a label from the ring waits until the labels that make place for it are at their shelves', async () => {
+  const room = await createHeadlessRoom(0)
+  await room.rest()
+  room.removeLastShelf()
+  await room.rest()
+  const player = createPlayer(room, 0)
+  const ring = await player.object('old-labels')
+  const { bays: [bay], opening } = room.engine.room
+  assert.ok(bay && ring)
+  await player.move(ring)
+  await player.press()
+  await player.move({ x: ring.x - 40, y: ring.y - 20 })
+  // The first place of the bookcase, so all other shelves move.
+  await player.move(room.screen((bay.left + bay.right) / 2, opening.bottom + (opening.top - opening.bottom) * 0.95, 0))
+  await player.wait(1.2)
+  await player.release()
+  type Moving = { shelfId: string; isWaiting: boolean; origin: object | null; x: { isAtRest: boolean }; y: { isAtRest: boolean } }
+  const both: string[] = []
+  let [hasMade, hasCome] = [false, false]
+  let fromRing: string | null = null
+  for (let frame = 0; frame < 600; frame++) {
+    room.engine.tick(1 / 60)
+    const now = [...(Reflect.get(room.engine.objects.labels, 'labels') as Map<string, Moving>).values()]
+    fromRing ??= now.find(({ origin }) => origin !== null)?.shelfId ?? null
+    const moving = now.filter(({ isWaiting, x, y }) => !isWaiting && !(x.isAtRest && y.isAtRest))
+    const isComing = moving.some(({ shelfId }) => shelfId === fromRing)
+    const isMaking = moving.some(({ shelfId }) => shelfId !== fromRing)
+    hasCome ||= isComing
+    hasMade ||= isMaking
+    if (isComing && isMaking) both.push(String(frame))
+  }
+  assert.ok(hasCome && hasMade, 'The label comes, and another one makes place for it.')
+  assert.deepEqual(both, [])
+  await room.close()
+})

@@ -274,10 +274,11 @@ export class ShelfLabels implements Body {
     return isMoving
   }
 
-  /** The labels that go away leave first, then the other ones move, and then the new ones come. */
+  /** The labels that go away leave first, then the other ones move, and then the new ones come, also the ones from the ring. */
   private isWayFree(label: Label): boolean {
     const others = [...this.labels.values()].filter((other) => other !== label)
-    return this.canMove() && others.every((other) => !other.isLeaving && (label.in.value > 0 || other.in.value === 0 || (isPlaced(other) && other.z.isAtRest)))
+    const isNew = ({ in: size, origin }: Label) => size.value === 0 || origin !== null
+    return this.canMove() && others.every((other) => !other.isLeaving && (!isNew(label) || isNew(other) || (isPlaced(other) && other.z.isAtRest)))
   }
 
   /** Lifts the label from its board, moves it to the new place, and puts it there. */
