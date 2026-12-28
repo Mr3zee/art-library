@@ -862,7 +862,8 @@ export class LabelRing implements Body {
     const isMoving = [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true)
     // The hand is fast, and the label must not swing past the place where it waits.
     if (stop !== null && (place.x + this.x.value - stop) * (to - stop) > 0) this.x.hold(stop - place.x, 0)
-    return isMoving || hand !== null
+    // The case still gives the label to the hand. After that, the room rests while the hand is still.
+    return isMoving || (hand !== null && !isFree)
   }
 
   /** Where the case and its things go next. Only one case is in front of the other ones, and only one thing moves in it at a time. */

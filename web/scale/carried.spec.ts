@@ -60,37 +60,22 @@ async function furnitureOf(page: Page): Promise<(Point & { name: string })[]> {
 }
 
 /**
- * Takes a thing past all objects and back to its first place.
+ * Takes a thing past all objects and back to its first place. At each stop, the room comes to rest with the thing in the hand.
  *
  * @param isHeld says if the hand still has the thing. Without it, an empty hand would pass.
- * @param arrive waits until the thing is at the hand
  */
-async function carryPastAll(page: Page, from: Point, isHeld: () => Promise<boolean>, arrive = rest) {
+async function carryPastAll(page: Page, from: Point, isHeld: () => Promise<boolean>) {
   const stops = await furnitureOf(page)
   expect(stops.length, 'The room has too few objects.').toBeGreaterThan(8)
   for (const { name, x, y } of [...stops, { name: 'its first place', ...from }]) {
     await page.mouse.move(x, y, { steps: 8 })
-    await arrive(page)
+    await rest(page)
     expect(await isHeld(), `The hand is empty at ${name}.`).toBe(true)
   }
 }
 
 const hasLabel = (page: Page) => page.evaluate(() => window.room.engine.objects.labels.isInWay)
 const hasOldLabel = (page: Page) => page.evaluate(() => Reflect.get(window.room.engine.objects.oldLabels, 'hand') !== null)
-/** Waits until the old label in the hand stands still. The ring draws frames as long as the hand has its label, so the room is never at rest then (D-COLLISION-3). */
-const oldLabelArrives = (page: Page) => page.evaluate(async () => {
-  const { oldLabels } = window.room.engine.objects
-  const start = performance.now()
-  let last = ''
-  for (let still = 0; still < 10; ) {
-    if (performance.now() - start > 20_000) throw new Error('The old label in the hand never stops.')
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const { x, y, z } = oldLabels.boxOf(oldLabels.frontId)?.low ?? { x: NaN, y: NaN, z: NaN }
-    const now = [x, y, z].map((value) => value.toFixed(1)).join()
-    still = now === last ? still + 1 : 0
-    last = now
-  }
-})
 const hasDuster = (page: Page) => page.evaluate(() => !window.room.engine.objects.duster.isHome)
 const hasItem = (page: Page, itemId: string) => page.evaluate((itemId) => window.room.books.some((each) => each.itemId === itemId && each.mode === 'hand'), itemId)
 
@@ -165,7 +150,7 @@ for (const room of ROOMS) {
     })
     await expectSolid(page, 'an old label from the ring to a shelf', async () => {
       await take(page, ring)
-      await carryPastAll(page, ring, () => hasOldLabel(page), oldLabelArrives)
+      await carryPastAll(page, ring, () => hasOldLabel(page))
       const goal = (await furnitureOf(page)).find(({ name }) => name.startsWith('label '))
       if (!goal) throw new Error('No label is in the view.')
       await page.mouse.move(goal.x, goal.y, { steps: 8 })
