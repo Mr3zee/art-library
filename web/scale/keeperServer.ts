@@ -8,8 +8,8 @@ export type Mode = 'OPEN' | 'INVITE' | 'CLOSED'
  *
  * `turns` tells what a change of the registration mode does: the server stores it, stores it and its answer gets lost, or loses the call.
  */
-export async function serve(page: Page, role = 'ADMINISTRATOR') {
-  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve(), mode: 'INVITE' as Mode, turns: 'stored' as 'stored' | 'answer lost' | 'call lost', asked: [] as Mode[] }
+export async function serve(page: Page, role = 'ADMINISTRATOR', mode: Mode = 'INVITE') {
+  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve(), mode, turns: 'stored' as 'stored' | 'answer lost' | 'call lost', asked: [] as Mode[] }
   const instance = () => ({ name: 'Home', registrationMode: server.mode, hasAccounts: true })
   const account = () => ({ id: 'a1', userName: 'ann', displayName: 'Ann Lee', role: server.role })
   const library = (wing: string) => ({ wing, shelves: [{ id: 's1', name: 'Shelf', itemIds: [] }], cart: [], items: [], customStatuses: [], editions: [], revision: 1, accountId: 'a1' })
@@ -21,6 +21,10 @@ export async function serve(page: Page, role = 'ADMINISTRATOR') {
     server.requests.push(path)
     if (path === 'instance') return answer(route, 200, instance())
     if (!server.hasSession) return refuse(route, 401, 'UNAUTHORIZED')
+    if (path === 'auth/logout') {
+      server.hasSession = false
+      return route.fulfill({ status: 204 })
+    }
     if (path.startsWith('admin/')) await server.admin
     if (path === 'admin/registration' && server.role === 'ADMINISTRATOR') {
       const { registrationMode } = route.request().postDataJSON() as { registrationMode: Mode }

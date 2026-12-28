@@ -399,6 +399,8 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 - When the answer gets lost, the app asks the server for the mode, and the sign shows that mode. It doesn't send the change again.
 - For "everybody", the slip says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065) The number is in `NewReadersState.accountsEachDay`.
 - The change has its effect at once. The accounts and the open invites stay. An invite works again when the mode is `INVITE` again and it didn't expire.
+- A person without an account sees the mode at the front desk. The blank card "New reader" has a line "Invite" only with the mode `INVITE`. With `CLOSED`, there is no
+  blank card, and the reader's card says "No new readers here."
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
 **The card of the library** leans behind the sign. It is a print without actions, except "Copy" for the address:
