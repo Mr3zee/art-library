@@ -28,6 +28,8 @@ export interface FriendsForm {
   setSlip: (outlines: readonly (readonly Point[])[]) => void
   /** The thing in the hand of the reader is in front of a part of its words. */
   cover: (outlines: readonly (readonly Point[])[]) => void
+  /** The rubber is in front of a part of its words, or away with `null`. The reader still reaches the things below it. */
+  coverWithRubber: (outline: readonly Point[] | null) => void
   /** The room is at rest. */
   settle: () => void
 }

@@ -50,6 +50,8 @@ export interface SidePlace {
   isVisible: boolean
   /** The things in front of it, on the window. */
   holes: readonly (readonly Point[])[]
+  /** The rubber on the page. It hides the words, and the reader still reaches the things below it. */
+  rubber: readonly Point[] | null
 }
 
 export interface BookListener {
@@ -120,6 +122,7 @@ export class AddressBook implements Body {
   /** The card in front of the pages. */
   private covered: readonly (readonly Point[])[] = []
   private slip: readonly (readonly Point[])[] = []
+  private rubber: readonly Point[] | null = null
   onMove: () => void = () => undefined
   /** The engine sets these three. */
   view: () => BookView3D = () => ({ x: 0, y: 0, width: 1, height: 1, distance: 1 })
@@ -311,6 +314,12 @@ export class AddressBook implements Body {
     this.tell()
   }
 
+  /** The rubber works on a page, or on a card in front of it. @param outline `null` when it is away */
+  setRubber(outline: readonly Point[] | null) {
+    this.rubber = outline
+    this.tell()
+  }
+
   private readonly step = (seconds: number): boolean => {
     // The way out of the rack goes through the place of other things.
     if (this.isWanted && this.way.target === 0 && this.way.value === 0) {
@@ -491,13 +500,14 @@ export class AddressBook implements Body {
     const leaf = turning ? [outlineOf(strips.front.flat())] : []
     // The cover is over the right page until it stands up.
     const lid = this.opened.value < 1 ? [this.lid()] : []
+    const { rubber } = this
     const covered = [...this.covered, ...this.slip]
     listener.onPlace(
       {
-        left: { quad: quads.left, isVisible: isOpening && isFront(quads.left), holes: [...leaf, ...covered] },
-        right: { quad: quads.right, isVisible: isOpening, holes: [...lid, ...leaf, ...covered] },
-        front: { quad: strips.front[0] ?? quads.right, strips: strips.front, isVisible: isOpening && strips.front.some(isFront), holes: [...lid, ...covered] },
-        back: { quad: strips.back[0] ?? quads.left, strips: strips.back, isVisible: isOpening && strips.back.some(isFront), holes: covered },
+        left: { quad: quads.left, isVisible: isOpening && isFront(quads.left), holes: [...leaf, ...covered], rubber },
+        right: { quad: quads.right, isVisible: isOpening, holes: [...lid, ...leaf, ...covered], rubber },
+        front: { quad: strips.front[0] ?? quads.right, strips: strips.front, isVisible: isOpening && strips.front.some(isFront), holes: [...lid, ...covered], rubber: null },
+        back: { quad: strips.back[0] ?? quads.left, strips: strips.back, isVisible: isOpening && strips.back.some(isFront), holes: covered, rubber: null },
       },
       this.isStill,
     )

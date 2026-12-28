@@ -8,11 +8,12 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { formOf, styleOf } from '../objects/envelopeForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
-import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
+import { outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
+import { hideBelowRubber } from '../papers/rubberMask.ts'
 import { LETTER_Z } from '../depths.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
@@ -292,7 +293,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
     return rackPose(scene, letter.id, rect)
   }
   const cover = (outline: readonly Point[] | null) => {
-    if (text.current) text.current.style.clipPath = cutOut(rect, { x: rect.left + width / 2, y: rect.top + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
+    if (text.current) hideBelowRubber(text.current, { x: rect.left, y: rect.top }, outline)
   }
   const words = { letter, book, question, answer, isGone, problem, signature }
   return (

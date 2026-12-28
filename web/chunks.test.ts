@@ -33,7 +33,7 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [78.1, 27.1],
+  BookPages: [79.7, 27.7],
   /** Only a reader with films loads it. */
   filmRoom: [141, 54.2],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */

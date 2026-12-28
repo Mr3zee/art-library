@@ -6,6 +6,7 @@ import { formats, say, t } from '../../texts/texts.ts'
 import { PAGE_Z } from '../depths.ts'
 import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
+import { hideBelowRubber } from '../papers/rubberMask.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
@@ -297,7 +298,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: FriendsPa
         for (const side of SIDES) {
           const element = elements.current[side]
           if (!element) continue
-          const { quad, strips: flat, isVisible: isShown, holes } = places[side]
+          const { quad, strips: flat, isVisible: isShown, holes, rubber } = places[side]
           if (flat && (side === 'front' || side === 'back')) strips.current[side]?.place(isShown ? flat : [], width, height, holes)
           const isVisible = isShown && !flat
           const visibility = isVisible ? 'visible' : 'hidden'
@@ -309,6 +310,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: FriendsPa
           const onPage = pointOn(width, height, quad)
           const clip = cutOut({ width, height }, { x: width / 2, y: height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holes.map((hole) => hole.map(onPage)))
           if (element.style.clipPath !== clip) element.style.clipPath = clip
+          const outline = rubber?.map(onPage) ?? null
+          // The tabs are outside of the page.
+          for (const part of element.children) if (part instanceof HTMLElement) hideBelowRubber(part, { x: part.offsetLeft, y: part.offsetTop }, outline)
         }
       },
       onOpen: () => {
@@ -610,7 +614,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: FriendsPa
   const problem = friends.problem ?? invites.problem
   const paper = { engine, unit: plan.unit, z: PAGE_Z, waits: isTaken || isCardOut || turn !== null || !hasOpened }
   return (
-    <RubberPaper {...paper} onPlace={(outline) => { body?.setCovered(outline ? [outline] : []) }}>
+    <RubberPaper {...paper} onPlace={(outline) => { body?.setRubber(outline) }}>
     <div ref={root} className="address-book" role="group" aria-label={t('friends.book.open.spoken')} data-plain={!engine} data-open={hasOpened && isOpen} style={stylesOf(plan)}>
       {SIDES.map(sideOf)}
       {engine && LEAF_SIDES.map((side) => <div key={`strips ${side}`} aria-hidden ref={(host) => { strips.current[side] = host && new WordStrips(host) }} />)}

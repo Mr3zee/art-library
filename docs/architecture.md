@@ -1919,6 +1919,8 @@ Address book:
 - `CardInHand` is a card in front of the pages, with its way out of the slits and back. `FriendCard`, `EmptyCard`, and `CallingCard` are its contents.
   Each press except the second one puts the card back. `tearLine` gives the torn edge, and `TornCard3D` moves the halves. The words of the pages are
   HTML over the canvas, so `FriendsForm.cover` cuts a hole into them below each card.
+  The rubber hides the words too, but the reader still reaches the boxes and the words below it. So its hole is a mask (`rubberMask.ts`, `FriendsForm.coverWithRubber`)
+  and not a `clip-path`, which takes the presses away. WebKit shows nothing outside of the box of a masked element, so each tab has its own mask.
 - A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
   keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.

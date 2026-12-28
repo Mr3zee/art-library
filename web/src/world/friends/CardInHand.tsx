@@ -3,11 +3,12 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
+import { outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
-import { homeOf, middleOf } from './cardPlace.ts'
+import { hideBelowRubber } from '../papers/rubberMask.ts'
+import { homeOf } from './cardPlace.ts'
 import { POCKET_CARD_Z } from '../depths.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
@@ -86,9 +87,9 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   const cover = (outline: readonly Point[] | null) => {
     lay(tool, outline)
     const { current } = text
-    if (current) current.style.clipPath = cutOut(latestRect.current, { ...middleOf(latestRect.current), angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
+    if (current) hideBelowRubber(current, { x: latestRect.current.left, y: latestRect.current.top }, outline)
     const [now] = paper.current?.covered ?? []
-    if (now) engine?.friends.cover([cornersOf(now), ...(outline ? [outline] : [])])
+    engine?.friends.coverWithRubber(now ? outline : null)
   }
   // The card stays in the hand until the rubber took its last mark away.
   const isHeld = useIsRubbing(engine)

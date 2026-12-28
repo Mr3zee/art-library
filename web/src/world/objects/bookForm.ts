@@ -22,6 +22,7 @@ export function bookForm(friendsRack: Public<FriendsRack>, addressBook: Public<A
     place: () => { addressBook.place() },
     setSlip: (outlines) => { addressBook.setSlip(outlines) },
     cover: (outlines) => { addressBook.setCovered(outlines) },
+    coverWithRubber: (outline) => { addressBook.setRubber(outline) },
     settle: () => { letters?.settle() },
   }
 }
