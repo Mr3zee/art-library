@@ -168,6 +168,7 @@ test('the scene stays in its budgets and draws nothing at rest', async ({ page }
   })
   if (process.env['BUDGET_LOG']) console.log('books at rest', atRest.drawCalls, atRest.triangles)
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
+  expect(atRest.triangles).toBeLessThanOrEqual(await page.evaluate(() => window.room.engine.description.budgets.triangles))
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 10_000)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)

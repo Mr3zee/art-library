@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
 import { BAND, LIP_MM } from '../src/world/films/canForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
 import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -196,13 +197,10 @@ test('each frame of a can on its ways is a part of the complete picture', { tag:
 test('the cans of a large library keep the budgets of their room in each motion, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
   await openFilms(page)
   await installRecorder(page)
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
-    const most = (key: 'drawCalls' | 'triangles' | 'programs' | 'bufferBytes' | 'textureBytes') => Math.max(...frames.map((frame) => frame[key]))
-    if (process.env['BUDGET_LOG']) console.log(name, Object.fromEntries((['drawCalls', 'triangles', 'programs', 'bufferBytes', 'textureBytes'] as const).map((key) => [key, most(key)])), await page.evaluate(() => window.room.stats.textures))
-    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
-    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expectFramesInBudgets(name, frames, budgets, 'cans')
     expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
   }
 })

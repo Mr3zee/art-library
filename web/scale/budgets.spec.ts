@@ -2,17 +2,12 @@ import { expect, type Page } from '@playwright/test'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
-import { expectInBudget, type KnownExcess } from './knownExcess.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
+import { type KNOWN, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
-import { countCommits, countPrograms, FRAME_BUDGETS, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
+import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
-
-/** Each room has its own values for these numbers, see `RoomBudgets`. */
-const OF_ROOM = ['drawCalls', 'triangles'] as const
-type Budget = (keyof typeof FRAME_BUDGETS | (typeof OF_ROOM)[number]) & keyof FrameRecord
-const KEYS = [...OF_ROOM, ...(Object.keys(FRAME_BUDGETS) as (keyof typeof FRAME_BUDGETS)[])] satisfies Budget[]
-const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.evaluate(() => window.room.engine.description.budgets)) })
 
 /**
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
@@ -43,8 +38,6 @@ const MAX_COMMITS = 30
 /** What the page does between an input and the first frame after it. */
 const INPUT_BUDGETS = { commits: 5, layoutReads: 230 }
 
-const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance budgets" in docs/architecture.md.'
-
 test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.addInitScript(countPrograms)
@@ -57,13 +50,10 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
-    const { frames: all, beforeAnswer } = await record(page, () => motion.start(page), rest)
-    // Before a way, the camera stands still.
-    const frames = all.slice(Math.max(0, all.findIndex(({ way }) => way > 0)))
+    const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     if (await expectNoFrames(page, motion.name, frames)) continue
-    if (process.env['BUDGET_LOG']) console.log('motion', motion.name, KEYS.map((key) => `${key}=${String(Math.max(...frames.map((frame) => frame[key])))}`).join(' '))
-    for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
+    expectFramesInBudgets(motion.name, frames, budgets, 'room')
     if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
     if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
@@ -74,7 +64,8 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
 interface MotionLimits {
   /** The motion ends at the front desk. The budget of the textures is for the room at rest, and the desk has a few pictures of its own. */
   isAtDesk?: boolean
-  known?: Partial<Record<Budget, KnownExcess>>
+  /** The entry of `KNOWN` with the motions that are over a budget today. */
+  test?: keyof typeof KNOWN
 }
 
 /**
@@ -82,20 +73,13 @@ interface MotionLimits {
  *
  * @returns the commits of React in the motion
  */
-async function expectInBudgets(page: Page, name: string, start: () => Promise<void>, { isAtDesk = false, known = {} }: MotionLimits = {}): Promise<number> {
+async function expectInBudgets(page: Page, name: string, start: () => Promise<void>, { isAtDesk = false, test }: MotionLimits = {}): Promise<number> {
   const { frames } = await record(page, start, rest)
   if (await expectNoFrames(page, name, frames)) return 0
   const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
-  const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
   const [stats, budgets] = [await page.evaluate(() => window.room.stats), await budgetsOf(page)]
-  if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits, drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
-  // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
-  const moving = frames.filter(({ interval }) => interval !== null)
-  for (const key of KEYS) {
-    const most = Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key]))
-    if (known[key]) expectInBudget(key, new Map([[name, most]]), budgets[key], known[key])
-    else expect.soft(most, `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
-  }
+  expectFramesInBudgets(name, frames, budgets, test)
+  if (process.env['BUDGET_LOG']) console.log('after it', { frames: frames.length, commits, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
   for (const key of isAtDesk ? (['lights', 'textBytes'] as const) : (['lights', 'textures', 'textBytes'] as const)) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   return commits
 }
@@ -111,7 +95,7 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
     { name: 'a door that stays shut', start: async () => { await goTo(page, 'lee'); await refused(page) } },
     { name: 'home from the shut door', start: () => goHome(page) },
   ]
-  for (const { name, start } of motions) await expectInBudgets(page, name, start)
+  for (const { name, start } of motions) await expectInBudgets(page, name, start, { test: 'visit' })
 })
 
 test('the figures of the rooms keep the budgets of a frame', async ({ page }) => {
@@ -125,11 +109,11 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
     { name: 'the first room opens', start: async () => { await press(page, 'rooms-books'); await page.locator('[data-object="desk-call"]').waitFor({ state: 'attached' }) } },
     { name: 'the desk with the sign', isAtDesk: true, start: () => press(page, 'desk-call') },
     { name: 'to the figures', isAtDesk: true, start: () => press(page, 'rooms-sign') },
-    { name: 'the second room opens', isAtDesk: true, known: { bufferBytes: { debt: 'D-FIRSTROOM-1', most: 2_570_000 } }, start: async () => { await press(page, 'rooms-films'); await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null) } },
+    { name: 'the second room opens', isAtDesk: true, start: async () => { await press(page, 'rooms-films'); await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null) } },
     // The desk keeps its pictures after it went down, so the test below compares the textures.
     { name: 'the desk goes away', isAtDesk: true, start: () => page.keyboard.press('Escape') },
   ]
-  for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, limits)
+  for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, { ...limits, test: 'figures' })
 })
 
 test('the figures of the rooms leave no picture behind for an open can', async ({ page }) => {
@@ -203,6 +187,8 @@ test('no frame of the television set goes over the budgets', { tag: NIGHTLY }, a
   const take = (id: string) => page.locator(`.friends-set [data-card="${id}"]`).click()
   const motions: { name: string; start: () => Promise<void> }[] = [
     { name: 'the reader goes to the set', start: async () => { await press(page, 'friends'); await page.locator('.friends-set').waitFor() } },
+    { name: 'the leaflet with its first question goes', start: () => page.keyboard.press('Escape') },
+    { name: 'the own cartridge goes back', start: () => page.keyboard.press('Escape') },
     { name: 'the row goes to a letter', start: () => page.keyboard.press('m') },
     { name: 'a cartridge comes', start: () => page.keyboard.press('Enter') },
     { name: 'the first pull', start: () => word('Remove') },
@@ -268,8 +254,6 @@ for (const { room, thing, seasons } of OPENED) {
     await rest(page)
     await installRecorder(page)
     const budgets = await budgetsOf(page)
-    const most = { drawCalls: new Map<string, number>(), triangles: new Map<string, number>(), shadows: new Map<string, number>(), programs: new Map<string, number>() }
-    const keys = Object.keys(most) as (keyof typeof most)[]
     for (const moment of MOMENTS) {
       for (const change of ['off', 'on']) {
         const { frames } = await record(page, () => page.evaluate(async ({ itemId, moment }) => {
@@ -286,14 +270,12 @@ for (const { room, thing, seasons } of OPENED) {
           use('[data-object="lamp"]')
         }, { itemId, moment }), rest)
         const name = `the lamp goes ${change} at ${String(moment)}`
-        for (const key of keys) most[key].set(name, Math.max(...frames.map((frame) => frame[key])))
-        if (process.env['BUDGET_LOG']) console.log(thing, name, ...keys.map((key) => `${key}=${String(most[key].get(name))}`))
+        expectFramesInBudgets(name, frames, budgets, thing === 'a can' ? 'lamp' : undefined)
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
         await rest(page)
       }
     }
-    for (const key of keys) expectInBudget(key, most[key], budgets[key])
   })
 }
 

@@ -3,6 +3,7 @@ import type { BookcaseView } from 'art-library-client'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { expectInBudget } from './knownExcess.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, pass, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -598,15 +599,12 @@ test('each frame of an open case is a part of the complete picture', { tag: NIGH
 test('the open case keeps the budgets of its room in each motion, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page)
   await installRecorder(page)
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   const texturesAfter = new Map<string, number>()
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
-    const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(0, ...frames.map((frame) => frame[key]))
     const { textures } = await page.evaluate(() => window.room.stats)
-    if (process.env['BUDGET_LOG']) console.log(name, most('drawCalls'), most('triangles'), most('programs'), textures)
-    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
-    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expectFramesInBudgets(name, frames, budgets, 'openCase')
     texturesAfter.set(name, textures)
   }
   expectInBudget('textures', texturesAfter, budgets.textures)

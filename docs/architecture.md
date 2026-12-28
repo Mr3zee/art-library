@@ -2152,11 +2152,18 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `WHOLE_PICTURE` | 13 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
-| `programs` | 0 | Shaders that compile in a motion |
+| `compiles` | 0 | Shaders that compile in one frame, or in one task before it |
 | `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest |
 | `programs` of the room * | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
+
+Each test of a motion gives its frames to `expectFramesInBudgets` in `scale/frameBudgets.ts`, which checks all numbers of a frame together and prints them with `BUDGET_LOG=1`.
+
+- While something moves, a frame has all work for the graphics card since the last frame. At rest, the page answers between two tasks, so each task counts for itself.
+- No frame is left out, also not the first one, and not one before the way to another room.
+- `KNOWN` in `scale/knownExcess.ts` has the motions that are over a budget today, each with its row in `docs/tech-debt.md` and the highest value. A higher value fails. A repaired
+  motion fails too, until its entry is gone.
 
 The room at rest has 144 draw calls with 2,000 books and a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
 
@@ -2171,7 +2178,7 @@ Three rules keep the counts low and change no pixel:
 The complete check doesn't have the part `budgets`, because its part `room` has the same tests.
 
 The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
-while the room is at rest, before it moves.
+while the room is at rest, before it moves (D-FIRSTCAN-4).
 
 `web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
 

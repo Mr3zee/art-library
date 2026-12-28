@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
 import { readSheet } from './contrast.ts'
 import { compareFrames, result, tooLarge } from './keptPicture.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, pass, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { openHome, visit } from './visits.ts'
@@ -644,18 +645,14 @@ for (const room of ROOMS) test(`a large library with stacks and fronts keeps the
   await page.addInitScript(countPrograms)
   await openRoom(page, room, 'books=2000&turned=1')
   await installRecorder(page)
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   // On a full board, the last items fly to the next one.
   const chosen = (await seek(page, FULL))[0]
   if (!chosen) throw new Error('The board is empty.')
   for (const name of ['to lying', 'to its front', 'to standing', 'the lever']) {
     const { frames } = await record(page, async () => { await (name === 'the lever' ? press(page, 'lever') : WAYS.key(page, chosen)) }, rest)
     expect(frames.length, name).toBeGreaterThan(0)
-    const most = (key: 'programs' | 'drawCalls' | 'triangles') => Math.max(...frames.map((frame) => frame[key]))
-    if (process.env['BUDGET_LOG']) console.log(room, name, JSON.stringify({ calls: most('drawCalls'), triangles: most('triangles'), programs: most('programs'), bufferBytes: Math.max(...frames.map(({ bufferBytes }) => bufferBytes)), textureBytes: Math.max(...frames.map(({ textureBytes }) => textureBytes)) }))
-    expect.soft(most('programs'), `The motion "${name}" compiles a shader.`).toBe(0)
-    expect.soft(most('drawCalls'), name).toBeLessThanOrEqual(budgets.drawCalls)
-    expect.soft(most('triangles'), name).toBeLessThanOrEqual(budgets.triangles)
+    expectFramesInBudgets(`${name}, ${room}`, frames, budgets)
   }
   await restTexts(page)
   await rest(page)

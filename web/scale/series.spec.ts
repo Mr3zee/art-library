@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { BookcaseView, BookView } from 'art-library-client'
 import { PICTURE } from '../src/world/films/travelCaseForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -337,13 +338,10 @@ test('no case goes through another thing on its ways', { tag: NIGHTLY }, async (
 test('the cases of a large library keep the budgets of the room, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, 'books=2000')
   await installRecorder(page)
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   for (const { name, run } of MOTIONS.slice(0, 2)) {
     const { frames } = await record(page, () => run(page), rest)
-    const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(...frames.map((frame) => frame[key]))
-    if (process.env['BUDGET_LOG']) console.log(name, most('drawCalls'), most('triangles'), await page.evaluate(() => window.room.stats.textures))
-    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
-    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expectFramesInBudgets(name, frames, budgets)
     expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
   }
 })

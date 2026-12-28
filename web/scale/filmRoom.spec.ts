@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Box3, InstancedMesh, Mesh, Object3D } from 'three'
 import { readSheet, turnLampOff } from './contrast.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
 import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -47,7 +48,7 @@ test('the film room keeps its budgets at rest and in each motion', { tag: NIGHTL
     window.room.engine.takePicture()
     return { ...window.room.stats }
   })
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   if (process.env['BUDGET_LOG']) console.log('at rest', atRest)
   expect.soft(atRest.drawCalls).toBeLessThanOrEqual(DRAW_CALLS_AT_REST)
   for (const key of ['lights', 'textures', 'textBytes', 'triangles'] as const) expect.soft(atRest[key], key).toBeLessThanOrEqual(budgets[key])
@@ -55,12 +56,9 @@ test('the film room keeps its budgets at rest and in each motion', { tag: NIGHTL
   for (const { name, start } of MOTIONS) {
     const { frames } = await record(page, () => start(page), rest)
     expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
-    const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(...frames.map((frame) => frame[key]))
-    if (process.env['BUDGET_LOG']) console.log(name, { drawCalls: most('drawCalls'), triangles: most('triangles'), programs: most('programs'), textures: await page.evaluate(() => window.room.stats.textures) })
-    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
-    expect.soft(most('programs'), `${name}: a shader compiles during the motion.`).toBe(0)
+    expectFramesInBudgets(name, frames, budgets)
+    expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
   }
-  expect(await page.evaluate(() => window.room.stats.textures)).toBeLessThanOrEqual(budgets.textures)
 })
 
 test('nothing in the film room goes through another thing, and the kept picture stays right', { tag: NIGHTLY }, async ({ page }) => {

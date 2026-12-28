@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { oppositeOf, type Side } from '../src/world/ways.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { countGraphics, countPrograms, installRecorder, readHeld, record } from './recorder.ts'
 import { failMove, item, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, openWithoutScene, pass, press, rest, restTexts, slip, someBook, START_LIMIT, test, touch } from './room.ts'
 import { visit } from './visits.ts'
@@ -628,7 +629,7 @@ for (const [id, side, row] of [['books', 'right', ['books', 'films']], ['films',
     await openRoom(page, id === 'films' ? 'room=films' : '')
     expect(await roomOf(page)).toBe(id)
     await installRecorder(page)
-    const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+    const budgets = await budgetsOf(page)
     const change = (next: readonly string[]) => page.evaluate((next) => { window.room.engine.setRow(next) }, next)
     const motions = [
       { name: 'goes up', start: () => change([id]) },
@@ -638,10 +639,7 @@ for (const [id, side, row] of [['books', 'right', ['books', 'films']], ['films',
     for (const { name, start } of motions) {
       const { frames } = await record(page, start, rest)
       expect(frames.length, `The sign that ${name} drew no frames.`).toBeGreaterThan(0)
-      const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(...frames.map((frame) => frame[key]))
-      if (process.env['BUDGET_LOG']) console.log(id, name, { drawCalls: most('drawCalls'), of: budgets.drawCalls, triangles: most('triangles'), programs: most('programs') })
-      for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
-      expect.soft(most('programs'), `${name}: a shader compiles during the motion.`).toBe(0)
+      expectFramesInBudgets(`the way sign of the ${id} ${name}`, frames, budgets, 'waySign')
     }
   })
 }

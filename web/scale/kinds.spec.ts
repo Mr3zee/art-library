@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { createCanRoom } from './cans/canRoom.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
 import { findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, open, paintHidden, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -161,7 +162,7 @@ for (const kind of KINDS) test(`the shaders of a second kind are ready before it
   const ids = await openCans(page, kind)
   const [a = '', , , d = '', e = ''] = ids
   await installRecorder(page)
-  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const budgets = await budgetsOf(page)
   const programs = await madePrograms(page)
   const motions: { name: string; start: () => Promise<void> }[] = [
     { name: 'the first can out', start: () => openCan(page, e) },
@@ -174,10 +175,7 @@ for (const kind of KINDS) test(`the shaders of a second kind are ready before it
   for (const { name, start } of motions) {
     const { frames } = await record(page, start, rest)
     expect(frames.length, name).toBeGreaterThan(0)
-    const most = (key: 'programs' | 'drawCalls' | 'triangles') => Math.max(...frames.map((frame) => frame[key]))
-    expect.soft(most('programs'), `The motion "${name}" compiles a shader.`).toBe(0)
-    expect.soft(most('drawCalls'), name).toBeLessThanOrEqual(budgets.drawCalls)
-    expect.soft(most('triangles'), name).toBeLessThanOrEqual(budgets.triangles)
+    expectFramesInBudgets(name, frames, budgets, kind === 'film can' ? 'filmCan' : undefined)
   }
   expect(await madePrograms(page)).toBe(programs)
   const stats = await page.evaluate(() => window.room.stats)

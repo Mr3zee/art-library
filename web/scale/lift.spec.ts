@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { TURNS } from '../src/world/objects/liftPlan.ts'
-import { FRAME_BUDGETS, installRecorder, record } from './recorder.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
+import { installRecorder, record } from './recorder.ts'
 import { announced, expectOnShelf, isbnOf, item, NIGHTLY, open, openBook, pointOf, press, rest, START_LIMIT, test } from './room.ts'
 import { goTo, heading, openHome } from './visits.ts'
 
@@ -145,7 +146,7 @@ for (const room of ['books', 'films']) {
     await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
     await rest(page)
     await installRecorder(page)
-    const budgets = { ...(await page.evaluate(() => window.room.engine.description.budgets)), ...FRAME_BUDGETS }
+    const budgets = await budgetsOf(page)
     if (room === 'books') await find(page, MATILDA)
     else await write(page, 'Tin Harbor', 20)
     await rest(page)
@@ -159,11 +160,7 @@ for (const room of ['books', 'films']) {
       await page.waitForFunction(() => window.room.engine.objects.lift.isUp)
     }, rest)
     expect(frames.length).toBeGreaterThan(ENOUGH)
-    for (const key of ['drawCalls', 'triangles', 'shadows', 'bufferBytes', 'textureBytes', 'programs'] as const) {
-      const most = Math.max(...frames.map((frame) => frame[key]))
-      if (process.env['BUDGET_LOG']) console.log(`lift ${room}`, key, most)
-      expect.soft(most, key).toBeLessThanOrEqual(budgets[key])
-    }
+    expectFramesInBudgets(`the lift of the ${room}`, frames, budgets)
   })
 }
 

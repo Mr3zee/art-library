@@ -14,8 +14,9 @@ export const FRAME_BUDGETS = {
   bufferBytes: 750_000,
   /** A late frame can have the picture of the open page and a group of spine texts together. */
   textureBytes: 4_200_000,
-  /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. */
-  programs: 0,
+  /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. All shaders of a room have
+   * their own budget, `programs` in `RoomBudgets`. */
+  compiles: 0,
 }
 
 /** One frame that the room drew. */
@@ -35,12 +36,10 @@ export interface FrameRecord {
   textureBytes: number
   /** The commits of React since the frame before. */
   commits: number
-  /** Compiled programs. */
-  programs: number
+  /** The shaders that compiled for this frame. */
+  compiles: number
   /** The pixels for one CSS pixel, see `quality.ts`. */
   ratio: number
-  /** The part of the way to another room that is over, from 0 to 1. */
-  way: number
 }
 
 export interface Recording {
@@ -129,9 +128,36 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
     const hook = (Reflect.get(window, '__REACT_DEVTOOLS_GLOBAL_HOOK__') ?? { commits: 0 }) as { commits: number }
     let frames: FrameRecord[] = []
     let graphics: number[] = []
-    let bufferBytes = 0
-    let textureBytes = 0
-    let programs = 0
+    /**
+     * The work for the graphics card. While something moves, the frame waits for all work since the last one. At rest, the page answers between two
+     * tasks, so each task counts for itself, and the next frame has the largest one.
+     */
+    const nothing = () => ({ bufferBytes: 0, textureBytes: 0, compiles: 0 })
+    type Work = ReturnType<typeof nothing>
+    let [work, task, largest] = [nothing(), nothing(), nothing()]
+    const larger = (one: Work, two: Work): Work => ({ bufferBytes: Math.max(one.bufferBytes, two.bufferBytes), textureBytes: Math.max(one.textureBytes, two.textureBytes), compiles: Math.max(one.compiles, two.compiles) })
+    const { port1: end, port2: afterTask } = new MessageChannel()
+    let isTask = false
+    const endTask = () => {
+      largest = larger(largest, task)
+      task = nothing()
+      isTask = false
+    }
+    end.onmessage = endTask
+    /** @returns the counter for a call of now */
+    const count = (): Work => {
+      if (start > 0 || engine.motor.isMoving) return work
+      if (!isTask) afterTask.postMessage(null)
+      isTask = true
+      return task
+    }
+    const takeWork = (): Work => {
+      endTask()
+      const all = larger(work, largest)
+      work = nothing()
+      largest = nothing()
+      return all
+    }
     let commits = hook.commits
     let input: number | null = null
     let inputDelay: number | null = null
@@ -157,9 +183,9 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       })
     }
     const sizeOf = (data: unknown) => (typeof data === 'number' ? data : ArrayBuffer.isView(data) || data instanceof ArrayBuffer ? data.byteLength : 0)
-    wrap('bufferData', (_, data, __, ___, length) => { bufferBytes += length && ArrayBuffer.isView(data) ? Number(length) * ((data as Uint8Array).BYTES_PER_ELEMENT) : sizeOf(data) })
-    wrap('bufferSubData', (_, __, data, ___, length) => { bufferBytes += length && ArrayBuffer.isView(data) ? Number(length) * ((data as Uint8Array).BYTES_PER_ELEMENT) : sizeOf(data) })
-    wrap('linkProgram', () => { programs++ })
+    wrap('bufferData', (_, data, __, ___, length) => { count().bufferBytes += length && ArrayBuffer.isView(data) ? Number(length) * ((data as Uint8Array).BYTES_PER_ELEMENT) : sizeOf(data) })
+    wrap('bufferSubData', (_, __, data, ___, length) => { count().bufferBytes += length && ArrayBuffer.isView(data) ? Number(length) * ((data as Uint8Array).BYTES_PER_ELEMENT) : sizeOf(data) })
+    wrap('linkProgram', () => { count().compiles++ })
     const pictureSize = (name: string, values: unknown[]) => {
       // The part of a texture: (target, level, x, y, width, height, format, type, data).
       if (name === 'texSubImage2D' && values.length >= 9) return Number(values[4]) * Number(values[5]) * 4
@@ -167,7 +193,7 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       if (last instanceof HTMLCanvasElement || last instanceof HTMLImageElement || last instanceof ImageBitmap || last instanceof OffscreenCanvas) return last.width * last.height * 4
       return sizeOf(last)
     }
-    for (const name of ['texImage2D', 'texSubImage2D']) wrap(name, (...values) => { if (values.at(-1) !== null) textureBytes += pictureSize(name, values) })
+    for (const name of ['texImage2D', 'texSubImage2D']) wrap(name, (...values) => { if (values.at(-1) !== null) count().textureBytes += pictureSize(name, values) })
 
     const timer = hasTimer ? (gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null) : null
     const queries: WebGLQuery[] = []
@@ -193,15 +219,6 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       tick(seconds)
       shadows = 0
     }
-    // The texts of the hidden boards come at rest, in short steps between the frames. Their bytes belong to no frame.
-    const { field } = engine
-    const paintHidden = field.paintHidden.bind(field)
-    field.paintHidden = (end) => {
-      const before = textureBytes
-      const hasPainted = paintHidden(end)
-      textureBytes = before
-      return hasPainted
-    }
     const { picture } = engine
     const draw = picture.draw.bind(picture)
     picture.draw = (...values: Parameters<typeof draw>) => {
@@ -218,19 +235,11 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
         beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
       }
       if (start === 0) return
-      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio(), way: engine.rig.wayTime ?? 0 })
+      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, commits: hook.commits - commits, ...takeWork(), ratio: renderer.getPixelRatio() })
       last = engine.motor.isMoving ? time : null
       commits = hook.commits
-      bufferBytes = textureBytes = programs = 0
       start = 0
       readQueries()
-    }
-    const { rig } = engine
-    const go = rig.go.bind(rig)
-    // The next room gets its pictures and its forms before the camera moves.
-    rig.go = (...values: Parameters<typeof go>) => {
-      bufferBytes = textureBytes = programs = 0
-      go(...values)
     }
     for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, (event) => {
       if (input !== null) return
@@ -245,10 +254,14 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
           graphics = []
           input = inputDelay = last = beforeAnswer = null
           commits = hook.commits
-          bufferBytes = textureBytes = programs = 0
+          takeWork()
         },
         stop: () => {
           readQueries()
+          // The work that comes at rest after the motion.
+          const last = frames.at(-1)
+          const late = takeWork()
+          if (last) Object.assign(last, larger(last, late))
           return { frames, graphics, inputDelay, beforeAnswer }
         },
       },
