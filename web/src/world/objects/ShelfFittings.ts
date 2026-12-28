@@ -289,8 +289,9 @@ export class ShelfLabels implements Body {
     }
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
     if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? this.handDepth(label, { x: label.x.target, y: label.y.target }) : Math.max(over, this.depthOf(label, { x: label.x.target, y: label.y.target })))
-    // A label that waited in front of the doors comes back to the depth of the hand first.
-    if (label.origin && label.z.value > FROM_RING_Z && label.z.value < HAND_Z + 1) {
+    // A label that waited in front of the doors comes to the depth of its way first: the one of the hand, or the one in front of the low counter.
+    const isAtDepth = label.z.value > label.z.target - CLEAR_MM && label.z.value < Math.max(HAND_Z, label.z.target) + CLEAR_MM
+    if (label.origin && label.z.value > FROM_RING_Z && isAtDepth) {
       label.origin = null
       this.onLeave(label.shelfId, null)
     }

@@ -187,3 +187,34 @@ void test('an old label swings up level near the ring and goes back, and neither
   }
   await room.close()
 })
+
+// The way of the label to its shelf can pass in front of the low counter, so it can begin at another depth than the one of the hand.
+// A label that begins only between two depths can go past them in one frame. The check changes the frames, so each way also runs without it.
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) for (const side of ['first', 'last'] as const) {
+  void test(`an old label from the ring gets to its shelf in the ${side} bay: ${name}`, async () => {
+    for (const height of [0.1, 0.9]) for (const isWatched of [false, true]) {
+      const room = await createRoom(0)
+      await room.rest()
+      const { bays, opening } = room.engine.room
+      const bay = bays.at(side === 'first' ? 0 : -1)
+      const { length } = room.model.getSnapshot().shelves
+      room.removeLastShelf()
+      await room.rest()
+      const player = createPlayer(room, 0)
+      const ring = await player.object('old-labels')
+      assert.ok(bay && ring)
+      await player.move(ring)
+      await player.press()
+      await player.move({ x: ring.x - 40, y: ring.y - 20 })
+      await player.move(room.screen((bay.left + bay.right) / 2, opening.bottom + (opening.top - opening.bottom) * height, 0))
+      // The label leaves its case first, see D-COLLISION-4.
+      await player.wait(1.2)
+      const check = isWatched ? room.watch() : null
+      await player.release()
+      assert.notEqual(await room.rest(), Infinity, `The label never arrives from the height ${String(height)}.`)
+      assert.equal(room.model.getSnapshot().shelves.length, length)
+      assert.deepEqual(check?.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`) ?? [], [])
+      await room.close()
+    }
+  })
+}
