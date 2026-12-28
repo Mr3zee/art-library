@@ -44,7 +44,6 @@ async function openCabinet(page: Page) {
   await open(page, 0)
   await page.evaluate(async () => {
     const { engine, loadCabinet } = window.room
-    if (!loadCabinet) throw new Error('This build has no cabinet.')
     const { createCabinetRoom } = await loadCabinet()
     const cabinet = createCabinetRoom(engine.description)
     Object.assign(window, { cabinet })

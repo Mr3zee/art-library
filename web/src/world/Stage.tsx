@@ -7,7 +7,7 @@ import { frameRoom } from './framing.ts'
 import { EYE_TONE_MAPPING } from './materials/eye.ts'
 import type { Room, Shape } from './room.ts'
 import type { RoomDescription } from './rooms/RoomDescription.ts'
-import { exposeForTests } from './testHook.ts'
+import { exposeForTests } from './testScript.ts'
 import { useQuality } from './useQuality.ts'
 
 /** React Three Fiber looks for objects under the pointer. The room does this itself, one time for each frame. */

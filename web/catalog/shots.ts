@@ -118,8 +118,7 @@ export async function addStand(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
   await page.evaluate(async () => {
-    const { createStand } = (await window.room.loadStand?.()) ?? {}
-    if (!createStand) throw new Error('This build has no stand. Use the demo.')
+    const { createStand } = await window.room.loadStand()
     window.stand = createStand(window.room.engine)
   })
 }

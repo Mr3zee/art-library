@@ -7,23 +7,23 @@ type Limits = Record<string, [raw: number, gzip: number]>
 
 /**
  * The most that each script of the first view has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip,
- * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
+ * as the gateway sends it. The bounds are at most 2 percent above the size of today, and the ones of the smallest scripts are round numbers.
  */
 const FIRST: Limits = {
   /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
   index: [9.4, 4.5],
-  design: [23, 7.5],
+  design: [22.9, 7.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [449.5, 160.7],
+  World: [423, 149.8],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [226.2, 87],
   /** The objects that more than one room has. */
-  things: [316.4, 106.5],
+  things: [315.3, 106],
   /** The room that the reader sees first. */
   bookRoom: [51.9, 20.5],
-  client: [2020, 545],
-  three: [980, 255],
-  react: [230, 71],
+  client: [2013.4, 543.6],
+  three: [954.9, 249.1],
+  react: [222.2, 68.5],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
   texts: [85.6, 20.3],
@@ -57,6 +57,8 @@ const LATE: Limits = {
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']
 const LIMITS = { ...FIRST, ...LATE }
+/** Only the tests and the catalog use these files, see `src/world/testScript.ts`. No reader loads them. */
+const TEST_ONLY = /\/web\/(?:scale|catalog|headless)\/|\/src\/world\/(?:testHook|deskHook|testBoxes|spineProbe|collisions|solids)\.ts$/
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
 
 void test('each script of the app keeps its limit, and its name changes with its content', async () => {
@@ -64,6 +66,7 @@ void test('each script of the app keeps its limit, and its name changes with its
   const result = await build({ root: import.meta.dirname, logLevel: 'silent', build: { write: false } })
   const files = [result].flat().flatMap((each) => ('output' in each ? each.output : []))
   const scripts = files.filter((file) => file.type === 'chunk')
+  for (const { name, moduleIds } of scripts) assert.deepEqual(moduleIds.filter((id) => TEST_ONLY.test(id)), [], `"${name}" has files that only the tests use. Load them with \`src/world/testScript.ts\`.`)
   const found = scripts.map(({ name }) => name).sort()
   assert.deepEqual(found, Object.keys(LIMITS).sort(), `The app has other scripts than before. ${RAISE}`)
   for (const { name, fileName, code } of scripts) {

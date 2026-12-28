@@ -1490,6 +1490,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
 | `Mirror.tsx` | The DOM mirror |
 | `testHook.ts` | The test hook |
+| `testScript.ts` | Loads the test hook in a build with demo data |
 
 A room is a value:
 
@@ -2025,6 +2026,9 @@ Front desk:
 
 Test hook:
 
+- The hook and the collision check are a script of their own, `testHook`. `App.tsx` loads it together with the engine, but only in a build with demo data and
+  in the development server (`testScript.ts`). The build for readers has no such script, and no address turns it on. `chunks.test.ts` fails when a
+  file that only the tests use is in a script of that build.
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
   `failNextLookup` makes the next lookup or search fail.

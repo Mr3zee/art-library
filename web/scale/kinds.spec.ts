@@ -27,7 +27,6 @@ async function enter(page: Page, name: 'cans' | 'books') {
     const kept = Reflect.get(window, 'kept') as { first: typeof engine.description; cans: Cans } | undefined
     let rooms = kept
     if (!rooms) {
-      if (!loadCans) throw new Error('This build has no cans.')
       const { createCanRoom } = await loadCans()
       rooms = { first: engine.description, cans: createCanRoom(engine.description) }
       Object.assign(window, { kept: rooms })

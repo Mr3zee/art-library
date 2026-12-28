@@ -5,8 +5,7 @@ import type { Drive, WorldElement } from '../types.ts'
 const enterGames: Drive = async (page) => {
   await page.evaluate(async () => {
     const { engine, loadCabinet } = window.room
-    const { createCabinetRoom } = (await loadCabinet?.()) ?? {}
-    if (!createCabinetRoom) throw new Error('This build has no games room.')
+    const { createCabinetRoom } = await loadCabinet()
     await engine.enterRoom(createCabinetRoom(engine.description).description)
   })
   await rest(page)

@@ -54,16 +54,15 @@ export interface BookProbe extends ScreenBox {
   isOut: boolean
 }
 
-/** The second kind of items, only for the tests. The build of the product removes the import, and `chunks.test.ts` checks it. */
-const loadCans = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../scale/cans/canRoom.ts') : null
-/** The stand of the catalog shows one element alone, see `catalog/stand.ts`. The build of the product removes the import too. */
-const loadStand = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../catalog/stand.ts') : null
+/** The second kind of items, only for the tests. */
+const loadCans = () => import('../../scale/cans/canRoom.ts')
+/** The stand of the catalog shows one element alone, see `catalog/stand.ts`. */
+const loadStand = () => import('../../catalog/stand.ts')
 /** The red cabinet of the games room, alone in its light, only for the tests. */
-const loadCabinet = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../scale/cabinet/cabinetRoom.ts') : null
+const loadCabinet = () => import('../../scale/cabinet/cabinetRoom.ts')
 
-/** The measured values of the scene, for the tests with demo data. */
+/** The measured values of the scene, for the tests with demo data. Only `testScript.ts` loads this file, so the build of the product has none of it. */
 export function exposeForTests(engine: Engine) {
-  if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
   Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine), formatsOf: (region: string) => new Formats('en-US', region) })
 }
 
