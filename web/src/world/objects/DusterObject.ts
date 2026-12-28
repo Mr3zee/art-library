@@ -28,6 +28,7 @@ import { farthestOverShelf, farthestWithRail, GROOVES, GROOVES_MIDDLE, halfOfRai
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SOLID } from '../solidMarks.ts'
 import { lightPlace } from './LampObject.ts'
+import { shareShadow } from './plainShadow.ts'
 import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { createTagCard } from './tagCard.ts'
@@ -59,6 +60,8 @@ const RING = { y: 4, radius: 4.6, wire: 0.9 }
 const UP = new Vector3(0, 1, 0)
 const HAND_Z = 84
 const LAY_Z = 40
+/** The shadow of the turned handle and of its metal parts leaves out details that are smaller than this. */
+const SHADOW_CELL = 2.5
 /** Over a shelf, the duster and its tags are in front of the books. */
 const TAGS_Z = 96
 /** The length of a cord when the rail hangs in front of its shelf. */
@@ -180,14 +183,16 @@ export class DusterObject implements Body {
     this.feathers = new Mesh(buildFeathers(materials.isSlow), materials.feather)
     this.feathers.customDepthMaterial = materials.featherShadow
     this.feathers.position.y = -handle
-    this.body.add(new Mesh(wood, colors.handle), new Mesh(brass, colors.metal), this.feathers)
+    const [stick, ferrule] = [new Mesh(wood, colors.handle), new Mesh(brass, colors.metal)]
+    this.body.add(stick, ferrule, this.feathers)
     this.body.position.copy(this.hook)
     // The peg stays on the wall, so it doesn't get the tones of the duster near the light.
     const peg = new Mesh(buildHook(), colors.metal === materials.toolBrass ? materials.brass : colors.metal)
     peg.position.set(this.hook.x, this.hook.y + PEG.y, this.hook.z)
     const { windings, loops } = buildCords(handle)
     this.rails = [buildRail(SORTS.length), buildRail(MOST_TAGS)]
-    this.body.add(new Mesh(windings, materials.cord))
+    const cord = new Mesh(windings, materials.cord)
+    this.body.add(cord)
     this.rail = new Mesh(this.rails[0], materials.brass)
     const ball = new SphereGeometry(RAIL.radius * 2, 18, 12)
     this.ends = [-1, 1].map(() => new Mesh(ball, materials.brassRing))
@@ -199,6 +204,7 @@ export class DusterObject implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
+    shareShadow([stick, ferrule, cord], [SHADOW_CELL, SHADOW_CELL, 0])
     // The plumes are transparent and close together, so a real shadow between them has hard steps. Their colors have it.
     this.feathers.receiveShadow = false
     this.placeRail()

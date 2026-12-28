@@ -126,3 +126,26 @@ void test('the parts of one thing throw one shadow, and each part keeps its own 
   assert.deepEqual(parts.map(({ castShadow }) => castShadow), [true, false])
   assert.equal(second.userData[SOLID], true)
 })
+
+void test('a thin part keeps its form in the shared shadow, and a part with a plain shadow of its own is refused', () => {
+  const twine = () => {
+    const builder = new SolidBuilder()
+    builder.add(new CylinderGeometry(0.6, 0.6, 40, 8), new Matrix4())
+    return new Mesh(builder.build())
+  }
+  const block = () => new Mesh(new SolidBuilder().block({ x: 0, y: 0, z: 0, width: 30, height: 12, depth: 12, bevel: 1, grain: 'x', seed: 1 }).build())
+  const shadowOf = (cells: number | readonly number[]) => {
+    const parts = [block(), twine()] as const
+    shareShadow(parts, cells)
+    call(parts[0], 'onBeforeShadow')
+    const { geometry } = parts[0]
+    return pointsOf(geometry, trianglesOf(geometry).slice(geometry.drawRange.start))
+  }
+  const [low, high] = [new Vector3(0, 1, 0), new Vector3(0, -1, 0)].map((way) => reachOf(shadowOf([CELL, 0]), way)[1])
+  assert.deepEqual([low, high], [20, 20])
+  const around = shadowOf([CELL, 0]).filter(({ y }) => y < 0)
+  assert.ok(reachOf(around, new Vector3(1, 0, 0))[1] > 0.55)
+  const plain = block()
+  coarsenShadow(plain, CELL)
+  assert.throws(() => { shareShadow([plain, twine()], CELL) }, /plain shadow/)
+})

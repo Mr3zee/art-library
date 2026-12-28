@@ -5,6 +5,7 @@ import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { createPaper } from './paperSheet.ts'
+import { shareShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { labelPaper, labelSize } from './labelForm.ts'
 import { buildHanger, STRING_MM, STRING_TOP } from './ringForm.ts'
@@ -89,6 +90,8 @@ export class SpareLabel implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
+    // The small screws and round edges of a holder don't show in a shadow. A string is thinner than that, so it keeps its form.
+    shareShadow(this.together, [2.5, 0])
     this.hotspot = {
       order: 1,
       box: new Box3(nail.clone().add(new Vector3(-width / 2 - 3, -SPARE_DROP_MM - height / 2 - 5, -4)), nail.clone().add(new Vector3(width / 2 + 3, 6, 10))),

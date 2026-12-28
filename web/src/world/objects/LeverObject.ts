@@ -27,6 +27,7 @@ import { joinGeometries } from './joinGeometries.ts'
 import { NumberDrum, type DrumForm } from './numberDrum.ts'
 import { addFrame, addScrew, at, facing } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
+import { shareShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
@@ -46,7 +47,7 @@ interface LeverPlace {
 /** The look of a lever and the motions of its parts. The unit is a millimeter of the lever, and the origin is its axis. */
 export interface LeverModel {
   parts: Object3D[]
-  /** The parts that lie on other parts. Nobody sees their shadows, so they cost no drawing. */
+  /** The parts that lie on other parts, so nobody sees their shadows, and the ones whose shadow another part throws. They cost no drawing in a shadow. */
   flat?: Object3D[]
   /**
    * The number of the shelf is on this paper. With `ends`, the geometry also has a paper for the first number and one for the last. With `drum`, the
@@ -136,7 +137,10 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   )
   const turning = new Group()
   turning.position.set(AXLE_X, 0, 11.9)
-  turning.add(new Mesh(arm.build(), materials.brass), new Mesh(grip.build(), materials.wood))
+  const [rodWithScrew, handle] = [new Mesh(arm.build(), materials.brass), new Mesh(grip.build(), materials.wood)]
+  // Both are thin, so the shadow has their own forms.
+  shareShadow([rodWithScrew, handle], 0)
+  turning.add(rodWithScrew, handle)
 
   const loop = { radius: CHAIN.radius, high }
   // The links of the small lever are only a few pixels large.
@@ -154,6 +158,7 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   const number = createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(COUNTER.width / 2 - 1, -61.6 + COUNTER.height, 0.9)
   return {
     parts: [new Mesh(plate.build(), materials.brass), pulley, gearWheel, turning, chain, arrow],
+    flat: [handle],
     counter: { ...COUNTER, geometry: joinGeometries([number, ...tags]), ends: END_TAG },
     box: new Box3(new Vector3(-6, -66, -6 / size), new Vector3(ARM_MM + 14, 48, 18 / size)),
     move: ({ tilt, position, share }) => {

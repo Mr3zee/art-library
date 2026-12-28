@@ -154,11 +154,18 @@ function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
  * Lets the first mesh throw the shadow of all of them, in one drawing. The shadow has their coarser forms, see `coarseTriangles`.
  *
  * @param meshes parts of one thing with the same parent. They never move against each other.
+ * @param cells the side of a cube in millimeters, for all parts or for each one. With 0, the shadow has the form of the part itself, for a part
+ * that is as thin as a cube.
+ * @throws Error if a part has a plain shadow already. The reader would see its plain form.
  */
-export function shareShadow(meshes: readonly Mesh[], cell: number) {
+export function shareShadow(meshes: readonly Mesh[], cells: number | readonly number[]) {
   const [first, ...others] = meshes
   if (!first) return
-  setPlainShadow(first, meshes.map(({ geometry, matrix }) => coarseForm(geometry, cell).applyMatrix4(matrix)))
+  if (meshes.some(({ geometry }) => geometry.drawRange.count !== Infinity)) throw new Error('A part has a plain shadow of its own already.')
+  setPlainShadow(first, meshes.map(({ geometry, matrix }, part) => {
+    const cell = typeof cells === 'number' ? cells : (cells[part] ?? 0)
+    return (cell === 0 ? geometry.clone() : coarseForm(geometry, cell)).applyMatrix4(matrix)
+  }))
   for (const mesh of others) {
     mesh.castShadow = false
     // The collision check still finds it.
