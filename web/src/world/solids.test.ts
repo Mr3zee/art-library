@@ -76,15 +76,34 @@ void test('a sheet that is on the other side of another one went through it', ()
   assert.equal(passage(sheet(20, 200), sheet(-20, 200), still, still), null, 'It goes past the edge of the other one.')
 })
 
-void test('a paper goes in and out between the broad sides of its case, and it touches the case when it goes through a side', () => {
+void test('a paper leaves its case through an open side, and it touches the case when it is too large or goes another way', () => {
   const form = new BoxGeometry(14, 52, 62)
-  const paperAt = (x: number) => box(place(x), [-0.1, -20, -25], [0.1, 20, 60])
-  const depths = (x: number) => piecesOf(form).map((piece) => depthBetween(solidOf(place(0), piece), paperAt(x)))
-  assert.ok(depths(0).some((depth) => depth > 0), 'A full case has no space for a paper.')
-  form.userData['parts'] = [{ start: 0, end: form.getAttribute('position').count, wall: 2 }] satisfies SolidPart[]
-  assert.equal(piecesOf(form).length, 2)
-  assert.ok(depths(0).every((depth) => depth < 0))
-  for (const x of [-6, 6]) assert.ok(depths(x).some((depth) => depth > 0), `The paper is in a side at ${String(x)}.`)
+  const part: SolidPart = { start: 0, end: form.getAttribute('position').count }
+  const isTouching = ([x, y, z]: readonly [number, number, number], { height = 40, long = 50, turn = 0 } = {}) => {
+    const matrix = new Matrix4().makeRotationY(turn)
+    const paper = box(matrix.clone().multiply(new Matrix4().makeTranslation(x, y, z)).elements, [-0.1, -height / 2, -long / 2], [0.1, height / 2, long / 2])
+    return piecesOf(form).some((piece) => depthBetween(solidOf((piece.place ?? new Matrix4()).elements, piece), paper) > 0)
+  }
+  form.userData['parts'] = [part]
+  assert.ok(isTouching([0, 0, 0]), 'A full case has no space for a paper.')
+  form.userData['parts'] = [{ ...part, wall: 2 }] satisfies SolidPart[]
+  assert.equal(piecesOf(form).length, 6)
+  assert.equal(isTouching([0, 0, 0]), false)
+  for (const way of [[6, 0, 0], [-6, 0, 0], [0, 20, 0], [0, -20, 0], [0, 0, 20], [0, 0, -20]] as const) assert.ok(isTouching(way), `The paper is in a side at ${way.join()}.`)
+
+  const moving = { place: new Matrix4(), isHidden: false }
+  const { place } = moving
+  form.userData['parts'] = [{ ...part, wall: 2, open: ['+y', '-z'], moving }] satisfies SolidPart[]
+  // The case turns with all its points, and the paper turns with it.
+  for (const turn of [0, 0.7, -Math.PI / 2]) {
+    form.applyMatrix4(place.clone().invert().premultiply(place.makeRotationY(turn)))
+    for (const way of [[0, 0, 0], [0, 20, 0], [0, 0, -20]] as const) assert.equal(isTouching(way, { turn }), false, `The paper is free at ${way.join()}, with the turn ${String(turn)}.`)
+    for (const way of [[6, 0, 0], [-6, 0, 0], [0, -20, 0], [0, 0, 20]] as const) assert.ok(isTouching(way, { turn }), `The paper is in a side at ${way.join()}, with the turn ${String(turn)}.`)
+    assert.ok(isTouching([0, 0, -20], { turn, height: 51 }), 'The paper is too high for the way out at the back.')
+    assert.ok(isTouching([0, 20, 0], { turn, long: 61 }), 'The paper is too long for the way out at the top.')
+  }
+  moving.isHidden = true
+  assert.equal(piecesOf(form).length, 0)
 })
 
 void test('a part follows only the same thing when two other things swap their parts', () => {

@@ -1,5 +1,5 @@
-import type { BufferGeometry } from 'three'
-import type { SolidPart } from './objects/SolidBuilder.ts'
+import { Vector3, type BufferGeometry, type Matrix4 } from 'three'
+import type { CaseSide, SolidPart } from './objects/SolidBuilder.ts'
 import { BENT, type BentSheet } from './solidMarks.ts'
 
 export type Triple = [number, number, number]
@@ -26,13 +26,14 @@ export interface Side {
   high: number
 }
 
-/** The box of one piece of a geometry, in the space of its mesh. */
+/** The box of one piece of a geometry, in the space of its mesh, or in its own space when it has a `place` in the mesh. */
 export interface Piece {
   low: Triple
   high: Triple
   sides: readonly Side[]
   /** The object that the piece belongs to, if another object draws it. */
   owner: string | undefined
+  place?: Matrix4
 }
 
 /** So many directions in the plane of a round form, with the two of its box. A disc is then larger by less than 1 percent. */
@@ -40,8 +41,12 @@ const DIRECTIONS = 12
 /** A form that fills this part of its box is a box. */
 const FULL = 0.97
 
+interface Points {
+  getComponent: (index: number, axis: number) => number
+}
+
 /** The directions in which a form is smaller than its box, in the plane where the box has the most empty space. */
-function sidesOf(position: { getComponent: (index: number, axis: number) => number }, start: number, end: number, low: Triple, high: Triple): Side[] {
+function sidesOf(position: Points, start: number, end: number, low: Triple, high: Triple): Side[] {
   let [best, least]: [Side[], number] = [[], FULL]
   for (const [first, second] of [[0, 1], [1, 2], [2, 0]] as const) {
     const size = (high[first] - low[first]) * (high[second] - low[second])
@@ -99,42 +104,75 @@ function stripsOf(geometry: BufferGeometry, { start, columns, rows }: BentSheet)
   })
 }
 
-/** The two broad sides of a flat case. */
-function wallsOf(piece: Piece, wall: number): Piece[] {
+/** The solid sides of a case, and the edge between each two open sides. A paper that is too large for the case touches this edge on its way out. */
+function wallsOf(piece: Piece, wall: number, open: readonly CaseSide[]): Piece[] {
   const { low, high } = piece
-  const size = low.map((value, axis) => (high[axis as 0]) - value)
-  const across = size.indexOf(Math.min(...size)) as 0 | 1 | 2
-  // A case that isn't there has no size.
-  const deep = Math.min(wall, (size[across] ?? 0) / 2)
-  const [inner, outer]: [Triple, Triple] = [[...low], [...high]]
-  inner[across] = high[across] - deep
-  outer[across] = low[across] + deep
-  return [{ ...piece, high: outer }, { ...piece, low: inner }]
+  /** The part of the case at these sides. */
+  const partAt = (sides: readonly CaseSide[]): Piece => {
+    const [from, to]: [Triple, Triple] = [[...low], [...high]]
+    for (const side of sides) {
+      const axis = AXES.indexOf(side.slice(1)) as 0 | 1 | 2
+      // A case that isn't there has no size.
+      const deep = Math.min(wall, (high[axis] - low[axis]) / 2)
+      if (side.startsWith('+')) from[axis] = high[axis] - deep
+      else to[axis] = low[axis] + deep
+    }
+    return { ...piece, low: from, high: to }
+  }
+  const edges = open.flatMap((side, index) => open.slice(index + 1).filter((other) => other.slice(1) !== side.slice(1)).map((other) => [side, other]))
+  return [...SIDES.filter((side) => !open.includes(side)).map((side) => [side]), ...edges].map(partAt)
 }
 
-/** The pieces that a builder or `joinGeometries` lists in the geometry, without the hollow ones. A geometry without a list is one piece. A case with a paper in it is two pieces. */
+const AXES = ['x', 'y', 'z']
+const SIDES: readonly CaseSide[] = ['-x', '+x', '-y', '+y', '-z', '+z']
+
+/** The boxes of the moving pieces in their own space. These pieces are stiff, so one look is enough. */
+const forms = new WeakMap<SolidPart, Piece[]>()
+
+/** The points of a piece before it came to its place. They are 32-bit numbers, so a flat piece is only flat after the rounding. */
+function pointsBefore(place: Matrix4, position: Points, start: number, end: number): Points {
+  const back = place.clone().invert()
+  const points = Array.from({ length: end - start }, (_, index) => {
+    const [x, y, z] = ([0, 1, 2] as const).map((axis) => position.getComponent(start + index, axis)) as Triple
+    return new Vector3(x, y, z).applyMatrix4(back).toArray().map((value) => Math.round(value * 1000) / 1000)
+  })
+  return { getComponent: (index, axis) => points[index - start]?.[axis] ?? 0 }
+}
+
+/** The pieces that a builder or `joinGeometries` lists in the geometry, without the hollow ones. A geometry without a list is one piece. A case with a paper in it has a piece for each of its sides. */
 export function piecesOf(geometry: BufferGeometry): Piece[] {
   const position = geometry.getAttribute('position')
   const bent = geometry.userData[BENT] as readonly BentSheet[] | undefined
   if (bent) return bent.flatMap((sheet) => stripsOf(geometry, sheet))
   const parts = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
-  return parts.filter(({ isHollow }) => !isHollow).flatMap(({ start, end, back, owner, wall }) => {
-    const low: Triple = [Infinity, Infinity, Infinity]
-    const high: Triple = [-Infinity, -Infinity, -Infinity]
-    for (let index = start; index < end; index++) {
-      for (const axis of [0, 1, 2] as const) {
-        const value = position.getComponent(index, axis)
-        low[axis] = Math.min(low[axis], value)
-        high[axis] = Math.max(high[axis], value)
-      }
-    }
-    const sides = sidesOf(position, start, end, low, high)
-    // A piece with an open back reaches further back than its points, so only the directions without depth fit it.
-    const isOpen = back !== undefined && back < low[2]
-    if (isOpen) low[2] = back
-    const piece: Piece = { low, high, sides: isOpen ? sides.filter(({ direction }) => direction[2] === 0) : sides, owner }
-    return wall === undefined ? piece : wallsOf(piece, wall)
+  return parts.filter(({ isHollow }) => !isHollow).flatMap((part) => {
+    const { moving } = part
+    if (!moving) return formOf(part, position)
+    // A part that isn't there has no size.
+    if (moving.isHidden || !(Math.abs(moving.place.determinant()) > 0)) return []
+    const form = forms.get(part) ?? formOf(part, pointsBefore(moving.place, position, part.start, part.end))
+    forms.set(part, form)
+    const place = moving.place.clone()
+    return form.map((piece) => ({ ...piece, place }))
   })
+}
+
+function formOf({ start, end, back, owner, wall, open = [] }: SolidPart, points: Points): Piece[] {
+  const low: Triple = [Infinity, Infinity, Infinity]
+  const high: Triple = [-Infinity, -Infinity, -Infinity]
+  for (let index = start; index < end; index++) {
+    for (const axis of [0, 1, 2] as const) {
+      const value = points.getComponent(index, axis)
+      low[axis] = Math.min(low[axis], value)
+      high[axis] = Math.max(high[axis], value)
+    }
+  }
+  const sides = sidesOf(points, start, end, low, high)
+  // A piece with an open back reaches further back than its points, so only the directions without depth fit it.
+  const isOpen = back !== undefined && back < low[2]
+  if (isOpen) low[2] = back
+  const piece: Piece = { low, high, sides: isOpen ? sides.filter(({ direction }) => direction[2] === 0) : sides, owner }
+  return wall === undefined ? [piece] : wallsOf(piece, wall, open)
 }
 
 interface NamedPart {

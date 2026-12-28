@@ -280,6 +280,21 @@ test('no letter passes through another thing on its way to the hand and back', a
   })
 })
 
+test.describe('in a narrow window', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the leaflet and a folded sheet leave their case at its top and touch nothing', async ({ page }) => {
+    await openHome(page, 'room=films')
+    await expectSolid(page, 'the leaflet', () => toSet(page))
+    await expectSolid(page, 'a folded sheet', async () => {
+      await take(page, 'Letter: A new lock')
+      // The words on the case, and the sheet above it.
+      await expect(page.locator('.friend-card:not([inert])')).toHaveCount(2)
+      await putBack(page)
+    })
+  })
+})
+
 test('a letter waits until the cartridge of a refused visit is out of the slot', async ({ page }) => {
   await openSet(page)
   await take(page, 'Lee')

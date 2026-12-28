@@ -358,8 +358,8 @@ export class CollisionCheck {
     if (uncut && this.marks.get(mesh.uuid) === mark) return uncut
     const parts = this.partsOf(mesh.geometry)
     const volumes = instances.flatMap(({ matrix, key }) =>
-      parts.map(({ low, high, sides, owner: other }): Volume => {
-        const solid = box(matrix.elements, low, high, sides)
+      parts.map(({ low, high, sides, owner: other, place }): Volume => {
+        const solid = box((place ? matrix.clone().multiply(place) : matrix).elements, low, high, sides)
         return { ...solid, name: other ?? name, kind, owner: other ?? owner, instance: key, clip: range, moved: this.samples, isFlying: false, phase: '', before: null, way: solid }
       }),
     )

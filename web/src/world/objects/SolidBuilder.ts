@@ -100,9 +100,22 @@ export interface SolidPart {
   owner?: string
   /** A frame. Things go through it, and its box is full, so the collision check leaves it out. */
   isHollow?: true
-  /** A flat case with a paper in it. For the collision check, only its two broad sides are solid, and each one is so thick. */
+  /** A case with a paper in it. For the collision check, only its six sides are solid, and each one is so thick. */
   wall?: number
+  /** The sides of the case that the paper goes through. The edge between two of them is solid. */
+  open?: readonly CaseSide[]
+  /** For a stiff piece whose points move in the geometry. The collision check needs its own directions, also while it turns. */
+  moving?: MovingPiece
 }
+
+/** Where a piece is in its geometry now. */
+export interface MovingPiece {
+  place: Matrix4
+  isHidden: boolean
+}
+
+/** A side of a case: its axis, and its end on the axis. */
+export type CaseSide = `${'+' | '-'}${'x' | 'y' | 'z'}`
 
 /** Marks a geometry that is a frame, see `SolidPart`. */
 export function hollow(geometry: BufferGeometry): BufferGeometry {

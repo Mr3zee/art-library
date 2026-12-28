@@ -315,8 +315,10 @@ export const LEAFLET_TIP = 7
 /** Its three leaves end at different heights, so the reader sees that it is folded. */
 const LEAVES = [{ x: -1.3, low: 1.1 }, { x: 0, low: 0 }, { x: 1.3, low: 0.6 }]
 
-/** Between the two walls is enough space for the leaves. */
+/** Between the walls is enough space for the leaves. */
 const CASE_WALL = 2
+/** In the hand, a sheet leaves the case beside it, or above it in a narrow window. The tip of the leaflet comes out of the top. */
+const SHEET_LEAVES = ['+y', '-z'] as const
 
 /** The upper end of the folded leaflet in a cartridge. Its origin is the origin of the cartridge, and it is out completely. */
 export function buildLeafletTip(): PartPiece[] {
@@ -332,7 +334,7 @@ export function buildLeafletTip(): PartPiece[] {
 /**
  * A cartridge. The middle of its lower edge is the origin, and its narrow side with the name looks to the reader.
  *
- * @param hasSheet "You" has a leaflet, and a letter can have a folded sheet. The collision check then knows that a paper goes in and out between the two broad sides
+ * @param hasSheet "You" has a leaflet, and a letter can have a folded sheet. The collision check then knows that a paper goes in and out through two sides of the case
  */
 export function buildCartridge(hasSheet = false): PartPiece[] {
   const { width, height, depth } = CARTRIDGE
@@ -363,7 +365,7 @@ export function buildCartridge(hasSheet = false): PartPiece[] {
   const film = new PlaneGeometry(FILM.width, FILM.height).translate(0, (window.bottom + window.top) / 2, paperZ)
   const onSide = (geometry: BufferGeometry, y: number) => geometry.rotateY(Math.PI / 2).translate(half + 0.05, y, 0)
   const body = shell.build()
-  if (hasSheet) body.userData['parts'] = (body.userData['parts'] as SolidPart[]).map((part): SolidPart => ({ ...part, wall: CASE_WALL }))
+  if (hasSheet) body.userData['parts'] = (body.userData['parts'] as SolidPart[]).map((part): SolidPart => ({ ...part, wall: CASE_WALL, open: SHEET_LEAVES }))
   return [
     { geometry: body, slot: 'case', hasShadow: true },
     { geometry: frame.build(), slot: 'front' },

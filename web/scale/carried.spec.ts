@@ -295,7 +295,8 @@ test('a can and a case touch nothing on their whole way', { tag: NIGHTLY }, asyn
   await carryItem(page, 'a case', true)
 })
 
-test('each cartridge and the leaflet touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+/** Brings some cartridges to the hand and back. @param isLetters the cartridges of the letters, or all other ones with the leaflet */
+async function carryCartridges(page: Page, isLetters: boolean) {
   await openRoom(page, 'films')
   const cartridges = page.locator('.friends-set [data-card]')
   const inHand = page.locator('.cartridge-side:not([inert])')
@@ -313,8 +314,9 @@ test('each cartridge and the leaflet touch nothing on their whole way', { tag: N
     await rest(page)
     await goBack()
   })
-  const names = await cartridges.evaluateAll((all) => all.map((each) => each.getAttribute('data-card') ?? ''))
-  expect(names.length).toBeGreaterThan(8)
+  const all = await cartridges.evaluateAll((each) => each.map((one) => one.getAttribute('data-card') ?? ''))
+  const names = all.filter((name) => name.startsWith('letter ') === isLetters)
+  expect(names.length).toBeGreaterThan(isLetters ? 1 : 8)
   for (const name of names) {
     await expectSolid(page, `the cartridge ${name}`, async () => {
       await page.locator(`.friends-set [data-card="${name}"]`).press('Enter')
@@ -323,6 +325,14 @@ test('each cartridge and the leaflet touch nothing on their whole way', { tag: N
       await goBack()
     })
   }
+}
+
+test('each cartridge and the leaflet touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+  await carryCartridges(page, false)
+})
+
+test('each letter at the television touches nothing on its whole way', { tag: NIGHTLY }, async ({ page }) => {
+  await carryCartridges(page, true)
 })
 
 test('the sign, the card of the library, the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {

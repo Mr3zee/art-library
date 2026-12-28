@@ -189,7 +189,7 @@ export class FriendsSet implements Body, WordHost {
     const wood = withPlainShadow(form, casters, materials.veneer)
     const { fixed, wheel } = buildMetal()
     this.metal = new PartsMesh([[{ geometry: fixed, slot: 'fixed' }], [{ geometry: wheel, slot: 'wheel' }]])
-    this.printed = new PartsMesh([...Array.from({ length: BODIES }, (_, body) => [...buildCartridge(body !== NEW), ...(body === YOU || body === NEW ? [] : buildLetterBands())]), buildPrinted(), buildReel(), buildLeafletTip(), buildLooseBand(), buildDrawnFilm()], (part) => (part < BODIES ? `cartridge ${String(part)}` : part === TIP_PART ? `cartridge ${String(YOU)}` : part === FILM_PART || part === BAND_PART ? null : undefined))
+    this.printed = new PartsMesh([...Array.from({ length: BODIES }, (_, body) => [...buildCartridge(body !== NEW), ...(body === YOU || body === NEW ? [] : buildLetterBands())]), buildPrinted(), buildReel(), buildLeafletTip(), buildLooseBand(), buildDrawnFilm()], (part) => (part < BODIES ? `cartridge ${String(part)}` : part === TIP_PART ? 'leaflet' : part === FILM_PART || part === BAND_PART ? null : undefined))
     // The shader is made before the picture, and only with a picture it reads one.
     this.print3D = Object.assign(paintOf(materials, 'print'), { map: new Texture() })
     this.knob = new Mesh(buildKnob(), paintOf(materials, 'orange'))

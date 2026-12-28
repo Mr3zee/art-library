@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix3, Matrix4, Vector3, type Mesh } from 'three'
 import { addGrain } from '../../objects/paperSheet.ts'
-import type { SolidPart } from '../../objects/SolidBuilder.ts'
+import type { MovingPiece, SolidPart } from '../../objects/SolidBuilder.ts'
 
 /** A place in a picture: the left lower corner and the size, from 0 to 1. */
 export type PictureRect = readonly [left: number, bottom: number, width: number, height: number]
@@ -30,7 +30,7 @@ export class PartsMesh {
   readonly geometry = new BufferGeometry()
   private readonly own: { position: Float32Array; normal: Float32Array }
   /** `corners`: the end of its triangles in the index, when no piece of it has a shadow. */
-  private readonly parts: { range: Range; pieces: Map<string, Range>; hidden: Set<string>; matrix: Matrix4; corners: number | null }[] = []
+  private readonly parts: { range: Range; pieces: Map<string, Range>; states: Map<string, MovingPiece>; matrix: Matrix4; corners: number | null }[] = []
   /** The first corners of the triangles are the ones of the pieces with a shadow. */
   private readonly inShadow: number
   private readonly point = new Vector3()
@@ -43,21 +43,24 @@ export class PartsMesh {
     const others: number[] = []
     for (const [part, pieces] of parts.entries()) {
       const owner = ownerOf(part)
-      const [start, slots] = [position.length / 3, new Map<string, Range>()]
+      const [start, slots, matrix] = [position.length / 3, new Map<string, Range>(), new Matrix4()]
+      const states = new Map<string, MovingPiece>()
       for (const { geometry, slot, hasShadow = false } of pieces) {
+        const moving: MovingPiece = { place: matrix, isHidden: false }
+        states.set(slot, moving)
         const first = position.length / 3
         position.push(...geometry.getAttribute('position').array)
         normal.push(...geometry.getAttribute('normal').array)
         uv.push(...geometry.getAttribute('uv').array)
         const count = geometry.getAttribute('position').count
         for (let at = 0; at < count; at++) tint.push(geometry.hasAttribute('tint') ? geometry.getAttribute('tint').getX(at) : 1)
-        for (const piece of (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: count }]) if (owner !== null) solid.push({ ...piece, start: first + piece.start, end: first + piece.end, ...(owner !== undefined && { owner }) })
+        for (const piece of (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: count }]) if (owner !== null) solid.push({ ...piece, start: first + piece.start, end: first + piece.end, moving, ...(owner !== undefined && { owner }) })
         for (let at = 0; at < (geometry.index?.count ?? count); at++) (hasShadow ? indices : others).push(first + (geometry.index?.getX(at) ?? at))
         if (slots.has(slot)) throw new Error(`Two pieces of a part have the slot "${slot}".`)
         slots.set(slot, { start: first, end: first + count })
         geometry.dispose()
       }
-      this.parts.push({ range: { start, end: position.length / 3 }, pieces: slots, hidden: new Set(), matrix: new Matrix4(), corners: pieces.some(({ hasShadow }) => hasShadow) ? null : others.length })
+      this.parts.push({ range: { start, end: position.length / 3 }, pieces: slots, states, matrix, corners: pieces.some(({ hasShadow }) => hasShadow) ? null : others.length })
     }
     this.own = { position: new Float32Array(position), normal: new Float32Array(normal) }
     for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['tint', tint, 1]] as const) this.geometry.setAttribute(name, new BufferAttribute(new Float32Array(list), size))
@@ -82,7 +85,8 @@ export class PartsMesh {
       this.point.fromArray(this.own.position, at * 3).applyMatrix4(next).toArray(position.array, at * 3)
       if (matrix) this.point.fromArray(this.own.normal, at * 3).applyMatrix3(this.turn).toArray(normal.array, at * 3)
     }
-    for (const slot of found.hidden) {
+    for (const [slot, { isHidden }] of found.states) {
+      if (!isHidden) continue
       const { start, end } = found.pieces.get(slot) ?? { start: 0, end: 0 }
       this.point.set(0, 0, 0).applyMatrix4(next)
       for (let at = start; at < end; at++) this.point.toArray(position.array, at * 3)
@@ -96,9 +100,9 @@ export class PartsMesh {
   /** Takes a piece away, or brings it back. All its points are at the origin of its part then. The next `place` shows it. */
   show(part: number, slot: string, isShown: boolean) {
     const found = this.parts[part]
-    if (!found?.pieces.has(slot) || found.hidden.has(slot) !== isShown) return
-    if (isShown) found.hidden.delete(slot)
-    else found.hidden.add(slot)
+    const state = found?.states.get(slot)
+    if (!found || !state || state.isHidden !== isShown) return
+    state.isHidden = !isShown
     found.matrix.copy(UNKNOWN)
   }
 
