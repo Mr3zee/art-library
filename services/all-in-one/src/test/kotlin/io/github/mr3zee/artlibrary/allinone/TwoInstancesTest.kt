@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
@@ -381,6 +382,38 @@ class TwoInstancesTest {
                 waitUntil { b.stack.storedData().values.none { rows -> rows.any { "kim" in it } } }
             }
         }
+    }
+
+    /**
+     * P-263. The own `federation` is off while Kim opens the letter, so nothing can go out at that moment. Nothing waits there for later either, and the
+     * sender sees no change. `FederationContractTest` has the rule for the contract.
+     */
+    @Test
+    fun anOpenedLetterSendsNothingToAnotherInstance() = test { own, other, ann, kim ->
+        val lee = own.client().also { it.register("lee") }
+        lee.friends.sendRequest("kim@b.example")
+        // Kim has a letter about the used invite too.
+        kim.waitFor { friends -> friends.letters.any { it.kind == LetterKind.FRIEND_REQUEST } }
+        lee.waitFor { it.sentRequests.singleOrNull()?.state == SentRequestState.SENT }
+        val letter = kim.friends.getFriends().letters.single { it.kind == LetterKind.FRIEND_REQUEST }.id
+        val answers = listOf(lee, ann).map { it.friends.getFriends() }
+        fun work(stack: RealStack) = stack.storedData().filterKeys { it.startsWith("federation.") }
+
+        other.stopFederation()
+        val before = work(other)
+        val seen = own.storedData().filterKeys { it != "library.session" }
+        assertEquals(listOf(letter), kim.auth.changeOpenedLetters(ChangeOpenedLettersRequest(opened = listOf(letter))).ids)
+        assertEquals(before, work(other))
+        assertEquals(setOf("library.opened_letter"), other.storedData().filterValues { rows -> rows.any { letter in it } }.keys - work(other).keys)
+
+        other.startFederation()
+        RawBrowser(other).use { browser ->
+            browser.signIn("kim")
+            waitUntil { browser.get("/api/v1/friends").statusCode() == 200 }
+        }
+        assertTrue(kim.friends.getFriends().letters.any { it.id == letter })
+        assertEquals(answers, listOf(lee, ann).map { it.friends.getFriends() })
+        assertEquals(seen, own.storedData().filterKeys { it != "library.session" })
     }
 
     /** P-057 and P-058. */

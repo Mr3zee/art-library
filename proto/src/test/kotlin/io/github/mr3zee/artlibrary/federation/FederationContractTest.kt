@@ -33,6 +33,14 @@ class FederationContractTest {
         assertEquals(golden.trim(), files.flatMap(::describe).joinToString("\n"))
     }
 
+    /** Another instance never learns that a reader opened a letter (P-263). */
+    @Test
+    fun hasNoWordAboutAnOpenedLetter() {
+        val lines = files.flatMap(::describe)
+        val words = Regex("letter|opened|seen|unread|read_at", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList(), lines.filter { words.containsMatchIn(it) })
+    }
+
     @Test
     fun startsEachEnumWithUnspecified() {
         for (enum in files.flatMap { it.enumTypeList }) {
