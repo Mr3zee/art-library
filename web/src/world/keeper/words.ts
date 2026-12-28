@@ -38,9 +38,11 @@ export function dayOf(millis: number): string {
 }
 
 /** The word on a strip that isn't the usual one. */
-export function stateWord({ isOwn, state }: ReaderStripView): string | null {
+export function stateWord({ isOwn, state, linkExpiresAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'>): string | null {
   if (isOwn) return t('desk.card.stamp.keeper')
-  return state === 'OFF' ? t('keeper.strip.off') : state === 'UNKNOWN' ? t('keeper.strip.unknown') : null
+  if (state !== 'ACTIVE') return state === 'OFF' ? t('keeper.strip.off') : t('keeper.strip.unknown')
+  // The server cancels the link of an account that is off.
+  return linkExpiresAtMillis == null ? null : t('keeper.strip.link', { time: timeOf(linkExpiresAtMillis) })
 }
 
 /** A strip for a screen reader: `ann, Ann Lee, since May 3, 2026, Off`. */

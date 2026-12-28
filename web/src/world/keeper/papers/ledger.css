@@ -93,6 +93,18 @@ button.ledger-strip {
   cursor: pointer;
 }
 
+/* The end of the envelope beside the strip belongs to it, so a press on it takes the strip too. */
+.ledger-strip[data-letter]::after {
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: calc(var(--mm) * 9);
+  content: '';
+}
+
+.ledger-strip[data-letter='left']::after {
+  inset: 0 100% 0 auto;
+}
+
 /* The page cuts everything outside of it. */
 :where(:root[data-keys]) .ledger-strip:focus {
   outline: 0.14em solid var(--color-ink-pen);

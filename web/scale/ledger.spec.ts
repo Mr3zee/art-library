@@ -467,6 +467,37 @@ test('two motions cancel a link: the envelope comes out from behind its strip, a
   await expect(word(page, 'New password')).toBeFocused()
 })
 
+test('the strip of a reader with an open link says when it ends, and a press on its envelope takes it', async ({ page }) => {
+  await openLedger(page, 'readers=5')
+  await expect(strip(page, 'reader2')).not.toContainText('link until')
+  await writeLink(page, 'reader2')
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.ledger-envelope')).toHaveCount(0)
+  await rest(page)
+  await word(page, 'Put back').click()
+  await expect(card(page)).toHaveCount(0)
+  await expect(strip(page, 'reader2')).toContainText('link until')
+  await expect(strip(page, 'reader2')).toHaveAttribute('aria-label', /, link until /)
+  await expect(strip(page, 'reader2')).toBeFocused()
+  await rest(page)
+  // The envelope sticks out at the outer edge of the left page.
+  const box = await strip(page, 'reader2').boundingBox()
+  if (!box) throw new Error('The strip has no place.')
+  await page.mouse.click(box.x - box.height / 4, box.y + box.height / 2)
+  await expect(word(page, 'Cancel the link')).toBeVisible()
+  await rest(page)
+  await word(page, 'Cancel the link').click()
+  await expect(word(page, 'Tear the envelope')).toBeFocused()
+  await rest(page)
+  await word(page, 'Tear the envelope').click()
+  await expect(page.locator('.ledger-envelope')).toHaveCount(0)
+  await word(page, 'Put back').click()
+  await expect(card(page)).toHaveCount(0)
+  await expect(strip(page, 'reader2')).not.toContainText('link until')
+})
+
 /** The words of the strip and of the pages that the sheet or the envelope covers only in part. */
 const cutWords = (page: Page) => page.evaluate(() => {
   const paper = document.querySelector('.ledger-envelope')?.getBoundingClientRect()

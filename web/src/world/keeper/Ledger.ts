@@ -24,7 +24,8 @@ import { BEFORE_DESK, poseInHand, poseOnStand, poseOnWay, type RoomView } from '
 import { buildBlanks, buildRack, buildRackShade, buildStampFoot, buildWaxStick, RACK } from './rackForm.ts'
 import { buildCardBlock, LIBRARY_CARD } from './libraryCardForm.ts'
 import { buildSignArm, buildSignShade, SIGN } from './signForm.ts'
-import { buildLedgerFace, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
+import { buildLedgerFace, buildLedgerWax, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
+import { Letters } from './papers/Letters.ts'
 import { ledgerTitle } from './words.ts'
 
 /** The pictures have this many times the pixels of the room, because the reader takes the book into the hand. */
@@ -83,7 +84,9 @@ export class Ledger {
   private hasPages = false
   private hasOpened = false
   private listener: LedgerListener | null = null
-  /** The strips on the two pages that lie. */
+  /** The sealed envelopes behind the strips. */
+  readonly letters = new Letters()
+  /** The strips, the envelopes, and the seals on the two pages that lie. */
   private lying: readonly LiveForm[] = []
   private rising: { rise: Rise; way: Handled; onRise: (value: number) => void; onDone: () => void } | null = null
   /** The outlines of the strip in the hand on the window. The words of the pages have holes there. */
@@ -126,7 +129,7 @@ export class Ledger {
     // The same shader as the one of the pages.
     this.waxInHand = createSolidMaterial({ color: red, roughness: 0.42, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.08, 0.08) }, { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night })
     this.wax = createSolidMaterial({ color: red, roughness: 0.5 }, { isOnDesk: true })
-    this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper })
+    this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper, wax: this.waxInHand })
     this.title = new Mesh(new BufferGeometry(), this.paper)
     this.bound.cover.add(this.title)
     const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack(), undefined, buildCardBlock()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot(), buildSignArm()), deskBrass)]
@@ -167,10 +170,13 @@ export class Ledger {
    */
   setPages(faces: LedgerFaces, share: number) {
     const { left, right, front, back } = faces
-    const leaf = front || back ? new TurningLeaf(LEDGER_BOOK, leafOfLedger(faces), this.leafPaper) : null
+    const building = { isDone: false }
+    const leaf = front || back ? new TurningLeaf(LEDGER_BOOK, leafOfLedger(faces, building), this.leafPaper, this.waxInHand) : null
+    building.isDone = true
     const forms = { left: left && buildLedgerFace(left), right: right && buildLedgerFace(right) }
-    this.lying = [forms.left, forms.right].filter((form) => form !== null)
-    this.bound.setPages(forms, leaf, withBlankLeaves(share))
+    const seals = { left: left && buildLedgerWax(left), right: right && buildLedgerWax(right) }
+    this.lying = [forms.left, forms.right, seals.left, seals.right].filter((form) => form !== null)
+    this.bound.setPages(forms, leaf, withBlankLeaves(share), seals)
     this.hasPages = true
   }
 
@@ -214,7 +220,7 @@ export class Ledger {
   }
 
   get isMoving(): boolean {
-    if (this.rising) return true
+    if (this.rising || this.letters.isMoving) return true
     const goal = Number(this.isWanted)
     return this.way.value !== goal || this.bound.opened.value !== Number(this.isWanted && this.hasPages) || !this.way.isAtRest || !this.bound.opened.isAtRest || this.bound.isTurning
   }
@@ -225,6 +231,7 @@ export class Ledger {
     const { opened } = bound
     bound.stepTurn(seconds, !isWanted)
     this.stepRise(seconds)
+    if (this.letters.step(seconds)) for (const form of this.lying) form.update()
     if (isWanted) {
       if (way.target === 0) {
         way.aim(1)

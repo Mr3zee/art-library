@@ -97,6 +97,7 @@
   "keeper.ledger.unfinished": "{count, plural, one {# deletion isn’t finished yet.} other {# deletions aren’t finished yet.}}",
   "keeper.strip.off": "Off",
   "keeper.strip.unknown": "?",
+  "keeper.strip.link": "link until {time}",
   "keeper.strip.spoken": "{user}, {name}, since {day}",
   "keeper.strip.state.spoken": "{user}, {name}, since {day}, {state}",
   "keeper.strip.card.spoken": "Paper strip of {user}",

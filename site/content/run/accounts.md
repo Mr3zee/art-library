@@ -147,7 +147,7 @@ Nobody can read a password, not even you. Make a link for a new one:
 1. Take the strip of the reader out of [the ledger](#the-ledger-with-all-readers), and press **New password**. A blank envelope comes.
 2. Press **Write the link**. A link that you made before for this reader stops working.
 3. Press **Copy**. Your library can't show the link again.
-4. Press **Seal it**. The envelope goes behind the strip, and the strip shows until when the link works.
+4. Press **Seal it**. The envelope goes behind the strip, and its end with the red seal stays visible in the ledger. The strip shows until when the link works.
 
 To end a link early, press **Cancel the link** on the strip, and then **Tear the envelope**. In the terminal, this command makes a link:
 

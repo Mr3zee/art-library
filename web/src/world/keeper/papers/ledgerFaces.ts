@@ -6,6 +6,8 @@ import type { LeafPapers } from '../../friends/TurningLeaf.ts'
 import { smooth } from '../../books/pose.ts'
 import { GUTTER, pageTint, PAPER_FINENESS } from '../../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../../objects/LiveForm.ts'
+import { hash } from '../../../design/noise.ts'
+import { letterAt, type Letter } from './letterCorner.ts'
 import { LEDGER, PAGE, placeStrip, SLIP, STRIP, stripsOn } from '../ledgerPlan.ts'
 
 /** How the strip of a reader looks: white, on its gray side, or glued to the page. `SLIP` is the shorter one of an open invite. */
@@ -15,7 +17,7 @@ export const widthOf = (look: StripLook): number => (look === 'SLIP' ? SLIP.widt
 
 /** The strips on one side of a page, in millimeters from the fold and from the lower edge of the page. A strip that the reader took out left its slits. */
 export interface LedgerFace {
-  strips: readonly { sheet: Sheet; look: StripLook; isOut: boolean; move?: StripMove }[]
+  strips: readonly { sheet: Sheet; look: StripLook; isOut: boolean; move?: StripMove; letter?: Letter }[]
 }
 
 /** The strips after a deleted one move up by one place. `from` is the place that is free, and `value` goes from 0 to 1. */
@@ -32,6 +34,9 @@ export interface StripMove {
   kind: 'UP' | 'IN' | 'OUT'
   rise: Rise
 }
+
+/** The envelope of each strip, at its place in the list. */
+export type Letters = readonly (Letter | undefined)[]
 
 export type LedgerFaces = Record<Side, LedgerFace | null>
 
@@ -89,8 +94,28 @@ function slitAt(x: number, { y, height }: Sheet, out: number, ground: (x: number
   return [band(-SLIT.half, SLIT.half, Z.slit, 0.34), band(Math.min(near, far), Math.max(near, far), Z.lip, 1.1)]
 }
 
+const ground = (x: number) => pageTint(Math.max(GUTTER, Math.abs(x)), 1)
+
+/** A form gets its texture and its front sides from the complete envelopes. After that, it shows them as far as they are out. */
+export interface Building {
+  isDone: boolean
+}
+
+/** The envelopes on a page. A strip that goes through a slit has its envelope with it only while its end is at the outer slit. */
+function lettersOf({ strips }: LedgerFace, building: Building): { paper: Patch[]; wax: Patch[] } {
+  const all = strips.flatMap(({ sheet, move, letter }) => {
+    if (!letter) return []
+    const isLeftHand = sheet.x < 0
+    const share = () => (move?.kind === 'IN' ? smooth(0.7, 1, move.rise.value) : move?.kind === 'OUT' ? 1 - smooth(0, 0.3, move.rise.value) : 1)
+    const place = { slit: isLeftHand ? sheet.x : sheet.x + sheet.width, side: isLeftHand ? -1 : 1, middle: sheet.y + sheet.height / 2, seed: Math.floor(1000 * hash(sheet.y, 3, 7)) } as const
+    const { paper, wax } = letterAt(place, () => (building.isDone ? letter.value * share() : 1), ground)
+    const up = (patch: Patch) => (move?.kind === 'UP' ? moved(patch, sheet, move) : patch)
+    return [{ paper: paper.map(up), wax: wax.map(up) }]
+  })
+  return { paper: all.flatMap(({ paper }) => paper), wax: all.flatMap(({ wax }) => wax) }
+}
+
 function patchesOf({ strips }: LedgerFace): Patch[] {
-  const ground = (x: number) => pageTint(Math.max(GUTTER, Math.abs(x)), 1)
   return strips.flatMap(({ sheet, look, isOut, move }) => {
     const { x, width } = sheet
     // The strip that leaves has the same slits as the one that comes.
@@ -120,34 +145,54 @@ export const leavingStrip = (page: number, readers: number, rise: Rise | null): 
 }
 
 /** The strips of a page in their places. @param out the place in the list of the reader whose strip is out of its slits */
-export function faceOfPage(page: number | null, looks: readonly StripLook[], isLeftHand: boolean, out: number | null = null, rise: Rise | null = null): LedgerFace | null {
+export function faceOfPage(page: number | null, looks: readonly StripLook[], isLeftHand: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = []): LedgerFace | null {
   if (page === null) return null
   const { start, end } = stripsOn(page, looks.length)
   const x = isLeftHand ? -STRIP.x - STRIP.width : STRIP.x
   const sheetOf = (index: number, look: StripLook): Sheet => ({ x, y: LEDGER.height - placeStrip(index).top - STRIP.height, width: widthOf(look), height: STRIP.height })
+  const letterOf = (index: number) => (letters[index] && index !== out ? { letter: letters[index] } : {})
   const strips = looks.slice(start, end).map((look, row) => {
     const kind = moveOf(start + row, rise)
-    return { look, isOut: start + row === out, sheet: sheetOf(start + row, look), ...(rise && kind ? { move: { kind, rise } } : {}) }
+    return { look, isOut: start + row === out, sheet: sheetOf(start + row, look), ...letterOf(start + row), ...(rise && kind ? { move: { kind, rise } } : {}) }
   })
   const leaving = leavingStrip(page, looks.length, rise)
   const look = leaving === null ? undefined : looks[leaving]
-  return { strips: rise && look ? [...strips, { look, isOut: false, sheet: sheetOf(page * PAGE.strips, look), move: { kind: 'OUT', rise } }] : strips }
+  return { strips: rise && look && leaving !== null ? [...strips, { look, isOut: false, ...letterOf(leaving), sheet: sheetOf(page * PAGE.strips, look), move: { kind: 'OUT', rise } }] : strips }
 }
 
-/** The strips on a page that lies. */
-export const buildLedgerFace = (face: LedgerFace): LiveForm | null => (face.strips.length === 0 ? null : new LiveForm(patchesOf(face), PAPER_FINENESS))
+/** The strips and the envelopes on a page that lies. */
+export const buildLedgerFace = (face: LedgerFace): LiveForm | null => build((building) => [...patchesOf(face), ...lettersOf(face, building).paper])
+/** The seals of its envelopes. */
+export const buildLedgerWax = (face: LedgerFace): LiveForm | null => build((building) => lettersOf(face, building).wax)
+
+function build(patchesFor: (building: Building) => Patch[]): LiveForm | null {
+  const building = { isDone: false }
+  const patches = patchesFor(building)
+  if (patches.length === 0) return null
+  const form = new LiveForm(patches, PAPER_FINENESS)
+  building.isDone = true
+  form.update()
+  return form
+}
 
 /** The strips on all sides. @param low the number of the left pair of pages, and `high` of the right one: they differ while a leaf turns between them */
-export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, out: number | null = null, rise: Rise | null = null): LedgerFaces {
+export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = []): LedgerFaces {
   const { left, right, front, back } = ledgerSides(low, high, hasTwoPages)
-  return { left: faceOfPage(left, looks, true, out, rise), right: faceOfPage(right, looks, false, out, rise), front: faceOfPage(front, looks, false, out), back: faceOfPage(back, looks, true, out) }
+  return { left: faceOfPage(left, looks, true, out, rise, letters), right: faceOfPage(right, looks, false, out, rise, letters), front: faceOfPage(front, looks, false, out, null, letters), back: faceOfPage(back, looks, true, out, null, letters) }
 }
 
-/** The strips on both sides of the leaf that turns. */
-export const leafOfLedger = (faces: LedgerFaces): LeafPapers => ({
-  front: faces.front ? patchesOf(faces.front) : [],
-  back: faces.back ? patchesOf(faces.back) : [],
-  below: { left: heightOf(faces.left), right: heightOf(faces.right) },
-})
+/** The strips and the envelopes on both sides of the leaf that turns. @param building is done when the leaf has its form */
+export function leafOfLedger(faces: LedgerFaces, building: Building = { isDone: true }): LeafPapers {
+  const [front, back] = [faces.front, faces.back].map((face) => {
+    const { paper, wax } = face ? lettersOf(face, building) : { paper: [], wax: [] }
+    return { paper: face ? [...patchesOf(face), ...paper] : [], wax }
+  })
+  return {
+    front: front?.paper ?? [],
+    back: back?.paper ?? [],
+    seals: { front: front?.wax ?? [], back: back?.wax ?? [] },
+    below: { left: heightOf(faces.left), right: heightOf(faces.right) },
+  }
+}
 
 const heightOf = (face: LedgerFace | null) => (face?.strips.some(({ isOut }) => !isOut) ? Z.strip : 0)

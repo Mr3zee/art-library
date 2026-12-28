@@ -97,6 +97,7 @@
   "keeper.ledger.unfinished": "In pencil on the last page of the ledger: accounts are deleted, but their data isn’t gone from all parts of the server yet. {count} is the number of these accounts.",
   "keeper.strip.off": "Printed on the gray side of the paper strip of a reader who can’t sign in now. Very short.",
   "keeper.strip.unknown": "A pencil mark on the paper strip of a reader. The app doesn’t know the state of this account.",
+  "keeper.strip.link": "On the paper strip of a reader who has an open link for a new password. {time} is its end, for example 15:40. Very short.",
   "keeper.strip.spoken": "Only for a screen reader: the paper strip of a reader. {user} is the user name, {name} is the name that others see, {day} is the day of the registration.",
   "keeper.strip.state.spoken": "Only for a screen reader: the paper strip of a reader, with a state. {user} is the user name, {name} is the name that others see, {day} is the day of the registration, and {state} is a word such as “Off”.",
   "keeper.strip.card.spoken": "Only for a screen reader: the paper strip of a reader in the hand, with its buttons. {user} is the user name.",

@@ -295,6 +295,15 @@ test('the sign, the card of the library, the ledger, a strip, a slip of an invit
     await word(card, 'Tear the envelope').click()
     await expect(envelope).toHaveCount(0)
   })
+  await word(card, 'Put back').click()
+  await expect(card).toHaveCount(0)
+  // The demo has an open link of this reader.
+  await expectSolid(page, 'an envelope goes behind its strip, and it comes out again after the strip', async () => {
+    await takeOut('reader4', 'New password')
+    await word(card, 'Put back').click()
+    await expect(card).toHaveCount(0)
+  })
+  await takeOut('reader3', 'New password')
   await expectSolid(page, 'the strip with an account that goes off turns over', async () => {
     await word(card, 'Turn off').click()
     await rest(page)

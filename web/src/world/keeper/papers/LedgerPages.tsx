@@ -62,6 +62,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const { readers, model, invites, invitesModel, link, linkModel, isOpen, close, onHome } = ledger
   const [taken, setTaken] = useState<Taken | null>(null)
   const [rise, setRise] = useState<Rise | null>(null)
+  /** The place of a strip that the hand takes next. Its envelope goes behind it first. */
+  const [next, setNext] = useState<number | null>(null)
   const isListThere = readers.strips.length > 0
   const known: readonly Entry[] = [...readers.strips.map((reader) => ({ id: reader.id, reader })), ...(invites.slips ?? []).map((slip) => ({ id: slip.id, slip }))]
   const isStillThere = taken !== null && known.some(({ id }) => id === taken.entry.id)
@@ -95,10 +97,26 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const wantsFocus = useRef<string | null>('')
 
   const looks = strips.map(lookOf).join(' ')
+  const hidden = next ?? (out < 0 ? null : out)
+  /** The readers whose envelopes are out of the slits. */
+  const senders = strips.flatMap(({ id, reader }, index) => (reader?.linkExpiresAtMillis != null && index !== hidden ? [id] : [])).join(' ')
+  const { takeNext } = useLatest({
+    takeNext: () => {
+      const entry = next === null ? undefined : strips[next]
+      setNext(null)
+      // The administrator closed the ledger, or the account is gone.
+      if (entry && next !== null && isOpen) setTaken({ entry, index: next, isWanted: true })
+    },
+  })
   useLayoutEffect(() => {
-    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise), to / Math.max(1, last))
+    book?.letters.aim(new Set(senders.split(' ')), hasOpened, next === null ? null : () => { flushSync(takeNext) })
     side?.ledgerChanged()
-  }, [book, side, looks, low, high, to, last, hasTwoPages, out, rise])
+  }, [book, side, senders, hasOpened, next, takeNext])
+  const ids = strips.map(({ id }) => id).join(' ')
+  useLayoutEffect(() => {
+    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise, ids.split(' ').map((id) => book.letters.of(id))), to / Math.max(1, last))
+    side?.ledgerChanged()
+  }, [book, side, looks, ids, senders, low, high, to, last, hasTwoPages, out, rise])
   useLayoutEffect(() => {
     if (!book || !rise) return
     book.rise(rise, (value) => { root.current?.style.setProperty('--rise', value.toFixed(4)) }, () => {
@@ -177,11 +195,12 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   /** One strip is in the hand at a time. The strip of the administrator is glued. */
   const take = (index: number) => {
     const entry = strips[index]
-    if (!entry || taken || turn || rise) return
+    if (!entry || taken || turn || rise || next !== null) return
     // The pull of a slip is the first of the two motions that cancel its invite.
     if (entry.slip) invitesModel.offerCancel(entry.id)
     else model.goBack()
-    setTaken({ entry, index, isWanted: true })
+    if (book && entry.reader?.linkExpiresAtMillis != null) setNext(index)
+    else setTaken({ entry, index, isWanted: true })
   }
   const putBack = () => {
     if (!taken) return false
@@ -196,7 +215,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   useImperativeHandle(ref, () => ({
     putBack,
     press: (key) => {
-      if (!isOpen || taken || rise) return false
+      if (!isOpen || taken || next !== null || rise) return false
       const focused = strips.findIndex(({ id }) => id === (document.activeElement as HTMLElement | null)?.dataset['entry'])
       const turns: Record<string, () => void> = {
         ArrowDown: () => { showStrip(Math.min(strips.length - 1, focused + 1)) },
@@ -240,7 +259,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
         data-layer
         data-plain={!engine}
         data-night={isNight}
-        inert={turn !== null || taken !== null || rise !== null || !isOpen || each === 'front' || each === 'back'}
+        inert={turn !== null || taken !== null || next !== null || rise !== null || !isOpen || each === 'front' || each === 'back'}
         // Without the 3D scene, the page stands where the open book would be. The papers in the hand have their places from the same plan.
         style={{ width, height, ...(!engine && { left: isLeftHand ? plan.fold - width : plan.fold, top: plan.top }) }}
       >
@@ -249,11 +268,11 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
           const own = shown.filter(({ entry }) => entry[kind])
           return own.length > 0 && (
             <ul key={kind} aria-label={name}>
-              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, rise)} isBelow={rise !== null && at > rise.from} isOut={at === out} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
+              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, rise)} isBelow={rise !== null && at > rise.from} isOut={at === out} outer={isLeftHand ? 'left' : 'right'} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
             </ul>
           )
         })}
-        {leaving && left !== null && <ul aria-hidden><Strip entry={leaving} move="OUT" isBelow={end > start} isOut={false} style={{ ...rectOf(left, isLeftHand), top: PAGE.head * unit }} onTake={() => undefined} /></ul>}
+        {leaving && left !== null && <ul aria-hidden><Strip entry={leaving} move="OUT" isBelow={end > start} isOut={false} outer={isLeftHand ? 'left' : 'right'} style={{ ...rectOf(left, isLeftHand), top: PAGE.head * unit }} onTake={() => undefined} /></ul>}
         {index === 0 && strips.length === 1 && !hasNoSlips && <p className="ledger-pencil" style={{ top: placeStrip(1).top * unit }}>{onlyReader()}</p>}
         {hasNoSlips && index === free.page && <p className="ledger-pencil" style={{ top: free.top * unit }}>{invitesFailed()}</p>}
         {index === pages - 1 && readers.unfinishedDeletions > 0 && <p className="ledger-pencil" data-low>{unfinishedText(readers.unfinishedDeletions)}</p>}
@@ -278,8 +297,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
       model.goBack()
       invitesModel.goBack()
       linkModel.goBack()
-      const next = isTorn ? (strips[out + 1] ?? strips[out - 1]) : strips[out]
-      wantsFocus.current = next?.id ?? ''
+      const after = isTorn ? (strips[out + 1] ?? strips[out - 1]) : strips[out]
+      wantsFocus.current = after?.id ?? ''
       root.current?.style.setProperty('--rise', '0')
       setTaken(null)
       if (isTorn && engine) setRise({ from: out, value: 0 })
@@ -301,12 +320,14 @@ interface StripProps {
   /** Its neighbor moves up over it, so it hides a part of the words. */
   isBelow: boolean
   isOut: boolean
+  /** The end at the outer edge of the page. The envelope with the link of the reader sticks out there. */
+  outer: 'left' | 'right'
   style: CSSProperties
   onTake: () => void
 }
 
 /** The words of a strip in its slits. A strip with something to do comes out with a press. */
-function Strip({ entry, move, isBelow, isOut, style, onTake }: StripProps) {
+function Strip({ entry, move, isBelow, isOut, outer, style, onTake }: StripProps) {
   const { reader, slip } = entry
   const word = reader ? stateWord(reader) : null
   const [first, day, second] = reader ? [reader.userName, dayOf(reader.createdAtMillis), reader.displayName] : [inviteWord(), inviteUntil(slip), inviteMaker(slip)]
@@ -318,7 +339,7 @@ function Strip({ entry, move, isBelow, isOut, style, onTake }: StripProps) {
       {word !== null && <span className="ledger-state">{word}</span>}
     </>
   )
-  const own = { className: 'ledger-strip', 'data-entry': entry.id, 'data-state': reader?.state, 'data-out': isOut, 'aria-label': reader ? speakStrip(reader) : speakInvite(slip) }
+  const own = { className: 'ledger-strip', 'data-entry': entry.id, 'data-state': reader?.state, 'data-out': isOut, 'data-letter': reader?.linkExpiresAtMillis == null ? undefined : outer, 'aria-label': reader ? speakStrip(reader) : speakInvite(slip) }
   const hasActions = !reader || reader.actions.length > 0
   return (
     <li className="ledger-slot" data-move={move ?? undefined} data-below={isBelow} style={style}>

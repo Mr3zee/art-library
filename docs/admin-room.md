@@ -208,8 +208,15 @@ visible at a time.
 | Off | `OFF` | The gray side of the strip, with the printed word "Off" |
 | Unknown | `UNKNOWN` | White strip with a pencil question mark. No action. |
 | Own account | The ID of the session | Glued. The stamp "Keeps the keys". |
-| Open password link | `passwordLinkExpiresAt` | The corner of a sealed envelope sticks out behind the strip: "until 15:40" |
+| Open password link | `passwordLinkExpiresAt` | The end of a sealed envelope sticks out of the slit at the outer edge of the page. The strip says "link until 15:40". |
 | No contact with other libraries | `AccountFederation.enabled` is false | An empty tick box "Other libraries" at the right end. The box is there only when the instance has a domain. |
+
+**The envelope at a strip:**
+
+- It sticks out at the outer edge of the page, so at the left end of a strip on a left page. At the fold, the paper bends.
+- Its time is on the strip, at the place of the word "Off". Between the strip and the edge of the page are only 10 mm, too little for words that a person can
+  read. The two words never meet, because "Turn off" also cancels the link.
+- Before the hand takes the strip, the envelope slides behind it. When the strip is back in its slits, the envelope slides out again.
 
 **Actions.** A press on a strip, or a pull, takes it out of its slits. A strip is a longer sheet, folded into five panels, and only the first
 panel is visible in the slits. The strip lies down on the opposite page, unfolds there, and shows its words. It folds before it goes back. In a narrow window with

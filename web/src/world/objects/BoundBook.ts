@@ -60,6 +60,7 @@ export class BoundBook {
   readonly opened = new Handled(0, 0.0004, COVER, 0.05)
   private readonly size: BookSize
   private readonly paper: MeshStandardMaterial
+  private readonly wax: MeshStandardMaterial | null
   private readonly back: Mesh
   private readonly board: Mesh
   private readonly spine: Spine
@@ -69,16 +70,17 @@ export class BoundBook {
   private leaf: TurningLeaf | null = null
   /** The left page lies on its back in a closed book. */
   private readonly holders: Record<PageSide, Group>
-  private readonly faces: Record<PageSide, { mesh: Mesh; form: LiveForm } | null> = { left: null, right: null }
+  private readonly faces: Record<PageSide, { mesh: Mesh; form: LiveForm }[]> = { left: [], right: [] }
   private readonly turn = new Handled(0, 0.0006, TURN, 0.07)
   private onTurned: (() => void) | null = null
   private isHurried = false
   /** The part of the pages at the left side, before and after the turn. */
   private share = { from: 0, to: 0 }
 
-  constructor(size: BookSize, { cloth, paper }: { cloth: MeshStandardMaterial; paper: MeshStandardMaterial }) {
+  constructor(size: BookSize, { cloth, paper, wax = null }: { cloth: MeshStandardMaterial; paper: MeshStandardMaterial; wax?: MeshStandardMaterial | null }) {
     this.size = size
     this.paper = paper
+    this.wax = wax
     const boards = buildBoards(size)
     this.board = new Mesh(boards.front, cloth)
     this.back = new Mesh(boards.back, cloth)
@@ -101,27 +103,31 @@ export class BoundBook {
    * @param faces the cards and the tabs of the two pages that lie. The book disposes them, and the leaf too.
    * @param leaf the leaf that turns, or `null` when no leaf turns. Its script loads with the pages, so the first view doesn't wait for it.
    * @param share the part of the pages at the left side
+   * @param seals the wax on the papers of the two pages
    */
-  setPages(faces: Readonly<Record<PageSide, LiveForm | null>>, leaf: TurningLeaf | null, share: number) {
-    for (const side of ['left', 'right'] as const) this.setFace(side, faces[side])
+  setPages(faces: Readonly<Record<PageSide, LiveForm | null>>, leaf: TurningLeaf | null, share: number, seals: Readonly<Record<PageSide, LiveForm | null>> = { left: null, right: null }) {
+    for (const side of ['left', 'right'] as const) this.setFace(side, [[faces[side], this.paper], [seals[side], this.wax]])
     this.leaf?.dispose()
     this.leaf = leaf
     if (leaf) this.group.add(leaf.mesh)
     if (this.onTurned === null) this.share = { from: share, to: share }
   }
 
-  private setFace(side: PageSide, form: LiveForm | null) {
-    const old = this.faces[side]
-    old?.form.dispose()
-    old?.mesh.removeFromParent()
-    this.faces[side] = null
-    if (!form) return
-    const mesh = new Mesh(form.geometry, this.paper)
+  private setFace(side: PageSide, forms: readonly (readonly [LiveForm | null, MeshStandardMaterial | null])[]) {
+    for (const { form, mesh } of this.faces[side]) {
+      form.dispose()
+      mesh.removeFromParent()
+    }
+    this.faces[side] = forms.flatMap(([form, material]) => (form && material ? [{ form, mesh: this.addFace(side, form, material) }] : []))
+  }
+
+  private addFace(side: PageSide, form: LiveForm, material: MeshStandardMaterial): Mesh {
+    const mesh = new Mesh(form.geometry, material)
     // The papers are so near to their page that a shadow map draws dashes along their edges. Their shadows are a part of their form, see `shade`.
     mesh.receiveShadow = true
     mesh.userData[SOLID] = true
-    this.faces[side] = { mesh, form }
     this.holders[side].add(mesh)
+    return mesh
   }
 
   /** Turns the leaf of `setPages`. @param isForward from the right side to the left one */
@@ -169,12 +175,15 @@ export class BoundBook {
     const light = this.lightOn(angle)
     pages.right.set(right, opened, depth, light.right)
     pages.left.set(Math.max(0.01, left), opened, depth, light.left)
-    this.faces.right?.form.dim(light.right)
-    this.faces.left?.form.dim(light.left)
     // The leaf that lies on a page presses its cards and its pocket flat, so they don't come through it.
     const turned = this.onTurned === null ? null : this.turn.value
-    this.faces.right?.mesh.scale.setZ(turned === null ? 1 : mix(PRESSED, 1, smooth(0.12, 0.4, turned)))
-    this.faces.left?.mesh.scale.setZ(turned === null ? 1 : mix(1, PRESSED, smooth(0.6, 0.88, turned)))
+    const high = { right: turned === null ? 1 : mix(PRESSED, 1, smooth(0.12, 0.4, turned)), left: turned === null ? 1 : mix(1, PRESSED, smooth(0.6, 0.88, turned)) }
+    for (const side of ['left', 'right'] as const) {
+      for (const { form, mesh } of this.faces[side]) {
+        form.dim(light[side])
+        mesh.scale.setZ(high[side])
+      }
+    }
     this.board.position.z = left
     cover.position.z = plane
     cover.rotation.y = -angle

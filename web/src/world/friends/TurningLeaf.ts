@@ -20,6 +20,8 @@ const REST = 4
 export interface LeafPapers {
   front: readonly Patch[]
   back: readonly Patch[]
+  /** The wax on the papers. It has its own material. */
+  seals?: { front: readonly Patch[]; back: readonly Patch[] }
   /** How high the papers on the two pages below the leaf are, in millimeters. */
   below: { left: number; right: number }
 }
@@ -34,12 +36,13 @@ interface Place {
 export class TurningLeaf {
   readonly mesh: Mesh
   private readonly form: LiveForm
+  private readonly seals: LiveForm | null = null
   private readonly line: Place[] = Array.from({ length: STEPS + 1 }, () => ({ x: 0, z: 0, angle: 0 }))
   private depth = 0
   private readonly below: LeafPapers['below']
   private readonly width: number
 
-  constructor({ width, height }: BookSize, { front, back, below }: LeafPapers, material: MeshStandardMaterial) {
+  constructor({ width, height }: BookSize, { front, back, seals, below }: LeafPapers, material: MeshStandardMaterial, wax: MeshStandardMaterial | null = null) {
     this.width = width
     this.below = below
     this.bend(0, 0)
@@ -64,6 +67,14 @@ export class TurningLeaf {
     // draws the shadow on the pages below.
     this.mesh.castShadow = false
     this.mesh.userData[SOLID] = true
+    const drops = seals ? [...seals.front.map((patch) => ({ patch, isBack: false })), ...seals.back.map((patch) => ({ patch, isBack: true }))] : []
+    if (wax && drops.length > 0) {
+      this.seals = new LiveForm(drops.map(({ patch, isBack }) => this.onLeaf(raised(patch, HALF_SHEET), isBack)), PAPER_FINENESS)
+      const mesh = new Mesh(this.seals.geometry, wax)
+      mesh.castShadow = false
+      mesh.userData[SOLID] = true
+      this.mesh.add(mesh)
+    }
     // Its papers bend with it, so the sheet alone has the form of the leaf.
     this.form.geometry.userData[BENT] = [{ start: 0, columns: across.length, rows: 2 }] satisfies BentSheet[]
   }
@@ -130,6 +141,7 @@ export class TurningLeaf {
   place(turn: number, depth: number) {
     this.bend(turn, depth)
     this.form.update()
+    this.seals?.update()
     // Thin paper lets the light through, so a page that stands keeps the warm light of the lamp. Its brightness shows the bend, see `STANDING`.
     const normal = this.form.geometry.getAttribute('normal')
     for (let index = 0; index < normal.count; index++) {
@@ -156,6 +168,7 @@ export class TurningLeaf {
   dispose() {
     this.mesh.removeFromParent()
     this.form.dispose()
+    this.seals?.dispose()
   }
 }
 
