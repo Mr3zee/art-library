@@ -4,7 +4,6 @@ import { gateway } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
 import { modeAt, type Half, type Mode } from './signTurn.ts'
-import { signText } from './words.ts'
 
 const createSign = () => createNewReadersViewModel(gateway)
 
@@ -27,8 +26,12 @@ export interface NewReadersControls {
   goBack: () => boolean
 }
 
-/** The sign "New readers" (P-251). The rules of its two motions are in `NewReadersViewModel` of `shared/client`. */
-export function useNewReaders({ isKeeper, isAtKeeper, giveBack, announce }: { isKeeper: boolean; isAtKeeper: boolean; giveBack: (item: string) => void; announce: (text: string) => void }): NewReadersControls {
+/**
+ * The sign "New readers" (P-251). The rules of its two motions are in `NewReadersViewModel` of `shared/client`.
+ *
+ * @param onTurned called after the second motion turned the sign. Its words are in the late script
+ */
+export function useNewReaders({ isKeeper, isAtKeeper, giveBack, onTurned }: { isKeeper: boolean; isAtKeeper: boolean; giveBack: (item: string) => void; onTurned: (mode: Mode) => void }): NewReadersControls {
   const [view, model] = useViewModel(createSign)
   const mode = (view.mode ?? null) as Mode | null
   const isRunning = view.step.running != null
@@ -44,7 +47,7 @@ export function useNewReaders({ isKeeper, isAtKeeper, giveBack, announce }: { is
     giveBack,
     tellTurned: (now: Mode) => {
       if (pressed === null) return
-      announce(signText(now))
+      onTurned(now)
       giveBack(`keeper-sign-${pressed}`)
     },
   })

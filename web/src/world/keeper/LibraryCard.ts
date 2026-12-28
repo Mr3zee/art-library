@@ -1,4 +1,4 @@
-import { BufferGeometry, Mesh } from 'three'
+import { BufferGeometry, Mesh, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { createSolidMaterial } from '../materials/solidMaterial.ts'
@@ -23,6 +23,9 @@ export function sizeOf({ name, text, width, size, lines }: CardLine): number {
   const natural = fitPaper({ text, width: Infinity, size, font: ACTIONS[name]?.font ?? FONT, weight: 400, lines: 1 }).width
   return size * Math.max(LEAST, Math.min(1, width / natural))
 }
+
+/** The side of the piece of bare paper in the picture, in millimeters. */
+const BLANK = 2
 
 /** Ink on the card. A sheet of its own has edges that catch the light, and a print has none. */
 function printOf(paper: BufferGeometry): BufferGeometry {
@@ -60,9 +63,15 @@ export class LibraryCard {
     this.mesh.rotation.x = -LIBRARY_CARD.lean
   }
 
+  /** Each question to the server has the same card again, so equal lines need no new picture. */
   write(lines: readonly CardLine[]) {
+    if (JSON.stringify(lines) === JSON.stringify(this.lines)) return
     this.lines = lines
     if (this.density > 0) this.print(this.density)
+  }
+
+  get pictures(): readonly Texture[] {
+    return this.sheet ? [this.sheet.texture] : []
   }
 
   /** @param density pixels for one millimeter */
@@ -70,7 +79,8 @@ export class LibraryCard {
     this.density = density
     this.release()
     const { width, height } = LIBRARY_CARD
-    const blank: PaperText = { text: '', width, height, size: 1, font: FONT, lines: 1 }
+    // Bare paper is the same everywhere, so a small piece of it is enough for the card.
+    const blank: PaperText = { text: '', width: BLANK, height: BLANK, size: 1, font: FONT, lines: 1 }
     const texts = this.lines.map((line): PaperText => ({ text: line.text, width: line.width, height: line.height, size: sizeOf(line), font: FONT, weight: 400, lines: line.lines, ...ACTIONS[line.name] }))
     this.sheet = new TextSheet([blank, ...texts], density * SHARPNESS)
     this.paper.map = this.sheet.texture

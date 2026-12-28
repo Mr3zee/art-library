@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { brotliDecompressSync } from 'node:zlib'
 import { formatPattern } from '../src/texts/pattern.ts'
-import { ACCENTS, readCatalog, readMessage, readTexts, toModule, toTestLanguage } from './catalog.ts'
+import { ACCENTS, isOfKeeper, readCatalog, readMessage, readTexts, toModule, toTestLanguage } from './catalog.ts'
 import { loadCatalog } from './messages.ts'
 
 const FORMS = ['one', 'other']
@@ -85,6 +85,13 @@ void test('the types have the parameters of each message', () => {
   const code = toModule(readCatalog(texts, new Map([['a.plain', 'Note'], ['a.all', '{name} {count} {kind}']]), 'en-US'))
   assert.match(code, /"a\.plain": null/)
   assert.match(code, /"a\.all": \{ name: string; count: number; kind: "x" \| "other" \}/)
+})
+
+void test('the texts of the keeper\'s side are in a file of their own', () => {
+  const [own, all] = [loadCatalog().filter(isOfKeeper), loadCatalog().filter((each) => !isOfKeeper(each))]
+  assert.ok(own.length > 100)
+  assert.match(toModule(own, 'keeperEnglish', 'KeeperMessages'), /export interface KeeperMessages \{[^]*export const keeperEnglish/)
+  assert.doesNotMatch(toModule(all), /"keeper\./)
 })
 
 void test('the test language is longer, has brackets, and keeps the parameters', () => {

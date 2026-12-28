@@ -16,7 +16,7 @@ import { joinGeometries } from '../objects/joinGeometries.ts'
 import { buildHolder, labelPaper, paperInFrame } from '../objects/labelForm.ts'
 import { createPaper } from '../objects/paperSheet.ts'
 import { at } from '../objects/parts.ts'
-import { TextSheet } from '../objects/TextSheet.ts'
+import type { PaperText, TextSheet } from '../objects/TextSheet.ts'
 import { BEFORE_DESK } from '../deskPlan.ts'
 import { SOLID } from '../solidMarks.ts'
 import { buildStand, buildStandShade, LEDGER_BOOK, LIP, onSlope, STAND, TITLE_MM } from './ledgerForm.ts'
@@ -31,8 +31,6 @@ import { buildLedgerFace, buildLedgerWax, leafOfLedger, type LedgerFaces, type R
 import { Letters } from './papers/Letters.ts'
 import { ledgerTitle } from './words.ts'
 
-/** The pictures have this many times the pixels of the room, because the reader takes the book into the hand. */
-const SHARPNESS = 2
 /** The part of the pages that are blank leaves before the first strip, and after the last one. They cover the joint of the cloth at the fold. */
 const BLANK_LEAVES = 0.12
 /** The pages of the shut book go down so far at the fold, in millimeters. In the middle of the joint, that is a third of it, so they are below the cloth of the groove. */
@@ -97,7 +95,6 @@ export class Ledger {
   private rubber: readonly Point[] | null = null
   private readonly project: Project
   private readonly meshes: readonly Mesh[]
-  private sheet: TextSheet | null = null
 
   /** @param project the place of a point of the room on the window */
   constructor(project: Project, { deskWood, deskBrass, footShade, surfaces, recipes, createBookLight }: Pick<SharedMaterials, 'deskWood' | 'deskBrass' | 'footShade' | 'surfaces' | 'recipes' | 'createBookLight'>) {
@@ -321,25 +318,26 @@ export class Ledger {
     this.apart.book.visible = this.apart.slip.visible = !isTogether
   }
 
-  /** @param density pixels for one millimeter */
-  print(density: number) {
-    this.release()
+  /** The title on the cover, and the slip in the holder of the stand. */
+  get texts(): PaperText[] {
+    const { label: { width, height } } = LEDGER_BOOK
+    const text = ledgerTitle()
+    return [{ text, width, height, size: TITLE_MM, font: 'font.typewriter', lines: 1 }, { text, ...labelPaper(), size: tokens['size.label-text'], font: 'font.label', lines: 1 }]
+  }
+
+  /** @param picture has `texts` at its start */
+  setPicture(picture: TextSheet) {
     const { label } = LEDGER_BOOK
     const slip = labelPaper()
-    const text = ledgerTitle()
-    this.sheet = new TextSheet([
-      { text, width: label.width, height: label.height, size: TITLE_MM, font: 'font.typewriter', lines: 1 },
-      { text, ...slip, size: tokens['size.label-text'], font: 'font.label', lines: 1 },
-    ], density * SHARPNESS)
-    this.paper.map = this.sheet.texture
+    this.paper.map = picture.texture
     this.paper.needsUpdate = true
     // On the board. The closed book has it above all pages.
-    const parts = [createPaper(label.width, label.height, this.sheet.rectOf(0)), buildLabel(label)].map((part) => part.translate(label.x, LEDGER.height - label.top, label.thick))
+    const parts = [createPaper(label.width, label.height, picture.rectOf(0)), buildLabel(label)].map((part) => part.translate(label.x, LEDGER.height - label.top, label.thick))
     const title = joinGeometries(parts)
     const onBook = title.clone().translate(0, 0, LEDGER.thickness)
     const ofBook = joinGeometries([this.block, onBook])
     onBook.dispose()
-    const ofStand = withPicture(paperInFrame(slip.width, slip.height), this.sheet.rectOf(1)).applyMatrix4(HOLDER).translate(0, 0, 0.8)
+    const ofStand = withPicture(paperInFrame(slip.width, slip.height), picture.rectOf(1)).applyMatrix4(HOLDER).translate(0, 0, 0.8)
     const onDesk = together({ 'ledger stand': ofStand, 'envelope rack': buildBlanks() })
     for (const part of parts) part.dispose()
     const onStand = ofBook.clone().applyMatrix4(inBook(0, 0, 0))
@@ -350,13 +348,7 @@ export class Ledger {
     onStand.dispose()
   }
 
-  /** Frees the picture on the graphics card. The next drawing uploads it again. */
-  release() {
-    this.sheet?.texture.dispose()
-  }
-
   dispose() {
-    this.release()
     this.cloth.dispose()
     this.paper.dispose()
     this.leafPaper.dispose()

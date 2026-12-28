@@ -1,5 +1,5 @@
 import type { AdministrationProblemView, LampView } from 'art-library-client'
-import { formats, t } from '../../../texts/texts.ts'
+import { formats, t } from '../../../texts/keeperTexts.ts'
 import type { FlapForm } from './boxForm.ts'
 import type { LeverMode } from './boxPlan.ts'
 import type { LampLook, Light } from './boxLook.ts'
@@ -58,6 +58,9 @@ export function flapOf(outcome: string): { word: string; form: FlapForm } {
     case 'UNKNOWN': return { word: t('keeper.box.flap.update'), form: 'PAPER' }
   }
 }
+
+/** Each word that a flap can have. */
+export const flapWords = (): string[] => [...OUTCOMES, 'UNKNOWN'].map((outcome) => flapOf(outcome).word)
 
 export const lookOfLamp = ({ light, outcome }: Pick<LampView, 'light' | 'outcome'>): LampLook => ({ light: light as Light, flap: outcome == null ? null : flapOf(outcome) })
 

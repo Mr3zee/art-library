@@ -8,12 +8,19 @@ export type PlainName = { [Name in MessageName]: Messages[Name] extends null ? N
 
 const LANGUAGE = 'en-US'
 
-let patterns: Readonly<Record<MessageName, Pattern>> = english
+let patterns: Readonly<Record<string, Pattern>> = english
 let current = new Formats(LANGUAGE, regionOf(typeof navigator === 'undefined' ? LANGUAGE : navigator.language))
 
 /** The text of a message of `shared/messages`. Call it while a component renders or an object paints, and not in each frame. */
 export function t<Name extends MessageName>(name: Name, ...[values]: Messages[Name] extends null ? [] : [values: Messages[Name]]): string {
-  return formatPattern(patterns[name], values ?? {}, current)
+  return write(name, values)
+}
+
+/** The text of a message whose parameters another function checks, for example the `t` of `keeperTexts.ts`. */
+export function write(name: string, values: Values | null | undefined): string {
+  const pattern = patterns[name]
+  if (pattern === undefined) throw new Error(`The texts have no message "${name}". Its script isn't there yet.`)
+  return formatPattern(pattern, values ?? {}, current)
 }
 
 /** A message that a view model of `shared/client` returns. */
@@ -27,7 +34,7 @@ export function say(message: ClientMessage): string
 export function say(message: ClientMessage | null | undefined): string | null
 export function say(message: ClientMessage | null | undefined): string | null {
   if (!message) return null
-  return formatPattern(patterns[message.id as MessageName], message.args as Values, current)
+  return write(message.id, message.args as Values)
 }
 
 /** The forms of the current region. */
@@ -36,6 +43,11 @@ export const formats = (): Formats => current
 /** Replaces the texts, for the test language. */
 export function setPatterns(next: Readonly<Record<MessageName, Pattern>>) {
   patterns = next
+}
+
+/** Adds the texts of a late script. The test language has all texts from its start, and it keeps them. */
+export function addPatterns(more: Readonly<Record<string, Pattern>>) {
+  patterns = { ...more, ...patterns }
 }
 
 /**

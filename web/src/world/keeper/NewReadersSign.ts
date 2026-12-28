@@ -2,7 +2,8 @@ import { Group, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
-import { TextSheet } from '../objects/TextSheet.ts'
+import type { PictureParts } from '../PictureParts.ts'
+import type { PaperText, TextSheet } from '../objects/TextSheet.ts'
 import { SOLID } from '../solidMarks.ts'
 import { Spring } from '../springs.ts'
 import { buildSignBody, buildSignPapers, REACH, SIDE_PAPER, SIGN } from './signForm.ts'
@@ -16,8 +17,6 @@ const HAND = { duration: TURN * 1.1, bounce: 0 }
 const BODY = { duration: TURN * 0.8, bounce: tokens['motion.settle'].bounce }
 /** The letters on a side, in millimeters. */
 const LETTER = 10
-/** The picture has this many times the pixels of the room, because the sign is near to the reader. */
-const SHARPNESS = 2
 
 /**
  * The part of the sign "New readers" that turns: the body with its three papers. The brass arm and the shadow never move, so they are parts of the meshes
@@ -29,13 +28,15 @@ export class NewReadersSign {
   private readonly papers: Mesh
   private readonly hand = new Spring(0, STILL, HAND)
   private readonly body = new Spring(0, STILL, BODY)
-  private sheet: TextSheet | null = null
-  private density = 0
+  private readonly sending: PictureParts
+  /** The picture with its three papers, and the place of the first one. */
+  private sheet: { picture: TextSheet; first: number } | null = null
   private goal = 0
   /** `null` before the first answer of the server. The papers say no mode then. */
   private mode: Mode | null = null
 
-  constructor({ deskWood, recipes }: Pick<SharedMaterials, 'deskWood' | 'recipes'>) {
+  constructor({ deskWood, recipes }: Pick<SharedMaterials, 'deskWood' | 'recipes'>, sending: PictureParts) {
+    this.sending = sending
     this.paper = recipes.paper(undefined, true)
     const wood = new Mesh(buildSignBody(), deskWood)
     this.papers = new Mesh(undefined, this.paper)
@@ -54,7 +55,7 @@ export class NewReadersSign {
       this.goal = goal
       this.hand.jump(goal)
       this.body.jump(goal)
-      if (this.density > 0) this.print(this.density)
+      this.writeAgain()
       return true
     }
     if (goal === this.goal) return false
@@ -85,26 +86,31 @@ export class NewReadersSign {
     this.group.rotation.y = -this.body.value * SIXTH
   }
 
-  /** @param density pixels for one millimeter */
-  print(density: number) {
-    this.density = density
-    this.release()
-    const sheet = new TextSheet(MODES.map((mode) => ({ text: signText(this.mode === null ? null : mode), ...SIDE_PAPER, size: LETTER, font: 'font.typewriter', lines: 2 })), density * SHARPNESS)
-    this.sheet = sheet
-    this.paper.map = sheet.texture
+  /** What the three sides say. */
+  get texts(): PaperText[] {
+    return MODES.map((mode) => ({ text: signText(this.mode === null ? null : mode), ...SIDE_PAPER, size: LETTER, font: 'font.typewriter', lines: 2 }))
+  }
+
+  /** @param picture has `texts`, and `first` is the place of the first one */
+  setPicture(picture: TextSheet, first: number) {
+    this.sheet = { picture, first }
+    this.paper.map = picture.texture
     this.paper.needsUpdate = true
     this.papers.geometry.dispose()
-    this.papers.geometry = buildSignPapers(MODES.map((_, index) => sheet.rectOf(index)))
+    this.papers.geometry = buildSignPapers(MODES.map((_, index) => picture.rectOf(first + index)))
     this.group.rotation.y = -this.body.value * SIXTH
   }
 
-  /** Frees the picture on the graphics card. The next drawing uploads it again. */
-  release() {
-    this.sheet?.texture.dispose()
+  private writeAgain() {
+    const { sheet } = this
+    if (!sheet) return
+    for (const [index, text] of this.texts.entries()) {
+      const place = sheet.picture.write(sheet.first + index, text)
+      if (place) this.sending.change(sheet.picture.texture, place)
+    }
   }
 
   dispose() {
-    this.release()
     this.paper.dispose()
     for (const mesh of this.group.children) if (mesh instanceof Mesh) (mesh as Mesh).geometry.dispose()
   }

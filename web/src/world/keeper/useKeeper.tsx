@@ -75,7 +75,7 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
 
   const ledger = useLedger({ isAtKeeper, canOpen: module !== null, hasScene: engine !== null, giveBack })
   const pages = useRef<LedgerHandle>(null)
-  const sign = useNewReaders({ isKeeper, isAtKeeper, giveBack, announce })
+  const sign = useNewReaders({ isKeeper, isAtKeeper, giveBack, onTurned: (mode) => { if (module) announce(module.signText(mode)) } })
 
   const card = useLibraryCard({ isAtKeeper, giveBack })
   const facts = sign.view.card ?? null

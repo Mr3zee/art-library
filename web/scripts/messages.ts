@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv, type Plugin } from 'vite'
-import { readCatalog, readTexts, toModule, toTestModule, type Message } from './catalog.ts'
+import { isOfKeeper, readCatalog, readTexts, toModule, toTestModule, type Message } from './catalog.ts'
 
 const SOURCE = fileURLToPath(new URL('../../shared/messages', import.meta.url))
 const TARGET = fileURLToPath(new URL('../src/texts', import.meta.url))
@@ -18,7 +18,12 @@ export function loadCatalog(): Message[] {
 /** Writes the TypeScript files of the catalog. An equal file stays as it is, so nothing builds again. */
 export function writeMessages() {
   const messages = loadCatalog()
-  for (const [file, text] of [['english.gen.ts', toModule(messages)], ['testLanguage.gen.ts', toTestModule(messages)]] as const) {
+  const files = [
+    ['english.gen.ts', toModule(messages.filter((each) => !isOfKeeper(each)))],
+    ['keeperEnglish.gen.ts', toModule(messages.filter(isOfKeeper), 'keeperEnglish', 'KeeperMessages')],
+    ['testLanguage.gen.ts', toTestModule(messages)],
+  ] as const
+  for (const [file, text] of files) {
     const path = join(TARGET, file)
     if (!existsSync(path) || readFileSync(path, 'utf8') !== text) writeFileSync(path, text)
   }

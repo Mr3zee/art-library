@@ -150,6 +150,35 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
   for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, limits)
 })
 
+test.describe('with two pixels for one', () => {
+  test.use({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2 })
+
+  test('the keeper’s side keeps the budgets of a frame', async ({ page }) => {
+    await page.goto('/?readers=5&domain=1')
+    await page.waitForFunction(() => 'room' in window && window.room.engine.extras.has('keeper'), null, { timeout: START_LIMIT })
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    await installRecorder(page)
+    const box = page.getByRole('group', { name: 'Other libraries', exact: true })
+    const escape = () => page.keyboard.press('Escape')
+    const motions: { name: string; start: () => Promise<void> }[] = [
+      { name: 'the desk', start: () => press(page, 'desk-call') },
+      { name: 'the walk', start: () => press(page, 'keeper-key') },
+      { name: 'near to the signal box', start: () => press(page, 'keeper-signal-box') },
+      { name: 'the first motion of the lever', start: () => page.keyboard.press('ArrowDown') },
+      { name: 'the lever goes back', start: escape },
+      { name: 'the test of the connection', start: async () => { await box.getByRole('button', { name: 'Test the connection' }).click(); await box.getByRole('status').filter({ hasText: 'good' }).waitFor() } },
+      { name: 'the strip comes', start: () => box.getByRole('button', { name: 'Read the strip' }).click() },
+      { name: 'the strip goes back', start: escape },
+      { name: 'away from the signal box', start: escape },
+      { name: 'the ledger opens', start: () => press(page, 'keeper-ledger') },
+      { name: 'the ledger closes', start: escape },
+      { name: 'the walk back', start: () => press(page, 'keeper-key') },
+    ]
+    for (const { name, start } of motions) await expectInBudgets(page, name, start, { isAtDesk: true })
+  })
+})
+
 test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.goto('/?friends=200&each=0&books=2000')

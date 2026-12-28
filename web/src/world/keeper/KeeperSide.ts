@@ -9,6 +9,8 @@ import { smooth } from '../books/pose.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { Handled } from '../objects/handled.ts'
 import { DESK } from '../deskPlan.ts'
+import { PictureParts } from '../PictureParts.ts'
+import { TextSheet } from '../objects/TextSheet.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
@@ -53,6 +55,9 @@ const ARM_CORNERS = ARM_OUTLINES.map(({ left, right, low, high }) => [left, righ
 /** The box around the handle of the stamp in the rack. */
 const STAMP_CORNERS = [-7.4, 7.4].flatMap((x) => [RACK.base, RACK.base + STAMP.height].map((y) => ({ x: RACK.x + STAMP.x + x, y, z: RACK.front + STAMP.z })))
 
+/** The picture of the papers has this many times the pixels of the room, because the reader takes the ledger into the hand, and the sign is near. */
+const SHARPNESS = 2
+
 /** A shorter move of the hand on the board isn't a drag, in millimeters. */
 const DRAG_MM = 3
 
@@ -75,6 +80,10 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private onNear: (() => void) | null = null
   private onGone: () => void = () => undefined
   private readonly engine: Engine
+  /** The things beside the board come into the view with the walk, so their pictures go to the graphics card while the card goes down before it. */
+  private readonly sending: PictureParts
+  /** The papers of the ledger and of the sign have one picture, so the film room keeps its budget of textures. */
+  private papers: TextSheet | null = null
   private stops: readonly number[] = [KEEPER_SIDE.middle]
   /** The place of the board in the last step. */
   private boardWas: number | null = null
@@ -85,12 +94,13 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   constructor(engine: Engine) {
     this.engine = engine
+    this.sending = new PictureParts(engine.renderer)
     this.key = new BrassKey(engine.materials)
     this.group.name = 'keeper'
     this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), engine.materials)
-    this.sign = new NewReadersSign(engine.materials)
+    this.sign = new NewReadersSign(engine.materials, this.sending)
     this.card = new LibraryCard(engine.materials)
-    this.box = new SignalBox(engine.materials)
+    this.box = new SignalBox(engine.materials, this.sending)
     this.group.add(this.key.group, this.ledger.group, this.sign.group, this.card.mesh, this.box.group)
   }
 
@@ -200,13 +210,22 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     return this.state.isKeeper && this.key.way.value === 0 && cards.isAllGone && walk.x === 0
   }
 
+  private get pictures() {
+    return [...this.box.pictures, ...this.card.pictures, ...(this.papers ? [this.papers.texture] : [])]
+  }
+
+  /** A keeper who only looks at the card needs none of the pictures, so they wait for the first walk. */
+  private get isSending(): boolean {
+    return this.state.isAtKeeper && this.desk.edge !== null && !this.sending.areThere(this.pictures)
+  }
+
   /** The board goes along with the walk from its place beside the card, so a board that comes is there first. */
   get canWalk(): boolean {
-    return this.key.way.isAtRest && !this.isAwaited && this.ledger.isHome && this.near.value === 0
+    return this.key.way.isAtRest && !this.isAwaited && this.ledger.isHome && this.near.value === 0 && !this.isSending
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || this.key.isSwinging || this.ledger.isMoving || this.sign.isMoving || this.box.isMoving || !this.near.isAtRest
+    return this.holdsCards || this.isSending || this.key.isSwinging || this.ledger.isMoving || this.sign.isMoving || this.box.isMoving || !this.near.isAtRest
   }
 
   readonly step = (seconds: number) => {
@@ -223,6 +242,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
       else if (this.isAwaited && desk.rail.reach(key.away - KEY_PLACE.halfWidth)) way.aim(goal)
     }
     way.step(seconds)
+    if (this.isSending && desk.walk.x === 0) this.sending.sendNext(this.pictures)
     // Nobody sees the rest of the way, and the card comes only when the key and its board are gone.
     if (goal === 0 && !way.isAtRest && way.target === 0 && isOutOfView(key.boardX, key.away)) way.jump(0)
     // The board has its new place after the last step, see `show`.
@@ -246,6 +266,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   readonly show = () => {
     const { key, desk } = this
     key.apply(keyShare(this.stops, desk.walk.x))
+    // A walk without a way, and a new print beside the reader.
+    if (desk.walk.x !== 0 && this.isSending) this.sending.finish(this.pictures)
     const { view, camera } = this.engine.rig
     // The words of the ledger need the place of the desk in this frame.
     this.group.position.copy(desk.group.position)
@@ -270,13 +292,18 @@ export class KeeperSide implements RoomExtra, DeskGuest {
    * of the key also stands beside the card, so the next frame uploads its small picture again.
    */
   private release() {
-    for (const thing of [this.key.tag, this.ledger, this.sign, this.card, this.box]) thing.release()
+    for (const thing of [this.key.tag, this.card, this.box]) thing.release()
+    this.papers?.texture.dispose()
+    this.sending.startAgain()
   }
 
   print(density: number) {
     this.key.tag.print(density)
-    this.ledger.print(density)
-    this.sign.print(density)
+    this.papers?.texture.dispose()
+    const { texts } = this.ledger
+    this.papers = new TextSheet([...texts, ...this.sign.texts], density * SHARPNESS)
+    this.ledger.setPicture(this.papers)
+    this.sign.setPicture(this.papers, texts.length)
     this.card.print(density)
     this.box.print(density)
   }
@@ -460,5 +487,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.sign.dispose()
     this.card.dispose()
     this.box.dispose()
+    this.papers?.texture.dispose()
+    this.sending.dispose()
   }
 }

@@ -157,19 +157,27 @@ const HEAD = '// `scripts/messages.ts` makes this file from `shared/messages`. D
 
 const typeOf = (type: ParameterType) => (typeof type === 'string' ? type : type.map((option) => JSON.stringify(option)).join(' | '))
 
-/** The types of all messages and their patterns. The editor shows the text of a message at its name. */
-export function toModule(messages: readonly Message[]): string {
+/** The texts of the keeper's side. Only an administrator needs them, so they load with the script of that side, see `keeperTexts.ts`. */
+export const isOfKeeper = ({ name }: Pick<Message, 'name'>): boolean => name.startsWith('keeper.')
+
+/**
+ * The types of messages and their patterns. The editor shows the text of a message at its name.
+ *
+ * @param constant the name of the constant with the patterns
+ * @param type the name of the type with the parameters
+ */
+export function toModule(messages: readonly Message[], constant = 'english', type = 'Messages'): string {
   const comment = (text: string) => text.replaceAll('*/', '*\\/').replace(/\s*\n\s*/g, ' ')
   const types = messages.map(({ name, text, parameters }) => {
     const fields = [...parameters].map(([parameter, type]) => `${parameter}: ${typeOf(type)}`)
     return `  /** ${comment(text)} */\n  ${JSON.stringify(name)}: ${fields.length > 0 ? `{ ${fields.join('; ')} }` : 'null'}\n`
   })
-  return `${HEAD}import type { Pattern } from './pattern.ts'\n\nexport interface Messages {\n${types.join('')}}\n\n${toTable('english', messages.map(({ name, pattern }) => [name, pattern]))}`
+  return `${HEAD}import type { Pattern } from './pattern.ts'\n\nexport interface ${type} {\n${types.join('')}}\n\n${toTable(constant, type, messages.map(({ name, pattern }) => [name, pattern]))}`
 }
 
 export function toTestModule(messages: readonly Message[]): string {
-  return `${HEAD}import type { Messages } from './english.gen.ts'\nimport type { Pattern } from './pattern.ts'\n\n${toTable('testLanguage', messages.map(({ name, pattern }) => [name, toTestLanguage(pattern)]))}`
+  return `${HEAD}import type { Messages } from './english.gen.ts'\nimport type { KeeperMessages } from './keeperEnglish.gen.ts'\nimport type { Pattern } from './pattern.ts'\n\n${toTable('testLanguage', 'Messages & KeeperMessages', messages.map(({ name, pattern }) => [name, toTestLanguage(pattern)]))}`
 }
 
-const toTable = (constant: string, patterns: readonly (readonly [string, Pattern])[]) =>
-  `export const ${constant}: Readonly<Record<keyof Messages, Pattern>> = {\n${patterns.map(([name, pattern]) => `  ${JSON.stringify(name)}: ${JSON.stringify(pattern)},\n`).join('')}}\n`
+const toTable = (constant: string, type: string, patterns: readonly (readonly [string, Pattern])[]) =>
+  `export const ${constant}: Readonly<Record<keyof (${type}), Pattern>> = {\n${patterns.map(([name, pattern]) => `  ${JSON.stringify(name)}: ${JSON.stringify(pattern)},\n`).join('')}}\n`

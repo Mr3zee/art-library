@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, type Material, Sphere, Vector2, Vector3, type BufferGeometry } from 'three'
+import { Color, Group, Mesh, type Material, Sphere, Vector2, Vector3, type BufferGeometry, type Texture } from 'three'
 import { tokens } from '../../../design/design.ts'
 import { playSound } from '../../../sound/player.ts'
 import type { SharedMaterials } from '../../materials/materials.ts'
@@ -9,11 +9,13 @@ import { at } from '../../objects/parts.ts'
 import { TextSheet, type PaperText } from '../../objects/TextSheet.ts'
 import { SOLID } from '../../solidMarks.ts'
 import { Spring } from '../../springs.ts'
+import type { PictureParts } from '../../PictureParts.ts'
 import type { BoxLook, LampLook } from './boxLook.ts'
 import { buildFace, buildFlap, buildLens, buildMoving, buildTag, FLAP, MOVING, poseOf, poseOfFlap, TAG, type MovingPart } from './boxForm.ts'
 import { BOX, goalOfLever, LETTER, placeOfLamp } from './boxPlan.ts'
 import { buildCloth, buildNotice, NOTICE } from './clothForm.ts'
 import { engraveFace } from './facePicture.ts'
+import { flapWords } from './boxWords.ts'
 import { faceLines, faceWords, noticeWords, tagWords } from './faceWords.ts'
 import { paintLenses, rectOfLight } from './lensPicture.ts'
 import { MovingParts } from './MovingParts.ts'
@@ -42,6 +44,7 @@ const TAKEN = 2.6
 const TAG_PART = LAMPS
 const TONGUE_PART = LAMPS + 1
 const NOTICE_PART = LAMPS + 2
+const TYPED = { font: 'font.typewriter', isInkCentered: true, lines: 1 } as const
 const COVER = { duration: SECOND * 1.35, bounce: 0 }
 
 const isSame = (a: LampLook, b: LampLook) => a.light === b.light && a.flap?.word === b.flap?.word && a.flap?.form === b.flap?.form
@@ -89,10 +92,13 @@ export class SignalBox {
   /** The time since the lamps began to light up, in seconds. */
   private since = 0
   private stripText: string | null = null
-  private density = 0
+  private readonly sending: PictureParts
+  /** The words of the flaps, in the order of their papers in the picture. The other papers come after them. */
+  private words: readonly string[] = []
   private look: BoxLook | null = null
 
-  constructor({ surfaces, recipes, deskBrass }: Pick<SharedMaterials, 'surfaces' | 'recipes' | 'deskBrass'>) {
+  constructor({ surfaces, recipes, deskBrass }: Pick<SharedMaterials, 'surfaces' | 'recipes' | 'deskBrass'>, sending: PictureParts) {
+    this.sending = sending
     this.plate = createSolidMaterial(
       { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal, normalScale: new Vector2(0.6, 0.6) },
       { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true, isOnDesk: true, isMetal: true },
@@ -246,7 +252,7 @@ export class SignalBox {
     const { printed: way } = this
     if (this.stripText !== this.wantedStrip && way.value === 0) {
       this.stripText = this.wantedStrip
-      this.printPapers()
+      this.writeStrip()
       return
     }
     const goal = this.goalOfStrip
@@ -304,40 +310,46 @@ export class SignalBox {
     rect.needsUpdate = tint.needsUpdate = true
   }
 
+  get pictures(): readonly Texture[] {
+    return [this.plate.map, this.sheet?.texture, this.glass.map].filter((picture) => picture != null)
+  }
+
   /** @param density pixels for one millimeter */
   print(density: number) {
-    this.density = density
     this.plate.map?.dispose()
     this.plate.map = engraveFace(faceWords(), faceLines(), density * SHARPNESS)
     this.plate.needsUpdate = true
+    this.sheet?.texture.dispose()
+    this.words = flapWords()
+    this.sheet = new TextSheet([
+      ...this.words.map((text): PaperText => ({ ...TYPED, text, width: FLAP.width, height: FLAP.height, size: LETTER })),
+      { ...TYPED, text: tagWords(), width: TAG.width, height: TAG.height, size: LETTER, lines: 2, head: TAG.head },
+      this.stripPaper,
+      { ...TYPED, text: noticeWords(), width: NOTICE.width, height: NOTICE.height, size: NOTICE.text, lines: 2 },
+    ], density * SHARPNESS)
+    this.paper.map = this.sheet.texture
+    this.paper.needsUpdate = true
     this.buildPapers()
   }
 
-  private printPapers() {
-    if (this.density === 0) return
-    this.sheet?.texture.dispose()
-    const typed = { font: 'font.typewriter', isInkCentered: true, lines: 1 } as const
-    const flaps = this.lamps.map(({ look }): PaperText => ({ ...typed, text: look.flap?.word ?? '', width: FLAP.width, height: FLAP.height, size: LETTER }))
-    this.sheet = new TextSheet([
-      ...flaps,
-      { ...typed, text: tagWords(), width: TAG.width, height: TAG.height, size: LETTER, lines: 2, head: TAG.head },
-      { font: 'font.typewriter', text: this.stripText ?? '', width: TONGUE.width, height: TONGUE.long, size: LETTER, lines: 1, head: TONGUE.long * 0.45 },
-      { ...typed, text: noticeWords(), width: NOTICE.width, height: NOTICE.height, size: NOTICE.text, lines: 2 },
-    ], this.density * SHARPNESS)
-    this.paper.map = this.sheet.texture
-    this.paper.needsUpdate = true
+  private get stripPaper(): PaperText {
+    return { font: 'font.typewriter', text: this.stripText ?? '', width: TONGUE.width, height: TONGUE.long, size: LETTER, lines: 1, head: TONGUE.long * 0.45 }
+  }
+
+  /** Only the strip has words that nobody knows before a test, so the rest of the picture stays. */
+  private writeStrip() {
+    const { sheet } = this
+    const place = sheet?.write(this.words.length + 1, this.stripPaper)
+    if (sheet && place) this.sending.change(sheet.texture, place)
   }
 
   private buildPapers() {
-    this.printPapers()
-    const { sheet } = this
+    const { sheet, words } = this
     if (!sheet) return
     this.parts?.dispose()
     this.parts = new MovingParts([
-      ...this.lamps.map(({ look }, index) => buildFlap(look.flap?.form ?? 'PAPER', sheet.rectOf(index))),
-      buildTag(sheet.rectOf(TAG_PART)),
-      buildTongue(sheet.rectOf(TONGUE_PART)),
-      buildNotice(sheet.rectOf(NOTICE_PART)),
+      ...this.lamps.map(({ look: { flap } }) => buildFlap(flap?.form ?? 'PAPER', sheet.rectOf(Math.max(0, words.indexOf(flap?.word ?? ''))))),
+      ...[buildTag, buildTongue, buildNotice].map((build, index) => build(sheet.rectOf(words.length + index))),
     ], new Sphere(new Vector3(0, BOX.height / 2, 0), BOX.width))
     this.papers.geometry = this.parts.geometry
     this.apply()

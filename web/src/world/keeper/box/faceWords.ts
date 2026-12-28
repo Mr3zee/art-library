@@ -1,4 +1,4 @@
-import { t } from '../../../texts/texts.ts'
+import { t } from '../../../texts/keeperTexts.ts'
 import { CRANK, knobAt, LAMPS, LETTER, LEVER, LEVER_MODES, placeOfLamp, WORD_BELOW } from './boxPlan.ts'
 import type { FaceLine, FaceWord } from './facePicture.ts'
 import { checkName, CHECKS, modeName } from './boxWords.ts'

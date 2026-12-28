@@ -189,7 +189,7 @@ Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and t
 | Both cases of a long series | 192 | 630,331 | 47 |
 
 - The room at rest has 42 textures, and 43 after a line was written.
-- The desk has textures of its own while the reader is there: 46 in the room with the card, 47 with the open drawer, and 49 at the keeper's side (D-LIGHTTABLE-6). When it goes below the window, they leave the graphics card, so a can
+- The desk has textures of its own while the reader is there: 46 in the room with the card, 47 with the open drawer, and 48 at the keeper's side. When it goes below the window, they leave the graphics card, so a can
   opens with the same number as before. The tests of the budgets visit the desk first (`visitDesk`).
 - With the lift, the television, and the wheel, the room has 153 draw calls at rest, and 205 with 792,094 triangles when the lamp changes.
 

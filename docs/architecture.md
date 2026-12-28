@@ -2163,7 +2163,7 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | `drawCalls` * | 210 | The most in one frame of a motion. The thing beside the room and the sign are 10 to 22 of them. A room without a neighbor doesn't have them. |
 | `triangles` * | 860,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
-| `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
+| `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. The keeper's side keeps them with two pixels for one: its pictures have 24 MB there, and `PictureParts.ts` sends them in parts of 2 MB while the card goes down before the walk. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `WHOLE_PICTURE` | 13 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `compiles` | 0 | Shaders that compile in one frame, or in one task before it |

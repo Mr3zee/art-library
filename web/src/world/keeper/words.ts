@@ -1,5 +1,5 @@
 import type { AdministrationProblemView, InviteSlipView, ReaderStripView } from 'art-library-client'
-import { formats, t, writeDate } from '../../texts/texts.ts'
+import { formats, t, writeDate } from '../../texts/keeperTexts.ts'
 import type { KeyTag } from './keyTag.ts'
 import type { Half, Mode } from './signTurn.ts'
 

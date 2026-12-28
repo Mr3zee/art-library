@@ -16,7 +16,7 @@ const FIRST: Limits = {
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [440.7, 155.7],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [226.2, 87],
+  parts: [226.2, 88.7],
   /** The objects that more than one room has. */
   things: [324, 108.4],
   /** The room that the reader sees first. */
@@ -27,8 +27,8 @@ const FIRST: Limits = {
   'rolldown-runtime': [2, 1],
   /** The measures of the desk and of the figures on it. The engine, the keeper's side, and the figures of the rooms share them. */
   withoutBack: [3.3, 1.8],
-  /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [94.2, 22.8],
+  /** The texts of all rooms. The ones of the keeper's side are in `keeperRoom`, see D-TXT-1. */
+  texts: [81.3, 19.2],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -53,8 +53,8 @@ const LATE: Limits = {
   filmPapers: [41, 13.3],
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
   LightTable: [6.3, 2.8],
-  /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [131.5, 47.4],
+  /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
+  keeperRoom: [152.3, 53.2],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
   figuresRoom: [30.7, 12],
 }
@@ -82,6 +82,7 @@ void test('each script of the app keeps its limit, and its name changes with its
     const sent = gzipSync(bytes).length
     assert.ok(sent <= gzip * 1000, `"${name}" has ${(sent / 1000).toFixed(1)} kB with gzip, and its limit is ${String(gzip)}. ${RAISE}`)
   }
+  assert.deepEqual(scripts.filter(({ moduleIds }) => moduleIds.some((id) => id.endsWith('keeperEnglish.gen.ts'))).map(({ name }) => name), ['keeperRoom'], 'Each reader loads the texts of the keeper\'s side.')
   // The browser loads all scripts of the first view at the same time as the entry, and no other one.
   const page = files.find(({ fileName }) => fileName === 'index.html')
   assert.ok(page?.type === 'asset')

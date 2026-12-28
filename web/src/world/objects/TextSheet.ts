@@ -5,6 +5,7 @@ import { breakLines, directionOf } from '../books/textFit.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { inkOfText, widthOfLabel, writeLabel, type Letters } from '../letters.ts'
 import { drawFibers } from './fibers.ts'
+import type { Region } from '../PictureParts.ts'
 import { placeInRows } from './placeInRows.ts'
 
 export interface PaperText {
@@ -51,34 +52,45 @@ export class TextSheet {
   readonly texture: Texture
   readonly canvas: HTMLCanvasElement
   private readonly rects: (readonly [number, number, number, number])[] = []
+  private readonly places: readonly Region[]
+  private readonly density: number
 
   /** @param density pixels for one millimeter */
   constructor(texts: readonly PaperText[], density: number) {
     const canvas = this.canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
     const { places, width: across, height: down } = placeInRows(texts.map(({ width, height }) => ({ width: Math.ceil(width * density) + GAP, height: Math.ceil(height * density) + GAP })), MAX_SIDE)
+    this.places = places
+    this.density = density
     canvas.width = Math.max(1, across)
     canvas.height = Math.min(MAX_SIDE, Math.max(1, down))
+    if (context) {
+      // Blank paper shows the corner of the picture. After papers of different heights, no paper is there.
+      context.fillStyle = tokens['color.leather.light']
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }
     texts.forEach((text, index) => {
       const { left, top, width, height } = places[index] ?? { left: 0, top: 0, width: 0, height: 0 }
       const [x, y] = [left + GAP / 2, top + GAP / 2]
-      if (context) {
-        context.save()
-        context.translate(x, y)
-        // A paper paints a little over its edge. Without the clip, it covers the end of the paper beside it.
-        context.beginPath()
-        context.rect(-GAP / 2, -GAP / 2, width, height)
-        context.clip()
-        context.scale(density, density)
-        paintPaper(context, text)
-        context.restore()
-      }
+      if (context) paintAt(context, { left, top, width, height }, density, text)
       const aside = context && text.isInkCentered ? inkAside(context, { x, y, width: text.width * density, height: text.height * density }) : { x: 0, y: 0 }
       this.rects.push([(x + aside.x) / canvas.width, 1 - (y + aside.y + text.height * density) / canvas.height, (text.width * density) / canvas.width, (text.height * density) / canvas.height])
     })
     this.texture = new CanvasTexture(canvas)
     this.texture.colorSpace = SRGBColorSpace
     this.texture.anisotropy = 4
+  }
+
+  /**
+   * Paints another text on one paper of the same size. The graphics card doesn't have it yet, see `PictureParts.change`.
+   *
+   * @returns the place that changed
+   */
+  write(index: number, text: PaperText): Region | null {
+    const [place, context] = [this.places[index], this.canvas.getContext('2d')]
+    if (!place || !context) return null
+    paintAt(context, place, this.density, text)
+    return place
   }
 
   /** How many papers it has. */
@@ -90,6 +102,18 @@ export class TextSheet {
   rectOf(index: number) {
     return this.rects[index] ?? ([0, 0, 1, 1] as const)
   }
+}
+
+function paintAt(context: CanvasRenderingContext2D, { left, top, width, height }: Region, density: number, text: PaperText) {
+  context.save()
+  context.translate(left + GAP / 2, top + GAP / 2)
+  // A paper paints a little over its edge. Without the clip, it covers the end of the paper beside it.
+  context.beginPath()
+  context.rect(-GAP / 2, -GAP / 2, width, height)
+  context.clip()
+  context.scale(density, density)
+  paintPaper(context, text)
+  context.restore()
 }
 
 /** A part of a paper with `patches`. */
