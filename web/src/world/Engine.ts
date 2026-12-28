@@ -1185,8 +1185,8 @@ export class Engine {
 
   /** Nothing is on its way in front of the shelves, or in the hand there. The shutter would go through it. */
   private get isFrontClear(): boolean {
-    const { labels, duster } = this.objects
-    return this.field.isFrontEmpty && duster.isAtHook && !labels.isInWay
+    const { labels, oldLabels, duster } = this.objects
+    return this.field.isFrontEmpty && duster.isAtHook && !labels.isInWay && !oldLabels.isInWay
   }
 
   /** At the desk, the shutter comes down behind it as soon as nothing flies in front of the shelves. In the library, it waits for the reader too. */

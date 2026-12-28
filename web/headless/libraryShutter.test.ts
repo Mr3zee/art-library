@@ -92,9 +92,8 @@ const HELD = {
 } satisfies Record<string, (player: ReturnType<typeof createPlayer>, room: HeadlessRoom) => unknown>
 
 for (const [name, find] of Object.entries(HELD)) {
-  // The test fails as soon as the repair works, and then this mark goes.
-  void test(`the shutter waits while the hand holds ${name} still`, { expectFailure: name === 'an old label' ? 'D-FIRSTROOM-2' : false }, async () => {
-    const { room, engine, side, hasNewWall } = await enter(() => createHeadlessRoom(40, 4))
+  void test(`the shutter waits while the hand holds ${name} still`, async () => {
+    const { room, engine, side, hasNewWall } = await enter(() => createHeadlessRoom(0, 4))
     room.removeLastShelf()
     await room.rest()
     const player = createPlayer(room, 0)
