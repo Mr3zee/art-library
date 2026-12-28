@@ -910,9 +910,13 @@ export class LabelRing implements Body {
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
     this.z.aim((hand && isFree) || isAside ? depth - place.z : 0)
     const isInFront = this.z.value > FREE_Z - place.z && !mustComeOut
-    const isMoving = [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true)
+    // On its way back, the label also comes out first when the counter is between it and its case.
+    const canGo = hand ? isInFront : !(mustComeOut && isAside)
+    const isMoving = [this.z, ...(canGo ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true)
     // The hand is fast, and the label must not swing past the place where it waits.
     if (stop !== null && (place.x + this.x.value - stop) * (to - stop) > 0) this.x.hold(stop - place.x, 0)
+    const lowest = lowestInHand(this.floor + this.hook.y) - place.y - this.over
+    if (this.y.value < lowest) this.y.hold(lowest, 0)
     // The case still gives the label to the hand. After that, the room rests while the hand is still.
     return isMoving || (hand !== null && !isFree)
   }
