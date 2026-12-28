@@ -21,8 +21,8 @@ import type { SpareLabel } from './SpareLabel.ts'
 import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twineLength } from './tagRing.ts'
 import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
-/** The label goes to the side when it is this far in front of the furniture, and back only this near to its place. */
-const FREE_Z = 60
+/** The label goes to the side and down when it is in front of the crate and its tag, and back only this near to its place. */
+const FREE_Z = CRATE.back + CRATE.depth + 6
 /** The label goes in front of the wheel when it is this near to its depth there. */
 const CLEAR_MM = 1
 const NEAR_MM = 1
