@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { turnLampOff } from './contrast.ts'
 import { serve } from './keeperServer.ts'
-import { expectStill, focusFrame, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
+import { chooseBooks, expectStill, focusFrame, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test, waitForQuestion } from './room.ts'
 import { openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
@@ -431,8 +431,9 @@ test('after a sign-out, the next reader of this computer finds nothing of the ke
   await line(page, 'Your name').fill('Ann Other')
   await line(page, 'Password').fill('a long new password')
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !window.desk.isAway)
-  await rest(page)
+  await waitForQuestion(page)
+  expect(await tracesOf(page)).toEqual(NOTHING)
+  await chooseBooks(page)
   await callDesk(page)
   await expect(card(page)).toContainText('Ann Other')
   await pass(page, 1500)

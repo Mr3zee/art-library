@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import { invite, newReader } from './api.ts'
-import { card, expectAtDesk, expectOpen, expectWelcome, handIn, item, line, openDrawer, ON_CART, test, word } from './story.ts'
+import { announced, card, expectAtDesk, expectOpen, expectQuestion, expectWelcome, handIn, item, line, object, openDrawer, ON_CART, press, test, word } from './story.ts'
 
 const https = process.env['E2E_HTTPS_URL'] ?? ''
 
@@ -19,7 +19,10 @@ test('behind a proxy with TLS, the cookie is only for HTTPS, and the library wor
   await line(page, 'Password').fill(reader.password)
   await line(page, 'Invite').fill(code)
   await page.keyboard.press('Enter')
-  await expectWelcome(page, reader)
+  await expectQuestion(page)
+  await press(object(page, 'rooms-books'))
+  await expect(announced(page)).toHaveText('You are in the room Books.')
+  await expect(page.locator('.mirror section[data-row]').first()).toBeAttached()
   expect(await page.context().cookies(`${https}/api/v1/`)).toEqual([expect.objectContaining({ httpOnly: true, sameSite: 'Strict', path: '/api', secure: true })])
   await openDrawer(page)
   await page.keyboard.type('9780142410370')

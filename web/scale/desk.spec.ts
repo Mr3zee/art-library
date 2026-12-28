@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
-import { announced, expectStill, failMove, focusFrame, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
+import { announced, chooseBooks, expectStill, failMove, focusFrame, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, someBook, test, waitForQuestion, WINDOWS } from './room.ts'
 
 declare global {
   interface Window {
@@ -288,8 +288,7 @@ test('a new reader pulls the blank card forward, fills it in, and gets an empty 
   await rest(page)
   expect(await findLoose(page)).toEqual([])
   await fill('ann')
-  await expect.poll(() => page.evaluate(() => !window.desk.isAway)).toBe(true)
-  await rest(page)
+  await chooseBooks(page)
   await ringBell(page)
   await expect(card(page)).toContainText('Ann Other')
   await expect(behind(page)).toHaveCount(0)
@@ -324,8 +323,7 @@ test('the first card of a new library belongs to the reader with the keys', asyn
   await line(page, 'Your name').fill('Ann Other')
   await line(page, 'Password').fill('a long new password')
   await page.keyboard.press('Enter')
-  await expect.poll(() => page.evaluate(() => !window.desk.isAway)).toBe(true)
-  await rest(page)
+  await chooseBooks(page)
   await ringBell(page)
   await expect(card(page)).toContainText('Keeps the keys')
 })
@@ -520,8 +518,9 @@ test('no private note stays in the room for another reader', async ({ page }) =>
   await line(page, 'Your name').fill('Ann Other')
   await line(page, 'Password').fill('a long new password')
   await page.keyboard.press('Enter')
-  await expect.poll(() => page.evaluate(() => !window.desk.isAway && !window.desk.isMoving)).toBe(true)
-  await rest(page)
+  await waitForQuestion(page)
+  expect(await secrets()).toEqual([])
+  await chooseBooks(page)
   expect(await secrets()).toEqual([])
 
   // The first reader gets the saved note again, but not the draft: another reader was here.
