@@ -596,7 +596,7 @@ export class Engine {
     scene.add(this.root)
     const target = this.compile(this.compiler, this.standing, scene)
     const shaders = this.compiler.finish((share) => { this.onPrepared(share) })
-    const forms = this.loadForms(this.root, this.standing, shaders)
+    const forms = this.loadForms(this.root, this.standing, scene, shaders)
     await shaders
     target.dispose()
     if (this.isDisposed) return
@@ -1308,7 +1308,7 @@ export class Engine {
     this.lightDesk(scene)
     const target = this.compile(compiler, room, scene)
     const shaders = compiler.finish(() => undefined)
-    const forms = this.loadForms(room.group, room, shaders)
+    const forms = this.loadForms(room.group, room, scene, shaders)
     await shaders
     target.dispose()
     if (this.isDisposed) return null
@@ -1325,10 +1325,10 @@ export class Engine {
    *
    * @returns `false` when the room is gone
    */
-  private async loadForms(things: Object3D, { items }: StandingRoom, shaders: Promise<void>): Promise<boolean> {
+  private async loadForms(things: Object3D, { items }: StandingRoom, scene: Scene, shaders: Promise<void>): Promise<boolean> {
     let hasShaders = false
     void shaders.then(() => { hasShaders = true })
-    await new FormLoader(this.renderer).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
+    await new FormLoader(this.renderer, scene).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
       if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
       else if (!hasShaders) await nextTask()
       return !this.isDisposed

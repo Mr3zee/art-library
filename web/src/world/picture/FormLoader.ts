@@ -1,4 +1,4 @@
-import { BufferGeometry, Mesh, MeshDepthMaterial, PerspectiveCamera, Scene, Sphere, WebGLRenderTarget, type BufferAttribute, type InterleavedBufferAttribute, type Object3D, type WebGLRenderer } from 'three'
+import { BackSide, BufferGeometry, Light, Mesh, MeshDepthMaterial, PerspectiveCamera, Scene, Sphere, SpotLight, Texture, WebGLRenderTarget, type BufferAttribute, type InterleavedBufferAttribute, type Object3D, type WebGLRenderer } from 'three'
 
 /** A part can come in a frame of a motion that sends something of its own too. The budget of a frame is 750,000 bytes. */
 export const PART_BYTES = 350_000
@@ -44,29 +44,44 @@ export function partsOf(steps: readonly Step[]): Step[][] {
   return parts
 }
 
+/** A light that needs the same shaders. Its place and its color change no shader. */
+function standIn(light: Light): Light {
+  const other = light instanceof SpotLight ? new SpotLight() : light.clone(false)
+  if (light instanceof SpotLight && other instanceof SpotLight) other.map = light.map
+  other.castShadow = light.castShadow
+  other.visible = light.visible
+  return other
+}
+
 /**
  * Gives the forms of a room to the graphics card before the reader sees them. three.js sends a form when a frame shows it for the first time, and then the
  * first can that opened sent all of its forms in one frame.
  *
  * Nothing of this is in a picture: the card gets the points of an invisible thing, and draws no triangle of the forms. The shader is the one of the shadows,
- * which each room has already.
+ * which each room has already. three.js makes another shader for another number of lights, so the loader has the lights of the room.
  */
 export class FormLoader {
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera()
   private readonly target = new WebGLRenderTarget(1, 1)
-  private readonly material = new MeshDepthMaterial()
+  /**
+   * It is like the material for the shadow of a thing with a picture. three.js counts another side, or no picture, as another shader. No shader reads the
+   * empty picture, so it stays here.
+   */
+  private readonly material = new MeshDepthMaterial({ side: BackSide, map: new Texture() })
   /** It has the points of other forms for a moment. */
   private readonly probe = new BufferGeometry()
   private readonly mesh: Mesh
 
-  constructor(renderer: WebGLRenderer) {
+  /** @param room the scene that the shaders of the room are for */
+  constructor(renderer: WebGLRenderer, room: Object3D) {
     this.renderer = renderer
     this.probe.boundingSphere = new Sphere()
     this.mesh = new Mesh(this.probe, this.material)
     this.mesh.frustumCulled = false
     this.scene.add(this.mesh)
+    room.traverse((part) => { if (part instanceof Light) this.scene.add(standIn(part)) })
   }
 
   /**
@@ -119,11 +134,14 @@ export class FormLoader {
     const { info } = renderer
     const { calls, triangles } = info.render
     const { autoReset } = info
+    const { needsUpdate } = renderer.shadowMap
     const before = renderer.getRenderTarget()
     info.autoReset = false
+    renderer.shadowMap.needsUpdate = false
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)
     renderer.setRenderTarget(before)
+    renderer.shadowMap.needsUpdate = needsUpdate
     // The tests read the cost of the last frame there.
     Object.assign(info.render, { calls, triangles })
     info.autoReset = autoReset
