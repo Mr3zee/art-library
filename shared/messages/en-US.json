@@ -145,6 +145,7 @@
   "keeper.envelope.seal": "Seal it",
   "keeper.envelope.until": "until {time}",
   "keeper.envelope.open": "A link for a new password works until {time}.",
+  "keeper.envelope.old": "The link for {user} is too old now.",
   "keeper.envelope.cancel": "Cancel the link",
   "keeper.envelope.cancel.text": "Tear the envelope, and nobody can set a new password with its link.",
   "keeper.envelope.cancel.confirm": "Tear the envelope",

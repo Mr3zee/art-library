@@ -188,7 +188,7 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'The blank sheet', go: blankEnvelope },
       { name: 'With the link, after "Copy"', go: copiedLink },
       { name: 'Sealed, before the tear', go: askedToTear },
-      { name: 'Its end beside the strip', go: openLedger },
+      { name: 'Its end beside the strip', near: [0.02, 0.39], go: openLedger },
     ],
     motions: [
       { name: 'Comes to the reader and opens', how: 'Press "New password" on the strip.', before: inTurn(openLedger, takeStrip('reader3')), play: onStrip('New password'), atNight: true },

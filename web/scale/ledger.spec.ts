@@ -501,6 +501,37 @@ test('the strip of a reader with an open link says when it ends, and a press on 
   await expect(strip(page, 'reader2')).not.toContainText('link until')
 })
 
+/** The clock of the computer and of the demo goes on by an hour, and the reader looks at the page again. */
+const passHour = (page: Page) => page.evaluate(() => {
+  const Before = Date
+  window.Date = new Proxy(Before, {
+    construct: (target, values: unknown[]) => Reflect.construct(target, values.length > 0 ? values : [Before.now() + 61 * 60_000]) as object,
+    get: (target, name) => (name === 'now' ? () => Before.now() + 61 * 60_000 : (Reflect.get(target, name) as unknown)),
+  })
+  document.dispatchEvent(new Event('visibilitychange'))
+})
+
+test('when the hour of a link is over, the open ledger asks the server, and the envelope goes from the strip', async ({ page }) => {
+  // The demo has an open link of this reader.
+  await openLedger(page, 'readers=5')
+  await expect(strip(page, 'reader4')).toContainText('link until')
+  await passHour(page)
+  await expect(strip(page, 'reader4')).not.toContainText('link until')
+  await rest(page)
+  await takeOut(page, 'reader4')
+  await expect(card(page)).toContainText('The link for reader4 is too old now.')
+  await expect(word(page, 'Cancel the link')).toHaveCount(0)
+})
+
+test('a link that ends while its strip is in the hand changes the words on the strip', async ({ page }) => {
+  await openLedger(page, 'readers=5')
+  await takeOut(page, 'reader4')
+  await expect(card(page)).toContainText('A link for a new password works until')
+  await passHour(page)
+  await expect(card(page)).toContainText('The link for reader4 is too old now.')
+  await expect(word(page, 'Cancel the link')).toHaveCount(0)
+})
+
 /** The words of the strip and of the pages that the sheet or the envelope covers only in part. */
 const cutWords = (page: Page) => page.evaluate(() => {
   const paper = document.querySelector('.ledger-envelope')?.getBoundingClientRect()

@@ -16,12 +16,13 @@ import type { Engine } from '../../Engine.ts'
 import type { KeeperSide } from '../KeeperSide.ts'
 import { countPages, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn } from '../ledgerPlan.ts'
 import type { LedgerState } from '../useLedger.ts'
-import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, ledgerTitle, nextWord, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
+import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, ledgerTitle, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
 import { facesOfLedger, leavingStrip, ledgerSides, moveOf, widthOf, type Rise, type StripLook } from './ledgerFaces.ts'
 import { InviteInHand } from './InviteInHand.tsx'
 import type { EnvelopeHandle } from './EnvelopeInHand.tsx'
 import { Overlap } from './Overlap.ts'
 import { StripInHand } from './StripInHand.tsx'
+import { useOldLinks } from './useOldLinks.ts'
 import '../../papers/papers.css'
 import '../../friends/friends.css'
 import './ledger.css'
@@ -100,6 +101,13 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const hidden = next ?? (out < 0 ? null : out)
   /** The readers whose envelopes are out of the slits. */
   const senders = strips.flatMap(({ id, reader }, index) => (reader?.linkExpiresAtMillis != null && index !== hidden ? [id] : [])).join(' ')
+  const old = useOldLinks(readers.strips, hasOpened && isOpen, () => { model.refresh() })
+  const told = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const news = readers.strips.filter(({ id }) => old.has(id) && !told.current.has(id))
+    told.current = old
+    if (news.length > 0) announce(news.map(({ userName }) => oldLinkText(userName)).join(' '))
+  })
   const { takeNext } = useLatest({
     takeNext: () => {
       const entry = next === null ? undefined : strips[next]
@@ -307,7 +315,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   return (
     <div ref={root} className="ledger" role="group" aria-label={ledgerTitle()} data-plain={!engine} data-open={hasOpened && isOpen} style={{ '--mm': `${String(unit)}px`, '--least': `${String(LEAST_TEXT_PX)}px` } as CSSProperties}>
       {SIDES.map(sideOf)}
-      {taken?.entry.reader && out >= 0 && <StripInHand key={taken.entry.id} {...inHand} {...{ link, linkModel }} envelopeRef={envelope} model={model} step={readers.step} reader={taken.entry.reader} now={readers.strips.find(({ id }) => id === taken.entry.id) ?? null} />}
+      {taken?.entry.reader && out >= 0 && <StripInHand key={taken.entry.id} {...inHand} {...{ link, linkModel }} hasOldLink={old.has(taken.entry.id)} envelopeRef={envelope} model={model} step={readers.step} reader={taken.entry.reader} now={readers.strips.find(({ id }) => id === taken.entry.id) ?? null} />}
       {taken?.entry.slip && out >= 0 && <InviteInHand key={taken.entry.id} {...inHand} model={invitesModel} step={invites.step} slip={taken.entry.slip} isThere={isStillThere} />}
       {engine && LEAF_SIDES.map((each) => <div key={`bent ${each}`} aria-hidden ref={(host) => { bent.current[each] = host && new WordStrips(host) }} />)}
     </div>

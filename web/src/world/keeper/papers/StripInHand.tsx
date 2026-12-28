@@ -2,7 +2,7 @@ import type { PasswordLinkView, PasswordLinkViewModel, ReadersView, ReadersViewM
 import { useState, type Ref } from 'react'
 import { InkBox } from '../../friends/InkBox.tsx'
 import { LEDGER, PAGE } from '../ledgerPlan.ts'
-import { cancelLinkConfirm, cancelLinkText, cancelLinkWord, cardSpoken, contactsText, contactsWord, dayOf, deleteConfirm, deleteText, deleteWord, envelopeWord, openLinkText, putBackWord, speakAction, speakChange, stateWord, stepProblem, turnOffConfirm, turnOffText, turnOffWord, turnOnText, turnOnWord } from '../words.ts'
+import { cancelLinkConfirm, cancelLinkText, cancelLinkWord, cardSpoken, contactsText, contactsWord, dayOf, deleteConfirm, deleteText, deleteWord, envelopeWord, oldLinkText, openLinkText, putBackWord, speakAction, speakChange, stateWord, stepProblem, turnOffConfirm, turnOffText, turnOffWord, turnOnText, turnOnWord } from '../words.ts'
 import { STRIP_TINT } from './ledgerFaces.ts'
 import { READER_SHEET } from './stripForm.ts'
 import { EnvelopeInHand, type EnvelopeHandle, type LinkAction } from './EnvelopeInHand.tsx'
@@ -21,6 +21,8 @@ interface StripInHandProps extends InHandProps {
   now: ReaderStripView | null
   link: PasswordLinkView
   linkModel: PasswordLinkViewModel
+  /** The link of the reader ended while the ledger was open. */
+  hasOldLink: boolean
   /** The envelope, while it is in the hand. */
   envelopeRef: Ref<EnvelopeHandle>
 }
@@ -29,7 +31,7 @@ interface StripInHandProps extends InHandProps {
  * The strip of a reader out of its slits. It lies on the opposite page, unfolds, and shows what the administrator can do. The strip follows the server: it
  * turns over after the account has another state, and it tears after the account is gone, also when another tab did that.
  */
-export function StripInHand({ model, step, reader, now, link, linkModel, envelopeRef, isListThere, isWanted, announce, onPutBack, onGone, ...place }: StripInHandProps) {
+export function StripInHand({ model, step, reader, now, link, linkModel, hasOldLink, envelopeRef, isListThere, isWanted, announce, onPutBack, onGone, ...place }: StripInHandProps) {
   const [shown, setShown] = useState(reader)
   /** What the envelope in the hand is for. */
   const [envelope, setEnvelope] = useState<LinkAction | null>(null)
@@ -105,6 +107,7 @@ export function StripInHand({ model, step, reader, now, link, linkModel, envelop
         <>
           {problem && <p role="alert">{stepProblem(problem, userName)}</p>}
           {strip.linkExpiresAtMillis != null && <p>{openLinkText(strip.linkExpiresAtMillis)}</p>}
+          {hasOldLink && <p>{oldLinkText(userName)}</p>}
           {!problem && actions.includes('TURN_ON') && <p>{turnOnText(userName)}</p>}
           {hasOtherLibraries != null && (
             <>

@@ -145,6 +145,7 @@
   "keeper.envelope.seal": "A word to press on the sheet with the link. The sheet goes into the envelope, and the envelope gets a seal of red wax.",
   "keeper.envelope.until": "At the seal of an envelope behind the strip of a reader. {time} is the end of the link in it, for example 15:40.",
   "keeper.envelope.open": "On the strip of a reader in the hand who has an open link. {time} is its end.",
+  "keeper.envelope.old": "On the strip of a reader in the hand, and for a screen reader: the hour of the link for a new password is over, and nobody can use it any more. {user} is the user name.",
   "keeper.envelope.cancel": "A word to press on the strip of a reader who has an open link. The envelope comes out, and nothing is canceled yet.",
   "keeper.envelope.cancel.text": "On the strip of a reader before the second press. It says what the press does.",
   "keeper.envelope.cancel.confirm": "A word to press on the strip of a reader. The envelope tears, and its link stops working.",

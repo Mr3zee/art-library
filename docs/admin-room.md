@@ -267,7 +267,11 @@ strip. It says "Open invite", its last day, and who made it. It never has the co
   has its two words "Tear the envelope" and "Put back".
 - Step 4 with Escape before "Copy" loses the link. So Escape first shows "You didn't copy the link yet", and the second Escape closes. This is the only
   place with two Escapes, because the server can't show the link again.
-- When the page is open at the end of the hour, one timer starts the motion. No countdown runs, so the room draws no frames at rest.
+- When the page is open at the end of the hour, one timer asks the server again (`useOldLinks`). No countdown runs, so the room draws no frames at rest.
+  - The clock of the computer can be wrong. So a link is too old only when its time is over **and** the server doesn't have it any more. When the server still has
+    it, the ledger asks one more time after 1 minute.
+  - A computer that slept has a late timer. So the ledger also looks at the time when the reader comes back to the page.
+  - A link that somebody used earlier is gone too, but it isn't too old. The envelope only goes behind its strip then.
 - When nobody looks, the ledger shows the strip without an envelope at its next opening.
 - The clock of the browser can be wrong. The seal is only a picture. The server decides if the link works.
 - **The link is a secret.** It is only in the state of the view model while the sheet is open. It isn't in the test hook, the announcements, the
