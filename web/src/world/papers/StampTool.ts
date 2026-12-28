@@ -280,6 +280,8 @@ export class StampTool {
     const share = this.time / fall
     if (this.isFalling && share >= 1) {
       this.isFalling = false
+      // The reader sees the stamp on the paper before the hand lifts it from its print.
+      this.stage.motor.endFrame()
       this.onPrint()
     }
     if (share < 1) {

@@ -8,6 +8,8 @@ const { isWhole } = await import('../src/world/objects/wheelPlan.ts')
 /** The times of a frame on slow computers, in seconds. The motor splits each of them into steps. */
 const SLOW_FRAMES = [0.05, 0.1, 0.2]
 const MANY = 400
+/** The times of a press in a frame. */
+const PARTS = 12
 
 /** Draws slow frames until the room is at rest, and calls `look` for each picture. */
 async function draw({ engine, run }: HeadlessRoom, frame: number, look: () => void) {
@@ -70,6 +72,29 @@ for (const frame of SLOW_FRAMES) {
     cart.drive(0)
     await draw(room, frame, wheel.look)
     assert.ok(wheel.changes > 4, `The wheel changed its things ${String(wheel.changes)} times.`)
+    await room.close()
+  })
+
+  void test(`${name}, a picture shows the stamp on the paper with its print`, async () => {
+    const room = await createHeadlessRoom(0)
+    await room.rest()
+    const { stamp, motor } = room.engine
+    let prints = 0
+    stamp.listen(() => undefined, () => { prints++ })
+    // A press can come at any time of a frame.
+    for (let part = 1; part <= PARTS; part++) {
+      stamp.press(400, 300, 2)
+      // The first frame after a rest is a fast one.
+      await room.run(0.001)
+      await room.run(0.001, (frame * part) / PARTS)
+      while (prints < part) {
+        assert.ok(motor.isMoving)
+        await room.run(0.001, frame)
+      }
+      const { height } = Reflect.get(stamp, 'now') as { height: number }
+      assert.equal(height, 0, `The stamp is ${height.toFixed(1)} mm over its print.`)
+      await room.rest()
+    }
     await room.close()
   })
 
