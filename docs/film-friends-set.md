@@ -1,6 +1,6 @@
 # The television for friends in the film room
 
-Status: steps 1 and 2 are built. Of step 3, the letters are built, and the opened letters on the server (P-263) are in work. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
+Status: steps 1 and 2 are built. Of step 3, the letters and the opened letters on the server (P-263) are built. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
 cartridges replace the book "Friends".
 
 - Section 1 is for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
@@ -237,7 +237,7 @@ The functions are read in `friends-room.md`, `docs/product.md`, `web/src/world/f
 - Except for the [opened letters](#opened-letters-on-the-server-p-263), **no server change, no contract change, and no change of a view model is needed** for the arrival, for an answer, or for "gone in the other rooms". One answer changes `FriendsStore` once, and all rooms read the same store.
 - **No change between instances is needed.** The other instance never learns that a reader has rooms with letters, and it must not. A test keeps this: the messages of `artlibrary.federation.v1` don't change.
 - Another device sees an answer at its next question to the server: at sign-in, when the page gets the focus, and every 5 minutes.
-- "Opened" is only in the memory of the page (`readIds`). It is the same in both rooms, but a reload forgets it, and another device never knows it. P-263 changes this.
+- "Opened" is in the list of the account on the server (P-263), so it is the same in both rooms, after a reload, and on each device.
 
 ### The rule for future rooms
 
@@ -293,7 +293,7 @@ The stakeholder chose this form and these words from a sketch on pictures of the
 
 ### Opened letters on the server (P-263)
 
-Today only the memory of the page knows which letters the reader opened (`readIds` in `LettersViewModel`). The server keeps it from now on, for all devices of the account and for all rooms.
+The server keeps which letters the reader opened (`readIds` in `LettersViewModel`), for all devices of the account and for all rooms.
 
 **Which service keeps the list**
 

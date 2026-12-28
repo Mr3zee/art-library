@@ -1,8 +1,12 @@
 package io.github.mr3zee.artlibrary.client.friends
 
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
+import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.domain.validateLetterIds
+import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -94,6 +98,107 @@ class LettersViewModelTest {
         runCurrent()
         assertNotEquals(lock.id, model.find<MailLetter.NewLock>("noor").id)
         assertEquals(emptySet(), model.state.value.readIds)
+    }
+
+    /** P-263. */
+    @Test
+    fun anotherDeviceShowsAnOpenedLetterAsOpened() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val model = room.letters()
+        val (first, second) = model.state.value.letters.map { it.id }
+        model.read(first)
+        assertEquals(listOf(first), room.server.auth.openedLetters().ids)
+        val other = room.letters()
+        assertEquals(setOf(first), other.state.value.readIds)
+        assertTrue(other.state.value.isComplete)
+
+        other.read(second)
+        other.read(second)
+        assertEquals(2, room.api.count("changeOpenedLetters"))
+        assertEquals(setOf(first), model.state.value.readIds)
+        advanceTimeBy(5.minutes)
+        runCurrent()
+        assertEquals(setOf(first, second), model.state.value.readIds)
+    }
+
+    /** Otherwise an opened letter stands forward first, and then it goes back. */
+    @Test
+    fun theListOfOpenedLettersComesBeforeTheLetters() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val opened = room.saved().letters.first().id
+        room.server.auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf(opened)))
+        val gate = room.api.stop("openedLetters")
+        val model = room.letters()
+        // The address book loads the same friends.
+        room.friends()
+        runCurrent()
+        assertEquals(emptyList(), model.state.value.letters)
+        assertEquals(false, model.state.value.isComplete)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(model.state.value.isComplete)
+        assertEquals(setOf(opened), model.state.value.readIds)
+    }
+
+    @Test
+    fun aFailureOfTheListIsNoProblemOfTheReader() = roomTest(DemoFriends.EACH_STATE) { room ->
+        room.api.reject("openedLetters", noConnection)
+        val model = room.letters()
+        assertTrue(model.state.value.isComplete && model.state.value.letters.isNotEmpty())
+        val letter = model.state.value.letters.first().id
+
+        room.api.reject("changeOpenedLetters", noConnection)
+        model.read(letter)
+        assertEquals(setOf(letter), model.state.value.readIds)
+        assertEquals(null, model.state.value.problem)
+        assertEquals(emptyList(), room.server.auth.openedLetters().ids)
+        // The next question sends it again.
+        advanceTimeBy(5.minutes)
+        runCurrent()
+        assertEquals(listOf(letter), room.server.auth.openedLetters().ids)
+        assertEquals(setOf(letter), model.state.value.readIds)
+    }
+
+    @Test
+    fun theServerForgetsOnlyLettersThatAreGone() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val model = room.letters()
+        val request = model.find<MailLetter.Request>("oskar").id
+        val lock = model.find<MailLetter.NewLock>("noor").id
+        for (id in listOf(request, lock)) model.read(id)
+        model.decline(request)
+
+        // One source fails, so the app doesn't know if a letter is gone.
+        for (call in listOf("getFriends", "getSharing", "getSettings")) {
+            room.api.reject(call, noConnection)
+            advanceTimeBy(5.minutes)
+            runCurrent()
+            assertEquals(setOf(request, lock), room.server.auth.openedLetters().ids.toSet(), call)
+        }
+        advanceTimeBy(5.minutes)
+        runCurrent()
+        assertEquals(listOf(lock), room.server.auth.openedLetters().ids)
+        assertEquals(setOf(lock), model.state.value.readIds)
+    }
+
+    @Test
+    fun theNextReaderHasTheirOwnList() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val model = room.letters()
+        val letter = model.state.value.letters.first().id
+        model.read(letter)
+        room.expire()
+        room.registerOther()
+        assertEquals(emptyList(), room.server.auth.openedLetters().ids)
+        room.expire()
+        room.signInAs()
+        assertEquals(setOf(letter), model.state.value.readIds)
+    }
+
+    /** The server refuses another form of an ID, and then no device ever knows that the letter is opened. */
+    @Test
+    fun theServerAcceptsTheIdOfEachLetter() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val model = room.letters()
+        val ids = model.state.value.letters.map { it.id }
+        assertEquals(ids, validateLetterIds(ids).valueOrNull())
+        for (id in ids) model.read(id)
+        assertEquals(ids.toSet(), room.server.auth.openedLetters().ids.toSet())
     }
 
     @Test

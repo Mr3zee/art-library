@@ -1252,6 +1252,10 @@ one. It loads the friends again after an unknown result, a 404, and a 409.
 call for the friends also checks the account, and `SessionStore` takes the new account from this check. So the letter about a password link needs no other
 call.
 
+Each question asks first for the list of the opened letters (`OpenedLetterList`), and the letters show only after its answer or its failure. When all
+sources answered, the app tells the server which letters of the list don't exist any more. A letter that the reader opens counts as opened at once. When
+the call for it fails, the next question sends it again.
+
 **A visit.**
 
 | Phase | Meaning |

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -22,8 +23,8 @@ import kotlin.time.Instant
 
 /**
  * @property loading the state of the last request for the friends
- * @property letters the oldest first. A letter without a time counts from the moment when this app saw it.
- * @property readIds the letters that the user opened. The server doesn't store it, so all letters are unread after a reload of the page.
+ * @property letters the oldest first. It is empty until the app knows which ones are opened, or can't find out. A letter without a time counts from the moment when this app saw it.
+ * @property readIds the letters that the user opened, on each device
  * @property busyIds the letters with an action that didn't end yet
  * @property isComplete the first request for all kinds of letters ended, so a letter that comes after it is new. The letters that waited before the
  *   sign-in come in several answers.
@@ -53,6 +54,7 @@ class LettersViewModel(
     private val friends = session.friends
     private val sharing = session.sharing
     private val settings = session.administration.settings
+    private var opened = OpenedLetterList(session.api.auth)
     private var owner = friends.state.value.owner
 
     /** The time when the app saw a letter without a time. */
@@ -78,6 +80,7 @@ class LettersViewModel(
                     accountId = id
                     askedAt = Instant.DISTANT_PAST
                     hasAsked = false
+                    opened = OpenedLetterList(session.api.auth)
                     schedule(MIN_GAP)
                 }
                 show()
@@ -114,21 +117,40 @@ class LettersViewModel(
         }
     }
 
+    /**
+     * The list of the opened letters comes first. Each letter of it was there before, so a letter that the later answers don't have is gone. An app that
+     * asks the other way round could forget a letter that came, and that another device opened, between the two answers.
+     */
     private suspend fun ask() {
         val asker = accountId
+        val opened = opened
+        val known = opened.synchronize()
+        if (asker != accountId) return
+        show()
         // This call also updates the account with the letter about its password.
         friends.refresh()
         sharing.refresh()
         // Only for an administrator. Without the role, it sends no call.
         settings.refresh()
-        if (asker != accountId || hasAsked) return
-        hasAsked = true
-        show()
+        if (asker != accountId) return
+        if (!hasAsked) {
+            hasAsked = true
+            show()
+        }
+        if (known != null && hasAllLetters()) opened.forget(known - state.value.letters.mapTo(mutableSetOf()) { it.id })
     }
+
+    /** Each kind of letter has its last answer. After a failure, a letter can be missing that still exists. */
+    private fun hasAllLetters(): Boolean = friends.state.value.loading == Loading.Done && sharing.state.value.loading == Loading.Done &&
+        (account?.role != AccountRole.ADMINISTRATOR || settings.state.value.run { value != null && !isLoading && problem == null })
 
     /** The user opened the letter. */
     fun read(letterId: String) {
-        if (find(letterId) != null) show(readIds = state.value.readIds + letterId)
+        if (find(letterId) == null || letterId in opened.ids) return
+        val opened = opened
+        opened.add(letterId)
+        show()
+        scope.launch { opened.send() }
     }
 
     /**
@@ -220,7 +242,6 @@ class LettersViewModel(
     }
 
     private fun show(
-        readIds: Set<String> = state.value.readIds,
         busyIds: Set<String> = state.value.busyIds,
         problem: Problem? = state.value.problem,
     ) {
@@ -232,7 +253,7 @@ class LettersViewModel(
             mutableState.value = LettersState(stored.loading)
             return
         }
-        val letters = buildList {
+        val letters = if (!opened.isAsked) emptyList() else buildList {
             addAll(stored.friends?.mail().orEmpty())
             if (sharing.state.value.settings?.friendsLetter == true) add(MailLetter.FriendsExist)
             account?.passwordLinkUsedAt?.let { add(MailLetter.PasswordLinkUsed(it)) }
@@ -244,7 +265,7 @@ class LettersViewModel(
         mutableState.value = LettersState(
             loading = stored.loading,
             letters = letters.sortedBy { letter -> letter.receivedAt ?: firstSeen.getOrPut(letter.id) { now } },
-            readIds = readIds intersect ids,
+            readIds = opened.ids intersect ids,
             busyIds = busyIds,
             isComplete = hasAsked && stored.friends != null,
             problem = problem,

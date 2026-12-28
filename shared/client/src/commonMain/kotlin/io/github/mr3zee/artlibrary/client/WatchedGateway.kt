@@ -111,7 +111,7 @@ internal class WatchedGateway(
         override suspend fun changePassword(request: ChangePasswordRequest) = watchVerified { api.changePassword(request) }
         override suspend fun createInvite() = watchVerified { api.createInvite() }
         override suspend fun removePasswordLetter() = watchVerified { api.removePasswordLetter() }
-        override suspend fun openedLetters() = watch { api.openedLetters() }
+        override suspend fun openedLetters() = watchVerified { api.openedLetters() }
         override suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest) = watchVerified { api.changeOpenedLetters(request) }
         override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = watch { api.usePasswordLink(request) }
     }
