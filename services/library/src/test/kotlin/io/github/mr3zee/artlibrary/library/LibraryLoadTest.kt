@@ -64,8 +64,8 @@ class LibraryLoadTest {
         INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
             SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), shelf.id, n, 'FINISHED', now()
             FROM shelf, generate_series(0, 189) n WHERE shelf.position > 0;
-        INSERT INTO item (id, account_id, wing, kind, record_id, position, added_at)
-            SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), n, now() FROM generate_series(0, 99) n;
+        INSERT INTO item (id, account_id, wing, kind, record_id, position, tray, added_at)
+            SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), n, n / 10, now() FROM generate_series(0, 99) n;
         INSERT INTO experience (id, item_id, kind, date, rating_quarters, review)
             SELECT gen_random_uuid(), item.id, item.kind, '202' || n, 32, repeat('Good. ', 10) FROM item, generate_series(1, 2) n;
         INSERT INTO private_notes (item_id, kind, text) SELECT id, kind, 'Mine' FROM item WHERE position % 10 = 0;
