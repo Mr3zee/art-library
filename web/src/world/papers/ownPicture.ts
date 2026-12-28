@@ -41,7 +41,7 @@ async function drawAgain(file: File): Promise<Blob | null> {
     const context = canvas.getContext('2d')
     if (!context || !canReadCanvas()) return null
     // A JPEG has no transparent areas. The server also makes them white.
-    context.fillStyle = '#ffffff'
+    context.fillStyle = 'white'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -61,9 +61,11 @@ function canReadCanvas(): boolean {
   Object.assign(canvas, { width: 8, height: 8 })
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return false
-  context.fillStyle = '#4080c0'
-  context.fillRect(0, 0, 8, 8)
-  const expected = [0x40, 0x80, 0xc0, 0xff]
+  const written = context.createImageData(8, 8)
+  // Red, green, blue, and no transparency for each pixel.
+  written.data.set(Array.from({ length: 64 }, () => [64, 128, 192, 255]).flat())
+  context.putImageData(written, 0, 0)
+  const read = context.getImageData(0, 0, 8, 8).data
   // Other browsers change a color only by a few steps, which nobody sees.
-  return context.getImageData(0, 0, 8, 8).data.every((value, index) => Math.abs(value - (expected[index % 4] ?? 0)) <= 8)
+  return read.every((value, index) => Math.abs(value - (written.data[index] ?? 0)) <= 8)
 }
