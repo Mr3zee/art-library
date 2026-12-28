@@ -2,7 +2,7 @@ import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, MathUtils, M
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
 import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'

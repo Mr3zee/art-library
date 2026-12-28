@@ -14,7 +14,7 @@ import { ROOMS } from './rooms/rooms.ts'
 import { progressSums } from './first/shutter.ts'
 import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
-import { SOLID } from './solids.ts'
+import { SOLID } from './solidMarks.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */

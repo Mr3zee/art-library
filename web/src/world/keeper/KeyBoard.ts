@@ -1,7 +1,7 @@
 import { Group, Mesh, PlaneGeometry, type BufferGeometry } from 'three'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { withoutBack } from '../objects/withoutBack.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { BOARD, buildFelt, buildFittings, buildFoot, buildFrame, buildShoe, FOOT, HANG, LEAN, SHOE, TAG } from './boardForm.ts'
 
 /** The soft shadows of the key on the felt: the middle from the middle of the key, and the size. */

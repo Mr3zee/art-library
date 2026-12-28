@@ -13,7 +13,7 @@ const { KeyBoard } = await import('../src/world/keeper/KeyBoard.ts')
 const { DESK } = await import('../src/world/deskPlan.ts')
 const { DeskWalk } = await import('../src/world/objects/DeskWalk.ts')
 const { withoutBack } = await import('../src/world/objects/withoutBack.ts')
-const { SOLID } = await import('../src/world/solids.ts')
+const { SOLID } = await import('../src/world/solidMarks.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 
 const cornersOf = (geometry: BufferGeometry) => {

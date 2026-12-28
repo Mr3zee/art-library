@@ -4,7 +4,8 @@ import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
 import { objectsOf } from './objects/index.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { Picture } from './picture/Picture.ts'
-import { SOLID, box, depthBetween, piecesOf, type Bounds, type Piece, type Solid } from './solids.ts'
+import { SOLID } from './solidMarks.ts'
+import { between, box, depthBetween, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -19,6 +20,8 @@ export interface Collision {
   kind: 'solid' | 'neighbor'
   /** What the two things do in the deepest sample. */
   phases: string
+  /** One of them goes through the other one between two samples. The depth is then the one in the middle of it, and it is small for a thin thing. */
+  isThrough: boolean
   /** The place of the deepest sample in the room. */
   place: [number, number, number]
 }
@@ -34,8 +37,16 @@ export interface CollisionReport {
 
 /** A resting contact is not deeper than this: the layout has whole numbers, and the corners of the books are round. */
 export const TOLERANCE_MM = 0.5
-/** A fast book moves about 20 mm in this time, and that is less than each board. */
+/** The time between two samples. A fast thing moves 40 mm in it, so the check also looks between the samples, see `placesOf`. */
 const STEP = 1 / 120
+/** The way of two things to each other between two looks. */
+const LOOK_MM = 4
+/** The way between two samples is straight here, but a thing on a turning wheel or board goes on an arc. No arc in the room is smaller than this. */
+const BEND_MM = 200
+/** A longer way in one step is a jump and not a motion. */
+const JUMP_MM = 160
+/** Two sheets of paper in one plane are only as deep in each other as the thinner one is thick. This part of it counts, but nothing below the least contact. */
+const THIN = { share: 0.5, least: 0.1 }
 /** A slow machine shows a slower motion and not larger steps. */
 const MAX_STEPS = 24
 const PICTURE = { width: 820, height: 464 }
@@ -43,6 +54,8 @@ const FREE = 2
 const DRAWER = 3
 
 type Kind = 'fixed' | 'thing' | 'mover' | 'book' | 'paper' | 'stamp'
+
+type Upright = Pick<Solid, 'min' | 'max'>
 
 interface Volume extends Solid {
   name: string
@@ -56,6 +69,10 @@ interface Volume extends Solid {
   /** The number of the sample in which the volume moved last. */
   moved: number
   isFlying: boolean
+  /** The place in the sample before, if the volume moved from there. */
+  before: Solid | null
+  /** The upright box around the way from there. */
+  way: Upright
 }
 
 interface Source {
@@ -72,12 +89,38 @@ interface Source {
  */
 const versionOf = (geometry: BufferGeometry) => (geometry.getAttribute('position') as BufferAttribute).version
 
+/** The upright boxes meet. */
+const isNear = ({ min, max }: Upright, other: Upright, tolerance: number) =>
+  min[1] < other.max[1] - tolerance && other.min[1] < max[1] - tolerance &&
+  min[0] < other.max[0] - tolerance && other.min[0] < max[0] - tolerance &&
+  min[2] < other.max[2] - tolerance && other.min[2] < max[2] - tolerance
+
+/** The upright box around a way. */
+const sweep = (from: Upright, to: Upright): Upright => ({
+  min: from.min.map((value, axis) => Math.min(value, to.min[axis as 0])) as Triple,
+  max: from.max.map((value, axis) => Math.max(value, to.max[axis as 0])) as Triple,
+})
+
+/** Gives each volume of a thing its place in the sample before. A thing with other parts than before is new. */
+function follow(old: readonly Volume[] | undefined, volumes: readonly Volume[]) {
+  if (old?.length !== volumes.length) return
+  for (const [index, volume] of volumes.entries()) {
+    const { center, axes, half, min, max, sides } = old[index] ?? volume
+    const before = { center, axes, half, min, max, sides }
+    if (wayBetween(before, volume) > JUMP_MM) continue
+    volume.before = before
+    volume.way = sweep(before, volume)
+  }
+}
+
 export class CollisionCheck {
   private readonly engine: Engine
   private readonly found = new Map<string, Collision>()
   private readonly cache = new Map<string, Volume[]>()
   private readonly marks = new Map<string, string>()
   private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: Piece[] }>()
+  /** The number of the last sample that had the thing. A thing that was away has no way from its old place. */
+  private readonly seen = new Map<string, number>()
   private samples = 0
   private time = 0
   private cost = 0
@@ -145,13 +188,19 @@ export class CollisionCheck {
       const collision = this.compare(a, b)
       if (collision && collision.depth > (deepest?.depth ?? 0)) deepest = collision
     }
-    movers.sort((a, b) => a.min[0] - b.min[0])
+    movers.sort((a, b) => a.way.min[0] - b.way.min[0])
+    // Most things rest in most samples, and two things that rest need no look.
+    const hasMoved = ({ moved }: Volume) => moved === this.samples
+    const movedFixed = fixed.filter(hasMoved)
+    const lastMoved = movers.findLastIndex(hasMoved)
     movers.forEach((first, index) => {
-      for (const second of fixed) check(first, second)
-      for (let next = index + 1; next < movers.length; next++) {
+      const isMoved = hasMoved(first)
+      for (const second of isMoved ? fixed : movedFixed) check(first, second)
+      const end = isMoved ? movers.length - 1 : lastMoved
+      for (let next = index + 1; next <= end; next++) {
         const second = movers[next]
-        if (!second || second.min[0] >= first.max[0]) break
-        check(first, second)
+        if (!second || second.way.min[0] >= first.way.max[0]) break
+        if (isMoved || hasMoved(second)) check(first, second)
       }
     })
     this.cost += performance.now() - start
@@ -164,15 +213,28 @@ export class CollisionCheck {
   }
 
   private compare(a: Volume, b: Volume): Collision | null {
-    if (a.owner === b.owner || (a.moved !== this.samples && b.moved !== this.samples)) return null
-    for (const axis of [1, 0, 2] as const) if (a.min[axis] >= b.max[axis] - TOLERANCE_MM || b.min[axis] >= a.max[axis] - TOLERANCE_MM) return null
+    if (a.owner === b.owner || !isNear(a.way, b.way, THIN.least)) return null
     // The floor ends where the desk begins.
     if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
-    const low = Math.max(a.min[1], b.min[1])
-    const high = Math.min(a.max[1], b.max[1])
-    for (const { clip } of [a, b]) if (clip && Math.min(high, clip[1]) - Math.max(low, clip[0]) <= TOLERANCE_MM) return null
-    const depth = depthBetween(a, b)
-    if (depth <= TOLERANCE_MM || !this.isInWindow(a, b)) return null
+    const thin = Math.min(thicknessOf(a), thicknessOf(b))
+    // The wall is a face without a thickness, and nobody sees what is a hair behind it.
+    const tolerance = thin === 0 ? TOLERANCE_MM : Math.max(THIN.least, Math.min(TOLERANCE_MM, THIN.share * thin))
+    let [depth, place, isThrough] = [tolerance, null as Triple | null, false]
+    for (const { solids: [first, second], bend, isPassage } of this.placesOf(a, b)) {
+      const least = isPassage ? 0 : tolerance
+      if (!isNear(first, second, least)) continue
+      const low = Math.max(first.min[1], second.min[1])
+      const high = Math.min(first.max[1], second.max[1])
+      // At the edge of a cut, a thing can be a hair on the visible side. A sheet that lies flat is less high than that.
+      const edge = Math.max(least, Math.min(TOLERANCE_MM, ...[first, second].map(({ min, max }) => (max[1] - min[1]) / 2)))
+      if ([a, b].some(({ clip }) => clip && Math.min(high, clip[1]) - Math.max(low, clip[0]) <= edge)) continue
+      const deep = depthBetween(first, second) - bend
+      if ((deep <= depth && !isPassage) || !this.isInWindow(first, second)) continue
+      depth = Math.max(isPassage && !place ? 0 : depth, deep)
+      isThrough ||= isPassage
+      place = [0, 1, 2].map((axis) => Math.round((Math.max(first.min[axis as 0], second.min[axis as 0]) + Math.min(first.max[axis as 0], second.max[axis as 0])) / 2)) as Triple
+    }
+    if (!place) return null
     const [first, second] = [a.name, b.name].sort() as [string, string]
     const key = `${first} | ${second}`
     const old = this.found.get(key)
@@ -185,15 +247,33 @@ export class CollisionCheck {
       samples: (old?.samples ?? 0) + 1,
       phases: [a, b].map((each) => each.phase).filter(Boolean).join(', '),
       kind: isNeighbor ? 'neighbor' : 'solid',
-      place: [0, 1, 2].map((axis) => Math.round((Math.max(a.min[axis as 0], b.min[axis as 0]) + Math.min(a.max[axis as 0], b.max[axis as 0])) / 2)) as [number, number, number],
+      place,
+      isThrough: isThrough || old?.isThrough === true,
     }
-    if (old && old.depth >= depth) old.samples++
-    else this.found.set(key, collision)
+    if (old && old.depth >= depth) {
+      old.samples++
+      old.isThrough ||= isThrough
+    } else this.found.set(key, collision)
     return collision
   }
 
+  /** The two things now, and at places between the sample before and this one when they moved far to each other. */
+  private *placesOf(a: Volume, b: Volume): Generator<{ solids: readonly [Solid, Solid]; bend: number; isPassage: boolean }> {
+    yield { solids: [a, b], bend: 0, isPassage: false }
+    // A thing that comes, or that jumps to another place, has no way.
+    if ([a, b].some(({ moved, before }) => moved === this.samples && !before)) return
+    const [fromA, fromB] = [a, b].map((each) => (each.moved === this.samples ? each.before : null) ?? each) as [Solid, Solid]
+    if (fromA === a && fromB === b) return
+    const ways = [wayBetween(fromA, a), wayBetween(fromB, b)] as const
+    const looks = Math.ceil((ways[0] + ways[1]) / LOOK_MM)
+    const bend = Math.max(...ways) ** 2 / (8 * BEND_MM)
+    for (let look = 1; look < looks; look++) yield { solids: [between(fromA, a, look / looks), between(fromB, b, look / looks)], bend, isPassage: false }
+    const level = passage(fromA, a, fromB, b)
+    if (level) yield { solids: level, bend: 0, isPassage: true }
+  }
+
   /** A part of the place where two things meet is in the window. The papers come from outside of it. */
-  private isInWindow(a: Volume, b: Volume): boolean {
+  private isInWindow(a: Solid, b: Solid): boolean {
     const { camera } = this.engine.rig
     const point = new Vector3()
     const inside = [false, false, false, false]
@@ -268,18 +348,27 @@ export class CollisionCheck {
       }
     } else instances.push(mesh.matrixWorld)
     const old = this.cache.get(mesh.uuid)
+    const wasThere = this.wasThere(mesh.uuid)
     if (old && this.marks.get(mesh.uuid) === mark) return old
     const parts = this.partsOf(mesh.geometry)
     const volumes = instances.flatMap((matrix) =>
-      parts.flatMap(({ low, high, owner: other }): Volume[] => {
-        const solid = box(matrix.elements, low, high)
+      parts.flatMap(({ low, high, sides, owner: other }): Volume[] => {
+        const solid = box(matrix.elements, low, high, sides)
         if (range && (solid.max[1] < range[0] || solid.min[1] > range[1])) return []
-        return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
+        return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '', before: null, way: solid }]
       }),
     )
+    if (wasThere) follow(old, volumes)
     this.cache.set(mesh.uuid, volumes)
     this.marks.set(mesh.uuid, mark)
     return volumes
+  }
+
+  /** The thing was also in the sample before. */
+  private wasThere(key: string): boolean {
+    const last = this.seen.get(key)
+    this.seen.set(key, this.samples)
+    return last === this.samples - 1
   }
 
   /** The boxes of the pieces in a geometry. A thing that bends gets new ones with each new form. */
@@ -305,12 +394,15 @@ export class CollisionCheck {
       // A book that goes into the crate or out of it is out of sight below the bottom of the crate.
       const clip: Bounds | null = isSinking ? [room.floor + CRATE_BOTTOM_MM, Infinity] : cut === FREE ? null : cut === DRAWER ? [drawerBottom, Infinity] : cut === 0 ? [room.opening.bottom, room.opening.top] : [cart.bottom, cart.top]
       const mark = `${matrix.join()} ${String(cut)} ${mode}`
-      let volumes = this.cache.get(key)
+      const wasThere = this.wasThere(key)
+      const old = this.cache.get(key)
+      let volumes = old
       if (!volumes || this.marks.get(key) !== mark) {
         const name = `book ${place.book.title.slice(0, 28)} (${id.slice(-4)})`
         const solids = boxes.map(([low, high]) => box(matrix, low, high))
         if (stand) solids.push(box(stand.matrix, ...stand.box))
-        volumes = solids.map((solid): Volume => ({ ...solid, name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase }))
+        volumes = solids.map((solid): Volume => ({ ...solid, way: solid, name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase, before: null }))
+        if (wasThere) follow(old, volumes)
         this.cache.set(key, volumes)
         this.marks.set(key, mark)
       }
@@ -326,9 +418,11 @@ export class CollisionCheck {
     const { pulled } = this.engine
     const { parts, book } = pulled.solids
     if (!book) return
-    for (const { object, low, high } of parts) {
-      target.push({ ...box(object.matrixWorld.elements, low, high), name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true, phase: 'pulled' })
-    }
+    const key = `pulled ${book.itemId}`
+    const volumes = parts.map(({ object, low, high }) => box(object.matrixWorld.elements, low, high)).map((solid): Volume => ({ ...solid, way: solid, name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true, phase: 'pulled', before: null }))
+    if (this.wasThere(key)) follow(this.cache.get(key), volumes)
+    this.cache.set(key, volumes)
+    target.push(...volumes)
   }
 
   private draw(): string | null {

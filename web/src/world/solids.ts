@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three'
 import type { SolidPart } from './objects/SolidBuilder.ts'
+import { BENT, type BentSheet } from './solidMarks.ts'
 
 export type Triple = [number, number, number]
 export type Bounds = readonly [low: number, high: number]
@@ -13,22 +14,96 @@ export interface Solid {
   /** The upright box around it. */
   min: Triple
   max: Triple
+  /** A form with round or cut corners is smaller than its box in these directions. */
+  sides: readonly Side[]
 }
 
-/** The mark in `userData` of a mesh that is solid but throws no shadow. The collision check looks for it. */
-export const SOLID = 'isSolid'
+/** How far a form reaches in one direction. */
+export interface Side {
+  /** The length of the direction is 1. */
+  direction: Triple
+  low: number
+  high: number
+}
 
 /** The box of one piece of a geometry, in the space of its mesh. */
 export interface Piece {
   low: Triple
   high: Triple
+  sides: readonly Side[]
   /** The object that the piece belongs to, if another object draws it. */
   owner: string | undefined
+}
+
+/** So many directions in the plane of a round form, with the two of its box. A disc is then larger by less than 1 percent. */
+const DIRECTIONS = 12
+/** A form that fills this part of its box is a box. */
+const FULL = 0.97
+
+/** The directions in which a form is smaller than its box, in the plane where the box has the most empty space. */
+function sidesOf(position: { getComponent: (index: number, axis: number) => number }, start: number, end: number, low: Triple, high: Triple): Side[] {
+  let [best, least]: [Side[], number] = [[], FULL]
+  for (const [first, second] of [[0, 1], [1, 2], [2, 0]] as const) {
+    const size = (high[first] - low[first]) * (high[second] - low[second])
+    if (size === 0) continue
+    const sides = Array.from({ length: DIRECTIONS }, (_, index): Side => {
+      const angle = (index * Math.PI) / DIRECTIONS
+      const direction: Triple = [0, 0, 0]
+      direction[first] = Math.cos(angle)
+      direction[second] = Math.sin(angle)
+      return { direction, low: Infinity, high: -Infinity }
+    })
+    for (let index = start; index < end; index++) {
+      const [a, b] = [position.getComponent(index, first), position.getComponent(index, second)]
+      for (const side of sides) {
+        const at = a * side.direction[first] + b * side.direction[second]
+        if (at < side.low) side.low = at
+        if (at > side.high) side.high = at
+      }
+    }
+    const share = areaInside(sides.map(({ direction, low: from, high: to }) => ({ x: direction[first], y: direction[second], from, to }))) / size
+    if (share < least) [best, least] = [sides.filter((_, index) => index % (DIRECTIONS / 2) !== 0), share]
+  }
+  return best
+}
+
+/** The area between pairs of parallel lines. The lines come in the order of their angles. */
+function areaInside(lines: readonly { x: number; y: number; from: number; to: number }[]): number {
+  const around = [...lines.map(({ x, y, to }) => ({ x, y, at: to })), ...lines.map(({ x, y, from }) => ({ x: -x, y: -y, at: -from }))]
+  const corners = around.map((line, index) => {
+    const next = around[(index + 1) % around.length] ?? line
+    const cross = line.x * next.y - line.y * next.x
+    return [(line.at * next.y - next.at * line.y) / cross, (line.x * next.at - next.x * line.at) / cross] as const
+  })
+  return corners.reduce((sum, [x, y], index) => {
+    const [nextX, nextY] = corners[(index + 1) % corners.length] ?? [x, y]
+    return sum + (x * nextY - nextX * y) / 2
+  }, 0)
+}
+
+/** The flat strips of a bent sheet, one between each two columns. A box around the whole sheet would be as deep as its bend. */
+function stripsOf(geometry: BufferGeometry, { start, columns, rows }: BentSheet): Piece[] {
+  const position = geometry.getAttribute('position')
+  return Array.from({ length: columns - 1 }, (_, column) => {
+    const [low, high]: [Triple, Triple] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+    for (let row = 0; row < rows; row++) {
+      for (const index of [start + row * columns + column, start + row * columns + column + 1]) {
+        for (const axis of [0, 1, 2] as const) {
+          const value = position.getComponent(index, axis)
+          low[axis] = Math.min(low[axis], value)
+          high[axis] = Math.max(high[axis], value)
+        }
+      }
+    }
+    return { low, high, sides: [], owner: undefined }
+  })
 }
 
 /** The pieces that a builder or `joinGeometries` lists in the geometry. A geometry without a list is one piece. */
 export function piecesOf(geometry: BufferGeometry): Piece[] {
   const position = geometry.getAttribute('position')
+  const bent = geometry.userData[BENT] as readonly BentSheet[] | undefined
+  if (bent) return bent.flatMap((sheet) => stripsOf(geometry, sheet))
   const parts = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
   return parts.map(({ start, end, back, owner }) => {
     const low: Triple = [Infinity, Infinity, Infinity]
@@ -40,13 +115,16 @@ export function piecesOf(geometry: BufferGeometry): Piece[] {
         high[axis] = Math.max(high[axis], value)
       }
     }
-    if (back !== undefined) low[2] = Math.min(low[2], back)
-    return { low, high, owner }
+    const sides = sidesOf(position, start, end, low, high)
+    // A piece with an open back reaches further back than its points, so only the directions without depth fit it.
+    const isOpen = back !== undefined && back < low[2]
+    if (isOpen) low[2] = back
+    return { low, high, sides: isOpen ? sides.filter(({ direction }) => direction[2] === 0) : sides, owner }
   })
 }
 
-/** @param matrix 16 numbers, column by column, with the same scale in all directions */
-export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Readonly<Triple>): Solid {
+/** @param matrix 16 numbers, column by column. Its edges stay upright to each other */
+export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Readonly<Triple>, sides: readonly Side[] = []): Solid {
   const center: Triple = [matrix[12] ?? 0, matrix[13] ?? 0, matrix[14] ?? 0]
   const half: Triple = [0, 0, 0]
   const axes = Array.from({ length: 9 }, () => 0)
@@ -69,8 +147,48 @@ export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Read
     half,
     min: [center[0] - reach[0], center[1] - reach[1], center[2] - reach[2]],
     max: [center[0] + reach[0], center[1] + reach[1], center[2] + reach[2]],
+    sides: sides.map((side) => sideIn(matrix, side)),
   }
 }
+
+/** Brings a side from the space of its mesh into the room. The mesh can have another scale in each direction, so its slanted sides turn. */
+function sideIn(matrix: ArrayLike<number>, { direction, low, high }: Side): Side {
+  const turned: Triple = [0, 0, 0]
+  for (const axis of [0, 1, 2] as const) {
+    const edge = [0, 1, 2].map((at) => matrix[axis * 4 + at] ?? 0) as Triple
+    const square = edge[0] ** 2 + edge[1] ** 2 + edge[2] ** 2 || 1
+    for (const at of [0, 1, 2] as const) turned[at] += (direction[axis] * edge[at]) / square
+  }
+  const length = Math.hypot(...turned) || 1
+  const start = turned[0] * (matrix[12] ?? 0) + turned[1] * (matrix[13] ?? 0) + turned[2] * (matrix[14] ?? 0)
+  return { direction: [turned[0] / length, turned[1] / length, turned[2] / length], low: (start + low) / length, high: (start + high) / length }
+}
+
+/** The solid between two places of its way. The angle of one step is small, so its axes stay almost upright to each other. */
+export function between(from: Solid, to: Solid, share: number): Solid {
+  const mix = (a: number, b: number) => a + (b - a) * share
+  const mixAll = (a: Triple, b: Triple): Triple => [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])]
+  const axes = to.axes.map((value, index) => mix(from.axes[index] ?? value, value))
+  for (let axis = 0; axis < 9; axis += 3) {
+    const length = Math.hypot(axes[axis] ?? 0, axes[axis + 1] ?? 0, axes[axis + 2] ?? 0) || 1
+    for (let at = axis; at < axis + 3; at++) axes[at] = (axes[at] ?? 0) / length
+  }
+  const sides = to.sides.map((side, index): Side => {
+    const old = from.sides[index] ?? side
+    const direction = mixAll(old.direction, side.direction)
+    const length = Math.hypot(...direction) || 1
+    return { direction: [direction[0] / length, direction[1] / length, direction[2] / length], low: mix(old.low, side.low), high: mix(old.high, side.high) }
+  })
+  return { center: mixAll(from.center, to.center), axes, half: mixAll(from.half, to.half), min: mixAll(from.min, to.min), max: mixAll(from.max, to.max), sides }
+}
+
+/** The longest way of a corner between two places, or a little more. */
+export function wayBetween(from: Solid, to: Solid): number {
+  return Math.max(...([0, 1, 2] as const).map((axis) => Math.max(Math.abs(to.min[axis] - from.min[axis]), Math.abs(to.max[axis] - from.max[axis])))) * Math.sqrt(3)
+}
+
+/** The least size of a solid. */
+export const thicknessOf = ({ half }: Solid) => 2 * Math.min(...half)
 
 /**
  * The shortest way that takes two boxes apart, or a number that isn't positive when they don't touch. A thin sheet in the
@@ -102,5 +220,45 @@ export function depthBetween(a: Solid, b: Solid): number {
       if (!test(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)) return least
     }
   }
+  for (const [round, other] of [[a, b], [b, a]] as const) {
+    for (const { direction: [nx, ny, nz], low, high } of round.sides) {
+      const middle = other.center[0] * nx + other.center[1] * ny + other.center[2] * nz
+      let reach = 0
+      for (let axis = 0; axis < 3; axis++) reach += Math.abs((other.axes[axis * 3] ?? 0) * nx + (other.axes[axis * 3 + 1] ?? 0) * ny + (other.axes[axis * 3 + 2] ?? 0) * nz) * other.half[axis as 0]
+      least = Math.min(least, high - (middle - reach), middle + reach - low)
+      if (least <= 0) return least
+    }
+  }
   return least
+}
+
+/** At the start or at the end of a passage, the two things can touch. */
+const TOUCH_MM = 0.5
+
+/**
+ * The place where one thing goes through another one between two samples. Before, it is completely on one side of the other thing, and after that on its
+ * other side. Both can be as thin as paper, so the depth between them says nothing about it.
+ *
+ * @returns the two things where they are level with each other, or `null` when they don't meet there
+ */
+export function passage(fromA: Solid, a: Solid, fromB: Solid, b: Solid): [Solid, Solid] | null {
+  for (const { axes } of [a, b]) {
+    for (let axis = 0; axis < 9; axis += 3) {
+      const normal: Triple = [axes[axis] ?? 0, axes[axis + 1] ?? 0, axes[axis + 2] ?? 0]
+      const [before, after] = [apartIn(normal, fromA, fromB), apartIn(normal, a, b)]
+      if (Math.min(before.gap, after.gap) < -TOUCH_MM || Math.sign(before.way) === Math.sign(after.way)) continue
+      const share = before.way / (before.way - after.way)
+      const level: [Solid, Solid] = [between(fromA, a, share), between(fromB, b, share)]
+      if (depthBetween(...level) > 0) return level
+    }
+  }
+  return null
+}
+
+/** How far two solids are from each other in one direction: from middle to middle, and the free space between them. */
+function apartIn(normal: Triple, a: Solid, b: Solid): { way: number; gap: number } {
+  const along = (solid: Solid, axis: number) => Math.abs((solid.axes[axis * 3] ?? 0) * normal[0] + (solid.axes[axis * 3 + 1] ?? 0) * normal[1] + (solid.axes[axis * 3 + 2] ?? 0) * normal[2]) * (solid.half[axis] ?? 0)
+  const way = ([0, 1, 2] as const).reduce<number>((sum, axis) => sum + (b.center[axis] - a.center[axis]) * normal[axis], 0)
+  const reach = [0, 1, 2].reduce((sum, axis) => sum + along(a, axis) + along(b, axis), 0)
+  return { way, gap: Math.abs(way) - reach }
 }

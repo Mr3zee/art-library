@@ -15,7 +15,7 @@ import { addKnob, addRules, addScrew, at, KNOB_ROSE, knobShadow } from '../../ob
 import { barShadows } from '../../objects/plainShadow.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
-import { SOLID } from '../../solids.ts'
+import { SOLID } from '../../solidMarks.ts'
 import { frontOfPlate, hoop, softPlate } from './forms.ts'
 import { DRAWERS } from './layout.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'

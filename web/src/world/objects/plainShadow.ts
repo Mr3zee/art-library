@@ -1,7 +1,7 @@
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, LatheGeometry, Mesh, Vector2, Vector3, type BufferAttribute, type Material } from 'three'
 import { joinGeometries } from './joinGeometries.ts'
 import type { SolidPart } from './SolidBuilder.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 
 /** A box that throws the shadow of a piece. */
 export function shadowBox({ min, max }: Box3): BufferGeometry {

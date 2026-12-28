@@ -1,5 +1,6 @@
 import { Mesh, type MeshStandardMaterial } from 'three'
 import { smooth } from '../books/pose.ts'
+import { BENT, SOLID, type BentSheet } from '../solidMarks.ts'
 import { curveAt, GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
 import { LiveForm, type Patch, type Spot } from '../objects/LiveForm.ts'
 import { patchesOfLeaf, thicknessOf, type Faces } from './bookFaces.ts'
@@ -57,6 +58,9 @@ export class TurningLeaf {
     // The leaf is so near to the pages that a shadow map draws steps and dashes on it. `STANDING` shows the shade on the leaf, and the address book
     // draws the shadow on the pages below.
     this.mesh.castShadow = false
+    this.mesh.userData[SOLID] = true
+    // Its papers bend with it, so the sheet alone has the form of the leaf.
+    this.form.geometry.userData[BENT] = [{ start: 0, columns: across.length, rows: 2 }] satisfies BentSheet[]
   }
 
   /** @param isBack the patch is on a page at the left of the fold, and looks to the reader there */

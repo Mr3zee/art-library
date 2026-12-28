@@ -1,7 +1,7 @@
 import { Group, InstancedMesh, Matrix4, Mesh, type BufferGeometry } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import type { Motor } from '../springs.ts'
 import { buildCords, buildCrank, buildFlap, buildPlatform, cordTop } from './liftForm.ts'
 import type { DrawerSpace, Platform, Region } from '../books/Actor.ts'

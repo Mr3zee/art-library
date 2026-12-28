@@ -7,7 +7,7 @@ import { buildShutTabs } from '../friends/paperSlab.ts'
 import { isFront, type Quad } from '../friends/quad.ts'
 import type { TurningLeaf } from '../friends/TurningLeaf.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { BLOCK, buildBoards, buildLabel, buildRibbon, buildShut, foldDepth, LABEL, PageStack, Spine } from './bookForms.ts'
 import { planRack } from './FriendsRack.ts'
@@ -162,6 +162,7 @@ export class AddressBook implements Body {
     })
     // The board over the tabs throws their shadow.
     this.shutTabs.castShadow = false
+    this.shutTabs.userData[SOLID] = true
     this.stacks.right.userData[SOLID] = true
     this.paper = materials.bookPaper
     this.labelPaper = materials.bookLabel

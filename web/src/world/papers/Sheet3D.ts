@@ -1,7 +1,7 @@
 import { Mesh, PlaneGeometry, type Material, type Object3D } from 'three'
 import type { Materials } from '../materials/materials.ts'
 import { buildSheet, PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 
 /** The parts of a flat paper with its middle at the origin: the sheet, and the soft shadow under it. */
 export function createPaperSheet(materials: Materials, width: number, height: number, material: Material = materials.slip, thickness = PAPER_MM.slip) {

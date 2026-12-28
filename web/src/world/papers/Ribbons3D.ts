@@ -8,7 +8,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at, points } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import type { Motor } from '../springs.ts'
 
 export interface Strip {

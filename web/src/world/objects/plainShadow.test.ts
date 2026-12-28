@@ -5,7 +5,7 @@ import { buildDome } from './bellForm.ts'
 import { receiverBody } from '../rooms/films/phoneForm.ts'
 import { addKnob, at, knobShadow } from './parts.ts'
 import { coarsenShadow, coarseTriangles, shadowBox, shareShadow, turnedShadow, withPlainShadow } from './plainShadow.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 

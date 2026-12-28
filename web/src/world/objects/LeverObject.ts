@@ -18,7 +18,7 @@ import {
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { planShelving } from '../sections.ts'
 import type { Travel } from '../Travel.ts'

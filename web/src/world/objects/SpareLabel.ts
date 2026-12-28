@@ -1,7 +1,7 @@
 import { Box3, Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
-import { SOLID } from '../solids.ts'
+import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { createPaper } from './paperSheet.ts'

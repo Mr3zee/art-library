@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Matrix4 } from 'three'
-import { box, depthBetween } from './solids.ts'
+import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry } from 'three'
+import { BENT, type BentSheet } from './solidMarks.ts'
+import { box, depthBetween, passage, piecesOf, type Piece } from './solids.ts'
 
 const place = (x: number, y = 0, z = 0, turn = 0) => new Matrix4().makeRotationZ(turn).setPosition(x, y, z).elements
 
@@ -29,4 +30,42 @@ void test('a book that leans on another one only touches it', () => {
 void test('the scale of a matrix counts', () => {
   const large = box(new Matrix4().makeScale(2, 2, 2).elements, [0, 0, 0], [10, 10, 10])
   assert.deepEqual(large.max, [20, 20, 20])
+})
+
+const solidOf = (matrix: ArrayLike<number>, { low, high, sides }: Piece) => box(matrix, low, high, sides)
+
+void test('a disc ends at its rim, also in the corner of its box and with another scale in each direction', () => {
+  const [disc] = piecesOf(new CylinderGeometry(300, 300, 10, 64))
+  assert.ok(disc)
+  const pin = (x: number, z: number) => box(place(x, 0, z), [-5, -20, -5], [5, 20, 5])
+  // The corner of the box is at 283 mm to each side, and the rim on the way there at 212 mm.
+  assert.ok(depthBetween(solidOf(place(0), disc), pin(250, 250)) < 0)
+  assert.ok(depthBetween(solidOf(place(0), disc), pin(200, 200)) > 5)
+  const flat = solidOf(new Matrix4().makeScale(1, 1, 0.5).elements, disc)
+  assert.ok(depthBetween(flat, pin(250, 125)) < 0)
+  assert.ok(depthBetween(flat, pin(200, 100)) > 5)
+})
+
+void test('a part that fills its box has no more sides', () => {
+  assert.deepEqual(piecesOf(new BoxGeometry(10, 20, 30)).map(({ sides }) => sides.length), [0])
+})
+
+void test('a bent sheet has a flat box for each strip', () => {
+  const [columns, rows] = [9, 2]
+  const sheet = new PlaneGeometry(100, 50, columns - 1, rows - 1)
+  const position = sheet.getAttribute('position')
+  for (let index = 0; index < position.count; index++) position.setZ(index, 40 * (1 - (position.getX(index) / 50) ** 2))
+  sheet.userData[BENT] = [{ start: 0, columns, rows }] satisfies BentSheet[]
+  const strips = piecesOf(sheet)
+  assert.equal(strips.length, columns - 1)
+  const below = box(place(0), [-20, -20, 0], [20, 20, 20])
+  assert.ok(strips.every((strip) => depthBetween(solidOf(place(0), strip), below) < 0))
+})
+
+void test('a sheet that is on the other side of another one went through it', () => {
+  const sheet = (z: number, x = 0) => box(place(x, 0, z), [0, 0, -0.1], [100, 100, 0.1])
+  const still = sheet(0)
+  assert.ok(passage(sheet(20), sheet(-20), still, still))
+  assert.equal(passage(sheet(20), sheet(5), still, still), null, 'It stops in front of the other one.')
+  assert.equal(passage(sheet(20, 200), sheet(-20, 200), still, still), null, 'It goes past the edge of the other one.')
 })
