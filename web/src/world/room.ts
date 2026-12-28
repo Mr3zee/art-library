@@ -92,6 +92,8 @@ const BESIDE_MM = 2600
 /** The note stands completely above the first bay and not in front of the bell. */
 /** The depth of the lamp in the room, and the radius of its shade with the thick rim. All lamps have the same. */
 export const LAMP = { z: 24, radius: 62.2 }
+/** A flat thing in the hand is in front of the shade of the lamp, and so also in front of the books and of the crate. A thicker thing adds the part behind its middle. */
+export const HAND_Z = LAMP.z + LAMP.radius + 2
 /** The picture rail is this far below the upper edge of the room. */
 export const PICTURE_RAIL_MM = 18
 const NOTE_BESIDE_BELL_MM = 263

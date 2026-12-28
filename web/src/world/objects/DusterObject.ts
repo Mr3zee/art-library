@@ -19,7 +19,7 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
-import { behind, type Box, type Room } from '../room.ts'
+import { behind, HAND_Z, type Box, type Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
 import { at, lying, WALL_Z } from './parts.ts'
@@ -58,7 +58,9 @@ const TOO_NEAR_MM = 700
 const PEG = { y: 5.9, radius: 1.8, ball: 2.9, front: 6.4, lift: 2.6 }
 const RING = { y: 4, radius: 4.6, wire: 0.9 }
 const UP = new Vector3(0, 1, 0)
-const HAND_Z = 84
+/** The handle and the collar of the feathers go so far behind the middle of the duster. The feathers bend at the lamp. */
+const BEHIND_MIDDLE_MM = 5
+const DUSTER_Z = HAND_Z + BEHIND_MIDDLE_MM
 const LAY_Z = 40
 /** The shadow of the turned handle and of its metal parts leaves out details that are smaller than this. */
 const SHADOW_CELL = 2.5
@@ -320,7 +322,7 @@ export class DusterObject implements Body {
   /** The hand takes the duster. It follows the pointer from now on. */
   private take() {
     this.state = 'hand'
-    this.stayInFront(HAND_Z)
+    this.stayInFront(DUSTER_Z)
     this.angle.aim(24 * DEGREES)
     this.hideTags()
     this.motor.start(this.step)
@@ -433,7 +435,7 @@ export class DusterObject implements Body {
 
   /** The duster is at its depth, or almost, so it can go to the side. */
   private get isInFront(): boolean {
-    return this.z.value > this.depth - (this.depth > HAND_Z ? NEAR_BOOKS_MM : NEAR_DEPTH_MM)
+    return this.z.value > this.depth - (this.depth > DUSTER_Z ? NEAR_BOOKS_MM : NEAR_DEPTH_MM)
   }
 
   private stepSweep(seconds: number) {

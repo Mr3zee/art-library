@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solidMarks.ts'
-import type { Room } from '../room.ts'
+import { HAND_Z, type Room } from '../room.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
@@ -21,8 +21,6 @@ import type { SpareLabel } from './SpareLabel.ts'
 import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twineLength } from './tagRing.ts'
 import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
-/** A label in the hand is in front of the books and of the crate. */
-const HAND_Z = 84
 /** The label goes to the side when it is this far in front of the furniture, and back only this near to its place. */
 const FREE_Z = 60
 /** The label goes in front of the wheel when it is this near to its depth there. */

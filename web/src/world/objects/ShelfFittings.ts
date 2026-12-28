@@ -2,7 +2,7 @@ import type { RowView } from 'art-library-client'
 import { Group, Matrix4, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
-import type { Room } from '../room.ts'
+import { HAND_Z, type Room } from '../room.ts'
 import type { DoorLook, LabelLook } from '../rooms/RoomDescription.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -48,8 +48,6 @@ const TAPE_BEND = 0.42
 
 /** A new label comes from here. */
 const NEW_Z = 60
-/** A label in the hand is in front of the books and of the crate. */
-const HAND_Z = 82
 /** The hand holds a label almost at `HAND_Z` before it goes in front of the crate. */
 const CLEAR_MM = 1
 /** A label says why an item didn't turn for this time. */

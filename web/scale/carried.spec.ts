@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { labelOf, lift, NIGHTLY, objectOf, press, rest, restTexts, START_LIMIT, test } from './room.ts'
-import { expectSolid, type KnownContact } from './watch.ts'
+import { expectSolid } from './watch.ts'
 
 /**
  * Each thing that a reader can hold goes past each object of the room, with the check for collisions on. The room says which objects it has, so a new
@@ -14,14 +14,6 @@ const ROOMS = ['books', 'films'] as const
 /** A shelf of each room that can go, so its label comes to the ring. */
 const REMOVED: Record<RoomName, string> = { books: 'Ideas', films: 'Long evenings' }
 const RING = '[data-object="old-labels"]'
-
-/** The contacts that this test found in its first runs. */
-const KNOWN = {
-  fromRingOfFilms: [{ debt: 'D-COLLISION-5', things: /^lamp \| oldLabels$/, mostMm: 3 }],
-  atLamp: [{ debt: 'D-COLLISION-5', things: /^duster \| lamp$/, mostMm: 8 }],
-} as const satisfies Record<string, readonly KnownContact[]>
-/** The room of each known contact. */
-const knownIn = (room: RoomName, only: RoomName, known: readonly KnownContact[]) => (room === only ? known : [])
 
 const strip = (page: Page) => page.locator('.crate-strip')
 
@@ -144,7 +136,7 @@ for (const room of ROOMS) {
       await page.mouse.move(goal.x, goal.y, { steps: 8 })
       await page.mouse.up()
       await expect(page.locator(RING)).toHaveCount(0)
-    }, knownIn(room, 'films', KNOWN.fromRingOfFilms))
+    })
   })
 
   test(`the duster, an index card, and the strip of the crate touch nothing on their whole way: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
@@ -154,7 +146,7 @@ for (const room of ROOMS) {
       await press(page, 'duster')
       await carryPastAll(page, hook, () => hasDuster(page))
       await page.keyboard.press('Escape')
-    }, knownIn(room, 'films', KNOWN.atLamp))
+    })
     expect(await hasDuster(page)).toBe(false)
     const drawers = (await furnitureOf(page)).filter(({ name }) => name.startsWith('drawer-'))
     expect(drawers.length).toBeGreaterThan(0)
