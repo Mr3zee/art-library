@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
@@ -48,6 +49,8 @@ internal class CoverRepository(private val database: ServiceDatabase, private va
                     it[CoverUploads.accountId] = accountId
                     it[coverKey] = cover.key
                 }
+                // The reader wants this cover again, so it isn't one of the unused ones.
+                CoverUploads.update({ (CoverUploads.accountId eq accountId) and (CoverUploads.coverKey eq cover.key) }) { it[unusedSince] = null }
             }
         }
     }

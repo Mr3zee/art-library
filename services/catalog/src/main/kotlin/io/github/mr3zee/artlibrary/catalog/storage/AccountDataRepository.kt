@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.catalog.storage
 
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.notFound
-import io.github.mr3zee.artlibrary.catalog.cover.coverFileNames
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.and
@@ -62,25 +61,12 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
         }
     }
 
-    /**
-     * Deletes some uploads of the account, and their covers when nothing else has them. Returns `false` when no upload is left.
-     *
-     * The files go before the commit. After a crash the row is still there, so the next call completes the work.
-     */
+    /** Deletes some uploads of the account, and their covers when nothing else has them. Returns `false` when no upload is left. */
     suspend fun deleteCovers(accountId: String): Boolean = database.write {
-        exec("SELECT pg_advisory_xact_lock($COVER_LOCK)", explicitStatementType = StatementType.SELECT)
+        lockCovers()
         val keys = CoverUploads.select(CoverUploads.coverKey).where { CoverUploads.accountId eq accountId }.limit(COVER_PART)
             .map { it[CoverUploads.coverKey] }
-        for (key in keys) {
-            CoverUploads.deleteWhere { (CoverUploads.accountId eq accountId) and (coverKey eq key) }
-            val isUsed = CoverUploads.selectAll().where { CoverUploads.coverKey eq key }.limit(1).any() ||
-                Editions.select(Editions.id).where { Editions.coverKey eq key }.limit(1).any() ||
-                Records.select(Records.id).where { Records.coverKey eq key }.limit(1).any()
-            if (!isUsed) {
-                coverFileNames(key).forEach(files::deleteNow)
-                Covers.deleteWhere { Covers.key eq key }
-            }
-        }
+        for (key in keys) deleteUpload(accountId, key, files)
         keys.isNotEmpty()
     }
 
@@ -90,9 +76,6 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
 
     private companion object {
         const val PART = 1_000
-
-        /** Small, because all stores of covers wait for one part. */
-        const val COVER_PART = 20
 
         /** The creator of a manual record that stays without its account. No account has this ID. */
         const val NO_ACCOUNT = "deleted"
@@ -125,6 +108,11 @@ internal fun JdbcTransaction.requireAccountAlone(id: String) {
 
 private fun checkNotDeleted(id: String) {
     if (DeletedAccounts.selectAll().where { DeletedAccounts.accountId eq id }.any()) notFound("This account doesn't exist.")
+}
+
+/** Waits for each transaction that stores or uses a cover, and lets the next ones wait for this one. */
+internal fun JdbcTransaction.lockCovers() {
+    exec("SELECT pg_advisory_xact_lock($COVER_LOCK)", explicitStatementType = StatementType.SELECT)
 }
 
 /** Lets a deletion of covers wait for this transaction. */

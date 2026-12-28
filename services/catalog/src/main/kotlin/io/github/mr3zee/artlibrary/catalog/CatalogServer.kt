@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.catalog.core.EditionService
 import io.github.mr3zee.artlibrary.catalog.core.IsbnBatchService
 import io.github.mr3zee.artlibrary.catalog.core.RecordService
 import io.github.mr3zee.artlibrary.catalog.core.SourceQueries
+import io.github.mr3zee.artlibrary.catalog.core.UnusedCovers
 import io.github.mr3zee.artlibrary.catalog.cover.CoverConverter
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
 import io.github.mr3zee.artlibrary.catalog.cover.CoverVariants
@@ -24,6 +25,7 @@ import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.IsbnBatchRepository
 import io.github.mr3zee.artlibrary.catalog.storage.RecordRepository
+import io.github.mr3zee.artlibrary.catalog.storage.UnusedCoverRepository
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.common.closeAll
@@ -100,8 +102,10 @@ internal fun startCatalog(
             val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources.books)
             val records = RecordService(RecordRepository(database, config.maxNewRecordsPerDay), covers)
             val accountData = AccountData(AccountDataRepository(database, files))
+            val unusedCovers = UnusedCovers(UnusedCoverRepository(database, files))
             background = scope.launch {
                 launch { accountData.cleanUp() }
+                launch { unusedCovers.cleanUp() }
                 launch { coverQueue.run() }
                 launch { batches.run() }
             }

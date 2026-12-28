@@ -157,6 +157,32 @@ The catalog converts one image at a time, also for the smaller sizes. At most on
 converter, so many requests for smaller images don't delay an upload. When the conversion of an upload doesn't finish
 in 8 seconds, the answer is `RESOURCE_EXHAUSTED` (T-071).
 
+#### When an uploaded picture goes
+
+These things hold a picture:
+
+| Holder | What it means |
+|---|---|
+| A record by hand of the account that uploaded it: a book, a film, a series, or a game | The upload is in use. |
+| A record by hand that another account has too | It is one record with one creator. When the creator replaces the picture, all accounts see the new one. |
+| The copy that a friend made | It is a record of the friend with an upload of the friend: the gateway reads the picture of the owner and uploads it again. So the copy keeps its picture when the owner replaces theirs, and when the owner's account goes. |
+| An upload or a record of another account with the same bytes | The key is the hash of the bytes, so both have one file. Each account has its own row in `cover_upload`. |
+| An edition from a source with the same bytes | The file stays for the edition. |
+| An export that runs | It reads the list of the pictures first, and the pictures up to 30 minutes later. |
+| A card that isn't saved yet | Its picture is an upload, and no record has it. |
+
+The rules:
+
+- Every hour, `UnusedCovers` writes `unused_since` at each upload that no record of its account has. When a record has it again, or when it is uploaded again, the time goes away.
+- One day later, the upload goes. The day is for the export and for the card.
+- The file goes with all its sizes when no account uploaded it and no record of anybody has it.
+- A deletion of an account doesn't wait. It takes all uploads of the account at once, also the replaced ones.
+- The sweep holds the lock of the covers, so no upload and no save is in the middle. Before it deletes an upload, it checks again that no record has it.
+- A card that waits longer than a day gets 409 `COVER_NOT_FOUND`, and the app asks for the picture again.
+- A browser of the reader can keep a picture in its cache for a year, and a backup of the server has the old files.
+
+`UnusedCoversTest` has a test for each rule.
+
 Rules for the download of a cover from a source (T-069):
 
 - The address of a cover comes only from an answer of a source, never from a user. `SourceHttp` checks each one.
@@ -1265,7 +1291,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
-| `cover_upload` | Cover, account that uploaded it, and time. The copy of a friend's cover is an upload too. Two accounts can upload the same image. The export has these covers. |
+| `cover_upload` | Cover, account that uploaded it, time, and since when no record of the account has it. The copy of a friend's cover is an upload too. Two accounts can upload the same image. The export has these covers. |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 `federation` database:

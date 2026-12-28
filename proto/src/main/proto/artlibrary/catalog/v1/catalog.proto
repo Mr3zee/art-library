@@ -100,6 +100,9 @@ service CatalogService {
   //
   // The same rules apply to a cover from a source.
   //
+  // The upload goes when no manual record of the account has it for one day. The cover goes with the last upload and the last
+  // record that has it. A new upload of the same content starts the day again.
+  //
   // The service reads the size of the image from its header before it decodes the image. So a small file with
   // a very large image can't use all memory.
   //

@@ -121,13 +121,13 @@ Without a stored part, everything looks as today: the middle of the picture on a
 ## 5. Security of the upload
 
 The checks on the server are strong today: the type from the bytes, at most 2 MiB, 40 megapixels, 100 JPEG scans, no animation, and a new JPEG without metadata.
-These points come in addition. The first two are built, because no answer to a question changes them:
+These points come in addition. They are built, because no answer to a question changes them:
 
 | Point | Change |
 |---|---|
 | `POST /covers` had no limit for each account (D-M5A-1). With the table, a reader can change a picture as often as they like, and each one stays on the disk. | Built: 60 uploads at once and 2 in a second, and 500 new covers in 24 hours |
 | A photo from a phone has its place and its time in its metadata. The server removes them, but they are on the way to it. | Built: the browser draws the picture again before it sends it, with at most 2,000 pixels on the longer side, as JPEG. A browser that can't do this sends the file as it is. |
-| A replaced picture stays on the server | A new row in `docs/tech-debt.md`, unless the coordinator wants the cleanup as a part of step 1 |
+| A replaced picture stayed on the server | Built: it goes one day after the reader stopped to use it, see [Architecture](architecture.md#when-an-uploaded-picture-goes) |
 
 Each point is a commit of its own, with tests whose names say the rule.
 
