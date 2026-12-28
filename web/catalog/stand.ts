@@ -609,7 +609,7 @@ export class Stand {
   /** At rest, the words on a 3D paper have a place on the window and not on the paper, so another view needs another place. @returns puts it back */
   private placeInk(move: (place: Vector4, ratio: number) => [number, number, number, number]): () => void {
     const { materials: { ink, noteInk, plateInks }, renderer } = this.engine
-    const places = [ink, noteInk, plateInks[0]].map(({ uInkPlace }) => uInkPlace.value).filter(({ z }) => z > 0)
+    const places = [ink, noteInk, ...plateInks].map(({ uInkPlace }) => uInkPlace.value).filter(({ z }) => z > 0)
     const before = places.map((place) => place.clone())
     for (const place of places) place.set(...move(place, renderer.getPixelRatio()))
     return () => { for (const [index, place] of places.entries()) place.copy(before[index] ?? place) }

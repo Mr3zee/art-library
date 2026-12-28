@@ -34,7 +34,9 @@ import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
+import { FormLoader, formsOf } from './picture/FormLoader.ts'
 import { Picture } from './picture/Picture.ts'
+import { PicturesAhead } from './picture/PicturesAhead.ts'
 import type { Quality } from './quality.ts'
 import type { RoomDescription } from './rooms/RoomDescription.ts'
 import type { Room, Shape } from './room.ts'
@@ -248,7 +250,8 @@ export class Engine {
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
   private hasLateScripts = false
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
+  private readonly picturesAhead: PicturesAhead
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], () => this.picturesAhead.sendOne(this.standing.group), (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
@@ -292,6 +295,7 @@ export class Engine {
   constructor(renderer: WebGLRenderer, description: RoomDescription, shape: Shape, isSlow: boolean) {
     this.renderer = renderer
     this.picture = new Picture(renderer, !isSlow)
+    this.picturesAhead = new PicturesAhead(renderer)
     const compiler = new PatientCompiler(renderer)
     const shared = createSharedMaterials(renderer, tokens, isSlow, compiler)
     this.shared = shared
@@ -591,12 +595,15 @@ export class Engine {
     const scene = new Scene()
     scene.add(this.root)
     const target = this.compile(this.compiler, this.standing, scene)
-    await this.compiler.finish((share) => { this.onPrepared(share) })
+    const shaders = this.compiler.finish((share) => { this.onPrepared(share) })
+    const forms = this.loadForms(this.root, this.standing, shaders)
+    await shaders
     target.dispose()
     if (this.isDisposed) return
     performance.mark('room shaders')
     this.shared.finish()
     this.standing.finish()
+    if (!(await forms)) return
     await graphicsDone(this.renderer)
     performance.mark('room textures')
   }
@@ -1300,12 +1307,33 @@ export class Engine {
     scene.add(room.group)
     this.lightDesk(scene)
     const target = this.compile(compiler, room, scene)
-    await compiler.finish(() => undefined)
+    const shaders = compiler.finish(() => undefined)
+    const forms = this.loadForms(room.group, room, shaders)
+    await shaders
     target.dispose()
     if (this.isDisposed) return null
     room.finish()
+    if (!(await forms)) return null
     await graphicsDone(this.renderer)
     return room
+  }
+
+  /**
+   * Gives the forms of a room to the graphics card, also the ones that the window doesn't show yet and the ones of an open item. It uses the time while the shaders
+   * compile. At the start, the shutter covers the room, so the rest goes at once after that. For a room beside the current one, each part has a frame of a
+   * motion for itself.
+   *
+   * @returns `false` when the room is gone
+   */
+  private async loadForms(things: Object3D, { items }: StandingRoom, shaders: Promise<void>): Promise<boolean> {
+    let hasShaders = false
+    void shaders.then(() => { hasShaders = true })
+    await new FormLoader(this.renderer).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
+      if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
+      else if (!hasShaders) await nextTask()
+      return !this.isDisposed
+    })
+    return !this.isDisposed
   }
 
   /** A scene with a room has the light of the desk too. With another number of lights, all things need other shaders. */
@@ -2108,6 +2136,7 @@ const LONGEST_REST_MS = 4000
 const LONGEST_WARM_MS = 800
 
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
+const nextTask = () => new Promise((resolve) => { setTimeout(resolve) })
 
 /** While the next state of the library waits, the motions before it play this much faster. */
 const HURRY = 2

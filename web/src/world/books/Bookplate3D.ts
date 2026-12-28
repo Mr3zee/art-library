@@ -29,8 +29,8 @@ export class Bookplate3D {
   readonly group = new Group()
   /** Its two sides, for the collision check of the tests. */
   readonly card = new Group()
-  /** The print of the side for friends, and of the side of a hidden item. */
-  readonly inks: readonly [InkPicture, InkPicture]
+  /** One picture with both prints: the side for friends, and below it the side of a hidden item. The graphics card has a limited number of pictures. */
+  readonly ink: InkPicture
   layer: HTMLElement | null = null
   private readonly materials: Materials
   private readonly motor: Motor
@@ -50,7 +50,7 @@ export class Bookplate3D {
   constructor(materials: Materials, motor: Motor) {
     this.materials = materials
     this.motor = motor
-    this.inks = [new InkPicture(materials.plateInks[0].uInk), new InkPicture(materials.plateInks[1].uInk)]
+    this.ink = new InkPicture(materials.plateInks[0].uInk)
   }
 
   get isMoving(): boolean {
@@ -161,7 +161,7 @@ export class Bookplate3D {
 
   /** Paints the two prints for the 3D scene, see `PulledBook.paintInk`. */
   paintInk(sides: readonly [HTMLElement, HTMLElement], ratio: number) {
-    for (const index of [0, 1] as const) this.inks[index].paint(sides[index], ratio)
+    this.ink.paint(sides[0], ratio, [sides[1]])
     if (this.materials.plateInks[0].uInkShare.value > 0) this.motor.redraw()
   }
 
@@ -183,7 +183,7 @@ export class Bookplate3D {
   }
 
   forgetInk() {
-    for (const ink of this.inks) ink.forget()
+    this.ink.forget()
   }
 }
 
@@ -208,8 +208,9 @@ function createFace(width: number, height: number, sign: 1 | -1): BufferGeometry
     })
     indices.push(at, at + 1, at + 2, at, at + 2, at + 3)
   }
-  // From the lower left corner, against the clock, as the reader of this side sees it. The ink goes from -1 to 1 and from 0 to 1, see `uInkSize`.
-  add([[-x * sign, -y, z * sign], [x * sign, -y, z * sign], [x * sign, y, z * sign], [-x * sign, y, z * sign]], [0, 0, sign], 1, [[-1, 1], [1, 1], [1, 0], [-1, 0]])
+  // From the lower left corner, against the clock, as the reader of this side sees it. The ink goes from -1 to 1, and each side has its half of the height, see `uInkSize`.
+  const top = sign === 1 ? 0 : 1
+  add([[-x * sign, -y, z * sign], [x * sign, -y, z * sign], [x * sign, y, z * sign], [-x * sign, y, z * sign]], [0, 0, sign], 1, [[-1, top + 1], [1, top + 1], [1, top], [-1, top]])
   const [low, high] = sign === 1 ? [0, z] : [-z, 0]
   add([[x, -y, high], [x, -y, low], [x, y, low], [x, y, high]], [1, 0, 0], 0.9, null)
   add([[-x, -y, low], [-x, -y, high], [-x, y, high], [-x, y, low]], [-1, 0, 0], 0.9, null)

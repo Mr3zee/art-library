@@ -200,7 +200,7 @@ test('the cans of a large library keep the budgets of their room in each motion,
   const budgets = await budgetsOf(page)
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
-    expectFramesInBudgets(name, frames, budgets, 'cans')
+    expectFramesInBudgets(name, frames, budgets)
     expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
   }
 })

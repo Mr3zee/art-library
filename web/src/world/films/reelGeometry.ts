@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, ExtrudeGeometry, LatheGeometry, Path, Shape, Vector2 } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { addScrew, at, facing } from '../objects/parts.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { rounded } from '../objects/turned.ts'
@@ -25,8 +26,8 @@ const PRESSED = 0.55
 /** The three screws of the hub: their distance from the axis and their radius, in millimeters of a can with a radius of 92. */
 const SCREW = { away: 12.5, radius: 2.2 }
 
-/** The pressed plate with its five openings, below the hub and the rim. */
-function createPlate(radius: number): BufferGeometry {
+/** The outline of a plate with its five openings. */
+function plateShape(radius: number): Shape {
   const shape = new Shape().absarc(0, 0, (REEL.edge - 0.008) * radius, 0, Math.PI * 2, false)
   const step = (Math.PI * 2) / REEL.spokes
   for (let index = 0; index < REEL.spokes; index++) {
@@ -41,7 +42,16 @@ function createPlate(radius: number): BufferGeometry {
     shape.holes.push(hole)
   }
   shape.holes.push(new Path().absarc(0, 0, (REEL.hole + 0.006) * radius, 0, Math.PI * 2, true))
-  const plate = new ExtrudeGeometry(shape, { depth: FLANGE_MM - PRESSED - 0.5, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2, curveSegments: FACES / 2 })
+  return shape
+}
+
+/** The parts of one curve in the outline of a plate. */
+const CURVE = FACES / 2
+
+/** The pressed plate with its five openings, below the hub and the rim. */
+function createPlate(radius: number): BufferGeometry {
+  const step = (Math.PI * 2) / REEL.spokes
+  const plate = new ExtrudeGeometry(plateShape(radius), { depth: FLANGE_MM - PRESSED - 0.5, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2, curveSegments: CURVE })
   const [place, uv] = [plate.getAttribute('position'), plate.getAttribute('uv')]
   // The lines of the brush go along each spoke. The builder makes the picture larger, so the lines get their size here.
   for (let first = 0; first < uv.count; first += 3) {
@@ -54,11 +64,25 @@ function createPlate(radius: number): BufferGeometry {
       uv.setXY(index, (along * 10) / GRAIN_TILE.length + spoke * 0.37, (across * 5) / GRAIN_TILE.width + spoke * 0.23)
     }
   }
-  return plate
+  // three.js gives each triangle points of its own, and the soft edges need them. After that, the graphics card gets a point of several triangles only one time.
+  return mergeVertices(rounded(plate))
+}
+
+type Profile = readonly (readonly [number, number])[]
+
+/** The rolled rim of the front flange. */
+function frontRim(radius: number): Profile {
+  const [rim, edge] = [REEL.rim * radius - 0.3, REEL.edge * radius]
+  return [[edge, -FLANGE_MM], [edge, -0.6], [edge - 0.3, -0.16], [edge - 0.9, 0], [edge - 1.4, 0], [rim + 1.4, 0], [rim + 0.9, 0], [rim + 0.35, -0.12], [rim, -PRESSED - 0.02]]
+}
+
+function rearRim(radius: number): Profile {
+  const [rim, edge, rear] = [REEL.rim * radius - 0.3, REEL.edge * radius, -REEL_DEPTH]
+  return [[rim, rear + 0.3], [rim, rear], [edge - 0.6, rear], [edge, rear + 0.6], [edge, rear + FLANGE_MM - 0.6], [edge - 0.6, rear + FLANGE_MM], [rim, rear + FLANGE_MM], [rim, rear + 0.3]]
 }
 
 /** A turned part of the reel. Its lines go around the axis. */
-const turnedPart = (profile: readonly (readonly [number, number])[]) => rounded(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), FACES), NEAR)
+const turnedPart = (profile: Profile) => rounded(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), FACES), NEAR)
 
 /**
  * The metal of the reel. Its axis is Z, and its front is at Z = 0. The front flange is a pressed plate with a rolled rim and a turned hub with three
@@ -66,15 +90,15 @@ const turnedPart = (profile: readonly (readonly [number, number])[]) => rounded(
  */
 export function createReel(radius: number): BufferGeometry {
   const steel = new SolidBuilder()
-  const [rim, edge, hub, groove, hole] = [REEL.rim * radius - 0.3, REEL.edge * radius, REEL.hub * radius - 1.2, 0.195 * radius, REEL.hole * radius]
+  const [hub, groove, hole] = [REEL.hub * radius - 1.2, 0.195 * radius, REEL.hole * radius]
   const [web, low] = [-PRESSED - 0.02, -0.34]
   steel.add(createPlate(radius), at(0, 0, 0.25 - FLANGE_MM))
   // A narrow turned ring covers the place where the lines of the spokes meet.
   steel.add(turnedPart([[REEL.hub * radius + 0.3, web - 0.2], [REEL.hub * radius + 0.2, web + 0.04], [hub - 0.1, web + 0.04]]), facing(0, 0, 0))
   const rear = -REEL_DEPTH
   steel.add(createPlate(radius), at(0, 0, rear + 0.25))
-  steel.add(turnedPart([[rim, rear + 0.3], [rim, rear], [edge - 0.6, rear], [edge, rear + 0.6], [edge, rear + FLANGE_MM - 0.6], [edge - 0.6, rear + FLANGE_MM], [rim, rear + FLANGE_MM], [rim, rear + 0.3]]), facing(0, 0, 0))
-  steel.add(turnedPart([[edge, -FLANGE_MM], [edge, -0.6], [edge - 0.3, -0.16], [edge - 0.9, 0], [edge - 1.4, 0], [rim + 1.4, 0], [rim + 0.9, 0], [rim + 0.35, -0.12], [rim, web]]), facing(0, 0, 0))
+  steel.add(turnedPart(rearRim(radius)), facing(0, 0, 0))
+  steel.add(turnedPart(frontRim(radius)), facing(0, 0, 0))
   // The screws are in a shallow turned ring.
   const [inner, outer] = [SCREW.away - SCREW.radius - 1, SCREW.away + SCREW.radius + 1]
   steel.add(turnedPart([
@@ -86,6 +110,62 @@ export function createReel(radius: number): BufferGeometry {
     addScrew(steel, Math.cos(angle) * SCREW.away, Math.sin(angle) * SCREW.away, low, SCREW.radius, index * 1.3 + 0.5)
   }
   return steel.build()
+}
+
+/** A shadow doesn't show a smaller step in the outline of a rim, in millimeters. */
+const STEP_MM = 0.1
+
+/** The outline of a turned part with its rounded edges, which reach 0.2 mm over the points of its profile. */
+function outlineOf(part: BufferGeometry): Profile {
+  const points = part.getAttribute('position')
+  const angle = (index: number) => Math.atan2(points.getZ(index), points.getX(index))
+  const outline: (readonly [number, number])[] = []
+  for (let index = 0; index < points.count; index++) {
+    if (Math.abs(angle(index) - angle(0)) > 1e-4) continue
+    const point = [Math.hypot(points.getX(index), points.getZ(index)), points.getY(index)] as const
+    if (!outline.some(([x, y]) => Math.hypot(point[0] - x, point[1] - y) < 1e-3)) outline.push(point)
+  }
+  part.dispose()
+  return thinOut(outline)
+}
+
+const closed = (outline: Profile): Profile => [...outline, ...outline.slice(0, 1)]
+
+/** Leaves out each point that is on the way between its neighbors. */
+function thinOut(outline: Profile): Profile {
+  const [first, last] = [outline[0], outline.at(-1)]
+  if (!first || !last || outline.length < 3) return outline
+  const [x, y] = [last[0] - first[0], last[1] - first[1]]
+  const away = outline.map((point) => Math.abs((point[0] - first[0]) * y - (point[1] - first[1]) * x) / Math.hypot(x, y))
+  const most = away.reduce((best, value, index) => (value > (away[best] ?? 0) ? index : best), 0)
+  if ((away[most] ?? 0) <= STEP_MM) return [first, last]
+  return [...thinOut(outline.slice(0, most + 1)), ...thinOut(outline.slice(most)).slice(1)]
+}
+
+/**
+ * The forms that throw the shadow of the reel: its flanges and its hub, with their exact outlines, openings, and bevels, but without screws and turned lines. The
+ * film is only 2 mm behind the front flange, so a form with moved outlines shows there.
+ */
+export function createReelShadow(radius: number): BufferGeometry[] {
+  const [hub, hole, web] = [REEL.hub * radius - 1.2, REEL.hole * radius, -PRESSED - 0.02]
+  const ring = (profile: Profile, faces = FACES) => new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), faces).rotateX(Math.PI / 2)
+  const { holes, ...outline } = plateShape(radius).extractPoints(CURVE)
+  // An arc of an opening is a small part of a circle.
+  const sparse = (points: Vector2[]) => points.filter((_, index) => index % 4 === 0 || index === points.length - 1)
+  const shape = new Shape(outline.shape)
+  shape.holes.push(...holes.map((points) => {
+    const half = points.length / 2
+    return new Path(points.length > FACES * 1.5 ? [...sparse(points.slice(0, half)), ...sparse(points.slice(half))] : sparse(points))
+  }))
+  const plate = (back: number) => new ExtrudeGeometry(shape, { depth: FLANGE_MM - PRESSED - 0.5, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 1 }).translate(0, 0, back + 0.25)
+  return [
+    plate(-FLANGE_MM),
+    plate(-REEL_DEPTH),
+    // The front rim is open at its back, as the real one. The back of a form throws the shadow, so a closed one would throw another shadow.
+    ring(outlineOf(turnedPart(frontRim(radius)))),
+    ring(closed(outlineOf(turnedPart(rearRim(radius))))),
+    ring(closed([[hole, -FLANGE_MM], [hub, web], [hub - 0.6, 0], [hole + 0.6, 0], [hole, -0.4]]), FACES / 2),
+  ]
 }
 
 /** The film on the reel: the edges of its turns from the hub to the last one, and the outer side of the last turn. `tint` makes the turns. */

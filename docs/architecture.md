@@ -1761,6 +1761,11 @@ First picture (P-102):
 - `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
   waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
   later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
+- The forms of a room go to the graphics card before the reader sees them (`picture/FormLoader.ts`), also the ones outside the window and the ones of an open book or can.
+  Without this, three.js sends a form in the first frame that shows it. The points go in parts of about 350 kB while the shaders compile, and then the triangles. The room
+  opens as early as before. For the room beside the current one, each part has a frame of a motion for itself.
+- `picture/PicturesAhead.ts` does the same for the words on the things outside the window, one picture in each part of the idle time. A hidden thing keeps its picture for itself,
+  because the pictures have a budget.
 - Meanwhile, the library comes, and `ItemField` draws the first texts of the spines in parts of about 30 ms. The shutter
   waits for the last part.
 - The shutter also waits for the cover pictures of the books in the view, but for at most 2 seconds (`COVERS_MS` in `useShutter.ts`).
@@ -2162,7 +2167,8 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | `WHOLE_PICTURE` | 13 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `compiles` | 0 | Shaders that compile in one frame, or in one task before it |
-| `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest. An open book can have up to 45 textures (P-302), and no test checks this limit yet. The film room has 48 textures for each state of an open can or series. |
+| `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest. The film room has 48 textures. |
+| `texturesOpen` * | 45 | The room while a book is open, in each state of its papers (P-302). The film room has 48 for each state of an open can or series. |
 | `programs` of the room * | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |

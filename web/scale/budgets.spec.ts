@@ -4,7 +4,7 @@ import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
-import { type KNOWN, RAISE } from './knownExcess.ts'
+import { expectInBudget, type KNOWN, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
@@ -79,11 +79,44 @@ async function expectInBudgets(page: Page, name: string, start: () => Promise<vo
   if (await expectNoFrames(page, name, frames)) return 0
   const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
   const [stats, budgets] = [await page.evaluate(() => window.room.stats), await budgetsOf(page)]
+  const isOpen = await page.evaluate(() => window.room.engine.pulled.progress > 0)
   expectFramesInBudgets(name, frames, budgets, test)
   if (process.env['BUDGET_LOG']) console.log('after it', { frames: frames.length, commits, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
-  for (const key of isAtDesk ? (['lights', 'textBytes'] as const) : (['lights', 'textures', 'textBytes'] as const)) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
+  for (const key of isAtDesk ? (['lights', 'textBytes'] as const) : (['lights', 'textures', 'textBytes'] as const)) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(key === 'textures' && isOpen ? budgets.texturesOpen : budgets[key])
   return commits
 }
+
+// The stakeholder decided the limit for an open book (P-302). It is the most of all these states, so a new picture on a paper of the book goes over it.
+test('an open book keeps its limit of pictures in each of its states', async ({ page }) => {
+  await open(page, 2000, 0)
+  const { textures: atRest, texturesOpen } = await budgetsOf(page)
+  const book = page.locator('.page')
+  const { x, y } = await someBook(page)
+  const states: [string, () => Promise<void>][] = [
+    ['open', async () => { await page.mouse.click(x, y); await expect(book).toHaveAttribute('data-ready', 'true') }],
+    ['the note is out', () => book.getByRole('button', { name: /private note/i }).first().click()],
+    ['the note is in', () => page.keyboard.press('Escape')],
+    ['the plate is turned', () => book.locator('.bookplate').click()],
+    ['the note is out over the turned plate', () => book.getByRole('button', { name: /private note/i }).first().click()],
+    ['the note is in after the plate', () => page.keyboard.press('Escape')],
+    ['the stamps', () => book.getByRole('button', { name: 'Write a line' }).click()],
+    ['another face of the stamps', () => page.locator('.stamp-wheel').click()],
+    ['the written line', () => book.getByRole('button', { name: 'Write it down' }).click()],
+    ['the note after the line', () => book.getByRole('button', { name: /private note/i }).first().click()],
+    ['the note is back', () => page.keyboard.press('Escape')],
+    ['the stamps again', () => book.getByRole('button', { name: 'Write a line' }).click()],
+    ['the status card with the stamps', () => book.getByRole('button', { name: /^Status/ }).click()],
+  ]
+  const counts = new Map<string, number>()
+  for (const [name, start] of states) {
+    await start()
+    await rest(page)
+    counts.set(name, await page.evaluate(() => window.room.stats.textures))
+  }
+  if (process.env['BUDGET_LOG']) console.log('textures of an open book', Object.fromEntries(counts), { atRest, texturesOpen })
+  await expect(page.locator('.ribbon-card')).toHaveCount(1)
+  expectInBudget('texturesOpen', counts, texturesOpen)
+})
 
 test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
@@ -274,11 +307,33 @@ for (const { room, thing, seasons } of OPENED) {
           use('[data-object="lamp"]')
         }, { itemId, moment }), rest)
         const name = `the lamp goes ${change} at ${String(moment)}`
-        expectFramesInBudgets(name, frames, budgets, thing === 'a can' ? 'lamp' : undefined)
+        expectFramesInBudgets(name, frames, budgets)
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
         await rest(page)
       }
+    }
+  })
+}
+
+for (const room of ['books', 'films']) {
+  // The graphics card gets a form when a frame shows it for the first time, unless the room sent it before. A phone shows the smallest part of the room.
+  test(`what a window shows for the first time keeps the budgets of a frame in the room: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/?room=${room}&books=2000`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    await installRecorder(page)
+    const budgets = await budgetsOf(page)
+    const goTo = (share: number) => page.evaluate((share) => { const { rig, room } = window.room.engine; rig.goTo(room.width * share) }, share)
+    for (const [name, start] of [
+      ['a phone goes to the left end of the room', () => goTo(0)],
+      ['a phone goes to the right end of the room', () => goTo(1)],
+      ['the window gets wide', () => page.setViewportSize({ width: 1920, height: 1080 })],
+    ] as const) {
+      const { frames } = await record(page, start, rest)
+      if (!(await expectNoFrames(page, name, frames))) expectFramesInBudgets(name, frames, budgets)
     }
   })
 }

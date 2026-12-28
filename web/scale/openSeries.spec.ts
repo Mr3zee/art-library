@@ -608,10 +608,11 @@ test('the open case keeps the budgets of its room in each motion, and no shader 
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
     const { textures } = await page.evaluate(() => window.room.stats)
-    expectFramesInBudgets(name, frames, budgets, 'openCase')
+    expectFramesInBudgets(name, frames, budgets)
     texturesAfter.set(name, textures)
   }
-  expectInBudget('textures', texturesAfter, budgets.textures)
+  if (process.env['BUDGET_LOG']) console.log('textures after each motion', Object.fromEntries(texturesAfter))
+  expectInBudget('texturesOpen', texturesAfter, budgets.texturesOpen)
 })
 
 test('an open case with its card draws no frames at rest', async ({ page }) => {

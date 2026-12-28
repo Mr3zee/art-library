@@ -210,8 +210,10 @@ export interface Extension {
 export interface RoomBudgets {
   /** Each light costs time in each pixel, also a light without shadows. */
   lights: number
-  /** For the room at rest. In the film room, it is also the limit for each state of an open can or an open series. */
+  /** For the room at rest. */
   textures: number
+  /** While an item is open. Its papers have pictures of their own. */
+  texturesOpen: number
   /** Bytes of the pictures of the texts on the items. */
   textBytes: number
   /** The shaders of the whole visit. Firefox needs up to 250 ms for each of them on the first one. */

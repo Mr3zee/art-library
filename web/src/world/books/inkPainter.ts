@@ -13,20 +13,30 @@ import { restOfInk, rowsOfInk, SMEAR } from './rubbing.ts'
  * from the other memory.
  *
  * @param scale pixels of the canvas for one CSS pixel
- * @returns the place of the picture on the window. Its edges are at whole pixels of the screen.
+ * @param below more elements at the same place of the window, such as the other side of a card. The canvas has them one below the other, each one as high as `root`.
+ * @returns the place of the picture of `root` on the window. Its edges are at whole pixels of the screen.
  */
-export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: number): Rect {
+export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: number, below: readonly HTMLElement[] = []): Rect {
   const area = root.getBoundingClientRect()
   const left = Math.floor(area.left * scale)
   const top = Math.floor(area.top * scale)
-  canvas.width = Math.max(1, Math.ceil(area.right * scale) - left)
-  canvas.height = Math.max(1, Math.ceil(area.bottom * scale) - top)
+  const width = Math.max(1, Math.ceil(area.right * scale) - left)
+  const height = Math.max(1, Math.ceil(area.bottom * scale) - top)
+  canvas.width = width
+  canvas.height = height * (1 + below.length)
   const context = canvas.getContext('2d')
   if (context) {
-    context.setTransform(scale, 0, 0, scale, -left, -top)
-    paintElement(context, root, area)
+    [root, ...below].forEach((each, index) => {
+      context.save()
+      context.beginPath()
+      context.rect(0, index * height, width, height)
+      context.clip()
+      context.setTransform(scale, 0, 0, scale, -left, index * height - top)
+      paintElement(context, each, area)
+      context.restore()
+    })
   }
-  return { left: left / scale, top: top / scale, width: canvas.width / scale, height: canvas.height / scale }
+  return { left: left / scale, top: top / scale, width: width / scale, height: height / scale }
 }
 
 /** @param box the place of the element, when it is known. Each question for it can make the browser compute the layout. */

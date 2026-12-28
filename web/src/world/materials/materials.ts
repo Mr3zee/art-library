@@ -69,8 +69,9 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
   /** The two sides of the bookplate or of the label for friends. Their pictures are as large as the plate. */
-  const plateInk = { ...ink, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkSize: { value: [1, 1] as [number, number] } }
-  const plateInks: readonly [InkUniforms, InkUniforms] = [{ ...plateInk, uInk: { value: null } }, { ...plateInk, uInk: { value: null } }]
+  // One picture has both sides of the plate, one below the other.
+  const plateInk = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkSize: { value: [1, 2] as [number, number] } }
+  const plateInks: readonly [InkUniforms, InkUniforms] = [{ ...plateInk, uInkPlace: { value: new Vector4() } }, { ...plateInk, uInkPlace: { value: new Vector4() } }]
   const plateOf = (print: InkUniforms) => createSolidMaterial(
     { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
     { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: print, night },

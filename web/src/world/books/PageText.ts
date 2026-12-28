@@ -76,15 +76,15 @@ export class PageText {
     // The open note lies over the pages, so only the rubber on it covers it.
     const isNotePicture = !isReading || note.isOnItsWay || (note.isOpen ? this.isNoteCovered : this.isCovered)
     this.showOne(materials.noteInk, note.ink, note.layer, isNotePicture, isReading && !note.isOnItsWay, ratio)
-    // The two prints of a plate have the same place.
-    if (plate) this.showOne(materials.plateInks[0], plate.inks[0], plate.layer, !isReading || this.isCovered || plate.isMoving, isReading && !plate.isMoving, ratio)
+    // The two prints of a plate have the same place on the window, and one picture.
+    if (plate) for (const [side, ink] of materials.plateInks.entries()) this.showOne(ink, plate.ink, plate.layer, !isReading || this.isCovered || plate.isMoving, isReading && !plate.isMoving, ratio, { side, count: 2 })
   }
 
-  private showOne({ uInkShare, uInkPlace }: InkUniforms, { place }: InkPicture, layer: HTMLElement | null, isPicture: boolean, canRest: boolean, ratio: number) {
+  private showOne({ uInkShare, uInkPlace }: InkUniforms, { place }: InkPicture, layer: HTMLElement | null, isPicture: boolean, canRest: boolean, ratio: number, { side, count } = { side: 0, count: 1 }) {
     uInkShare.value = isPicture ? 1 : 0
     if (canRest && this.rig.isStill && place?.width === window.innerWidth && place.height === window.innerHeight) {
       const { left, top, width, height } = place.rect
-      uInkPlace.value.set(left, place.height - top - height, width, height).multiplyScalar(ratio)
+      uInkPlace.value.set(left, place.height - top - height * (count - side), width, height * count).multiplyScalar(ratio)
     } else uInkPlace.value.setZ(0)
     const text = String(isPicture)
     if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text

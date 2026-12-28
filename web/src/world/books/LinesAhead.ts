@@ -16,16 +16,19 @@ export class LinesAhead {
   private books: BookView[] = []
   private cancel: (() => void) | null = null
   private readonly chores: (() => void)[]
+  private readonly send: () => boolean
   private readonly paint: (end: number) => boolean
   private readonly plan: (context: CanvasRenderingContext2D, book: BookView) => void
 
   /**
    * @param chores work that a first motion needs one time. It comes before the lines.
+   * @param send gives one picture to the graphics card, and returns `false` when it has all of them. A picture can be large, so each one has a part for itself.
    * @param paint draws texts of the boards next to the view until the time `end`, and returns `false` when none is missing
    * @param plan finds the lines of one book
    */
-  constructor(chores: (() => void)[], paint: (end: number) => boolean, plan: (context: CanvasRenderingContext2D, book: BookView) => void) {
+  constructor(chores: (() => void)[], send: () => boolean, paint: (end: number) => boolean, plan: (context: CanvasRenderingContext2D, book: BookView) => void) {
     this.chores = chores
+    this.send = send
     this.paint = paint
     this.plan = plan
   }
@@ -56,6 +59,10 @@ export class LinesAhead {
     this.cancel = null
     const { context } = this
     if (!context) return
+    if (this.send()) {
+      this.cancel = this.wait()
+      return
+    }
     const end = performance.now() + PART_MS
     while (performance.now() < end) {
       const chore = this.chores.shift()

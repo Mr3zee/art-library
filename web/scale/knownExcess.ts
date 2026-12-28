@@ -24,10 +24,6 @@ export function expectInBudget(what: string, found: ReadonlyMap<string, number>,
 }
 
 const buffers = (debt: string, most: number): Excesses => ({ bufferBytes: { debt, most } })
-/** The first can sends the forms of all its parts at once. */
-const FIRST_CAN = buffers('D-LIGHTTABLE-5', 5_680_000)
-/** The points of the leader, in each frame of its way. */
-const LEADER = buffers('D-LIGHTTABLE-5', 1_250_000)
 
 /**
  * The motions that are over a budget of a frame today, by the test that finds them. Each value is the highest one of Firefox and WebKit, and about 20 kB more: a small
@@ -35,37 +31,13 @@ const LEADER = buffers('D-LIGHTTABLE-5', 1_250_000)
  */
 export const KNOWN = {
   room: {
-    'to the films': { ...buffers('D-FIRSTCAN-1', 11_320_000), textureBytes: { debt: 'D-FIRSTCAN-2', most: 13_600_000 }, compiles: { debt: 'D-FIRSTCAN-2', most: 4 } },
-    'back to the books': { ...buffers('D-FIRSTCAN-1', 7_950_000), textureBytes: { debt: 'D-FIRSTCAN-2', most: 16_100_000 }, compiles: { debt: 'D-FIRSTCAN-2', most: 4 } },
+    'to the films': { ...buffers('D-FIRSTCAN-1', 6_340_000), textureBytes: { debt: 'D-FIRSTCAN-2', most: 13_600_000 }, compiles: { debt: 'D-FIRSTCAN-2', most: 4 } },
+    'back to the books': { ...buffers('D-FIRSTCAN-1', 2_870_000), textureBytes: { debt: 'D-FIRSTCAN-2', most: 16_100_000 }, compiles: { debt: 'D-FIRSTCAN-2', most: 4 } },
   },
-  visit: { 'to a friend with 2,105 books': { ...buffers('D-FIRSTCAN-3', 1_270_000), compiles: { debt: 'D-FIRSTCAN-4', most: 2 } } },
-  lamp: { 'the lamp goes off at 0': FIRST_CAN, 'the lamp goes on at 0': LEADER, 'the lamp goes off at 1': LEADER, 'the lamp goes on at 1': LEADER },
+  visit: { 'to a friend with 2,105 books': { compiles: { debt: 'D-FIRSTCAN-4', most: 2 } } },
   drawers: {
     'it turns back, and it is one of a film': { textureBytes: { debt: 'D-FIRSTCAN-6', most: 11_500_000 } },
   },
-  openCan: {
-    'the can opens': FIRST_CAN,
-    'the line is written': LEADER,
-    'the statuses come': LEADER,
-    'the leader changes': LEADER,
-    'the can closes': LEADER,
-    'the can at the end of a row opens': LEADER,
-    'it closes': LEADER,
-    'a can of the wheel opens': LEADER,
-    'it closes on the wheel': LEADER,
-  },
-  openCase: { 'the can opens': FIRST_CAN },
-  cans: {
-    'a can comes to the reader': FIRST_CAN,
-    'the can goes back': LEADER,
-    'the can at the end of a row comes out': LEADER,
-    'it goes back to the end': LEADER,
-    'a can of the wheel comes to the reader': LEADER,
-    'it goes back to the wheel': LEADER,
-    'the can looks at the reader from the crate': LEADER,
-    'it goes back into the crate': LEADER,
-  },
-  filmCan: { 'a can out that shows its front': buffers('D-LIGHTTABLE-5', 1_910_000), 'its way back': LEADER },
 } satisfies Record<string, Record<string, Excesses>>
 
 /** @returns the known excesses of a motion */

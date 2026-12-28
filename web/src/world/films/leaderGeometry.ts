@@ -10,6 +10,8 @@ const CUP = 0.016
 const CURL = { length: 1.5, height: 0.05 }
 const CORNER_POINTS = 4
 const COLUMNS = 6
+/** The directions are numbers of 16 bits. This one is 1. */
+const UNIT = 32767
 const TINT = { base: 1, emulsion: 0.7, edge: 1.7 }
 
 /** A point of one piece of film. `u` is along the piece, `v` is across the film from its middle, and `side` is 1 on the face to the reader. */
@@ -19,7 +21,14 @@ interface Point { u: number; v: number; side: 1 | -1; normal: readonly [along: n
 function createPiece() {
   const points: Point[] = []
   const triangles: number[] = []
-  const add = (point: Point) => points.push(point) - 1
+  const known = new Map<string, number>()
+  /** Two triangles with the same point share it, so a frame of the way sends it once. */
+  const add = (point: Point) => {
+    const key = JSON.stringify(point)
+    const index = known.get(key) ?? points.push(point) - 1
+    known.set(key, index)
+    return index
+  }
   /** @param isSeen the triangle must look to the normal of its first point */
   const face = (...corners: [number, number, number]) => {
     const [a, b, c] = corners.map((index) => points[index]) as [Point, Point, Point]
@@ -69,12 +78,17 @@ function createPiece() {
     })
     wall({ u: 0, v: 0.5 * edge, normal: [0, edge, 0] }, { u: 1, v: 0.5 * edge, normal: [0, edge, 0] })
   }
-  return { points, triangles }
+  // The end of a piece is the start of the next one, so it has no points of its own.
+  const own = points.filter(({ u }) => u !== 1)
+  return { points: own, triangles: triangles.map((index) => {
+    const point = points[index] as Point
+    return point.u === 1 ? own.length + own.findIndex((start) => JSON.stringify(start) === JSON.stringify({ ...point, u: 0 })) : own.indexOf(point)
+  }) }
 }
 
 /**
- * The leader in the room. It is one closed ribbon with real holes. Its points change on each frame of its way, and its memory stays the same. The
- * picture and the holes stay on the film: the film goes along its way.
+ * The leader in the room. It is one closed ribbon with real holes. Its points change on each frame of its way, and its memory stays the same. A frame
+ * sends the graphics card only the points of the film that is out. The picture and the holes stay on the film: the film goes along its way.
  */
 export class LeaderGeometry extends BufferGeometry {
   private readonly piece = createPiece()
@@ -90,15 +104,17 @@ export class LeaderGeometry extends BufferGeometry {
     super()
     const { points, triangles } = this.piece
     const size = points.length
-    const cap = PIECES * size
-    const add = (name: string, itemSize: number) => {
-      const attribute = new BufferAttribute(new Float32Array((cap + 4) * itemSize), itemSize)
+    const cap = (PIECES + 1) * size
+    const add = (name: string, itemSize: number, array: Float32Array | Int16Array = new Float32Array((cap + 4) * itemSize)) => {
+      const attribute = new BufferAttribute(array, itemSize, array instanceof Int16Array)
       this.setAttribute(name, attribute)
       return attribute
     }
-    for (const name of ['position', 'normal']) add(name, 3).setUsage(DynamicDrawUsage)
+    add('position', 3).setUsage(DynamicDrawUsage)
+    // The graphics card reads four numbers of 16 bits faster than three.
+    add('normal', 4, new Int16Array((cap + 4) * 4)).setUsage(DynamicDrawUsage)
     const [uv, tint] = [add('uv', 2), add('tint', 1)]
-    for (let piece = 0; piece < PIECES; piece++) {
+    for (let piece = 0; piece <= PIECES; piece++) {
       points.forEach((point, index) => {
         uv.setXY(piece * size + index, ((piece + point.u) * PITCH) / PRINT_LENGTH, 0.5 - point.v)
         tint.setX(piece * size + index, point.tint)
@@ -139,12 +155,12 @@ export class LeaderGeometry extends BufferGeometry {
       const [x, y] = [along + turnAlong, across + turnAcross]
       const size = 1 / Math.hypot(x, y, face)
       for (const [index, axis] of (['x', 'y', 'z'] as const).entries()) {
-        places[at + index] = middle[axis] + w[axis] * wide + f[axis] * over
-        normals[at + index] = (a[axis] * x + w[axis] * y + f[axis] * face) * size
+        places[at * 3 + index] = middle[axis] + w[axis] * wide + f[axis] * over
+        normals[at * 4 + index] = Math.round((a[axis] * x + w[axis] * y + f[axis] * face) * size * UNIT)
       }
-      at += 3
+      at++
     }
-    for (let piece = 0; piece < count; piece++) {
+    for (let piece = 0; piece <= count; piece++) {
       rows.forEach((u, row) => {
         const station = stations[row]
         if (station) way.at(out - (piece + u) * PITCH * width, station)
@@ -153,9 +169,15 @@ export class LeaderGeometry extends BufferGeometry {
     }
     const first = stations[rows.indexOf(0)]
     if (first) way.at(out, first)
-    at = PIECES * points.length * 3
+    const [used, cap] = [at, (PIECES + 1) * points.length]
+    at = cap
     for (const side of [1, -1]) for (const v of [-0.5, 0.5]) put(rows.indexOf(0), v, side, 1, 0, 0, 0)
-    position.needsUpdate = normal.needsUpdate = true
+    for (const attribute of [position, normal]) {
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(0, used * attribute.itemSize)
+      attribute.addUpdateRange(cap * attribute.itemSize, 4 * attribute.itemSize)
+      attribute.needsUpdate = true
+    }
     this.setDrawRange(0, 6 + count * triangles.length)
   }
 }

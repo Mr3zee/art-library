@@ -175,7 +175,7 @@ for (const kind of KINDS) test(`the shaders of a second kind are ready before it
   for (const { name, start } of motions) {
     const { frames } = await record(page, start, rest)
     expect(frames.length, name).toBeGreaterThan(0)
-    expectFramesInBudgets(name, frames, budgets, kind === 'film can' ? 'filmCan' : undefined)
+    expectFramesInBudgets(name, frames, budgets)
   }
   expect(await madePrograms(page)).toBe(programs)
   const stats = await page.evaluate(() => window.room.stats)

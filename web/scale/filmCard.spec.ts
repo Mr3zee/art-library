@@ -369,6 +369,9 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'a stamp prints the place', run: async (page) => { await button(page, 'Cinema').click() } },
   { name: 'a stamp prints the rating', run: async (page) => { await button(page, '8 of 10').click() } },
   { name: 'the line is written', run: async (page) => { await button(page, /^Write it down/).click(); await expect(button(page, /^Change the line/).first()).toBeEnabled() } },
+  // The stamps keep a picture after the first line, so this state has the most pictures.
+  { name: 'the label turns', run: async (page) => { await page.locator('button.bookplate').click() } },
+  { name: 'the label turns back', run: async (page) => { await page.locator('button.bookplate').click() } },
   { name: 'the statuses come', run: async (page) => { await leader(page).click(); await expect(statusCard(page)).toBeVisible() } },
   { name: 'the leader changes', run: async (page) => { await statusCard(page).getByRole('button', { name: 'Watching', exact: true }).click(); await expect(statusCard(page)).toHaveCount(0) } },
   { name: 'the can closes', run: closeCan },
@@ -416,10 +419,11 @@ test('the open can keeps the budgets of its room in each motion, and no shader c
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
     const { textures } = await page.evaluate(() => window.room.stats)
-    expectFramesInBudgets(name, frames, budgets, 'openCan')
+    expectFramesInBudgets(name, frames, budgets)
     texturesAfter.set(name, textures)
   }
-  expectInBudget('textures', texturesAfter, budgets.textures)
+  if (process.env['BUDGET_LOG']) console.log('textures after each motion', Object.fromEntries(texturesAfter))
+  expectInBudget('texturesOpen', texturesAfter, budgets.texturesOpen)
 })
 
 test('an open can with its papers draws no frames at rest', async ({ page }) => {

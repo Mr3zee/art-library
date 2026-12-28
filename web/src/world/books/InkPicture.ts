@@ -8,7 +8,7 @@ export class InkPicture {
   private readonly getsSmall: boolean
   private canvas: HTMLCanvasElement | null = null
   private texture: CanvasTexture | null = null
-  /** The place of the picture on the window, and the size of the window. */
+  /** The place of the picture on the window, and the size of the window. With two sides, it is the place of each one. */
   place: { rect: Rect; width: number; height: number } | null = null
 
   /** @param getsSmall the page gets much smaller on its way, as the card of a can. Without smaller copies of the picture, its thin lines blink then. */
@@ -17,11 +17,14 @@ export class InkPicture {
     this.getsSmall = getsSmall
   }
 
-  /** @param scale pixels of the picture for one CSS pixel */
-  paint(root: HTMLElement, scale: number) {
+  /**
+   * @param scale pixels of the picture for one CSS pixel
+   * @param below the other side of a card, see `paintInk` in `inkPainter.ts`
+   */
+  paint(root: HTMLElement, scale: number, below: readonly HTMLElement[] = []) {
     this.canvas ??= document.createElement('canvas')
     const { width, height } = this.canvas
-    this.place = { rect: paintInk(root, this.canvas, scale), width: window.innerWidth, height: window.innerHeight }
+    this.place = { rect: paintInk(root, this.canvas, scale, below), width: window.innerWidth, height: window.innerHeight }
     // The texture of the graphics card can't change its size.
     if (this.canvas.width !== width || this.canvas.height !== height) this.disposeTexture()
     if (!this.texture) {
