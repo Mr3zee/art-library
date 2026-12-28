@@ -31,7 +31,9 @@ import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.json
+import io.github.mr3zee.artlibrary.gateway.recordLimits
 import io.github.mr3zee.artlibrary.gateway.signedIn
+import io.github.mr3zee.artlibrary.gateway.testConfig
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AccountService
@@ -178,6 +180,18 @@ class RecordsRoutesTest {
         assertEquals(listOf(true, false, true, false), listOf("a", "a", "b", "b").map(::isAllowed))
         time += 1.seconds
         assertEquals(listOf(true, false), listOf("a", "a").map(::isAllowed))
+    }
+
+    @Test
+    fun ownerOfTheInstanceSetsTheRateOfTheEntriesByHand() {
+        for (rate in listOf(2, 5)) {
+            val time = TestTimeSource()
+            val limits = recordLimits(testConfig.copy(recordRequestsPerSecond = rate), time)
+            fun allowed() = generateSequence { runCatching { limits.acquire("a") }.isSuccess }.takeWhile { it }.count()
+            assertEquals(60, allowed())
+            time += 1.seconds
+            assertEquals(rate, allowed())
+        }
     }
 
     @Test

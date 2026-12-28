@@ -117,5 +117,10 @@ class WebAppTest {
         assertFailsWith<StartupException> { config("GATEWAY_WEB_DIR" to parent.path) }
         assertEquals("https://a.example", config("GATEWAY_PUBLIC_URL" to "https://a.example").publicUrl)
         assertFailsWith<StartupException> { config("GATEWAY_PUBLIC_URL" to "a.example") }
+        assertEquals(2, config().recordRequestsPerSecond)
+        assertEquals(1_000, config("GATEWAY_RECORD_REQUESTS_PER_SECOND" to "1000").recordRequestsPerSecond)
+        for (wrong in listOf("0", "1001", "-1", "many")) {
+            assertFailsWith<StartupException>(wrong) { config("GATEWAY_RECORD_REQUESTS_PER_SECOND" to wrong) }
+        }
     }
 }

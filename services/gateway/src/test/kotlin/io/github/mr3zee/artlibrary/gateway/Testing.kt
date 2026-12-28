@@ -108,7 +108,7 @@ internal fun testGateway(
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     records: RecordService = unused(),
-    recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    recordRequests: AccountRequestLimits = recordLimits(config),
     coverUploads: AccountRequestLimits = AccountRequestLimits(),
     exports: ExportLimits = ExportLimits(),
     extraRoutes: Route.() -> Unit = {},

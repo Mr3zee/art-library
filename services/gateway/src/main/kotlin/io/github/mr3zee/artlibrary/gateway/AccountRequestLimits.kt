@@ -4,6 +4,10 @@ import kotlin.time.DurationUnit.SECONDS
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+/** The limit for the books, films, series, and games by hand together. */
+internal fun recordLimits(config: GatewayConfig, time: TimeSource = TimeSource.Monotonic) =
+    AccountRequestLimits(perSecond = config.recordRequestsPerSecond, time = time)
+
 /**
  * Limits the requests of each account.
  *

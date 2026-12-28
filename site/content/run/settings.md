@@ -50,7 +50,8 @@ The database reads a password only when it creates its data. For a later change,
 
 | Setting | Default | What it does |
 |---|---|---|
-| `CATALOG_MAX_NEW_RECORDS_PER_DAY` | `500` | How many books, films, series, and games together one user can write by hand in 24 hours: 1 to 100,000 |
+| `CATALOG_MAX_NEW_RECORDS_PER_DAY` | `500` | How many books, films, series, and games together one user can write by hand in 24 hours: 1 to 100,000. Books from a list of ISBNs don't count. |
+| `GATEWAY_RECORD_REQUESTS_PER_SECOND` | `2` | How many of them one user can write or change in a second, after 60 at once: 1 to 1,000 |
 
 ## Own pictures
 

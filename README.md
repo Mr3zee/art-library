@@ -132,6 +132,7 @@ The services read environment variables:
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
 | `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
 | `GATEWAY_TRUSTED_PROXIES`: the addresses and networks of your reverse proxies, with commas between them, for example `127.0.0.1,::1`. See [Reverse proxy](#reverse-proxy). | None, the gateway trusts no proxy | gateway, all-in-one |
+| `GATEWAY_RECORD_REQUESTS_PER_SECOND`: the books, films, series, and games that one user can write or change by hand in a second, after 60 at once | `2` | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |

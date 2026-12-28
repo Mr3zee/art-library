@@ -101,7 +101,7 @@ internal fun Application.gatewayModule(
     libraryAnswers: AnswerLimits = AnswerLimits(),
     visitAnswers: AnswerLimits = AnswerLimits(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
-    recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    recordRequests: AccountRequestLimits = recordLimits(config),
     coverUploads: AccountRequestLimits = AccountRequestLimits(),
     exports: ExportLimits = ExportLimits(),
 ) {

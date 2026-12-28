@@ -683,7 +683,7 @@ Rules against misuse, each with its tests:
 | The search finds records from sources and the user's own records by hand. It never finds the ones of another user, because they would show what somebody else has. | `RecordRepository.visibleTo` |
 | No answer has the creator of a record, or a hint that somebody else has it. An entry by hand always makes a new record. | `records.proto`, `RecordsRoutesTest.answerHasNoAccount` |
 | Only the creator can change a record. | `RecordService.updateManual` |
-| All routes together, with `POST` and `PUT /books/manual`: 60 requests at once and 2 in a second for each account. Above it, the answer is 429. | `AccountRequestLimits` |
+| All routes together, with `POST` and `PUT /books/manual`: 60 requests at once and 2 in a second (`GATEWAY_RECORD_REQUESTS_PER_SECOND`) for each account. Above it, the answer is 429. | `AccountRequestLimits` |
 | 500 new records in 24 hours for each account (`CATALOG_MAX_NEW_RECORDS_PER_DAY`), together with the books by hand. Above it, the answer is 429. Calls at the same time can't pass the limit together. | `requirePlaceToday` in `NewRecords.kt` |
 | No field is an address that the server reads. A poster comes only from `POST /covers`, with its limits. The rules of [Cover files](#cover-files) are for the addresses from sources, and the table has a check: a record by hand has no such address. | `SourceHttp`, `V6__films_series_games.sql` |
 
