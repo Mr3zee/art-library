@@ -24,6 +24,13 @@ export const SIDE_PAPER = { width: SIGN.side - 2 * BAR - 2, height: SIGN.height 
 const TOP = SIGN.low + SIGN.height
 /** The arm: the place of its post beside the chain, and the height of its upper end. */
 const ARM = { post: -66, top: TOP + 26, wire: 2.4 } as const
+/** The highest point of the brass above the desk top. */
+export const ARM_TOP = ARM.top + 1 + ARM.wire
+/** The arm and the chain in front of a card that passes behind them: two thin outlines, from the chain and from the desk top. */
+export const ARM_OUTLINES = [
+  { left: ARM.post - ARM.wire, right: 4, low: ARM.top - 4, high: ARM_TOP },
+  { left: -4, right: 4, low: TOP, high: ARM.top },
+] as const
 const TURN = (2 * Math.PI) / SIGN.sides
 
 /** The place of a side: the middle of the side is in front of the chain, and its front looks out. */

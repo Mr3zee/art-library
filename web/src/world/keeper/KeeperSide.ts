@@ -27,7 +27,7 @@ import { LIBRARY_CARD, type CardSpot } from './libraryCardForm.ts'
 import { linesOf } from './libraryCardText.ts'
 import { NewReadersSign } from './NewReadersSign.ts'
 import { RACK, STAMP } from './rackForm.ts'
-import { REACH, SIGN } from './signForm.ts'
+import { ARM_OUTLINES, REACH, SIGN } from './signForm.ts'
 import type { Half, Mode } from './signTurn.ts'
 
 /** What the app wants at the keeper's side. */
@@ -48,6 +48,8 @@ const [HEAD_UP, FORWARD] = [[0, 0.75], [0.12, 1]] as const
 /** From near, a paper is in the middle between the nearest depth that the camera draws and the guard of the lever, which stands so far out of the box. */
 const GUARD_OUT = 44
 
+/** The arm of the sign and its chain, on the desk top. */
+const ARM_CORNERS = ARM_OUTLINES.map(({ left, right, low, high }) => [left, right].flatMap((x) => [low, high].map((y) => ({ x: SIGN.x + x, y, z: SIGN.z }))))
 /** The box around the handle of the stamp in the rack. */
 const STAMP_CORNERS = [-7.4, 7.4].flatMap((x) => [RACK.base, RACK.base + STAMP.height].map((y) => ({ x: RACK.x + STAMP.x + x, y, z: RACK.front + STAMP.z })))
 
@@ -401,9 +403,9 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     return Math.max(this.ledger.depthBeforeDesk, Math.min(distance * NEAREST, distance * (1 - pixelsAtWall / unit)))
   }
 
-  /** The outlines on the window of the sign, the stamp, and the ledger, as far as they are in front of a depth. */
+  /** The outlines on the window of the sign with its arm, the stamp, and the ledger, as far as they are in front of a depth. */
   outlinesBefore(depth: number): Point[][] {
-    const things = [this.sign.corners(), STAMP_CORNERS, this.ledger.corners]
+    const things = [this.sign.corners(), ...ARM_CORNERS, STAMP_CORNERS, this.ledger.corners]
     return things
       .filter((corners) => Math.max(...corners.map(({ z }) => z)) + this.group.position.z > depth)
       .map((corners) => outlineOf(corners.map((corner) => this.onWindow(corner))))

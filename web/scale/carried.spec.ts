@@ -430,3 +430,57 @@ test('the sign, the card of the library, the ledger, a strip, a slip of an invit
     await expect(ledger).toHaveCount(0)
   })
 })
+
+test('the card of the library passes the signal box in each of its states, and the papers of the box touch nothing', { tag: NIGHTLY }, async ({ page }) => {
+  const open = async (query: string) => {
+    await page.goto(`/?readers=5&domain=1${query}`)
+    await page.waitForFunction(() => 'desk' in window && window.desk.keeper !== null, null, { timeout: START_LIMIT })
+    await rest(page)
+    for (const name of ['desk-call', 'keeper-key']) {
+      await press(page, name)
+      await rest(page)
+    }
+  }
+  const passBox = (state: string) => expectSolid(page, `the card with ${state}`, async () => {
+    await press(page, 'keeper-library-card')
+    await expect(page.getByRole('button', { name: 'Put back', exact: true })).toHaveCount(1)
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.library-card')).toHaveCount(0)
+  })
+  const face = page.getByRole('group', { name: 'Other libraries', exact: true })
+  const lever = page.getByRole('slider', { name: 'Who reaches this library' })
+  /** Goes near to the box, does something there, and goes back. */
+  const atBox = (name: string, action: () => Promise<void>) => expectSolid(page, name, async () => {
+    await press(page, 'keeper-signal-box')
+    await expect(lever).toBeFocused()
+    await rest(page)
+    await action()
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await expect(face).toHaveCount(0)
+  })
+  await open('')
+  await passBox('the lever at the top')
+  for (const mode of ['Listed', 'None']) {
+    await atBox(`the lever and its slip, to "${mode}"`, async () => {
+      await page.keyboard.press('ArrowDown')
+      await rest(page)
+      await page.keyboard.press('Enter')
+      await expect(lever).toHaveAttribute('aria-valuetext', mode)
+    })
+    await passBox(`the lever at "${mode}"`)
+  }
+  await atBox('the test, and its strip in the hand', async () => {
+    await face.getByRole('button', { name: 'Test the connection' }).click()
+    await expect(face.getByRole('status')).toContainText('good')
+    await rest(page)
+    await face.getByRole('button', { name: 'Read the strip' }).click()
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('group', { name: 'Strip of the last test' })).toHaveCount(0)
+  })
+  await passBox('a printed strip')
+  await open('&contactFails=1')
+  await passBox('the cloth over the box')
+})

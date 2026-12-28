@@ -425,7 +425,7 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
 **The card of the library** leans in a small block of oak behind the sign. The name and the address are large enough to read on the desk. A press brings the card to the reader: up
-behind the sign, and then over the ledger. It has two words, "Copy" for the address and "Put back". Escape puts it back too:
+behind the sign, over its brass arm, and then in front of the signal box and the ledger. It has two words, "Copy" for the address and "Put back". Escape puts it back too:
 
 | Line | Source |
 |---|---|
