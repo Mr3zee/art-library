@@ -1,6 +1,6 @@
 # The television for friends in the film room
 
-Status: steps 1 and 2 are built, and step 3 waits for answers of the stakeholder. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
+Status: steps 1 and 2 are built, and step 3 is in work. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
 cartridges replace the book "Friends".
 
 - Section 1 is for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
@@ -70,7 +70,7 @@ A reader who puts the request back without an answer finds it level with the oth
 | Remove or block a friend | Two pulls draw the film out, as for "Decline". The row closes the gap. |
 | See the own address | Take "You". "Copy the address" is on its label. |
 | Choose what friends see, see hidden things, unblock somebody | Take "You" and pull out its folded leaflet. It has "What friends see", "Only for you", and "Not welcome". |
-| Read another letter, for example a friend's new lock | A gray cartridge from the slot. Its form isn't drawn yet, see [question 1](#8-questions-for-the-stakeholder). |
+| Read another letter, for example a friend's new lock | A gray cartridge from the slot. See [the form of the letters](#the-form-of-the-letters-p-262-p-288). |
 
 ### Special cases
 
@@ -234,10 +234,10 @@ The functions are read in `friends-room.md`, `docs/product.md`, `web/src/world/f
 
 ### What follows
 
-- **No server change, no contract change, and no change of a view model is needed** for the arrival, for an answer, or for "gone in the other rooms". One answer changes `FriendsStore` once, and all rooms read the same store.
+- Except for the [opened letters](#opened-letters-on-the-server-p-263), **no server change, no contract change, and no change of a view model is needed** for the arrival, for an answer, or for "gone in the other rooms". One answer changes `FriendsStore` once, and all rooms read the same store.
 - **No change between instances is needed.** The other instance never learns that a reader has rooms with letters, and it must not. A test keeps this: the messages of `artlibrary.federation.v1` don't change.
 - Another device sees an answer at its next question to the server: at sign-in, when the page gets the focus, and every 5 minutes.
-- "Opened" is only in the memory of the page (`readIds`). It is the same in both rooms, but a reload forgets it, and another device never knows it. See [question 2](#8-questions-for-the-stakeholder).
+- "Opened" is only in the memory of the page (`readIds`). It is the same in both rooms, but a reload forgets it, and another device never knows it. P-263 changes this.
 
 ### The rule for future rooms
 
@@ -270,6 +270,115 @@ export interface FriendsDescription {
 | A new password was set with a link | Yes | Broad side |
 | Key of the instance, only for an administrator | No, it leads to the key cabinet | Broad side |
 | A kind that this version doesn't know | Yes | Broad side, with the general text |
+
+### The form of the letters (P-262, P-288)
+
+The stakeholder chose this form and these words from a sketch on pictures of the built set.
+
+| Letter | In the row | Printed word |
+|---|---|---|
+| Request | A coral paper band around the gray case | None |
+| New lock | A white paper band around the gray case | New lock |
+| An invite was used | The same | Invite used |
+| An invite isn't valid | The same | Not valid |
+| Friends exist | The same | Friends |
+| A new password | The same | Password |
+| Key of the instance | The same | Key |
+| A kind that this version doesn't know | The same | Letter |
+
+- An unopened letter stands forward, and an opened one is level.
+- The band goes around the case and not only over the top of the label. In the light of the lamp, a white stripe on a cream label is almost invisible.
+- The folded sheet has the form and the motion of the leaflet of "You". Only the two letters with key IDs have it. Its answers are on the sheet, below the two locks.
+- `friends.letter.exist.text` names "the address book beside this rack". The film room gets its own words for this letter, about the leaflet of "You".
+
+### Opened letters on the server (P-263)
+
+Today only the memory of the page knows which letters the reader opened (`readIds` in `LettersViewModel`). The server keeps it from now on, for all devices of the account and for all rooms.
+
+**Which service keeps the list**
+
+The letters come from two services: `federation` has the requests, the new locks, and the invites. `library` has the letter about friends and the time of the new password. The letter about the key comes from the settings of the instance.
+
+| Option | For it | Against it |
+|---|---|---|
+| **A list in `library` (chosen)** | One table and one place for all kinds of letters. `federation` doesn't change at all, so no message, no row of a friendship, and no time of an answer can tell a sender that a letter was opened. | `library` doesn't know when a letter ends. The app must say it. |
+| A mark on each letter, in both services | The mark goes away with its letter, in the same transaction. | Three kinds of rows in two services. The rows of a friendship are the ones that the rules of secrecy are about (P-046), so each of these rules needs a new proof. |
+
+**The table** in `library`, in a new migration:
+
+```sql
+-- The letters that the reader of an account opened. The apps make the IDs, and this service doesn't know what they mean.
+CREATE TABLE opened_letter (
+    account_id uuid        NOT NULL REFERENCES account ON DELETE CASCADE,
+    letter_id  text        NOT NULL CHECK (letter_id ~ '^[A-Za-z0-9:.-]{1,100}$'),
+    opened_at  timestamptz NOT NULL,
+    PRIMARY KEY (account_id, letter_id)
+);
+```
+
+`letter_id` is `MailLetter.id`. It has a random ID, the ID of an offered key, or a time. It has no name and no address. A lock that changes again has a new ID, so it is an unopened letter again.
+
+**The calls**
+
+| Call of the app | Call of `AccountService` | What it does |
+|---|---|---|
+| `GET /api/v1/auth/opened-letters` | `GetOpenedLetters` | Returns the IDs of the account |
+| `POST /api/v1/auth/opened-letters` with `opened` and `gone`, two lists of IDs | `ChangeOpenedLetters` | Adds `opened`, deletes `gone`, and returns the new list. An ID that is there already, or isn't there, is no error. |
+
+The account always comes from the session and never from the request.
+
+**What the reader sees**
+
+| Case | Result |
+|---|---|
+| The reader opens a letter | It counts as opened at once. The app sends the ID in the background. |
+| The call fails | Nobody sees an error, because the letter itself is safe. The app sends the ID again with its next question to the server. After a reload before that, the letter is unopened again. |
+| A reload, or a second device | The app shows the letters only after it has the list. So no letter stands forward first and then goes back. In both rooms, an opened letter is level with the others and behind the unopened ones (P-244). |
+| A second device is open at that time | It sees the change at its next question: when the page gets the focus, and every 5 minutes. A letter in the hand stays there. |
+| The list doesn't load | The letters come, and all of them are unopened, as today |
+| The first start after the update | All letters are unopened one time |
+
+**When an ID goes away**
+
+| Cause | What happens |
+|---|---|
+| The reader answers the letter or puts it away | The letter isn't in the lists of the services any more. The app sends its ID as `gone`. |
+| The sender takes the request back, the sender is removed or blocked, or the request expires | The same, at the next question of any device |
+| The account is deleted | The database deletes its rows with the account |
+| No app asks any more, or an app has a fault | An account has at most 1,000 rows. The oldest one goes away first, and its letter is unopened again. |
+
+An app must not delete the ID of a letter that it only doesn't know yet, for example one that another device opened a moment ago. So each question has an order: first the list of opened IDs, then the letters. Each letter of the list was there before the list was
+read, so when the letters come after it and all sources answered, a missing letter is really gone. When one source failed, the app sends no `gone`.
+
+**Refusals**
+
+| Case | Status | Code and reason |
+|---|---|---|
+| No session | 401 | As for each other call of the account |
+| An ID with another form | 400 | `WRONG_FORMAT` or `TOO_LONG`, with the new `ValueName.LETTER_ID` and the limit |
+| More than 1,000 IDs in one of the lists | 400 | `TOO_LONG`, with the limit |
+
+No refusal says that a letter doesn't exist: the service doesn't know the letters. So the call can't tell anybody which IDs are real.
+
+**The rules of privacy, each with a named test.** They are commits of their own, before the app uses the calls.
+
+| Rule | Test |
+|---|---|
+| Only the account gets its list. Another account of the instance, an administrator, and a friend don't. | `noOtherAccountGetsTheOpenedLetters` |
+| A call changes only the list of its own session, also with the ID of a letter of another account | `aCallChangesOnlyTheListOfItsSession` |
+| The sender of a request gets the same bytes in each answer, whether the letter is unopened or opened | `theSenderOfARequestCannotSeeThatItWasOpened` |
+| No message goes to another instance when a reader opens a letter, and the contract `artlibrary.federation.v1` has no field for it | `anOpenedLetterSendsNothingToAnotherInstance` |
+| No ID of a letter is in a log, a trace, or a metric | `noTelemetryHasTheIdOfALetter` |
+| The rows go away with the account | `theOpenedLettersGoWithTheAccount` |
+
+`ExportCompletenessTest` gets the reason "a hint of the app" for the table, as `friends_letter` has it: the letters belong to this instance, so the export doesn't have the list.
+
+**The order of the work**
+
+1. The table, the two calls, and the refusals, with the tests of `library` and `gateway`.
+2. The rules of privacy: one commit, only tests.
+3. `LettersViewModel`: the list comes first, then the letters. `LettersState.isComplete` also waits for the list. The memory gateway of the tests gets the same calls and passes the same suite.
+4. Browser tests in both rooms: a reload, and a second device.
 
 ## 5. What changes in the product
 
@@ -417,6 +526,8 @@ The gray cartridge, each kind of letter, the arrival, "answered elsewhere", and 
 Each step also updates the texts, the documents, the site, and the rows of `docs/visual-audit.md`.
 
 ## 8. Questions for the stakeholder
+
+All four have an answer: 1 is A (P-262), 2 is B (P-263), 3 is A (P-264), and 4 is A (P-265).
 
 **1. How do the other letters look in the film room?** The sketches show only a request. Other letters are longer, for example two key IDs of a new lock.
 
