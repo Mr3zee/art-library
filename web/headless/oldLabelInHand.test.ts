@@ -94,6 +94,27 @@ for (const [name, create] of [['books', createHeadlessRoom], ['films', createFil
   await room.close()
 })
 
+void test('an old label on its way to the wheel comes out in front of the counter of the lift', async () => {
+  const room = await createFilmRoom(300)
+  room.removeLastShelf()
+  await room.rest()
+  const player = createPlayer(room, 300, true)
+  const { room: { cart, floor }, objects: { lift } } = room.engine
+  const ring = await player.object('old-labels')
+  assert.ok(ring)
+  const check = room.watch()
+  await player.move(ring)
+  await player.press()
+  await player.move(room.screen(lift.region.left + 100, 550, 0))
+  await player.wait(3)
+  await player.move(room.screen((cart.left + cart.right) / 2, floor + 50, 0))
+  await player.wait(2)
+  await player.release()
+  assert.notEqual(await room.rest(), Infinity)
+  assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [])
+  await room.close()
+})
+
 for (const [name, create] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) void test(`an old label goes back past the counter of the lift, and a fast hand doesn't swing it into the floor: ${name}`, async () => {
   const room = await create(300)
   room.removeLastShelf()

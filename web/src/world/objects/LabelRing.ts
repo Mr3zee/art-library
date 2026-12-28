@@ -902,9 +902,11 @@ export class LabelRing implements Body {
     const low = Math.min(place.y + this.y.value + this.over, hand && isFree ? hand.y : place.y + this.over) - height / 2
     const depth = Math.max(HAND_Z, this.clearAt(left, right, low))
     const isBehind = place.z + this.z.value <= depth - CLEAR_MM
-    // The label comes out before it goes in front of the low counter from above or from the side.
-    const mustComeOut = isBehind && depth > Math.max(HAND_Z, this.clearAt(left, right))
     const stop = isBehind ? stopBeside(this.cart, half, from, to) : null
+    // The label comes out before it goes in front of the low counter from above or from the side. A wheel at the end of the way stands farther out than the counter.
+    const [first, last] = stop === null ? [left, right] : [Math.min(from, stop) - half, Math.max(from, stop) + half]
+    const counter = this.clearAt(first, last, low)
+    const mustComeOut = place.z + this.z.value <= counter - CLEAR_MM && counter > Math.max(HAND_Z, this.clearAt(first, last))
     this.x.aim((stop ?? to) - place.x)
     this.y.aim(hand && isFree ? hand.y - place.y - this.higher : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
