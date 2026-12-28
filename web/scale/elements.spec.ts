@@ -233,6 +233,23 @@ test('the shade that the room paints on the wall is behind its thing', async ({ 
   }
 })
 
+test('a thing on the floor has the wall of its room behind it', async ({ page }) => {
+  const onFloor = ['books-bookcase', 'books-lift', 'books-wheel', 'books-wheel-crank', 'books-crate', 'books-chair', 'films-cabinet', 'films-lift', 'films-crate', 'films-projector']
+  // The speaker stands on the cabinet, which isn't in its picture.
+  for (const id of [...onFloor, 'films-speaker']) {
+    const element = find(id)
+    await open(page, element)
+    const [shown] = element.states
+    await shown?.go?.(page)
+    await rest(page)
+    await select(page, element, shown ?? {})
+    await setGround(page, 'floor')
+    const { hasRoomWall, distance } = await page.evaluate(() => ({ hasRoomWall: window.stand.hasRoomWall, distance: window.stand.wallDistance }))
+    expect.soft(hasRoomWall, id).toBe(onFloor.includes(id))
+    expect.soft(distance, `${id} is in front of the wall`).toBeGreaterThanOrEqual(0)
+  }
+})
+
 test('the shade on the floor is the one of the room, or the one of the stand for a thing without a shade', async ({ page }) => {
   for (const [id, count] of [['books-crate', 1], ['books-chair', 1], ['books-wheel', 5], ['films-crate', 1], ['films-projector', 1], ['films-speaker', 0]] as const) {
     const element = find(id)

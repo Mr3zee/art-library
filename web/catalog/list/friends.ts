@@ -47,10 +47,10 @@ const openedLetter: Drive = async (page) => {
 /** The things and the papers for friends in the book room, and the door of a visit, which both rooms have. */
 export const FRIENDS: readonly WorldElement[] = [
   {
-    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }], motions: [],
+    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }], motions: [],
   },
   {
-    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/objects/envelopeForm.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/objects/envelopeForm.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
     states: [{ name: 'Nine letters', near: [0.5, 0.4] }, { name: 'A letter that the reader opened', url: '/?friends=1&each=0', near: [0.5, 0.4], go: openedLetter }],
     motions: [{ name: 'A letter falls down the chute', how: 'Somebody sends a friend request.', url: '/?friends=1&each=0', fit: ['objects.letters', 'objects.friendsRack'], play: (page) => page.evaluate(() => {
       window.room.requestFromMany(1)
@@ -58,7 +58,7 @@ export const FRIENDS: readonly WorldElement[] = [
     }), frames: 180 }],
   },
   {
-    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/objects/BoundBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/objects/BoundBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase', 'piece:bookcase boards'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
     states: [{ name: 'Shut', near: [0.5, 0.3] }],
     motions: [
       { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'friends') },
@@ -110,7 +110,7 @@ export const FRIENDS: readonly WorldElement[] = [
     states: [{ name: 'Nobody answers', near: [0.4, 0.6], go: nobodyAnswers }], motions: [],
   },
   {
-    ...FLAT, room: 'both', id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card', 'piece:bookcase'], fit: ['extras.name card'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
+    ...FLAT, room: 'both', id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card', 'piece:bookcase', 'piece:bookcase boards'], fit: ['extras.name card'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
   },
 ]
 

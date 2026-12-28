@@ -53,7 +53,7 @@ const toShelf: Drive = async (page) => {
 const waitsOnLift = (seasons: number, place: Drive): Drive => inTurn(written(seasons), stopsOnLift(place))
 const NEW_ONE: Pick = (items) => items.filter(({ title }) => title === NEW_FILM)
 /** The cabinet, because the counter of the lift is a part of it. */
-const LIFT = ['piece:bookcase', 'objects.lift', 'objects.drawers'] as const
+const LIFT = ['piece:bookcase', 'piece:bookcase boards', 'objects.lift', 'objects.drawers'] as const
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 /** The case of a series on the trolley. It is folded there. */
@@ -71,7 +71,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.labels[0]'], context: 'The board that carries it.', ground: 'wall',
-    states: [{ name: 'With a name' }], motions: [{ name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', 'piece:bookcase boards', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => labelOf(page, 'Late shows')) }],
+    states: [{ name: 'With a name' }], motions: [{ name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => labelOf(page, 'Late shows')) }],
   },
   {
     ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.lever'], ground: 'wall', context: 'The cabinet that carries it.',
@@ -92,11 +92,11 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [
       { name: 'A new can comes up', how: 'Write the card of a film at the orange drawer, and press "On the wishlist trolley".', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: written(), play: toTrolley },
       { name: 'A can from another device comes up', how: 'Put a film on the wishlist on another device, and come back to this page.', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], play: fromElsewhere(NEW_FILM) },
-      { name: 'The longest case goes to a shelf', how: 'Write the card of a series with 20 seasons, and choose a shelf.', parts: [...LIFT, 'piece:bookcase boards'], itemsOf: ['bookcase'], before: inTurn(written(20), word('On a shelf, not watched', NEW_CARD), (page) => page.locator(FIRST_SHELF).first().waitFor()), play: (page) => page.locator(FIRST_SHELF).first().click() },
+      { name: 'The longest case goes to a shelf', how: 'Write the card of a series with 20 seasons, and choose a shelf.', parts: LIFT, itemsOf: ['bookcase'], before: inTurn(written(20), word('On a shelf, not watched', NEW_CARD), (page) => page.locator(FIRST_SHELF).first().waitFor()), play: (page) => page.locator(FIRST_SHELF).first().click() },
     ],
   },
   {
-    ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers', 'piece:bookcase'], fit: ['objects.drawers'], context: 'The cabinet that carries them.', ground: 'wall',
+    ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.drawers'], context: 'The cabinet that carries them.', ground: 'wall',
     states: [{ name: 'One drawer, shut', fit: ['objects.drawers[3]'] }, { name: 'The orange one is open', fit: ['objects.drawers[7]'], go: pressed('drawer-7') }, { name: 'The complete row', near: [0.3, 0.5] }],
     motions: [{ name: 'A drawer opens', how: 'Press a drawer.', fit: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
   },

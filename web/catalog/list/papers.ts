@@ -184,7 +184,7 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [{ name: 'Goes into the slot, and the card of the reader comes', how: 'Write a password and push the card down into the slot. A press on its upper edge does it too.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: writePassword('a new long password'), play: clicked(CARD_EDGE) }],
   },
   {
-    ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell', 'piece:bookcase'], fit: ['objects.deskBell'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20],
+    ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.deskBell'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20],
     states: [{ name: 'At rest' }, { name: 'Under the pointer', pointer: hovered('desk-call') }], motions: [{ name: 'Rings', how: 'Press the bell.', keepsView: true, atNight: true, play: (page) => press(page, 'desk-call') }],
   },
 ]

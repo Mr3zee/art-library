@@ -88,6 +88,14 @@ void test('a thing that furniture carries has the furniture in its pictures', ()
   assert.deepEqual(wrong, [], 'Without it, the shadow of the thing falls on nothing. Write the furniture into `parts`, and the thing into `fit`.')
 })
 
+void test('a bookcase in front of the wall of its room has its back', () => {
+  const open = ELEMENTS.flatMap(({ id, ground, parts, states, motions }) => [...states, ...motions].filter((shown) => {
+    const all: readonly string[] = shown.parts ?? parts
+    return ['wall', 'floor'].includes(shown.ground ?? ground) && all.includes('piece:bookcase') && !all.includes('piece:bookcase boards')
+  }).map(({ name }) => `${id}: ${name}`))
+  assert.deepEqual(open, [], 'The boards are the back. Without them, the wall behind gets a shadow that the room never has. Add `piece:bookcase boards`.')
+})
+
 void test('the audit has one row for each element, with the same name', () => {
   assert.deepEqual([...readAudit().values()].map(({ id, name }) => `${id}: ${name}`), ELEMENTS.map(({ id, name }) => `${id}: ${name}`))
 })

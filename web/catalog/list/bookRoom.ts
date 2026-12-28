@@ -79,7 +79,7 @@ const THINNEST_BOOK = '9780140328721'
 /** The card with a found book lies in front of its drawer. */
 const found = (isbn: string): Drive => inTurn(pressed('drawer-2'), filled('ISBN, title, or author', isbn, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor())
 const waitsOnLift = (isbn: string): Drive => inTurn(found(isbn), stopsOnLift(word(ON_CART, '.catalog-card')))
-const LIFT = ['piece:bookcase', 'objects.lift', 'objects.drawers'] as const
+const LIFT = ['piece:bookcase', 'piece:bookcase boards', 'objects.lift', 'objects.drawers'] as const
 /** The picture is as large as the lift, and the cabinet goes over its edge. */
 const AT_LIFT = { parts: LIFT, fit: ['objects.lift'] } as const
 /** All new books, by their titles. */
@@ -109,7 +109,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.labels'], play: async (page, step) => {
       const [from, to] = [await objectOf(page, await label(page, 'Classics')), await objectOf(page, await label(page, 'Other worlds'))]
       await drag(page, step, from, to)
-    } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', 'piece:bookcase boards', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => label(page, 'Classics')) }],
+    } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => label(page, 'Classics')) }],
   },
   {
     ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.lever'], ground: 'wall', context: 'The bookcase that carries it.',
@@ -117,7 +117,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
   {
-    ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers', 'piece:bookcase'], fit: ['objects.drawers'], context: 'The bookcase that carries them.', ground: 'wall',
+    ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.drawers'], context: 'The bookcase that carries them.', ground: 'wall',
     states: [{ name: 'One drawer, shut', fit: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', fit: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', fit: ['objects.drawers[2]'], near: [0.5, 0.4], pointer: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
     motions: [
       { name: 'A drawer opens', how: 'Press a drawer.', fit: ['objects.drawers[2]'], play: (page) => press(page, 'drawer-2') },
@@ -180,7 +180,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       { name: 'A full tray gives its last book to the next one', how: 'Drag an unread book of the library to the start of the first tray, which is full.', url: LONG_WISHLIST, parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards'], itemsOf: ['bookcase', 'cart'], before: fillFirstTray(3), play: putOnFirstTray(true) },
       { name: 'A new tray comes between two full ones', how: 'Drag an unread book of the library to the start of the first tray. This tray and the next one are full.', url: LONG_WISHLIST, parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards'], itemsOf: ['bookcase', 'cart'], before: fillFirstTray(1), play: putOnFirstTray() },
       { name: 'A book goes to a shelf', how: 'Drag a book from the wheel to a shelf. It belongs to the library then.', parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'The Goldfinch'), await pointOf(page, 'Sapiens'), 50) } },
-      { name: 'A new book comes from the lift', how: 'Find a book with a card of a drawer, and press "On the wishlist wheel".', parts: [...WHEEL, 'piece:bookcase', 'objects.lift', 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
+      { name: 'A new book comes from the lift', how: 'Find a book with a card of a drawer, and press "On the wishlist wheel".', parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.lift', 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
       { name: 'Pushes a book of the library back', how: 'Drag a book of the library to the wheel, and let it go.', parts: [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
     ],
   },

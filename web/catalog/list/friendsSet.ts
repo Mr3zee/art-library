@@ -50,7 +50,7 @@ const takeBack: Drive = async (page) => {
 export const FRIENDS_SET: readonly WorldElement[] = [
   {
     ...FLAT, id: 'films-friends-set', name: 'Television set for friends', files: ['world/rooms/films/FriendsSet.ts', 'world/rooms/films/FriendsSetObject.ts', 'world/rooms/films/set/SetPapers.tsx', 'world/rooms/films/friendsSetForms.ts', 'world/rooms/films/TubePicture.ts', 'world/rooms/films/tube.ts'],
-    parts: [...SET, 'piece:bookcase'], fit: SET, context: 'The cabinet that it stands on.', ground: 'wall', turn: [34, 20],
+    parts: [...SET, 'piece:bookcase', 'piece:bookcase boards'], fit: SET, context: 'The cabinet that it stands on.', ground: 'wall', turn: [34, 20],
     states: [{ name: 'At rest', near: [0.25, 0.5] }, { ...NEAR, name: 'Snow after a refused visit', go: refusedVisit }],
     motions: [
       { ...NEAR, name: 'A cartridge goes into the slot', how: 'Press "Visit" on the cartridge of a friend.', before: cartridgeOf('Lee'), play: word('Visit', LABEL) },

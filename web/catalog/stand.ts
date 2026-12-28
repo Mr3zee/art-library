@@ -58,7 +58,7 @@ export interface Selection {
 
 export interface Own { parts: readonly string[]; hasItems: boolean }
 
-/** What the element stands on. `floor` is a ground below it. `wall` is the wall of the room, and `column` the front of the column between two rooms, both at their
+/** What the element stands on. `floor` is a ground below it, and the wall of the room is behind a thing on the floor of the room. `wall` is the wall of the room, and `column` the front of the column between two rooms, both at their
  * place in the room. `air` has only a wall far behind it. `none` is for the walls and the floors themselves. */
 export type Ground = 'floor' | 'wall' | 'column' | 'air' | 'none'
 
@@ -428,6 +428,11 @@ export class Stand {
     return this.contact.visible
   }
 
+  /** The wall is at the place of the one in the room, and the shadows of the element fall on it. */
+  get hasRoomWall(): boolean {
+    return this.wall.position.z === WALL_Z && this.wall.receiveShadow
+  }
+
   /** How far the wall of the stand is behind the back of the element, in millimeters. The end of a nail in the wall gives a number below 0. */
   get wallDistance(): number {
     const { bounds } = this
@@ -447,18 +452,19 @@ export class Stand {
     const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
     this.floor.visible = ground === 'floor'
     this.wall.visible = ground !== 'none'
-    // A lamp near a thing throws a large hard shadow on a wall far behind it. In the room, the furniture is there.
-    this.wall.receiveShadow = ground === 'wall' || ground === 'column'
     // The posts of the crate go through the floor of the room, and nobody sees their ends.
     const base = Math.max(min.y, this.engine.room.floor)
     for (const { geometry } of this.roomShades) geometry.dispose()
     const isOnFloor = ground === 'floor' && base - this.engine.room.floor < 1
+    const hasRoomWall = ground === 'wall' || isOnFloor
+    // A lamp near a thing throws a large hard shadow on a wall far behind it. In the room, the furniture is there.
+    this.wall.receiveShadow = hasRoomWall || ground === 'column'
     this.roomShades = ground === 'wall' ? this.findShades('wall') : isOnFloor ? this.findShades('floor') : []
     // Only a thing without a shade in the room gets the one of the stand.
     this.contact.visible = ground === 'floor' && this.roomShades.length === 0 && !this.hasOwnShade
     this.floor.position.set(middle.x, base - 0.4, middle.z)
     const far = Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM))
-    this.wall.position.set(middle.x, middle.y, ground === 'wall' ? WALL_Z : ground === 'column' ? WALL_Z + COLUMN_DEPTH : far)
+    this.wall.position.set(middle.x, middle.y, hasRoomWall ? WALL_Z : ground === 'column' ? WALL_Z + COLUMN_DEPTH : far)
     this.contact.rotation.set(-Math.PI / 2, 0, 0)
     this.contact.position.set(middle.x, base - 0.2, middle.z)
     this.contact.scale.set(width * 1.16 + 6, depth * 1.3 + 6, 1)

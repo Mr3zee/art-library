@@ -2273,7 +2273,7 @@ the tests load it, so the app has nothing of it.
 - The lights of the book room are weaker in the directions of the trays (`lightOnTrays`). A picture without the wheel has the whole light, or the outline of the
   weaker light is on the gray wall.
 - An element with the ground `wall` or `column` has the wall at its place in the room (`WALL_Z`, `COLUMN_DEPTH`), so its shadow has the size and the softness of the room.
-  The ground `floor` is right below the element, but never below the floor of the room. A wall far behind an element (`air`) gets no shadow of it. In the room, furniture is there.
+  A thing on the floor of the room has this wall behind it too. A bookcase there needs its boards in `parts`, because they are its back. The ground `floor` is right below the element, but never below the floor of the room. A wall far behind an element (`air`) gets no shadow of it. In the room, furniture is there.
 - A state under the pointer needs a thing that looks different while the pointer stays there. A thing that only swings and comes to rest has a motion.
 - A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
