@@ -154,7 +154,7 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
       const { place: ring } = scene.objects.oldLabels
       const place = scene.project(ring.x, ring.y, ring.z)
       const scale = place.scale / unit
-      return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: ring.z }
+      return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: ring.z, over: flight.over }
     }
     // A label without a shelf goes back to the spare ones, or it falls to the floor.
     const [x, y, z] = isNew ? scene.objects.spareLabel.place.toArray() : [scene.room.width / 2, -scene.room.height * 0.3, 0]
@@ -170,8 +170,8 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
     return buildParts(materials, look, unit, height / unit, tag / unit, flight)
   })
   useLayoutEffect(() => {
-    flight.goTo(isToRing)
-  }, [flight, isToRing])
+    flight.goTo(isToRing, engine)
+  }, [flight, isToRing, engine])
   useLayoutEffect(() => (isForRing ? engine?.objects.oldLabels.expect(() => { setIsRingReady(true) }) : undefined), [engine, isForRing])
 
   const root = useRef<HTMLDivElement>(null)
@@ -325,8 +325,12 @@ function placeOf(engine: Engine | null, shelfId: string | null) {
 class Flight {
   isToRing = false
 
-  goTo(isToRing: boolean) {
+  /** The way over the things in the crate, see `LabelRing.wayOver`. */
+  over: (z: number) => number = () => 0
+
+  goTo(isToRing: boolean, engine: Engine | null) {
     this.isToRing = isToRing
+    if (isToRing && engine) this.over = engine.objects.oldLabels.wayOver()
   }
 }
 

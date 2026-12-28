@@ -256,7 +256,7 @@ export class Engine {
     this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
-      if (this.papers.hasPaperBehind) this.uncover()
+      if (this.papers.hasWordsBehind) this.uncover()
     } })
     const stamps = StampTool.createBoth(this.papers.stage)
     this.stamp = stamps.rating
@@ -404,7 +404,7 @@ export class Engine {
     const { box: { left, right, top, bottom }, z } = crateFront(this.room)
     this.papers.uncover([
       ...this.field.carried.map(outlineInRoom),
-      ...(this.papers.hasPaperBehind ? [...this.field.inCrate, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
+      ...(this.papers.hasWordsBehind ? [...this.field.inCrate, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
       ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
     ])
   }
@@ -430,6 +430,7 @@ export class Engine {
     }
     duster.frontOf = () => this.field.front
     for (const thing of [duster, labels, this.objects.oldLabels]) thing.clearAt = (left: number, right: number, bottom?: number) => this.field.clearAt(left, right, bottom)
+    this.objects.oldLabels.topInCrate = (left, right) => this.field.topInCrate(left, right)
     this.field.trap = this.objects.crate.trap
     this.field.crateTop = this.objects.crate.rim
     this.field.onTrap = () => {

@@ -1542,6 +1542,12 @@ export class ItemField {
     return this.boards.clearAt(left, right, bottom)
   }
 
+  /** The upper edge of the highest item in the crate between two places. Without an item there, it is `-Infinity`. */
+  topInCrate(left: number, right: number): number {
+    const regions = [...this.actors.values()].filter(({ mode }) => mode === 'crate').map((actor) => this.regionOf(actor.pose, actor))
+    return Math.max(-Infinity, ...regions.filter((region) => region.left < right && region.right > left).map(({ top }) => top))
+  }
+
   /** The height to which a thing comes out of the crate before it goes to the reader. The counter beside the crate can be higher than the crate. */
   get crateExit(): number {
     return Math.max(this.crateTop, (this.boards.counter?.top ?? 0) + OVER_COUNTER_MM)

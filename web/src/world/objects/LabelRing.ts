@@ -7,10 +7,11 @@ import type { Room } from '../room.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
-import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'
+import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { labelPaper, labelSize } from './labelForm.ts'
+import { aboveCrate, shareAbove } from './overCrate.ts'
 import { buildSheet, createPaper, PAPER_MM } from './paperSheet.ts'
 import { buildPin } from './ringForm.ts'
 import { courseIn, freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
@@ -21,14 +22,17 @@ import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twi
 import { RIP_SECONDS, tornPose } from './tornTag.ts'
 
 /** A label in the hand is in front of the books and of the crate. */
-const HAND_Z = 82
+const HAND_Z = 84
 /** The label goes to the side when it is this far in front of the furniture, and back only this near to its place. */
 const FREE_Z = 60
 /** The label goes in front of the wheel when it is this near to its depth there. */
 const CLEAR_MM = 1
 const NEAR_MM = 1
-/** The ring comes from above the room, in front of everything. Then it goes over the end of the hook, and drops into it. */
-const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12 }
+/**
+ * The ring comes from above the room, between the back of the crate and the things on the wall. So the things in the crate can have any height. Then it goes
+ * over the end of the hook, and drops into it.
+ */
+const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12, z: CRATE.back - 28 }
 /** The empty ring hangs still for this time before it leaves, in seconds. */
 const EMPTY_SECONDS = 0.35
 /** A torn case is behind the crate at this height below the hook. */
@@ -172,6 +176,12 @@ export class LabelRing implements Body {
   onMove: () => void = () => undefined
   /** The depth in front of the furniture between two places. The low counter counts only for a thing that is lower than its top. */
   clearAt: (left: number, right: number, bottom?: number) => number = () => 0
+  /** The highest thing in the crate between two places. */
+  topInCrate: (left: number, right: number) => number = () => -Infinity
+  /** The label in the hand is so much higher over the crate than at its place, see `aboveCrate`. */
+  private higher = 0
+  /** The floor, from the hook. */
+  private readonly floor: number
   private onPose: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -183,6 +193,7 @@ export class LabelRing implements Body {
     const { box: { top }, z: front } = crateFront(room)
     this.free = freeBelow(room, { top, back: CRATE.back, front })
     this.top = room.height - this.hook.y
+    this.floor = room.floor - this.hook.y
     const half = CASE.width * 1.5
     this.box = new Box3(this.hook.clone().add(new Vector3(-half, -RING_HANG_MM, -14)), this.hook.clone().add(new Vector3(half, RING_MIDDLE, 8)))
     const pin = sparePin(room).sub(this.hook)
@@ -572,7 +583,8 @@ export class LabelRing implements Body {
   }
 
   private poseOf(one: RingCase): Pose {
-    return casePose(this.restNow(one), one.front.value, one.shown.value, this.course)
+    const pose = casePose(this.restNow(one), one.front.value, one.shown.value, this.course)
+    return { ...pose, y: pose.y + raiseOf(one.out.value, labelPaper().width, this.floor) }
   }
 
   /** The place in its fan, with the swing of the case. */
@@ -588,7 +600,7 @@ export class LabelRing implements Body {
     return {
       // The lowest case is above the room at the start.
       above: (this.top + COMES.above - this.plan.bottom) * (1 - MathUtils.smoothstep(value, 0, COMES.over)),
-      front: (HAND_Z - this.hook.z) * (1 - MathUtils.smoothstep(value, COMES.over, COMES.drops)),
+      front: (COMES.z - this.hook.z) * (1 - MathUtils.smoothstep(value, COMES.over, COMES.drops)),
     }
   }
 
@@ -650,7 +662,7 @@ export class LabelRing implements Body {
     // A label that came before its case waits at its place in the room.
     const { x: aside, y: high, z: near } = this.swinging.position
     const isWaiting = out.value === 1
-    strip.position.set(x + (isWaiting ? this.x.value - aside : 0), y + (isWaiting ? this.y.value - high : 0), z + (isWaiting ? this.z.value - near : 0))
+    strip.position.set(x + (isWaiting ? this.x.value - aside : 0), y + (isWaiting ? this.y.value + this.over - high : 0), z + (isWaiting ? this.z.value - near : 0))
     strip.rotation.z = turn
   }
 
@@ -809,7 +821,7 @@ export class LabelRing implements Body {
 
   /** Gives the newest label to a shelf. @returns its place in the room */
   take(): Vector3 {
-    const place = this.place.add(new Vector3(this.x.value, this.y.value, this.z.value))
+    const place = this.place.add(new Vector3(this.x.value, this.y.value + this.over, this.z.value))
     this.hand = null
     for (const spring of [this.x, this.y, this.z]) spring.jump(0)
     return place
@@ -845,23 +857,50 @@ export class LabelRing implements Body {
     return isMoving
   }
 
+  /** The way of a label between the ring and the front of the crate. @returns how much higher it is at a depth than on the ring */
+  wayOver(): (z: number) => number {
+    const higher = this.higherNow
+    return (z) => higher * shareAbove(z)
+  }
+
+  private get higherNow(): number {
+    const { width, height } = labelSize()
+    const { x, y } = this.place
+    return aboveCrate(this.topInCrate(x - width / 2, x + width / 2), y - height / 2)
+  }
+
+  /** The height that the depth of the label in the hand adds now. */
+  private get over(): number {
+    return this.higher * shareAbove(this.place.z + this.z.value)
+  }
+
+  /** In front of the crate, the label takes a new height for its way back. Over the crate, the height stays the same. */
+  private setHigher() {
+    const isAtPlace = this.z.value === 0
+    if (!isAtPlace && this.place.z + this.z.value < FREE_Z) return
+    const { higherNow } = this
+    if (!isAtPlace && higherNow !== this.higher) this.y.hold(this.y.value + this.higher - higherNow, this.y.velocity)
+    this.higher = higherNow
+  }
+
   private stepHand(seconds: number): boolean {
     const { hand, newest, place } = this
     if (!hand && [this.x, this.y, this.z].every(({ isAtRest, value }) => isAtRest && value === 0)) return false
     const isFree = newest?.out.value === 1
+    this.setHigher()
     // The trays of a wheel stand far in front of the shelves. The label comes out to the reader beside them before it goes there.
     const { width, height } = labelSize()
     const half = width / 2
     const [from, to] = [place.x + this.x.value, hand && isFree ? hand.x : place.x]
     const [left, right] = [Math.min(from, to) - half - BESIDE_MM, Math.max(from, to) + half + BESIDE_MM]
-    const low = Math.min(place.y + this.y.value, hand && isFree ? hand.y : place.y) - height / 2
+    const low = Math.min(place.y + this.y.value + this.over, hand && isFree ? hand.y : place.y + this.over) - height / 2
     const depth = Math.max(HAND_Z, this.clearAt(left, right, low))
     const isBehind = place.z + this.z.value <= depth - CLEAR_MM
     // The label comes out before it goes in front of the low counter from above or from the side.
     const mustComeOut = isBehind && depth > Math.max(HAND_Z, this.clearAt(left, right))
     const stop = isBehind ? stopBeside(this.cart, half, from, to) : null
     this.x.aim((stop ?? to) - place.x)
-    this.y.aim(hand && isFree ? hand.y - place.y : 0)
+    this.y.aim(hand && isFree ? hand.y - place.y - this.higher : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
     this.z.aim((hand && isFree) || isAside ? depth - place.z : 0)
     const isInFront = this.z.value > FREE_Z - place.z && !mustComeOut

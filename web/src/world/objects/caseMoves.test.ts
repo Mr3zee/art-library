@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
 import { SoftSpring } from '../springs.ts'
 import { CARD, CASE, CASE_END } from './caseForm.ts'
-import { cardPose, casePose, COURSES, labelPose, LOOSE, restOf, uncovered, type Pose } from './caseMoves.ts'
+import { cardPose, casePose, COURSES, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { planCases, RING_CASES, RING_LOW } from './ringPlan.ts'
 import { createRoom } from '../room.ts'
 import { layOutFilmRoom } from '../rooms/films/layout.ts'
@@ -15,6 +15,7 @@ const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/war
 Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false }) } })
 
 const LABEL_MM = 93
+const LABEL_HIGH_MM = 14.4
 /** The free wall below the hook in the room of the books. */
 const FREE = 250
 const rests = planCases(RING_CASES, FREE).places.map(restOf)
@@ -124,6 +125,19 @@ void test('the chosen case and its card stay beside the reading wheel and above 
       assert.ok(hook.x + right < side - 5, `${at}: ${(side - hook.x - right).toFixed(1)} mm to the wheel`)
       const low = hook.y + Math.min(...corners.map(({ y }) => y))
       assert.ok(low > room.floor, `${at}: ${(low - room.floor).toFixed(1)} mm to the floor`)
+    }
+  }
+})
+
+void test('a label that comes out of its case stays above the floor', () => {
+  for (const [name, room] of [['books', createRoom(SHAPE, tokens, BOOK_WHEEL)], ['films', layOutFilmRoom(SHAPE, tokens)]] as const) {
+    const floor = room.floor - hookOf(room).y
+    for (let step = 0; step <= 200; step++) {
+      const out = step / 200
+      const pose = casePose(rests[0], 1, 0, courseIn(room))
+      const { y, turn } = labelPose({ ...pose, y: pose.y + raiseOf(out, LABEL_MM, floor) }, out, LABEL_MM)
+      const low = y - (Math.abs(Math.sin(turn)) * LABEL_MM + Math.abs(Math.cos(turn)) * LABEL_HIGH_MM) / 2
+      assert.ok(low > floor, `${name}, ${String(out)}: ${(low - floor).toFixed(1)} mm`)
     }
   }
 })

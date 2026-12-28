@@ -17,18 +17,7 @@ const RING = '[data-object="old-labels"]'
 
 /** The contacts that this test found in its first runs. */
 const KNOWN = {
-  overCrate: [
-    { debt: 'D-COLLISION-4', things: /^book .* \| oldLabels$/, mostMm: 25 },
-    { debt: 'D-COLLISION-4', things: /^book .* \| paper label-editor$/, mostMm: 38 },
-  ],
-  fromRing: [
-    { debt: 'D-COLLISION-4', things: /^crate \| oldLabels$/, mostMm: 2 },
-  ],
-  fromRingOfFilms: [
-    { debt: 'D-COLLISION-4', things: /^book .* \| oldLabels$/, mostMm: 55 },
-    { debt: 'D-COLLISION-4', things: /^floor \| oldLabels$/, mostMm: 8 },
-    { debt: 'D-COLLISION-5', things: /^lamp \| oldLabels$/, mostMm: 3 },
-  ],
+  fromRingOfFilms: [{ debt: 'D-COLLISION-5', things: /^lamp \| oldLabels$/, mostMm: 3 }],
   atLamp: [{ debt: 'D-COLLISION-5', things: /^duster \| lamp$/, mostMm: 8 }],
   atCabinet: [{ debt: 'D-COLLISION-6', things: /^(doors|drawers) \| paper catalog-(guide|results)$/, mostMm: 2.5 }],
 } as const satisfies Record<string, readonly KnownContact[]>
@@ -138,7 +127,7 @@ for (const room of ROOMS) {
       await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
       await page.locator('.targets').getByRole('button').first().press('Enter')
       await expect(page.locator('.label-editor')).toHaveCount(0)
-    }, knownIn(room, 'films', KNOWN.overCrate))
+    })
     await expect(page.locator(RING)).toHaveCount(1)
     const ring = await objectOf(page, 'old-labels')
     await expectSolid(page, 'the reader looks at the old label', async () => {
@@ -156,7 +145,7 @@ for (const room of ROOMS) {
       await page.mouse.move(goal.x, goal.y, { steps: 8 })
       await page.mouse.up()
       await expect(page.locator(RING)).toHaveCount(0)
-    }, [...KNOWN.fromRing, ...knownIn(room, 'films', KNOWN.fromRingOfFilms)])
+    }, knownIn(room, 'films', KNOWN.fromRingOfFilms))
   })
 
   test(`the duster, an index card, and the strip of the crate touch nothing on their whole way: ${room}`, { tag: NIGHTLY }, async ({ page }) => {

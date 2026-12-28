@@ -94,4 +94,17 @@ export function labelPose(pose: Pose, out: number, length: number): Pose {
   return { ...mixPose({ ...inCase, turn: inCase.turn - Math.PI / 2 }, LOOSE, smooth(0.66, 1, out)), z: mix(inCase.z, LOOSE.z, smooth(0.58, 0.72, out)) }
 }
 
+/** A label below its open case is so far above the floor. */
+const FLOOR_AIR = 5
+
+/**
+ * The hand holds an upright case higher while its label slides out below it, if the floor is near. The twine has the length for it.
+ *
+ * @param out see `labelPose` @param floor the floor, from the origin of the ring
+ */
+export function raiseOf(out: number, length: number, floor: number): number {
+  const lowest = RING_LOW - FRONT.twine + CASE_END - AIR - length
+  return Math.max(0, floor + FLOOR_AIR - lowest) * smooth(0, 0.4, out) * (1 - smooth(0.8, 1, out))
+}
+
 export const restOf = ({ x, y, z, turn }: CasePlace): Pose => ({ x, y, z, turn })

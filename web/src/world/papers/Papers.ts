@@ -20,6 +20,8 @@ export interface ScreenPose {
   z: number
   /** The paper lies down on its way home until it looks so high, in parts of its height. So a high sheet goes into a low envelope. */
   flat?: number
+  /** The paper goes so much higher at a depth, in millimeters, until it goes across the window. So it passes over the things in front of its home. */
+  over?: (z: number) => number
   /**
    * The paper is in a pocket or in slits, and only this upper part of its height is out of them. `x` and `y` are the middle of this part. The paper
    * first slides up out of the pocket, and then it comes to the reader.
@@ -133,6 +135,11 @@ export class Papers {
   /** Papers are behind the things of the room, so the things hide their words. */
   get hasPaperBehind(): boolean {
     return [...this.papers].some((paper) => paper.isBehind)
+  }
+
+  /** Things in the crate can hide the words of a paper. */
+  get hasWordsBehind(): boolean {
+    return this.hasPaperBehind || [...this.papers].some((paper) => paper.isOverCrate)
   }
 
   /** Something waits for the front. */
@@ -266,6 +273,8 @@ export class Paper {
   private isInPocket = false
   /** It stands behind other things of the room when it is at its home. */
   isFromBehind = false
+  /** It goes over the things in the crate and down behind them, see `ScreenPose.over`. */
+  isOverCrate = false
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -447,6 +456,7 @@ export class Paper {
     const { value } = this.way
     const { peek, behind } = start
     this.isFromBehind = behind !== undefined
+    this.isOverCrate = start.over !== undefined && value < 1
     const isSliding = peek !== undefined && value < SLID
     const { across, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : peek === undefined ? value : isSliding ? 0 : value >= 1 ? value : smooth(SLID, 1, value), deep: null }
     const share = nearer(across, start.scale)
@@ -464,16 +474,18 @@ export class Paper {
     const shown = peek === undefined ? 1 : peek + (1 - peek) * smooth(0, SLID, value)
     // The mouth of the pocket stays where it is.
     const startY = peek === undefined ? start.y : start.y + half * start.scale * (1 + peek - 2 * shown)
+    const paperZ = (drawn?.z ?? start.z + (z - start.z) * depthShare) + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0)
+    const higher = start.over ? start.over(paperZ) * Math.max(0, 1 - across) * pixelsAt(this.stage, paperZ) : 0
     const y = drawn ? drawn.y : stands
       ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value + sink) * rise - half * scale
-      : mix(startY, to.y)
+      : mix(startY, to.y) - higher
     const angle = mix(start.angle, tilt)
     // Exactly 0 at both ends, because the paper is still only without a turn. The cards of a drawer stand close together, so they come up straight.
     const lean = !isLevel && !stands && !drawn && across > 0 && across < 1 ? LEAN * Math.sin(Math.PI * across) : 0
     const turn = (this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI) + lean - (drawn?.tilt ?? 0)
     const flat = Math.max(0.01, mix(start.flat ?? 1, 1))
     const high = Math.cos(turn) * flat
-    placeOnScreen(this.group, this.stage, x, y, (drawn?.z ?? start.z + (z - start.z) * depthShare) + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
+    placeOnScreen(this.group, this.stage, x, y, paperZ, unit * scale)
     // A paper that turns over comes to the reader, so its edge and the thread of a card don't touch the things behind it.
     const depth = this.group.position.z + (drawn ? 0 : 1) * (half / unit + (stands ? THREAD : 0)) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
@@ -526,6 +538,9 @@ function cutAt(below: number, { width, height }: Rect, angle: number): string {
   const corners = [[-FAR, below], [FAR, below], [FAR, below - 2 * FAR], [-FAR, below - 2 * FAR]] as const
   return `polygon(${corners.map(([x, y]) => `${(x * cos + y * sin + width / 2).toFixed(1)}px ${(y * cos - x * sin + height / 2).toFixed(1)}px`).join(', ')})`
 }
+
+/** CSS pixels for one millimeter at a depth. */
+const pixelsAt = ({ pointAt }: PaperStage, z: number) => 1 / ((pointAt(1, 0, z).x - pointAt(0, 0, z).x) / window.innerWidth)
 
 /** Puts an object at a depth under a point of the window. @param unit CSS pixels for one unit of the object */
 export function placeOnScreen(object: Object3D, stage: PaperStage, x: number, y: number, z: number, unit: number) {
