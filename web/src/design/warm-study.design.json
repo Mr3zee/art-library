@@ -70,6 +70,7 @@
     "color.focus": "#ffd98a",
     "light.glow": 0.4,
     "light.reading-dim": 0.74,
+    "light.desk-dim": 0.5,
     "light.bounce": 0.22,
     "light.sway": 26,
     "light.lamp": 4.4,

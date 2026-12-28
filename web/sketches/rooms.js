@@ -2,7 +2,7 @@
 import { Color, CylinderGeometry, Group, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, TorusGeometry } from 'three'
 import { tokens } from '../src/design/design.ts'
 import { createSolidMaterial, createShelfShadow } from '../src/world/materials/solidMaterial.ts'
-import { buildBoards, buildCart, buildCartBoards, buildCase, buildRoom } from '../src/world/objects/furniture.ts'
+import * as furniture from '../src/world/objects/furniture.ts'
 import { addFrame, addKnob, WALL_Z } from '../src/world/objects/parts.ts'
 import { planCart } from '../src/world/objects/plans.ts'
 import { createBodies, createLamp } from './bookRoom.js'
@@ -11,6 +11,9 @@ import { createRoom } from '../src/world/room.ts'
 import { Travel } from '../src/world/Travel.ts'
 import * as P from './paint.js'
 import { S, matter, measured, mesh, solid, texture } from './things.js'
+
+/** The reading wheel took the place of the cart, so the product doesn't have the last two functions any more. A sketch with a cart needs a commit from before b41a5e07. */
+const { buildBoards, buildCase, buildRoom, buildCart, buildCartBoards } = furniture
 
 export const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }
 export const PITCH = 1369 + 560

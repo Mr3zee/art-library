@@ -114,6 +114,8 @@ export const tokenSchema = {
   'color.focus': color,
   'light.glow': number('ratio', 0, 0.8),
   'light.reading-dim': number('ratio', 0.3, 0.95),
+  /** How much darker the room behind the front desk is by day, from 0 to 1. The desk has its own lamp. */
+  'light.desk-dim': number('ratio', 0, 0.8),
   'light.bounce': number('ratio', 0, 0.6),
   'light.sway': number('mm', 0, 80),
 

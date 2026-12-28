@@ -608,7 +608,12 @@ export class Engine {
     this.isInFrame = false
     const nearness = Math.max(this.pulled.progress, this.friends.nearness)
     this.objects.lamp.comeNear(nearness)
-    const dim = nearness ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
+    const { night } = this.objects.lamp
+    const behindThing = nearness ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * night)
+    // At night, the room is dark enough for the desk. When the lamp of the room changes, the veil goes or comes with its light.
+    const behindDesk = this.rig.deskShare * tokens['light.desk-dim'] * (1 - night)
+    // One veil for both, so a thing that opens at the desk doesn't make the room dark twice.
+    const dim = Math.max(behindThing, behindDesk)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())

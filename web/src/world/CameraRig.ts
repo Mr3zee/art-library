@@ -52,6 +52,8 @@ export class CameraRig {
   private readonly back = new Spring(0, 0.1, tokens['motion.camera'])
   /** How far the desk comes up from its place below the window. */
   private readonly lift = new Spring(0, 0.1, tokens['motion.camera'])
+  /** From 0 at the library to 1 at the desk. It has the motion of the camera, so the room gets dark while the desk comes up. */
+  private readonly atDesk = new Spring(0, 0.001, tokens['motion.camera'])
   /** The reader looks at the desk, so the camera doesn't move to the side. */
   private isHeld = false
   /** The camera is near a thing on the wall, or on its way there. The framing waits for the way back. */
@@ -109,12 +111,17 @@ export class CameraRig {
   }
 
   get isStill(): boolean {
-    return !this.way && this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest
+    return !this.way && this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest && this.atDesk.isAtRest
   }
 
   /** How far the desk is behind its usual place in front of the camera. */
   get leanedBack(): number {
     return this.back.value
+  }
+
+  /** The part of the way to the desk that is over. It stays 1 in each view at the desk. */
+  get deskShare(): number {
+    return Math.max(0, Math.min(1, this.atDesk.value))
   }
 
   get deskLift(): number {
@@ -176,7 +183,7 @@ export class CameraRig {
     clearTimeout(this.timer)
     this.isHeld = isDesk
     const x = this.framing ? nearestStop(this.framing, this.x.target) : this.x.target
-    for (const [spring, value] of [[this.x, x], [this.rise, rise], [this.lift, lift], [this.shift, shift], [this.back, back]] as const) {
+    for (const [spring, value] of [[this.x, x], [this.rise, rise], [this.lift, lift], [this.shift, shift], [this.back, back], [this.atDesk, Number(isDesk)]] as const) {
       // A new size moves the camera to the side as it does without the desk.
       if (isInstant && spring !== this.x) spring.jump(value)
       else spring.aim(value)
@@ -215,7 +222,7 @@ export class CameraRig {
   }
 
   private get isDeskDown(): boolean {
-    return [this.rise, this.lift, this.shift, this.back].every(({ isAtRest, value }) => isAtRest && value === 0)
+    return [this.rise, this.lift, this.shift, this.back, this.atDesk].every(({ isAtRest, value }) => isAtRest && value === 0)
   }
 
   /** From 0 at the usual place to 1 near the thing on the wall. */
@@ -341,7 +348,7 @@ export class CameraRig {
     const isZooming = this.size.step(seconds)
     const isRisen = this.rise.step(seconds)
     const isShifting = this.shift.step(seconds)
-    const isLeaning = [this.back.step(seconds), this.lift.step(seconds)].includes(true)
+    const isLeaning = [this.back.step(seconds), this.lift.step(seconds), this.atDesk.step(seconds)].includes(true)
     const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
     // The way back is over.
     if (!isMoving && !this.near) this.nearHeight = 0
