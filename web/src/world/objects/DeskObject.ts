@@ -1,4 +1,4 @@
-import { Box3, Group, Matrix4, Mesh, PlaneGeometry, PointLight, Shape, ShapeGeometry, BufferAttribute, Vector3, type BufferGeometry, type Material } from 'three'
+import { Box3, Group, Matrix4, Mesh, PlaneGeometry, PointLight, Shape, ShapeGeometry, BufferAttribute, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
@@ -130,7 +130,7 @@ export class DeskObject implements Body {
   private readonly listShade = new Mesh(new PlaneGeometry(LIST.width - 0.8, 1, 1, 2))
   /** The same shadow on the felt. It stays below the desk top. */
   private readonly feltShade: Mesh
-  private readonly paints: Record<'ebonite' | 'ink' | 'cork' | 'glass', Material> = { ebonite: createEbonite(true), ink: createInk(), cork: createCork(), glass: createGlass() }
+  private readonly paints = { ebonite: createEbonite(true), ink: createInk(), cork: createCork(), glass: createGlass() }
   /** What the closed drawer hides. */
   private readonly inside = new Group()
   private readonly materials: SharedMaterials
@@ -288,11 +288,10 @@ export class DeskObject implements Body {
 
   /** @param density pixels for one millimeter */
   print(density: number) {
-    this.sheet?.texture.dispose()
-    this.plate?.texture.dispose()
+    this.release()
     for (const mesh of this.printed) {
       mesh.geometry.dispose()
-      this.drawer.remove(mesh)
+      mesh.removeFromParent()
     }
     const { deskLabel, deskPlate, deskBrass } = this.materials
     const text = t('desk.drawer.label')
@@ -309,8 +308,15 @@ export class DeskObject implements Body {
     for (const material of [deskLabel, deskPlate]) material.needsUpdate = true
     const words = new Mesh(plateFace(width, height, PLATE.round - PLATE.bevel), deskPlate)
     words.applyMatrix4(this.platePose.multiply(at(0, SLIDE.plate / 2, PLATE.depth + 0.02)))
-    this.printed = [label, words, new Mesh(frame.build(), deskBrass)]
-    this.drawer.add(...this.printed)
+    const holder = new Mesh(frame.build(), deskBrass)
+    this.printed = [label, words, holder]
+    this.drawer.add(label, holder)
+    this.inside.add(words)
+  }
+
+  /** Frees the pictures of the desk on the graphics card. Their canvases stay, so three.js uploads them again when the desk comes. */
+  private release() {
+    for (const picture of [this.sheet?.texture, this.plate?.texture, this.paints.cork.map]) picture?.dispose()
   }
 
   setPlan(plan: DeskPlan) {
@@ -330,6 +336,7 @@ export class DeskObject implements Body {
     const edge = this.project(x, y, z + DESK.back).y
     // The things on the desk top come into the view before its back edge.
     const isInView = !isAway && Math.min(edge, ...this.standing.map((thing) => this.project(x, y + thing.height, z + thing.z).y)) < window.innerHeight
+    if (this.edge !== null && !isInView) this.release()
     this.edge = isInView ? edge : null
     // In the library view, nothing of the desk costs a draw call.
     this.furniture.visible = isInView
@@ -456,7 +463,11 @@ export class DeskObject implements Body {
     const { isFree } = this
     // The catch lets go first, and then the weight pulls. On a walk to the right, the thing on the rail stays beside the card.
     const isLetGo = this.rail.step(seconds, isFree && walk.wanted < 0)
-    if (walk.step(seconds, isFree && (isLetGo || walk.x !== 0))) this.onWalk(walk.x)
+    if (walk.step(seconds, isFree && (isLetGo || walk.x !== 0))) {
+      this.onWalk(walk.x)
+      // The label and the cork are at the card. A picture that is still in the view comes back with the next frame.
+      if (!walk.isMoving && !walk.isHome) this.release()
+    }
     // The slot must be in front of the reader before a card comes up.
     cards.isSlotTaken = !walk.isHome || [...guests].some((guest) => guest.holdsCards)
     cards.step(seconds)
@@ -487,7 +498,10 @@ export class DeskObject implements Body {
     this.rail.apply()
     const slide = this.slide.value
     this.drawer.position.z = slide * DRAWER.travel
-    this.inside.visible = this.feltShade.visible = slide > 0
+    const isShut = slide === 0
+    // Nobody sees the plate of the slide in the shut drawer.
+    if (isShut && this.inside.visible) this.plate?.texture.dispose()
+    this.inside.visible = this.feltShade.visible = !isShut
     this.shadeList()
     this.drawerShade.visible = slide > 0.02
     this.drawerShade.scale.y = Math.max(0.01, slide)
@@ -664,8 +678,7 @@ export class DeskObject implements Body {
 
   dispose() {
     this.motor.stop(this.step)
-    this.sheet?.texture.dispose()
-    this.plate?.texture.dispose()
+    this.release()
     this.light.dispose()
     for (const paint of Object.values(this.paints)) paint.dispose()
     this.group.traverse((object) => {

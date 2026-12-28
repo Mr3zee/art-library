@@ -214,6 +214,7 @@ export interface Extension {
 export interface RoomBudgets {
   /** Each light costs time in each pixel, also a light without shadows. */
   lights: number
+  /** For the room at rest. In the film room, it is also the limit for each state of an open can or an open series. */
   textures: number
   /** Bytes of the pictures of the texts on the items. */
   textBytes: number

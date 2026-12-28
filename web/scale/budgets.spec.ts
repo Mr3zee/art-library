@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { visitDesk } from './deskVisit.ts'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
@@ -38,7 +39,7 @@ const MAX_COMMITS = 30
 /** What the page does between an input and the first frame after it. */
 const INPUT_BUDGETS = { commits: 5, layoutReads: 230 }
 
-test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
+test('no motion goes over the budgets of a frame, and the room at rest keeps its own', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.addInitScript(countPrograms)
   await open(page, BOOKS, 'full')
@@ -110,42 +111,10 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
     { name: 'the desk with the sign', isAtDesk: true, start: () => press(page, 'desk-call') },
     { name: 'to the figures', isAtDesk: true, start: () => press(page, 'rooms-sign') },
     { name: 'the second room opens', isAtDesk: true, start: async () => { await press(page, 'rooms-films'); await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null) } },
-    // The desk keeps its pictures after it went down, so the test below compares the textures.
-    { name: 'the desk goes away', isAtDesk: true, start: () => page.keyboard.press('Escape') },
+    { name: 'back from the figures', isAtDesk: true, start: () => page.keyboard.press('Escape') },
+    { name: 'the desk goes away', start: () => page.keyboard.press('Escape') },
   ]
   for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, { ...limits, test: 'figures' })
-})
-
-test('the figures of the rooms leave no picture behind for an open can', async ({ page }) => {
-  await page.goto('/?books=200&room=films')
-  await page.waitForFunction(() => 'room' in window && window.room.engine.description.id === 'films' && window.room.engine.extras.has('rooms'), null, { timeout: START_LIMIT })
-  await rest(page)
-  const goAway = async () => { await page.keyboard.press('Escape'); await rest(page) }
-  /** The textures while a can is open, after the desk went down. */
-  const withOpenCan = async () => {
-    expect(await page.evaluate(() => window.room.engine.objects.desk.edge), 'The desk is still in the view.').toBeNull()
-    const can = await page.evaluate(() => window.room.books.find((each) => each.area === 'bookcase' && each.mode === 'shelf' && !window.room.engine.field.bookOf(each.itemId)?.case && each.top > 0 && each.bottom < innerHeight && each.left > 0 && each.right < innerWidth))
-    if (!can) throw new Error('There is no can.')
-    await page.mouse.click((can.left + can.right) / 2, (can.top + can.bottom) / 2)
-    await page.locator('.film-page[data-ready="true"]').waitFor()
-    await rest(page)
-    const { textures } = await page.evaluate(() => window.room.stats)
-    await goAway()
-    return textures
-  }
-  await press(page, 'desk-call')
-  await rest(page)
-  await goAway()
-  const afterDesk = await withOpenCan()
-  await press(page, 'desk-call')
-  await rest(page)
-  await press(page, 'rooms-sign')
-  await rest(page)
-  await goAway()
-  if (await page.evaluate(() => window.room.engine.objects.desk.edge !== null)) await goAway()
-  const afterFigures = await withOpenCan()
-  if (process.env['BUDGET_LOG']) console.log('textures with an open can', { afterDesk, afterFigures })
-  expect(afterFigures).toBeLessThanOrEqual(afterDesk)
 })
 
 test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
@@ -227,6 +196,41 @@ test('no frame of the letters goes over the budgets', { tag: NIGHTLY }, async ({
   ]
   for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
 })
+
+for (const room of ['books', 'films']) {
+  test(`the desk leaves no picture behind in the room of the ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?room=${room}&books=2000`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    const texturesNow = () => page.evaluate(() => window.room.stats.textures)
+    /** The textures while a book or a can is open. */
+    const whileOpen = async () => {
+      await page.mouse.move(3, 3)
+      const { x, y } = await someBook(page)
+      await page.mouse.click(x, y)
+      await page.locator('.page[data-ready="true"], .film-page[data-ready="true"]').waitFor()
+      await rest(page)
+      const textures = await texturesNow()
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
+      await rest(page)
+      return textures
+    }
+    const open = await whileOpen()
+    const atRest = await texturesNow()
+    const visited = await visitDesk(page)
+    if (process.env['BUDGET_LOG']) console.log(room, { atRest, open }, Object.fromEntries(visited))
+    expect(visited.get('the card of the desk'), 'The desk has no picture of its own, so this test proves nothing.').toBeGreaterThan(atRest)
+    expect(visited.get('the figures of the rooms'), 'The figures have no picture of their own, so this test proves nothing.').toBeGreaterThan(atRest)
+    expect.soft(await texturesNow(), 'The room at rest').toBe(atRest)
+    expect.soft(await whileOpen(), 'An open thing').toBe(open)
+    // The pictures go to the graphics card again.
+    await installRecorder(page)
+    await expectInBudgets(page, 'the desk comes again', () => press(page, 'desk-call'), { isAtDesk: true })
+    await expectInBudgets(page, 'the keeper’s side comes again', () => press(page, 'keeper-key'), { isAtDesk: true })
+  })
+}
 
 /** The moments of the opening in which the lamp changes: 0 is the first frame, 1 is a thing in front of the reader, and 2 is an open one. */
 const MOMENTS = [0, 1] as const

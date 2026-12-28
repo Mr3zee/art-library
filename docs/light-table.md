@@ -189,7 +189,8 @@ Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and t
 | Both cases of a long series | 192 | 630,331 | 47 |
 
 - The room at rest has 42 textures, and 43 after a line was written.
-- After the first use of the telephone, the card of the desk keeps 4 more textures. Then a can opens with 51. The tests of the budgets don't have this state yet.
+- The desk has textures of its own while the reader is there: 46 in the room with the card, 47 with the open drawer, and 49 at the keeper's side (D-LIGHTTABLE-6). When it goes below the window, they leave the graphics card, so a can
+  opens with the same number as before. The tests of the budgets visit the desk first (`visitDesk`).
 - With the lift, the television, and the wheel, the room has 153 draw calls at rest, and 205 with 792,094 triangles when the lamp changes.
 
 What the table costs is an estimate:
@@ -205,8 +206,11 @@ What the table costs is an estimate:
 - **Triangles:** less than 5,000 for the table, so about 765,000 without the wheel.
 - **Shaders:** 0. The glass is a bright material that the room has.
 - **At rest, the table costs nothing.** The room builds it when it is used, and takes it apart after its way back.
+- **The table throws one shadow:** its fixed parts share one coarse form for it from the start, as the projector and the trolley do.
 - **The moving brass parts are one mesh:** the bars, the window, and its corner, with `PartsMesh`, as in the television.
 - **No limit moves.** Measure again when the wheel is on main, before step 4.
+- **Numbers of the branch of the film wheel**, with the shared shadows, before its landing: at rest 136 draw calls, 502,972 triangles, and 42 textures. A line is written with 171 and
+  719,978. The deciding frame is a can that opens while the lamp changes: 197 and 794,030, so 5,970 triangles are left. A long series with the lamp has 211 draw calls of 215.
 - **The lamp** that changes while a thing opens has almost no space below the limits: a can has 797,627 of 800,000 triangles, without the table. So the table and a change of the lamp never come together.
 
 ### The shared texture

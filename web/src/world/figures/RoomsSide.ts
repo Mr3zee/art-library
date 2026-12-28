@@ -54,6 +54,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   private readonly engine: Engine
   private stops: readonly number[] = [FIGURE_PLACE.x]
   private outside: number = FIGURE_PLACE.x
+  private wasAtKeeper = false
   private state: RoomsState = { isAtRooms: false, order: FIGURES, opened: FIGURES, isFirst: false }
   private isHere = false
   /** The part of the first choice that runs. The figures come when no card is in front of their place. */
@@ -321,7 +322,11 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   readonly show = () => {
     this.group.position.copy(this.desk.group.position)
     const isInView = (this.isHere || this.first !== null) && this.desk.edge !== null
-    if (this.group.visible && !isInView) this.figures.release()
+    // The sign has the picture of the figures. At the keeper's side, both are out of the view.
+    const { walk } = this.desk
+    const isAtKeeper = walk.x < 0 && !walk.isMoving
+    if ((this.group.visible && !isInView) || (isAtKeeper && !this.wasAtKeeper)) this.figures.release()
+    this.wasAtKeeper = isAtKeeper
     this.group.visible = isInView
     this.sign.group.visible = this.isHere
   }

@@ -79,6 +79,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   /** The place of the board in the last step. */
   private boardWas: number | null = null
   private isSliding = false
+  /** The card slot was in front of the reader in the last step. */
+  private wasAtCard = true
   private state: KeeperState = { isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }
 
   constructor(engine: Engine) {
@@ -249,14 +251,26 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.group.position.copy(desk.group.position)
     this.box.setAbove(view.height)
     this.ledger.place({ ...view, y: camera.position.y }, desk.group.position)
+    if (desk.walk.isHome && !this.wasAtCard) this.release()
+    this.wasAtCard = desk.walk.isHome
     if (key.way.value > 0) desk.rail.carry({ left: key.boardX - KEY_PLACE.halfWidth, right: key.boardX + KEY_PLACE.halfWidth })
   }
 
   /** The keeper's side goes along with the desk top. */
   place() {
     this.group.position.copy(this.desk.group.position)
-    this.group.visible = this.desk.edge !== null
+    const isInView = this.desk.edge !== null
+    if (this.group.visible && !isInView) this.release()
+    this.group.visible = isInView
     this.group.updateMatrixWorld()
+  }
+
+  /**
+   * Frees the pictures of the keeper's side on the graphics card, as the desk does it: when the reader is back at the card, and when the desk goes. The tag
+   * of the key also stands beside the card, so the next frame uploads its small picture again.
+   */
+  private release() {
+    for (const thing of [this.key.tag, this.ledger, this.sign, this.card, this.box]) thing.release()
   }
 
   print(density: number) {

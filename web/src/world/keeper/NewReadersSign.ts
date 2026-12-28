@@ -88,7 +88,7 @@ export class NewReadersSign {
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.density = density
-    this.sheet?.texture.dispose()
+    this.release()
     const sheet = new TextSheet(MODES.map((mode) => ({ text: signText(this.mode === null ? null : mode), ...SIDE_PAPER, size: LETTER, font: 'font.typewriter', lines: 2 })), density * SHARPNESS)
     this.sheet = sheet
     this.paper.map = sheet.texture
@@ -98,8 +98,13 @@ export class NewReadersSign {
     this.group.rotation.y = -this.body.value * SIXTH
   }
 
-  dispose() {
+  /** Frees the picture on the graphics card. The next drawing uploads it again. */
+  release() {
     this.sheet?.texture.dispose()
+  }
+
+  dispose() {
+    this.release()
     this.paper.dispose()
     for (const mesh of this.group.children) if (mesh instanceof Mesh) (mesh as Mesh).geometry.dispose()
   }

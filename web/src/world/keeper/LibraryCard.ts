@@ -68,7 +68,7 @@ export class LibraryCard {
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.density = density
-    this.sheet?.texture.dispose()
+    this.release()
     const { width, height } = LIBRARY_CARD
     const blank: PaperText = { text: '', width, height, size: 1, font: FONT, lines: 1 }
     const texts = this.lines.map((line): PaperText => ({ text: line.text, width: line.width, height: line.height, size: sizeOf(line), font: FONT, weight: 400, lines: line.lines, ...ACTIONS[line.name] }))
@@ -85,8 +85,13 @@ export class LibraryCard {
     for (const part of parts) part.dispose()
   }
 
-  dispose() {
+  /** Frees the picture on the graphics card. The next drawing uploads it again. */
+  release() {
     this.sheet?.texture.dispose()
+  }
+
+  dispose() {
+    this.release()
     this.paper.dispose()
     this.inHand.dispose()
     this.mesh.geometry.dispose()

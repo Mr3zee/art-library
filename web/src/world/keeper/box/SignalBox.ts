@@ -343,6 +343,11 @@ export class SignalBox {
     this.apply()
   }
 
+  /** Frees the pictures on the graphics card. The next drawing uploads them again. */
+  release() {
+    for (const picture of [this.sheet?.texture, this.plate.map, this.glass.map]) picture?.dispose()
+  }
+
   /** For the tests. */
   probe() {
     return { lever: this.lever.value, guard: this.guard.value, isTurning: this.speed.value > 0, strip: this.printed.value, cover: this.cover.value, lamps: this.lamps.map(({ look, light, drop }) => ({ light: light.value > 0 ? look.light : 'DARK', shine: light.value, drop: drop.value })) }
@@ -354,9 +359,7 @@ export class SignalBox {
     this.lenses.dispose()
     this.face.geometry.dispose()
     this.linen.geometry.dispose()
-    this.sheet?.texture.dispose()
-    this.plate.map?.dispose()
-    this.glass.map?.dispose()
+    this.release()
     for (const material of [this.plate, this.glass, this.paper, this.linen.material as Material]) material.dispose()
   }
 }

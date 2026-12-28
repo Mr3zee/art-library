@@ -323,7 +323,7 @@ export class Ledger {
 
   /** @param density pixels for one millimeter */
   print(density: number) {
-    this.sheet?.texture.dispose()
+    this.release()
     const { label } = LEDGER_BOOK
     const slip = labelPaper()
     const text = ledgerTitle()
@@ -350,8 +350,13 @@ export class Ledger {
     onStand.dispose()
   }
 
-  dispose() {
+  /** Frees the picture on the graphics card. The next drawing uploads it again. */
+  release() {
     this.sheet?.texture.dispose()
+  }
+
+  dispose() {
+    this.release()
     this.cloth.dispose()
     this.paper.dispose()
     this.leafPaper.dispose()

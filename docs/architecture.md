@@ -2153,7 +2153,7 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | `WHOLE_PICTURE` | 13 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `compiles` | 0 | Shaders that compile in one frame, or in one task before it |
-| `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest |
+| `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest. An open book can have up to 45 textures (P-302), and no test checks this limit yet. The film room has 48 textures for each state of an open can or series. |
 | `programs` of the room * | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
@@ -2173,6 +2173,9 @@ Three rules keep the counts low and change no pixel:
 - A thing whose shadow nobody can see needs no `castShadow`. A solid one gets the mark `SOLID`, so the collision check still finds it. Compare the pictures
   of the catalog too: there, a thing stands alone, and its shadow can be in sight.
 - A side that nobody can see, for example the back of the wheel's sign, isn't visible until it turns.
+
+The desk, the keeper's side, and the figures of the rooms free their pictures on the graphics card when they go out of the view (`release`). The canvases stay, so the next visit only
+uploads them again: 1.6 MB in one frame for the card with the sign of the rooms, and 2.7 MB for the keeper's side. The test "the desk leaves no picture behind" checks it.
 
 `pnpm test:budgets` counts the draw calls and the triangles in WebKit. Run it before a merge as a part of `tools/verify.sh --only package,ids,site,web,budgets`.
 The complete check doesn't have the part `budgets`, because its part `room` has the same tests.

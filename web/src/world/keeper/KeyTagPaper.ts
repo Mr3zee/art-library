@@ -32,7 +32,7 @@ export class KeyTagPaper {
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.density = density
-    this.sheet?.texture.dispose()
+    this.release()
     const { width, height, cut } = TAG
     const isRefused = this.tag === 'KEY_REFUSED'
     // The words stand below the eyelet, and above the stamp.
@@ -56,7 +56,12 @@ export class KeyTagPaper {
     context.restore()
   }
 
-  dispose() {
+  /** Frees the picture on the graphics card. The next drawing uploads it again. */
+  release() {
     this.sheet?.texture.dispose()
+  }
+
+  dispose() {
+    this.release()
   }
 }

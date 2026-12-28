@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
+import { expectDeskInBudget, visitDesk } from './deskVisit.ts'
 import { expectInBudget } from './knownExcess.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
@@ -600,6 +601,9 @@ test('the open case keeps the budgets of its room in each motion, and no shader 
   await openRoom(page)
   await installRecorder(page)
   const budgets = await budgetsOf(page)
+  const visited = await visitDesk(page)
+  if (process.env['BUDGET_LOG']) console.log(Object.fromEntries(visited))
+  expectDeskInBudget(visited, budgets.textures)
   const texturesAfter = new Map<string, number>()
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
