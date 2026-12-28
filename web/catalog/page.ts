@@ -22,7 +22,7 @@ Usage: pnpm catalog:page [--from DIRECTORY] [--to DIRECTORY]
   --to    The page. The default is web/catalog/out/page.
 
 Build into the directory of the last page. Its directory look has the pictures of the last stamps, and an element gets a new
-stamp only when the thing itself looks different now. The command prints these elements. When only the catalog shows one in another way, write it into
+stamp only when it looks different now, with its ground, its shadow, and the things around it. The command prints these elements. When only the catalog shows one in another way, write it into
 catalog/staged.ts, and build again from a copy of the same last page. Publish index.html and the files of "files" in build.json, and not the directory look.
 The page uses nothing from another host. An element without pictures, or with an error, is red on the page, and the command ends with code 1.
 `
@@ -80,7 +80,7 @@ function keepShoot(to: string, { directory, result }: Shoot) {
   writeFileSync(`${own}/result.json`, JSON.stringify(result))
 }
 
-const NO_CHANGE = { changed: [], added: [], hasOtherView: false }
+const NO_CHANGE = { changed: [], added: [], hasOtherView: false, isOnlyAround: false }
 /** If the last step of the history is only another staging. */
 const isSameSince = ({ history }: Look) => history.at(-1)?.changed.length === 0 && history.at(-1)?.added.length === 0
 
@@ -125,7 +125,7 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
       const shot = shotOf(result)
       const old = readResult(`${to}/${LOOKS}`, element.id)
       if (kept && !old) throw new Error(`${to}/${LOOKS} has no pictures of ${element.id}. Copy the complete directory of the last page.`)
-      const found = kept && old && kept.shot !== shot ? await compareShoots(desk, { directory: `${to}/${LOOKS}/${element.id}`, result: old }, shoot) : NO_CHANGE
+      const found = kept && old && kept.shot !== shot ? await compareShoots(desk, element, { directory: `${to}/${LOOKS}/${element.id}`, result: old }, shoot) : NO_CHANGE
       const look = nextLook(kept, shot, now, found, STAGED.filter(({ id }) => id === element.id))
       if (look.stamp !== kept?.stamp) {
         // The comparison is always with the shoot of the stamp, so many small differences never add up to a large one without a new stamp.

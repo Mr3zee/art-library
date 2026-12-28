@@ -163,7 +163,7 @@ for (const id of ['books-duster', 'films-duster']) {
   })
 }
 
-test('another ground and other furniture around a thing are no other look of it',async ({ page }) => {
+test('another ground and other furniture around a thing are no other look of the thing itself',async ({ page }) => {
   // It stands on the bookcase.
   const element = find('desk-bell')
   await open(page, element)
@@ -188,6 +188,7 @@ test('another ground and other furniture around a thing are no other look of it'
   const whole = ({ width, height, data }: Pixels): Pixels => ({ width, height, data })
   const [first, second] = [await look(element.parts, 'air'), await look(['objects.deskBell'], 'floor')]
   expect(isSamePicture(whole(first), whole(second))).toBe(false)
+  expect(isSamePicture(first, second, undefined, 'things')).toBe(false)
   expect(isSamePicture(first, second)).toBe(true)
   // The mask has the bell, and not everything or nothing.
   const share = (first.mask?.bits.reduce((sum, byte) => sum + byte.toString(2).replaceAll('0', '').length, 0) ?? 0) / (first.width * first.height)
@@ -216,6 +217,42 @@ for (const [id, state, least, most] of [
     expect(distance).toBeLessThan(most)
   })
 }
+
+test('the shade that the room paints on the wall is behind its thing', async ({ page }) => {
+  for (const [id, count] of [['books-bell', 1], ['books-duster', 1], ['books-note', 0]] as const) {
+    const element = find(id)
+    await open(page, element)
+    await element.states[0]?.go?.(page)
+    await rest(page)
+    await select(page, element, {})
+    await setGround(page, element.ground)
+    expect(await page.evaluate(() => window.stand.shadeCount), id).toBe(count)
+    // In the air, there is no wall for it.
+    await setGround(page, 'air')
+    expect(await page.evaluate(() => window.stand.shadeCount), id).toBe(0)
+  }
+})
+
+test('the shade on the floor is the one of the room, or the one of the stand for a thing without a shade', async ({ page }) => {
+  for (const [id, count] of [['books-crate', 1], ['books-chair', 1], ['books-wheel', 5], ['films-crate', 1], ['films-projector', 1], ['films-speaker', 0]] as const) {
+    const element = find(id)
+    await open(page, element)
+    await element.states[0]?.go?.(page)
+    await rest(page)
+    await select(page, element, {})
+    await setGround(page, element.ground)
+    expect(await page.evaluate(() => [window.stand.shadeCount, window.stand.hasContact]), id).toEqual([count, count === 0])
+  }
+  // A thing that moves on the floor has its shade in its own group, so a second one would stay behind.
+  await page.evaluate(() => {
+    const { materials, objects: { bell: { group } } } = window.room.engine
+    const shade = group.clone()
+    shade.traverse((each) => { if ('material' in each) each.material = materials.footShade })
+    group.add(shade)
+  })
+  await setGround(page, 'floor')
+  expect(await page.evaluate(() => window.stand.hasContact)).toBe(false)
+})
 
 test('the weaker light on the trays is only in a picture with the wheel', async ({ page }) => {
   const [label, wheel] = [find('books-spare-label'), find('books-wheel')]

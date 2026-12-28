@@ -100,28 +100,28 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'The shelves travel', how: 'Turn the mouse wheel over the bookcase.', play: wheeled('bookcase', 120), parts: ['piece:bookcase', 'piece:bookcase boards', 'objects.labels'] }],
   },
   {
-    ...NO_WORDS, id: 'books-doors', name: 'Doors in front of the free space of a bay', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts'], url: '/', parts: ['objects.doors'], ground: 'air',
+    ...NO_WORDS, id: 'books-doors', name: 'Doors in front of the free space of a bay', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts'], url: '/', parts: ['objects.doors', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.doors'], context: 'The bookcase that carries them.', ground: 'wall',
     states: [{ name: 'Shut', near: [0.5, 0.5] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-label', name: 'Brass label holder on the shelf', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/objects/ShelfInstances.ts', 'world/objects/engraving.ts'], url: '/', parts: ['objects.labels[0]'], ground: 'air',
+    ...NO_WORDS, id: 'books-label', name: 'Brass label holder on the shelf', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/objects/ShelfInstances.ts', 'world/objects/engraving.ts'], url: '/', parts: ['objects.labels[0]', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.labels[0]'], context: 'The board that carries it.', ground: 'wall',
     states: [{ name: 'With a name' }, { name: 'Under the pointer', pointer: async (page) => { await hovered(await label(page, 'Other worlds'))(page) } }],
-    motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels'], play: async (page, step) => {
+    motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.labels'], play: async (page, step) => {
       const [from, to] = [await objectOf(page, await label(page, 'Classics')), await objectOf(page, await label(page, 'Other worlds'))]
       await drag(page, step, from, to)
-    } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], play: pastCounter((page) => label(page, 'Classics')) }],
+    } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', 'piece:bookcase boards', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => label(page, 'Classics')) }],
   },
   {
-    ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'air',
+    ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.lever'], ground: 'wall', context: 'The bookcase that carries it.',
     states: [{ name: 'At rest', near: [0.4, 0.82] }, { name: 'Under the pointer', near: [0.4, 0.82], pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
   {
-    ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers'], ground: 'air',
-    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', parts: ['objects.drawers[2]'], near: [0.5, 0.4], pointer: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
+    ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers', 'piece:bookcase'], fit: ['objects.drawers'], context: 'The bookcase that carries them.', ground: 'wall',
+    states: [{ name: 'One drawer, shut', fit: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', fit: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', fit: ['objects.drawers[2]'], near: [0.5, 0.4], pointer: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
     motions: [
-      { name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[2]'], play: (page) => press(page, 'drawer-2') },
-      { name: 'A drawer shuts', how: 'Press the open drawer.', parts: ['objects.drawers[2]'], before: pressed('drawer-2'), play: (page) => press(page, 'drawer-2') },
+      { name: 'A drawer opens', how: 'Press a drawer.', fit: ['objects.drawers[2]'], play: (page) => press(page, 'drawer-2') },
+      { name: 'A drawer shuts', how: 'Press the open drawer.', fit: ['objects.drawers[2]'], before: pressed('drawer-2'), play: (page) => press(page, 'drawer-2') },
     ],
   },
   {
@@ -185,7 +185,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'books-wheel-sign', name: 'Sign on the axle of the wheel', room: 'books', zone: 'Wishlist wheel', files: ['world/objects/WheelSign.ts', 'world/objects/paperSheet.ts', 'world/objects/TextSheet.ts'], url: '/', parts: ['objects.sign'], ground: 'air',
+    ...NO_WORDS, id: 'books-wheel-sign', name: 'Sign on the axle of the wheel', room: 'books', zone: 'Wishlist wheel', files: ['world/objects/WheelSign.ts', 'world/objects/paperSheet.ts', 'world/objects/TextSheet.ts'], url: '/', parts: ['objects.sign', 'objects.wheel'], fit: ['objects.sign'], context: 'The wheel that carries it.', ground: 'wall',
     states: [{ name: 'With the name of the wishlist' }, {
       name: 'With the reason of a refusal', go: async (page) => {
         const [from, to] = [await pointOf(page, 'The Hobbit'), await pointOf(page, 'The Handmaid\'s Tale')]
@@ -194,7 +194,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
         await page.mouse.move(to.x, to.y, { steps: 12 })
       },
     }],
-    motions: [{ name: 'The sign turns to the reason', how: 'Hold a book of the library over the wheel.', parts: WHEEL, items: titled('The Hobbit'), itemsOf: ['cart'], play: async (page, step) => {
+    motions: [{ name: 'The sign turns to the reason', how: 'Hold a book of the library over the wheel.', parts: WHEEL, fit: WHEEL, items: titled('The Hobbit'), itemsOf: ['cart'], play: async (page, step) => {
       const [from, to] = [await pointOf(page, 'The Hobbit'), await pointOf(page, 'The Handmaid\'s Tale')]
       await page.mouse.move(from.x, from.y)
       await page.mouse.down()

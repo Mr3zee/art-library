@@ -149,8 +149,8 @@ export interface RoomLook {
   nightLight: number
 }
 
-/** An object of the room, or a part of the furniture: the cabinet, or the trolley or the wheel of the wishlist. */
-export type ShadedThing = Role | 'cabinet' | 'cart'
+/** An object of the room, a part of the furniture (the cabinet, or the trolley or the wheel of the wishlist), or a thing beside the room. */
+export type ShadedThing = Role | 'cabinet' | 'cart' | 'chair' | 'projector'
 
 /** A solid part of the room that no hand moves. */
 export interface Piece {

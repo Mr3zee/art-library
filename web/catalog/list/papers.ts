@@ -155,7 +155,7 @@ export const PAPERS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts', 'world/objects/Exchange.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
+    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts', 'world/objects/Exchange.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades', 'objects.desk.furniture'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], context: 'The desk with the slot.', papers: ['.reader-card'], ground: 'air',
     states: [
       { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: inTurn(pressed('desk-call'), takePointerAway) },
       { name: 'Refused', onlyDay: 'Without a session, the lamp has no cord to pull.', go: clicked(CARD_EDGE) }, { name: 'New reader', onlyDay: 'Without a session, the lamp has no cord to pull.', go: word('New reader: pull the blank card forward') },
@@ -175,7 +175,7 @@ export const PAPERS: readonly WorldElement[] = [
     } }, { name: 'The card comes back with other words', how: 'Press the line with the password on your own card.', url: '/', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: inTurn(pressed('desk-call'), takePointerAway), play: word('Write a new password') }],
   },
   {
-    ...FLAT, id: 'desk-password-card', name: 'Card for a new password', zone: 'Front desk', files: ['world/papers/NewPasswordCard.tsx', 'world/papers/cardParts.tsx', 'world/papers/useHand.ts', 'world/useNewPassword.ts'], url: '/?signedOut=1&newPassword=reader', parts: ['objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
+    ...FLAT, id: 'desk-password-card', name: 'Card for a new password', zone: 'Front desk', files: ['world/papers/NewPasswordCard.tsx', 'world/papers/cardParts.tsx', 'world/papers/useHand.ts', 'world/useNewPassword.ts'], url: '/?signedOut=1&newPassword=reader', parts: ['objects.desk.cards.groups.new', 'objects.desk.cards.shades', 'objects.desk.furniture'], fit: ['objects.desk.cards.groups.new'], context: 'The desk with the slot.', papers: ['.reader-card'], ground: 'air',
     states: [
       { name: 'Empty', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' },
       { name: 'Too short', onlyDay: 'Without a session, the lamp has no cord to pull.', go: sendPassword('short') },

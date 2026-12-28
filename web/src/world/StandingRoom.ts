@@ -194,10 +194,10 @@ export class StandingRoom {
     this.drawShades()
   }
 
-  /** A painted shade is there exactly when its thing is. */
+  /** A painted shade is there exactly when its thing is. The cabinet and the things beside the room are always there with their shades. */
   private drawShades() {
     const { contents, objects, surroundings } = this
-    const isThere = (thing: ShadedThing) => thing === 'cabinet' || (thing === 'cart' ? contents.cart.visible : !!objects[thing]?.group.parent)
+    const isThere = (thing: ShadedThing) => thing === 'cabinet' || thing === 'chair' || thing === 'projector' || (thing === 'cart' ? contents.cart.visible : !!objects[thing]?.group.parent)
     for (const mesh of surroundings) drawShades(mesh, isThere)
   }
 

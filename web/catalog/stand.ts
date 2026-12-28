@@ -4,7 +4,8 @@ import {
 } from 'three'
 import type { Engine } from '../src/world/Engine.ts'
 import { DRAW_ORDER } from '../src/world/drawOrder.ts'
-import { rangesOf } from '../src/world/joinPieces.ts'
+import { rangesOf, shadesOf } from '../src/world/joinPieces.ts'
+import type { ShadedThing } from '../src/world/rooms/RoomDescription.ts'
 import { BeamLight } from '../src/world/objects/beams.ts'
 import { COLUMN_DEPTH } from '../src/world/objects/column.ts'
 import { WALL_Z } from '../src/world/objects/parts.ts'
@@ -80,6 +81,10 @@ const FAR_WALL_MM = 200
 const SIDE_LIGHT = 1.2
 /** By night, a dark thing and the dark floor behind it have the same color. With so much more light, they don't. */
 const STRONG_LIGHT = 30
+/** The names that the shades of the furniture have, see `ShadedThing`. An object has its shade under its own name. */
+const SHADED_PIECES: Readonly<Record<string, ShadedThing>> = {
+  'piece:bookcase': 'cabinet', 'piece:cart': 'cart', 'objects.wheel': 'cart', 'piece:chair': 'chair', 'piece:projector': 'projector',
+}
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 
 /**
@@ -110,6 +115,8 @@ export class Stand {
   private last: { camera: PerspectiveCamera; width: number; height: number; lights: readonly Object3D[] } | null = null
   /** The words of the graphics card about a shader that it doesn't take. three.js draws nothing with such a shader, and goes on. */
   private shaderError: string | null = null
+  /** The soft shades that the room paints on the wall or on the floor for the element, for example behind a bell. */
+  private roomShades: Mesh[] = []
   /** Only the element itself is in the picture, see `Selection.own`. */
   private isAlone = false
 
@@ -379,6 +386,48 @@ export class Stand {
     return min.x > max.x ? null : { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] }
   }
 
+  /** The soft shades that the room paints for the element. The room draws all shades together. The ones on the wall are flat in their depth. */
+  private findShades(surface: 'wall' | 'floor'): Mesh[] {
+    const things = new Set(this.selection.parts.flatMap((path) => SHADED_PIECES[path] ?? /^objects\.(\w+)/.exec(path)?.[1] ?? []))
+    const found: Mesh[] = []
+    this.scene.traverse((object) => {
+      if (!(object instanceof Mesh) || !isShown(object)) return
+      const { geometry, material, matrixWorld, renderOrder } = object as Mesh
+      for (const own of [...things].flatMap((thing) => shadesOf(geometry, thing))) {
+        const points = new Set(own.index?.array)
+        const depths = [...points].map((point) => own.getAttribute('position').getZ(point))
+        const isOnWall = Math.max(...depths) - Math.min(...depths) <= 1
+        if (isOnWall !== (surface === 'wall')) {
+          own.dispose()
+          continue
+        }
+        const shade = new Mesh(own, material)
+        shade.applyMatrix4(matrixWorld)
+        shade.renderOrder = renderOrder
+        found.push(shade)
+      }
+    })
+    return found
+  }
+
+  /** An object that moves on the floor brings its own shade with it. */
+  private get hasOwnShade(): boolean {
+    const { shade, footShade } = this.engine.materials
+    let has = false
+    for (const { object } of this.parts) object.traverse((each) => { has ||= each instanceof Mesh && [shade, footShade].includes((each as Mesh).material as never) })
+    return has
+  }
+
+  /** The number of the shades that the room paints for the element on the ground of the stand. */
+  get shadeCount(): number {
+    return this.roomShades.length
+  }
+
+  /** The stand has its own soft shade below the element, because the room has none for it. */
+  get hasContact(): boolean {
+    return this.contact.visible
+  }
+
   /** How far the wall of the stand is behind the back of the element, in millimeters. The end of a nail in the wall gives a number below 0. */
   get wallDistance(): number {
     const { bounds } = this
@@ -400,9 +449,13 @@ export class Stand {
     this.wall.visible = ground !== 'none'
     // A lamp near a thing throws a large hard shadow on a wall far behind it. In the room, the furniture is there.
     this.wall.receiveShadow = ground === 'wall' || ground === 'column'
-    this.contact.visible = ground === 'floor'
     // The posts of the crate go through the floor of the room, and nobody sees their ends.
     const base = Math.max(min.y, this.engine.room.floor)
+    for (const { geometry } of this.roomShades) geometry.dispose()
+    const isOnFloor = ground === 'floor' && base - this.engine.room.floor < 1
+    this.roomShades = ground === 'wall' ? this.findShades('wall') : isOnFloor ? this.findShades('floor') : []
+    // Only a thing without a shade in the room gets the one of the stand.
+    this.contact.visible = ground === 'floor' && this.roomShades.length === 0 && !this.hasOwnShade
     this.floor.position.set(middle.x, base - 0.4, middle.z)
     const far = Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM))
     this.wall.position.set(middle.x, middle.y, ground === 'wall' ? WALL_Z : ground === 'column' ? WALL_Z + COLUMN_DEPTH : far)
@@ -572,7 +625,7 @@ export class Stand {
     const before = { ratio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }
     const restore = this.isolate()
     // They are in the room only for this picture, so the product never draws them. Its watcher also gives each mesh the usual layer again.
-    const grounds = [this.wall, this.floor, this.contact, ...more]
+    const grounds = [this.wall, this.floor, this.contact, ...this.roomShades, ...more]
     for (const mesh of grounds) mesh.layers.set(LAYER)
     scene.add(...grounds)
     camera.layers.set(LAYER)

@@ -211,7 +211,7 @@ export const projector: Extension = {
     addReels(parts, place)
     addCable(parts, at(middle, floor, 0))
     const table = new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(0, 0.35, -136)
-    const shade: Piece = { geometry: joinGeometries([table, contactShade()]).translate(middle, floor, 0), material: materials.footShade, castsShadow: false, receivesShadow: false }
+    const shade: Piece = { geometry: joinGeometries([table, contactShade()]).translate(middle, floor, 0), material: materials.footShade, of: 'projector', castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
     // The wood and the brass are in one piece with the cabinet, see `StandingRoom.surround`.
     return [

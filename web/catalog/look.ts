@@ -7,7 +7,7 @@ export interface Pixels {
   width: number
   height: number
   data: Uint8Array
-  /** The pixels of the element itself. Without a mask, all pixels count. */
+  /** The pixels of the element itself and of the things around it. Without a mask, all pixels count. */
   mask?: Mask
 }
 
@@ -33,7 +33,15 @@ export interface Found {
   added: Seen[]
   /** A picture has another form, so the catalog shows another part of the element or its room. */
   hasOtherView: boolean
+  /** Everything that changed is around the element: its ground, a shadow, or a thing that carries it. */
+  isOnlyAround: boolean
 }
+
+/**
+ * The pixels that a comparison looks at. `whole` is the complete picture. `things` leaves out the gray wall far behind the element, which has no shadow of it.
+ * `element` has only the element itself.
+ */
+export type Part = 'whole' | 'things' | 'element'
 
 /**
  * Two shoots of the same thing differ: the compression works in blocks, and an edge can lie a part of a pixel beside its old place. So a pixel is another
@@ -66,15 +74,17 @@ function isOther({ width, data }: Pixels, { data: other }: Pixels, x: number, y:
   return false
 }
 
-export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: { color: number; pixels: number } = TOLERANCE): boolean {
+export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: { color: number; pixels: number } = TOLERANCE, part: Part = 'element'): boolean {
   if (before.width !== after.width || before.height !== after.height) return false
   // A thin line that is gone is far from its old ground only in the direction from the old picture to the new one, so both directions count.
   // The mask of both pictures counts, so a part of the element that is gone is another picture too. A part behind another thing isn't gone.
-  const masks = [before, after].flatMap(({ mask }) => mask ?? [])
+  const masks = part === 'whole' ? [] : [before, after].flatMap(({ mask }) => mask ?? [])
+  const isIn = (plane: 'bits' | 'others', x: number, y: number) => masks.some((mask) => isInMask(mask, x, y, after, plane))
+  const counts = (x: number, y: number) => masks.length === 0 || (part === 'things' ? isIn('bits', x, y) || isIn('others', x, y) : isIn('bits', x, y) && !isIn('others', x, y))
   let [gone, come] = [0, 0]
   for (let y = EDGE; y < after.height - EDGE; y++) {
     for (let x = EDGE; x < after.width - EDGE; x++) {
-      if (masks.length > 0 && (!masks.some((mask) => isInMask(mask, x, y, after)) || masks.some((mask) => isInMask(mask, x, y, after, 'others')))) continue
+      if (!counts(x, y)) continue
       if (isOther(before, after, x, y, color)) gone++
       if (isOther(after, before, x, y, color)) come++
       if (gone > pixels || come > pixels) return false
@@ -84,12 +94,14 @@ export function isSamePicture(before: Pixels, after: Pixels, { color, pixels }: 
 }
 
 /** Two motions are the same when they take the same time, and when each picture of one has the same picture in the other one at almost the same time. */
-export function isSameMotion(before: readonly Timed[], after: readonly Timed[], step: number, tolerance: { color: number; pixels: number } = MOTION_TOLERANCE): boolean {
+export function isSameMotion(before: readonly Timed[], after: readonly Timed[], step: number, tolerance: { color: number; pixels: number } = MOTION_TOLERANCE, part: Part = 'element'): boolean {
   const [old, now] = [before, after].map((frames) => frames.flatMap(({ pixels, milliseconds }) => Array.from({ length: Math.max(1, Math.round(milliseconds / step)) }, () => pixels)))
   if (!old || !now || Math.abs(old.length - now.length) > STEPS_BESIDE) return false
-  const isIn = (all: readonly Pixels[], at: number, wanted: Pixels) => all.slice(Math.max(0, Math.min(all.length - 1, at) - STEPS_BESIDE), at + STEPS_BESIDE + 1).some((each) => each === wanted || isSamePicture(each, wanted, tolerance))
+  const isIn = (all: readonly Pixels[], at: number, wanted: Pixels) => all.slice(Math.max(0, Math.min(all.length - 1, at) - STEPS_BESIDE), at + STEPS_BESIDE + 1).some((each) => each === wanted || isSamePicture(each, wanted, tolerance, part))
   return now.every((pixels, at) => isIn(old, at, pixels)) && old.every((pixels, at) => isIn(now, at, pixels))
 }
+
+const ONLY_AROUND = 'the element itself is as before, and its ground, its shadow, or a thing around it looks different'
 
 /**
  * An element gets a new stamp only when it looks different or has something new, because the reader must look at it again then.
@@ -105,6 +117,6 @@ export function nextLook(last: Look | undefined, shot: string, build: string, fo
   const own = staged.filter(({ since }) => since === last.stamp)
   const changed = found.changed.filter(({ of }) => !own.some((each) => each.of.includes(of)))
   const isLookOther = changed.length + found.added.length > 0
-  const note = isLookOther ? (found.hasOtherView && changed.length > 0 ? 'another view' : undefined) : own.map(({ why }) => why).join('; ')
+  const note = isLookOther ? (changed.length === 0 ? undefined : found.hasOtherView ? 'another view' : found.isOnlyAround ? ONLY_AROUND : undefined) : own.map(({ why }) => why).join('; ')
   return { stamp: shot, shot, history: [...last.history, { stamp: shot, build, changed, added: found.added, ...(note === undefined ? {} : { note }) }] }
 }

@@ -1,4 +1,4 @@
-import type { BufferGeometry, Mesh } from 'three'
+import { BufferAttribute, type BufferGeometry, type Mesh } from 'three'
 import { joinGeometries } from './objects/joinGeometries.ts'
 import type { Piece, ShadedThing } from './rooms/RoomDescription.ts'
 
@@ -59,6 +59,18 @@ export function joinNamed(pieces: readonly Pick<Piece, 'name' | 'of' | 'geometry
 /** The parts of a joined geometry that come from the pieces with this name. It is empty for a geometry of only one piece. */
 export const rangesOf = ({ userData }: BufferGeometry, name: string): readonly PieceRange[] =>
   ((userData['pieces'] ?? []) as PieceRange[]).filter((piece) => piece.name === name)
+
+/** The painted shades of a thing in a joined geometry, each one as its own geometry, also while `drawShades` leaves them out. The catalog of the elements shows them. */
+export function shadesOf(geometry: BufferGeometry, thing: string): BufferGeometry[] {
+  const { index, userData } = geometry
+  if (!index) return []
+  const whole = (userData['wholeIndex'] ?? index.array) as typeof index.array
+  return ((userData['pieces'] ?? []) as PieceRange[]).filter(({ of }) => of === thing).map(({ start, count }) => {
+    const shade = geometry.clone().setIndex(new BufferAttribute(whole.slice(start, start + count), 1))
+    shade.setDrawRange(0, Infinity)
+    return shade
+  })
+}
 
 /**
  * Draws only the shades whose thing is there, still in one call. A piece without a thing of its own is always there. It changes nothing in a

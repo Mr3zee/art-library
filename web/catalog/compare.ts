@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
-import { isSameMotion, isSamePicture, type Found, type Pixels, type Timed } from './look.ts'
+import { isSameMotion, isSamePicture, type Found, type Part, type Pixels, type Timed } from './look.ts'
 import type { Mask } from './mask.ts'
 import type { Result } from './results.ts'
 import type { Seen } from './review.ts'
+import type { Ground } from './stand.ts'
 import type { MaskFile, Recorded, Still } from './shots.ts'
+import type { WorldElement } from './types.ts'
 
 /** The pictures are compared at this part of their size, see `TOLERANCE`. */
 const SHARE = { still: 1 / 2, motion: 1 / 4 }
@@ -73,21 +75,28 @@ async function readMotion(desk: Page, shoot: Shoot, motion: Recorded): Promise<T
   })
 }
 
-/** Compares two shoots of an element: only the thing itself, without its ground and without the things that carry it. */
-export async function compareShoots(desk: Page, before: Shoot, after: Shoot): Promise<Found> {
+/** What the reader judges in a picture: the element, the ground with its shadow, and the things around it. A thing in the air has only a gray wall far behind it. */
+export function partOf({ ground, states, motions }: Pick<WorldElement, 'ground'> & Record<'states' | 'motions', readonly { name: string; ground?: Ground }[]>, { of, view }: Seen): Part {
+  const shown = (view === 'motion' ? motions : states).find(({ name }) => name === of)
+  return (shown?.ground ?? ground) === 'air' ? 'things' : 'whole'
+}
+
+/** Compares two shoots of an element, see `partOf`. */
+export async function compareShoots(desk: Page, element: Parameters<typeof partOf>[0], before: Shoot, after: Shoot): Promise<Found> {
   const hasSameFile = (a: string, b: string) => [before, after].every(({ directory }, index) => existsSync(`${directory}/${[a, b][index] ?? ''}`)) && readFileSync(`${before.directory}/${a}`).equals(readFileSync(`${after.directory}/${b}`))
-  const isSameStill = async (last: Still, now: Still) => hasSameFile(last.look, now.look) || isSamePicture(await readStill(desk, before, last), await readStill(desk, after, now))
-  const isSame = async (last: Recorded, now: Recorded) => hasSameFile(last.sheet, now.sheet) || isSameMotion(await readMotion(desk, before, last), await readMotion(desk, after, now), STEP_MS)
-  const found: Found = { changed: [], added: [], hasOtherView: false }
-  const work = async <T extends { width: number; height: number }>(last: readonly T[], now: readonly T[], seen: (each: T) => Seen, isEqual: (last: T, now: T) => Promise<boolean>) => {
+  const isSameStill = async (last: Still, now: Still, part: Part) => hasSameFile(last.look, now.look) || isSamePicture(await readStill(desk, before, last), await readStill(desk, after, now), undefined, part)
+  const isSame = async (last: Recorded, now: Recorded, part: Part) => hasSameFile(last.sheet, now.sheet) || isSameMotion(await readMotion(desk, before, last), await readMotion(desk, after, now), STEP_MS, undefined, part)
+  const found: Found = { changed: [], added: [], hasOtherView: false, isOnlyAround: true }
+  const work = async <T extends { width: number; height: number }>(last: readonly T[], now: readonly T[], seen: (each: T) => Seen, isEqual: (last: T, now: T, part: Part) => Promise<boolean>) => {
     const old = new Map(last.map((each) => [keyOf(seen(each)), each]))
     const names = new Set(now.map((each) => keyOf(seen(each))))
     const gone = last.filter((each) => !names.has(keyOf(seen(each))))
     for (const each of now) {
       const own = old.get(keyOf(seen(each)))
       if (own) {
-        if (await isEqual(own, each)) continue
+        if (await isEqual(own, each, partOf(element, seen(each)))) continue
         found.changed.push(seen(each))
+        found.isOnlyAround &&= await isEqual(own, each, 'element')
         found.hasOtherView ||= own.width !== each.width || own.height !== each.height
         continue
       }
@@ -95,7 +104,7 @@ export async function compareShoots(desk: Page, before: Shoot, after: Shoot): Pr
       if (last.some((other) => seen(other).of === seen(each).of)) continue
       // A state with a new name isn't a new state.
       let isKnown = false
-      for (const other of gone) isKnown ||= seen(other).view === seen(each).view && seen(other).light === seen(each).light && (await isEqual(other, each))
+      for (const other of gone) isKnown ||= seen(other).view === seen(each).view && seen(other).light === seen(each).light && (await isEqual(other, each, 'element'))
       if (!isKnown) found.added.push(seen(each))
     }
   }

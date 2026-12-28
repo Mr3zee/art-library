@@ -22,6 +22,9 @@ const HOME: Readonly<Record<string, readonly ShadedThing[]>> = {
 }
 const VISIT: Readonly<Record<string, readonly ShadedThing[]>> = { books: ['bell', 'cabinet', 'cart', 'lift'], films: ['cabinet', 'cart', 'lift'] }
 
+/** The things that stand in front of the longer wall when other rooms are beside this one. */
+const BESIDE: Readonly<Record<string, ShadedThing>> = { books: 'chair', films: 'projector' }
+
 /** The shades that the graphics card draws from a mesh, with the box of each one. */
 function shadesOf({ geometry, matrixWorld }: MeshOf): { of: ShadedThing | undefined; box: Box }[] {
   const { index, drawRange, userData } = geometry
@@ -51,7 +54,8 @@ function solidsOf(mesh: MeshOf) {
 for (const { id, load } of ROOMS) {
   const things = HOME[id]
   const onVisit = VISIT[id]
-  if (!things || !onVisit) throw new Error(`The room "${id}" is not in the lists of this test.`)
+  const beside = BESIDE[id]
+  if (!things || !onVisit || !beside) throw new Error(`The room "${id}" is not in the lists of this test.`)
   const { room: description } = await load()
   for (const row of [[id], ['a', id, 'b']]) {
     void test(`each shade in the room "${id}" has its thing, at home and on a visit, with ${String(row.length - 1)} rooms beside it`, () => {
@@ -62,7 +66,9 @@ for (const { id, load } of ROOMS) {
       standing.buildBoards()
       const isShade = ({ material }: MeshOf) => material === materials.shade || material === materials.footShade
 
-      const check = (state: string, expected: readonly ShadedThing[]) => {
+      let hasNeighbors = row.length > 1
+      const check = (state: string, own: readonly ShadedThing[]) => {
+        const expected = [...own, ...(hasNeighbors ? [beside] : [])].sort()
         root.updateMatrixWorld(true)
         const [shades, solids]: [MeshOf[], MeshOf[]] = [[], []]
         standing.group.traverseVisible((object) => {
@@ -91,6 +97,7 @@ for (const { id, load } of ROOMS) {
       standing.showCart(false)
       check('on a visit without a wishlist', onVisit.filter((thing) => thing !== 'cart'))
       // Another neighbor builds the shades again.
+      hasNeighbors = !hasNeighbors
       engine.setRow(row.length > 1 ? [id] : ['a', id, 'b'])
       check('on a visit without a wishlist, after a change of the rooms', onVisit.filter((thing) => thing !== 'cart'))
       standing.showCart(true)

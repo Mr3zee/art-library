@@ -234,7 +234,7 @@ export const readingChair: Extension = {
       { geometry: packNormals(parts.brass.build()), material: paintNamed(materials, 'nails'), name: 'chair', castsShadow: false },
       { geometry: packNormals(cover.build()), material: paintNamed(materials, 'cover'), name: 'chair', shadowCell: SHADOW_CELL },
       { geometry: packNormals(pages.build()), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
-      { geometry: shades, material: footShade, castsShadow: false, receivesShadow: false },
+      { geometry: shades, material: footShade, of: 'chair', castsShadow: false, receivesShadow: false },
     ]
   },
 }

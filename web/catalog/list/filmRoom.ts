@@ -66,15 +66,15 @@ export const FILM_ROOM: readonly WorldElement[] = [
     context: 'The boards stand in it, because they are its back. The drawers close its lower part.', parts: ['piece:bookcase', 'piece:bookcase boards', 'objects.drawers'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-doors', name: 'Doors with flat pulls in front of the free space of a bay', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/doorPull.ts', 'world/objects/ShelfFittings.ts'], url: ROOM, parts: ['objects.doors'], ground: 'air',
+    ...NO_WORDS, id: 'films-doors', name: 'Doors with flat pulls in front of the free space of a bay', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/doorPull.ts', 'world/objects/ShelfFittings.ts'], url: ROOM, parts: ['objects.doors', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.doors'], context: 'The cabinet that carries them.', ground: 'wall',
     states: [{ name: 'Shut', near: [0.5, 0.5], go: (page) => page.evaluate(() => { window.room.scrollTo('bookcase', window.room.scroll.bookcaseLimit) }) }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
-    states: [{ name: 'With a name' }], motions: [{ name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], play: pastCounter((page) => labelOf(page, 'Late shows')) }],
+    ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.labels[0]'], context: 'The board that carries it.', ground: 'wall',
+    states: [{ name: 'With a name' }], motions: [{ name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', 'piece:bookcase boards', ...LIFT], fit: ['objects.labels', 'objects.lift'], play: pastCounter((page) => labelOf(page, 'Late shows')) }],
   },
   {
-    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'air', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
+    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever', 'piece:bookcase', 'piece:bookcase boards'], fit: ['objects.lever'], ground: 'wall', context: 'The cabinet that carries it.',
     states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The crank and the counter', near: [0.5, 0.8], turn: null }, { name: 'Under the pointer', pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
@@ -96,9 +96,9 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers'], ground: 'air',
-    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[3]'] }, { name: 'The orange one is open', parts: ['objects.drawers[7]'], go: pressed('drawer-7') }, { name: 'The complete row', near: [0.3, 0.5] }],
-    motions: [{ name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
+    ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers', 'piece:bookcase'], fit: ['objects.drawers'], context: 'The cabinet that carries them.', ground: 'wall',
+    states: [{ name: 'One drawer, shut', fit: ['objects.drawers[3]'] }, { name: 'The orange one is open', fit: ['objects.drawers[7]'], go: pressed('drawer-7') }, { name: 'The complete row', near: [0.3, 0.5] }],
+    motions: [{ name: 'A drawer opens', how: 'Press a drawer.', fit: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
   },
   {
     ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign', 'piece:cart', 'piece:cart boards'], fit: ['objects.sign'], context: 'The trolley that it stands on.', ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],

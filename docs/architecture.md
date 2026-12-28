@@ -2258,11 +2258,15 @@ the tests load it, so the app has nothing of it.
 - By day, a picture from the side has a soft light from the camera. The lamps of the rooms leave the sides black that the reader never sees. The other pictures
   have only the lights of the room. With another number of lights, three.js compiles each shader again. three.js draws nothing with a shader that doesn't compile, and
   goes on, so the stand gives an error then, and the shoot of the element fails.
+- A thing that furniture carries, for example the label of a shelf or a drawer, has this furniture in `parts` and itself in `fit`. So its shadow falls on the same
+  surface as in the room.
+- With the ground `wall`, the stand also draws the soft shade that the room paints on the wall for the thing (`Piece.of`), for example behind the bell.
+  With the ground `floor`, it draws the ones that the room paints on the floor. A thing that moves on the floor has its shade in its own group and brings it along.
+  Only a thing without a shade in the room gets a soft shade of the stand.
 - The lights of the book room are weaker in the directions of the trays (`lightOnTrays`). A picture without the wheel has the whole light, or the outline of the
   weaker light is on the gray wall.
 - An element with the ground `wall` or `column` has the wall at its place in the room (`WALL_Z`, `COLUMN_DEPTH`), so its shadow has the size and the softness of the room.
-  The ground `floor` is right below the element, but never below the floor of the room. A wall far behind an element (`air`) gets no shadow of it. In the room, furniture is there. The levers have it too, because
-  their shadow falls on the side of the furniture.
+  The ground `floor` is right below the element, but never below the floor of the room. A wall far behind an element (`air`) gets no shadow of it. In the room, furniture is there.
 - A state under the pointer needs a thing that looks different while the pointer stays there. A thing that only swings and comes to rest has a motion.
 - A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture
@@ -2303,10 +2307,11 @@ So a mark also holds on an older stamp when nothing changed after it.
 An element gets a new stamp when a picture or a motion of it looks different, or when it has a new one:
 
 - An element that nobody shot again keeps its stamp.
-- Only the pixels of the element itself count (`mask.ts`). The ground, the shadows on it, and the things that carry the element don't. These are the parts outside of
-  `fit`, and the parts that only a state or a motion adds. For an item, these are the furniture and the objects of the room. A part of the element behind such a
-  thing isn't gone.
-- An edge and a clear glass mix with the ground, so the mask doesn't have them. The build doesn't see a change that is only there.
+- On a wall, on a floor, or on a column, the whole picture counts, with the ground and the shadows on it (`partOf` in `compare.ts`). A thing in the air has only the
+  gray wall far behind it. That wall has no shadow and doesn't count. The element itself and the things around it do (`mask.ts`).
+- When only the pixels around the element changed, the reason says so. The element itself is what `fit` names, without the parts that only a state or a motion adds.
+  For an item, the furniture and the objects of the room are around it.
+- For a thing in the air, an edge and a clear glass mix with the gray wall, so the mask doesn't have them. The build doesn't see a change that is only there.
 - A picture from the side has a light and words that the room doesn't have. The shoot takes it a second time without them, and the build compares only this one.
 - A state or a motion that is gone changes nothing. One with a new name and the same look isn't new. A new view of an old state isn't new either, for example a
   wall from the side.

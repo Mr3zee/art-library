@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { partOf } from './compare.ts'
 import { isSameMotion, isSamePicture, MOTION_TOLERANCE, nextLook, TOLERANCE, type Look, type Pixels, type Timed } from './look.ts'
 import type { Mask } from './mask.ts'
 import type { Seen } from './review.ts'
@@ -37,7 +38,7 @@ void test('an edge that moved by one pixel is the same picture, and a thin line 
 })
 
 const seen = (of: string): Seen => ({ of, view: 'front', light: 'day' })
-const next = (found: { changed?: Seen[]; added?: Seen[]; hasOtherView?: boolean }, staged: Parameters<typeof nextLook>[4] = [], last: Look | undefined = LAST) => nextLook(last, SHOT, 'now', { changed: [], added: [], hasOtherView: false, ...found }, staged)
+const next = (found: { changed?: Seen[]; added?: Seen[]; hasOtherView?: boolean; isOnlyAround?: boolean }, staged: Parameters<typeof nextLook>[4] = [], last: Look | undefined = LAST) => nextLook(last, SHOT, 'now', { changed: [], added: [], hasOtherView: false, isOnlyAround: false, ...found }, staged)
 
 void test('an element gets a new stamp only when it looks different or has something new', () => {
   assert.deepEqual(next({}), { ...LAST, shot: SHOT })
@@ -45,11 +46,12 @@ void test('an element gets a new stamp only when it looks different or has somet
   assert.equal(other.stamp, SHOT)
   assert.deepEqual(other.history, [...LAST.history, { stamp: SHOT, build: 'now', changed: [seen('Open')], added: [seen('Shut')] }])
   assert.equal(next({ changed: [seen('Open')], hasOtherView: true }).history.at(-1)?.note, 'another view')
+  assert.match(next({ changed: [seen('Open')], isOnlyAround: true }).history.at(-1)?.note ?? '', /^the element itself is as before/)
 })
 
 void test('an element that nobody shot again stays as it is, and a new one gets the stamp of its shoot', () => {
-  assert.deepEqual(nextLook(LAST, LAST.shot, 'now', { changed: [seen('Open')], added: [], hasOtherView: false }, []), LAST)
-  assert.deepEqual(nextLook(undefined, SHOT, 'now', { changed: [], added: [], hasOtherView: false }, []), { stamp: SHOT, shot: SHOT, history: [{ stamp: SHOT, build: 'now', changed: [], added: [] }] })
+  assert.deepEqual(nextLook(LAST, LAST.shot, 'now', { changed: [seen('Open')], added: [], hasOtherView: false, isOnlyAround: false }, []), LAST)
+  assert.deepEqual(nextLook(undefined, SHOT, 'now', { changed: [], added: [], hasOtherView: false, isOnlyAround: false }, []), { stamp: SHOT, shot: SHOT, history: [{ stamp: SHOT, build: 'now', changed: [], added: [] }] })
 })
 
 void test('another staging is a step without a change, but only for the states and the stamp that it names', () => {
@@ -68,6 +70,19 @@ void test('only the pixels of the element count, in the old and in the new pictu
   assert.ok(!isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false) }), 'A part of the element is gone.')
   assert.ok(!isSamePicture({ ...first, mask: mask(false) }, { ...second, mask: mask(true) }), 'A part of the element is new.')
   assert.ok(isSamePicture({ ...first, mask: mask(true) }, { ...second, mask: mask(false, true) }), 'Another thing stands in front of it.')
+  const [before, after] = [{ ...first, mask: mask(false) }, { ...second, mask: mask(false) }]
+  assert.ok(!isSamePicture(before, after, TOLERANCE, 'whole'), 'The shadow on the ground counts.')
+  assert.ok(isSamePicture(before, after, TOLERANCE, 'things'), 'The gray wall far behind it does not count.')
+  assert.ok(!isSamePicture({ ...first, mask: mask(false, true) }, { ...second, mask: mask(false, true) }, TOLERANCE, 'things'), 'The things around it count.')
+})
+
+void test('the ground of an element counts, and the gray wall far behind it does not', () => {
+  const element = { ground: 'wall', states: [{ name: 'At rest' }, { name: 'In the hand', ground: 'air' }], motions: [{ name: 'At rest', ground: 'air' }] } as const
+  const partIn = (of: string, view: Seen['view']) => partOf(element, { of, view, light: 'day' })
+  assert.equal(partIn('At rest', 'front'), 'whole')
+  assert.equal(partIn('In the hand', 'side'), 'things')
+  assert.equal(partIn('At rest', 'motion'), 'things')
+  assert.equal(partIn('A state from an older shoot', 'front'), 'whole')
 })
 
 void test('a motion that starts one step later is the same motion, and a longer one is another one', () => {
