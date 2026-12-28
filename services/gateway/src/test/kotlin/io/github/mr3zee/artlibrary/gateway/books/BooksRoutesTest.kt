@@ -46,6 +46,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
+import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.covers.apiCover
@@ -64,7 +65,10 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TestTimeSource
 
 private const val MANUAL = """{"title":" T ","authors":[" A ",""],"publishDate":"2015-03","pageCount":9,"language":"en",""" +
     """"subtitle":"S","publisher":"P","heightMm":1,"widthMm":2,"thicknessMm":3,"coverKey":" k ","isbn13":"0-14-032872-6"}"""
@@ -253,6 +257,19 @@ class BooksRoutesTest {
             .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, "The title is empty.")
         val errors = mapOf(GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.COVER_NOT_FOUND))
         assertErrors(errors, { catalog.failure = it }) { client.send("POST", "/manual", MANUAL) }
+    }
+
+    @Test
+    fun accountHasALimitOfEntriesByHand() {
+        for ((method, path) in listOf("POST" to "/manual", "PUT" to "/manual/1")) {
+            val time = TestTimeSource()
+            testGateway(catalog, recordRequests = AccountRequestLimits(burst = 2, perSecond = 1, time = time)) {
+                repeat(2) { assertTrue(client.send(method, path, MANUAL).status.value < 300) }
+                client.send(method, path, MANUAL).assertError(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS)
+                time += 1.seconds
+                assertTrue(client.send(method, path, MANUAL).status.value < 300)
+            }
+        }
     }
 
     @Test

@@ -78,8 +78,9 @@ internal class MemoryBooksApi(
 
     override suspend fun createManual(request: ManualBookRequest): BookEdition = call {
         val session = state.session()
+        state.requirePlaceToday(session.account.id)
         val edition = manualEdition(state.nextId("edition"), request)
-        state.editions[edition.id] = StoredEdition(edition, createdBy = session.account.id)
+        state.editions[edition.id] = StoredEdition(edition, createdBy = session.account.id, state.clock.now())
         edition
     }
 
@@ -92,7 +93,7 @@ internal class MemoryBooksApi(
             fail(403, ApiErrorCode.FORBIDDEN, "Only the account that created the edition can change it.")
         }
         val edition = values.toEdition(editionId, cover(request.coverKey))
-        state.editions[editionId] = StoredEdition(edition, stored.createdBy)
+        state.editions[editionId] = StoredEdition(edition, stored.createdBy, stored.createdAt)
         edition
     }
 

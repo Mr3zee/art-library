@@ -70,6 +70,7 @@ service CatalogService {
   // Errors:
   // - INVALID_ARGUMENT: a value is not valid, or `created_by_account_id` is empty.
   // - FAILED_PRECONDITION: no cover has the `cover_key`.
+  // - RESOURCE_EXHAUSTED: the account made too many manual editions and manual records in the last 24 hours.
   rpc CreateManualEdition(CreateManualEditionRequest) returns (CreateManualEditionResponse);
 
   // Replaces all metadata of a manual edition. A field without a value deletes the old value.

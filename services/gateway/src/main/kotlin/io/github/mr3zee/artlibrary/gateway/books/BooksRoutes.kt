@@ -34,6 +34,7 @@ import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.allowCompression
+import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.grpcCall
@@ -60,7 +61,8 @@ private val importCodes = mapOf(
     GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.SOURCE_NOT_CONFIGURED,
 )
 
-internal fun Route.booksRoutes(catalog: CatalogService) {
+/** @param limits the entries by hand of each account, together with the ones of the films, series, and games */
+internal fun Route.booksRoutes(catalog: CatalogService, limits: AccountRequestLimits) {
     route("/books") {
         get("/lookup") {
             val parsed = parseIsbn(call.request.queryParameters["isbn"].orEmpty())
@@ -81,6 +83,7 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
             call.respond(BookResponse(response.edition.toApi()))
         }
         post("/manual") {
+            limits.acquire(call.accountId)
             val values = call.receiveJson<ManualBookRequest>().toProto()
             val response = grpcCall(editionCodes) {
                 catalog.createManualEdition(
@@ -93,6 +96,7 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
             call.respond(HttpStatusCode.Created, BookResponse(response.edition.toApi()))
         }
         put("/manual/{editionId}") {
+            limits.acquire(call.accountId)
             val values = call.receiveJson<ManualBookRequest>().toProto()
             val response = grpcCall(editionCodes) {
                 catalog.updateManualEdition(

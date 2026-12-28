@@ -18,9 +18,11 @@ import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
+import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.firstShelfName
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 internal class MemoryAccount(var account: Account, var password: String, createdAt: Instant) {
@@ -150,8 +152,8 @@ internal data class MemoryChange(
  */
 internal class LineNumbers(val read: Int?, val line: Int)
 
-/** An edition in the catalog. [createdBy] is the account ID for a manual edition. */
-internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null)
+/** An edition in the catalog. [createdBy] is the account ID for a manual edition, and [createdAt] is its time. */
+internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null, val createdAt: Instant? = null)
 
 /** An invite for the instance. It has no effect while the account of [createdBy] is off. */
 internal class StoredInvite(val createdBy: MemoryAccount, val expiresAt: Instant)
@@ -197,6 +199,16 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
 
     /** The films, the series, and the games by their IDs. */
     val records = mutableMapOf<String, StoredRecord>()
+
+    /** The books, films, series, and games by hand count together. */
+    fun requirePlaceToday(account: String) {
+        val dayAgo = clock.now() - 1.days
+        val times = editions.values.filter { it.createdBy == account }.mapNotNull { it.createdAt } +
+            records.values.filter { it.createdBy == account }.map { it.createdAt }
+        if (times.count { it > dayAgo } >= RecordLimits.MAX_NEW_RECORDS_PER_DAY) {
+            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You wrote too many records today.")
+        }
+    }
 
     private var lastNumber = 0
 

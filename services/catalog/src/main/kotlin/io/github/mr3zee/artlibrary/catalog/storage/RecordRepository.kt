@@ -21,7 +21,6 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.neq
@@ -36,13 +35,12 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /** @property accountId `null` for a record from a source */
 internal data class RecordOwner(val accountId: String?, val kind: ItemKind)
 
-/** @param maxNewPerDay the records that one account can create in 24 hours */
+/** @param maxNewPerDay the records by hand that one account can create in 24 hours */
 internal class RecordRepository(
     private val database: ServiceDatabase,
     private val maxNewPerDay: Int,
@@ -53,7 +51,7 @@ internal class RecordRepository(
     suspend fun createManual(accountId: String, data: ManualRecord, cover: Cover?): StoredRecord = database.write {
         requireAccountAlone(accountId)
         val now = clock.now()
-        requirePlaceToday(accountId, now)
+        requirePlaceToday(accountId, now, maxNewPerDay)
         requireFreeCodes(accountId, data, changed = null)
         cover?.let { requireCover(it.key) }
         val recordId = UUID.randomUUID()
@@ -119,14 +117,6 @@ internal class RecordRepository(
             .where { Records.createdByAccountId eq accountId }
             .orderBy(Records.createdOrder to SortOrder.ASC, GameEditions.position to SortOrder.ASC)
             .mapNotNull { row -> row.toOwnPlatform()?.let { row[Records.id] to it } }
-
-    private fun requirePlaceToday(accountId: String, now: Instant) {
-        val created = Records.select(Records.id)
-            .where { (Records.createdByAccountId eq accountId) and (Records.createdAt greater (now - 1.days).toSql()) }.count()
-        if (created >= maxNewPerDay) {
-            throw CatalogException(Kind.BUSY, "You wrote $created films, series, and games in the last 24 hours. Try again tomorrow.")
-        }
-    }
 
     /** One code is one platform in all games of an account (P-150). */
     private fun requireFreeCodes(accountId: String, data: ManualRecord, changed: UUID?) {

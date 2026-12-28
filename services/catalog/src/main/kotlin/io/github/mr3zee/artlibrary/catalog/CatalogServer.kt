@@ -96,7 +96,7 @@ internal fun startCatalog(
             val converter = CoverConverter(scope)
             val variants = CoverVariants(files, converter, scope)
             val covers = CoverService(CoverRepository(database, config.maxNewCoversPerDay), files, converter, variants)
-            val repository = EditionRepository(database)
+            val repository = EditionRepository(database, config.maxNewRecordsPerDay)
             val editions = EditionService(repository, covers, http, SourceQueries(sources.books), scope, sourceTimeLimit)
             val coverQueue = CoverQueue(CoverDownloadRepository(database), editions::downloadCover)
             val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources.books)

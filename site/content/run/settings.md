@@ -46,13 +46,11 @@ The database reads a password only when it creates its data. For a later change,
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None | With a key for the Google Books API, the catalog also asks Google Books. Without it, it asks only Open Library. |
 | `CATALOG_USER_AGENT` | `ArtLibrary/` and the version | The name of your instance in its requests. Open Library permits 3 requests in a second in place of 1 when the name has a contact, for example `MyLibrary (me@example.org)`. |
 
-## Films, series, and games
+## Entries by hand
 
 | Setting | Default | What it does |
 |---|---|---|
-| `CATALOG_MAX_NEW_RECORDS_PER_DAY` | `500` | How many films, series, and games one user can write by hand in 24 hours: 1 to 100,000 |
-
-No reader can open a room for films, series, or games yet, so the setting has no effect for now.
+| `CATALOG_MAX_NEW_RECORDS_PER_DAY` | `500` | How many books, films, series, and games together one user can write by hand in 24 hours: 1 to 100,000 |
 
 ## Own pictures
 

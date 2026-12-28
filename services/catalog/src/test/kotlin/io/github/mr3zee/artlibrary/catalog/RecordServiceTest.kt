@@ -327,6 +327,25 @@ class RecordServiceTest {
     }
 
     @Test
+    fun booksAndFilmsShareTheLimitPerDay() = withRecords(maxPerDay = 3) {
+        suspend fun createBook(account: String) = catalog.createManualEdition(CreateManualEditionRequest {
+            createdByAccountId = account
+            edition = ManualEdition { title = "Book" }
+        }).edition
+        val book = createBook("ann")
+        // Calls at the same time don't pass the limit together.
+        val results = withContext(Dispatchers.IO) {
+            List(8) { async { runCatching { if (it % 2 == 0) createBook("ann") else create("ann", values("$it")) } } }.awaitAll()
+        }
+        assertEquals(2, results.count { it.isSuccess })
+        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { createBook("ann") }
+        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { create("ann", values("Late")) }
+        createBook("bob")
+        execute("UPDATE edition SET created_at = now() - interval '25 hours' WHERE id = '${book.id}'")
+        createBook("ann")
+    }
+
+    @Test
     fun deletionOfAnAccountDeletesItsRecords() = withRecords {
         val (own, ofKept, shared) = listOf(Color.RED, Color.BLUE, Color.GREEN).map { upload("ann", it) }
         val book = catalog.createManualEdition(CreateManualEditionRequest {

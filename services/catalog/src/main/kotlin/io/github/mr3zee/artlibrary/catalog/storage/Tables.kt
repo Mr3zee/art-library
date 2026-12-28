@@ -29,6 +29,7 @@ internal object Covers : Table("cover") {
 internal object Editions : Table("edition") {
     val id = javaUUID("id")
     val createdOrder = long("created_order").databaseGenerated()
+    val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
     val workId = javaUUID("work_id")
     val bookSource = text("source")
     val sourceKey = text("source_key")

@@ -26,7 +26,7 @@ object RecordLimits {
     const val PLATFORM_NAME_MAX_LENGTH = 60
     val OWN_CODE_LENGTH = 2..3
 
-    /** The default of the server. An instance can have another value. */
+    /** Books by hand count too. This is the default of the server, and an instance can have another value. */
     const val MAX_NEW_RECORDS_PER_DAY = 500
 }
 

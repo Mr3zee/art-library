@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.suite.RecordsApiSuite
@@ -73,6 +74,7 @@ class MemoryRecordsApiTest : RecordsApiSuite() {
         val request = ManualRecordRequest("Film", details = film)
         repeat(RecordLimits.MAX_NEW_RECORDS_PER_DAY) { gateway.records.createManual(request) }
         assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { gateway.records.createManual(request) }
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { gateway.books.createManual(ManualBookRequest("Book")) }
         clock.advance(1.days)
         assertIs<RecordDetails.Film>(gateway.records.createManual(request).details)
     }

@@ -123,7 +123,7 @@ internal fun Application.gatewayModule(
             authRoutes(backends.accounts, cookie)
             withSession(backends.accounts, cookie) {
                 libraryRoutes(backends.library, backends.catalog, backends.records, libraryAnswers)
-                booksRoutes(backends.catalog)
+                booksRoutes(backends.catalog, recordRequests)
                 recordsRoutes(backends.records, backends.accounts, recordRequests)
                 coverRoutes(backends.catalog, coverUploads)
                 sharingRoutes(backends.sharing)

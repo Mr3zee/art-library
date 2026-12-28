@@ -12,7 +12,6 @@ import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ManualRecord
 import io.github.mr3zee.artlibrary.domain.RecordDetails
-import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.searchText
@@ -22,7 +21,6 @@ import io.github.mr3zee.artlibrary.domain.validateRecordYear
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.domain.wingOf
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /** @property createdBy the ID of the account, or `null` for a record that is visible to all, as from a source */
@@ -67,12 +65,9 @@ internal class MemoryRecordsApi(
         state.session().failIfAsked()
         val account = state.session().account.id
         val data = check(request)
-        val now = state.clock.now()
-        if (state.records.values.count { it.createdBy == account && it.createdAt > now - 1.days } >= RecordLimits.MAX_NEW_RECORDS_PER_DAY) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You wrote too many records today.")
-        }
+        state.requirePlaceToday(account)
         requireFreeCodes(account, data, changed = null)
-        store(StoredRecord(state.nextId("record"), data, cover(request.coverKey), account, now))
+        store(StoredRecord(state.nextId("record"), data, cover(request.coverKey), account, state.clock.now()))
     }
 
     override suspend fun updateManual(recordId: String, request: ManualRecordRequest): MediaRecord = call {

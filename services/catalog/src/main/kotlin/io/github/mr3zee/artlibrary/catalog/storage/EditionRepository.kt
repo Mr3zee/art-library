@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.domain.RecordLimits
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -19,6 +20,7 @@ import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
+import kotlin.time.Clock
 
 /** @property missingCoverUrl the address of the cover when the source has a cover and the catalog doesn't */
 internal data class StoredEdition(val edition: Edition, val missingCoverUrl: String?)
@@ -26,7 +28,11 @@ internal data class StoredEdition(val edition: Edition, val missingCoverUrl: Str
 /** @property accountId `null` for an edition from a source */
 internal data class Creator(val accountId: String?)
 
-internal class EditionRepository(private val database: ServiceDatabase) {
+/** @param maxNewPerDay the records by hand that one account can create in 24 hours */
+internal class EditionRepository(
+    private val database: ServiceDatabase,
+    private val maxNewPerDay: Int = RecordLimits.MAX_NEW_RECORDS_PER_DAY,
+) {
     private val editionsWithCovers = Editions.leftJoin(Covers)
 
     /** Finds an edition from a source: the preferred source first, then the oldest edition. */
@@ -117,7 +123,8 @@ internal class EditionRepository(private val database: ServiceDatabase) {
     }
 
     suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.write {
-        requireAccount(accountId)
+        requireAccountAlone(accountId)
+        requirePlaceToday(accountId, Clock.System.now(), maxNewPerDay)
         cover?.let { requireCover(it.key) }
         val editionId = UUID.randomUUID()
         val newWorkId = UUID.randomUUID()

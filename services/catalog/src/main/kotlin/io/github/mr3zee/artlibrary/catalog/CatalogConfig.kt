@@ -13,7 +13,7 @@ import kotlin.io.path.Path
  * @property userAgent the name of this app in the requests to the sources
  * @property googleBooksApiKey without a key, the service doesn't use Google Books, because Google rejects
  * all requests without a key
- * @property maxNewRecordsPerDay the films, series, and games that one account can write by hand in 24 hours
+ * @property maxNewRecordsPerDay the books, films, series, and games together that one account can write by hand in 24 hours
  * @property maxNewCoversPerDay the covers that one account can upload in 24 hours. A copy of a friend's cover is one of them.
  */
 data class CatalogConfig(
