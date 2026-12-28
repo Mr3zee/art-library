@@ -43,15 +43,13 @@ interface LetterParts {
   isItemOut: boolean
   /** The open book, the cards, and the labels go back first. */
   clearRoom: () => void
-  /** The room has the role `letters`. In another room, the letters wait and nothing says that they came. */
-  hasRack: boolean
   /** Gives the focus to an object in the render that closes the letter. */
   giveBack: (name: string) => void
   announce: (text: string) => void
 }
 
 /** The letters of the room: their order in the rack, and the one in the hand. */
-export function useLetters({ engine, hasRack, book, isAway, isItemOut, clearRoom, giveBack, announce }: LetterParts) {
+export function useLetters({ engine, book, isAway, isItemOut, clearRoom, giveBack, announce }: LetterParts) {
   const [view, model] = useViewModel(createLetters)
   const [order, setOrder] = useState<readonly string[]>([])
   const [held, setHeld] = useState<HeldLetter | null>(null)
@@ -67,7 +65,7 @@ export function useLetters({ engine, hasRack, book, isAway, isItemOut, clearRoom
   const mark = JSON.stringify(order.map((id): WaitingLetter => {
     const letter = view.letters.find((each) => each.id === id)
     // A letter that the reader answered isn't in the list, but it is in the hand.
-    return { id, form: letter ? formOf(letter) : id, isNew: letter?.isRead !== true }
+    return { id, form: letter ? formOf(letter) : id, kind: (letter ?? held?.letter)?.kind ?? 'OTHER', isNew: letter?.isRead !== true }
   }))
   // The same letters give the same list, so the rack has nothing to do.
   const waiting = useMemo(() => JSON.parse(mark) as WaitingLetter[], [mark])
@@ -80,7 +78,7 @@ export function useLetters({ engine, hasRack, book, isAway, isItemOut, clearRoom
     // The letters that waited before the sign-in are no news. They come in several answers.
     hadLetters.current = view.isComplete ? now : null
     // The number of the letters is no news (P-048).
-    if (hasRack && view.isComplete && before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
+    if (view.isComplete && before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, view.isComplete])
 
@@ -155,13 +153,19 @@ export function useLetters({ engine, hasRack, book, isAway, isItemOut, clearRoom
     },
     open: () => {
       const letter = view.letters.find(({ id }) => id === order[0])
-      if (held || !letter || isAway || isItemOut || !hasRack) return
+      if (held || !letter || isAway || isItemOut) return
       clearRoom()
       setIsLost(false)
       bookScript.load()
       model.dismissProblem()
       model.read(letter.id)
       setHeld({ letter, phase: 'rising', slot: null })
+    },
+    /** The reader takes one letter of a row. It is opened now, so its place is behind the others. */
+    openOne: (id: string) => {
+      model.dismissProblem()
+      model.read(id)
+      setOrder([...order.filter((each) => each !== id), id])
     },
     putBack,
     /** Its script can need a long time, so the reader can leave it before it comes. */

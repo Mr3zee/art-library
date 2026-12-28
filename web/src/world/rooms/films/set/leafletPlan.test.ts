@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { IN_CASE } from '../../../friends/caseSpace.ts'
 import { planLeaflet } from './leafletPlan.ts'
 
 const inHand = (screen: { width: number; height: number }, width: number, height: number) => ({ left: (screen.width - width) / 2, top: (screen.height - height) / 2, width, height })
@@ -13,6 +14,11 @@ for (const [width, height, side, high] of [[1440, 900, 533, 430], [1024, 768, 53
     assert.ok(cartridge.left >= 12 && cartridge.top + 76 <= height, 'The name of the cartridge is in the window.')
     const over = [Math.min(leaflet.left + leaflet.width, cartridge.left + cartridge.width) - Math.max(leaflet.left, cartridge.left), Math.min(leaflet.top + leaflet.height, cartridge.top + cartridge.height) - Math.max(leaflet.top, cartridge.top)]
     assert.equal(Math.round(Math.min(...over)), 8, 'Only the edge of the leaflet is in the cartridge.')
+    assert.ok(leaflet.width <= cartridge.width * IN_CASE, 'The leaflet is narrower than the space in the cartridge.')
+    const isBeside = leaflet.left > cartridge.left + cartridge.width / 2
+    const middle = ({ left, top, width, height }: typeof leaflet) => (isBeside ? top + height / 2 : left + width / 2)
+    assert.ok(Math.abs(middle(leaflet) - middle(cartridge)) < 1e-6, 'The leaflet comes straight out.')
+    if (isBeside) assert.ok(leaflet.height <= cartridge.height * IN_CASE, 'The leaflet is lower than the space in the cartridge.')
   })
 }
 

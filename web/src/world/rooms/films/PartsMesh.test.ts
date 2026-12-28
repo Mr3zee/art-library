@@ -43,6 +43,19 @@ void test('a part that isn\'t there has no size, and it comes back whole', () =>
   assert.deepEqual(pointsOf(mesh, 'position', 0, 8), before)
 })
 
+void test('a hidden piece has no size at the place of its part, and it comes back whole', () => {
+  const mesh = create()
+  const place = new Matrix4().makeTranslation(10, 0, 0)
+  mesh.place(0, place)
+  const before = pointsOf(mesh, 'position', 0, 8)
+  mesh.show(0, 'name', false)
+  assert.equal(mesh.place(0, place), true)
+  assert.deepEqual(pointsOf(mesh, 'position', 0, 8), [...before.slice(0, 4), ...Array.from({ length: 4 }, () => [10, 0])])
+  mesh.show(0, 'name', true)
+  mesh.place(0, place)
+  assert.deepEqual(pointsOf(mesh, 'position', 0, 8), before)
+})
+
 void test('only the pieces with a shadow are in the shadow picture, and all are in the room', () => {
   const parts = new PartsMesh([1, 2].map(() => [{ geometry: new PlaneGeometry(1, 1), slot: 'name' }, { geometry: new PlaneGeometry(2, 2), slot: 'case', hasShadow: true }]))
   const mesh = new Mesh(parts.geometry)

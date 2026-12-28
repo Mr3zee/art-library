@@ -19,6 +19,8 @@ interface Range {
 }
 
 const NOWHERE = new Matrix4().makeScale(0, 0, 0)
+/** It equals no other place, so the next `place` writes the points. */
+const UNKNOWN = new Matrix4().makeScale(NaN, NaN, NaN)
 
 /**
  * Many small things that move by themselves and are one drawing. Each part keeps its own form, and `place` writes its points at its place. A part has some
@@ -28,7 +30,7 @@ export class PartsMesh {
   readonly geometry = new BufferGeometry()
   private readonly own: { position: Float32Array; normal: Float32Array }
   /** `corners`: the end of its triangles in the index, when no piece of it has a shadow. */
-  private readonly parts: { range: Range; pieces: Map<string, Range>; matrix: Matrix4; corners: number | null }[] = []
+  private readonly parts: { range: Range; pieces: Map<string, Range>; hidden: Set<string>; matrix: Matrix4; corners: number | null }[] = []
   /** The first corners of the triangles are the ones of the pieces with a shadow. */
   private readonly inShadow: number
   private readonly point = new Vector3()
@@ -55,7 +57,7 @@ export class PartsMesh {
         slots.set(slot, { start: first, end: first + count })
         geometry.dispose()
       }
-      this.parts.push({ range: { start, end: position.length / 3 }, pieces: slots, matrix: new Matrix4(), corners: pieces.some(({ hasShadow }) => hasShadow) ? null : others.length })
+      this.parts.push({ range: { start, end: position.length / 3 }, pieces: slots, hidden: new Set(), matrix: new Matrix4(), corners: pieces.some(({ hasShadow }) => hasShadow) ? null : others.length })
     }
     this.own = { position: new Float32Array(position), normal: new Float32Array(normal) }
     for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['tint', tint, 1]] as const) this.geometry.setAttribute(name, new BufferAttribute(new Float32Array(list), size))
@@ -80,10 +82,24 @@ export class PartsMesh {
       this.point.fromArray(this.own.position, at * 3).applyMatrix4(next).toArray(position.array, at * 3)
       if (matrix) this.point.fromArray(this.own.normal, at * 3).applyMatrix3(this.turn).toArray(normal.array, at * 3)
     }
+    for (const slot of found.hidden) {
+      const { start, end } = found.pieces.get(slot) ?? { start: 0, end: 0 }
+      this.point.set(0, 0, 0).applyMatrix4(next)
+      for (let at = start; at < end; at++) this.point.toArray(position.array, at * 3)
+    }
     // Only this part goes to the graphics card.
     for (const attribute of [position, normal] as BufferAttribute[]) attribute.addUpdateRange(found.range.start * 3, (found.range.end - found.range.start) * 3)
     position.needsUpdate = normal.needsUpdate = true
     return true
+  }
+
+  /** Takes a piece away, or brings it back. All its points are at the origin of its part then. The next `place` shows it. */
+  show(part: number, slot: string, isShown: boolean) {
+    const found = this.parts[part]
+    if (!found?.pieces.has(slot) || found.hidden.has(slot) !== isShown) return
+    if (isShown) found.hidden.delete(slot)
+    else found.hidden.add(slot)
+    found.matrix.copy(UNKNOWN)
   }
 
   /** Gives each point of a part its own place, for a thing that bends. @param write gets the point and its normal as they were built, and changes them */

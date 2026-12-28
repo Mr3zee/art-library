@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CARTRIDGE, LANE_Z, placeX } from './friendsSetPlan.ts'
-import { FriendsRow, nextLeaver, planArrival, planChange, planRoom, poseOf } from './rowChange.ts'
+import { FriendsRow, nextLeaver, planArrival, planChange, planRoom, poseOf, type RowPart } from './rowChange.ts'
+import { planLetterWay } from './slotWay.ts'
 import { RowLoop } from './rowLoop.ts'
 import type { CartridgeLook } from './rowLooks.ts'
 
@@ -9,13 +10,17 @@ const look = (id: string): CartridgeLook => ({ id, name: id, case: 'teal', isPen
 const looks = (ids: string) => Array.from(ids).map(look)
 
 /** No cartridge goes through another one. One that is carried is in front of the row, so its way there counts only up to its own depth. */
-function expectApart(before: string, after: string, changed: string, isGone = false) {
-  const moves = planChange(Array.from(before), Array.from(after), changed, isGone)
+function expectApart(before: string, after: string, changed: string, isGone = false, isLetter = false) {
+  const moves = planChange(Array.from(before), Array.from(after), changed, isGone, isLetter)
   const end = Math.max(0, ...[...moves.values()].map((move) => move.end))
   const still = Array.from(after).filter((id) => before.includes(id) && !moves.has(id)).map((id) => ({ id, x: placeX(after.indexOf(id) + 1), z: LANE_Z.open }))
   for (let seconds = 0; seconds <= end; seconds += 0.005) {
     const all = [...still, ...[...moves].map(([id, move]) => {
-      const { x, z, carried } = poseOf(move, seconds)
+      const { x, z, carried, letter } = poseOf(move, seconds)
+      if (letter) {
+        const way = planLetterWay(letter.place)
+        return { id, ...way.at(letter.share * way.length) }
+      }
       return { id, x, z: z + (carried ?? 0) * 260 }
     })]
     for (const [at, one] of all.entries()) for (const other of all.slice(at + 1)) {
@@ -32,6 +37,11 @@ void test('a friend goes from a full row, and the next one comes out', () => { e
 void test('at the right end of the row, the next one comes out at the left', () => { expectApart('bcdefghi', 'abdefghi', 'c') })
 void test('the hand let a cartridge fall, so only the gap closes', () => { expectApart('abcdefgh', 'abdefghi', 'c', true) })
 
+void test('a letter comes out of the slot into a row with free places', () => { expectApart('abc', 'labc', 'l', false, true) })
+void test('a letter comes out of the slot into a full row', () => { expectApart('abcdefgh', 'labcdefg', 'l', false, true) })
+void test('a letter behind the unopened ones comes out of the slot', () => { expectApart('kabcdefg', 'klabcdef', 'l', false, true) })
+void test('a letter goes back into the slot, and the next friend comes out', () => { expectApart('labcdefg', 'abcdefgh', 'l', false, true) })
+
 void test('a new name takes only its own cartridge out of the row', () => {
   assert.equal(nextLeaver(Array.from('abcd'), Array.from('bcda')), 'a')
   assert.equal(nextLeaver(Array.from('abcd'), Array.from('dabc')), 'd')
@@ -39,10 +49,10 @@ void test('a new name takes only its own cartridge out of the row', () => {
   assert.equal(nextLeaver(Array.from('abcd'), Array.from('acd')), 'b')
 })
 
-const finish = (row: FriendsRow) => {
+const finish = (row: FriendsRow, part: RowPart = 'friends') => {
   const seen: string[] = []
-  for (let round = 0; row.isWaiting && round < 100; round++) {
-    row.begin()
+  for (let round = 0; row.isWaitingFor(part) && round < 100; round++) {
+    row.begin(part)
     while (row.move(0.05));
     seen.push(row.looks.map(({ id }) => id).join(''))
   }
@@ -52,7 +62,7 @@ const finish = (row: FriendsRow) => {
 void test('a list with several changes makes them one after the other', () => {
   const row = new FriendsRow(new RowLoop())
   row.set(looks('acd'), false)
-  assert.equal(row.isWaiting, false, 'The first list is there at once.')
+  assert.equal(row.isWaitingFor('friends'), false, 'The first list is there at once.')
   row.set(looks('abde'), false)
   assert.deepEqual([...new Set(finish(row))], ['ad', 'abd', 'abde'])
 })
@@ -148,3 +158,73 @@ void test('a cartridge comes through the first opening only when the one before 
     assert.ok(c.x - b.x >= CARTRIDGE.width)
   }
 })
+
+const letter = (id: string): CartridgeLook => ({ ...look(id), case: 'letter', letter: { isRequest: true, isNew: true } })
+
+void test('a letter stays in sight in front of a full row, also when it is in the first list after the friends', () => {
+  const letter = (id: string): CartridgeLook => ({ ...look(id), letter: { isRequest: true, isNew: true } })
+  const row = new FriendsRow(new RowLoop())
+  row.set(looks('abcdefghij'), true)
+  row.set([letter('1'), ...looks('abcdefghij')], true)
+  assert.equal(row.open.map(({ id }) => id).join(''), '1abcdefg')
+  row.set([letter('2'), letter('1'), ...looks('abcdefghij')], false)
+  finish(row, 'letters')
+  assert.equal(row.open.map(({ id }) => id).join(''), '21abcdef')
+})
+
+void test('each cartridge keeps its body when another one comes or goes', () => {
+  const loop = new RowLoop()
+  const row = new FriendsRow(loop)
+  const bodyOf = () => new Map(loop.bodies().flatMap(({ friend, isAway }, body) => (isAway || friend === null ? [] : [[row.looks[friend]?.id, body] as const])))
+  row.set(looks('abcdefghij'), true)
+  for (const list of ['abcdeghij', 'abxcdeghij', 'bxcdeghij']) {
+    const before = bodyOf()
+    row.set(looks(list), false)
+    finish(row)
+    const after = bodyOf()
+    assert.equal(new Set(after.values()).size, after.size)
+    for (const [id, body] of after) if (before.has(id)) assert.equal(body, before.get(id), `${id} in ${list}`)
+  }
+})
+
+void test('friends that come late go behind the letters', () => {
+  const letter = (id: string): CartridgeLook => ({ ...look(id), letter: { isRequest: true, isNew: true } })
+  const row = new FriendsRow(new RowLoop())
+  row.set([letter('1'), letter('2')], true)
+  row.arrive([letter('1'), letter('2'), ...looks('abcdefghij')])
+  const seen = finish(row)
+  assert.deepEqual(seen.slice(0, 2), ['12f', '12ef'])
+  assert.equal(seen.at(-1), '12abcdefghij')
+  assert.equal(row.open.map(({ id }) => id).join(''), '12abcdef')
+})
+
+void test('letters change only while nobody is near, and friends only in the near view', () => {
+  const row = new FriendsRow(new RowLoop())
+  row.set(looks('ab'), false)
+  row.set([letter('1'), letter('2'), ...looks('abc')], false)
+  assert.deepEqual(finish(row, 'friends').at(-1), 'abc')
+  assert.ok(row.isWaitingFor('letters') && !row.isWaitingFor('friends'))
+  assert.deepEqual([...new Set(finish(row, 'letters'))], ['1abc', '12abc'])
+  assert.ok(!row.isWaitingFor('letters'))
+  row.set([letter('2'), ...looks('abc')], false)
+  row.begin('letters')
+  assert.equal(row.leaver?.id, '1', 'It goes back into the slot.')
+  assert.equal(row.poseOf('1')?.letter?.share, 1)
+})
+
+for (const [name, before, after, id] of [['behind the other letters', '12abc', '21abc', '1'], ['into a full row', '1abcdefghij', 'a1bcdefghij', '1'], ['into the closed half', '1abcdefghij', 'abcdefghi1j', '1']] as const) {
+  void test(`the cartridge of the hand goes ${name}, and the row makes its place`, () => {
+    const row = new FriendsRow(new RowLoop())
+    row.set(looks(before), false)
+    row.set(looks(after), false)
+    assert.equal(row.isAtPlace(id), false)
+    row.closePlace(id)
+    while (row.move(0.01));
+    assert.equal(row.ids.join(''), before.replace(id, ''))
+    row.openPlace(look(id))
+    assert.equal(row.poseOf(id), null, 'The hand brings it, and the row doesn\'t move it.')
+    while (row.move(0.01));
+    assert.equal(row.ids.join(''), after)
+    assert.ok(row.isAtPlace(id))
+  })
+}

@@ -18,7 +18,7 @@ function letFall(count: number, isNew: boolean) {
   const motor = { isHurried: false, start: (step: Step) => steps.add(step), stop: (step: Step) => steps.delete(step), lead: () => undefined, redraw: () => undefined }
   const [paper, shade] = [new MeshStandardMaterial(), new MeshStandardMaterial()]
   const letters = new Letters({ materials: { bellPaper: paper, shade }, room, motor } as never)
-  letters.setLetters(Array.from({ length: count }, (_, index) => ({ id: String(index), form: `letter-${String(index)}`, isNew })))
+  letters.setLetters(Array.from({ length: count }, (_, index) => ({ id: String(index), form: `letter-${String(index)}`, kind: 'REQUEST', isNew })))
   const plan = planRack(room)
   const over = { left: 0, right: 0, front: 0, floor: 0 }
   const corner = new Vector3()

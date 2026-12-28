@@ -607,7 +607,7 @@
   animation: letter-signs calc(var(--motion-write) * 2) ease-in-out;
 }
 
-.letter-text .letter-sends {
+:is(.letter-text, .friend-card) .letter-sends {
   position: absolute;
   right: 1.2em;
   bottom: 2.1em;

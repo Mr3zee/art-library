@@ -12,15 +12,16 @@ import { SoftSpring, Spring, type Motor } from '../../springs.ts'
 import { startFor } from '../../friends/rackPlan.ts'
 import { CARTRIDGE, FRONT_Z, LANE_Z, PLACES, placeX, RACK, SET, SLOT } from './friendsSetPlan.ts'
 import { buildDrawnFilm, FILM_LENGTH, FilmWay, firstPull } from './drawnFilm.ts'
-import { buildCartridge, buildGlass, buildKnob, buildLeafletTip, buildMetal, buildPrinted, buildReel, buildWood, KNOB, LAMP_POINT, LEAFLET_TIP, MOUTH_Y, REEL, WHEEL } from './friendsSetForms.ts'
-import { planBlankWay, planHandWay, planPushWay, sideCorners, type HandPoint, type TurningWay } from './handWay.ts'
+import { buildCartridge, buildGlass, buildKnob, buildLeafletTip, buildLetterBands, buildLooseBand, buildMetal, buildPrinted, buildReel, buildWood, KNOB, LAMP_POINT, LEAFLET_TIP, MOUTH_Y, REEL, WHEEL } from './friendsSetForms.ts'
+import { planBlankWay, planHandWay, planPostWay, planPushWay, sideCorners, type HandPoint, type TurningWay } from './handWay.ts'
+import { smooth } from '../../books/pose.ts'
 import { nearOf, paintOf } from './paints.ts'
 import { PartsMesh } from './PartsMesh.ts'
-import { FriendsRow } from './rowChange.ts'
+import { FriendsRow, type RowPart } from './rowChange.ts'
 import { LOOP_BODIES, RowLoop } from './rowLoop.ts'
-import type { CartridgeLook } from './rowLooks.ts'
+import { CASES, type CaseColor, type CartridgeLook } from './rowLooks.ts'
 import { SetPicture } from './SetPicture.ts'
-import { outOfSlot, planSlotWay, PUSHED, SLOT_STRAIGHT, type SlotWay } from './slotWay.ts'
+import { INSIDE_LENGTH, outOfSlot, planLetterWay, planSlotWay, PUSHED, SLOT_STRAIGHT, type SlotWay } from './slotWay.ts'
 import { planTube, TUBE_SECONDS, type TubeShow } from './tube.ts'
 import { TubePicture } from './TubePicture.ts'
 
@@ -49,15 +50,19 @@ const YOU = 0
 const NEW = LOOP_BODIES + 1
 const LEAVER = LOOP_BODIES + 2
 const BODIES = LOOP_BODIES + 3
-/** The film is the last part: while it is away, nothing draws its triangles. */
-const [PRINTED, REEL_PART, TIP_PART, FILM_PART] = [BODIES, BODIES + 1, BODIES + 2, BODIES + 3]
+/** The loose band and the film are the last parts: while they are away, nothing draws their triangles. */
+const [PRINTED, REEL_PART, TIP_PART, BAND_PART, FILM_PART] = [BODIES, BODIES + 1, BODIES + 2, BODIES + 3, BODIES + 4]
 /** The hand brings a new cartridge to the row, and takes one away, so far in front of it. */
 const HAND_Z = 60
 /** A thing that the hand lets go falls, in millimeters and seconds. */
 const FALL = 1500
+/** The case of an accepted request takes the color of the friend in this time, in seconds. */
+const FADE = [0.15, 0.85] as const
 const [FIXED, WHEEL_PART] = [0, 1]
 /** Under the pointer, a cartridge comes forward by this way. */
 const PEEK_MM = 5
+/** A letter that nobody opened stands so far in front of the others. */
+const NEW_LETTER_MM = 4
 /** The thumb wheel turns by its circumference: a step moves the row by one place. */
 const WHEEL_TURN = (placeX(1) - placeX(0)) / WHEEL.radius
 /** One pixel of the window has so many pixels of the picture, so the edges of the letters stay sharp near the eye. */
@@ -78,7 +83,7 @@ const SAME_MM = 1
 const TUBE_LIGHT = 1.25
 
 /** Where the cartridge of a visit is, or where it goes. */
-export type SlotState = 'row' | 'hand' | 'in' | 'half' | 'falls'
+export type SlotState = 'row' | 'hand' | 'in' | 'half' | 'falls' | 'posted'
 
 /** A cartridge that is out of the row, and its way: from the row to the hand, from the row into the slot, or from the hand into the slot. */
 interface Out {
@@ -92,6 +97,12 @@ interface Out {
   isVisit: boolean
   /** The rubber took its name away, so it goes into the closed half. */
   isBlank?: boolean
+  /** It has another place in the row now: the row closes the old one and opens the new one while the hand waits. */
+  home?: 'close' | 'turn'
+  /** What it is at its new place. An accepted request is a friend. */
+  look?: CartridgeLook
+  /** An accepted request: the friend that it becomes, and the seconds since its band began to slide. */
+  friend?: { look: CartridgeLook; seconds: number }
   /** Its friend is still there, see `bringBack`. */
   comesBack?: boolean
 }
@@ -102,7 +113,7 @@ export class FriendsSet implements Body, WordHost {
   readonly hotspot: Hotspot
   onMove: () => void = () => undefined
   /** The lists that the row shows, see `FriendsSetObject.ts`. */
-  source: { cards: unknown; links: unknown } = { cards: null, links: null }
+  source: { cards: unknown; links: unknown; letters: unknown } = { cards: null, links: null, letters: null }
   /** The friends were loaded at the last change. */
   hasList = false
   private readonly motor: Motor
@@ -114,6 +125,8 @@ export class FriendsSet implements Body, WordHost {
   private readonly right: { x: number; y: number }
   private readonly loop = new RowLoop()
   private readonly peeks = Array.from({ length: BODIES }, () => new Spring(0, 0.01, tokens['motion.follow']))
+  /** How far each unopened letter stands in front of the others. */
+  private readonly stands = new Map<string, Spring>()
   private picture: SetPicture | null = null
   private density = 0
   /** The words of the telephone are in the print of the set. */
@@ -176,7 +189,7 @@ export class FriendsSet implements Body, WordHost {
     const wood = withPlainShadow(form, casters, materials.veneer)
     const { fixed, wheel } = buildMetal()
     this.metal = new PartsMesh([[{ geometry: fixed, slot: 'fixed' }], [{ geometry: wheel, slot: 'wheel' }]])
-    this.printed = new PartsMesh([...Array.from({ length: BODIES }, (_, body) => buildCartridge(body === YOU)), buildPrinted(), buildReel(), buildLeafletTip(), buildDrawnFilm()], (part) => (part < BODIES ? `cartridge ${String(part)}` : part === TIP_PART ? `cartridge ${String(YOU)}` : part === FILM_PART ? null : undefined))
+    this.printed = new PartsMesh([...Array.from({ length: BODIES }, (_, body) => [...buildCartridge(body !== NEW), ...(body === YOU || body === NEW ? [] : buildLetterBands())]), buildPrinted(), buildReel(), buildLeafletTip(), buildLooseBand(), buildDrawnFilm()], (part) => (part < BODIES ? `cartridge ${String(part)}` : part === TIP_PART ? `cartridge ${String(YOU)}` : part === FILM_PART || part === BAND_PART ? null : undefined))
     // The shader is made before the picture, and only with a picture it reads one.
     this.print3D = Object.assign(paintOf(materials, 'print'), { map: new Texture() })
     this.knob = new Mesh(buildKnob(), paintOf(materials, 'orange'))
@@ -228,7 +241,7 @@ export class FriendsSet implements Body, WordHost {
 
   /** The names in the eight places that move. */
   get openNames(): string[] {
-    return this.row.open.filter((look) => look.case !== 'mailer').map(({ name }) => name)
+    return this.row.open.filter((look) => look.case !== 'mailer' && !look.letter).map(({ name }) => name)
   }
 
   /** A cartridge comes into the row or leaves it. */
@@ -260,7 +273,7 @@ export class FriendsSet implements Body, WordHost {
   /** The camera moved. @param nearShare 1 in the near view */
   place(nearShare: number) {
     this.nearLight.value = nearShare
-    if (this.row.isWaiting) this.motor.start(this.step)
+    if (this.canChange) this.motor.start(this.step)
     this.tellSide()
     for (const watcher of this.watchers) watcher()
   }
@@ -341,7 +354,7 @@ export class FriendsSet implements Body, WordHost {
     const { out } = this
     if (!out || out.kind === 'slot' || out.state === 'falls') return
     const share = this.along.value / out.way.length
-    if (out.kind === 'push') out.way = planPushWay(point)
+    if (out.kind === 'push') out.way = out.state === 'posted' ? planPostWay(point) : planPushWay(point)
     else {
       const place = this.placeOf(out.id)
       if (out.isBlank) out.way = planBlankWay(point)
@@ -486,8 +499,95 @@ export class FriendsSet implements Body, WordHost {
     this.looks = ''
     if (out.comesBack) this.row.set(this.friends, prefersReducedMotion())
     // The blank stands behind the opening, and the change of the row takes it over in the same frame.
-    if (this.canChange) this.row.begin()
+    if (this.canChange) this.beginChange()
     for (const listener of this.listeners) listener.onHome?.()
+  }
+
+  /** The cartridge in the hand goes to the place of this one in the row. Its list is there already. */
+  private bringHome(look: CartridgeLook) {
+    const { out, row } = this
+    if (out?.kind !== 'hand') return
+    Object.assign(out, { state: 'hand', next: null, look, home: 'close' })
+    if (prefersReducedMotion()) {
+      row.set(this.friends, true)
+      out.id = look.id
+      out.home = 'turn'
+    } else {
+      row.closePlace(out.id)
+      out.id = look.id
+    }
+    this.sendOut()
+  }
+
+  private goHome(out: Out) {
+    const { row, loop } = this
+    if (out.home === 'close' && out.look) {
+      row.openPlace(out.look)
+      out.home = 'turn'
+      return
+    }
+    const place = this.placeOf(out.id)
+    if (place === null) {
+      this.bring(out.id)
+      if (!loop.isMoving && this.placeOf(out.id) === null) this.endOut()
+      return
+    }
+    delete out.home
+    delete out.look
+    Object.assign(out, { way: planHandWay(place, this.hand), state: 'row' })
+    this.along.jump(out.way.length)
+    this.sendOut()
+  }
+
+  /** The request in the hand is accepted: its band slides off, the case takes its color, and then it goes to its place in the alphabet. */
+  befriend(id: string) {
+    const { out } = this
+    const look = this.friends.find((friend) => friend.id === id)
+    if (out?.kind !== 'hand' || out.friend || !look) return
+    if (prefersReducedMotion()) {
+      this.bringHome(look)
+      return
+    }
+    out.friend = { look, seconds: 0 }
+    this.motor.start(this.step)
+  }
+
+  /** @returns `false` when no band slides */
+  private slideBand(seconds: number): boolean {
+    const { out } = this
+    if (!out?.friend) return false
+    out.friend.seconds += seconds
+    const isAway = this.hand.y - this.bandFall + CARTRIDGE.height < this.outside.below
+    if (!isAway || out.friend.seconds < FADE[1]) return true
+    const { look } = out.friend
+    delete out.friend
+    this.bringHome(look)
+    return true
+  }
+
+  private get bandFall(): number {
+    return (FALL * (this.out?.friend?.seconds ?? 0) ** 2) / 2
+  }
+
+  private showBand(): boolean {
+    const { out } = this
+    if (!out?.friend) return this.printed.place(BAND_PART, null)
+    const { x, y, z, turn } = this.atHand(out, this.along.value)
+    return this.printed.place(BAND_PART, this.matrix.makeRotationY(turn).setPosition(x, y - this.bandFall, z))
+  }
+
+  /** A letter that needs no answer any more goes into the slot, and the set keeps it. */
+  post() {
+    const { out } = this
+    if (out?.kind !== 'hand' || out.state === 'falls') return
+    this.film.aim(0)
+    if (prefersReducedMotion()) {
+      this.endOut()
+      return
+    }
+    Object.assign(out, { kind: 'push', way: planPostWay(this.hand), state: 'posted', next: null })
+    this.along.jump(0)
+    this.sendOut()
   }
 
   /** The cartridge goes back to its place in the row. */
@@ -497,8 +597,13 @@ export class FriendsSet implements Body, WordHost {
       this.later = null
       for (const listener of this.listeners) listener.onHome?.()
     }
-    if (!out || out.state === 'falls' || out.isBlank) return
+    if (!out || out.state === 'falls' || out.state === 'posted' || out.isBlank || out.home || out.friend) return
     this.film.aim(0)
+    const look = out.kind === 'hand' && !out.isVisit && this.row.wants(out.id) && !this.row.isAtPlace(out.id) ? this.row.looks.find(({ id }) => id === out.id) : undefined
+    if (look) {
+      this.bringHome(look)
+      return
+    }
     const fromSlot = out.way.length - this.along.value
     if (out.kind === 'push' && fromSlot > SLOT_STRAIGHT) {
       // It is still nearer to the hand, so it turns back there first.
@@ -639,6 +744,7 @@ export class FriendsSet implements Body, WordHost {
     if (!this.tube) this.darkenGlass()
     const { picture, printed } = this
     printed.dress(FILM_PART, 'drawn', picture.filmRect)
+    printed.dress(BAND_PART, 'ring', picture.swatchRect('band'))
     printed.dress(TIP_PART, 'leaflet', picture.swatchRect('paper'))
     printed.dress(PRINTED, 'frame', picture.swatchRect('ring'))
     printed.dress(PRINTED, 'friends', picture.plateRect('friends'))
@@ -658,16 +764,22 @@ export class FriendsSet implements Body, WordHost {
   private dress(body: number, look: CartridgeLook) {
     const { picture, printed } = this
     if (!picture) return
-    const name = JSON.stringify([look.name, look.isPencil, look.isGray])
+    const name = JSON.stringify([look.name, look.isPencil, look.isGray, look.letter !== undefined])
     if (this.written[body] !== name) {
       this.written[body] = name
-      picture.writeName(body, { text: look.name, isPencil: look.isPencil, isGray: look.isGray })
+      picture.writeName(body, { text: look.name, isPencil: look.isPencil, isGray: look.isGray, isLetter: look.letter !== undefined })
     }
-    const colors = JSON.stringify([look.case, look.isPencil, look.isGray])
+    const colors = JSON.stringify([look.case, look.isPencil, look.isGray, look.letter?.isRequest])
     if (this.dressed[body] === colors) return
     this.dressed[body] = colors
-    const paper = picture.swatchRect(look.isGray ? 'grayPaper' : 'paper')
-    const band = picture.swatchRect(['you', 'new', 'mailer'].includes(look.case) || look.isPencil || look.isGray ? 'noBand' : 'band')
+    const { letter } = look
+    // The case of a letter has a band of paper in place of a label.
+    for (const [slot, isShown] of [['wrap', letter?.isRequest === false], ['word', letter?.isRequest === false], ['ring', letter?.isRequest === true], ['name', !letter], ['band', !letter]] as const) printed.show(body, slot, isShown)
+    printed.dress(body, 'wrap', picture.swatchRect('wrap'))
+    printed.dress(body, 'ring', picture.swatchRect('band'))
+    printed.dress(body, 'word', picture.nameRect(body))
+    const paper = picture.swatchRect(letter ? 'letterRecess' : look.isGray ? 'grayPaper' : 'paper')
+    const band = picture.swatchRect(letter ? (letter.isRequest ? 'band' : 'wrap') : ['you', 'new', 'mailer'].includes(look.case) || look.isPencil || look.isGray ? 'noBand' : 'band')
     for (const slot of ['case', 'front']) printed.dress(body, slot, picture.swatchRect(look.case))
     printed.dress(body, 'film', picture.filmRect)
     printed.dress(body, 'paper', paper)
@@ -676,6 +788,19 @@ export class FriendsSet implements Body, WordHost {
     printed.dress(body, 'name', picture.nameRect(body))
     printed.dress(body, 'band', band)
     printed.dress(body, 'sideBand', band)
+  }
+
+  /** The case of an accepted request between its gray and the color of the friend. */
+  private fadeCase(body: number, look: CartridgeLook) {
+    const { picture, printed, out } = this
+    if (!out?.friend || !look.letter || !picture) return
+    const color = out.friend.look.case as CaseColor
+    if (!CASES.includes(color)) return
+    printed.show(body, 'ring', false)
+    const share = smooth(FADE[0], FADE[1], out.friend.seconds)
+    for (const slot of ['case', 'front']) printed.dress(body, slot, picture.fadeRect(color, share))
+    // The next look of this body writes its colors again.
+    this.dressed[body] = ''
   }
 
   /** The way of the hand between a place of the row and the space below the window. */
@@ -703,21 +828,32 @@ export class FriendsSet implements Body, WordHost {
   private put(body: number, look: CartridgeLook | null | undefined, x: number, z: number): boolean {
     if (!look || this.row.isGone(look.id)) return this.printed.place(body, null)
     this.dress(body, this.out?.isBlank && this.out.id === look.id ? { ...look, name: '' } : look)
+    const stand = this.stands.get(look.id)?.value ?? 0
     if (this.out?.id === look.id) {
+      this.fadeCase(body, look)
       const { way, kind } = this.out
       const out = kind === 'hand' ? 0 : outOfSlot(way.length - this.along.value, this.spring.value)
       const at = this.atHand(this.out, kind === 'hand' ? this.along.value : way.length - out)
-      return this.printed.place(body, this.matrix.makeRotationY(at.turn).setPosition(at.x, at.y, at.z - Math.max(0, -out)))
+      return this.printed.place(body, this.matrix.makeRotationY(at.turn).setPosition(at.x, at.y, at.z - Math.max(0, -out) + stand))
     }
     const pose = this.row.poseOf(look.id)
-    if (pose) return this.printed.place(body, pose.carried === null ? this.matrix.makeTranslation(pose.x, CARTRIDGE.above, pose.z) : this.carriedAt(pose.x, pose.carried))
-    return this.printed.place(body, this.matrix.makeTranslation(x, CARTRIDGE.above, z + (this.peeks[body]?.value ?? 0)))
+    if (pose?.letter) {
+      const way = planLetterWay(pose.letter.place)
+      const { x: across, y, z: deep } = way.at(pose.letter.share * way.length)
+      return this.printed.place(body, this.matrix.makeTranslation(across, y, deep + stand))
+    }
+    if (pose) return this.printed.place(body, pose.carried === null ? this.matrix.makeTranslation(pose.x, CARTRIDGE.above, pose.z + stand) : this.carriedAt(pose.x, pose.carried))
+    return this.printed.place(body, this.matrix.makeTranslation(x, CARTRIDGE.above, z + stand + (this.peeks[body]?.value ?? 0)))
   }
 
   private show() {
     this.tellPlates()
-    const moved = [this.put(YOU, this.you, placeX(0), LANE_Z.open), this.showTip(), this.put(NEW, this.blank, placeX(PLACES - 1), LANE_Z.open), this.put(LEAVER, this.row.leaver, 0, 0), this.showFilm()]
-    for (const [at, { friend, isAway, x, z }] of this.loop.bodies().entries()) moved.push(this.put(at + 1, isAway || friend === null ? null : this.row.looks[friend], x, z))
+    const moved = [this.put(YOU, this.you, placeX(0), LANE_Z.open), this.showTip(), this.put(NEW, this.blank, placeX(PLACES - 1), LANE_Z.open), this.showFilm(), this.showBand()]
+    const bodies = this.loop.bodies()
+    // While the row closes and opens a place, the cartridge in the hand is not in it.
+    const isInLoop = bodies.some(({ friend, isAway }) => !isAway && friend !== null && this.row.looks[friend]?.id === this.out?.id)
+    moved.push(this.put(LEAVER, this.row.leaver ?? (isInLoop ? null : this.out?.look), 0, 0))
+    for (const [at, { friend, isAway, x, z }] of bodies.entries()) moved.push(this.put(at + 1, isAway || friend === null ? null : this.row.looks[friend], x, z))
     moved.push(this.printed.place(REEL_PART, this.matrix.makeTranslation(REEL.x, REEL.y, REEL.z).multiply(new Matrix4().makeRotationZ(-this.reel.angle))))
     if (moved.includes(true)) this.printed.settle()
     this.knob.rotation.z = -this.turn.value * KNOB_TURN
@@ -730,8 +866,9 @@ export class FriendsSet implements Body, WordHost {
     this.tip.aim(this.isAsking && this.out?.id !== this.you?.id ? LEAFLET_TIP : 0)
     const isPulled = [this.film.step(seconds), this.tip.step(seconds)].includes(true)
     this.fall(seconds)
+    const isSliding = this.slideBand(seconds)
     const isRolling = this.loop.move(seconds)
-    const isMoving = [isPulled, isRolling, this.changeRow(seconds)].includes(true)
+    const isMoving = [isPulled, isSliding, isRolling, this.changeRow(seconds)].includes(true)
     this.wheel += (from - this.loop.position) * WHEEL_TURN
     const wasCarried = [this.along.step(seconds), this.spring.step(seconds), this.aside.x.step(seconds), this.aside.y.step(seconds)].includes(true)
     this.findEnd()
@@ -746,29 +883,65 @@ export class FriendsSet implements Body, WordHost {
     }
     const isReeling = this.windReel(seconds)
     const isOnTube = this.paintTube(seconds)
-    const isPeeking = this.peeks.map((spring) => spring.step(seconds)).includes(true)
+    const isPeeking = [this.moveStands(seconds), ...this.peeks.map((spring) => spring.step(seconds))].includes(true)
     this.show()
     this.tellSide()
     for (const watcher of this.watchers) watcher()
     // The reel and the picture have no shadow of their own.
     if (isMoving || isPeeking || isCarried || !this.over.isAtRest) this.onMove()
-    return isMoving || isPeeking || isCarried || this.canChange || isTurning || !this.over.isAtRest || isReeling || isOnTube
+    return isMoving || isPeeking || isCarried || this.canChange || this.out?.home !== undefined || isTurning || !this.over.isAtRest || isReeling || isOnTube
   }
 
-  /** The row changes only while the reader is at the set and has nothing of it in the hand. Only a late first list comes at once. */
+  /** An unopened letter comes forward when it is at its place, and goes back before it leaves it. */
+  private moveStands(seconds: number): boolean {
+    const letters = new Map(this.row.looks.flatMap((look) => (look.letter ? [[look.id, look.letter.isNew] as const] : [])))
+    const leaver = this.row.leaver
+    if (leaver?.letter) letters.set(leaver.id, false)
+    for (const id of this.stands.keys()) if (!letters.has(id)) this.stands.delete(id)
+    let isMoving = false
+    for (const [id, isNew] of letters) {
+      const spring = this.stands.get(id) ?? new Spring(0, 0.01, tokens['motion.follow'])
+      this.stands.set(id, spring)
+      const stands = isNew && this.out?.id !== id && this.placeOf(id) !== null && !this.row.poseOf(id)?.letter
+      spring.aim(stands ? NEW_LETTER_MM : 0)
+      if (prefersReducedMotion()) spring.jump(spring.target)
+      isMoving = spring.step(seconds) || isMoving
+    }
+    return isMoving
+  }
+
+  /** The part of the row that can change now. The view is on its way between the two. */
+  private get part(): RowPart | null {
+    return this.nearLight.value === 0 ? 'letters' : this.nearLight.value > 0.98 ? 'friends' : null
+  }
+
+  /** The row changes only while the hand has nothing of it: friends in the near view, and letters when nobody is near. Only a late first list comes at once. */
   private get canChange(): boolean {
-    return this.row.isWaiting && !this.out && (this.row.isArriving || this.nearLight.value > 0.98)
+    const { row, part } = this
+    return !this.out && (row.isArriving || (part !== null && row.isWaitingFor(part)))
+  }
+
+  private beginChange() {
+    const { row, loop, part } = this
+    // A letter comes to the start of the row (P-265).
+    if (part === 'letters' && !row.isArriving && loop.start !== 0) {
+      if (!loop.isMoving) loop.goTo(0)
+      if (prefersReducedMotion()) loop.finish()
+      return
+    }
+    row.begin(part ?? 'friends')
   }
 
   private changeRow(seconds: number): boolean {
     const { row, loop } = this
     const wasChanging = row.move(seconds)
-    if (!wasChanging && this.canChange) row.begin()
+    if (!wasChanging && this.canChange) this.beginChange()
     const isChanging = row.isChanging || loop.isMoving
     if (!isChanging && this.out?.isBlank && this.out.state === 'hand') {
       this.out.state = 'row'
       this.sendOut()
     }
+    if (!isChanging && this.out?.home) this.goHome(this.out)
     if (!isChanging && this.later) {
       const { run } = this.later
       this.later = null
@@ -781,7 +954,7 @@ export class FriendsSet implements Body, WordHost {
   tellSide() {
     const { out, along } = this
     // On the last part of the way into the slot, the broad side looks to the side.
-    const isShown = out !== null && (out.kind === 'hand' || (out.kind === 'push' && out.way.length - along.value > SLOT_STRAIGHT))
+    const isShown = out !== null && (out.kind === 'hand' || (out.kind === 'push' && out.way.length - along.value > SLOT_STRAIGHT + (out.state === 'posted' ? INSIDE_LENGTH : 0)))
     if (!isShown && !this.isShown) return
     this.isShown = isShown
     if (!isShown) {
@@ -819,7 +992,7 @@ export class FriendsSet implements Body, WordHost {
       along.jump(out.way.length)
       this.turnReel(!prefersReducedMotion())
       for (const listener of this.listeners) listener.onIn?.()
-    } else if (out.state === 'row' && along.isAtRest && out.isBlank) this.endOut()
+    } else if ((out.state === 'posted' || (out.state === 'row' && out.isBlank)) && along.isAtRest) this.endOut()
     else if (out.state === 'row' && along.isAtRest) {
       this.out = null
       this.spring.jump(0)

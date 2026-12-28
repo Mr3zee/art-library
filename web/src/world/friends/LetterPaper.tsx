@@ -18,6 +18,7 @@ import { LETTER_Z, POCKET_CARD_Z } from '../depths.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
+import { sendAnswer } from './sendAnswer.ts'
 import { planBook } from './bookPlan.ts'
 import { nameIn } from './friendTexts.ts'
 import { useIsRubbing } from './inkRubber.ts'
@@ -310,7 +311,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
               model.dismissProblem()
               setAnswer(next)
               if (next === 'accept') playSound('pen')
-              send(next, letter, letters, book)
+              sendAnswer(next, letter, letters.model, book)
             }}
             onWritten={() => { setIsWritten(true) }}
             onSharing={letters.showSharing}
@@ -323,32 +324,6 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       </RubberPaper>
     </PaperLayer>
   )
-}
-
-function send(answer: LetterAnswer, letter: LetterView, { model }: LettersState, { sharing, sharingModel }: FriendsState) {
-  const { id, newLock } = letter
-  switch (answer) {
-    case 'accept':
-      // The boxes are on the sheet, so the reader saw them.
-      if (sharing.mustReview) sharingModel.confirm()
-      model.accept(id, newLock?.offeredKeyId)
-      break
-    case 'decline':
-      model.decline(id)
-      break
-    case 'block':
-    case 'block-domain':
-      model.blockSender(id, answer === 'block-domain')
-      break
-    case 'remove':
-      model.endContact(id)
-      break
-    case 'confirm':
-      if (newLock) model.confirmLock(id, newLock.offeredKeyId)
-      break
-    case 'put-away':
-      model.putAway(id)
-  }
 }
 
 /** Where the way of the paper begins or ends. */

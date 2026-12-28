@@ -1,8 +1,10 @@
 import type { AddressCardView, LetterView } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
+import { useCardTexts } from './holder.ts'
 import { inDomain } from './friendDomain.ts'
 import { LockWords } from './FriendCard.tsx'
 import { dayOf, nameIn, nameOnCard, writtenState } from './friendTexts.ts'
+import { titleOf } from './letterTitle.ts'
 import { seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
 import type { FriendsState } from './FriendsState.ts'
@@ -35,6 +37,7 @@ export interface LetterWordsProps {
 export function LetterWords(props: LetterWordsProps) {
   const { letter, question, answer, isGone, problem, signature, onAsk, onAnswer, onWritten, onSink, onPutBack, onDismiss } = props
   const { address, newLock } = letter
+  const tell = useCardTexts()
   const isSending = !isGone && answer !== null && answer !== 'accept'
   return (
     <>
@@ -53,7 +56,7 @@ export function LetterWords(props: LetterWordsProps) {
           <p className="letter-sign" onAnimationEnd={onWritten}>{signature}</p>
         ) : question ? (
           <>
-            <Word text={t('friends.letter.tear')} onUse={() => { onAnswer(question) }} />
+            <Word text={tell('friends.letter.tear')} onUse={() => { onAnswer(question) }} />
             {question === 'block' && blockableDomain(props) !== null && <Word text={t('friends.letter.block-domain', { domain: inDomain(address) ?? '' })} onUse={() => { onAsk('block-domain') }} />}
             <Word text={t('friends.card.rub.leave')} isQuiet onUse={() => { onAsk(null) }} />
           </>
@@ -90,20 +93,6 @@ function blockableDomain({ letter, book }: LetterWordsProps): string | null {
   return domain !== null && domain !== inDomain(book.friends.ownAddress) ? domain : null
 }
 
-function titleOf(letter: LetterView): string {
-  const name = nameIn(letter)
-  switch (letter.kind) {
-    case 'REQUEST': return t('friends.letter.request.title', { name })
-    case 'INVITE_USED': return t('friends.letter.used.title', { name })
-    case 'NEW_LOCK': return t('friends.letter.lock.title')
-    case 'INVITE_NOT_VALID': return t('friends.letter.invalid.title')
-    case 'FRIENDS_EXIST': return t('friends.letter.exist.title')
-    case 'PASSWORD_LINK_USED': return t('friends.letter.password.title')
-    case 'INSTANCE_KEY': return t('friends.letter.key.title')
-    default: return t('friends.letter.other.title')
-  }
-}
-
 function questionText(question: LetterQuestion, letter: LetterView): string {
   const name = nameIn(letter)
   switch (question) {
@@ -116,6 +105,7 @@ function questionText(question: LetterQuestion, letter: LetterView): string {
 
 function Body({ letter, book, onSharing }: LetterWordsProps) {
   const { sharing, sharingModel } = book
+  const tell = useCardTexts()
   const name = nameIn(letter)
   const { newLock, receivedAtMillis } = letter
   switch (letter.kind) {
@@ -128,14 +118,14 @@ function Body({ letter, book, onSharing }: LetterWordsProps) {
           <p>{t('friends.letter.request.text', { name, rooms: seenRooms(sharing) })}</p>
           <div className="letter-boxes">
             {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
-            <p><button type="button" className="paper-word" onClick={onSharing}>{t('friends.letter.sharing')}</button></p>
+            <p><button type="button" className="paper-word" onClick={onSharing}>{tell('friends.letter.sharing')}</button></p>
           </div>
         </div>
       )
     case 'NEW_LOCK': return <div className="friend-says">{newLock && <LockWords name={name} lock={newLock} />}</div>
-    case 'INVITE_USED': return <p className="friend-says">{t(letter.isFriend ? 'friends.letter.used.text' : 'friends.letter.used.left')}</p>
+    case 'INVITE_USED': return <p className="friend-says">{tell(letter.isFriend ? 'friends.letter.used.text' : 'friends.letter.used.left')}</p>
     case 'INVITE_NOT_VALID': return <p className="friend-says">{t('friends.letter.invalid.text')}</p>
-    case 'FRIENDS_EXIST': return <p className="friend-says">{t('friends.letter.exist.text')}</p>
+    case 'FRIENDS_EXIST': return <p className="friend-says">{tell('friends.letter.exist.text')}</p>
     case 'PASSWORD_LINK_USED': return <p className="friend-says">{t('friends.letter.password.text', { day: receivedAtMillis == null ? '' : dayOf(receivedAtMillis) })}</p>
     case 'INSTANCE_KEY':
       return (

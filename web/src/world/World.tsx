@@ -218,7 +218,6 @@ export default function World() {
   const letters = useLetters({
     isItemOut,
     engine: hasScene ? engine : null,
-    hasRack: description.friends.objects.letters !== undefined,
     book: friends,
     isAway: isSignedOut || visit.isActive,
     clearRoom: () => {
@@ -889,7 +888,7 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {friends.isThere && <FriendsPapers ref={friendsPapers} engine={hasScene ? engine : null} book={friends} screen={screen} announce={announce} onSlot={letters.setSlot} />}
+      {friends.isThere && <FriendsPapers ref={friendsPapers} engine={hasScene ? engine : null} book={friends} letters={letters} signature={card.account?.displayName ?? ''} screen={screen} announce={announce} onSlot={letters.setSlot} />}
       {keeper.pages}
       <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={friends} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
       <ClaspSlip

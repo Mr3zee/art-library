@@ -10,8 +10,11 @@ import type { CartridgeLook } from './rowLooks.ts'
  * - `shift`: it goes along the row, because a gap opens or closes.
  * - `back` and `out`: it goes through the opening into the closed half, or out of it.
  * - `away` and `come`: it leaves the row to the front, or the hand brings it from there.
+ * - `into` and `from`: a letter goes into the slot of the set, or it comes out of it.
  */
-type Kind = 'shift' | 'back' | 'out' | 'away' | 'come'
+type Kind = 'shift' | 'back' | 'out' | 'away' | 'come' | 'into' | 'from'
+/** The letters change only while nobody is near, and the friends only in the near view (P-265). */
+export type RowPart = 'letters' | 'friends'
 
 export interface RowMove {
   kind: Kind
@@ -25,6 +28,8 @@ export interface RowMove {
 /** Each part starts when the one before is out of its way. */
 const COMES = { back: [0, 0.3], shift: [0.26, 0.62], come: [0.5, 1.2] } as const
 const GOES = { away: [0, 0.6], shift: [0.3, 0.7], out: [0.62, 0.92] } as const
+const LETTER_COMES = { back: [0, 0.3], shift: [0.26, 0.62], from: [0.5, 2] } as const
+const LETTER_GOES = { into: [0, 1.5], shift: [0.62, 1.02], out: [0.94, 1.24] } as const
 
 /**
  * One cartridge comes or goes.
@@ -32,22 +37,23 @@ const GOES = { away: [0, 0.6], shift: [0.3, 0.7], out: [0.62, 0.92] } as const
  * @param before the ids in the open places, from the left
  * @param changed the cartridge that comes or goes
  * @param isGone it isn't in the row any more, because it was in the hand
+ * @param isLetter it goes through the slot of the set
  */
-export function planChange(before: readonly string[], after: readonly string[], changed: string, isGone: boolean): Map<string, RowMove> {
+export function planChange(before: readonly string[], after: readonly string[], changed: string, isGone: boolean, isLetter = false): Map<string, RowMove> {
   const moves = new Map<string, RowMove>()
-  const parts: Partial<Record<Kind, readonly [number, number]>> = after.includes(changed) ? COMES : GOES
+  const parts: Partial<Record<Kind, readonly [number, number]>> = after.includes(changed) ? (isLetter ? LETTER_COMES : COMES) : isLetter ? LETTER_GOES : GOES
   const add = (id: string, kind: Kind, from: number, to: number) => {
     const [start, end] = parts[kind] ?? [0, 0]
-    const early = isGone ? GOES.shift[0] : 0
+    const early = isGone ? (parts.shift?.[0] ?? 0) : 0
     moves.set(id, { kind, from, to, start: start - early, end: end - early })
   }
   for (const [at, id] of before.entries()) {
     const now = after.indexOf(id)
     if (now === at || (id === changed && isGone)) continue
     if (now !== -1) add(id, 'shift', at + 1, now + 1)
-    else add(id, id === changed ? 'away' : 'back', at + 1, at + 1)
+    else add(id, id === changed ? (isLetter ? 'into' : 'away') : 'back', at + 1, at + 1)
   }
-  for (const [at, id] of after.entries()) if (!before.includes(id)) add(id, id === changed ? 'come' : 'out', at + 1, at + 1)
+  for (const [at, id] of after.entries()) if (!before.includes(id)) add(id, id === changed ? (isLetter ? 'from' : 'come') : 'out', at + 1, at + 1)
   return moves
 }
 
@@ -57,11 +63,20 @@ export const planArrival = (open: readonly string[], next: string): Map<string, 
   [next, { kind: 'out', from: 1, to: 1, start: open.length > 0 ? 0.18 : 0, end: 0.38 }],
 ])
 
-/** @returns the place in the row, and with `carried` the part of the way to the front of a cartridge that comes or goes */
-export function poseOf({ kind, from, to, start, end }: RowMove, seconds: number): { x: number; z: number; carried: number | null } {
+export interface RowPose {
+  x: number
+  z: number
+  /** The part of the way to the front of a cartridge that comes or goes with the hand. */
+  carried: number | null
+  /** The part of the way that a letter has from its hidden place to this place of the row, see `planLetterWay`. */
+  letter?: { place: number; share: number }
+}
+
+export function poseOf({ kind, from, to, start, end }: RowMove, seconds: number): RowPose {
   const share = smooth(start, end, seconds)
   const [x, z] = [placeX(from) + (placeX(to) - placeX(from)) * share, LANE_Z.open]
   if (kind === 'away' || kind === 'come') return { x, z, carried: kind === 'away' ? share : 1 - share }
+  if (kind === 'into' || kind === 'from') return { x, z, carried: null, letter: { place: to, share: kind === 'from' ? share : 1 - share } }
   const deep = kind === 'back' ? share : kind === 'out' ? 1 - share : 0
   return { x, z: z + (LANE_Z.closed - LANE_Z.open) * deep, carried: null }
 }
@@ -111,7 +126,7 @@ export class FriendsRow {
     if (isAtOnce || !this.hasList) {
       this.hasList = true
       this.run = this.leaver = this.wanted = this.room = this.fallen = this.arrival = null
-      this.replace(looks)
+      this.replace(looks, this.loop.start === 0)
       return
     }
     const next = new Map(looks.map((look) => [look.id, look]))
@@ -123,7 +138,8 @@ export class FriendsRow {
   arrive(looks: readonly CartridgeLook[]) {
     this.hasList = true
     this.wanted = looks
-    this.arrival = { looks, next: looks.slice(0, OPEN_PLACES).map(({ id }) => id) }
+    const shown = new Set(this.looks.map(({ id }) => id))
+    this.arrival = { looks, next: looks.slice(0, OPEN_PLACES).map(({ id }) => id).filter((id) => !shown.has(id)) }
   }
 
   get isArriving(): boolean {
@@ -142,11 +158,13 @@ export class FriendsRow {
     return this.looks.slice(this.loop.start, this.loop.start + OPEN_PLACES)
   }
 
-  private replace(looks: readonly CartridgeLook[]) {
+  /** @param staysAtStart what comes in front of the first cartridge stays in sight, for example a letter */
+  private replace(looks: readonly CartridgeLook[], staysAtStart = false) {
     const first = this.open.find(({ id }) => looks.some((look) => look.id === id))
     const kept = first ? looks.findIndex(({ id }) => id === first.id) - this.open.indexOf(first) : this.loop.start
+    const before = new Map(this.looks.map(({ id }, index) => [id, index]))
     this.looks = looks
-    this.loop.setCount(looks.length, keepStart(kept, looks.length))
+    this.loop.setCount(looks.length, staysAtStart ? 0 : keepStart(kept, looks.length), (index) => before.get(looks[index]?.id ?? '') ?? -1)
   }
 
   /** The hand let a cartridge fall. The server can still have its friend, and then the next list brings it back. */
@@ -160,6 +178,52 @@ export class FriendsRow {
     return id === this.fallen
   }
 
+  /** The place of the list where a cartridge comes in, before the next one that is there already. */
+  private indexFor(id: string): number {
+    const order = (this.wanted ?? this.looks).map((look) => look.id)
+    const behind = order.slice(order.indexOf(id) + 1)
+    const at = this.looks.findIndex((look) => behind.includes(look.id))
+    return at === -1 ? this.looks.length : at
+  }
+
+  /** The last list has it. */
+  wants(id: string): boolean {
+    return (this.wanted ?? this.looks).some((look) => look.id === id)
+  }
+
+  /** The cartridge in the hand has the same neighbors in the last list. */
+  isAtPlace(id: string): boolean {
+    const at = this.looks.findIndex((look) => look.id === id)
+    const others = this.looks.filter((look) => look.id !== id)
+    const order = (this.wanted ?? this.looks).map((look) => look.id)
+    const behind = order.slice(order.indexOf(id) + 1)
+    const wanted = others.findIndex((look) => behind.includes(look.id))
+    return at === (wanted === -1 ? others.length : wanted)
+  }
+
+  /** The row closes the empty place of the cartridge in the hand. */
+  closePlace(id: string) {
+    const before = this.open.map((look) => look.id)
+    this.replace(this.looks.filter((look) => look.id !== id))
+    this.start(planChange(before, this.open.map((look) => look.id), id, true))
+  }
+
+  /** The row opens a place for the cartridge in the hand. */
+  openPlace(look: CartridgeLook) {
+    const before = this.open.map(({ id }) => id)
+    const old = new Map(this.looks.map((each) => [each.id, each]))
+    const at = this.indexFor(look.id)
+    this.replace([...this.looks.slice(0, at), look, ...this.looks.slice(at)])
+    const moves = planChange(before, this.open.map(({ id }) => id), look.id, false)
+    moves.delete(look.id)
+    for (const [id, { kind }] of moves) if (kind === 'back') this.leaver = old.get(id) ?? null
+    this.start(moves)
+  }
+
+  private start(moves: Map<string, RowMove>) {
+    if (moves.size > 0) this.run = { moves, seconds: 0, end: Math.max(...[...moves.values()].map(({ end }) => end)) }
+  }
+
   /** Makes the first place free for the blank in the hand. */
   makeRoom(blank: string) {
     const moves = planRoom(this.open.map(({ id }) => id), blank)
@@ -167,24 +231,44 @@ export class FriendsRow {
     if (moves.size > 0) this.run = { moves, seconds: 0, end: 0.36 }
   }
 
+  /** The row after all changes of one part. The other part stays as the reader sees it now. */
+  private targetOf(part: RowPart): readonly CartridgeLook[] {
+    const [shown, wanted] = [this.looks, this.wanted ?? this.looks]
+    const [letters, friends] = part === 'letters' ? [wanted, shown] : [shown, wanted]
+    return [...letters.filter(({ letter }) => letter), ...friends.filter(({ letter }) => !letter)]
+  }
+
+  /** Something of this part still has to change. */
+  isWaitingFor(part: RowPart): boolean {
+    if (!this.wanted) return false
+    if (this.arrival || this.fallen !== null) return true
+    const target = this.targetOf(part)
+    return target.length !== this.looks.length || target.some(({ id }, at) => id !== this.looks[at]?.id)
+  }
+
   /** Starts the next change, when nothing moves in the row. */
-  begin() {
-    const { wanted, looks, loop } = this
-    if (!wanted || this.run || loop.isMoving) return
+  begin(part: RowPart = 'friends') {
+    const { looks, loop } = this
+    if (!this.wanted || this.run || loop.isMoving) return
+    const wanted = this.arrival ? this.wanted : this.targetOf(part)
     if (this.arrival) {
       const { looks: all, next: coming } = this.arrival
       const id = coming.pop()
       const look = all.find((each) => each.id === id)
       if (look) {
-        const moves = planArrival(this.open.map((each) => each.id), look.id)
-        this.replace([look, ...looks])
-        this.run = { moves, seconds: 0, end: 0.38 }
+        const before = this.open.map((each) => each.id)
+        const order = all.map((each) => each.id)
+        // The letters of the reader can stand in the row before the friends come.
+        const behind = looks.findIndex((each) => order.indexOf(each.id) > order.indexOf(look.id))
+        const at = behind === -1 ? looks.length : behind
+        this.replace([...looks.slice(0, at), look, ...looks.slice(at)], true)
+        this.start(at === 0 ? planArrival(before, look.id) : planChange(before, this.open.map((each) => each.id), look.id, false))
         return
       }
       // The others are in the closed half, where nobody sees them come.
-      this.replace(all)
+      this.replace(all, true)
       this.arrival = null
-      this.begin()
+      this.begin(part)
       return
     }
     const [shown, ids] = [looks.map(({ id }) => id), wanted.map(({ id }) => id)]
@@ -193,8 +277,9 @@ export class FriendsRow {
     const comes = leaver === null ? wanted.find(({ id }) => !shown.includes(id)) : undefined
     const changed = leaver ?? comes?.id
     if (changed === undefined) {
-      this.wanted = this.fallen = null
+      this.fallen = null
       this.replace(wanted)
+      if (!this.isWaitingFor('letters') && !this.isWaitingFor('friends')) this.wanted = null
       return
     }
     const { room } = this
@@ -205,13 +290,13 @@ export class FriendsRow {
     const now = new Set([...shown.filter((id) => id !== leaver), ...(comes ? [comes.id] : [])])
     const next = leaver === null ? wanted.filter(({ id }) => now.has(id)) : looks.filter(({ id }) => id !== leaver)
     const old = new Map(looks.map((look) => [look.id, look]))
-    this.replace(next)
-    const moves = planChange(before, this.open.map(({ id }) => id), changed, changed === this.fallen)
+    this.replace(next, comes?.letter !== undefined && loop.start === 0)
+    const moves = planChange(before, this.open.map(({ id }) => id), changed, changed === this.fallen, (old.get(changed) ?? comes)?.letter !== undefined)
     // The blank stands behind the first opening until the row covers it.
     if (room) moves.set(room.blank, { kind: 'back', from: 1, to: 1, start: -1, end: 0 })
     if (changed === this.fallen) this.fallen = null
-    for (const [id, { kind }] of moves) if (kind === 'away' || kind === 'back') this.leaver = (id === room?.blank ? { ...old.get(id), name: '' } as CartridgeLook : old.get(id)) ?? null
-    if (moves.size > 0) this.run = { moves, seconds: 0, end: Math.max(...[...moves.values()].map(({ end }) => end)) }
+    for (const [id, { kind }] of moves) if (kind === 'away' || kind === 'back' || kind === 'into') this.leaver = (id === room?.blank ? { ...old.get(id), name: '' } as CartridgeLook : old.get(id)) ?? null
+    this.start(moves)
   }
 
   /** @returns `false` when nothing changes in the row */
@@ -223,11 +308,6 @@ export class FriendsRow {
     if (run.seconds < run.end) return true
     this.run = this.leaver = null
     return false
-  }
-
-  /** Something still has to change. */
-  get isWaiting(): boolean {
-    return this.wanted !== null
   }
 
   /** `null` for a cartridge that stands in its place. */

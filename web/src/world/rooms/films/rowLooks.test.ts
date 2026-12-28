@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AddressCardView, InviteLinkView } from 'art-library-client'
-import { CASES, caseOf, looksOf } from './rowLooks.ts'
+import { CASES, caseOf, letterLooks, looksOf } from './rowLooks.ts'
 
 const compare = new Intl.Collator('en').compare
 const card = (id: string, displayName: string | null, condition = 'OPEN') => ({ id, address: `${id}@b.example`, displayName, condition }) as unknown as AddressCardView
@@ -28,4 +28,12 @@ void test('an address keeps its color, and forty friends have all colors', () =>
 void test('two friends with the same name stand beside each other, always in the same order', () => {
   const [one, two] = [card('a1', 'Sam'), card('b2', 'Sam')]
   assert.deepEqual(looks([two, one]).map(({ id }) => id), looks([one, two]).map(({ id }) => id))
+})
+
+void test('a request shows no name and no word, and each other letter has its word on the band', () => {
+  const letters = [{ id: 'r', kind: 'REQUEST', isNew: true }, { id: 'l', kind: 'NEW_LOCK', isNew: false }]
+  assert.deepEqual(letterLooks(letters, (kind) => `word of ${kind}`).map(({ id, name, letter }) => ({ id, name, letter })), [
+    { id: 'letter r', name: '', letter: { isRequest: true, isNew: true } },
+    { id: 'letter l', name: 'word of NEW_LOCK', letter: { isRequest: false, isNew: false } },
+  ])
 })

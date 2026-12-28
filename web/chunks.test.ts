@@ -34,19 +34,19 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [34.9, 12.8],
+  BookPages: [28.3, 11.1],
   /** The words of the cartridges at the television set. Only a reader who goes near to the set loads them. */
-  SetPapers: [18.5, 7.1],
+  SetPapers: [22.8, 8.4],
   /** The papers that `BookPages` and `SetPapers` share. */
-  friendPapers: [34.6, 12],
+  friendPapers: [40.6, 13.5],
   /** The order of the names, for the film room and for `BookPages`. */
   friendParts: [4.1, 2],
   /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
   Envelope3D: [10.1, 4.6],
   /** Only a reader with films loads it. */
-  filmRoom: [175.7, 66.3],
+  filmRoom: [185.3, 69.3],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
-  filmParts: [42.4, 17.4],
+  filmParts: [44.3, 18.2],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */

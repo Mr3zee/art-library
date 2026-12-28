@@ -6,8 +6,10 @@ export const FRONT_Z = -24
 export const SET = { left: -475, width: 172, height: 92, depth: 122, feet: 8 } as const
 export const GLASS = { left: -463, bottom: 17, width: 88, height: 65 } as const
 export const SLOT = { x: -354, bottom: 18, width: 15.6, height: 54 } as const
-/** The free space behind a cartridge that is completely in the slot. The next letter waits there. */
+/** The free space behind a cartridge that is completely in the slot. */
 export const BEHIND_SLOT = 60
+/** The next letter waits here, at the left of the tunnel behind the slot, where no eye can see it. X and Z are its middle, and `front` is the front edge of the opening in the wall. */
+export const LETTER_WAITS = { x: SLOT.x - 39, z: -110, front: -74 } as const
 export const RACK = { left: -295, width: 167, height: 66, depth: 142, wall: 4.6, lid: 3 } as const
 /** `above` is the height of the base of the rack. Its front has the plates and the thumb wheel. */
 export const CARTRIDGE = { width: 14.2, height: 52, depth: 62, above: 10 } as const

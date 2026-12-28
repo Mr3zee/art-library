@@ -11,7 +11,8 @@ import { TakenContext } from './taken.ts'
 export function CartridgeInHand({ ref, engine, label, isOpen, isLifted = false, isTorn = false, focusKey, onGone, children }: CardInHandProps) {
   const taken = useContext(TakenContext)
   if (!taken || !engine) throw new Error('A cartridge needs its set.')
-  const { set, id, rect, isForSlot, isBlank, note } = taken
+  const { set, id, rect, isForSlot, isBlank, note, end } = taken
+  const [isPosted, friendId] = [end?.kind === 'posted', end?.kind === 'friend' ? end.friendId : null]
   const { width, height } = rect
   const words = useRef<HTMLDivElement>(null)
   /** The left upper corner of the words. They stand still while the rubber works. */
@@ -44,14 +45,16 @@ export function CartridgeInHand({ ref, engine, label, isOpen, isLifted = false, 
   }, [set, engine, width, height, latest])
   useLayoutEffect(() => {
     if (isTorn) set.letFall()
+    else if (isPosted) set.post()
+    else if (friendId !== null) set.befriend(friendId)
     else if (isOpen) set.take(id)
     else if (isForSlot) set.insert(id)
     else if (isBlank) set.putAway()
     else set.putBack()
-  }, [set, id, isOpen, isTorn, isForSlot, isBlank])
+  }, [set, id, isOpen, isTorn, isForSlot, isBlank, isPosted, friendId])
   useLayoutEffect(() => {
-    if (!isTorn) set.pullFilm(isLifted ? 'first' : null)
-  }, [set, isLifted, isTorn])
+    if (!isTorn && !isPosted) set.pullFilm(isLifted ? 'first' : null)
+  }, [set, isLifted, isTorn, isPosted])
   useEffect(() => {
     if (isOpen && !isTorn) words.current?.querySelector<HTMLElement>('input, textarea, button:not([role="switch"])')?.focus({ preventScroll: true })
   }, [isOpen, isTorn, focusKey])

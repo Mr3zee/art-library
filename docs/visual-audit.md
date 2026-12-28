@@ -174,6 +174,7 @@ How to write a row:
 | `films-friends-set` | Television set for friends | Not checked | | New (P-238) | `9da1989d` |
 | `films-friends-rack` | Rack with a cartridge for each friend | Not checked | | New (P-238) | `9da1989d` |
 | `films-cartridge` | Cartridge of a friend | Not checked | | New (P-238) | `9da1989d` |
+| `films-letter-cartridge` | Gray cartridge of a letter | Not checked | | New (P-288) | |
 | `films-cartridge-film` | Film that a pull draws out of a cartridge | Not checked | | New (P-238) | `9da1989d` |
 | `films-friends-leaflet` | Leaflet in the cartridge "You" | Not checked | | New (P-238) | `9da1989d` |
 | `films-friends-slip` | Slip at the television set | Not checked | | New (P-238) | `9da1989d` |

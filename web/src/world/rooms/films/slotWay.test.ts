@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { Box3, Vector3 } from 'three'
 import { buildKnob, buildMetal, KNOB } from './friendsSetForms.ts'
 import { boxesOf } from '../../objects/plainShadow.ts'
-import { CARTRIDGE, FRONT_Z, LANE_Z, PLACES, placeX, RACK, SLOT } from './friendsSetPlan.ts'
-import { DEEPEST, outOfSlot, planSlotWay, PUSHED, SLOT_Y, type WayPoint } from './slotWay.ts'
+import { CARTRIDGE, FRONT_Z, LANE_Z, LETTER_WAITS, PLACES, placeX, RACK, SLOT } from './friendsSetPlan.ts'
+import { DEEPEST, outOfSlot, planLetterWay, planSlotWay, PUSHED, SLOT_Y, type WayPoint } from './slotWay.ts'
 
 const spaceOf = ({ x, y, z }: WayPoint) =>
   new Box3(new Vector3(x - CARTRIDGE.width / 2, y, z - CARTRIDGE.depth / 2), new Vector3(x + CARTRIDGE.width / 2, y + CARTRIDGE.height, z + CARTRIDGE.depth / 2)).expandByScalar(-0.05)
@@ -67,4 +67,29 @@ void test('the spring pushes a cartridge straight out of the slot, and it still 
     assert.ok(Math.abs(z - way.at(way.length).z - out) < 1e-6)
     assert.ok(z - CARTRIDGE.depth / 2 < FRONT_Z - 20)
   }
+})
+
+void test('a letter comes out of its hidden place and touches nothing of the set', () => {
+  const metal = boxesOf(buildMetal().fixed)
+  const way = planLetterWay(1)
+  assert.deepEqual(way.at(way.length), { x: placeX(1), y: CARTRIDGE.above, z: LANE_Z.open })
+  // The rim of the slot is one part around the way, and the tests of the forms measure it.
+  const parts = metal.filter((box) => !box.containsPoint(new Vector3(SLOT.x, SLOT.bottom + SLOT.height / 2, (box.min.z + box.max.z) / 2)) || box.max.z < FRONT_Z - 20)
+  let last = way.at(0)
+  for (let along = 0; along <= way.length; along += 0.5) {
+    const now = way.at(along)
+    assert.ok(Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) < 0.8, `A jump at ${String(along)}`)
+    last = now
+    const space = spaceOf(now)
+    const touched = parts.find((box) => box.intersectsBox(space))
+    assert.equal(touched, undefined, JSON.stringify([along, now, touched]))
+  }
+})
+
+void test('no eye sees the waiting letter through the slot', () => {
+  // The steepest line of sight goes from the right edge of the slot past the front edge of the opening.
+  const [right, left] = [SLOT.x + SLOT.width / 2, SLOT.x - SLOT.width / 2 - 1]
+  const slope = (right - left) / (FRONT_Z - LETTER_WAITS.front)
+  const back = LETTER_WAITS.z - CARTRIDGE.depth / 2
+  assert.ok(LETTER_WAITS.x + CARTRIDGE.width / 2 < left - slope * (LETTER_WAITS.front - back))
 })

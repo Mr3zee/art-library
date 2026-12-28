@@ -1,7 +1,7 @@
 import { smooth } from '../../books/pose.ts'
 import { SIDE } from './friendsSetForms.ts'
 import { CARTRIDGE, FRONT_Z, LANE_Z, placeX, SLOT, type SetView } from './friendsSetPlan.ts'
-import { IN_SLOT_Z, SLOT_Y, type SlotWay, type WayPoint } from './slotWay.ts'
+import { IN_SLOT_Z, INSIDE_LENGTH, planLetterWay, SLOT_Y, type SlotWay, type WayPoint } from './slotWay.ts'
 
 /** CSS pixels for one millimeter of the broad side in the hand. A narrow window has less. */
 const HAND_SCALE = 8.6
@@ -61,6 +61,12 @@ export function planBlankWay(hand: HandPoint): TurningWay {
 export function planPushWay(hand: HandPoint): TurningWay {
   const { length, at } = planWay({ x: SLOT.x, y: SLOT_Y, z: IN_SLOT_Z }, 0, hand)
   return { length, at: (along) => at(length - along) }
+}
+
+/** The way of a letter that ended: from the hand into the slot, and on to its hidden place. */
+export function planPostWay(hand: HandPoint): TurningWay {
+  const [push, inside] = [planPushWay(hand), planLetterWay(0)]
+  return { length: push.length + INSIDE_LENGTH, at: (along) => (along <= push.length ? push.at(along) : { ...inside.at(push.length + INSIDE_LENGTH - along), turn: 0 }) }
 }
 
 /** The corners of the paper on the broad side, in millimeters of the group, in the order of a `Quad`. */

@@ -155,7 +155,16 @@ Press the television to go near. Each friend has a cartridge with the name on it
 | Choose what friends see | "You" and "What friends see". The paper stands out of the cartridge until you answer its question. |
 | See what you hide, or remove a block | "You", and then "Only for you" or "Not welcome". |
 
-Your letters are only in the room of the books.
+### Letters at the television {objects: Gray cartridge of a letter}
+
+A letter is a gray cartridge with a paper band. When it comes, the television pushes it out, and it goes to the place after "You". It makes no sound. A letter that you didn't open yet stands a little forward.
+
+| Band | The letter |
+|---|---|
+| Coral, without a word | A friend request |
+| White, with a printed word | Each other letter. The word says what it is about, for example "New lock" or "Password". |
+
+Press the cartridge to read the letter. The words and the answers are the same as in the [letters of the book room](#letters). When you accept a request, the cartridge becomes your friend's cartridge. When you answer a letter in one room, it is gone in the other one too.
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 

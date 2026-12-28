@@ -46,6 +46,8 @@ export interface WaitingLetter {
   id: string
   /** The same text gives the same envelope, see `formOf`. */
   form: string
+  /** The kind of `LetterView`. */
+  kind: string
   /** The reader didn't open it yet. */
   isNew: boolean
 }

@@ -496,10 +496,7 @@ test('a friend\'s room has no letters', async ({ page }) => {
   expect(await rack(page)).toHaveLength(SHOWN)
 })
 
-test('a room without the rack for letters says nothing about them', async ({ page }) => {
-  await page.goto('/?room=films&friends=1&each=0&letters=3')
-  await page.waitForFunction(() => 'room' in window)
-  await rest(page)
+test('the film room has its letters at the television set, and only the book room has the chute', async ({ page }) => {
   const topOfRack = () => page.evaluate(() => {
     let top = -Infinity
     window.room.engine.objects.friendsRack?.group.traverse((object) => {
@@ -509,22 +506,10 @@ test('a room without the rack for letters says nothing about them', async ({ pag
     })
     return top - window.room.engine.room.bookcase.top
   })
-  expect(await page.evaluate(() => window.room.engine.objects.letters)).toBeUndefined()
+  await openHome(page, `${QUIET}&letters=3&room=films`)
+  expect(await page.evaluate(() => [window.room.engine.objects.letters, window.room.engine.objects.friendsRack].map((object) => object === undefined))).toEqual([true, true])
   await expect(page.locator('[data-object="friends"]')).toHaveCount(1)
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
-  // A chute would be 560 mm high.
-  expect(await topOfRack()).toBeLessThan(60)
-  await page.evaluate(() => {
-    const said: string[] = []
-    Object.assign(window, { said })
-    new MutationObserver(() => { said.push(document.querySelector('.world')?.textContent ?? '') }).observe(document.body, { subtree: true, childList: true, characterData: true })
-    window.room.requestFromMany(5)
-    window.room.askForLetters()
-  })
-  // The address book opens with the friends of this answer, so the letters are known then.
-  await press(page, 'friends')
-  await rest(page)
-  expect((await page.evaluate(() => Reflect.get(window, 'said') as string[])).filter((text) => text.includes('A letter came.'))).toEqual([])
   // The browser remembers the last room.
   await openHome(page, `${QUIET}&letters=3&room=books`)
   expect(await topOfRack()).toBeGreaterThan(500)

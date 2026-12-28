@@ -108,14 +108,15 @@ test('the keyboard goes from cartridge to cartridge, and the row moves with it',
   await page.keyboard.press('Home')
   await rest(page)
   expect(await focused(page)).toMatch(/^You/)
-  for (let step = 0; step < 9; step++) await page.keyboard.press('ArrowRight')
+  // One letter, the seven friends beside it, and two more.
+  for (let step = 0; step < 10; step++) await page.keyboard.press('ArrowRight')
   await rest(page)
   expect((await stateOf(page)).names).not.toEqual(first)
   await page.keyboard.press('End')
   await rest(page)
   expect(await focused(page)).toMatch(/^New friend/)
   // Each friend is in the page, also the ones in the closed half.
-  await expect(set(page).locator('[data-card]')).toHaveCount(42)
+  await expect(set(page).locator('[data-card]')).toHaveCount(43)
   await page.keyboard.press('k')
   await rest(page)
   const name = await focused(page)
@@ -130,7 +131,10 @@ test('the thumb wheel moves the row by one place', async ({ page }) => {
   if (!wheel) throw new Error('The set has no wheel.')
   await page.mouse.click(wheel.x + wheel.width * 0.8, wheel.y + wheel.height / 2)
   await rest(page)
-  expect((await stateOf(page)).names.slice(0, 7)).toEqual(names.slice(1))
+  // The letter in the first place goes, and one more friend comes.
+  const after = (await stateOf(page)).names
+  expect(after).toHaveLength(names.length + 1)
+  expect(after.slice(0, -1)).toEqual(names)
 })
 
 test('a cartridge comes to the hand, and its place gets the focus again', async ({ page }) => {
@@ -246,7 +250,10 @@ test.describe('with a clock that the test holds', () => {
   test.use({ clock: 'counted' })
   test('a press on the rubber doesn\'t reach the space behind the cartridge', async ({ page }) => {
     await openSet(page)
-    await cartridge(page, 'Request to ada').click()
+    // The letters fill the open row, so the request of the reader comes out with the focus.
+    await cartridge(page, 'Request to ada').focus()
+    await rest(page)
+    await page.keyboard.press('Enter')
     await rest(page)
     const { x, y } = await stopRubberOver(page, label(page).locator('[data-first]'), () => word(page, 'Rub it out').click())
     await page.mouse.click(x, y)
@@ -401,16 +408,18 @@ test('friends that come late don\'t open the set over a can', async ({ page }) =
 
 test('late friends come into the rack one after the other', async ({ page }) => {
   await openHome(page, 'room=films&friendsFail=1')
-  expect((await stateOf(page)).order).toBe(0)
+  // Letters of the server itself don't need the friends.
+  const letters = (await stateOf(page)).order
+  expect(letters).toBe(3)
   await page.evaluate(() => {
     window.room.failFriends(false)
     window.room.askForLetters()
   })
   await expect.poll(async () => (await stateOf(page)).isChanging).toBe(true)
   // The complete row at once would be a pop.
-  expect((await stateOf(page)).names.length).toBeLessThan(4)
+  expect((await stateOf(page)).order).toBeLessThan(6)
   await rest(page)
-  expect((await stateOf(page)).names).toHaveLength(8)
+  expect((await stateOf(page)).order).toBeGreaterThan(20)
   await expectStill(page)
 })
 

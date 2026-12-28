@@ -85,6 +85,9 @@
     "pencil": "#6b6457",
     "band": "#dd4f14",
     "noBand": "#d6caae",
+    "letter": "#6f6a60",
+    "letterRecess": "#59554c",
+    "wrap": "#fffaf0",
     "lampOff": "#5b2c12",
     "lampOn": "#ffb648"
   },

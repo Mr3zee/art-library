@@ -1,5 +1,5 @@
 import { smooth } from '../../books/pose.ts'
-import { CARTRIDGE, FRONT_Z, LANE_Z, placeX, SLOT } from './friendsSetPlan.ts'
+import { CARTRIDGE, FRONT_Z, LANE_Z, LETTER_WAITS, placeX, SLOT } from './friendsSetPlan.ts'
 
 export interface WayPoint {
   x: number
@@ -82,6 +82,23 @@ export function planSlotWay(place: number): SlotWay {
       // The slot is higher than the row. The cartridge rises while it goes to the side.
       const across = (x - from) / (SLOT.x - from)
       return { x, y: CARTRIDGE.above + (SLOT_Y - CARTRIDGE.above) * across * across * (3 - 2 * across), z: start.z + (end.z - start.z) * share }
+    },
+  }
+}
+
+/** The part of `planLetterWay` between the hidden place and the slot. */
+export const INSIDE_LENGTH = SLOT.x - LETTER_WAITS.x + IN_SLOT_Z - LETTER_WAITS.z
+
+/** The way of a letter from its hidden place beside the tunnel, through the slot, and to a place of the row. A letter that ends goes back on it. */
+export function planLetterWay(place: number): SlotWay {
+  const row = planSlotWay(place)
+  const [aside, inside] = [SLOT.x - LETTER_WAITS.x, INSIDE_LENGTH]
+  return {
+    length: inside + row.length,
+    at: (along) => {
+      if (along >= inside) return row.at(row.length - (along - inside))
+      const way = Math.max(0, along)
+      return { x: LETTER_WAITS.x + Math.min(aside, way), y: SLOT_Y, z: LETTER_WAITS.z + Math.max(0, way - aside) }
     },
   }
 }

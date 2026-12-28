@@ -50,11 +50,21 @@ export class RowLoop {
     return this.steps + (placeX(2) - (row[1]?.x ?? placeX(2))) / (placeX(1) - placeX(0))
   }
 
-  /** Another list of friends. A way that isn't done yet ends at once, because its friends may not be there any more. */
-  setCount(count: number, start = this.start) {
+  /**
+   * Another list of friends. A way that isn't done yet ends at once, because its friends may not be there any more.
+   *
+   * @param indexBefore the index of a friend in the list before, or -1. A friend in the row keeps its cartridge, so no cartridge jumps to the place of another one
+   */
+  setCount(count: number, start = this.start, indexBefore: (friend: number) => number = () => -1) {
     this.count = count
     this.run = this.next = null
     this.start = keepStart(start, count)
+    const kept = this.row.map((_, at) => {
+      const before = indexBefore(this.start + at)
+      return before === -1 ? undefined : this.row.find((body) => this.friends[body] === before)
+    })
+    const others = this.row.filter((body) => !kept.includes(body))
+    this.row = kept.map((body) => body ?? others.shift() ?? 0)
     for (const [at, body] of this.row.entries()) this.friends[body] = this.known(this.start + at)
   }
 

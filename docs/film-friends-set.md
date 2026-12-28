@@ -1,6 +1,6 @@
 # The television for friends in the film room
 
-Status: steps 1 and 2 are built, and step 3 is in work. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
+Status: steps 1 and 2 are built. Of step 3, the letters are built, and the opened letters on the server (P-263) are in work. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
 cartridges replace the book "Friends".
 
 - Section 1 is for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
@@ -122,7 +122,7 @@ A reader who puts the request back without an answer finds it level with the oth
 | Glass | Dark, line, warm picture, dot, snow | The tube |
 
 - The cartridge is 62 deep, and the set is 122 deep. So a cartridge is completely in the set, with its name level with the panel.
-- **A gray cartridge comes from inside.** Behind the slot are 60 of free depth, so exactly one cartridge waits there. The next one comes into this space when the slot is empty. Nobody can see it.
+- **A gray cartridge comes from inside.** Nobody can see how the next one comes into the slot. The code has the waiting place in `LETTER_WAITS` of `friendsSetPlan.ts`.
 - The glass changes only during a visit. The reel and the snow stop when nobody waits: after 10 seconds, the snow is a still picture. The rule "a room at rest draws no frame" stays.
 
 ### The rack and its loop

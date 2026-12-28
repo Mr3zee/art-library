@@ -8,7 +8,7 @@ import { useNight } from '../../../useNight.ts'
 import { CARTRIDGE, FRONT_Z, placeX, planSetView, viewOn, VISIT_X } from '../friendsSetPlan.ts'
 import { SIDE } from '../friendsSetForms.ts'
 import { planHand } from '../handWay.ts'
-import { NEW, YOU } from '../rowLooks.ts'
+import { NEW, rowIdOf, YOU } from '../rowLooks.ts'
 import { findByLetter, LINE } from '../../../friends/addressPages.ts'
 import { CallingCard } from '../../../friends/CallingCard.tsx'
 import { CardInHand } from '../../../friends/CardInHand.tsx'
@@ -18,9 +18,12 @@ import { FriendCard } from '../../../friends/FriendCard.tsx'
 import type { FriendsPapersProps } from '../../../friends/FriendsDescription.ts'
 import { nameOnCard, sortNameOf, speakCard } from '../../../friends/friendTexts.ts'
 import { HolderContext, sayFor, type Holder } from '../../../friends/holder.ts'
+import { titleOf } from '../../../friends/letterTitle.ts'
 import { useFriendsHand } from '../../../friends/useFriendsHand.ts'
 import { CartridgeInHand } from './CartridgeInHand.tsx'
 import { Leaflet } from './Leaflet.tsx'
+import { LetterCartridge } from './LetterCartridge.tsx'
+import { hasSheet, takeLetter, type LetterInHand } from './letterInHand.ts'
 import { planLeaflet, type LeafletPage } from './leafletPlan.ts'
 import { SetSlip } from './SetSlip.tsx'
 import { TakenContext, type TakenCartridge } from './taken.ts'
@@ -44,7 +47,7 @@ interface RowItem {
 }
 
 /** The near view of the television set: a button on each cartridge of its row, the words on the one in the hand, and the wait of a visit. */
-export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapersProps) {
+export function SetPapers({ ref, engine, book, letters, signature, screen, announce }: FriendsPapersProps) {
   const set = engine?.objects.friendsSet
   if (!engine || !set) throw new Error('The near view needs the set.')
   const { friends, friendsModel, invites, invitesModel, isOpen, visit } = book
@@ -53,16 +56,25 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
   const { hand } = holding
   /** The cartridge "You" and its leaflet. They have no request, so the hand of the friends doesn't know them. */
   const [own, setOwn] = useState<{ isOpen: boolean; page: LeafletPage | null; isPageOpen: boolean; isPageOut?: boolean } | null>(() => (book.isAtSharing || book.sharing.mustReview && friends.cards.length > 0 ? { isOpen: true, page: 'sharing', isPageOpen: true } : null))
+  /** The letter in the hand. */
+  const [held, setHeld] = useState<LetterInHand | null>(null)
+  /** The leaflet "What friends see" comes when the letter is at its place. */
+  const wantsSharing = useRef(false)
+  if (!isOpen && held?.isOpen && held.answer === null) setHeld({ ...held, isOpen: false, question: null })
   /** The friend of the visit. The cartridge is in the slot, or on its way there or back. */
   const [visited, setVisited] = useState<string | null>(null)
   const [isIn, setIsIn] = useState(false)
-  const [current, setCurrent] = useState<string>(() => friends.cards[0]?.id ?? NEW)
-  const isHandFree = hand === null && own === null
+  const [current, setCurrent] = useState<string>(() => {
+    const [first] = letters.waiting
+    return first?.isNew ? rowIdOf(first.id) : (friends.cards[0]?.id ?? NEW)
+  })
+  const isHandFree = hand === null && own === null && held === null
   /** The place of the last cartridge that had the focus. */
   const place = useRef(0)
 
   const cards = useMemo(() => new Map(friends.cards.map((card) => [card.id, card])), [friends.cards])
   const links = useMemo(() => new Map(invites.links.map((invite) => [invite.id, invite])), [invites.links])
+  const mail = useMemo(() => new Map(letters.view.letters.map((letter) => [rowIdOf(letter.id), letter])), [letters.view.letters])
   // The row changes by itself, after the list of the friends.
   const order = useSyncExternalStore(useCallback((onChange: () => void) => set.watch(onChange), [set]), () => set.order)
   const ids = [YOU, ...order, NEW]
@@ -71,15 +83,18 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
     setCurrent(id)
     place.current = ids.indexOf(id)
     set.bring(id)
-    const [card, invite] = [cards.get(id), links.get(id)]
-    if (id === YOU) setOwn({ isOpen: true, page: null, isPageOpen: false })
+    const [card, invite, letter] = [cards.get(id), links.get(id), mail.get(id)]
+    if (letter) {
+      letters.openOne(letter.id)
+      setHeld(takeLetter(letter))
+    } else if (id === YOU) setOwn({ isOpen: true, page: null, isPageOpen: false })
     else if (id === NEW) holding.takeEmpty()
     else if (card) holding.takeFriend(card)
     else if (invite) holding.takeInvite(invite)
   }
   const row: RowItem[] = ids.flatMap((id) => {
-    const [card, invite] = [cards.get(id), links.get(id)]
-    const label = id === YOU ? t('friends.set.you.spoken') : id === NEW ? t('friends.set.new.spoken') : card ? speakCard(card) : invite && speakInvite(invite)
+    const [card, invite, letter] = [cards.get(id), links.get(id), mail.get(id)]
+    const label = letter ? t('friends.set.letter.spoken', { title: titleOf(letter) }) : id === YOU ? t('friends.set.you.spoken') : id === NEW ? t('friends.set.new.spoken') : card ? speakCard(card) : invite && speakInvite(invite)
     return label === undefined ? [] : [{ id, label, take: () => { take(id) } }]
   })
 
@@ -93,12 +108,12 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
   const view = useMemo(() => planSetView(screen, margin), [screen, margin])
   const [seen, setSeen] = useState(() => placeX(set.placeOf(current) ?? 1))
   /** The hand stays at its place while the view goes to the glass for a visit. */
-  const [held, setHeld] = useState(seen)
+  const [handX, setHandX] = useState(seen)
   const middle = useMemo(() => ({ x: viewOn(view, seen), y: view.y }), [view, seen])
-  const inHand = useMemo(() => planHand(screen, { margin, lens: LENS }, view, { x: viewOn(view, held), y: view.y }), [screen, margin, view, held])
+  const inHand = useMemo(() => planHand(screen, { margin, lens: LENS }, view, { x: viewOn(view, handX), y: view.y }), [screen, margin, view, handX])
   const lookAt = (x: number) => {
     setSeen(x)
-    setHeld(x)
+    setHandX(x)
   }
   const isNear = isOpen || !isHandFree
   useLayoutEffect(() => {
@@ -122,7 +137,8 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
     return { left: (screen.width - width) / 2, top: (screen.height - height) / 2, width, height }
   }, [screen, inHand])
   const places = useMemo(() => planLeaflet(screen, whole), [screen, whole])
-  const hasPage = own !== null && own.page !== null
+  const isLong = held !== null && hasSheet(held.letter)
+  const hasPage = (own !== null && own.page !== null) || (isLong && (held.isSheetOut || (held.isOpen && held.end === null)))
   useLayoutEffect(() => {
     const { cartridge } = places
     set.setAside(hasPage ? { x: (cartridge.left - whole.left) / inHand.scale, y: (whole.top - cartridge.top) / inHand.scale } : { x: 0, y: 0 })
@@ -155,6 +171,7 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
       }
       // The leaflet waits until its cartridge is beside its place.
       if (own?.page && own.isPageOpen && !own.isPageOut && set.isAtHand) setOwn({ ...own, isPageOut: true })
+      if (isLong && held.isOpen && held.end === null && !held.isSheetOut && set.isAtHand) setHeld({ ...held, isSheetOut: true })
     },
     onBack: () => {
       if (!isNear && !engine.rig.isNear) book.onHome()
@@ -268,7 +285,9 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
     wantsFocus.current = true
     // The row shows a new invite after its blank is away.
     if (hand?.kind === 'invite' && invites.newLinkId != null) setArriving(invites.newLinkId)
-    if (own) {
+    if (held) {
+      if (held.answer === null) setHeld({ ...held, isOpen: false, question: null })
+    } else if (own) {
       // The set can take it out by itself, so the row doesn't know it yet.
       setCurrent(YOU)
       setOwn({ ...own, isOpen: false, isPageOpen: false, ...(!own.isPageOut && { page: null }) })
@@ -307,7 +326,11 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
     if (isAnswered) onAnswer()
   }, [isAnswered, onAnswer])
   const dismiss = (): boolean => {
-    if (own?.isPageOpen) putPageBack()
+    if (held) {
+      // An answer on its way has no way back.
+      if (held.question !== null && held.answer === null) setHeld({ ...held, question: null })
+      else putBack()
+    } else if (own?.isPageOpen) putPageBack()
     else if (own?.isOpen || hand?.isOpen) putBack()
     else return false
     return true
@@ -335,13 +358,14 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
   // The leaflet is a sheet of paper as a card. It comes out of the middle of its cartridge.
   const leafletHolder = useMemo<Holder>(() => ({ Thing: CardInHand, place: placeCard, z: inHand.point.z, words: CARTRIDGE_WORDS }), [inHand])
   const holder = useMemo<Holder>(() => ({ Thing: CartridgeInHand, place: () => rect, z: inHand.point.z + CARTRIDGE.width / 2, words: CARTRIDGE_WORDS }), [rect, inHand])
-  const outId = own ? YOU : hand?.kind === 'friend' ? hand.id : hand?.kind === 'invite' ? (hand.invite?.id ?? NEW) : hand ? NEW : null
+  const outId = held ? rowIdOf(held.letter.id) : own ? YOU : hand?.kind === 'friend' ? hand.id : hand?.kind === 'invite' ? (hand.invite?.id ?? NEW) : hand ? NEW : null
   const isBlank = hand?.kind === 'friend' && hand.isRubbed
   const { sharing, sharingModel } = book
+  const end = held && !held.isSheetOut ? held.end : null
   // The leaflet has its own note.
   const hasNote = sharing.problem !== null && !own?.isPageOpen
   const note = useMemo(() => hasNote && <SharingNote sharing={sharing} sharingModel={sharingModel} />, [hasNote, sharing, sharingModel])
-  const taken = useMemo<TakenCartridge | null>(() => (outId === null ? null : { set, id: outId, rect, isForSlot: visited === outId, isBlank, note }), [set, outId, rect, visited, isBlank, note])
+  const taken = useMemo<TakenCartridge | null>(() => (outId === null ? null : { set, id: outId, rect, isForSlot: visited === outId, isBlank, note, end }), [set, outId, rect, visited, isBlank, note, end])
   const problem = friends.problem ?? invites.problem ?? sharing.problem
   // With a cartridge in the hand, its label has the problem.
   const slip = !isOpen || !isHandFree || holding.isSending ? null : (sayFor(CARTRIDGE_WORDS, problem?.message) ?? (friends.failure !== null && !isOldKnown ? t('friends.set.old') : null))
@@ -392,6 +416,27 @@ export function SetPapers({ ref, engine, book, screen, announce }: FriendsPapers
       <HolderContext value={holder}>
         <TakenContext value={taken}>
           {own && <OwnCartridge engine={engine} friends={friends} slot={rect} isOpen={own.page !== null || (own.isOpen && isOpen)} page={own.isPageOpen ? own.page : null} onLeaflet={(page) => { setOwn({ ...own, page, isPageOpen: true }) }} onPutBack={putBack} onGone={() => { setOwn(null) }} announce={announce} />}
+          {held && (
+            <LetterCartridge
+              key={held.letter.id}
+              {...{ engine, held, letters, book, places, signature, announce }}
+              slot={rect}
+              sheetHolder={leafletHolder}
+              onChange={(change) => { setHeld((now) => now && { ...now, ...change }) }}
+              onPutBack={putBack}
+              onSharing={() => {
+                wantsSharing.current = true
+                putBack()
+              }}
+              onGone={() => {
+                wantsFocus.current = true
+                if (held.end?.kind === 'friend') setCurrent(held.end.friendId)
+                setHeld(null)
+                if (wantsSharing.current && isOpen) setOwn({ isOpen: true, page: 'sharing', isPageOpen: true })
+                wantsSharing.current = false
+              }}
+            />
+          )}
           {hand?.kind === 'friend' && (
             <FriendCard
               key={hand.id}

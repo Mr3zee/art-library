@@ -11,11 +11,17 @@ export interface CartridgeLook {
   id: string
   /** The words on its narrow side. */
   name: string
-  case: CaseColor | 'you' | 'new' | 'sent' | 'mailer'
+  case: CaseColor | 'you' | 'new' | 'sent' | 'mailer' | 'letter'
   /** A sent request is in pencil until the friend accepts it. */
   isPencil: boolean
   /** The library of the friend isn't open, so the label is gray. */
   isGray: boolean
+  /** Only for a letter. */
+  letter?: {
+    isRequest: boolean
+    /** Nobody opened it, so it stands a little forward. */
+    isNew: boolean
+  }
 }
 
 /** The two cartridges that never move. */
@@ -44,8 +50,18 @@ function lookOf(card: AddressCardView): CartridgeLook {
   }
 }
 
+/** The ID of a letter in the row. A request and the friend that it becomes are two cartridges. */
+export const rowIdOf = (letterId: string) => `letter ${letterId}`
+
+/** The gray cartridges, in the order of the letters. A request has no word on its band, because its sender selects the name (P-288). */
+export const letterLooks = (letters: readonly { id: string; kind: string; isNew: boolean }[], wordOf: (kind: string) => string): CartridgeLook[] => letters.map(({ id, kind, isNew }) => {
+  const isRequest = kind === 'REQUEST'
+  return { id: rowIdOf(id), name: isRequest ? '' : wordOf(kind), case: 'letter', isPencil: false, isGray: false, letter: { isRequest, isNew } }
+})
+
 /**
  * The cartridges between "You" and "+ New", from the left.
+ *
  *
  * @param inviteName the words on a mailer, for the end of its link
  */

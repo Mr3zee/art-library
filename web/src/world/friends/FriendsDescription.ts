@@ -5,6 +5,7 @@ import type { FriendsForm } from '../objects/FriendsForm.ts'
 import type { FriendsBodies, ObjectsOf } from '../objects/roles.ts'
 import type { Rect } from '../papers/rect.ts'
 import type { FriendsState } from './FriendsState.ts'
+import type { LettersState } from './useLetters.ts'
 
 export interface FriendsHandle {
   /** Puts the thing back that is in the hand. @returns `false` when the hand is empty */
@@ -18,6 +19,10 @@ export interface FriendsPapersProps {
   /** `null` in a browser without WebGL. */
   engine: Engine | null
   book: FriendsState
+  /** A form that has the letters among its friends shows them. The rack has its own papers for them. */
+  letters: LettersState
+  /** The name of the reader, for the line of the signature. */
+  signature: string
   screen: { width: number; height: number }
   announce: (text: string) => void
   /** The place on the window for the card of `book.arriving`, when it is free. */

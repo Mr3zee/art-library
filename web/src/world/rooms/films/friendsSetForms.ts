@@ -6,7 +6,7 @@ import { extrude } from '../../objects/shapes.ts'
 import { GRAIN_TILE, hollow, SolidBuilder, type SolidPart } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { hoop, plain, softPlate } from './forms.ts'
-import { CARTRIDGE, DIVIDER, FRONT_Z, GLASS, OPENING, placeX, RACK, SET, SLOT } from './friendsSetPlan.ts'
+import { CARTRIDGE, DIVIDER, FRONT_Z, GLASS, LETTER_WAITS, OPENING, placeX, RACK, SET, SLOT } from './friendsSetPlan.ts'
 import { NAME } from './nameFit.ts'
 import type { PartPiece } from './PartsMesh.ts'
 
@@ -145,10 +145,11 @@ export function buildMetal(): { fixed: BufferGeometry; wheel: BufferGeometry } {
   brass.add(rimOf({ ...edge, round: 1.9, corners: 3, section: [[0, 0], [0, 0.8], [0.5, 1.3], [1, 1.3], [1.5, 0.8], [1.5, -2]] }), at(SLOT.x - edge.width / 2, SLOT.bottom + SLOT.height / 2 - edge.height / 2, PANEL_FRONT - 0.1))
   addRing(brass, REEL, REEL.radius + 2.6, 12, [[0, 0.12], [1.6, 0.12]], 0.16)
   addRing(brass, REEL, REEL.radius + 2, 12, [[0, 0], [0.1, 0.9], [1, 1.4], [1.9, 0.8], [2, -2]])
-  // The tunnel behind the slot: a cartridge in it, and the space for the next letter.
+  // The tunnel behind the slot. The next letter comes through the opening in its left wall.
   const [slotLeft, slotRight] = [SLOT.x - SLOT.width / 2, SLOT.x + SLOT.width / 2]
   const tunnel = { z: SET_BACK + 4, depth: PANEL_FRONT - PANEL.depth - SET_BACK - 4, bevel: 0.1, grain: 'z', seed: 1, tint: INSIDE } as const
-  for (const x of [slotLeft - 1, slotRight]) brass.block({ ...tunnel, x, y: SLOT.bottom - 1, width: 1, height: SLOT.height + 2 })
+  const end = tunnel.z + tunnel.depth
+  for (const [x, z] of [[slotLeft - 1, LETTER_WAITS.front], [slotRight, tunnel.z]] as const) brass.block({ ...tunnel, x, y: SLOT.bottom - 1, z, width: 1, height: SLOT.height + 2, depth: end - z })
   for (const y of [SLOT.bottom - 1, SLOT.bottom + SLOT.height]) brass.block({ ...tunnel, x: slotLeft, y, width: SLOT.width, height: 1 })
   brass.block({ x: slotLeft, y: SLOT.bottom, z: tunnel.z - 0.6, width: SLOT.width, height: SLOT.height, depth: 0.6, bevel: 0.1, grain: 'x', seed: 1, tint: INSIDE / 2 })
   // What the reader sees through the round window, around the reel, and between the frame of the glass and the panel.
@@ -279,6 +280,36 @@ export const MOUTH_Y = (FACE.window.bottom + FACE.window.top) / 2
 
 const rectangle = (left: number, bottom: number, right: number, top: number) => [[left, bottom], [left, top], [right, top], [right, bottom]].map(([x, y]) => new Vector2(x, y))
 
+/** The paper band around the case of a letter. The one of a request is narrow and has no word. */
+const BANDS = { wrap: { bottom: 5.5, top: 39 }, ring: { bottom: 17.3, top: 27.3 } } as const
+/** The band lies on the case, and the label on the broad side lies on the band. */
+const BAND_MM = 0.15
+/** The word is a little smaller than a name, so it stays on the band. */
+const WORD_SIZE = 0.86
+
+/** The front of the band, its left side, and the two parts of its right side that the label doesn't cover. */
+function buildBand({ bottom, top }: { bottom: number; top: number }): BufferGeometry {
+  const [half, deep, middle] = [CARTRIDGE.width / 2 + BAND_MM, CARTRIDGE.depth / 2 + BAND_MM, (bottom + top) / 2]
+  const free = deep - SIDE.width / 2
+  const side = (width: number, turn: number, z: number) => new PlaneGeometry(width, top - bottom).rotateY(turn).translate(Math.sign(turn) * half, middle, z)
+  return joinGeometries([
+    new PlaneGeometry(2 * half, top - bottom).translate(0, middle, deep),
+    side(2 * deep, -Math.PI / 2, 0),
+    side(free, Math.PI / 2, deep - free / 2),
+    side(free, Math.PI / 2, free / 2 - deep),
+  ])
+}
+
+/** The band of an accepted request. It slides down off the case. */
+export const buildLooseBand = (): PartPiece[] => [{ geometry: buildBand(BANDS.ring), slot: 'ring' }]
+
+/** What a letter has more than the cartridge of a friend. */
+export function buildLetterBands(): PartPiece[] {
+  const { wrap, ring } = BANDS
+  const word = new PlaneGeometry(NAME.width * WORD_SIZE, NAME.height * WORD_SIZE).rotateZ(-Math.PI / 2).translate(0.2, (wrap.bottom + wrap.top) / 2, CARTRIDGE.depth / 2 + BAND_MM + 0.06)
+  return [{ geometry: buildBand(wrap), slot: 'wrap' }, { geometry: buildBand(ring), slot: 'ring' }, { geometry: word, slot: 'word' }]
+}
+
 /** The leaflet of "You" stands out of the top so far, until the reader says what friends see. */
 export const LEAFLET_TIP = 7
 /** Its three leaves end at different heights, so the reader sees that it is folded. */
@@ -301,9 +332,9 @@ export function buildLeafletTip(): PartPiece[] {
 /**
  * A cartridge. The middle of its lower edge is the origin, and its narrow side with the name looks to the reader.
  *
- * @param hasLeaflet the collision check then knows that a paper goes in and out between its two broad sides
+ * @param hasSheet "You" has a leaflet, and a letter can have a folded sheet. The collision check then knows that a paper goes in and out between the two broad sides
  */
-export function buildCartridge(hasLeaflet = false): PartPiece[] {
+export function buildCartridge(hasSheet = false): PartPiece[] {
   const { width, height, depth } = CARTRIDGE
   const half = width / 2
   const back = depth / 2 - FACE.deep
@@ -332,7 +363,7 @@ export function buildCartridge(hasLeaflet = false): PartPiece[] {
   const film = new PlaneGeometry(FILM.width, FILM.height).translate(0, (window.bottom + window.top) / 2, paperZ)
   const onSide = (geometry: BufferGeometry, y: number) => geometry.rotateY(Math.PI / 2).translate(half + 0.05, y, 0)
   const body = shell.build()
-  if (hasLeaflet) body.userData['parts'] = (body.userData['parts'] as SolidPart[]).map((part): SolidPart => ({ ...part, wall: CASE_WALL }))
+  if (hasSheet) body.userData['parts'] = (body.userData['parts'] as SolidPart[]).map((part): SolidPart => ({ ...part, wall: CASE_WALL }))
   return [
     { geometry: body, slot: 'case', hasShadow: true },
     { geometry: frame.build(), slot: 'front' },

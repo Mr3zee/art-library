@@ -28,6 +28,24 @@ const refusedVisit: Drive = inTurn(cartridgeOf('Lee'), word('Visit', LABEL), asy
   await rest(page)
 })
 
+/** One friend, and one letter that is there from the start. */
+const QUIET = '/?room=films&friends=1&each=0'
+const LETTER = '.friend-card:not([inert]):has(.letter-text)'
+const SHEET = { ...NEAR, papers: [LABEL, LETTER], parts: [...SET, 'paper:.friend-card'] } as const
+const letterOf = (label: string): Drive => cartridgeOf(`Letter: ${label}`)
+const askOne: Drive = async (page) => {
+  await page.evaluate(() => {
+    window.room.requestFromMany(1)
+    window.room.askForLetters()
+  })
+}
+const takeBack: Drive = async (page) => {
+  await page.evaluate(() => {
+    window.room.simulateFriend('END', 'asker-1@many.example')
+    window.room.askForLetters()
+  })
+}
+
 /** The television set for friends in the room of the films. */
 export const FRIENDS_SET: readonly WorldElement[] = [
   {
@@ -57,6 +75,21 @@ export const FRIENDS_SET: readonly WorldElement[] = [
       { ...NEAR, name: 'Goes back', how: 'Press "Put back".', before: KIM, play: word('Put back', LABEL) },
       { ...NEAR, name: 'A sent request comes into the row', how: 'Press "Send the request".', before: inTurn(BLANK, filled(/./, 'zoe@b.example', LABEL), word('Turn it over', LABEL)), play: word('Send the request', LABEL), frames: 260 },
       { ...NEAR, name: 'The rubber takes a request back', how: 'Press "Rub it out", and then "Rub it all out".', parts: [...SET, 'rubber'], before: inTurn(cartridgeOf('Request to ada'), word('Rub it out', LABEL)), play: word('Rub it all out', LABEL), frames: 260 },
+    ],
+  },
+  {
+    ...FLAT, id: 'films-letter-cartridge', name: 'Gray cartridge of a letter', files: ['world/rooms/films/set/LetterCartridge.tsx', 'world/rooms/films/set/CaseSheet.tsx', 'world/rooms/films/slotWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
+    states: [
+      { ...NEAR, name: 'The letters in the row', near: [0.7, 0.5], go: atSet }, { ...NEAR, name: 'A request', go: letterOf('Oskar Lind') }, { ...SHEET, name: 'A new lock', go: letterOf('A new lock') },
+      { ...NEAR, name: 'The key of the instance', url: QUIET, go: letterOf('The key of this library') },
+    ],
+    motions: [
+      { name: 'Comes out of the slot into the row', how: 'A request comes while the room is at rest.', url: QUIET, play: askOne, frames: 260 },
+      { name: 'Goes into the slot when the sender takes the request back', how: 'The sender takes the request back.', url: QUIET, before: askOne, play: takeBack, frames: 260 },
+      { ...NEAR, name: 'Comes to the hand', how: 'Press the cartridge of a request.', before: atSet, play: takeNamed('Letter: Oskar Lind') },
+      { ...SHEET, name: 'Its sheet comes out', how: 'Press the cartridge of a new lock.', before: atSet, play: takeNamed('Letter: A new lock') },
+      { ...NEAR, name: 'Accepted', how: 'Press "Accept".', before: letterOf('Oskar Lind'), play: word('Accept', LABEL), frames: 300 },
+      { ...NEAR, name: 'The second pull declines it', how: 'Press "Decline" and then the second pull.', before: inTurn(letterOf('Oskar Lind'), word('Decline', LABEL)), play: (page) => page.locator(`${LABEL} .friend-ways button`).first().click(), frames: 260 },
     ],
   },
   {

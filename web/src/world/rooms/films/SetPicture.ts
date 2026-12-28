@@ -8,11 +8,13 @@ import type { TextSheet } from '../../objects/TextSheet.ts'
 import { placeGuests, type GuestPlace } from './guestPlaces.ts'
 import type { PictureRect } from './PartsMesh.ts'
 import { TAPE } from './paints.ts'
+import { CASES, type CaseColor } from './rowLooks.ts'
 
 const { cartridge } = colors
 /** The plain colors of the picture. A piece without words shows the middle of one of them. */
 export const SWATCHES = {
   ...cartridge.cases, you: cartridge.pale, new: cartridge.pale, sent: cartridge.pale, mailer: cartridge.mailer, paper: cartridge.label, grayPaper: cartridge.grayLabel, band: cartridge.band, noBand: cartridge.noBand,
+  letter: cartridge.letter, letterRecess: cartridge.letterRecess, wrap: cartridge.wrap,
   glass: colors.tube.glass, ring: cartridge.ring, hand: colors.hand, dark: colors.black, lampOff: cartridge.lampOff, lampOn: cartridge.lampOn,
 } as const
 export type Swatch = keyof typeof SWATCHES
@@ -22,8 +24,10 @@ const SWATCH_NAMES = Object.keys(SWATCHES) as Swatch[]
 const GAP = 1
 const COLUMNS = 3
 const SWATCH_MM = 5
+/** A strip that goes from the gray of a letter to the color of a friend. */
+const FADE = { width: 11, height: 1.5 } as const
 /** The parts of the picture that get the light of paper by night: the labels, and the small lamp when it is on. */
-const LIT: ReadonlySet<Swatch> = new Set(['paper', 'grayPaper', 'lampOn', 'glass', 'lampOff'])
+const LIT: ReadonlySet<Swatch> = new Set(['paper', 'grayPaper', 'wrap', 'lampOn', 'glass', 'lampOff'])
 /** All other parts are paint, tape, and film. The shader knows them by this opacity, see `isPaperOpaque`. */
 const PAINT_ALPHA = 0.8
 /** The two tapes have the same size, see `friendsSetForms.ts`. */
@@ -38,6 +42,8 @@ export interface NameText {
   isPencil: boolean
   /** The library of the friend isn't available. */
   isGray: boolean
+  /** The printed word on the band of a letter. */
+  isLetter: boolean
 }
 
 /** Everything that is printed on the set and its cartridges, in one picture. A new name paints only its own place. */
@@ -45,6 +51,8 @@ export class SetPicture {
   readonly texture: CanvasTexture
   private readonly context: CanvasRenderingContext2D | null
   private readonly size: { width: number; height: number }
+  /** The part of the picture above the guest, in millimeters. */
+  private readonly ownHeight: number
   private readonly names: number
   /** The places of the guest's papers, in their order. */
   readonly guestRects: readonly PictureRect[]
@@ -55,10 +63,11 @@ export class SetPicture {
    */
   constructor(names: number, density: number, guest: TextSheet | null) {
     this.names = names
-    this.size = { width: COLUMNS * (NAME.width + GAP), height: Math.ceil(names / COLUMNS) * (NAME.height + GAP) + PLATE.friends.height + GAP + REEL_MM + GAP + 2 * (SWATCH_MM + GAP) }
+    this.size = { width: COLUMNS * (NAME.width + GAP), height: Math.ceil(names / COLUMNS) * (NAME.height + GAP) + PLATE.friends.height + GAP + REEL_MM + GAP + 2 * (SWATCH_MM + GAP) + FADE.height + GAP }
     const canvas = document.createElement('canvas')
     canvas.width = Math.ceil(this.size.width * density)
-    const ownHeight = Math.ceil(this.size.height * density)
+    this.ownHeight = this.size.height
+    const ownHeight = Math.ceil(this.ownHeight * density)
     const { places, width, height } = placeGuests(guest, canvas.width)
     canvas.width = width
     canvas.height = ownHeight + height
@@ -70,6 +79,7 @@ export class SetPicture {
     this.texture.colorSpace = SRGBColorSpace
     this.texture.anisotropy = 8
     this.paintSwatches()
+    this.paintFades()
     this.paintReel()
     this.paintFilm()
   }
@@ -156,6 +166,30 @@ export class SetPicture {
     return { x: (index % across) * (SWATCH_MM + GAP), y: this.platesY + PLATE.friends.height + GAP + REEL_MM + GAP + Math.floor(index / across) * (SWATCH_MM + GAP) }
   }
 
+  private placeOfFade(color: CaseColor) {
+    return { x: CASES.indexOf(color) * (FADE.width + GAP) + GAP, y: this.ownHeight - FADE.height - GAP, ...FADE }
+  }
+
+  /** @param share 0 for the gray case of a letter, and 1 for the color of the friend that it becomes */
+  fadeRect(color: CaseColor, share: number): PictureRect {
+    const { x, y, width, height } = this.placeOfFade(color)
+    return this.rectOf(x + width * share, y + height / 2, 0, 0)
+  }
+
+  private paintFades() {
+    const { context } = this
+    if (!context) return
+    for (const color of CASES) {
+      const place = this.placeOfFade(color)
+      const fade = context.createLinearGradient(place.x, 0, place.x + place.width, 0)
+      fade.addColorStop(0, SWATCHES.letter)
+      fade.addColorStop(1, SWATCHES[color])
+      context.fillStyle = fade
+      context.fillRect(place.x - GAP / 2, place.y - GAP / 2, place.width + GAP, place.height + GAP)
+      this.markPaint(place)
+    }
+  }
+
   private paintSwatches() {
     const { context } = this
     if (!context) return
@@ -207,8 +241,8 @@ export class SetPicture {
     this.texture.needsUpdate = true
   }
 
-  writeName(index: number, { text, isPencil, isGray }: NameText) {
-    this.paint(this.placeOfName(index), isGray ? cartridge.grayLabel : cartridge.label, (context) => {
+  writeName(index: number, { text, isPencil, isGray, isLetter }: NameText) {
+    this.paint(this.placeOfName(index), isLetter ? cartridge.wrap : isGray ? cartridge.grayLabel : cartridge.label, (context) => {
       // Browsers round the widths of small letters, so the measure has a large size.
       this.setFont(100)
       const fitted = fitName(text, (part) => context.measureText(part).width / 100)
