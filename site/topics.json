@@ -38,6 +38,7 @@
     "keeper.key": "run/accounts#the-keepers-side-of-the-desk",
     "keeper.ledger": "run/accounts#the-ledger-with-all-readers",
     "keeper.side": "run/accounts#the-keepers-side-of-the-desk",
+    "keeper.sign": "run/accounts#change-who-can-register",
     "keeper.strip": "run/accounts#the-ledger-with-all-readers",
     "keeper.tag": "run/accounts#the-keepers-side-of-the-desk",
     "no-card": "use/questions#the-library-needs-a-graphics-card",

@@ -149,6 +149,8 @@ How to write a row:
 | `desk-keeper-side` | Keeper's side of the desk with the key board | Findings open | To see again: the end of the walk back, where the board gets slow before the card comes up | A cord pulls the board: the catch beside the card lets it go, a weight behind the desk draws the cord over a small pulley, and the reader pulls the board back until the catch holds it | `62fe5361` |
 | `desk-ledger` | Ledger "Readers" on its stand | Not checked | | | |
 | `desk-envelope-rack` | Rack with blank envelopes, sealing wax, and a stamp | Not checked | | | |
+| `desk-new-readers` | Sign "New readers" on its brass arm | Not checked | | | |
+| `desk-new-readers-slip` | Slip at the sign "New readers" | Not checked | | | |
 | `desk-ledger-pages` | Pages of the open ledger with the paper strips | Not checked | | | |
 | `desk-ledger-strip` | Paper strip of a reader in the hand | Not checked | | | |
 | `desk-ledger-invite` | Slip of an open invite in the ledger | Not checked | | | |

@@ -22,6 +22,7 @@ import { buildStand, buildStandShade, LEDGER_BOOK, LIP, onSlope, STAND, TITLE_MM
 import { LEDGER, planLedger } from './ledgerPlan.ts'
 import { BEFORE_DESK, poseInHand, poseOnStand, poseOnWay, type RoomView } from './ledgerWay.ts'
 import { buildBlanks, buildRack, buildRackShade, buildStampFoot, buildWaxStick, RACK } from './rackForm.ts'
+import { buildSignArm, buildSignShade, SIGN } from './signForm.ts'
 import { buildLedgerFace, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
 import { ledgerTitle } from './words.ts'
 
@@ -127,11 +128,11 @@ export class Ledger {
     this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper })
     this.title = new Mesh(new BufferGeometry(), this.paper)
     this.bound.cover.add(this.title)
-    const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot()), deskBrass)]
+    const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot(), buildSignArm()), deskBrass)]
     const stick = new Mesh(buildWaxStick().applyMatrix4(BESIDE), this.wax)
     const solids = [stand, holder, this.cover, this.together, this.apart.book, this.apart.slip, stick]
     for (const mesh of solids) mesh.userData[SOLID] = true
-    this.meshes = [...solids, new Mesh(withRack(buildStandShade(), buildRackShade()), footShade)]
+    this.meshes = [...solids, new Mesh(withRack(buildStandShade(), buildRackShade(), buildSignShade()), footShade)]
     this.book.add(this.cover, this.apart.book, this.bound.group)
     this.group.add(...this.meshes.filter((mesh) => mesh.parent === null), this.book)
     this.group.position.set(STAND.x, 0, STAND.front)
@@ -357,10 +358,13 @@ const HOLDER = at(0, LIP.middle, LIP.face)
 /** The place of the rack with the blank envelopes, as the stand sees it. */
 const BESIDE = at(RACK.x - STAND.x, 0, RACK.front - STAND.front)
 
-/** The rack and its things share the meshes of the stand, so they need no drawings of their own. This disposes both parts. */
-function withRack(ofStand: BufferGeometry, ofRack: BufferGeometry): BufferGeometry {
-  const whole = joinNamed([{ name: 'ledger stand', geometry: ofStand }, { name: 'envelope rack', geometry: ofRack.applyMatrix4(BESIDE) }])
-  for (const part of [ofStand, ofRack]) part.dispose()
+/** The place of the sign "New readers", as the stand sees it. */
+const BEHIND = at(SIGN.x - STAND.x, 0, SIGN.z - STAND.front)
+
+/** The rack with its things, and the arm of the sign, share the meshes of the stand, so they need no drawings of their own. This disposes all parts. */
+function withRack(ofStand: BufferGeometry, ofRack: BufferGeometry, ofSign?: BufferGeometry): BufferGeometry {
+  const whole = joinNamed([{ name: 'ledger stand', geometry: ofStand }, { name: 'envelope rack', geometry: ofRack.applyMatrix4(BESIDE) }, ...(ofSign ? [{ name: 'sign arm', geometry: ofSign.applyMatrix4(BEHIND) }] : [])])
+  for (const part of [ofStand, ofRack, ofSign]) part?.dispose()
   return whole
 }
 

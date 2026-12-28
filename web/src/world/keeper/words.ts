@@ -1,6 +1,7 @@
 import type { AdministrationProblemView, InviteSlipView, ReaderStripView } from 'art-library-client'
 import { formats, t, writeDate } from '../../texts/texts.ts'
 import type { KeyTag } from './keyTag.ts'
+import type { Half, Mode } from './signTurn.ts'
 
 /** The words on the tag of the brass key. */
 export function tagText(tag: KeyTag): string {
@@ -114,6 +115,34 @@ export const cancelLinkConfirm = (): string => t('keeper.envelope.cancel.confirm
 export const envelopeSpoken = (user: string): string => t('keeper.envelope.spoken', { user })
 export const sealedSpoken = (): string => t('keeper.envelope.sealed.spoken')
 export const linkGoneSpoken = (): string => t('keeper.envelope.gone.spoken')
+
+/** The words on a side of the sign "New readers". @param mode `null` before the first answer of the server */
+export function signText(mode: Mode | null): string {
+  switch (mode) {
+    case 'OPEN': return t('keeper.sign.open')
+    case 'INVITE': return t('keeper.sign.invite')
+    case 'CLOSED': return t('keeper.sign.closed')
+    case null: return t('keeper.sign')
+  }
+}
+/** What the mode means, before the second motion. */
+export function signWarning(mode: Mode, accountsEachDay: number): string {
+  switch (mode) {
+    case 'OPEN': return t('keeper.sign.open.text', { count: formats().number(accountsEachDay) })
+    case 'INVITE': return t('keeper.sign.invite.text')
+    case 'CLOSED': return t('keeper.sign.closed.text')
+  }
+}
+export const signConfirm = (): string => t('keeper.sign.confirm')
+export const signBack = (): string => t('keeper.sign.back')
+export const signFailed = (): string => t('keeper.sign.failed')
+/** Why the second motion didn't turn the sign. */
+export const signProblem = (problem: Pick<AdministrationProblemView, 'kind' | 'reason'>): string => (problem.kind === 'UNCONFIRMED' ? t('keeper.sign.unconfirmed') : stepProblem(problem))
+export const signAgain = (): string => t('keeper.ledger.again')
+export const signSlipSpoken = (): string => t('keeper.sign.slip.spoken')
+/** The name of a half of the sign for a screen reader: what holds now, and what a press offers. @param next `null` before the first answer of the server */
+export const speakHalf = (mode: Mode | null, next: Mode | null, half: Half): string =>
+  mode === null || next === null ? t(half === 'left' ? 'keeper.sign.left.spoken' : 'keeper.sign.right.spoken') : t('keeper.sign.turn.spoken', { now: signText(mode), next: signText(next) })
 
 /** What a screen reader says after the strip changed. */
 export function speakChange(user: string, state: string | null): string {

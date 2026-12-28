@@ -156,7 +156,7 @@ All sizes are proposals. The builder checks them in the room.
 
 | Object | Size (mm) | Place on the board |
 |---|---|---|
-| Sign "New readers" with the card of the library behind it | 110 × 90 | Left, at the back. The place is free until step 7. |
+| Sign "New readers" with the card of the library behind it | Three sides of 94 × 56, on an arm of brass | Left, at the back, behind the rack with the envelopes. The card isn't built yet. |
 | Signal box | 240 × 170, 90 deep | Middle, at the back |
 | Key cabinet | 140 × 190, 60 deep | Right, at the back |
 | Ledger, closed | 200 × 260 × 24 | Middle, at the front, on a low sloped stand, because the reader sees the board from the front |
@@ -390,8 +390,14 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 | `INVITE` | "New readers: with an invite" |
 | `CLOSED` | "New readers: nobody now" |
 
-- The sign hangs on a chain. The first motion turns it halfway and shows the words of the next face, and the second motion turns it completely. "Everybody" also
-  says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065) The number is in `NewReadersState.accountsEachDay`.
+- The sign is a hollow body of wood with three equal sides, and each side has a paper with one mode (P-251). It hangs on a short chain from an arm of brass. The arm stands on
+  the desk with a round foot.
+- A press on the left or the right half of the sign brings that side to the front, so each of the two other modes is one turn away.
+- The first motion turns the sign by a sixth of a circle. It stops with an edge to the reader, with the old mode on one side and the new mode on the other side. A paper slip
+  beside the sign says what the new mode does. Nothing is sent.
+- The second motion, "Turn the sign", sends the change. The sign turns by another sixth after the server confirms it. "Turn it back" and Escape turn it back.
+- When the answer gets lost, the app asks the server for the mode, and the sign shows that mode. It doesn't send the change again.
+- For "everybody", the slip says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065) The number is in `NewReadersState.accountsEachDay`.
 - The change has its effect at once. The accounts and the open invites stay. An invite works again when the mode is `INVITE` again and it didn't expire.
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
@@ -430,7 +436,7 @@ contrast of at least 4.5. The engraved words on the brass use the ink of the pla
 | Crank | Enter | Button "Test the connection", and a status: "9 good, 1 to look at" |
 | Lamps | Not in the tab order | A list: "Certificate: good" |
 | Key cabinet | Enter on each hook | Buttons with the state and the key ID |
-| Sign | Enter | Text and a button |
+| Sign | Enter on one half, then Enter on "Turn the sign". Escape turns it back. | Two buttons: "New readers: with an invite. Turn the sign to “New readers: nobody now”". The slip is a group with its words and two buttons. |
 
 - A held key counts one time. Delete does nothing on a strip: no key starts a deletion by accident.
 - Without WebGL, the papers and lists of the mirror are the page, as at the front desk today.
@@ -528,7 +534,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 4. The envelope and the card "New password". Both are **done**, without the corner behind the strip and the end of the hour. | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
 | 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
-| 7. The sign and the card of the library. The server and the view model are **done**. | The sign on its chain with its two motions, and the card behind it. It is built one time, in this form. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
+| 7. The sign and the card of the library. The server, the view model, and the sign are **done**. | The sign on its arm with its two motions, and the card behind it. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
 
 - Steps 1 and 2 start at the same time. After them, 3, 5, 6, and 7 are independent, because each one has its own files.
 - After step 4, an instance at home has all that it needs (P-120): it has no domain, so steps 5 and 6 show only their locked state.

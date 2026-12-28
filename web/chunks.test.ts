@@ -52,7 +52,7 @@ const LATE: Limits = {
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
   LightTable: [6.3, 2.8],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [77.5, 28.9],
+  keeperRoom: [80.9, 30.1],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

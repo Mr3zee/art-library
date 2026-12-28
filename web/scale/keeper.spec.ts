@@ -1,6 +1,7 @@
-import { expect, type Page, type Route } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { turnLampOff } from './contrast.ts'
+import { serve } from './keeperServer.ts'
 import { expectStill, focusFrame, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
 import { openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
@@ -65,7 +66,7 @@ const tracesOf = (page: Page) =>
     window.room.engine.root.traverse(({ name }) => { if (name === 'keeper') meshes.push(name) })
     return {
       elements: document.querySelectorAll('[data-object^="keeper"], [data-group^="keeper"]').length,
-      words: words.filter((text) => /keeper|copy of the key|key refused|proxy/i.test(text)),
+      words: words.filter((text) => /keeper|copy of the key|key refused|proxy|new readers/i.test(text)),
       meshes,
       probe: window.desk.keeper,
       hasPlace: window.room.object('keeper-key') !== null || window.room.object('keeper-board') !== null,
@@ -99,31 +100,6 @@ const expectOnHook = (samples: readonly Sample[]) => {
   }
 }
 
-/** A server for one account. The test changes its role, ends its session, or holds the answers to the calls below `/admin` back. */
-async function serve(page: Page, role = 'ADMINISTRATOR') {
-  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve() }
-  const account = () => ({ id: 'a1', userName: 'ann', displayName: 'Ann Lee', role: server.role })
-  const library = (wing: string) => ({ wing, shelves: [{ id: 's1', name: 'Shelf', itemIds: [] }], cart: [], items: [], customStatuses: [], editions: [], revision: 1, accountId: 'a1' })
-  const answer = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-  const refuse = (route: Route, status: number, code: string) => answer(route, status, { code, message: 'No.' })
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url())
-    const path = url.pathname.replace(/^.*\/api\/v1\//, '')
-    server.requests.push(path)
-    if (path === 'instance') return answer(route, 200, { name: 'Home', registrationMode: 'INVITE', hasAccounts: true })
-    if (!server.hasSession) return refuse(route, 401, 'UNAUTHORIZED')
-    if (path.startsWith('admin/')) await server.admin
-    if (path.startsWith('admin/')) return server.role === 'ADMINISTRATOR' ? refuse(route, 503, 'UNAVAILABLE') : refuse(route, 403, 'FORBIDDEN')
-    if (path === 'auth/me') return answer(route, 200, account())
-    if (path === 'library') return answer(route, 200, library(url.searchParams.get('wing') ?? 'BOOKS'))
-    if (path === 'library/wings') return answer(route, 200, { opened: ['BOOKS'], openable: [] })
-    return refuse(route, 404, 'NOT_FOUND')
-  })
-  await page.goto('/?http=1')
-  await page.waitForFunction(() => 'desk' in window)
-  await rest(page)
-  return server
-}
 const comeBack = (page: Page) => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
 
 test('the key leads along the desk to the keeper’s side, and back to the card', async ({ page }) => {
@@ -213,7 +189,7 @@ test('the keyboard goes to the keeper’s side, Escape goes back step by step, a
   await rest(page)
   expect(await walkOf(page)).toBe(-900)
   // The key is in the group now, before the ledger, and it keeps the focus.
-  await expect(group(page).getByRole('button')).toHaveText(['Back to your card', 'Open the ledger with all readers'])
+  await expect(group(page).getByRole('button')).toHaveText(['Back to your card', 'Open the ledger with all readers', /^New readers: /, /^New readers: /])
   await expect(keyButton(page)).toBeFocused()
   await expect(keyButton(page)).toHaveAccessibleName('Back to your card')
   await page.keyboard.press('Escape')

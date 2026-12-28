@@ -15,7 +15,7 @@ description: After this page, you can invite readers, help with a lost password,
 
 The first account of an instance can always register, and it becomes the administrator. There is no way to make a second administrator yet.
 
-After the first start, your library keeps the value itself, and a change of the file has no effect. [Change it in the terminal](#change-who-can-register), without a restart.
+After the first start, your library keeps the value itself, and a change of the file has no effect. [Change it at the front desk](#change-who-can-register), without a restart.
 
 ## Invite a reader
 
@@ -35,7 +35,7 @@ A brass key hangs beside your reader's card, on a small board with a paper tag. 
 
 In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
 
-The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
+The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). Behind it at the left hangs the sign "New readers", see [Change who can register](#change-who-can-register). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
 
 | Tag | What to do |
 |---|---|
@@ -86,7 +86,7 @@ After the strips of the readers, the ledger has a shorter slip for each open inv
 
 ## Accounts in the terminal
 
-The room has no object yet for the choice who can register. The other tasks work in both places. Use `curl` and `jq` on the computer of the instance.
+The room has an object for each of these tasks. The terminal is a second way. Use `curl` and `jq` on the computer of the instance.
 
 First sign in. The first command asks for your password and doesn't show it. Run it alone, and then the next ones:
 
@@ -115,11 +115,20 @@ id=$(curl --silent --cookie "$cookies" $api/admin/accounts |
 
 ## Change who can register
 
+The sign "New readers" hangs at [the keeper's side of the desk](#the-keepers-side-of-the-desk). It has three sides: "everybody", "with an invite", and "nobody now". The side at the front holds.
+
+1. Press the left or the right half of the sign. It turns halfway, and a paper slip says what the next side means. Nothing has changed yet.
+2. Press **Turn the sign**. The new side is at the front, and the change works at once.
+
+"Turn it back" and Escape keep the old side. With the keyboard, go to one half of the sign with Tab and press Enter, two times.
+
+In the terminal, after [the sign-in](#accounts-in-the-terminal):
+
 ```sh
 curl --silent --cookie "$cookies" --request PUT --json '{"registrationMode": "CLOSED"}' $api/admin/registration
 ```
 
-Write `INVITE` or `OPEN` in place of `CLOSED` for the other values. The change works at once. All accounts and codes stay, and a code works only with `INVITE`.
+Write `INVITE` or `OPEN` in place of `CLOSED` for the other values. All accounts and codes stay, and a code works only with `INVITE`.
 
 ## A lost password
 

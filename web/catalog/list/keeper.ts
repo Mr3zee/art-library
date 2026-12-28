@@ -27,6 +27,11 @@ const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, 
   ;(window.room.engine.extras.get('keeper') as unknown as { key: { tag: { setTag: (tag: string) => void } } }).key.tag.setTag(tag)
 }, tag))
 
+/** The sign can turn after the page knows its mode. The demo starts with "everybody". */
+const atSign = inTurn(atKeeper, (page) => page.waitForSelector('[data-object="keeper-sign-right"]', { state: 'attached' }))
+/** Presses a word on the slip at the sign. */
+const onSlip = (word: string): Drive => (page) => page.click(`.sign-slip button:text-is("${word}")`)
+
 const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
 /** A word at the foot of the pages. */
 const inFoot = (word: string): Drive => (page) => page.click(`.ledger-side:not([inert]) .ledger-foot button:text-is("${word}")`)
@@ -108,6 +113,27 @@ export const KEEPER: readonly WorldElement[] = [
     ...DESK, id: 'desk-envelope-rack', name: 'Rack with blank envelopes, sealing wax, and a stamp', files: ['world/keeper/rackForm.ts', 'world/keeper/Ledger.ts'], parts: ['objects.desk.furniture', 'extras.keeper.ledger'], fit: ['piece:envelope rack'], turn: [30, 24],
     context: 'The desk that it stands on, and the ledger beside it. Only an administrator has the rack.',
     states: [{ name: 'With all its envelopes', go: atKeeper }],
+    motions: [],
+  },
+  {
+    ...DESK, id: 'desk-new-readers', name: 'Sign "New readers" on its brass arm', files: ['world/keeper/NewReadersSign.ts', 'world/keeper/signForm.ts', 'world/keeper/signTurn.ts'], parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.sign'], fit: ['extras.keeper.sign'], turn: [30, 24],
+    context: 'The desk that it stands on, with the rack in front of it. Only an administrator has the sign.',
+    states: [
+      { name: 'Everybody', go: atSign },
+      { name: 'Halfway to "with an invite"', go: inTurn(atSign, pressed('keeper-sign-right')) },
+    ],
+    motions: [
+      { name: 'Turns halfway, with an edge to the reader', how: 'Press the right half of the sign.', before: atSign, play: (page) => press(page, 'keeper-sign-right'), atNight: true },
+      { name: 'Turns to its next side', how: 'Press "Turn the sign".', before: inTurn(atSign, pressed('keeper-sign-right')), play: onSlip('Turn the sign') },
+      { name: 'Turns back', how: 'Press "Turn it back".', before: inTurn(atSign, pressed('keeper-sign-right')), play: onSlip('Turn it back') },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-new-readers-slip', isWide: true, name: 'Slip at the sign "New readers"', files: ['world/keeper/papers/NewReadersSlip.tsx', 'world/keeper/papers/signSlipPlace.ts'], parts: ['paper:.sign-slip'], papers: ['.sign-slip'],
+    states: [
+      { name: 'Before "with an invite"', go: inTurn(atSign, pressed('keeper-sign-right')) },
+      { name: 'Before "nobody now"', go: inTurn(atSign, pressed('keeper-sign-left')) },
+    ],
     motions: [],
   },
   {

@@ -240,7 +240,7 @@ test('each cartridge and the leaflet touch nothing on their whole way', { tag: N
   }
 })
 
-test('the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+test('the sign, the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
   await page.goto('/?readers=24&invites=2&domain=1')
   await page.waitForFunction(() => 'desk' in window && window.desk.keeper !== null, null, { timeout: START_LIMIT })
   await rest(page)
@@ -258,6 +258,17 @@ test('the ledger, a strip, a slip of an invite, and an envelope touch nothing on
     await expect(word(card, first)).toBeFocused()
     await rest(page)
   }
+  await expectSolid(page, 'the sign turns to each of its sides', async () => {
+    for (let side = 0; side < 3; side++) {
+      await press(page, 'keeper-sign-right')
+      const turn = page.getByRole('button', { name: 'Turn the sign', exact: true })
+      await expect(turn).toBeFocused()
+      await rest(page)
+      await turn.click()
+      await expect(turn).toHaveCount(0)
+      await rest(page)
+    }
+  })
   await expectSolid(page, 'the ledger comes to the hand and opens', async () => {
     await press(page, 'keeper-ledger')
     await expect(ledger).toHaveAttribute('data-open', 'true')

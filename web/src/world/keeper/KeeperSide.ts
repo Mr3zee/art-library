@@ -5,6 +5,7 @@ import type { Engine, RoomExtra } from '../Engine.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
+import type { Rect } from '../papers/rect.ts'
 import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
 import { isOutOfView, KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
@@ -12,6 +13,9 @@ import type { KeyTag } from './keyTag.ts'
 import { Ledger } from './Ledger.ts'
 import { STAND } from './ledgerForm.ts'
 import { LEDGER } from './ledgerPlan.ts'
+import { NewReadersSign } from './NewReadersSign.ts'
+import { REACH, SIGN } from './signForm.ts'
+import type { Half, Mode } from './signTurn.ts'
 
 /** What the app wants at the keeper's side. */
 export interface KeeperState {
@@ -36,6 +40,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   readonly kind = 'mover'
   readonly key: BrassKey
   readonly ledger: Ledger
+  private readonly sign: NewReadersSign
   private onGone: () => void = () => undefined
   private readonly engine: Engine
   private stops: readonly number[] = [KEEPER_SIDE.middle]
@@ -49,7 +54,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.key = new BrassKey(engine.materials)
     this.group.name = 'keeper'
     this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), engine.materials)
-    this.group.add(this.key.group, this.ledger.group)
+    this.sign = new NewReadersSign(engine.materials)
+    this.group.add(this.key.group, this.ledger.group, this.sign.group)
   }
 
   private get desk() {
@@ -163,7 +169,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || this.key.isSwinging || this.ledger.isMoving
+    return this.holdsCards || this.key.isSwinging || this.ledger.isMoving || this.sign.isMoving
   }
 
   readonly step = (seconds: number) => {
@@ -190,6 +196,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     if (moved !== 0 && !this.isSliding) playSound('slide-out', { weight: 0.2 })
     this.isSliding = moved !== 0
     this.ledger.step(seconds)
+    this.sign.step(seconds)
     if (goal === 0 && way.value === 0 && desk.walk.isHome && this.ledger.isHome) this.onGone()
   }
 
@@ -213,6 +220,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   print(density: number) {
     this.key.tag.print(density)
     this.ledger.print(density)
+    this.sign.print(density)
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -247,6 +255,33 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     if (this.desk.walk.wanted !== stop) this.walk(stop)
   }
 
+  /** @param offered the mode of the first motion, or `null` */
+  showMode(mode: Mode | null, offered: Mode | null) {
+    if (this.sign.show(mode, offered)) this.desk.wakeGuest()
+  }
+
+  /** One half of the sign "New readers". A press turns the side beside it to the front. */
+  signSpot(half: Half): Hotspot {
+    return this.spot(half === 'left' ? SIGN.x - SIGN.side / 2 : SIGN.x, SIGN.low, SIGN.z, SIGN.side / 2, SIGN.height, SIGN.side / 3, 28)
+  }
+
+  /** The keyboard comes to the sign, so the walk stops in front of it. */
+  showSign() {
+    if (!this.state.isAtKeeper) return
+    const stop = nearestStop(this.stops, SIGN.x)
+    if (this.desk.walk.wanted !== stop) this.walk(stop)
+  }
+
+  /** The place of the sign on the window, with the space for its turn. */
+  signOnWindow(): Rect {
+    const { x, y, z } = this.group.position
+    // The board is still on its way to the stop when the slip comes.
+    const left = x + SIGN.x - (nearestStop(this.stops, this.desk.walk.wanted) - this.desk.walk.x)
+    const front = z + SIGN.z + REACH
+    const [low, high] = [this.engine.project(left - REACH, y + SIGN.low, front), this.engine.project(left + REACH, y + SIGN.low + SIGN.height, front)]
+    return { left: low.x, top: high.y, width: high.x - low.x, height: low.y - high.y }
+  }
+
   /** The key swings on its hook under the pointer. */
   private readonly answer = (isHovered: boolean) => {
     if (!isHovered) return
@@ -269,5 +304,6 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   dispose() {
     this.key.dispose()
     this.ledger.dispose()
+    this.sign.dispose()
   }
 }
