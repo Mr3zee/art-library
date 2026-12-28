@@ -3,6 +3,7 @@ import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
 import { objectsOf } from './objects/index.ts'
 import type { Body } from './objects/RoomObject.ts'
+import { ShelfInstances } from './objects/ShelfInstances.ts'
 import type { Picture } from './picture/Picture.ts'
 import { SOLID } from './solidMarks.ts'
 import { between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
@@ -62,6 +63,8 @@ interface Volume extends Solid {
   kind: Kind
   /** Parts of one owner never collide. */
   owner: string
+  /** Which one of the equal things of a mesh it is. */
+  instance: string
   /** What a book does now. */
   phase: string
   /** The shader cuts the thing outside of this range of heights. */
@@ -114,7 +117,10 @@ function follow(old: readonly Volume[], volumes: readonly Volume[]) {
 export class CollisionCheck {
   private readonly engine: Engine
   private readonly found = new Map<string, Collision>()
+  /** All volumes of a thing, also the ones that the shader cuts away. A piece keeps its way when it comes into the opening of the case. */
   private readonly cache = new Map<string, Volume[]>()
+  /** The volumes of a mesh without the ones that the shader cuts away. */
+  private readonly uncut = new Map<string, Volume[]>()
   private readonly marks = new Map<string, string>()
   private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: Piece[] }>()
   /** The number of the last sample that had the thing. A thing that was away has no way from its old place. */
@@ -336,30 +342,33 @@ export class CollisionCheck {
   private volumesOf({ mesh, kind, name, owner, clip }: Source): Volume[] {
     const range = clip()
     let mark = `${mesh.geometry.uuid} ${String(versionOf(mesh.geometry))} ${mesh.matrixWorld.elements.join()} ${range?.join() ?? ''}`
-    const instances: Matrix4[] = []
+    const instances: { matrix: Matrix4; key: string }[] = []
     if (mesh instanceof InstancedMesh) {
       for (let index = 0; index < mesh.count; index++) {
         const matrix = new Matrix4()
         ;(mesh as InstancedMesh).getMatrixAt(index, matrix)
-        mark += matrix.elements.join()
-        if (matrix.elements[0] !== 0 || matrix.elements[1] !== 0) instances.push(matrix.premultiply(mesh.matrixWorld))
+        const key = mesh instanceof ShelfInstances ? mesh.keyAt(index) : String(index)
+        mark += `${key} ${matrix.elements.join()}`
+        if (matrix.elements[0] !== 0 || matrix.elements[1] !== 0) instances.push({ matrix: matrix.premultiply(mesh.matrixWorld), key })
       }
-    } else instances.push(mesh.matrixWorld)
+    } else instances.push({ matrix: mesh.matrixWorld, key: '' })
     const old = this.cache.get(mesh.uuid)
     const wasThere = this.wasThere(mesh.uuid)
-    if (old && this.marks.get(mesh.uuid) === mark) return old
+    const uncut = this.uncut.get(mesh.uuid)
+    if (uncut && this.marks.get(mesh.uuid) === mark) return uncut
     const parts = this.partsOf(mesh.geometry)
-    const volumes = instances.flatMap((matrix) =>
-      parts.flatMap(({ low, high, sides, owner: other }): Volume[] => {
+    const volumes = instances.flatMap(({ matrix, key }) =>
+      parts.map(({ low, high, sides, owner: other }): Volume => {
         const solid = box(matrix.elements, low, high, sides)
-        if (range && (solid.max[1] < range[0] || solid.min[1] > range[1])) return []
-        return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '', before: null, way: solid }]
+        return { ...solid, name: other ?? name, kind, owner: other ?? owner, instance: key, clip: range, moved: this.samples, isFlying: false, phase: '', before: null, way: solid }
       }),
     )
     if (wasThere) follow(old ?? [], volumes)
+    const shown = range ? volumes.filter(({ min, max }) => max[1] >= range[0] && min[1] <= range[1]) : volumes
     this.cache.set(mesh.uuid, volumes)
+    this.uncut.set(mesh.uuid, shown)
     this.marks.set(mesh.uuid, mark)
-    return volumes
+    return shown
   }
 
   /** The thing was also in the sample before. */
@@ -400,7 +409,7 @@ export class CollisionCheck {
         const name = `book ${place.book.title.slice(0, 28)} (${id.slice(-4)})`
         const solids = boxes.map(([low, high]) => box(matrix, low, high))
         if (stand) solids.push(box(stand.matrix, ...stand.box))
-        volumes = solids.map((solid): Volume => ({ ...solid, way: solid, name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase, before: null }))
+        volumes = solids.map((solid): Volume => ({ ...solid, way: solid, name, kind: 'book', owner: id, instance: '', clip, moved: this.samples, isFlying: mode !== 'shelf', phase, before: null }))
         if (wasThere && old) follow(old, volumes)
         this.cache.set(key, volumes)
         this.marks.set(key, mark)
@@ -418,7 +427,7 @@ export class CollisionCheck {
     const { parts, book } = pulled.solids
     if (!book) return
     const key = `pulled ${book.itemId}`
-    const volumes = parts.map(({ object, low, high }) => box(object.matrixWorld.elements, low, high)).map((solid): Volume => ({ ...solid, way: solid, name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true, phase: 'pulled', before: null }))
+    const volumes = parts.map(({ object, low, high }) => box(object.matrixWorld.elements, low, high)).map((solid): Volume => ({ ...solid, way: solid, name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, instance: '', clip: null, moved: this.samples, isFlying: true, phase: 'pulled', before: null }))
     if (this.wasThere(key)) follow(this.cache.get(key) ?? [], volumes)
     this.cache.set(key, volumes)
     target.push(...volumes)

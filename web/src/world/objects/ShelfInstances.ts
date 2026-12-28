@@ -17,6 +17,8 @@ export class ShelfInstances extends InstancedMesh {
   /** All instances. `instanceMatrix` has only the drawn ones. */
   private readonly matrices: Float32Array
   private readonly rects: { all: Float32Array; drawn: InstancedBufferAttribute } | null = null
+  /** The thing of each instance. Its number changes when another thing before it goes away. */
+  private readonly keys: string[] = []
   private total = 0
   private shown: number[] = []
   private isStale = false
@@ -50,6 +52,17 @@ export class ShelfInstances extends InstancedMesh {
 
   setRectAt(index: number, rect: Rect) {
     this.rects?.all.set(rect, index * 4)
+  }
+
+  /** @param key the name of the thing. The collision check follows it with this name */
+  setKeyAt(index: number, key: string) {
+    this.keys[index] = key
+  }
+
+  /** The thing of an instance that the mesh draws. @param at the number among the drawn ones */
+  keyAt(at: number): string {
+    const index = this.shown[at] ?? -1
+    return this.keys[index] ?? String(index)
   }
 
   /** Call it after the changes of the instances. */

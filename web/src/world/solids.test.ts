@@ -88,9 +88,15 @@ void test('a paper goes in and out between the broad sides of its case, and it t
 })
 
 void test('a part follows only the same thing when two other things swap their parts', () => {
-  const parts = (...counts: number[]) => counts.flatMap((count, thing) => Array.from({ length: count }, (_, at) => ({ name: `case ${String(thing)}`, owner: `case ${String(thing)}`, at })))
+  const parts = (...counts: number[]) => counts.flatMap((count, thing) => Array.from({ length: count }, (_, at) => ({ name: `case ${String(thing)}`, owner: `case ${String(thing)}`, instance: '', at })))
   const pairs = pairParts(parts(3, 2, 2, 4), parts(4, 2, 2, 3))
   assert.deepEqual(pairs.map(([before, now]) => [before.name, before.at, now.name, now.at]), [
     ['case 1', 0, 'case 1', 0], ['case 1', 1, 'case 1', 1], ['case 2', 0, 'case 2', 0], ['case 2', 1, 'case 2', 1],
   ])
+})
+
+void test('each of many equal things keeps its way when one of them goes away and another one comes', () => {
+  const labels = (...shelves: string[]) => shelves.flatMap((instance) => [0, 1].map((at) => ({ name: 'labels', owner: 'labels', instance, at })))
+  const pairs = pairParts(labels('a', 'b', 'c'), labels('b', 'c', 'd'))
+  assert.deepEqual(pairs.map(([before, now]) => [before.instance, before.at, now.instance, now.at]), [['b', 0, 'b', 0], ['b', 1, 'b', 1], ['c', 0, 'c', 0], ['c', 1, 'c', 1]])
 })

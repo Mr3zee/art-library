@@ -140,6 +140,8 @@ export function piecesOf(geometry: BufferGeometry): Piece[] {
 interface NamedPart {
   name: string
   owner: string
+  /** One of many equal things in a mesh, for example one label of a shelf. They have one owner and never collide with each other. */
+  instance: string
 }
 
 /**
@@ -150,7 +152,7 @@ export function pairParts<Part extends NamedPart>(before: readonly Part[], now: 
   const thingsOf = (parts: readonly Part[]) => {
     const things = new Map<string, Part[]>()
     for (const part of parts) {
-      const key = `${part.owner} | ${part.name}`
+      const key = `${part.owner} | ${part.name} | ${part.instance}`
       const thing = things.get(key)
       if (thing) thing.push(part)
       else things.set(key, [part])

@@ -264,6 +264,7 @@ export class ShelfLabels implements Body {
       this.brass.setMatrixAt(index, holder === 1 ? matrix : new Matrix4().copy(matrix).scale(new Vector3(holder, holder, holder)))
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
+      for (const mesh of [this.brass, this.paper]) mesh.setKeyAt(index, key)
       this.paper.setRectAt(index, this.sheet?.rectOf(label.picture) ?? [0, 0, 0, 0])
       index++
     }
@@ -612,6 +613,7 @@ export class CabinetDoors implements Body {
         this.wood[kind as 0 | 1].setMatrixAt(index, matrix)
         if (side === 1) matrix.multiply(turn.makeRotationZ(Math.PI).setPosition(leaf.width, leaf.height, 0))
         this.brass[kind as 0 | 1].setMatrixAt(index, matrix)
+        for (const mesh of [this.wood[kind as 0 | 1], this.brass[kind as 0 | 1]]) mesh.setKeyAt(index, `${key} ${String(side)}`)
         counts[kind] = index + 1
       }
     }
