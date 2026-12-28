@@ -22,7 +22,7 @@ import { edgeSize, filmMarks, filmSticker } from './filmMarks.ts'
 import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
-import { bucklesOf, caseBoxes, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
+import { caseBoxes, frontTrait, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
 import { createTravelCase } from './travelCaseGeometry.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
@@ -42,7 +42,7 @@ const travelCase: PartOfKind = {
   materialOf: (materials) => cansOf(materials).case,
   hasPictures: true,
   of: (series, size) => (series.case
-    ? { size: [size.thickness, size.height, size.depth], offset: [0, 0, 0], color: new Color(bandColors(series).paper), traits: [series.variation / 10_000, bucklesOf(series.case.cans.length), tapeOf(series)] }
+    ? { size: [size.thickness, size.height, size.depth], offset: [0, 0, 0], color: new Color(bandColors(series).paper), traits: [series.variation / 10_000, frontTrait(series.case.cans.length), tapeOf(series)] }
     : null),
 }
 

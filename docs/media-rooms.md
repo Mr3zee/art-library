@@ -1064,7 +1064,7 @@ of the reader. `seriesPlan.ts` has the places in each window, `stripPlan.ts` the
 | Strap | In the color of the status | None. A series on the trolley has a strap without a dye (P-175). |
 | Two cases of a long series | They stand beside each other and move together | None. When the board has no space for the second one, it stands on the next board. |
 | Front to the reader | Up to 9 seasons | A longer case stays, and the message says that it is too deep. |
-| Trolley and crate | Not in the design | There, a case with more than 5 cans folds to 109 mm and stands for all cases of its series. It is wide again on a shelf and in front of the reader. |
+| Trolley and crate | Not in the design | There, a case with more than 5 cans folds to 109 mm and stands for all cases of its series. It is wide again on a shelf and in front of the reader. Its front shows the complete poster, 44 × 66 mm. |
 
 | Part of the open case | What the reader does with it |
 |---|---|

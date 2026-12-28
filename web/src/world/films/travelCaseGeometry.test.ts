@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferAttribute } from 'three'
-import { LEATHER } from './travelCaseForm.ts'
+import { wholeWidth } from './seriesPlan.ts'
+import { frontTrait, LEATHER, PANEL, panelSize, PICTURE, pictureOf } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
 
@@ -57,3 +58,18 @@ for (const [name, geometry] of [['an open case', createOpenCase()], ['a front wa
     assert.ok(seen > 0)
   })
 }
+
+void test('the front of a folded case shows the complete poster, and only a case that folds does', () => {
+  const folded = panelSize(wholeWidth(5)).width
+  for (const cans of [6, 13, 40]) {
+    const { top, width, height } = pictureOf(folded, cans)
+    assert.equal(width / height, 2 / 3)
+    assert.ok(top > PANEL.frame && width < folded - 2 * PANEL.frame)
+    assert.ok(frontTrait(cans) >= 2)
+  }
+  assert.equal(pictureOf(folded, 5).height, PICTURE.middle.height)
+  assert.ok(frontTrait(5) < 2)
+  // The smallest case that folds has its usual front while it is wide.
+  assert.ok(panelSize(wholeWidth(6)).width > PICTURE.folded.below && folded < PICTURE.folded.below)
+  assert.equal(frontTrait(4, 24), 2)
+})

@@ -202,7 +202,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     id: 'case-folded', name: 'Folded travel case on the trolley', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseForm.ts', 'world/films/paintCase.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
-    items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the trolley, without the trolley', near: [0.5, 0.4] }], motions: [],
+    items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the trolley, without the trolley', near: [0.5, 0.4] }],
+    motions: [{ name: 'Comes out, gets wide, and opens', how: 'Press the case.', items: titled(TROLLEY_CASE), parts: ['pulled'], papers: ['.series-page'], play: pressedItem(TROLLEY_CASE) }],
   },
   {
     id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/handSticker.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',

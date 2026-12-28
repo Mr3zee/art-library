@@ -31,7 +31,7 @@ import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBet
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
-import { bucklesOf, FRONT_WALL_MM, panelSize, TRAY } from './travelCaseForm.ts'
+import { FRONT_WALL_MM, frontTrait, panelSize, TRAY } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 
 /** The depth of the strip and of the cards. */
@@ -950,18 +950,20 @@ export class OpenCase implements OpenItem {
     const { closed, cases, active, other, size: { height, depth }, tags } = this
     const { view = item, home, cans = 1 } = cases[other] ?? {}
     const text = home ? this.atlas.find(view) : undefined
-    closed.write([this.widthOf(other), height, depth], [item.variation / 10_000, bucklesOf(cans), tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(closed, view.itemId))
+    closed.write([this.widthOf(other), height, depth], [item.variation / 10_000, frontTrait(cans), tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(closed, view.itemId))
     this.stickers[1].write(view, { thickness: this.widthOf(other), height, depth }, this.atlas)
     tags.paint(cases[active]?.label ?? '', cases[other]?.label ?? '')
   }
 
   private writeCase(item: BookView) {
-    const { size: { thickness, height, depth }, body, front, materials } = this
+    const { size: { thickness, height, depth }, body, front: wall, materials } = this
     const text = this.printOf(item)
     const paper = new Color(bandColors(item).paper)
-    const buckles = bucklesOf(this.cases[this.active]?.cans ?? 0)
+    const cans = this.cases[this.active]?.cans ?? 0
+    // On its board, a folded case has the print of the complete series.
+    const front = frontTrait(cans, thickness === this.folded ? this.home(item).case?.cans.length : cans)
     const tape = tapeOf(item)
-    for (const part of [body, front]) part.write([thickness, height, depth], [item.variation / 10_000, buckles, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
+    for (const part of [body, wall]) part.write([thickness, height, depth], [item.variation / 10_000, front, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
     this.stickers[0].write(this.home(item), this.size, this.atlas)
     const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
     materials.strap.color.setRGB(red, green, blue)

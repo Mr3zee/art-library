@@ -27,24 +27,41 @@ export const TRAY = { wall: 1.6, depth: 6 } as const
 
 /** A case for fewer cans has one buckle, and the other ones have two, also while they are folded. So the buckles stay when a case folds. */
 const TWO_BUCKLES_FROM = 8
-/** The place of the two buckles, as a share of the width. The number is the second one of `traits`. With 0, both lie in the middle and look like one. */
+/** The place of the two buckles, as a share of the width. The number of `bucklesOf` is a part of `traits`, see `frontTrait`. With 0, both lie in the middle and look like one. */
 export const BUCKLE_SHARE = 0.3
-export const bucklesOf = (cans: number): 0 | 1 => (cans >= TWO_BUCKLES_FROM ? 1 : 0)
+const bucklesOf = (cans: number): 0 | 1 => (cans >= TWO_BUCKLES_FROM ? 1 : 0)
+
+/** A case with more cans folds to the width of this number of cans, see `MOST_CANS_FOLDED` in `shared/client`. */
+const MOST_CANS_FOLDED = 5
+const canFold = (cans: number) => cans > MOST_CANS_FOLDED
+
+/**
+ * The second number of `traits`: the buckles, and 2 more for a print of a case that can fold.
+ *
+ * @param cans the cans in the case
+ * @param printed the cans that the print on the front counts. Only a folded case of a long series has more of them than cans.
+ */
+export const frontTrait = (cans: number, printed = cans) => bucklesOf(cans) + (canFold(printed) ? 2 : 0)
 
 export const panelSize = (thickness: number) => ({ width: thickness - 2 * PANEL.side, height: PANEL.to - PANEL.from })
 
-/** The place of the poster on the panel: a strip at the top of a narrow case, whose title is turned and needs the height, a wide picture at the top, or the left part of a wide case. */
+/** The place of the poster on the panel: a strip at the top of a narrow case, whose title is turned and needs the height, a wide picture at the top, or the left part of a wide case.
+ * The front of a folded case shows the complete poster, as a paper of its own with the paper of the front around it. */
 export const PICTURE = {
   narrow: { below: 75, height: 22 },
+  folded: { below: 110, top: 4.5, width: 44, height: 66 },
   middle: { below: 170, height: 60 },
   wide: { share: 0.44 },
 } as const
 
-export function pictureOf(width: number): { width: number; height: number } {
+/** @param cans the cans that the print counts @returns the distance from the upper edge of the panel, and the size */
+export function pictureOf(width: number, cans: number): { top: number; width: number; height: number } {
+  const { folded } = PICTURE
+  if (canFold(cans) && width < folded.below) return { top: folded.top, width: folded.width, height: folded.height }
   const { height } = panelSize(0)
-  if (width < PICTURE.narrow.below) return { width, height: PICTURE.narrow.height }
-  if (width < PICTURE.middle.below) return { width, height: PICTURE.middle.height }
-  return { width: width * PICTURE.wide.share, height }
+  if (width < PICTURE.narrow.below) return { top: 0, width, height: PICTURE.narrow.height }
+  if (width < PICTURE.middle.below) return { top: 0, width, height: PICTURE.middle.height }
+  return { top: 0, width: width * PICTURE.wide.share, height }
 }
 
 export const caseBoxes = ({ thickness, height, depth }: ItemSize): readonly ItemBox[] => [[[0, 0, -depth], [thickness, height, 0]]]

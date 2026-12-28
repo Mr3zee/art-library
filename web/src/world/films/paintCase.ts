@@ -20,6 +20,8 @@ const DOT_MM = { usual: 9, least: 6 }
 const SPECIALS_APART = 0.35
 /** A turned title begins this much farther below the picture, so its first letter stays off the line there. */
 const TURNED_MM = 1.2
+/** From the picture to the title below it. */
+const BELOW_MM = { joined: 1, apart: 3 }
 /** The letters of the lines below the title, in parts of their usual width, at least. */
 const NARROWEST = 0.72
 
@@ -47,7 +49,7 @@ let known = new WeakMap<BookView, CasePlan>()
 
 /** The part of a wide panel for the texts, with the same air at the picture and at the frame. */
 function besidePicture(width: number): { middle: number; width: number } {
-  const left = pictureOf(width).width + BESIDE_MM
+  const left = width * PICTURE.wide.share + BESIDE_MM
   const right = width - PANEL.frame - BESIDE_MM
   return { middle: (left + right) / 2, width: right - left }
 }
@@ -78,7 +80,7 @@ function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
   const before = known.get(series)
   if (before) return before
   const { width, height } = panelSize(series.thicknessMm)
-  const picture = pictureOf(width)
+  const picture = pictureOf(width, series.case?.cans.length ?? 0)
   const inner = width - 2 * AIR_MM
   const bottom = height - AIR_MM - 1
   let plan: CasePlan
@@ -91,7 +93,7 @@ function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
     plan = { title: { ...title, x: middle, y: AIR_MM + 6 + space / 2, angle: 0 }, ...below }
   } else {
     const below = linesBelow(series, width / 2, inner, bottom)
-    const top = picture.height + 1
+    const top = picture.top + picture.height + (picture.top > 0 ? BELOW_MM.apart : BELOW_MM.joined)
     const space = below.count.y - ROW_MM / 2 - 3 - top
     if (width >= PICTURE.narrow.below) {
       const title = fitTitle(context, series.title, { length: inner, height: space, largest: 20, lines: 3, isLarge: true })

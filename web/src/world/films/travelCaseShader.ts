@@ -14,7 +14,7 @@ const LINING = `vec3(${new Color(colors.case.lining).toArray().map(glsl).join()}
 
 /** `vCan` has the color of the strap and the height on a plate, and `vAcross` is the way across it. Both go from 0 to 1. */
 export const caseVertex = /* glsl */ `
-    if (part.x > 4.05 && part.x < 4.5) inBook.x += (part.x > 4.2 ? 1.0 : -1.0) * ${glsl(BUCKLE_SHARE)} * traits.y * bookSize.x;
+    if (part.x > 4.05 && part.x < 4.5) inBook.x += (part.x > 4.2 ? 1.0 : -1.0) * ${glsl(BUCKLE_SHARE)} * mod(traits.y, 2.0) * bookSize.x;
     vCan = vec4(floor(traits.z / 65536.0), mod(floor(traits.z / 256.0), 256.0), mod(traits.z, 256.0), 0.0) / 255.0;
     vCan.rgb *= vCan.rgb;
     vCan.w = part.z;
@@ -80,7 +80,7 @@ export const casePars = /* glsl */ `
  * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
  * - `printed` is the width of the paper with the print. The cell in the atlas has its proportions. A case that folds is less wide than its paper, and
  *   the panel shows the left part of the paper then. So the print keeps its size.
- * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It is a paper of its own: its cut edge is pale and
+ * - Panel: the poster is 2 wide and 3 high. A folded case shows all of it, with the paper of the panel around it. The other cases show as much of it as fits, and more of its upper part. It is a paper of its own: its cut edge is pale and
  *   throws a soft shadow, so the picture ends also on a paper of the same color. The frame
  *   is a thin round wire.
  * - Leather: the seam where the front wall opens, a round waxed thread beside the edges of the front, and worn edges. One of the three distances is the
@@ -115,12 +115,15 @@ export const caseColor = /* glsl */ `
       float isOnPrint = step(at.x, printed);
       bool isWide = printed >= ${glsl(PICTURE.middle.below)};
       if (vShares.x > 1.5) {
-        vec2 place = isWide ? vec2(printed * ${glsl(PICTURE.wide.share)}, whole.y) : vec2(printed, printed < ${glsl(PICTURE.narrow.below)} ? ${glsl(PICTURE.narrow.height)} : ${glsl(PICTURE.middle.height)});
+        bool isWhole = vTraits.y > 1.5 && printed < ${glsl(PICTURE.folded.below)};
+        vec2 place = isWhole ? vec2(${glsl(PICTURE.folded.width)}, ${glsl(PICTURE.folded.height)}) : isWide ? vec2(printed * ${glsl(PICTURE.wide.share)}, whole.y) : vec2(printed, printed < ${glsl(PICTURE.narrow.below)} ? ${glsl(PICTURE.narrow.height)} : ${glsl(PICTURE.middle.height)});
+        vec2 onPicture = isWhole ? at - vec2(0.5 * (printed - place.x), ${glsl(PICTURE.folded.top)}) : at;
         float across = min(1.0, place.x / place.y * 1.5);
         float down = min(1.0, place.y / place.x / 1.5);
-        vec2 on = vec2(0.5 + (at.x / place.x - 0.5) * across, (1.0 - down) * 0.3 + at.y / place.y * down);
+        vec2 on = vec2(0.5 + (onPicture.x / place.x - 0.5) * across, (1.0 - down) * 0.3 + onPicture.y / place.y * down);
         vec4 image = coverAt(clamp(on, 0.0, 1.0));
-        float toCut = isWide ? place.x - at.x : place.y - at.y;
+        vec2 toEnds = min(onPicture, place - onPicture);
+        float toCut = isWhole ? min(toEnds.x, toEnds.y) : isWide ? place.x - at.x : place.y - at.y;
         float line = max(0.05, fwidth(toCut) * 0.75);
         float isPicture = smoothstep(-line, line, toCut) * isOnPrint;
         float cut = image.a * isOnPrint;
