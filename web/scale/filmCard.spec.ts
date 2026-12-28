@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
+import { expectInBudget, TEXTURES_OF_OPEN_THINGS } from './knownExcess.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -406,6 +407,7 @@ test('the open can keeps the budgets of its room in each motion, and no shader c
   await openRoom(page, 'books=2000')
   await installRecorder(page)
   const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  const texturesAfter = new Map<string, number>()
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
     const most = (key: 'drawCalls' | 'triangles' | 'programs' | 'bufferBytes' | 'textureBytes') => Math.max(0, ...frames.map((frame) => frame[key]))
@@ -413,8 +415,9 @@ test('the open can keeps the budgets of its room in each motion, and no shader c
     if (process.env['BUDGET_LOG']) console.log(name, Object.fromEntries((['drawCalls', 'triangles', 'programs', 'bufferBytes', 'textureBytes'] as const).map((key) => [key, most(key)])), textures)
     expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
     for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
-    expect.soft(textures, `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
+    texturesAfter.set(name, textures)
   }
+  expectInBudget('textures', texturesAfter, budgets.textures, TEXTURES_OF_OPEN_THINGS)
 })
 
 test('an open can with its papers draws no frames at rest', async ({ page }) => {

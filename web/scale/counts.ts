@@ -12,4 +12,7 @@ export const COUNTS = [
   'the film room keeps its budgets',
   'the frames of the way are complete',
   'the lift keeps the budgets of a frame',
+  'the open can keeps the budgets of its room',
+  'the open case keeps the budgets of its room',
+  'the lamp that changes while',
 ] as const

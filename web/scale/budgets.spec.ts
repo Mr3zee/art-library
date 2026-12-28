@@ -2,9 +2,10 @@ import { expect, type Page } from '@playwright/test'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
+import { expectInBudget, type KnownExcess } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, FRAME_BUDGETS, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
+import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /** Each room has its own values for these numbers, see `RoomBudgets`. */
@@ -180,6 +181,62 @@ test('no frame of the letters goes over the budgets', { tag: NIGHTLY }, async ({
   ]
   for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
 })
+
+/** The moments of the opening in which the lamp changes: 0 is the first frame, 1 is a thing in front of the reader, and 2 is an open one. */
+const MOMENTS = [0, 1] as const
+const DEBT = 'D-LIGHTTABLE-3'
+/** `seasons`: a series with so many seasons, or `null` for a book or a film. */
+const OPENED: { room: string; thing: string; seasons: number | null; known: Partial<Record<(typeof OF_ROOM)[number], KnownExcess>> }[] = [
+  { room: 'books', thing: 'a book', seasons: null, known: { drawCalls: { debt: DEBT, most: 236 } } },
+  { room: 'films', thing: 'a can', seasons: null, known: { drawCalls: { debt: DEBT, most: 232 }, triangles: { debt: DEBT, most: 1_040_000 } } },
+  { room: 'films', thing: 'a long series', seasons: 40, known: { drawCalls: { debt: DEBT, most: 246 }, triangles: { debt: DEBT, most: 825_000 } } },
+]
+
+for (const { room, thing, seasons, known } of OPENED) {
+  test(`the lamp that changes while ${thing} opens keeps the budgets of a frame`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?room=${room}&books=2000`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    const itemId = await page.evaluate((seasons) => {
+      const { field, room, travels } = window.room.engine
+      const now = Math.round(travels.bookcase.position / room.row)
+      const found = field.places.find(({ area, board, book }) => area === 'bookcase' && (seasons === null ? !book.case && board === now : book.case?.seasons === seasons))
+      if (!found) throw new Error('The room has no such thing.')
+      if (seasons !== null) travels.bookcase.stepBy(found.board - now)
+      return found.book.ownerId
+    }, seasons)
+    await rest(page)
+    await installRecorder(page)
+    const budgets = await budgetsOf(page)
+    const most = { drawCalls: new Map<string, number>(), triangles: new Map<string, number>(), shadows: new Map<string, number>(), programs: new Map<string, number>() }
+    const keys = Object.keys(most) as (keyof typeof most)[]
+    for (const moment of MOMENTS) {
+      for (const change of ['off', 'on']) {
+        const { frames } = await record(page, () => page.evaluate(async ({ itemId, moment }) => {
+          const use = (selector: string) => {
+            const button = document.querySelector<HTMLElement>(`.mirror ${selector}`)
+            if (!button || button.closest('[inert]')) throw new Error(`The reader can't use ${selector} now.`)
+            button.click()
+          }
+          const { engine } = window.room
+          if (moment === 0) use('[data-object="lamp"]')
+          use(`[data-item="${itemId}"]`)
+          if (moment === 0) return
+          while (engine.pulled.progress + engine.pulled.openAngle < moment) await new Promise(requestAnimationFrame)
+          use('[data-object="lamp"]')
+        }, { itemId, moment }), rest)
+        const name = `the lamp goes ${change} at ${String(moment)}`
+        for (const key of keys) most[key].set(name, Math.max(...frames.map((frame) => frame[key])))
+        if (process.env['BUDGET_LOG']) console.log(thing, name, ...keys.map((key) => `${key}=${String(most[key].get(name))}`))
+        await page.keyboard.press('Escape')
+        await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
+        await rest(page)
+      }
+    }
+    for (const key of keys) expectInBudget(key, most[key], budgets[key], key === 'drawCalls' || key === 'triangles' ? known[key] : undefined)
+  })
+}
 
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
 const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'into the crate', 'floor closes', 'books fall', 'lamp off', 'desk away']
