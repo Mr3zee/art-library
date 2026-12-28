@@ -291,7 +291,7 @@ for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', creat
     await room.rest()
     const { labels } = room.engine.objects
     // The renderer does it in the app.
-    room.engine.contents.bookcase.updateMatrixWorld(true)
+    room.engine.shelves.updateMatrixWorld(true)
     type Section = { row: { id: string } }
     type Place = { shelfId: string; y: { target: number } }
     const read = (key: string): unknown => Reflect.get(labels, key)
@@ -311,7 +311,7 @@ for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', creat
       let [front, drawn, frames] = [0, 0, 0]
       for (; frames < 600 && room.engine.motor.isMoving; frames++) {
         room.engine.tick(1 / 60)
-        room.engine.contents.bookcase.updateMatrixWorld(true)
+        room.engine.shelves.updateMatrixWorld(true)
         for (let index = 0; index < paper.total; index++) if (paper.keys[index]?.startsWith(`${shelfId} `)) front = Math.max(front, paper.matrices[index * 16 + 14] ?? 0)
         if (Array.from({ length: paper.count }, (_, at) => paper.keyAt(at)).some((key) => key.startsWith(`${shelfId} `))) drawn++
       }
