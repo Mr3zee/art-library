@@ -105,10 +105,11 @@ friends' contract, and the export. **No client reads or writes them,** and P-186
 | Each part has the key of its picture | The picture is in the catalog service, and the part is in the library service. Two calls can't be one step. With the key, an old part never applies to a new picture. |
 | The part can't be smaller than a third of the picture's height | Below that, the lid shows the pixels. Depends on [question 3](#8-questions-for-the-stakeholder). |
 
-The front of a case has three shapes, and it changes when a season comes or when the case folds:
+The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it changes when a season comes or when the case folds:
 
 | Case | Picture on its front |
 |---|---|
+| Folded, for more than 5 cans | 44 × 66, the complete poster of 2:3. It uses the part of the poster, as a lid does. |
 | Less than 75 wide | The width × 22 |
 | 75 to 170 wide | The width × 60 |
 | Wider | 44% of the width × 156 |
@@ -204,12 +205,12 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 | B. A small folding table in the orange drawer. | The glass is about half as large. The drawer comes out farther than the others. |
 | C. A lantern that throws the picture onto the lid. | It replaces the table that you approved. |
 
-**2. A series shows its poster in two shapes: upright on the lids and on the side of the case, and as a low strip on the front of the case. How many parts does the reader choose?**
+**2. A series shows its poster in two shapes: upright on the lids, on the side of the case, and on the front of a folded case, and cut to a wide or square picture on the front of the other cases. How many parts does the reader choose?**
 
 | Option | What it costs |
 |---|---|
 | A (recommended). Two. A switch on the table says "Poster" or "Front". The front follows the poster until the reader moves it. | One more control, only for a series |
-| B. One, for the poster. The library cuts the strip out of it. | A face can be cut on the front, and the reader can't change it. |
+| B. One, for the poster. The library cuts the picture of the front out of it. | A face can be cut on the front of a small or an unfolded case, and the reader can't change it. |
 
 **3. Can the reader make the part smaller, so that the picture gets larger on the lid?**
 
