@@ -101,7 +101,7 @@ An item has up to three parts of its picture: `standing_crop` and `lying_crop` f
 |---|---|
 | The parts have the key of their picture (`crops_cover_key`) | The picture is in the catalog service, and the parts are in the library service. Two calls can't be one step. With the key, an old part never applies to a new picture. |
 | Friends get a part only while the record has the picture with this key. They never get the key. | The key is a hash of the picture, so it stays on the instance |
-| `poster_crop` is only for a film and a series | Only they have a lid. A book can get it later, see [the open question](#still-open). |
+| `poster_crop` is only for a film and a series | Only they have a lid. Books get no table now (P-272). |
 | `standing_crop` and `lying_crop` stay | The spine of a game shows a part of its cover (P-141). P-186 removed the strip only from the band of a film can. |
 
 **To build next:**
@@ -228,15 +228,8 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 | How many parts does a series have? | Two. A switch says "Poster" or "Front". The front follows the poster until the reader moves it (P-259). Without a chosen part, a standing case keeps the part of today (P-252). |
 | Can the part get smaller? | Yes, down to a third of the picture, with a second grip (P-260) |
 | Where does a reader change the picture of a film that they already have? | At the table and on the index card (P-261) |
-
-### Still open
-
-**Do books get the table too?** Until there is an answer, the plan is A. A book by hand can have an own picture, and its cover shows the middle of it.
-
-| Option | What it costs |
-|---|---|
-| A (recommended). Not now. The part of a book's cover stays the middle. | A photo of a book keeps what is around the book. |
-| B. Yes, in the book room, in its own look, after the film room. | A second table, and a way into the book room. With concept A, its lift is only 88 deep and 204 wide, so the table must be smaller. |
+| Do books get the table too? | Not now. The cover of a book keeps showing the middle of its picture (P-272). |
+| What does a reader see when the server refuses a picture? | One sentence for each reason, at the table and on each index card (P-273) |
 
 ## 9. Risks, and what this plan couldn't find out
 
