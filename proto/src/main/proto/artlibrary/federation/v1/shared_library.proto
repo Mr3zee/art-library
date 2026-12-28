@@ -250,8 +250,10 @@ message SharedItem {
   // A number that no item has is a gap: a tray that shows nothing. The sender adds nothing about it. So the receiver can't tell whether the owner took the
   // last item away, or hides it. Absent: the sender has an older release.
   optional int32 tray = 17;
-  // Only for a film and a series: the part of the cover on the lid of the can. Absent: the room chooses it.
+  // Only for a film and a series: the part of the cover on the lid of the can. Its `height` is at least 3,333. Absent: the room chooses it.
   optional SharedCoverCrop poster_crop = 18;
+  // Only for a series: the part of the cover on the front of a standing case. Absent: the front follows `poster_crop`, or the room chooses the part.
+  optional SharedFrontCrop front_crop = 19;
 }
 
 // How an item stands or lies among the items of its list that this message format shows. It is never the ID of a stack: with it, a friend can learn that a
@@ -320,6 +322,14 @@ message SharedCoverCrop {
   int32 left = 1;
   int32 top = 2;
   int32 height = 3;
+}
+
+// The front of a case has another shape for each number of seasons, so this part has a middle and a size, and no edges. `middle_x` and `middle_y` are 0 to 10,000,
+// in units of 1/10,000 of the cover. `size` is 3,333 to 10,000, in units of 1/10,000 of the largest part with the shape of the front. Other values: not set.
+message SharedFrontCrop {
+  int32 middle_x = 1;
+  int32 middle_y = 2;
+  int32 size = 3;
 }
 
 message SharedOpinion {

@@ -174,6 +174,8 @@ class FederationContractTest {
             "SharedOwnPlatform.code" to listOf("2 or 3 letters or digits"),
             "SharedSeason.season" to listOf("0 to 9,999"),
             "SharedSeason.episodes" to listOf("0 to 10,000"),
+            "SharedItem.poster_crop" to listOf("at least 3,333"),
+            "SharedFrontCrop" to listOf("`middle_y` are 0 to 10,000", "3,333 to 10,000"),
             "SharedCoverCrop" to listOf("1/10,000", "`left` 0 to 10,000", "at most 10,000"),
             "SharedRead.season" to listOf("0 to 9,999"),
             "SharedRead.minutes" to listOf("0 to 6,000,000"),

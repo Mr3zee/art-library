@@ -270,7 +270,7 @@ class JsonFormatTest {
         // `pose` is never the ID of a stack, because the ID can show a hidden item.
         assertEquals(
             setOf(
-                "id", "record", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop", "posterCrop", "copies", "seasons",
+                "id", "record", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop", "posterCrop", "frontCrop", "copies", "seasons",
                 "ownTotalMinutes", "tray",
             ),
             names(VisitedItem.serializer()),

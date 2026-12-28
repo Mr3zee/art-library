@@ -88,6 +88,7 @@ message SharedItem
   16 optional SharedCoverCrop lying_crop
   17 optional int32 tray
   18 optional SharedCoverCrop poster_crop
+  19 optional SharedFrontCrop front_crop
 message SharedCopy
   1 oneof kind SharedVideoMedium video
   2 oneof kind SharedGameCopy game
@@ -107,6 +108,10 @@ message SharedCoverCrop
   1 int32 left
   2 int32 top
   3 int32 height
+message SharedFrontCrop
+  1 int32 middle_x
+  2 int32 middle_y
+  3 int32 size
 message SharedOpinion
   1 optional int32 rating_quarters
   2 optional string review

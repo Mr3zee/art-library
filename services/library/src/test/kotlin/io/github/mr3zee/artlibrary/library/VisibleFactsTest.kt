@@ -112,6 +112,8 @@ class VisibleFactsTest {
         room(ItemKind.FILM).check { number -> calls.setCrops(item, parts[number]?.let { crops(it) }) }
         room(ItemKind.BOOK).check { number -> calls.setCrops(item, parts[number]?.let { crops(lying = it) }) }
         room(ItemKind.SERIES).check { number -> calls.setCrops(item, parts[number]?.let { crops(poster = it) }) }
+        val fronts = listOf(null, front(1, 2, 5_000), front(1, 3, 5_000))
+        room(ItemKind.SERIES).check { number -> calls.setCrops(item, fronts[number]?.let { crops(front = it) }) }
         // The same numbers for another place or for another picture are another fact.
         val room = room(ItemKind.FILM)
         val part = crop(1, 2, 5_000)

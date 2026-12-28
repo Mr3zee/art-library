@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedSeason
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CoverCrops
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.Opinion
@@ -115,10 +116,10 @@ class VisitedRoomsTest {
     fun keepsThePartsOfTheCover() {
         val room = room(listOf(VisitedPose.LYING))
         val record = VisitedEdition("T", cover = VisitedCover(400, 600, listOf("#112233"), "/s", "/m", "/l"))
-        val cropped = room.copy(items = room.items.map { it.copy(record = record, standingCrop = CoverCrop(1, 2, 3), posterCrop = CoverCrop(4, 5, 6)) })
+        val cropped = room.copy(items = room.items.map { it.copy(record = record, standingCrop = CoverCrop(1, 2, 3), posterCrop = CoverCrop(4, 5, 6), frontCrop = FrontCrop(7, 8, 9)) })
         val library = VisitedRooms().toLibrary(cropped)
         assertEquals(
-            CoverCrops("", standing = CoverCrop(1, 2, 3), poster = CoverCrop(4, 5, 6)),
+            CoverCrops("", standing = CoverCrop(1, 2, 3), poster = CoverCrop(4, 5, 6), front = FrontCrop(7, 8, 9)),
             library.items.single().cropsOf(library.editions.single().cover),
         )
         assertNull(VisitedRooms().toLibrary(room).items.single().coverCrops)

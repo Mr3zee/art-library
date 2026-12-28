@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFrontCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
@@ -87,6 +88,7 @@ class LibraryAnswerMemoryTest {
         return mapOf(
             "item" to items(empty),
             "item with an edition" to edition(empty),
+            "item with all parts of its cover" to items(field(15, empty) + field(16, empty) + field(18, empty) + field(19, empty)),
             "item with an edition and a status" to items(field(2, empty) + field(3, empty)),
             "edition with a key and a cover" to edition(field(1, empty) + field(13, empty)),
             "edition with all texts" to edition((listOf(2, 3, 4, 5, 6, 7, 12).map { field(it, x) }).reduce(ByteArray::plus)),
@@ -199,6 +201,7 @@ class LibraryAnswerMemoryTest {
         standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
         lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
         posterCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+        frontCrop = SharedFrontCrop { middleX = 10_000; middleY = 10_000; size = 10_000 }
         tray = 199_999
     }
 

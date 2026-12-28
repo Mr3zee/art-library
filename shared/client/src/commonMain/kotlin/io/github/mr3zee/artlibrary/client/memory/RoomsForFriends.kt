@@ -92,6 +92,7 @@ private fun LibraryItem.toVisited(record: RecordForFriend, switches: SharingSwit
     standingCrop = cropsOf(record.cover)?.standing,
     lyingCrop = cropsOf(record.cover)?.lying,
     posterCrop = cropsOf(record.cover)?.poster,
+    frontCrop = cropsOf(record.cover)?.front,
     copies = Copies(edition, holdings),
     seasons = if (switches.showProgress) seasons.mapNotNull { it.toVisited(switches) } else emptyList(),
     ownTotalMinutes = ownTotalMinutes.takeIf { switches.showProgress },

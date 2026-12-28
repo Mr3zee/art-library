@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -90,6 +91,7 @@ internal fun SharedItem.toApi(friendId: String) = VisitedItem(
     standingCrop = if (presence.hasStandingCrop) standingCrop.toApi() else null,
     lyingCrop = if (presence.hasLyingCrop) lyingCrop.toApi() else null,
     posterCrop = if (presence.hasPosterCrop) posterCrop.toApi() else null,
+    frontCrop = if (presence.hasFrontCrop) frontCrop.run { FrontCrop(middleX, middleY, size) } else null,
     tray = if (presence.hasTray) tray else null,
     copies = Copies(if (presence.hasMainCopy) mainCopy.toApi() else null, copies.map { it.toApi() }),
     seasons = seasons.map { VisitedSeason(it.season, it.episodes, if (it.presence.hasOpinion) it.opinion.toApi() else null) },

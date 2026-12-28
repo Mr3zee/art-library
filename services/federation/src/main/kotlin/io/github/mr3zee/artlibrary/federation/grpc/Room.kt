@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFrontCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
@@ -33,6 +34,7 @@ import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.FrontCrop
 import io.github.mr3zee.artlibrary.library.v1.GameCopy
 import io.github.mr3zee.artlibrary.library.v1.Holding
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
@@ -336,6 +338,7 @@ internal fun LibraryItem.toShared(record: RecordForFriend, pose: SharedPose) = S
         if (crops.presence.hasStanding) standingCrop = crops.standing.toShared()
         if (crops.presence.hasLying) lyingCrop = crops.lying.toShared()
         if (crops.presence.hasPoster) posterCrop = crops.poster.toShared()
+        if (crops.presence.hasFront) frontCrop = crops.front.toShared()
     }
     if (item.presence.hasTray) tray = item.tray
 }
@@ -380,6 +383,12 @@ private fun LibrarySeason.toShared() = SharedSeason {
     season = shown.season
     episodes = shown.episodes
     if (shown.presence.hasOpinion) opinion = shown.opinion.toShared()
+}
+
+private fun FrontCrop.toShared() = SharedFrontCrop {
+    middleX = this@toShared.middleX
+    middleY = this@toShared.middleY
+    size = this@toShared.size
 }
 
 private fun CoverCrop.toShared() = SharedCoverCrop {

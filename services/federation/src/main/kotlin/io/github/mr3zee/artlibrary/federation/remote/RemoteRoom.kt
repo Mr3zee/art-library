@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.CHOSEN_CROP_SIZE
 import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.VisitLimits
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFrontCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
@@ -321,7 +323,8 @@ private fun SharedItem.cleaned(knownRecord: SharedItem.Record, shownPose: Shared
     if (item.presence.hasTotalMinutes && ItemFact.MINUTES.isOf(kind) && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
     if (item.presence.hasStandingCrop) item.standingCrop.takeIf { it.isValid() }?.let { standingCrop = it }
     if (item.presence.hasLyingCrop) item.lyingCrop.takeIf { it.isValid() }?.let { lyingCrop = it }
-    if (item.presence.hasPosterCrop && ItemFact.POSTER_CROP.isOf(kind)) item.posterCrop.takeIf { it.isValid() }?.let { posterCrop = it }
+    if (item.presence.hasPosterCrop && ItemFact.POSTER_CROP.isOf(kind)) item.posterCrop.takeIf { it.isValid() && it.height in CHOSEN_CROP_SIZE }?.let { posterCrop = it }
+    if (item.presence.hasFrontCrop && ItemFact.FRONT_CROP.isOf(kind)) item.frontCrop.takeIf { it.isValid() }?.let { frontCrop = it }
     if (item.presence.hasTray && isOnCart && item.tray in TRAYS) tray = item.tray
 }
 
@@ -371,6 +374,8 @@ private fun SharedSeason.cleaned(): SharedSeason? {
         shown?.let { opinion = it }
     }
 }
+
+private fun SharedFrontCrop.isValid(): Boolean = middleX in 0..CROP_UNITS && middleY in 0..CROP_UNITS && size in CHOSEN_CROP_SIZE
 
 private fun SharedCoverCrop.isValid(): Boolean = left in 0..CROP_UNITS && top in 0..CROP_UNITS && height in 1..CROP_UNITS - top
 

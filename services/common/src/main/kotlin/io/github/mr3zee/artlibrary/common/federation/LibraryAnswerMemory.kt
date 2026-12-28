@@ -33,7 +33,7 @@ private val ITEM = run {
     val season = Shape(330, 3 to value)
     Shape(
         720, 2 to edition, 3 to value, 5 to READ, 6 to value, 7 to filmOrGame, 8 to series, 9 to filmOrGame, 11 to gameCopy, 12 to copy, 13 to season,
-        15 to value, 16 to value, 18 to value,
+        15 to value, 16 to value, 18 to value, 19 to value,
     )
 }
 

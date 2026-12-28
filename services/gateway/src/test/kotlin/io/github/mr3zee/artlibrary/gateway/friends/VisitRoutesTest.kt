@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -39,6 +40,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFrontCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
@@ -309,6 +311,7 @@ class VisitRoutesTest {
             pose = SharedPose.LYING
             standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
             posterCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
+            frontCrop = SharedFrontCrop { middleX = 7; middleY = 8; size = 9 }
             copies = listOf(SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.DVD) })
             reads = listOf(SharedRead { venue = SharedVenue.CINEMA })
         }
@@ -338,7 +341,7 @@ class VisitRoutesTest {
         val expected = listOf(
             VisitedItem(
                 "i1", media(RecordDetails.Film(people, 116)), pose = VisitedPose.LYING, standingCrop = CoverCrop(1, 2, 3),
-                posterCrop = CoverCrop(4, 5, 6), copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD))), reads = listOf(VisitedRead(venue = Venue.CINEMA)),
+                posterCrop = CoverCrop(4, 5, 6), frontCrop = FrontCrop(7, 8, 9), copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD))), reads = listOf(VisitedRead(venue = Venue.CINEMA)),
             ),
             VisitedItem(
                 "i1", media(RecordDetails.Series(people, listOf(Season(0), Season(1, "First", 8, 1985)))), status = StatusRef.BuiltIn(BuiltInStatus.WAITING),

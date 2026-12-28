@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.api.friends
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -121,6 +122,8 @@ data class VisitedItem(
     val lyingCrop: CoverCrop? = null,
     /** The same for the lid of a can. Only for a film and a series. */
     val posterCrop: CoverCrop? = null,
+    /** Only for a series: the part on the front of a standing case. `null`: the front follows [posterCrop]. */
+    val frontCrop: FrontCrop? = null,
     val copies: Copies = Copies(),
     /** Only for a series, in the order of the numbers: what the friend saw of the seasons that aren't finished. */
     val seasons: List<VisitedSeason> = emptyList(),

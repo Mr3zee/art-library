@@ -110,7 +110,7 @@ private fun VisitedItem.toItem(place: ItemPlace, stackId: String?) = LibraryItem
 
 /** The instance of the friend sends only the parts of the picture that it shows, so the key of each visited picture is enough. */
 private fun VisitedItem.toCoverCrops(): CoverCrops? =
-    CoverCrops(VISITED_COVER_KEY, standingCrop, lyingCrop, posterCrop).takeIf { it != CoverCrops(VISITED_COVER_KEY) }
+    CoverCrops(VISITED_COVER_KEY, standingCrop, lyingCrop, posterCrop, frontCrop).takeIf { it != CoverCrops(VISITED_COVER_KEY) }
 
 private fun VisitedOpinion.toOwn() = Opinion(ratingQuarters, review)
 

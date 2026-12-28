@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFrontCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
@@ -308,7 +309,7 @@ class RemoteRoomTest {
 
     @Test
     fun dropsAnItemOfAnUnknownKindAndCountsItsPlace() {
-        for (number in listOf(19, 20, 200)) {
+        for (number in listOf(20, 21, 200)) {
             val room = open(
                 first(4, listOf(shelf("s", 3)), 1),
                 batch(item("1"), itemOfUnknownKind("2", number, reads = 3), item("3"), itemOfUnknownKind("4", number)),
@@ -458,8 +459,17 @@ class RemoteRoomTest {
     fun keepsAPartForTheLidOnlyForAFilmAndASeries() {
         fun shows(record: SharedItem.Record, asked: Wing, height: Int) =
             single(media("1", record) { posterCrop = SharedCoverCrop { left = 0; top = 1; this.height = height } }, asked).presence.hasPosterCrop
-        assertEquals(listOf(true, true, false), listOf(shows(film(), Wing.VIDEO, 1), shows(series(), Wing.VIDEO, 1), shows(game(), Wing.GAMES, 1)))
-        assertFalse(shows(film(), Wing.VIDEO, 10_000))
+        assertEquals(listOf(true, true, false), listOf(film() to Wing.VIDEO, series() to Wing.VIDEO, game() to Wing.GAMES).map { (record, asked) -> shows(record, asked, 3_333) })
+        for (height in listOf(1, 3_332, 10_000)) assertFalse(shows(film(), Wing.VIDEO, height), "$height")
+    }
+
+    @Test
+    fun keepsAPartForTheFrontOfACaseOnlyForASeries() {
+        fun shows(record: SharedItem.Record, asked: Wing, x: Int = 0, y: Int = 10_000, size: Int = 3_333) =
+            single(media("1", record) { frontCrop = SharedFrontCrop { middleX = x; middleY = y; this.size = size } }, asked).presence.hasFrontCrop
+        assertEquals(listOf(true, false, false), listOf(shows(series(), Wing.VIDEO), shows(film(), Wing.VIDEO), shows(game(), Wing.GAMES)))
+        val wrong = listOf(shows(series(), Wing.VIDEO, x = -1), shows(series(), Wing.VIDEO, y = 10_001), shows(series(), Wing.VIDEO, size = 3_332), shows(series(), Wing.VIDEO, size = 10_001))
+        assertEquals(List(4) { false }, wrong)
     }
 
     @Test

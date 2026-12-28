@@ -468,7 +468,7 @@ rooms and all friends. `VisibleFacts.kt` in `library` is the only place of the r
 |---|---|---|---|---|
 | Kind, status with its name and color, format | Yes | Yes | Yes | Always |
 | Stands, face-out, starts a stack, or lies on the item before it (P-158) | Yes | Yes | Yes | Always |
-| The part of the cover on a standing and on a lying item (P-141), only while the record has the picture of the part. The key of the picture never leaves the instance. | Yes | Yes | Yes | Always |
+| The parts of the cover on a standing and on a lying item (P-141), on the lid of a can, and on the front of a case (P-259), only while the record has the picture of the part. The key of the picture never leaves the instance. | Yes | Yes | Yes | Always |
 | The same for the lid of a can | – | Yes | – | Always |
 | Copies: medium | – | Yes | – | Always |
 | Main edition and copies: platform, case, store, own name and code | – | – | Yes | Always |
