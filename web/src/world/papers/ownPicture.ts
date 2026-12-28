@@ -10,6 +10,8 @@ export const PICTURE_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'ima
 export interface OwnPicture {
   content: ArrayBuffer
   type: string
+  /** In pixels, or `null` when the browser couldn't draw the picture. */
+  size: { width: number; height: number } | null
 }
 
 /** The size with the same proportions and with at most `longest` pixels on its longer side. A small picture stays as it is. */
@@ -28,11 +30,13 @@ export function fitInto(width: number, height: number, longest: number): { width
  */
 export async function readOwnPicture(file: File): Promise<OwnPicture> {
   const drawn = PICTURE_TYPES.includes(file.type) ? await drawAgain(file).catch(() => null) : null
-  return drawn ? { content: await drawn.arrayBuffer(), type: drawn.type } : { content: await file.arrayBuffer(), type: file.type }
+  return drawn
+    ? { content: await drawn.blob.arrayBuffer(), type: drawn.blob.type, size: drawn.size }
+    : { content: await file.arrayBuffer(), type: file.type, size: null }
 }
 
 /** Returns `null` when no quality gives a small enough JPEG, or when the browser changes what a page reads from a canvas. */
-async function drawAgain(file: File): Promise<Blob | null> {
+async function drawAgain(file: File): Promise<{ blob: Blob; size: { width: number; height: number } } | null> {
   // The camera of a phone writes the direction of the photo into its metadata.
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' })
   try {
@@ -47,7 +51,7 @@ async function drawAgain(file: File): Promise<Blob | null> {
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     for (const quality of QUALITIES) {
       const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/jpeg', quality) })
-      if (blob?.type === 'image/jpeg' && blob.size <= MAX_BYTES) return blob
+      if (blob?.type === 'image/jpeg' && blob.size <= MAX_BYTES) return { blob, size: { width: canvas.width, height: canvas.height } }
     }
     return null
   } finally {

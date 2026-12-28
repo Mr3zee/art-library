@@ -1,3 +1,4 @@
+import type { BookView } from 'art-library-client'
 import type { ItemBox, ItemSize } from '../books/itemBox.ts'
 
 /** The outside of a travel case, in millimeters. The client gives its size (`caseLook` in `shared/client`), and nothing stands out of it. */
@@ -62,6 +63,14 @@ export function pictureOf(width: number, cans: number): { top: number; width: nu
   if (width < PICTURE.narrow.below) return { top: 0, width, height: PICTURE.narrow.height }
   if (width < PICTURE.middle.below) return { top: 0, width, height: PICTURE.middle.height }
   return { top: 0, width: width * PICTURE.wide.share, height }
+}
+
+/** The width of the picture on the front of a case divided by its height. `null` for a film, and for a case whose front shows the complete poster. */
+export function frontRatioOf({ case: look, thicknessMm }: Pick<BookView, 'case' | 'thicknessMm'>): number | null {
+  const panel = panelSize(thicknessMm)
+  if (!look || (canFold(look.cans.length) && panel.width < PICTURE.folded.below)) return null
+  const { width, height } = pictureOf(panel.width, look.cans.length)
+  return width / height
 }
 
 export const caseBoxes = ({ thickness, height, depth }: ItemSize): readonly ItemBox[] => [[[0, 0, -depth], [thickness, height, 0]]]

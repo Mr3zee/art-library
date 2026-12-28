@@ -117,11 +117,12 @@ internal class MemoryBooksApi(
         val key = "cover-${hash.toUInt().toString(16)}-${content.size}"
         state.uploads.getOrPut(account, ::mutableSetOf) += key
         state.covers.getOrPut(key) {
+            val size = pictureSizeOf(content) ?: PictureSize(400, 600)
             RecordCover(
                 key = key,
                 coverUrl = "data:$contentType;base64,${Base64.encode(content)}",
-                width = 400,
-                height = 600,
+                width = size.width,
+                height = size.height,
                 dominantColors = listOf(clothPalette[hash.mod(clothPalette.size)].toString()),
             )
         }

@@ -1,5 +1,5 @@
 import type { BookView, OpenSeriesView, OpenSeriesViewModel, SeasonRowView } from 'art-library-client'
-import { Fragment, useImperativeHandle, useRef } from 'react'
+import { Fragment, useImperativeHandle, useRef, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { formats, say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
@@ -34,10 +34,12 @@ interface SeriesCardPageProps extends TableCard {
   hasScene: boolean
   pixelRatio: number
   onCorrect: (itemId: string) => void
+  /** The word that brings the light table, or `null`. The picture is of the series, so the card of a season doesn't show it. */
+  tableWord: ReactNode
 }
 
 /** The inspection card of a season, or of the complete series: its lines, the private note, and what only one of them has. */
-export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, asksForStatus, onClose, onCorrect }: SeriesCardPageProps) {
+export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, asksForStatus, onClose, onCorrect, tableWord }: SeriesCardPageProps) {
   const { card: place, unit } = plan
   const { item: series, shelfOnlyReason } = state
   const handle = useRef<PageHandle>(null)
@@ -186,6 +188,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
           isCovered={isCovered}
           onState={setNoteState}
         />
+        {!row && tableWord && <span inert={isInert}>{tableWord}</span>}
         {/* A press beside the card does the same, so only the keyboard and a screen reader need the button (P-081). */}
         <button type="button" className="page-back" inert={isInert} onClick={() => { onClose() }}>{t('series.card.away')}</button>
       </div>

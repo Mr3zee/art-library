@@ -1,6 +1,6 @@
 # The light table for posters
 
-Status: the stakeholder chose concept A (P-258 to P-261). The upload and the storage of the parts are built, and nothing of the table is visible yet. A reader gives a film or a series a picture of their own and chooses which part of it shows.
+Status: the stakeholder chose concept A (P-258 to P-261). The upload, the storage of the parts, and the table for a browser without WebGL are built. The table in the room isn't there yet. A reader gives a film or a series a picture of their own and chooses which part of it shows.
 
 - Sections 1 and 2 are for the stakeholder, with the [answers](#8-answers-of-the-stakeholder).
 - Sections 3 to 7 are for the builders.
@@ -210,7 +210,11 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
 2. **The part.** Built: the storage with the key of the picture, the friends' contract, the export, and the function for the rectangle. Open: the lid, the side and the front of a case, the cans
    of the seasons, and the page without WebGL show the stored part.
    Tests of the open part: `filmCard`, `series`, and `objects` in three engines.
-3. **The table without WebGL.** The page with the picture, the window, the words, and the keys. It has the complete function, so it isn't an interim state.
+3. **The table without WebGL.** Built: the page with the picture, the window, the words, and the keys. It has the complete function, so it isn't an interim state.
+   - `LightTableViewModel` in `shared/client` has all rules: the window that stays in the picture, the least size, the front that follows the poster, the upload, and the save. The table in the room uses it too.
+   - `web/src/world/films/LightTable.tsx` is the page. It has the place of the card while it is open. A browser loads it only with the first press on the word, see `filmScript.ts`. `lightWindow.ts` changes keys, a pull, and two fingers into a place of the window.
+   - The word "Move the picture" is on the page of a film and on the card of a series. Without a picture, the word is "Add a picture".
+   - Nothing changes in the library before "Keep it". A new picture that the reader doesn't keep has no owner, and the server deletes it after a day.
    Tests: keyboard, screen reader texts, a phone, a file that isn't a picture, a server that fails.
 4. **The table and its way in and out.** With A, after the lift of the film room is on main.
    Tests: `collisions` at many places along the way, the budgets, `headless/stress.test.ts`, and the element `films-light-table` in the catalog with each state and motion.

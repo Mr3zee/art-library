@@ -21,7 +21,7 @@ const FIRST: Limits = {
   things: [316.4, 106.5],
   /** The room that the reader sees first. */
   bookRoom: [51.9, 20.5],
-  client: [1970, 535],
+  client: [2020, 545],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
@@ -49,6 +49,8 @@ const LATE: Limits = {
   filmParts: [42.4, 17.4],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
+  /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
+  LightTable: [6.3, 2.8],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [77.5, 28.9],
 }

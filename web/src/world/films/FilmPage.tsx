@@ -1,5 +1,5 @@
 import type { OpenFilmView, OpenFilmViewModel } from 'art-library-client'
-import { useRef, useState, type Ref } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
@@ -22,6 +22,7 @@ import { FILM_PRINT } from './filmLabel.ts'
 import { at, filmLayer } from './filmLayer.ts'
 import { FILM_FOOT, filmNote, LABEL_PLACE } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
+import { WithLightTable } from './WithLightTable.tsx'
 import '../page.css'
 import './film.css'
 
@@ -42,8 +43,22 @@ interface FilmPageProps {
   onCorrect: (itemId: string) => void
 }
 
+interface FilmCardPageProps extends FilmPageProps {
+  /** The word that brings the light table, or `null`. */
+  tableWord: ReactNode
+}
+
+/** The papers of the open can, or the light table with the poster. */
+export function FilmPage({ ref, ...film }: FilmPageProps) {
+  return (
+    <WithLightTable ref={ref} item={film.card.item} hasScene={film.hasScene}>
+      {(tableWord) => <FilmCardPage ref={ref} {...film} tableWord={tableWord} />}
+    </WithLightTable>
+  )
+}
+
 /** The papers of the open can: the inspection card with its lines and its label for friends, the private note, and the leader with the status. */
-export function FilmPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect }: FilmPageProps) {
+function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect, tableWord }: FilmCardPageProps) {
   const plan = planCan(screen.width, screen.height)
   const { card: place, unit, leader } = plan
   const { item: film, shelfOnlyReason } = state
@@ -204,6 +219,7 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
         >
           {!hasScene && (status || t('film.card.no-status.spoken'))}
         </button>
+        {tableWord && <span inert={isInert}>{tableWord}</span>}
         {/* A press beside the can does the same, so only the keyboard and a screen reader need the button (P-081). */}
         <button type="button" className="page-back" inert={isInert} onClick={() => { note.current?.putBack(); onClose() }}>
           {t('page.put-back')}

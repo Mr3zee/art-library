@@ -613,7 +613,8 @@ internal val MediaRecord.kind: ItemKind
         is RecordDetails.Game -> ItemKind.GAME
     }
 
-private fun MediaRecord.toRequest() = ManualRecordRequest(title, originalTitle, originalLanguage, year, cover?.key, details)
+/** The request that changes nothing. */
+internal fun MediaRecord.toRequest() = ManualRecordRequest(title, originalTitle, originalLanguage, year, cover?.key, details)
 
 /** The face of something that isn't in the room yet. It looks the same after the user puts it on a shelf. */
 private fun MediaRecord.newFace(copy: GameCopy?) =

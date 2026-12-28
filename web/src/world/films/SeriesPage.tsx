@@ -1,5 +1,6 @@
 import type { OpenSeriesView, OpenSeriesViewModel } from 'art-library-client'
 import type { CardModel, CardState } from '../papers/cardKind.ts'
+import { WithLightTable } from './WithLightTable.tsx'
 import { SeriesCardPage } from './SeriesCardPage.tsx'
 import { SeriesTable, type PaperProps } from './SeriesTable.tsx'
 
@@ -27,7 +28,13 @@ export function SeriesPage({ view, card, model, papers, onCorrect, ...room }: Se
         else model.openSeason(season)
       }}
     >
-      {(table) => <SeriesCardPage key={card.season ?? 'series'} {...table} engine={engine} view={view} card={card} model={model} papers={papers} hasScene={hasScene} pixelRatio={pixelRatio} onCorrect={onCorrect} />}
+      {(table) => (
+        <WithLightTable key={card.season ?? 'series'} ref={table.ref} item={card.series} hasScene={hasScene}>
+          {(tableWord) => (
+            <SeriesCardPage {...table} engine={engine} view={view} card={card} model={model} papers={papers} hasScene={hasScene} pixelRatio={pixelRatio} onCorrect={onCorrect} tableWord={tableWord} />
+          )}
+        </WithLightTable>
+      )}
     </SeriesTable>
   )
 }

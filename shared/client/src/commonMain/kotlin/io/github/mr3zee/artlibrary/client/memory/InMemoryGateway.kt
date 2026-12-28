@@ -37,7 +37,7 @@ import kotlinx.coroutines.sync.withLock
  * Differences from the server:
  * - One object is one browser: it has one session.
  * - The IDs aren't UUIDs. The seed always has the same IDs.
- * - An uploaded cover always has the size 400 x 600 and one generated color. The gateway checks only the
+ * - An uploaded cover has one generated color, and a WebP image always has the size 400 x 600. The gateway checks only the
  *   first bytes of the image, and not the number of pixels.
  * - The number of attempts to sign in has no limit.
  *

@@ -1,0 +1,106 @@
+/* The light table without the 3D scene: a sheet with the lit glass, the window over the picture, and the words below it. */
+.paper.light-table {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: 1rem;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.light-table h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.light-table p {
+  margin: 0;
+}
+
+.light-sides,
+.light-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1.25rem;
+}
+
+.light-table .paper-word {
+  font-size: 1.125rem;
+}
+
+.light-table .paper-word:disabled {
+  color: var(--color-ink-pencil);
+  cursor: default;
+}
+
+.light-sides [aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The complete picture is in view, also a very wide or a very high one. */
+.light-glass {
+  position: relative;
+  flex: none;
+  width: min(100%, 55vh * var(--ratio));
+  min-width: 2rem;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  outline: 1px solid var(--color-ink-faded);
+  touch-action: none;
+  user-select: none;
+}
+
+.light-glass img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The shadow makes the rest of the picture dark. */
+.light-window {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0.125rem solid var(--color-paper-light);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--color-shadow) 55%, transparent);
+  cursor: move;
+}
+
+.light-window:focus {
+  outline: none;
+}
+
+:where(:root[data-keys]) .light-window:focus {
+  outline: 0.1875rem solid var(--color-focus);
+  outline-offset: -0.3125rem;
+}
+
+.light-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(1.75rem, 50%);
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, transparent 50%, var(--color-paper-light) 50%);
+  cursor: nwse-resize;
+}
+
+.light-hint {
+  color: var(--color-ink-faded);
+}
+
+.light-news {
+  min-height: 1.5em;
+}

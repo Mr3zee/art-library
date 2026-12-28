@@ -1,7 +1,7 @@
-import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
+import { picture } from './ownPicture.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, expectStill, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -102,23 +102,6 @@ async function correctOpen(page: Page) {
   await filmPage(page).getByRole('button', { name: 'Correct the record' }).click()
   await expect(filmPage(page)).toHaveCount(0)
   await expect(card(page)).toHaveAttribute('data-still', 'true')
-}
-
-/** A red picture with this size, as the reader would choose it. */
-function picture(width: number, height: number) {
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data])
-    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
-    length.writeUInt32BE(data.length)
-    sum.writeUInt32BE(crc32(body))
-    return Buffer.concat([length, body, sum])
-  }
-  const head = Buffer.alloc(13)
-  head.writeUInt32BE(width, 0)
-  head.writeUInt32BE(height, 4)
-  head.set([8, 2], 8)
-  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from([180, 40, 30]))])
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk('IEND', Buffer.alloc(0))])
 }
 
 test('each drawer of the films opens with its letters, and only one is open', async ({ page }) => {

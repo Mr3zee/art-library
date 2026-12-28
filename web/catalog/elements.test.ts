@@ -15,6 +15,8 @@ const NO_ELEMENT: Readonly<Record<string, string>> = {
   'world/books/LinesAhead.ts': 'It prepares pictures before the reader needs them.',
   'world/books/InkPicture.ts': 'It draws the words on the pages, and the open book has them.',
   'world/books/noItems.ts': 'It is the empty hand.',
+  'world/films/LightTable.tsx': 'It is a plain page for a browser without WebGL. The catalog shows the things of the rooms.',
+  'world/films/WithLightTable.tsx': 'It has the word that opens this plain page.',
   'world/objects/LiveForm.ts': 'It is a surface that bends. The address book and the envelope have such surfaces.',
   'world/objects/bookForms.ts': 'It has the shapes of the pages and of the spine for the address book.',
   'world/objects/VisibleRows.ts': 'It chooses the triangles of the boards that the graphics card gets.',

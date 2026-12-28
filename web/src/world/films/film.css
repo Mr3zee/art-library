@@ -239,3 +239,15 @@ button.film-stamp {
   font-family: var(--font-typewriter);
   font-size: max(calc(var(--size-page-type) * 1.15), var(--least));
 }
+
+/* The word on the plain sheet of a film or a series, beside "Put back". */
+.page .light-word {
+  margin: calc(var(--mm) * 3);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-page-type) * 1.15);
+}
+
+.page .light-lost {
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-type);
+}
