@@ -74,7 +74,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'With a name' }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
+    ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'air', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
     states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The crank and the counter', near: [0.5, 0.8], turn: null }, { name: 'Under the pointer', pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
@@ -135,7 +135,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'An old label goes in front of the counter', how: 'Drag the old label over the counter of the lift, down in front of it, and back.', parts: ['objects.oldLabels', ...LIFT], before: removeShelf('Long evenings'), play: pastCounter('old-labels') }],
   },
   {
-    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], fit: ['objects.waySign.signs.0.face'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
+    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board', 'objects.waySign.signs.0.shade'], fit: ['objects.waySign.signs.0.face'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',

@@ -2224,7 +2224,7 @@ the tests load it, so the app has nothing of it.
 | `words.ts` | The words of a paper as a sheet of the room, for the pictures from the side |
 | `steadyPage.ts` | Takes the chance out of the page: random numbers, work for an idle browser, and waits for the graphics card |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. The clock waits for the event of an animation that ended, and a recording for the motions of the page too, for example a line of a card that closes. |
-| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed, and 16 pixels around it, or the marks of the compression beside a moving edge would stay. The frames come from pictures without a compression, or its noise would be a change in each frame. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
+| `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed, and 4 pixels around it, or the marks of the compression beside a moving edge would stay. The frames come from pictures without a compression, or its noise would be a change in each frame. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
 | `mask.ts` | Which pixels of a picture show the element itself. The stand takes the view on a white and on a black ground, and without the things around the element. The element has the same color in all of them. A shutter gets its mask from the page, so the room behind it doesn't count. |
 | `look.ts`, `compare.ts` | The rule that says when an element looks different than in the shoot of its last stamp |
@@ -2255,7 +2255,11 @@ the tests load it, so the app has nothing of it.
 - By day, a picture from the side has a soft light from the camera. The lamps of the rooms leave the sides black that the reader never sees. The other pictures
   have only the lights of the room. With another number of lights, three.js compiles each shader again. three.js draws nothing with a shader that doesn't compile, and
   goes on, so the stand gives an error then, and the shoot of the element fails.
-- A wall far behind an element gets no shadow of it. In the room, furniture is there.
+- The lights of the book room are weaker in the directions of the trays (`lightOnTrays`). A picture without the wheel has the whole light, or the outline of the
+  weaker light is on the gray wall.
+- An element with the ground `wall` or `column` has the wall at its place in the room (`WALL_Z`, `COLUMN_DEPTH`), so its shadow has the size and the softness of the room.
+  The ground `floor` is right below the element, but never below the floor of the room. A wall far behind an element (`air`) gets no shadow of it. In the room, furniture is there. The levers have it too, because
+  their shadow falls on the side of the furniture.
 - A state under the pointer needs a thing that looks different while the pointer stays there. A thing that only swings and comes to rest has a motion.
 - A state under the pointer has the frame and the ground of the state at rest (`pointer`), so only the element moves between the two pictures.
 - Some presses move the view of the reader, for example the bell of the front desk. The shoot writes a note for each such motion. With `keepsView`, the picture

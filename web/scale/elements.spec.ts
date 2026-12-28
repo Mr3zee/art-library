@@ -195,6 +195,54 @@ test('another ground and other furniture around a thing are no other look of it'
   expect(share).toBeLessThan(0.7)
 })
 
+for (const [id, state, least, most] of [
+  // The holder hangs on a nail, some millimeters in front of the wall.
+  ['books-spare-label', 0, 4, 8], ['films-spare-label', 0, 4, 8],
+  // The back of the bookcase isn't at the wall.
+  ['desk-bell', 0, 40, 70],
+  ['books-way-sign', 1, 3, 9],
+] as const) {
+  test(`the wall behind ${id} is as far away as in its room, state ${String(state)}`, async ({ page }) => {
+    const element = find(id)
+    await open(page, element)
+    const shown = element.states[state]
+    if (!shown) throw new Error('The element has no such state.')
+    await shown.go?.(page)
+    await rest(page)
+    await select(page, element, shown)
+    await setGround(page, shown.ground ?? element.ground)
+    const distance = await page.evaluate(() => window.stand.wallDistance)
+    expect(distance).toBeGreaterThan(least)
+    expect(distance).toBeLessThan(most)
+  })
+}
+
+test('the weaker light on the trays is only in a picture with the wheel', async ({ page }) => {
+  const [label, wheel] = [find('books-spare-label'), find('books-wheel')]
+  await open(page, label)
+  await rest(page)
+  /** The change of the light in the pictures of the lamp and of the moon while the stand draws, and after it. */
+  const lightFor = async (element: WorldElement) => {
+    const [shown] = element.states
+    if (!shown) throw new Error('The element has no state.')
+    await select(page, element, shown)
+    return page.evaluate(() => {
+      const { stand } = window
+      const pictures = stand.beams.map(({ map }) => (map as unknown as { image: { data: Uint16Array } }).image.data)
+      const lightOf = () => pictures.reduce((sum, data) => sum + data.reduce((most, each) => most + each, 0), 0)
+      const before = lightOf()
+      const restore = stand['isolate']()
+      const during = lightOf()
+      restore()
+      return { more: during - before, after: lightOf() - before }
+    })
+  }
+  const withoutWheel = await lightFor(label)
+  expect(withoutWheel.more).toBeGreaterThan(0)
+  expect(withoutWheel.after).toBe(0)
+  expect(await lightFor(wheel)).toEqual({ more: 0, after: 0 })
+})
+
 test('an animation that starts with the held clock moves only with its frames', async ({ page }) => {
   await open(page, find('books-lever'))
   const times = await page.evaluate(async () => {

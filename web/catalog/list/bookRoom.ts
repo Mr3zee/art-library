@@ -112,7 +112,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], play: pastCounter((page) => label(page, 'Classics')) }],
   },
   {
-    ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'wall',
+    ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'air',
     states: [{ name: 'At rest', near: [0.4, 0.82] }, { name: 'Under the pointer', near: [0.4, 0.82], pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
@@ -266,8 +266,8 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       { name: 'The ring brings a case for a second label', how: 'Take away a second shelf. The label goes to the ring when the ring is back with one more case.', parts: ['objects.oldLabels', 'paper:.targets'], papers: ['.targets', '.label-editor'], before: inTurn(removeShelf('Ideas'), openLabel('Classics'), word('Take the shelf away')), play: chooseShelf }],
   },
   {
-    ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign.signs.0.board'], ground: 'wall',
-    states: [{ name: 'On the wall', fit: ['objects.waySign.signs.0.face'] }, { name: 'On the column', parts: ['objects.waySign.group.children.1', 'objects.waySign.papers'] }],
+    ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign.signs.0.board', 'objects.waySign.signs.0.shade'], ground: 'wall',
+    states: [{ name: 'On the wall', fit: ['objects.waySign.signs.0.face'] }, { name: 'On the column', ground: 'column', parts: ['objects.waySign.group.children.1', 'objects.waySign.papers'] }],
     motions: [{ name: 'Turns over with a reason', how: 'Press the sign while the floor of the crate is open.', url: '/?crate=4', parts: ['objects.waySign.hangers'], fit: ['objects.waySign.signs.0.face'], before: pressed('crate-ring'), ground: 'air', play: (page) => press(page, 'way-right') },
       { name: 'Comes down on its wires', how: 'The reader gets a second room. The front desk can\'t open one yet.', parts: ['objects.waySign.hangers'], before: setRow('books'), ground: 'air', play: setRow('books', 'films') },
       { name: 'Goes up on its wires', how: 'The room at this side changes. The front desk can\'t change it yet.', parts: ['objects.waySign.hangers'], ground: 'air', play: setRow('books') }],

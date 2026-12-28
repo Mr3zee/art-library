@@ -5,6 +5,9 @@ import {
 import type { Engine } from '../src/world/Engine.ts'
 import { DRAW_ORDER } from '../src/world/drawOrder.ts'
 import { rangesOf } from '../src/world/joinPieces.ts'
+import { BeamLight } from '../src/world/objects/beams.ts'
+import { COLUMN_DEPTH } from '../src/world/objects/column.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
 import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
@@ -54,9 +57,9 @@ export interface Selection {
 
 export interface Own { parts: readonly string[]; hasItems: boolean }
 
-/** What the element stands on. `floor` is a ground below it, `wall` is a wall behind it, and `air` has only the wall of the room far behind it.
- * `none` is for the walls and the floors themselves. */
-export type Ground = 'floor' | 'wall' | 'air' | 'none'
+/** What the element stands on. `floor` is a ground below it. `wall` is the wall of the room, and `column` the front of the column between two rooms, both at their
+ * place in the room. `air` has only a wall far behind it. `none` is for the walls and the floors themselves. */
+export type Ground = 'floor' | 'wall' | 'column' | 'air' | 'none'
 
 interface Part {
   object: Object3D
@@ -71,8 +74,6 @@ const LAYER = 11
 /** The gray of a photo studio. A pale paper and a black can both have an edge on it. */
 const GRAY = 0x8d8b88
 const WIDE_MM = 60_000
-/** The depth of the wall in the rooms. */
-const WALL_Z = -262
 /** A deep element has its wall not farther behind it, because the camera sees only the depth of the room. */
 const FAR_WALL_MM = 200
 /** The light from the camera in a picture from the side. The lamps of the rooms leave the sides black that the reader never sees. */
@@ -378,8 +379,16 @@ export class Stand {
     return min.x > max.x ? null : { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] }
   }
 
+  /** How far the wall of the stand is behind the back of the element, in millimeters. The end of a nail in the wall gives a number below 0. */
+  get wallDistance(): number {
+    const { bounds } = this
+    if (!bounds) throw new Error('The element is not there.')
+    return bounds.min[2] - this.wall.position.z
+  }
+
   /**
-   * Puts the ground to the element. It stays there while the element moves.
+   * Puts the ground to the element. It stays there while the element moves. The distance to a wall is the one of the room, because the size and the softness of
+   * the shadow come from it.
    *
    * @param bounds the element that has the ground, because it can come later than its ground
    */
@@ -390,12 +399,15 @@ export class Stand {
     this.floor.visible = ground === 'floor'
     this.wall.visible = ground !== 'none'
     // A lamp near a thing throws a large hard shadow on a wall far behind it. In the room, the furniture is there.
-    this.wall.receiveShadow = ground === 'wall'
+    this.wall.receiveShadow = ground === 'wall' || ground === 'column'
     this.contact.visible = ground === 'floor'
-    this.floor.position.set(middle.x, min.y - 0.4, middle.z)
-    this.wall.position.set(middle.x, middle.y, ground === 'wall' ? min.z - 0.4 : Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM)))
+    // The posts of the crate go through the floor of the room, and nobody sees their ends.
+    const base = Math.max(min.y, this.engine.room.floor)
+    this.floor.position.set(middle.x, base - 0.4, middle.z)
+    const far = Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM))
+    this.wall.position.set(middle.x, middle.y, ground === 'wall' ? WALL_Z : ground === 'column' ? WALL_Z + COLUMN_DEPTH : far)
     this.contact.rotation.set(-Math.PI / 2, 0, 0)
-    this.contact.position.set(middle.x, min.y - 0.2, middle.z)
+    this.contact.position.set(middle.x, base - 0.2, middle.z)
     this.contact.scale.set(width * 1.16 + 6, depth * 1.3 + 6, 1)
     this.contact.material.opacity = 0.6
   }
@@ -612,7 +624,37 @@ export class Stand {
       changed.push(() => { field.hide(others, false) })
       field.group.traverse(lift)
     }
+    if (!this.hasWheel) changed.push(this.lightWithoutTrays())
     return () => { for (const undo of changed.reverse()) undo() }
+  }
+
+  /** The lamp of the room and the moon. */
+  get beams(): BeamLight[] {
+    const beams: BeamLight[] = []
+    this.scene.traverse((object) => { if (object instanceof BeamLight) beams.push(object) })
+    return beams
+  }
+
+  /** The reading wheel or an item on its trays is in the picture. */
+  private get hasWheel(): boolean {
+    const { engine: { objects: { wheel }, field }, itemIds } = this
+    if (!wheel) return false
+    if (field.visible.some(({ place: { area, book } }) => area === 'cart' && itemIds.has(book.itemId))) return true
+    const { group } = wheel
+    return this.parts.some(({ object }) => {
+      for (let each: Object3D | null = object; each; each = each.parent) if (each === group) return true
+      return false
+    })
+  }
+
+  /**
+   * The lights of a room are weaker in the directions of the trays, see `lightOnTrays`. In the room, the wheel and its shadow are there. Without the wheel, the
+   * outline of the weaker light is on the wall of the stand. @returns puts it back
+   */
+  private lightWithoutTrays(): () => void {
+    const lights = this.beams
+    for (const light of lights) light['picture'].lightTrays(1)
+    return () => { for (const light of lights) light.comeNear(light.position.z - light['depths'].light) }
   }
 
   /** Hides the page except the papers of the element, and moves it so that it fits the picture. A `zoom` of 0 shows no paper. */
