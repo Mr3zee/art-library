@@ -15,7 +15,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import { WheelWay } from './objects/wheelPlan.ts'
 import type { Bodies, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
-import { coarsenShadow } from './objects/plainShadow.ts'
+import { coarsenShadow, shareShadow } from './objects/plainShadow.ts'
 import type { Body, BodyParts } from './objects/RoomObject.ts'
 import { VisibleRows } from './objects/VisibleRows.ts'
 import type { Piece, RoomDescription, ShadedThing } from './rooms/RoomDescription.ts'
@@ -27,6 +27,8 @@ import { hasSameWays, middleOf, NO_WAYS, SIDES, withWays, type Ways } from './wa
 
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
+/** The shadow of a standing thing leaves out details that are smaller than this, in millimeters. Its soft edge on the wall is at least 8 mm wide. A piece can have its own `shadowCell`. */
+const SHADOW_CELL = 4
 
 interface Parts {
   renderer: WebGLRenderer
@@ -141,10 +143,36 @@ export class StandingRoom {
     return mesh
   }
 
+  /** Adds the parts of standing things. The parts of one thing throw one shadow together, so each light draws them in one call. */
+  private addAll(pieces: readonly Piece[]): Mesh[] {
+    const cells = new Map<Mesh, number>()
+    const things = new Map<string, Mesh[]>()
+    const meshes = pieces.map((piece) => {
+      const { name, castsShadow = true, onlyFor, shadowCell = SHADOW_CELL, geometry } = piece
+      // A piece that is joined from several things throws its own shadow. The catalog shows each of these things alone.
+      const isShared = castsShadow && !!name && !onlyFor && !geometry.userData['pieces'] && pieces.filter((other) => other.name === name).length > 1
+      if (!isShared) return this.add({ ...piece, shadowCell })
+      const mesh = this.add({ ...piece, castsShadow: false })
+      cells.set(mesh, shadowCell)
+      things.set(name, [...(things.get(name) ?? []), mesh])
+      return mesh
+    })
+    for (const parts of things.values()) {
+      const [first] = parts
+      if (!first) continue
+      const { geometry } = first
+      shareShadow(parts, parts.map((mesh) => cells.get(mesh) ?? SHADOW_CELL))
+      geometry.dispose()
+      this.geometries.delete(geometry)
+      this.geometries.add(first.geometry)
+    }
+    return meshes
+  }
+
   private buildFurniture() {
     const { room, materials, cart, description: { furniture } } = this
     this.surround(room, NO_WAYS)
-    if (furniture.cart) this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
+    if (furniture.cart) this.cartParts.push(...this.addAll(furniture.cart(room, cart, materials, tokens)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
     if (furniture.cartBoards) this.addCarrier(cart.rows, this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows))
   }
@@ -162,7 +190,7 @@ export class StandingRoom {
     // A mesh changes its geometry for a coarser shadow, and the next ways need the cabinet as it was.
     const cabinet = this.cabinet.map((piece): Piece => ({ ...piece, geometry: piece.geometry.clone() }))
     const pieces = [...furniture.walls(room, materials), ...joinPieces([...cabinet, ...furniture.shades(room, materials, tokens), ...beside])]
-    this.surroundings.push(...pieces.map((piece) => this.add(piece)))
+    this.surroundings.push(...this.addAll(pieces))
     this.drawShades()
   }
 

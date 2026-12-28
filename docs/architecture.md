@@ -1697,6 +1697,9 @@ Frames:
   - `picture/Picture.ts` keeps the last picture with its depth. `SceneWatch` compares the scene with the last frame, and only the rectangles
     with a change are drawn again. A new size, a move of the camera, and a change of the light draw the whole picture.
   - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
+  - While the lamp changes, the lamp and the moon both draw all shadows. So the parts of one thing that never move against each other throw one shadow, in one call and in a
+    coarser form (`shareShadow` in `objects/plainShadow.ts`, and `StandingRoom.addAll` for the furniture). A thin part needs a small `shadowCell`, or its shadow gets narrower.
+    Don't leave out one of the two pictures in a frame: a cover that turns is then in its own old shadow, and the whole inside of the cover flickers (up to 162 of 255).
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.
   - The result is the same as a complete new picture, except for a few values at the round sides of a spine: by 2 of 255, or by 4 after a

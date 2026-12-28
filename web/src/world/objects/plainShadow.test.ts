@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferAttribute, type BufferGeometry } from 'three'
+import { Box3, BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferAttribute, type BufferGeometry } from 'three'
 import { buildDome } from './bellForm.ts'
 import { receiverBody } from '../rooms/films/phoneForm.ts'
 import { addKnob, at, knobShadow } from './parts.ts'
@@ -125,6 +125,21 @@ void test('the parts of one thing throw one shadow, and each part keeps its own 
   assert.equal(drawn().length, own.length)
   assert.deepEqual(parts.map(({ castShadow }) => castShadow), [true, false])
   assert.equal(second.userData[SOLID], true)
+})
+
+void test('a part in a group below the first one throws its shadow at its own place', () => {
+  const block = () => new SolidBuilder().block({ x: 0, y: 0, z: 0, width: 30, height: 12, depth: 12, bevel: 1, grain: 'x', seed: 1 }).build()
+  const [top, below] = [new Group(), new Group()]
+  const [first, second] = [new Mesh(block()), new Mesh(block())]
+  below.position.x = 100
+  second.position.x = 20
+  top.position.x = 1000
+  top.add(first, below.add(second))
+  shareShadow([first, second], CELL)
+  call(first, 'onBeforeShadow')
+  const { geometry } = first
+  const [, high] = reachOf(pointsOf(geometry, trianglesOf(geometry).slice(geometry.drawRange.start, geometry.drawRange.start + geometry.drawRange.count)), new Vector3(1, 0, 0))
+  assert.ok(high > 148.5 && high <= 150, String(high))
 })
 
 void test('a thin part keeps its form in the shared shadow, and a part with a plain shadow of its own is refused', () => {

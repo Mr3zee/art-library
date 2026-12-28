@@ -207,7 +207,7 @@ What the table costs is an estimate:
 - **At rest, the table costs nothing.** The room builds it when it is used, and takes it apart after its way back.
 - **The moving brass parts are one mesh:** the bars, the window, and its corner, with `PartsMesh`, as in the television.
 - **No limit moves.** Measure again when the wheel is on main, before step 4.
-- **The lamp** that changes while a thing opens goes over the limits today, without the table (D-LIGHTTABLE-3). So the table and a change of the lamp never come together.
+- **The lamp** that changes while a thing opens has almost no space below the limits: a can has 797,627 of 800,000 triangles, without the table. So the table and a change of the lamp never come together.
 
 ### The shared texture
 

@@ -7,7 +7,7 @@ import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { lettersOf } from './drawerLetters.ts'
 import { buildDrawer } from './furniture.ts'
-import { setPlainShadow } from './plainShadow.ts'
+import { coarseForm, setPlainShadow } from './plainShadow.ts'
 import { DRAWER_FREE_MM, type DrawerPlace } from './plans.ts'
 import { SOLID } from '../solidMarks.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
@@ -21,6 +21,8 @@ const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 10
 const CARD_MM = 8
 /** The letters are small, so their picture has more pixels than the screen. */
 const SHARPNESS = 2
+/** A shadow doesn't show details that are smaller than this. */
+const SHADOW_CELL = 2
 
 /** How the drawers of a room look, and what they say. */
 export interface DrawerForm {
@@ -95,7 +97,13 @@ export class CatalogDrawers implements Body {
       geometry.computeBoundingBox()
       return geometry.boundingBox?.max.z ?? 0
     }))
-    if (parts && this.meshes[1]) setPlainShadow(this.meshes[1], parts.brassShadow)
+    const [wood, brass] = this.meshes
+    if (parts && wood && brass) {
+      // The brass goes in and out with its drawer, so one drawing is enough for both shadows.
+      setPlainShadow(brass, [...parts.brassShadow, coarseForm(parts.wood, SHADOW_CELL)])
+      wood.castShadow = false
+      wood.userData[SOLID] = true
+    }
     const { colorOf } = form
     if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
     if (parts) {

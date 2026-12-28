@@ -3,6 +3,7 @@ import { lettersSoFar, tokens } from '../../design/design.ts'
 import { t } from '../../texts/texts.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
+import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Travel } from '../Travel.ts'
 import { joinGeometries } from './joinGeometries.ts'
@@ -101,7 +102,7 @@ export class WheelObject implements Body {
     this.travel = travels.cart
     const { left } = room.cart
     const { wood, brass, rubber } = buildStand(size, left, room.floor)
-    this.add(this.group, [[wood, materials.wood], [brass, materials.brass], [rubber, materials.rubber]])
+    const stand = [new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), new Mesh(rubber, materials.rubber)]
     const wheels = buildWheels(size)
     this.wheels.position.set(left, size.axle.y, size.axle.z)
     this.add(this.wheels, [[wheels.wood, materials.wood], [wheels.brass, materials.brass]])
@@ -117,14 +118,17 @@ export class WheelObject implements Body {
     this.way = [scale.from, scale.to]
     const post = new Group()
     post.position.set(left + CRANK.post + CRANK.postWidth / 2, 0, STAND.front)
-    this.add(post, [[scale.brass, materials.brass]])
+    const bar = new Mesh(scale.brass, materials.brass)
+    post.add(bar)
     this.pointer = new Mesh(scale.pointer, materials.brass)
     this.number = new Mesh(scale.papers, materials.cartCounter)
     post.add(this.pointer, this.number)
     this.driving.add(this.crank, post)
-    this.group.add(this.wheels, ...this.trays, this.pinion, this.driving)
+    this.group.add(...stand, this.wheels, ...this.trays, this.pinion, this.driving)
+    shareShadow([...stand, this.pinion, bar], SHADOW_CELL)
     this.group.traverse((object) => { object.receiveShadow = true })
-    for (const mesh of [this.pinion, this.pointer]) mesh.castShadow = true
+    // The pointer lies on the scale, so nobody sees its shadow.
+    this.pointer.userData[SOLID] = true
     const { x, arm, box, out, grip, gripRadius } = CRANK
     // The way of the grip with 2 mm around it. More of it would leave the room at its right edge.
     const reach = arm + gripRadius + 2

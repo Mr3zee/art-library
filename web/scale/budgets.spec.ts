@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
-import { expectInBudget, type KnownExcess } from './knownExcess.ts'
+import { expectInBudget } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, FRAME_BUDGETS, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
@@ -184,15 +184,14 @@ test('no frame of the letters goes over the budgets', { tag: NIGHTLY }, async ({
 
 /** The moments of the opening in which the lamp changes: 0 is the first frame, 1 is a thing in front of the reader, and 2 is an open one. */
 const MOMENTS = [0, 1] as const
-const DEBT = 'D-LIGHTTABLE-3'
 /** `seasons`: a series with so many seasons, or `null` for a book or a film. */
-const OPENED: { room: string; thing: string; seasons: number | null; known: Partial<Record<(typeof OF_ROOM)[number], KnownExcess>> }[] = [
-  { room: 'books', thing: 'a book', seasons: null, known: { drawCalls: { debt: DEBT, most: 236 } } },
-  { room: 'films', thing: 'a can', seasons: null, known: { drawCalls: { debt: DEBT, most: 232 }, triangles: { debt: DEBT, most: 1_040_000 } } },
-  { room: 'films', thing: 'a long series', seasons: 40, known: { drawCalls: { debt: DEBT, most: 246 }, triangles: { debt: DEBT, most: 825_000 } } },
+const OPENED: { room: string; thing: string; seasons: number | null }[] = [
+  { room: 'books', thing: 'a book', seasons: null },
+  { room: 'films', thing: 'a can', seasons: null },
+  { room: 'films', thing: 'a long series', seasons: 40 },
 ]
 
-for (const { room, thing, seasons, known } of OPENED) {
+for (const { room, thing, seasons } of OPENED) {
   test(`the lamp that changes while ${thing} opens keeps the budgets of a frame`, { tag: NIGHTLY }, async ({ page }) => {
     await page.goto(`/?room=${room}&books=2000`)
     await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
@@ -234,7 +233,7 @@ for (const { room, thing, seasons, known } of OPENED) {
         await rest(page)
       }
     }
-    for (const key of keys) expectInBudget(key, most[key], budgets[key], key === 'drawCalls' || key === 'triangles' ? known[key] : undefined)
+    for (const key of keys) expectInBudget(key, most[key], budgets[key])
   })
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BoxGeometry, MeshBasicMaterial } from 'three'
 import { joinPieces, rangesOf } from '../src/world/joinPieces.ts'
+import { withPlainShadow } from '../src/world/objects/plainShadow.ts'
 import type { Piece } from '../src/world/rooms/RoomDescription.ts'
 
 const [wood, brass] = [new MeshBasicMaterial(), new MeshBasicMaterial()]
@@ -40,4 +41,12 @@ void test('a joined geometry says where each of its pieces is', () => {
   assert.deepEqual(rangesOf(whole.geometry, 'table'), [{ name: 'table', of: undefined, start: 36, count: 36 }])
   assert.deepEqual(rangesOf(whole.geometry, 'column').map(({ start }) => start), [0, 72])
   assert.deepEqual(rangesOf(new BoxGeometry(), 'table'), [])
+})
+
+void test('the catalog still finds the joined pieces of a mesh with a plain shadow', () => {
+  const [whole] = joinPieces([piece('column'), piece('table')])
+  assert.ok(whole)
+  const mesh = withPlainShadow(whole.geometry, [new BoxGeometry()], wood)
+  assert.deepEqual(rangesOf(mesh.geometry, 'table'), rangesOf(whole.geometry, 'table'))
+  assert.equal(rangesOf(mesh.geometry, 'table').length, 1)
 })

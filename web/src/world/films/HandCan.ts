@@ -5,6 +5,7 @@ import type { CoverShelf } from '../books/CoverShelf.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
 import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
 import type { FrontFace, ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
+import { coarsenShadow } from '../objects/plainShadow.ts'
 import { PageText } from '../books/PageText.ts'
 import { smooth } from '../books/pose.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
@@ -27,6 +28,8 @@ const REEL_MM = 4.4
 /** The thin can of a season has less space for its reel. */
 const LOW_REEL_MM = 3.2
 const CARD_MM = 3
+/** The shadow of the reel leaves out the screws and the turned edges. It keeps the holes. */
+const REEL_SHADOW_CELL = 1.2
 /**
  * The card passes this far above the lip of the can, in millimeters of the can, and it goes down after the share `until` of its way. The card of a
  * film also passes above the leader, which is below the can in a high window. The card of a season passes in front of the bar of the punch strip.
@@ -97,9 +100,10 @@ export class HandCan {
     this.lid = createSingle(createLid(), own.hand, parts)
     this.sticker = new HandSticker(parts)
     this.lidHolder.add(this.lid.mesh, this.sticker.mesh)
-    const [film, flange] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createReel(CAN_RADIUS), own.reel)]
+    const [film, reel] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createReel(CAN_RADIUS), own.reel)]
+    coarsenShadow(reel, REEL_SHADOW_CELL)
     film.position.z = -FILM_BEHIND
-    this.reel.add(film, flange)
+    this.reel.add(film, reel)
     this.reel.rotation.y = QUARTER
     this.sheet = solidPiece(createCard(this.cardSize), materials.card)
     this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
@@ -107,7 +111,7 @@ export class HandCan {
     this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'
-    this.later = [this.base.mesh, this.lid.mesh, this.sticker.mesh, film, flange, this.sheet, this.shade, this.clip]
+    this.later = [this.base.mesh, this.lid.mesh, this.sticker.mesh, film, reel, this.sheet, this.shade, this.clip]
   }
 
   /** The picture on the lid, for the frames of the film. */

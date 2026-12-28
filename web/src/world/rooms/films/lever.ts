@@ -2,7 +2,7 @@ import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, TorusGeometry, Vec
 import type { LeverBuilder } from '../../objects/LeverObject.ts'
 import { leverOf, MAX_ANGLE } from '../../objects/LeverObject.ts'
 import { addScrew, at, facing, lying } from '../../objects/parts.ts'
-import { castFrom } from '../../objects/plainShadow.ts'
+import { castFrom, shareShadow } from '../../objects/plainShadow.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { AROUND, FilmPrint, FIRST_HOLE, foldedFilm, HOLE_ROWS, slotHeight, type FilmWay } from './foldedFilm.ts'
@@ -22,6 +22,8 @@ const FILM = { left: 5, width: 14, front: SPROCKET.z + SPROCKET.radius + 0.25, b
 /** The two ends of the loop turn into the cabinet over bars this far below the upper end. */
 const TURNS = { high: 26, low: 74 }
 const BAR = { radius: 2.8, half: 12.4 }
+/** The shadow of the plates and of the crank leaves out details that are smaller than this. */
+const SHADOW_CELL = 2
 /** The rod of the pointer, and the half of the length of the collar on it. */
 const RAIL = { x: 37.2, z: -5.4, radius: 1.3, collar: 4.4 }
 
@@ -117,7 +119,8 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   ball.add(turned([[3.4, 0], [3.4, 3], [5, 5.4], [8.6, 10], [10, 16], [9.2, 21], [6, 24.4], [0, 25]], isSmall ? 36 : 64), facing(34, 0, 3))
   const crank = new Group()
   crank.position.set(HUB.x, HUB.y, 12.6)
-  crank.add(new Mesh(arm.build(), paintOf(materials, 'chrome')), new Mesh(ball.build(), paintOf(materials, 'orange')))
+  const hand = [new Mesh(arm.build(), paintOf(materials, 'chrome')), new Mesh(ball.build(), paintOf(materials, 'orange'))]
+  crank.add(...hand)
   ivory.add(new TorusGeometry(17, 0.6, 8, isSmall ? 48 : 96), at(HUB.x, HUB.y, 2.2))
 
   // The pointer slides on a rod beside the scale. The rod stands in the edge of the plate, and a bracket on the long plate holds its upper end.
@@ -139,11 +142,12 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   // The film has a shadow on the plate and on the wall. The pictures on it don't need one of their own.
   const film = new Mesh(print.geometry, paintOf(materials, 'film'))
   castFrom(film, print.corners)
+  const plates = [new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol'))]
+  shareShadow(plates, SHADOW_CELL)
+  shareShadow(hand, SHADOW_CELL)
   return {
-    parts: [
-      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, film,
-    ],
-    flat,
+    parts: [...plates, crank, ...flat, film],
+    flat: [...flat, ...plates.slice(1), ...hand.slice(1)],
     counter: { width: COUNTER.width, height: 2 * radius * half, size: COUNTER.size, drum: { ...COUNTER.drum, x: 4 + COUNTER.width / 2, y: COUNTER.y, z: 2.2 - radius * Math.cos(half) }, geometry: new BufferGeometry() },
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {

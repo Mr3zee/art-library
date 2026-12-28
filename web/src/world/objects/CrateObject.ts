@@ -19,11 +19,14 @@ import { joinGeometries } from './joinGeometries.ts'
 import { CARD_MM, createTagCard } from './tagCard.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
 import type { Engine } from '../Engine.ts'
+import { shareShadow } from './plainShadow.ts'
 import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
 const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
+/** A shadow doesn't show details that are smaller than this. */
+const SHADOW_CELL = 1.5
 /** The tag has space for three lines below the loop of its string, and "2 cans and" fits on one of them. It ends before the ring. */
 const TAG = { width: 92, height: 55, x: -26, top: 19 }
 /** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
@@ -183,7 +186,8 @@ export class CrateObject implements Body {
     const string = new Mesh(twine.build(), materials.twine)
     this.tag.add(string, this.card)
     this.tag.position.set(TAG.x, height - NAIL.below, DEPTH + NAIL.out)
-    this.group.add(this.closed, ...this.boards, this.ringGroup, new Mesh(wood.build(), materials.crate), new Mesh(nails.build(), materials.darkBrass), this.tag)
+    const box = [new Mesh(wood.build(), materials.crate), new Mesh(nails.build(), materials.darkBrass)]
+    this.group.add(this.closed, ...this.boards, this.ringGroup, ...box, this.tag)
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
@@ -191,6 +195,7 @@ export class CrateObject implements Body {
     // The ring and the string of the tag are thin, so they throw no shadow. The bottom throws one: without it, the lamp shines through the crate and makes
     // light spots on the floor under it.
     this.ringMesh.castShadow = string.castShadow = false
+    shareShadow(box, SHADOW_CELL)
     for (const board of [this.closed, ...this.boards]) board.userData[SOLID] = true
     this.placeRing()
     const low = new Vector3(room.crate.x - width / 2, room.floor, BACK)

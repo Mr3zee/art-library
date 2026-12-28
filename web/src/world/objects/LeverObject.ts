@@ -64,6 +64,8 @@ export interface LeverModel {
 export type LeverBuilder = (materials: Materials, way: number, size: number, area: Area) => LeverModel
 
 const ARM_MM = 52
+/** The shadow of the plates and the wheels leaves out details that are smaller than this. */
+const SHADOW_CELL = 2
 /** The middle of the gear and of the two wheels of the chain, and the way of the chain around them. */
 const AXLE_X = 8
 const CHAIN = { radius: 6.9, z: 3.6 }
@@ -156,9 +158,12 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   plate.plate({ x: -4, y: -64, z: -4, width: COUNTER.width + 6, height: COUNTER.height + 5, depth: 4.4, bevel: 1.4, round: 3 })
   addFrame(plate, -2.2, -62.4, 0.2, COUNTER.width + 2.4, COUNTER.height + 1.8, 1.4)
   const number = createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(COUNTER.width / 2 - 1, -61.6 + COUNTER.height, 0.9)
+  const back = new Mesh(plate.build(), materials.brass)
+  // The two wheels are round and only turn around their own axes, so their shadow stays the same.
+  shareShadow([back, pulley, gearWheel], SHADOW_CELL)
   return {
-    parts: [new Mesh(plate.build(), materials.brass), pulley, gearWheel, turning, chain, arrow],
-    flat: [handle],
+    parts: [back, pulley, gearWheel, turning, chain, arrow],
+    flat: [handle, pulley, gearWheel, arrow],
     counter: { ...COUNTER, geometry: joinGeometries([number, ...tags]), ends: END_TAG },
     box: new Box3(new Vector3(-6, -66, -6 / size), new Vector3(ARM_MM + 14, 48, 18 / size)),
     move: ({ tilt, position, share }) => {

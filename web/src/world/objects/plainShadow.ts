@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, LatheGeometry, Mesh, Vector2, Vector3, type BufferAttribute, type Material } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, LatheGeometry, Mesh, Vector2, Vector3, type Material, type Matrix4, type TypedArray } from 'three'
 import { joinGeometries } from './joinGeometries.ts'
 import type { SolidPart } from './SolidBuilder.ts'
 import { SOLID } from '../solidMarks.ts'
@@ -61,8 +61,8 @@ export function setPlainShadow(mesh: Mesh, casters: readonly BufferGeometry[]) {
   const own = mesh.geometry
   const geometry = joinGeometries([own, ...casters])
   const count = (own.getIndex() ?? own.getAttribute('position')).count
-  // The collision check looks at the pieces that the reader sees.
-  geometry.userData['parts'] = (own.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: own.getAttribute('position').count }]
+  // The collision check looks at the pieces that the reader sees, and the catalog finds joined pieces by their names.
+  geometry.userData = { parts: [{ start: 0, end: own.getAttribute('position').count }], ...own.userData }
   mesh.geometry = geometry
   mesh.castShadow = true
   splitShadow(mesh, count)
@@ -137,7 +137,7 @@ export function coarseTriangles(geometry: BufferGeometry, cell: number): number[
 }
 
 /** A geometry with only the corners of the coarser form, see `coarseTriangles`. */
-function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
+export function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
   const [places, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
   const numbers = new Map<number, number>()
   const index = coarseTriangles(geometry, cell).map((point) => {
@@ -146,14 +146,31 @@ function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
     return number
   })
   const points = [...numbers.keys()]
-  const listOf = (from: typeof places) => new Float32BufferAttribute(points.flatMap((point) => [from.getX(point), from.getY(point), from.getZ(point)]), 3)
-  return new BufferGeometry().setAttribute('position', listOf(places)).setAttribute('normal', listOf(normals)).setIndex(index)
+  const listOf = ({ array, itemSize, normalized }: BufferAttribute) => {
+    const own = array.constructor as new (count: number) => TypedArray
+    const list = new own(points.length * itemSize)
+    points.forEach((point, at) => { list.set(array.subarray(point * itemSize, (point + 1) * itemSize), at * itemSize) })
+    return new BufferAttribute(list, itemSize, normalized)
+  }
+  return new BufferGeometry().setAttribute('position', listOf(places as BufferAttribute)).setAttribute('normal', listOf(normals as BufferAttribute)).setIndex(index)
+}
+
+/** The place of a mesh in the group of another one. */
+function placeIn(top: Mesh['parent'], mesh: Mesh): Matrix4 {
+  mesh.updateMatrix()
+  const place = mesh.matrix.clone()
+  for (let { parent } = mesh; parent && parent !== top; { parent } = parent) {
+    parent.updateMatrix()
+    place.premultiply(parent.matrix)
+  }
+  return place
 }
 
 /**
  * Lets the first mesh throw the shadow of all of them, in one drawing. The shadow has their coarser forms, see `coarseTriangles`.
  *
- * @param meshes parts of one thing with the same parent. They never move against each other.
+ * @param meshes parts of one thing, in the group of the first one or in groups below it. They never move against each other, but a round part can
+ *   turn around its own axis.
  * @param cells the side of a cube in millimeters, for all parts or for each one. With 0, the shadow has the form of the part itself, for a part
  * that is as thin as a cube.
  * @throws Error if a part has a plain shadow already. The reader would see its plain form.
@@ -162,9 +179,9 @@ export function shareShadow(meshes: readonly Mesh[], cells: number | readonly nu
   const [first, ...others] = meshes
   if (!first) return
   if (meshes.some(({ geometry }) => geometry.drawRange.count !== Infinity)) throw new Error('A part has a plain shadow of its own already.')
-  setPlainShadow(first, meshes.map(({ geometry, matrix }, part) => {
+  setPlainShadow(first, meshes.map((mesh, part) => {
     const cell = typeof cells === 'number' ? cells : (cells[part] ?? 0)
-    return (cell === 0 ? geometry.clone() : coarseForm(geometry, cell)).applyMatrix4(matrix)
+    return (cell === 0 ? mesh.geometry.clone() : coarseForm(mesh.geometry, cell)).applyMatrix4(placeIn(first.parent, mesh))
   }))
   for (const mesh of others) {
     mesh.castShadow = false

@@ -273,6 +273,9 @@ function buildTrolleyCarrier({ cart, row, plank }: Room, boards: number, tokens:
 /** The dark place on the wall behind the phone. */
 const phoneShade = ({ bell }: Room) => new PlaneGeometry(150, 190).translate(bell.x - 3, bell.y - 2, WALL_Z + 0.5)
 
+/** The tubes of the trolley are thin, and their shadow is on the wall behind them. A larger number makes it narrower. */
+const TUBE_SHADOW_CELL = 1.5
+
 export const furniture: FurnitureBuilders = {
   walls: (room, materials) => {
     const { wall, dado, rail } = buildWalls(room)
@@ -300,9 +303,9 @@ export const furniture: FurnitureBuilders = {
     const { wood, brass, rubber, grip } = buildTrolley(room, plan, tokens)
     return [
       { geometry: wood, material: materials.wood, name: 'cart' },
-      { geometry: brass, material: materials.brass, name: 'cart' },
+      { geometry: brass, material: materials.brass, name: 'cart', shadowCell: TUBE_SHADOW_CELL },
       { geometry: rubber, material: materials.rubber, name: 'cart' },
-      { geometry: grip, material: paintOf(materials, 'orange'), name: 'cart' },
+      { geometry: grip, material: paintOf(materials, 'orange'), name: 'cart', shadowCell: TUBE_SHADOW_CELL },
     ]
   },
   cartBoards: buildTrolleyBoards,
