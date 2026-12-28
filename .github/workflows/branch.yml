@@ -221,10 +221,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The user stories on a real instance. A runner has no graphics card, so all three browsers draw with the processors.
+  # The user stories on a real instance. A runner has no graphics card. In WebKit and Chromium, the processors need more than a minute to open the
+  # room, and Firefox has no WebGL there. So all three browsers use the lists in place of the room. `tools/e2e.sh` without `--plain` needs a graphics card.
   stories:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     outputs:
       failed: ${{ steps.failed.outputs.names }}
     steps:
@@ -285,8 +286,8 @@ jobs:
 
       - name: Run the user stories
         id: stories
-        timeout-minutes: 70
-        run: tools/e2e.sh 2>&1 | tee "$RUNNER_TEMP/stories.log"
+        timeout-minutes: 45
+        run: tools/e2e.sh --plain 2>&1 | tee "$RUNNER_TEMP/stories.log"
 
       - name: Name the failed tests
         id: failed

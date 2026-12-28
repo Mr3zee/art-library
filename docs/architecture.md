@@ -1084,7 +1084,7 @@ right to read the repository, uses no secrets, and publishes nothing.
 | `kotlin` | `./gradlew build` without the timed tests |
 | `kotlin-slow` | `slowTest` of `all-in-one` and `federation` |
 | `web` | Lint, types, the lists of test names, the unit tests, and the build |
-| `stories` | All user stories in three browsers, with `tools/e2e.sh` |
+| `stories` | All user stories in three browsers, with `tools/e2e.sh --plain`: without WebGL, on the lists in place of the room |
 | `site` | The IDs in the docs, and the build and the checks of the site |
 | `room` | The room tests in Chromium, in 24 parts. Only with `tools/ci-branch.sh BRANCH --rooms`, because they take 24 runners. |
 | `summary` | The result of each job and the names of the failed tests, except the ones of the room |
@@ -1096,7 +1096,8 @@ right to read the repository, uses no secrets, and publishes nothing.
   refuses everything else. `web/ciBranch.test.ts`, a part of `pnpm test`, tries this on a local repository.
 - `--watch` waits for the end and prints the results. `--delete NAME` removes the branch `ci/NAME`.
 - The runners have no graphics card, and their speed differs. So these tests still run on a developer's machine: the tests that measure time, the ones that
-  compare pixels, the budgets of a frame in WebKit (`pnpm test:budgets`), `carried.spec.ts`, and the pictures of the catalog of the elements.
+  compare pixels, the user stories in the room (`tools/e2e.sh`), the budgets of a frame in WebKit (`pnpm test:budgets`), `carried.spec.ts`, and the
+  pictures of the catalog of the elements.
 
 ## Modules
 

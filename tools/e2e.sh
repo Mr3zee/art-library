@@ -8,7 +8,7 @@ project=al-$name-e2e
 
 usage() {
   cat <<TEXT
-Usage: tools/e2e.sh [--smoke] [--services] [--keep] [--project NAME] [-- PLAYWRIGHT OPTIONS]
+Usage: tools/e2e.sh [--smoke] [--services] [--plain] [--keep] [--project NAME] [-- PLAYWRIGHT OPTIONS]
 
 Builds the images, starts a new instance on free ports with an empty database, and runs the user stories of web/e2e in browsers. The
 gateway serves the web app, as on a real instance. The instance can't reach the internet: deploy/e2e/sources.mjs stands in for the
@@ -18,6 +18,8 @@ It has two steps: the stories over HTTP, and then a few checks over HTTPS behind
 
   --smoke         Only the shortest complete story, in Firefox, over HTTP.
   --services      One container for each service. The default is one container for all services.
+  --plain         The browsers have no WebGL, so the stories use the lists in place of the room. For a computer without a graphics card, which
+                  needs up to a minute to open the room. It tests the server, the sessions, and the forms, and not the start of the room.
   --keep          Keeps the instance. The script then prints how to run the tests again, and how to remove it.
   --project NAME  The name of the Compose project. The default for this worktree is $project.
   -- OPTIONS      Options for Playwright, for example: -- --project=firefox -g "two tabs"
@@ -35,6 +37,7 @@ while [ $# -gt 0 ]; do
     --project | -p) project=${2:?"--project needs a name"}; shift 2 ;;
     --services) service=gateway; shift ;;
     --smoke) smoke=1; shift ;;
+    --plain) E2E_PLAIN=1; export E2E_PLAIN; shift ;;
     --keep) keep=1; shift ;;
     --help | -h) usage; exit 0 ;;
     --) shift; break ;;

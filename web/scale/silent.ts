@@ -1,4 +1,4 @@
-import { chromium, firefox, test as base, webkit, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test'
+import { chromium, firefox, test as base, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
 import { launchOptions, type Engine } from '../scripts/browserArgs.ts'
 import { ROOM_WITHOUT_CARD } from '../src/world/findWebGl.ts'
 import { fastClock, SCREEN_FRAME } from './clock.ts'
@@ -40,6 +40,15 @@ export async function prepare(context: BrowserContext, { allowOtherHosts = false
   }
   return context
 }
+
+/** Takes WebGL away from the pages that open from now on. They show the lists in place of the room. */
+export const removeWebGl = (target: Page | BrowserContext) =>
+  target.addInitScript(() => {
+    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
+    })
+  })
 
 const TYPES = { chromium, firefox, webkit }
 

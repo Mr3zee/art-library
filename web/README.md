@@ -164,10 +164,12 @@ page, and the failures of the network.
 | `tools/e2e.sh --smoke` | Only the shortest story: sign in, add a book, open it, rate it, reload |
 | `tools/e2e.sh --keep` | Keeps the instance. Then `E2E_URL=<address> pnpm test:e2e books` runs one spec again. After a change of the app, start a new instance: the image has the built app. |
 | `tools/e2e.sh --services` | One container for each service, as on a server |
+| `tools/e2e.sh --plain` | The browsers have no WebGL, so the stories use the lists in place of the room. The runners of GitHub have no graphics card and need it. |
 
 - The instance can't reach the internet. `deploy/e2e/sources.mjs` stands in for Open Library, also for its covers.
 - All stories run in Firefox. A story with the tag `ENGINE` depends on the browser, for example on its cookies or uploads, so it also runs in WebKit
-  and Chromium. After the stories, `https.spec.ts` checks the same instance behind Caddy with TLS.
+  and Chromium. After the stories, `https.spec.ts` checks the same instance behind Caddy with TLS. On Linux, WebKit skips its story about
+  `http://localhost`, because it keeps no `Secure` cookie for that address.
 - The built app has no `window.room`. A story uses the room with the keyboard and the names of a screen reader, and then it asks the API what the
   server has.
 - Each story has a new reader, so the stories don't depend on each other. The helpers are in `e2e/story.ts` and `e2e/api.ts`.

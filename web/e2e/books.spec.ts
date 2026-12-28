@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openBook, openDrawer, press, slip, tab, test, word } from './story.ts'
+import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, isPlain, item, object, ON_CART, ON_SHELF, openBook, openDrawer, press, slip, tab, test, word } from './story.ts'
 
 /** A PNG of the given size with one color. */
 function picture(width: number, height: number): Buffer {
@@ -49,8 +49,14 @@ test('a reader searches for an author and puts a book on a shelf, with its cover
   await word(page, shelf?.name ?? '').click()
   await expect(announced(page)).toContainText('Fantastic Mr. Fox')
   expect((await api.places())[shelf?.name ?? '']).toEqual(['Fantastic Mr. Fox'])
+  const url = (await api.library()).editions[0]?.cover?.coverUrl ?? ''
+  expect(url).toMatch(/^\/api\/v1\/covers\//)
+  if (isPlain) {
+    // The lists show no cover of a book on a shelf.
+    expect((await page.request.get(url)).status()).toBe(200)
+    return
+  }
   // The browser gets the cover from the gateway, and the room draws it without a violation of the policy.
-  expect((await api.library()).editions[0]?.cover?.coverUrl).toMatch(/^\/api\/v1\/covers\//)
   const cover = page.waitForResponse((response) => response.url().includes('/api/v1/covers/'))
   await page.reload()
   expect((await cover).status()).toBe(200)

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { closeBook, ENGINE, enter, item, object, openBook, press, test } from './story.ts'
+import { closeBook, ENGINE, enter, isPlain, item, object, openBook, press, test } from './story.ts'
 
 test('a reader rates a book, reloads the page, and the rating is there', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
@@ -8,8 +8,14 @@ test('a reader rates a book, reloads the page, and the rating is there', { tag: 
   const book = await openBook(page, 'The Lighthouse')
   await book.getByRole('button', { name: 'Write a line' }).click()
   await book.getByRole('textbox', { name: 'Date read' }).fill('May 2024')
-  await page.locator('.stamp-wheel').click()
-  await expect(page.getByRole('radio', { name: '.25', exact: true })).toHaveAttribute('aria-checked', 'true')
+  if (isPlain) {
+    // The brass wheel is a thing of the room. The keys turn it on both pages.
+    await book.locator('.entry .page-rating button').first().press('ArrowUp')
+    await expect(book.getByText('The wheel is on .25.')).toBeAttached()
+  } else {
+    await page.locator('.stamp-wheel').click()
+    await expect(page.getByRole('radio', { name: '.25', exact: true })).toHaveAttribute('aria-checked', 'true')
+  }
   await book.locator('.entry .page-rating button').nth(7).click()
   await book.getByRole('textbox', { name: 'Review' }).fill('Better at sea.\nWith tea.')
   await book.getByRole('button', { name: 'Write it down' }).click()

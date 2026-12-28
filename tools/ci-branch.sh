@@ -159,7 +159,7 @@ id=${run%% *}
 echo "${run#* }"
 [ -n "$watch" ] || exit 0
 
-# The longest job has 90 minutes, and the jobs can wait for free runners.
+# The longest jobs have 60 minutes, and the jobs can wait for free runners.
 end=$(($(date +%s) + 4 * 3600))
 status=''
 while [ "$status" != completed ]; do
