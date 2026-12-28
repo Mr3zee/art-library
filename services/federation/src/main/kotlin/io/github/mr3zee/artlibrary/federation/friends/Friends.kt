@@ -521,10 +521,9 @@ internal class Friends(
 
     /** @param inactive the accounts that are off */
     private fun view(me: LocalAccount, inactive: Set<Uuid>, now: Instant): FriendsView {
-        val entries = FriendStore.allLive(me.id, now)
+        val (entries, sequences) = FriendStore.allLiveWithSequences(me.id, now)
         val peers = PeerStore.keysOf(entries.mapNotNull { it.main?.friend?.domain }.toSet())
         val isAllowed = instance.contactRules(me.id)
-        val sequences = FriendStore.sequences(me.id)
         fun lock(records: Records, record: Friendship) = newLock(records, record, record.friend.domain?.let(peers::get))
         fun <T> select(isSelected: (Friendship) -> Boolean, map: (Records, Friendship) -> T): List<T> = entries
             .flatMap { records -> listOfNotNull(records.main, records.waiting).filter(isSelected).map { records to it } }

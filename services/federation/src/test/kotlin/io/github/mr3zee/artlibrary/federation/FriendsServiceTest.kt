@@ -1,5 +1,9 @@
 package io.github.mr3zee.artlibrary.federation
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.UnsynchronizedAppenderBase
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.friends.v1.BlockTarget
@@ -16,10 +20,13 @@ import io.github.mr3zee.artlibrary.friends.v1.presence
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
+import org.slf4j.LoggerFactory
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +58,29 @@ class FriendsServiceTest {
             assertEquals(other.owner.displayName, friend.displayName)
             assertFalse(friend.presence.hasNewLock)
             assertEquals(0, view.sentRequests.size)
+        }
+    }
+
+    /** Runs [action], and commits [change] right after the first statement of [action] that reads the friendships. */
+    private suspend fun <T> withChangeAfterFirstRead(change: suspend () -> Unit, action: suspend () -> T): T {
+        val isDone = AtomicBoolean()
+        // Exposed logs a statement after it ran, on the thread of its transaction. So the transaction waits here for the change.
+        val appender = object : UnsynchronizedAppenderBase<ILoggingEvent>() {
+            override fun append(event: ILoggingEvent) {
+                if ("FROM friendship" in event.formattedMessage && isDone.compareAndSet(false, true)) runBlocking { change() }
+            }
+        }
+        val logger = LoggerFactory.getLogger("Exposed") as Logger
+        val level = logger.level
+        logger.level = Level.DEBUG
+        logger.isAdditive = false
+        logger.addAppender(appender.apply { start() })
+        try {
+            return action().also { assertTrue(isDone.get(), "No statement read the friendships") }
+        } finally {
+            logger.detachAppender(appender)
+            logger.isAdditive = true
+            logger.level = level
         }
     }
 
@@ -88,6 +118,14 @@ class FriendsServiceTest {
         assertStatus(GrpcStatusCode.ALREADY_EXISTS) { ann.send("bob") }
         assertStatus(GrpcStatusCode.ALREADY_EXISTS) { bob.send("ann") }
         assertStatus(GrpcStatusCode.NOT_FOUND) { bob.accept(letter.id) }
+    }
+
+    @Test
+    fun viewStaysCompleteWhenARecordEndsDuringIt() = test { ann, _, _ ->
+        val id = ann.send("bob").sentRequests.single().id
+        val view = withChangeAfterFirstRead({ ann.cancel(id) }) { ann.view() }
+        assertEquals(id, view.sentRequests.single().id)
+        assertNothing(ann)
     }
 
     @Test

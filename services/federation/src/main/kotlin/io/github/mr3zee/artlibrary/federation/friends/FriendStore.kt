@@ -74,22 +74,27 @@ internal object FriendStore {
     }.map { it[FriendshipTable.accountId] }.distinct()
 
     /** Returns the live records of an account. The records with the oldest entry are first. */
-    fun allLive(accountId: Uuid, now: Instant): List<Records> = FriendshipTable.selectAll()
-        .where { (FriendshipTable.accountId eq accountId) and isLive(now) }
-        .orderBy(FriendshipTable.sequence)
-        .map { it.toFriendship() }
-        .groupBy { it.friend }.values.map { it.toRecords() }
+    fun allLive(accountId: Uuid, now: Instant): List<Records> = allLiveWithSequences(accountId, now).first
+
+    /**
+     * Returns the same as [allLive], and the number of each record in the common order of records and letters.
+     *
+     * The records and their numbers must come from one statement. Another call can end a record between two statements, and then the
+     * second one doesn't find the number of a record that the first one returned.
+     */
+    fun allLiveWithSequences(accountId: Uuid, now: Instant): Pair<List<Records>, Map<Uuid, Long>> {
+        val rows = FriendshipTable.selectAll()
+            .where { (FriendshipTable.accountId eq accountId) and isLive(now) }
+            .orderBy(FriendshipTable.sequence)
+            .toList()
+        val records = rows.map { it.toFriendship() }.groupBy { it.friend }.values.map { it.toRecords() }
+        return records to rows.associate { it[FriendshipTable.id] to it[FriendshipTable.sequence] }
+    }
 
     /** Returns the live records of all accounts with a user of another instance. */
     fun liveWithOtherInstances(now: Instant): List<Friendship> = FriendshipTable.selectAll()
         .where { FriendshipTable.friendDomain.isNotNull() and isLive(now) }
         .map { it.toFriendship() }
-
-    /** The numbers of the live records in the common order of records and letters. */
-    fun sequences(accountId: Uuid): Map<Uuid, Long> =
-        FriendshipTable.select(FriendshipTable.id, FriendshipTable.sequence)
-            .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.state neq FriendshipState.ENDED) }
-            .associate { it[FriendshipTable.id] to it[FriendshipTable.sequence] }
 
     /** Returns the letters about used invites with their number in the common order. */
     fun usedInvites(accountId: Uuid): List<Pair<Long, Letter>> =
