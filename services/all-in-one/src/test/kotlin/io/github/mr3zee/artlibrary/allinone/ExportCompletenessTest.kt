@@ -64,6 +64,7 @@ class ExportCompletenessTest {
         "library.account.password_link_used_at" to "a warning for this instance",
         "library.account.last_password_link_use_at" to "a warning for this instance",
         "library.session" to "secrets",
+        "library.opened_letter" to "a hint of the app",
         "library.invite" to "secrets",
         "library.password_link" to "secrets",
         "library.account_deletion" to "work of the service",

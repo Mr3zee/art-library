@@ -3,16 +3,20 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.OpenedLetters
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
+import io.github.mr3zee.artlibrary.domain.LetterLimits
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
+import io.github.mr3zee.artlibrary.domain.validateLetterIds
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
 import kotlin.time.Duration.Companion.days
@@ -107,4 +111,17 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
         session.account = session.account.copy(passwordLinkUsedAt = null)
         session.account
     }
+
+    override suspend fun openedLetters(): OpenedLetters = call { state.session().newestLetters() }
+
+    override suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest): OpenedLetters = call {
+        val session = state.session()
+        validateLetterIds(request.opened + request.gone).orBadRequest()
+        session.openedLetters += (request.opened.toSet() - session.openedLetters).sortedDescending()
+        session.openedLetters -= request.gone.toSet()
+        session.openedLetters -= session.openedLetters.toList().dropLast(LetterLimits.MAX_OPENED).toSet()
+        session.newestLetters()
+    }
+
+    private fun MemoryAccount.newestLetters() = OpenedLetters(openedLetters.reversed())
 }

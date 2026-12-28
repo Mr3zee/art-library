@@ -3,10 +3,13 @@ package io.github.mr3zee.artlibrary.library.grpc
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.library.account.AccountKey
 import io.github.mr3zee.artlibrary.library.account.Accounts
+import io.github.mr3zee.artlibrary.library.account.OpenedLetters
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -17,6 +20,8 @@ import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
@@ -33,7 +38,7 @@ import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 
-internal class AccountServiceImpl(private val accounts: Accounts) : AccountService {
+internal class AccountServiceImpl(private val accounts: Accounts, private val openedLetters: OpenedLetters) : AccountService {
     override suspend fun getInstanceInfo(message: GetInstanceInfoRequest): GetInstanceInfoResponse = answer {
         val info = accounts.instanceInfo()
         GetInstanceInfoResponse {
@@ -119,6 +124,16 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
     override suspend fun removePasswordLetter(message: RemovePasswordLetterRequest): RemovePasswordLetterResponse = answer {
         val updated = accounts.removePasswordLetter(message.accountId)
         RemovePasswordLetterResponse { account = updated.toProto(isForOwner = true) }
+    }
+
+    override suspend fun getOpenedLetters(message: GetOpenedLettersRequest): GetOpenedLettersResponse = answer {
+        val ids = openedLetters.all(message.accountId)
+        GetOpenedLettersResponse { letterIds = ids }
+    }
+
+    override suspend fun changeOpenedLetters(message: ChangeOpenedLettersRequest): ChangeOpenedLettersResponse = answer {
+        val ids = openedLetters.change(message.accountId, message.opened, message.gone)
+        ChangeOpenedLettersResponse { letterIds = ids }
     }
 
     override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse = answer {

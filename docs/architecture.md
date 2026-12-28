@@ -415,6 +415,8 @@ The tables don't repeat these errors:
 | `POST /auth/invites` | Yes | | 201 `Invite` | 403 `FORBIDDEN` |
 | `POST /auth/password-link` | No | `UsePasswordLinkRequest` | 204 | 404 `INVALID_PASSWORD_LINK`, 429 `TOO_MANY_REQUESTS` |
 | `DELETE /auth/password-letter` | Yes | | `Account` | |
+| `GET /auth/opened-letters` | Yes | | `OpenedLetters`: the IDs of the letters that the reader opened, the newest one first | |
+| `POST /auth/opened-letters` | Yes | `ChangeOpenedLettersRequest`: the IDs that are opened now, and the ones that are gone. At most 100 in both lists together, and 1 to 100 letters, digits, `:`, `.`, or `-` in each ID. | `OpenedLetters` | 400 `BAD_REQUEST` |
 
 `TOO_MANY_REQUESTS` means that a limit of [attempts](#attempt-limits) is reached.
 
@@ -1309,6 +1311,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 |---|---|
 | `account` | User name, display name, password hash, role, time of creation, the four sharing switches, mark that the owner saved the switches, off or not, time of the last used password link, and the same time until the user puts the letter away |
 | `session` | Session token hash, account, expiry |
+| `opened_letter` | The letters that the reader opened: account, ID of the letter, time (P-263). The app makes the ID and says which ones are gone. An account has at most 1,000, and the oldest one goes away first. |
 | `invite` | Invite code hash, expiry, administrator who made it. A registration deletes the invite that it uses. |
 | `password_link` | The open link for a new password of an account: hash of the code, expiry. The use, a change of the password, and "off" delete it. |
 | `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |

@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.client.auth
 
 import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.OpenedLetters
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
@@ -34,4 +36,9 @@ internal class HttpAuthApi(private val http: GatewayHttp) : AuthApi {
         http.post("auth/password-link") { jsonBody(request) }
 
     override suspend fun removePasswordLetter(): Account = http.delete("auth/password-letter")
+
+    override suspend fun openedLetters(): OpenedLetters = http.get("auth/opened-letters")
+
+    override suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest): OpenedLetters =
+        http.post("auth/opened-letters") { jsonBody(request) }
 }

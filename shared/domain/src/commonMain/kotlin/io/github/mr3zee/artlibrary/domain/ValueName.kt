@@ -76,4 +76,10 @@ enum class ValueName {
     /** The domain of an instance, also in the address of a friend. */
     DOMAIN,
     INVITE_LINK,
+
+    /** The ID of a letter that the reader opened. */
+    LETTER_ID,
+
+    /** The number of IDs of letters in one call. */
+    LETTER_COUNT,
 }

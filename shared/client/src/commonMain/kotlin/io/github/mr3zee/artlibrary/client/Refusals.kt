@@ -194,6 +194,7 @@ private fun messageOf(value: ValueName, error: ValidationError, min: Int?, max: 
         ValueName.PASSWORD_LINK -> ClientMessages.valuePasswordLinkWrong()
 
         // The cards of films, series, and games check these values with their own messages. The user writes none of the others.
+        ValueName.LETTER_ID, ValueName.LETTER_COUNT,
         ValueName.RESULT_COUNT, ValueName.ISBN_COUNT, ValueName.BATCH_KEY, ValueName.SOURCE_KEY, ValueName.ORIGINAL_TITLE,
         ValueName.DIRECTORS, ValueName.CREATORS, ValueName.DEVELOPERS, ValueName.PUBLISHERS, ValueName.YEAR, ValueName.RUNTIME,
         ValueName.SEASONS, ValueName.SEASON_NUMBER, ValueName.SEASON_NAME, ValueName.EPISODES, ValueName.EDITIONS, ValueName.PARTS,

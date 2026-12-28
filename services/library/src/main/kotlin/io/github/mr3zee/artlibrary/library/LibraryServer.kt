@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.library.account.Accounts
 import io.github.mr3zee.artlibrary.library.account.Administration
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.InMemoryAttemptLimiter
+import io.github.mr3zee.artlibrary.library.account.OpenedLetters
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.storeFirstRegistrationMode
 import io.github.mr3zee.artlibrary.library.collection.Libraries
@@ -45,7 +46,7 @@ fun startLibrary(
     )
     val libraries = Libraries(database, clock, config.maxCrateItems, config.maxCrossedOutLines, config.maxDeliveryLines, config.instanceWings)
     val sharing = Sharing(database, config.instanceWings)
-    registerService<AccountService> { AccountServiceImpl(accounts) }
+    registerService<AccountService> { AccountServiceImpl(accounts, OpenedLetters(database, clock)) }
     registerService<AccountAdministrationService> { AccountAdministrationServiceImpl(Administration(database, accounts::forget, clock)) }
     registerService<LibraryService> { LibraryServiceImpl(libraries) }
     registerService<SharingService> { SharingServiceImpl(libraries, sharing) }

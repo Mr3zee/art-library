@@ -70,6 +70,22 @@ data class UsePasswordLinkRequest(val code: String, val newPassword: String) {
     override fun toString(): String = "UsePasswordLinkRequest"
 }
 
+/** The IDs of the letters that the reader opened, the newest one first. The app makes the IDs, and the server doesn't know what they mean. */
+@Serializable
+data class OpenedLetters(val ids: List<String>) {
+    override fun toString(): String = "OpenedLetters(${ids.size})"
+}
+
+/**
+ * The body of `POST /api/v1/auth/opened-letters`. An ID that is there already, or isn't there, is no error.
+ *
+ * @property gone the letters that don't exist any more
+ */
+@Serializable
+data class ChangeOpenedLettersRequest(val opened: List<String> = emptyList(), val gone: List<String> = emptyList()) {
+    override fun toString(): String = "ChangeOpenedLettersRequest(opened=${opened.size}, gone=${gone.size})"
+}
+
 /** The response of `POST /api/v1/auth/invites`. The [code] is valid for one registration. */
 @Serializable
 data class Invite(val code: String, val expiresAt: Instant)

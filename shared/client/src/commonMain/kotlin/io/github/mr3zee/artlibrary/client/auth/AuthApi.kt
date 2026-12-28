@@ -2,10 +2,12 @@ package io.github.mr3zee.artlibrary.client.auth
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.OpenedLetters
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 
@@ -42,4 +44,10 @@ interface AuthApi {
 
     /** Ends [Account.passwordLinkUsedAt]. A second call changes nothing. */
     suspend fun removePasswordLetter(): Account
+
+    /** Returns the letters that the reader opened, on each device. */
+    suspend fun openedLetters(): OpenedLetters
+
+    /** Returns the new list. A second call with the same request changes nothing. */
+    suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest): OpenedLetters
 }

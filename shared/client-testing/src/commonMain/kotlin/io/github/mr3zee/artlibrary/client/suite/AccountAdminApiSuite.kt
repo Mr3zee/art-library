@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -283,6 +284,20 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         assertEquals(null, auth.me().passwordLinkUsedAt)
         signIn("ann")
         assertEquals(null, account("bob").passwordLinkExpiresAt)
+    }
+
+    @Test
+    fun theOpenedLettersStayWithTheirAccount() = test {
+        signIn("ann")
+        assertEquals(emptyList(), auth.openedLetters().ids)
+        auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("a", "b")))
+        repeat(2) { assertEquals(listOf("b"), auth.changeOpenedLetters(ChangeOpenedLettersRequest(gone = listOf("a", "c"))).ids) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("a b"))) }
+        auth.logout()
+        assertError(401, ApiErrorCode.UNAUTHENTICATED) { auth.openedLetters() }
+        assertError(401, ApiErrorCode.UNAUTHENTICATED) { auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("a"))) }
+        signIn("ann")
+        assertEquals(listOf("b"), auth.openedLetters().ids)
     }
 
     @Test

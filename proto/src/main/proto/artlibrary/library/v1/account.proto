@@ -105,6 +105,20 @@ service AccountService {
   // - NOT_FOUND: no account has the ID.
   rpc RemovePasswordLetter(RemovePasswordLetterRequest) returns (RemovePasswordLetterResponse);
 
+  // Returns the IDs of the letters that the reader of the account opened. Only the owner gets them.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetOpenedLetters(GetOpenedLettersRequest) returns (GetOpenedLettersResponse);
+
+  // Adds and removes IDs of opened letters, and returns the new list. An ID that is there already, or isn't there, is no error: the service
+  // doesn't know the letters. An account has at most 1,000 IDs. The oldest one goes away first.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: an ID has another form, or the two lists together have more than 100 IDs.
+  // - NOT_FOUND: no account has the ID.
+  rpc ChangeOpenedLetters(ChangeOpenedLettersRequest) returns (ChangeOpenedLettersResponse);
+
   // Finds an account by its user name or its ID, also one that is off. Only the `federation` service calls it. The caller never
   // shows another user if the account exists.
   //
@@ -268,6 +282,27 @@ message RemovePasswordLetterRequest {
 
 message RemovePasswordLetterResponse {
   Account account = 1;
+}
+
+message GetOpenedLettersRequest {
+  string account_id = 1;
+}
+
+message GetOpenedLettersResponse {
+  // The newest one first.
+  repeated string letter_ids = 1;
+}
+
+message ChangeOpenedLettersRequest {
+  string account_id = 1;
+  repeated string opened = 2;
+  // The letters that don't exist any more.
+  repeated string gone = 3;
+}
+
+message ChangeOpenedLettersResponse {
+  // The newest one first.
+  repeated string letter_ids = 1;
 }
 
 message FindAccountRequest {

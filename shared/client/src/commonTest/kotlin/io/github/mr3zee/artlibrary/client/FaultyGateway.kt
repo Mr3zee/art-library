@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -120,6 +121,9 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun createInvite() = call("createInvite") { api.createInvite() }
         override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = call("usePasswordLink") { api.usePasswordLink(request) }
         override suspend fun removePasswordLetter() = call("removePasswordLetter") { api.removePasswordLetter() }
+        override suspend fun openedLetters() = call("openedLetters") { api.openedLetters() }
+        override suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest) =
+            call("changeOpenedLetters") { api.changeOpenedLetters(request) }
     }
 
     override val books = object : BooksApi {

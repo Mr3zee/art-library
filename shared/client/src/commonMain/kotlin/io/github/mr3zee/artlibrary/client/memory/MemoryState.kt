@@ -42,6 +42,9 @@ internal class MemoryAccount(private val state: MemoryState, var account: Accoun
     /** The code of the open password link and its end. */
     var passwordLink: Pair<String, Instant>? = null
 
+    /** The IDs of the letters that the reader opened, the oldest one first. */
+    val openedLetters = mutableSetOf<String>()
+
     val createdAt: Instant = createdAt.withoutNanos()
 
     /** The next change of a library, of a record by hand, or of what friends see, the next opening of a room, or the next sign-out fails as if the server had a problem. */

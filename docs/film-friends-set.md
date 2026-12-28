@@ -327,6 +327,10 @@ CREATE TABLE opened_letter (
 
 The account always comes from the session and never from the request.
 
+One call has at most 100 IDs, in both lists together. The app sends the other ones with its next question.
+
+**Why the calls are at `/auth` and not at `/library`:** the list belongs to the account. A library is one room (`?wing=`), it has a revision for the synchronization, and friends can see it. A letter hangs in each room, and it can be about the password or the instance. So the calls are beside `DELETE /auth/password-letter`, which puts such a letter away, and `AccountService` has them. The routes at `/auth` accept a body of at most 16 KiB. That limit protects the sign-in, so it stays, and 100 IDs of the greatest length fit into it.
+
 **What the reader sees**
 
 | Case | Result |
@@ -356,7 +360,7 @@ read, so when the letters come after it and all sources answered, a missing lett
 |---|---|---|
 | No session | 401 | As for each other call of the account |
 | An ID with another form | 400 | `WRONG_FORMAT` or `TOO_LONG`, with the new `ValueName.LETTER_ID` and the limit |
-| More than 1,000 IDs in one of the lists | 400 | `TOO_LONG`, with the limit |
+| More than 100 IDs in both lists together | 400 | `OUT_OF_RANGE`, with `ValueName.LETTER_COUNT` and the limit |
 
 No refusal says that a letter doesn't exist: the service doesn't know the letters. So the call can't tell anybody which IDs are real.
 

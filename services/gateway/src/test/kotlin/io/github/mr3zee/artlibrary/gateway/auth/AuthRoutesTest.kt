@@ -1,12 +1,16 @@
 package io.github.mr3zee.artlibrary.gateway.auth
 
 import com.google.protobuf.kotlin.toTimestamp
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
+import io.github.mr3zee.artlibrary.api.auth.OpenedLetters
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.domain.ValueName
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
@@ -22,6 +26,8 @@ import io.github.mr3zee.artlibrary.gateway.testConfig
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -30,6 +36,8 @@ import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
@@ -45,6 +53,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -56,11 +65,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.time.Instant
+import kotlinx.serialization.json.Json
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
 
 private const val COOKIE = "art_library_session=a%2Bb%2Fc%3D%3B%25; Max-Age=2592000; Path=/api; HttpOnly; SameSite=Strict"
 private const val DELETED_COOKIE = "art_library_session=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict"
+
+private const val OPENED_LETTERS = "/api/v1/auth/opened-letters"
 
 class AuthRoutesTest {
     private class FakeAccounts : FakeSessions() {
@@ -110,6 +122,12 @@ class AuthRoutesTest {
 
         override suspend fun removePasswordLetter(message: RemovePasswordLetterRequest) =
             answer(message, RemovePasswordLetterResponse { account = testAccount(ProtoAccountRole.MEMBER) })
+
+        override suspend fun getOpenedLetters(message: GetOpenedLettersRequest) =
+            answer(message, GetOpenedLettersResponse { letterIds = listOf("b", "a") })
+
+        override suspend fun changeOpenedLetters(message: ChangeOpenedLettersRequest) =
+            answer(message, ChangeOpenedLettersResponse { letterIds = message.opened })
 
         override suspend fun createInvite(message: CreateInviteRequest) = answer(
             message,
@@ -347,6 +365,49 @@ class AuthRoutesTest {
         val response = client.delete("/api/v1/auth/password-letter") { signedIn() }
         assertEquals(member, response.read())
         assertEquals(ACCOUNT_ID, (accounts.requests.single() as RemovePasswordLetterRequest).accountId)
+    }
+
+    @Test
+    fun keepsTheOpenedLettersOfTheSession() = testGateway(accounts = accounts) {
+        assertEquals(OpenedLetters(listOf("b", "a")), client.get(OPENED_LETTERS) { signedIn() }.read())
+        assertEquals(ACCOUNT_ID, (accounts.requests.single() as GetOpenedLettersRequest).accountId)
+
+        val response = client.post(OPENED_LETTERS) { signedIn(); json("""{"opened":["c"],"gone":["b"]}""") }
+        assertEquals(OpenedLetters(listOf("c")), response.read())
+        val change = accounts.requests.last() as ChangeOpenedLettersRequest
+        assertEquals(Triple(ACCOUNT_ID, listOf("c"), listOf("b")), Triple(change.accountId, change.opened, change.gone))
+        // The body can't name an account.
+        client.post(OPENED_LETTERS) { signedIn(); json("""{"opened":["c"],"accountId":"other"}""") }
+            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        assertEquals(2, accounts.requests.size)
+    }
+
+    @Test
+    fun refusesWrongIdsOfLettersWithAReason() = testGateway(accounts = accounts) {
+        suspend fun refusal(opened: List<String> = emptyList(), gone: List<String> = emptyList()): Triple<ApiErrorReason?, ValueName?, Int?> {
+            val response = client.post(OPENED_LETTERS) { signedIn(); json(Json.encodeToString(mapOf("opened" to opened, "gone" to gone))) }
+            response.assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+            val error = Json.decodeFromString<ApiError>(response.bodyAsText())
+            return Triple(error.reason, error.values?.value, error.values?.max)
+        }
+
+        val tooMany = Triple(ApiErrorReason.OUT_OF_RANGE, ValueName.LETTER_COUNT, 100)
+        val cases = mapOf(
+            listOf("a b") to Triple(ApiErrorReason.WRONG_FORMAT, ValueName.LETTER_ID, null),
+            listOf("a".repeat(101)) to Triple(ApiErrorReason.TOO_LONG, ValueName.LETTER_ID, 100),
+            List(101) { "$it" } to tooMany,
+        )
+        for ((ids, expected) in cases) {
+            assertEquals(expected, refusal(opened = ids))
+            assertEquals(expected, refusal(gone = ids))
+        }
+        // The two lists count together.
+        assertEquals(tooMany, refusal(List(51) { "$it" }, List(50) { "$it" }))
+        assertEquals(emptyList(), accounts.requests)
+
+        // 100 IDs of the greatest length fit into a body of this route.
+        val most = Json.encodeToString(mapOf("opened" to List(100) { "$it".padStart(100, 'a') }))
+        assertEquals(HttpStatusCode.OK, client.post(OPENED_LETTERS) { signedIn(); json(most) }.status)
     }
 
     @Test

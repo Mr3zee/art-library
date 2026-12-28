@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -110,6 +111,8 @@ internal class WatchedGateway(
         override suspend fun changePassword(request: ChangePasswordRequest) = watchVerified { api.changePassword(request) }
         override suspend fun createInvite() = watchVerified { api.createInvite() }
         override suspend fun removePasswordLetter() = watchVerified { api.removePasswordLetter() }
+        override suspend fun openedLetters() = watch { api.openedLetters() }
+        override suspend fun changeOpenedLetters(request: ChangeOpenedLettersRequest) = watchVerified { api.changeOpenedLetters(request) }
         override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = watch { api.usePasswordLink(request) }
     }
 

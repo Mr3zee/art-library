@@ -76,6 +76,13 @@ internal object SessionTable : Table("session") {
     val expiresAt = timestampWithTimeZone("expires_at")
 }
 
+/** Only the owner sees the rows. The package `library.sharing` must not use them. */
+internal object OpenedLetterTable : Table("opened_letter") {
+    val accountId = uuid("account_id")
+    val letterId = text("letter_id")
+    val openedAt = timestampWithTimeZone("opened_at")
+}
+
 internal object InviteTable : Table("invite") {
     /** The database makes it. */
     val id = uuid("id").databaseGenerated()

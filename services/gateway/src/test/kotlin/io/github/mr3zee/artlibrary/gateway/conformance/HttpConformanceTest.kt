@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -211,6 +212,10 @@ class HttpConformanceTest {
         eachError(404, ApiErrorCode.INVALID_PASSWORD_LINK, codes) { auth.usePasswordLink(UsePasswordLinkRequest(it, "new-password")) }
         assertEquals(same { auth.login(LoginRequest("bob", "new-password")) }, same { auth.me() })
         assertEquals(null, same { auth.removePasswordLetter() }.passwordLinkUsedAt)
+        assertEquals(listOf("a", "b"), same { auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("b", "a"))) }.ids)
+        assertEquals(listOf("a"), same { auth.changeOpenedLetters(ChangeOpenedLettersRequest(gone = listOf("b", "c"))) }.ids)
+        assertEquals(listOf("a"), same { auth.openedLetters() }.ids)
+        sameError(400, ApiErrorCode.BAD_REQUEST) { auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("a b"))) }
 
         same { auth.login(LoginRequest("ann", password)) }
         for (mode in RegistrationMode.entries.reversed()) same { accounts.setRegistrationMode(mode) }
@@ -515,6 +520,8 @@ class HttpConformanceTest {
             { auth.changePassword(ChangePasswordRequest("", "")) },
             { auth.createInvite() },
             { auth.removePasswordLetter() },
+            { auth.openedLetters() },
+            { auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("a b"))) },
             { accounts.getAccounts() },
             { accounts.setState("no", AccountState.OFF) },
             { accounts.delete("no") },

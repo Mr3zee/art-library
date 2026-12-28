@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
@@ -400,6 +401,7 @@ class GatewayHttpTest {
                 path.endsWith("/password-link") && request.method == HttpMethod.Post && "admin" in path ->
                     """{"link":"l","expiresAt":"2026-12-24T10:00:00Z"}"""
 
+                path.endsWith("/opened-letters") -> """{"ids":["b"]}"""
                 "admin/invites" in path -> """{"invites":[]}"""
                 else -> """{"accounts":[]}"""
             }
@@ -417,12 +419,15 @@ class GatewayHttpTest {
         }
         gateway.auth.usePasswordLink(UsePasswordLinkRequest("c", "p"))
         gateway.auth.removePasswordLetter()
+        assertEquals(listOf("b"), gateway.auth.openedLetters().ids)
+        gateway.auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("b"), listOf("a")))
         assertEquals(
             listOf(
                 "GET admin/accounts ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
                 "POST admin/accounts/a%2Fb/password-link ", "DELETE admin/accounts/a%2Fb/password-link ",
                 "GET admin/invites ", "DELETE admin/invites/a%2Fb ",
                 """POST auth/password-link {"code":"c","newPassword":"p"}""", "DELETE auth/password-letter ",
+                "GET auth/opened-letters ", """POST auth/opened-letters {"opened":["b"],"gone":["a"]}""",
             ),
             engine.requestHistory.map {
                 "${it.method.value} ${it.url.toString().removePrefix("http://gateway/api/v1/")} ${it.body.toByteArray().decodeToString()}"

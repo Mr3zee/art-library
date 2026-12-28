@@ -4,10 +4,12 @@ import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.OpenedLetters
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
@@ -15,6 +17,7 @@ import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
+import io.github.mr3zee.artlibrary.domain.validateLetterIds
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
 import io.github.mr3zee.artlibrary.gateway.forgetSession
@@ -30,6 +33,7 @@ import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersRequest
 import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -48,6 +52,7 @@ import io.ktor.server.routing.route
 import kotlinx.rpc.grpc.GrpcStatusCode
 import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersRequest as ProtoChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest as ProtoChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest as ProtoRegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
@@ -166,6 +171,26 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
     delete("/password-letter") {
         val response = grpcCall { accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = call.accountId }) }
         call.respond(response.account.toApi())
+    }
+    // The list belongs to the account and not to a library: a library is one room with a revision, and friends can see it. A letter hangs in each room,
+    // and it can be about the password or the instance. So the calls are here, beside the letter about the password, and `AccountService` has them.
+    get("/opened-letters") {
+        val response = grpcCall { accounts.getOpenedLetters(GetOpenedLettersRequest { accountId = call.accountId }) }
+        call.respond(OpenedLetters(response.letterIds))
+    }
+    post("/opened-letters") {
+        val request = call.receiveJson<ChangeOpenedLettersRequest>()
+        validateLetterIds(request.opened + request.gone).orBadRequest()
+        val response = grpcCall {
+            accounts.changeOpenedLetters(
+                ProtoChangeOpenedLettersRequest {
+                    accountId = call.accountId
+                    opened = request.opened
+                    gone = request.gone
+                },
+            )
+        }
+        call.respond(OpenedLetters(response.letterIds))
     }
     post("/invites") {
         val response = grpcCall { accounts.createInvite(CreateInviteRequest { accountId = call.accountId }) }

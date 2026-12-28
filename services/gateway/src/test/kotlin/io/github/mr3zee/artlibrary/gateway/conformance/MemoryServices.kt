@@ -94,6 +94,8 @@ import io.github.mr3zee.artlibrary.library.v1.CancelInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangeOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
 import io.github.mr3zee.artlibrary.library.v1.Crate
@@ -110,6 +112,8 @@ import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersRequest
+import io.github.mr3zee.artlibrary.library.v1.GetOpenedLettersResponse
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListWingsResponse
@@ -231,6 +235,7 @@ import io.github.mr3zee.artlibrary.api.admin.ManagedAccount as ApiManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.Account as ApiAccount
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest as ApiChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest as ApiChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
@@ -366,6 +371,18 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             checkAccount(message.accountId)
             val result = memory.auth.removePasswordLetter()
             RemovePasswordLetterResponse { account = result.toProto() }
+        }
+
+        override suspend fun getOpenedLetters(message: GetOpenedLettersRequest) = call {
+            checkAccount(message.accountId)
+            val result = memory.auth.openedLetters()
+            GetOpenedLettersResponse { letterIds = result.ids }
+        }
+
+        override suspend fun changeOpenedLetters(message: ChangeOpenedLettersRequest) = call {
+            checkAccount(message.accountId)
+            val result = memory.auth.changeOpenedLetters(ApiChangeOpenedLettersRequest(message.opened, message.gone))
+            ChangeOpenedLettersResponse { letterIds = result.ids }
         }
 
         private fun checkToken(sessionToken: String) {
