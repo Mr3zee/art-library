@@ -13,7 +13,7 @@ import { THREAD, weave } from './weave.ts'
 
 const CASE = { width: 84, height: 50, depth: 46, front: -8 }
 /** From the right end of the cabinet to the middle of the case. */
-const FROM_RIGHT_MM = 78
+const FROM_RIGHT_MM = 69
 /** The openings between the slats, and the way of the slide behind them. */
 const SLOTS = { count: 6, left: -34, pitch: 7.4, width: 4 }
 const KNOB = { x: 25, y: 25 }

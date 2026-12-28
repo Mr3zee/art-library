@@ -37,7 +37,7 @@ async function openAt(page: Page, query: string) {
 }
 
 async function openBook(page: Page) {
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
 }
@@ -80,7 +80,7 @@ test.describe('with the density of a usual screen', () => {
   test('the address book stands in its rack, and its word is readable by day and at night', async ({ page }) => {
     await openHome(page)
     await moveAway(page)
-    const { left, right, top, bottom } = await objectOf(page, 'address-book')
+    const { left, right, top, bottom } = await objectOf(page, 'friends')
     const bell = await objectOf(page, 'desk-call')
     expect(left).toBeGreaterThan(bell.right)
     expect(top).toBeGreaterThan(0)
@@ -172,7 +172,7 @@ test('a visit starts from a card, and the door comes only after the book is in i
   expect(await page.evaluate(() => (window as unknown as { earlyDoor: number[] }).earlyDoor)).toEqual([])
   // A friend's room has no address book.
   expect((await inRack(page)).isThere).toBe(false)
-  await expect(page.locator('[data-object="address-book"]')).toHaveCount(0)
+  await expect(page.locator('[data-object="friends"]')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await isHome(page)
   expect(await inRack(page)).toMatchObject({ isThere: true, isHome: true })
@@ -503,7 +503,7 @@ for (const [width, height] of [[1150, 650], [820, 460], [390, 844]] as const) {
   test(`the page "Only for you" has space for all its words in the test language, ${String(width)}x${String(height)}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await openHome(page, 'hidden=12&language=test&wings=BOOKS,VIDEO,GAMES')
-    await page.locator('[data-object="address-book"]').focus()
+    await page.locator('[data-object="friends"]').focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => window.room.addressBook.isStill)
     await rest(page)
@@ -552,7 +552,7 @@ test('without contact to other libraries, the book is there and says it', async 
 
 test('a book that didn\'t load stays closed and says it', async ({ page }) => {
   await openHome(page, 'friendsFail=1')
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await rest(page)
   const slip = page.getByRole('group', { name: 'Slip at the address book' })
   await expect(slip.getByRole('alert')).toContainText('doesn’t open at the moment')
@@ -600,7 +600,7 @@ test('the book shows no difference between a request to a reader who blocks, to 
 
 test('the keyboard opens the address book, takes a card, and comes back to the rack', async ({ page, browserName }) => {
   await openHome(page)
-  await page.locator('[data-object="address-book"]').focus()
+  await page.locator('[data-object="friends"]').focus()
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
@@ -620,7 +620,7 @@ test('the keyboard opens the address book, takes a card, and comes back to the r
   await expect(cardOn(page, 'kim@b.example')).toBeFocused()
   // The focus is at the rack at once, before the book is there.
   await page.keyboard.press('Escape')
-  expect(await focused(page)).toBe('address-book')
+  expect(await focused(page)).toBe('friends')
   await rest(page)
   await expect(book(page)).toHaveCount(0)
 })
@@ -688,7 +688,7 @@ test('nothing goes through another thing while the address book comes and goes',
   // The book from the hand is still on its way to its place when the reader wants the address book.
   await lift(page, await pointOf(page, 'Dune'))
   await page.mouse.up()
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   await page.keyboard.press('ArrowRight')
@@ -703,7 +703,7 @@ test('nothing goes through another thing while the address book comes and goes',
 
 test('the words of a turning page are the ones of the page at rest, in each frame', async ({ page }) => {
   await openHome(page)
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   const seen = await page.evaluate(async () => {
@@ -1206,7 +1206,7 @@ test('without contact to other libraries, the empty card takes only a reader of 
 
 test('the keyboard sends a card, rubs it out, and steps back one thing at a time', async ({ page }) => {
   await openAt(page, 'friends=1&each=0')
-  await page.locator('[data-object="address-book"]').focus()
+  await page.locator('[data-object="friends"]').focus()
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
@@ -1240,7 +1240,7 @@ test('the keyboard sends a card, rubs it out, and steps back one thing at a time
   await rest(page)
   await expect(book(page)).toHaveCount(1)
   await page.keyboard.press('Escape')
-  expect(await focused(page)).toBe('address-book')
+  expect(await focused(page)).toBe('friends')
   await rest(page)
   await expect(book(page)).toHaveCount(0)
 })
@@ -1287,7 +1287,7 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
     await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
     await openHome(page, 'language=test')
     // On a phone, the rack is in the second bay, so the keyboard goes there.
-    await page.locator('[data-object="address-book"]').focus()
+    await page.locator('[data-object="friends"]').focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => window.room.addressBook.isStill)
     await rest(page)
@@ -1414,7 +1414,7 @@ async function holdBookScript(page: Page) {
 
 /** Presses the book and waits until it is in front of the reader, without its pages. */
 async function bringShutBook(page: Page) {
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.way === 1)
   await rest(page)
 }
@@ -1487,7 +1487,7 @@ test('the pages come only after the book is in front of the reader, also when th
       observer.disconnect()
     }).observe(document.body, { childList: true, subtree: true })
   })
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.way > 0)
   release()
   await page.waitForFunction(() => window.room.addressBook.isStill)
@@ -1499,7 +1499,7 @@ test('Escape puts the shut book back while its script is on its way', async ({ p
   await openHome(page)
   await bringShutBook(page)
   await page.keyboard.press('Escape')
-  expect(await focused(page)).toBe('address-book')
+  expect(await focused(page)).toBe('friends')
   await rest(page)
   expect((await inRack(page)).isHome).toBe(true)
   release()
@@ -1511,7 +1511,7 @@ test('when the script doesn\'t load, the book goes back and a slip gives the rea
   let isOffline = true
   await page.route(isBookScript, (route) => (isOffline ? route.abort() : route.continue()))
   await openHome(page)
-  await press(page, 'address-book')
+  await press(page, 'friends')
   const slip = page.locator('.clasp-slip')
   await expect(slip).toContainText('The address book doesn’t open at the moment.')
   await rest(page)
@@ -1773,7 +1773,7 @@ test('a room that another device closed shows its state after the next change', 
 
 test('the keyboard ticks each box of the card and confirms it', async ({ page, browserName }) => {
   await openHome(page)
-  await page.locator('[data-object="address-book"]').focus()
+  await page.locator('[data-object="friends"]').focus()
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
@@ -1802,7 +1802,7 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     for (const query of ['', '&language=test', '&language=test&contact=off']) {
       await openHome(page, `wings=BOOKS,VIDEO,GAMES${query}`)
-      await page.locator('[data-object="address-book"]').focus()
+      await page.locator('[data-object="friends"]').focus()
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => window.room.addressBook.isStill)
       await rest(page)

@@ -35,6 +35,13 @@ export function useFriendsHand(state: FriendsState) {
       invitesModel.dismissProblem()
       setHand(takeInvite(invite))
     },
+    /** The blank in the hand becomes an invite. */
+    inviteInstead: () => {
+      if (hand?.kind !== 'empty' || isSending) return
+      friendsModel.clearDraft()
+      invitesModel.dismissProblem()
+      setHand(takeInvite(null))
+    },
     /** The first press. `null` steps back from it. */
     askFriend: (asks: Farewell | null) => { change((now) => askFriend(now, asks)) },
     askInvite: () => { change(askInvite) },

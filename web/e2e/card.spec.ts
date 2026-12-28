@@ -95,7 +95,7 @@ test('the bookplate and the address book hide a book from friends and show it ag
   await closeBook(page)
   await enter(page)
   // The page "Only for you" of the address book has it, and shows it to friends too.
-  await press(object(page, 'address-book'))
+  await press(object(page, 'friends'))
   const addressBook = page.locator('.address-book')
   await expect(addressBook).toHaveAttribute('data-open', 'true')
   await page.keyboard.press('ArrowRight')

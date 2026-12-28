@@ -14,7 +14,7 @@ import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
 import { hideBelowRubber } from '../papers/rubberMask.ts'
-import { LETTER_Z } from '../depths.ts'
+import { LETTER_Z, POCKET_CARD_Z } from '../depths.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
@@ -288,7 +288,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
     }
   })
   const poseOf = (scene: Engine): ScreenPose => {
-    if (phase === 'card' && slot) return homeOf(slot, width, height)
+    if (phase === 'card' && slot) return homeOf(slot, width, height, POCKET_CARD_Z)
     if (phase === 'away') return { x: rect.left + width / 2, y: window.innerHeight + height, scale: 1, angle: 0.12, z: LETTER_Z }
     return rackPose(scene, letter.id, rect)
   }

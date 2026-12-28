@@ -376,7 +376,8 @@ export class CollisionCheck {
     const known = this.parts.get(geometry)
     const version = versionOf(geometry)
     if (known && known.version === version) return known.boxes
-    const boxes = piecesOf(geometry)
+    // A part that isn't there has no size.
+    const boxes = piecesOf(geometry).filter(({ low, high }) => high.some((value, axis) => value > (low[axis] ?? 0)))
     this.parts.set(geometry, { version, boxes })
     return boxes
   }

@@ -42,7 +42,7 @@ async function closeBook(page: Page, book: Locator) {
 }
 
 async function openAddressBook(page: Page) {
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
 }

@@ -1,6 +1,6 @@
 import { addressBook } from '../objects/AddressBook.ts'
 import { bookForm } from '../objects/bookForm.ts'
-import { friendsRack, letterRack } from '../objects/FriendsRack.ts'
+import { friendsRack } from '../objects/FriendsRack.ts'
 import { letters } from '../objects/Letters.ts'
 import { bookScript } from './bookScript.ts'
 import type { FriendsDescription } from './FriendsDescription.ts'
@@ -15,7 +15,7 @@ const book = {
   papers: bookScript,
 } satisfies Omit<FriendsDescription, 'objects'>
 
-/** The address book in a rack. The letters wait in the room that has them, so this rack has no chute. */
-export const addressBookOnly: FriendsDescription = { ...book, objects: { friendsRack, addressBook } }
+/** Without WebGL, each room has the friends on the plain pages of the book. */
+export const plainFriends = { Papers: OpenBook, papers: bookScript }
 /** The address book in a rack with the letters of the reader. */
-export const addressBookWithLetters: FriendsDescription = { ...book, objects: { friendsRack: letterRack, addressBook, letters } }
+export const addressBookWithLetters: FriendsDescription = { ...book, objects: { friendsRack, addressBook, letters } }

@@ -1,4 +1,20 @@
+import type { WaitSign } from '../visit/waitSign.ts'
 import type { createFriendsViewModel, createInvitesViewModel, createSharingViewModel } from 'art-library-client'
+
+/** A visit that begins at the object for friends. */
+export interface FriendsVisit {
+  /** What the object shows of the visit, until the passage comes. */
+  readonly sign: WaitSign | null
+  /** From the wish to go to a friend until the own room is free again. */
+  readonly isActive: boolean
+  /** The room of the friend is there. */
+  readonly isInside: boolean
+  start: (friendId: string) => void
+  /** The object goes to its place, and then the passage comes. */
+  goOn: () => void
+  cancel: () => void
+  tryAgain: () => void
+}
 
 type FriendsModel = ReturnType<typeof createFriendsViewModel>
 type InvitesModel = ReturnType<typeof createInvitesViewModel>
@@ -32,6 +48,7 @@ export interface FriendsState {
   close: () => void
   /** One motion after the other: the object goes to its place, and then the door of the friend comes. */
   closeAndVisit: (friendId: string) => void
+  readonly visit: FriendsVisit
   /** The object tells that it is at its place again. */
   onHome: () => void
 }

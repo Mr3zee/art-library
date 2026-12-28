@@ -1622,12 +1622,15 @@ Scripts:
 |---|---|---|
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
-| `parts` | The modules that a room shares with the engine, and that the room of the books shares with a late script (`scripts/sharedParts.ts`) | Together with the entry |
+| `parts` | The modules that a room shares with the engine, that the room of the books shares with a late script, or that the engine shares with `friendPapers` (`scripts/sharedParts.ts`) | Together with the entry |
 | `things` | The objects that more than one room has (`scripts/sharedParts.ts`) | Together with the entry |
 | `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
-| `filmParts` | What the film room shares only with `filmPapers`: the plans of the can, the case, and the strip | Together with `filmRoom` |
+| `SetPapers` | The near view of the television set | At rest after the lift in the room of the films, or with the first press on the set |
+| `friendPapers` | What `BookPages` and `SetPapers` share: the card in the hand, the empty card, the calling card, and what friends see | With the first of these two scripts |
+| `friendParts` | The order of the names, for the film room and for `BookPages` | Together with `filmRoom` or `BookPages` |
+| `filmParts` | What the film room shares only with its late scripts: the plans of the can, the case, the strip, and the television set | Together with `filmRoom` |
 | `filmPapers` | The papers of an open film can and of an open series, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
 | `keeperRoom` | The objects and the words of the keeper's side of the front desk (`world/keeper/`) | At rest after the lift, only for an account with the role `ADMINISTRATOR`. Another reader never loads it. |
 | `NoCard` | The note for a browser without a graphics card | Only there |
@@ -1912,7 +1915,8 @@ Papers in front of the reader:
 Friends in a room:
 
 - The logic of the friends doesn't know how a room shows them. `RoomDescription.friends` (`FriendsDescription.ts`) has the form: its 3D objects, the papers in front of
-  the reader, and their late script. Both rooms have an address book (`friends/book.ts`), and only the one of the book room has the letters.
+  the reader, and their late script. The book room has the address book with the letters (`friends/book.ts`), and the film room has the television set
+  (`rooms/films/friends.ts`). Without WebGL, both rooms show the plain pages of the book (`plainFriends`).
 - `FriendsForm` is everything that the engine knows about a form: how near it is, if it is at home, and what covers its words. `bookForm.ts` is the one of the
   address book. No other code of the engine names the book, the rack, or the letters.
 - `useFriends` has the view models and the way of the object: `none`, `open`, and `leaving`. The steps are pure functions in `flow.ts`. The visit of a card waits
@@ -1952,11 +1956,26 @@ Address book:
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
 - `Engine` hides the rack, the book, and the letters in the room of a friend (`visit.hidden` in the description of the room).
 
+Television set:
+
+- `FriendsSet` in `rooms/films` is one body: the set, the rack, and the cartridges. It has five meshes: the walnut, the brass, the glass, the knob, and everything with a
+  printed color. `PartsMesh` keeps all cartridges, the reel, and the film in one mesh, and moves the points of the parts that move. So a cartridge costs no draw call.
+- `friendsSetPlan.ts` has all places and the near view. `rowLoop.ts` rolls the row through the closed half, where the cartridges get other names. `rowChange.ts` brings a new
+  cartridge into the row and takes one away, one change after the other. The row changes only while the reader is near and holds nothing.
+- `handWay.ts` and `slotWay.ts` are the ways to the hand and to the slot. A thing that turns back in the middle of its way goes back on the same way.
+- `SetPicture` is the one picture with all colors, names, and plates. A new name writes only its own part. `isPaperOpaque` of `solidMaterial` gives the light of a paper only
+  to the labels, so the cases keep their color by night.
+- `TubePicture` draws the glass: the line, the room of the friend, the snow with the reason, and the dot. `tube.ts` has the times.
+- `SetPapers` is a late script (`setScript.ts`). It puts a button on each cartridge and has the hand, the leaflet, and the slip. `CartridgeInHand` has the words on the broad side.
+- `HolderContext` lets `FriendCard`, `EmptyCard`, and `CallingCard` work in both rooms: the thing in the hand is a sheet of card or a cartridge, and `useCardTexts` gives the words
+  that fit to it.
+- `waitSign.ts` says who shows the wait of a visit. The set shows it until the first answer, and the door comes after that. A refusal before the door is snow on the glass.
+
 Letters:
 
-- The letters are a part of the form of the friends (`letters` in `FriendsDescription.objects`), so another room can show them as another object. The film room has no letters: its rack
-  has no chute, and they wait in the room of the books. `useLetters` has the logic for all rooms.
-- `FriendsRack` of the book room also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
+- The letters are a part of the form of the friends (`letters` in `FriendsDescription.objects`), so another room can show them as another object. The film room has no letters yet:
+  they wait in the room of the books. `useLetters` has the logic for all rooms.
+- `FriendsRack` also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
   letters needs one more draw call than a room without them, for any number of letters.
 - `useLetters` keeps the order in the rack and the phase of the letter in the hand. The order changes only while no letter is in the hand.
 - `Letters.settle` brings the rack to the last list. It does this only while the room is calm (`isCalm`), so a letter never comes during another motion. The engine calls

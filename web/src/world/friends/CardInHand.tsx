@@ -8,8 +8,8 @@ import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { hideBelowRubber } from '../papers/rubberMask.ts'
-import { homeOf } from './cardPlace.ts'
-import { POCKET_CARD_Z } from '../depths.ts'
+import { homeInCase, homeOf } from './cardPlace.ts'
+import { HolderContext } from './holder.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
 import { halfOf, tearLine } from '../papers/tearLine.ts'
@@ -36,7 +36,7 @@ export interface CardHandle {
   turnOver: (onSide: () => void) => void
 }
 
-interface CardInHandProps {
+export interface CardInHandProps {
   ref?: Ref<CardHandle>
   engine: Engine | null
   /** What a screen reader says for the card. */
@@ -51,6 +51,8 @@ interface CardInHandProps {
   isTorn?: boolean
   /** A torn card has the same edge for the same number. */
   seed?: number
+  /** The card comes out of a narrow case and not out of slits. It stays between the two sides of the case, so it doesn't lean back on its way. */
+  isInCase?: boolean
   /** The pen, or the first word, gets the focus each time that this changes. */
   focusKey: string
   onGone: () => void
@@ -58,17 +60,18 @@ interface CardInHandProps {
 }
 
 /** A card that the reader took out of the address book. It can go back into its slits, or tear into two halves. */
-export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted = false, isTorn = false, seed = 7, focusKey, onGone, children }: CardInHandProps) {
+export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted = false, isTorn = false, seed = 7, isInCase = false, focusKey, onGone, children }: CardInHandProps) {
   const rect = { ...place, top: Math.max(4, place.top - (isLifted ? LIFT : 0)) }
   const { width, height } = place
+  const { z } = useContext(HolderContext)
   const paper = useRef<Paper | null>(null)
   const halves = useRef<Record<'left' | 'right', HTMLDivElement | null>>({ left: null, right: null })
   const [tool] = useState<Tool>(() => ({ outline: null }))
-  const [build, setBuild] = useState(() => builder(engine, width, height, seed, tool))
+  const [build, setBuild] = useState(() => builder(engine, width, height, seed, tool, isInCase))
   const [size, setSize] = useState({ width, height })
   if (size.width !== width || size.height !== height) {
     setSize({ width, height })
-    setBuild(() => builder(engine, width, height, seed, tool))
+    setBuild(() => builder(engine, width, height, seed, tool, isInCase))
   }
   const text = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -129,8 +132,8 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
   return (
-    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={POCKET_CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
-      <RubberPaper engine={engine} unit={bookUnit} z={POCKET_CARD_Z} waits={false} onPlace={cover}>
+    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={z} home={() => (isInCase ? homeInCase : homeOf)(slot, width, height, z)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+      <RubberPaper engine={engine} unit={bookUnit} z={z} waits={false} onPlace={cover}>
       <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn}>
         {isTorn
           ? (['left', 'right'] as const).map((side) => (
@@ -153,12 +156,13 @@ const toPolygon = (points: readonly Point[]) => `polygon(${points.map(({ x, y })
 const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, y: top }, { x: left + width, y: top }, { x: left, y: top + height }, { x: left + width, y: top + height }])
 
 /** The words of the pages have a hole where the card is, because all words are over the whole 3D scene. */
-const builder = (engine: Engine | null, width: number, height: number, seed: number, tool: Tool) => (materials: Materials) => {
+const builder = (engine: Engine | null, width: number, height: number, seed: number, tool: Tool, isLevel: boolean) => (materials: Materials) => {
   if (!engine) return { parts: [], dispose: () => undefined }
   const sheet = new TornCard3D(materials, engine.motor, width / UNIT, height / UNIT, seed)
   const own = () => engine.papers.all.find(({ group }) => group === sheet.parts[0]?.parent)
   return {
     parts: sheet.parts,
+    isLevel,
     onPeek: (share: number) => { sheet.peek(share) },
     dispose: () => {
       sheet.dispose()

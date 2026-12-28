@@ -12,21 +12,21 @@ type Limits = Record<string, [raw: number, gzip: number]>
 const FIRST: Limits = {
   /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
   index: [9.4, 4.5],
-  design: [22.2, 7.1],
+  design: [23, 7.5],
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [449.5, 160.7],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [201.7, 77.7],
+  parts: [226.2, 87],
   /** The objects that more than one room has. */
-  things: [338.1, 114.2],
+  things: [316.4, 106.5],
   /** The room that the reader sees first. */
-  bookRoom: [54.7, 21.3],
+  bookRoom: [51.9, 20.5],
   client: [1970, 535],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [79.6, 19.1],
+  texts: [83.6, 19.8],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -34,13 +34,19 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [58.9, 19.6],
-  /** What the address book and the ledger of the keeper's side share: the envelope, the card that tears, the leaf that turns with its words, and the boxes with their ink and rubber. */
-  Envelope3D: [23.6, 9.8],
+  BookPages: [34.9, 12.8],
+  /** The words of the cartridges at the television set. Only a reader who goes near to the set loads them. */
+  SetPapers: [18.5, 7.1],
+  /** The papers that `BookPages` and `SetPapers` share. */
+  friendPapers: [34.6, 12],
+  /** The order of the names, for the film room and for `BookPages`. */
+  friendParts: [4.1, 2],
+  /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
+  Envelope3D: [10.1, 4.6],
   /** Only a reader with films loads it. */
-  filmRoom: [145, 55.7],
+  filmRoom: [175.7, 66.3],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
-  filmParts: [17.3, 7.4],
+  filmParts: [42.4, 17.4],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */

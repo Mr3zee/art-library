@@ -182,7 +182,7 @@ test('the strip goes away and the floor closes when the address book comes', asy
   await page.keyboard.press('Enter')
   await expect(strip(page)).toHaveCount(1)
   await expectSolid(page, 'the address book comes in front of the crate', async () => {
-    await page.locator('[data-object="address-book"]').focus()
+    await page.locator('[data-object="friends"]').focus()
     await page.keyboard.press('Enter')
     await rest(page)
   })

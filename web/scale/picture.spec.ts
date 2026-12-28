@@ -215,7 +215,7 @@ test('the frames of the address book are the same as complete new pictures', { t
   await compareFrames(page)
   const word = (name: string) => page.locator('.friend-card:not([inert])').getByRole('button', { name, exact: true }).click()
   const steps = [
-    ['the book comes', async () => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) }],
+    ['the book comes', async () => { await press(page, 'friends'); await page.waitForFunction(() => window.room.addressBook.isStill) }],
     ['a page turns', () => page.keyboard.press('ArrowRight')],
     ['a card comes', () => page.keyboard.press('Enter')],
     ['the card goes', () => page.keyboard.press('Escape')],

@@ -99,13 +99,26 @@ function stripsOf(geometry: BufferGeometry, { start, columns, rows }: BentSheet)
   })
 }
 
-/** The pieces that a builder or `joinGeometries` lists in the geometry. A geometry without a list is one piece. */
+/** The two broad sides of a flat case. */
+function wallsOf(piece: Piece, wall: number): Piece[] {
+  const { low, high } = piece
+  const size = low.map((value, axis) => (high[axis as 0]) - value)
+  const across = size.indexOf(Math.min(...size)) as 0 | 1 | 2
+  // A case that isn't there has no size.
+  const deep = Math.min(wall, (size[across] ?? 0) / 2)
+  const [inner, outer]: [Triple, Triple] = [[...low], [...high]]
+  inner[across] = high[across] - deep
+  outer[across] = low[across] + deep
+  return [{ ...piece, high: outer }, { ...piece, low: inner }]
+}
+
+/** The pieces that a builder or `joinGeometries` lists in the geometry, without the hollow ones. A geometry without a list is one piece. A case with a paper in it is two pieces. */
 export function piecesOf(geometry: BufferGeometry): Piece[] {
   const position = geometry.getAttribute('position')
   const bent = geometry.userData[BENT] as readonly BentSheet[] | undefined
   if (bent) return bent.flatMap((sheet) => stripsOf(geometry, sheet))
   const parts = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
-  return parts.map(({ start, end, back, owner }) => {
+  return parts.filter(({ isHollow }) => !isHollow).flatMap(({ start, end, back, owner, wall }) => {
     const low: Triple = [Infinity, Infinity, Infinity]
     const high: Triple = [-Infinity, -Infinity, -Infinity]
     for (let index = start; index < end; index++) {
@@ -119,7 +132,8 @@ export function piecesOf(geometry: BufferGeometry): Piece[] {
     // A piece with an open back reaches further back than its points, so only the directions without depth fit it.
     const isOpen = back !== undefined && back < low[2]
     if (isOpen) low[2] = back
-    return { low, high, sides: isOpen ? sides.filter(({ direction }) => direction[2] === 0) : sides, owner }
+    const piece: Piece = { low, high, sides: isOpen ? sides.filter(({ direction }) => direction[2] === 0) : sides, owner }
+    return wall === undefined ? piece : wallsOf(piece, wall)
   })
 }
 

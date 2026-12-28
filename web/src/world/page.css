@@ -31,7 +31,8 @@
 
 /* The inks for the light of the night. */
 .page[data-night='true'],
-.paper[data-night='true'] {
+.paper[data-night='true'],
+.friends-set[data-night='true'] {
   --color-ink-print: var(--color-night-ink-print);
   --color-ink-faded: var(--color-night-ink-faded);
   --color-ink-pen: var(--color-night-ink-pen);

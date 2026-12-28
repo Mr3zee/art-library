@@ -27,6 +27,12 @@ const [WIDTH, HEIGHT] = [1150, 650]
 const DRAWERS = { books: 2, films: 7 }
 type Listener = (event: object) => void
 
+/** A reader without friends, for the objects that show them. */
+const NO_FRIENDS = {
+  friends: { cards: [], isLoaded: true }, invites: { links: [] }, sharing: { mustReview: false }, visit: { sign: null, isActive: false, isInside: false },
+  isOpen: false, isThere: false, isClasped: false, open: () => undefined,
+} as unknown as RoomState['friends']
+
 /**
  * The room of the app without a browser: the real view models, engine, and pointer, and the same connections as in
  * `World.tsx`. It draws nothing, and its time goes on only with `run`.
@@ -169,7 +175,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
         view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, hasForm: false, hasLostName: false, isPasswordSet: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, toggleSound: none,
       },
-      isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, friends: { isOpen: false, isClasped: false, open: () => undefined },
+      isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, friends: NO_FRIENDS,
       lastFocusedId: () => null,
       way: { ways: { left: null, right: null }, isReady: () => false, prepare: none, go: none },
     }

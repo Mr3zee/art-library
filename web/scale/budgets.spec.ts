@@ -112,7 +112,7 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
   await installRecorder(page)
   const word = (name: string) => page.locator('.friend-card').getByRole('button', { name, exact: true }).click()
   const motions: { name: string; start: () => Promise<void> }[] = [
-    { name: 'the address book comes', start: async () => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) } },
+    { name: 'the address book comes', start: async () => { await press(page, 'friends'); await page.waitForFunction(() => window.room.addressBook.isStill) } },
     { name: 'a page turns', start: () => page.keyboard.press('ArrowRight') },
     { name: 'the pages turn to a letter', start: () => page.keyboard.press('m') },
     { name: 'a card comes', start: () => page.keyboard.press('Enter') },
@@ -129,6 +129,32 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
     { name: 'the link is written', start: async () => { await word('Write a link'); await page.locator('.friend-link').waitFor() } },
     { name: 'the calling card goes', start: () => word('Put away') },
     { name: 'the address book goes', start: () => page.keyboard.press('Escape') },
+  ]
+  for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
+})
+
+test('no frame of the television set goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(countCommits)
+  await openHome(page, 'room=films&friends=200&each=0')
+  await installRecorder(page)
+  const label = page.locator('.cartridge-side:not([inert])')
+  const word = (name: string) => label.getByRole('button', { name, exact: true }).click()
+  const take = (id: string) => page.locator(`.friends-set [data-card="${id}"]`).click()
+  const motions: { name: string; start: () => Promise<void> }[] = [
+    { name: 'the reader goes to the set', start: async () => { await press(page, 'friends'); await page.locator('.friends-set').waitFor() } },
+    { name: 'the row goes to a letter', start: () => page.keyboard.press('m') },
+    { name: 'a cartridge comes', start: () => page.keyboard.press('Enter') },
+    { name: 'the first pull', start: () => word('Remove') },
+    { name: 'the second pull', start: async () => { await word('Pull again'); await label.waitFor({ state: 'detached' }) } },
+    { name: 'the row goes to its end', start: () => page.keyboard.press('End') },
+    { name: 'the blank comes', start: () => take('new') },
+    { name: 'the blank turns over', start: async () => { await label.locator('input').fill('zoe@b.example'); await word('Turn it over') } },
+    { name: 'a sent request comes into the row', start: async () => { await word('Send the request'); await page.locator('.friends-set [data-card][aria-label^="Request to zoe"]').waitFor() } },
+    { name: 'the row goes to its start', start: () => page.keyboard.press('Home') },
+    { name: 'the leaflet comes', start: async () => { await take('you'); await rest(page); await word('What friends see') } },
+    { name: 'the leaflet goes', start: () => page.keyboard.press('Escape') },
+    { name: 'the cartridge goes back', start: () => page.keyboard.press('Escape') },
+    { name: 'the reader leaves the set', start: () => page.keyboard.press('Escape') },
   ]
   for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
 })

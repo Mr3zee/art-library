@@ -154,7 +154,7 @@ test('a letter falls through the chute into the rack while the room is at rest',
 test('a letter waits for the end of a motion and for a closed paper', async ({ page }) => {
   await openHome(page, QUIET)
   await watchLetters(page)
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   await askAndHear(page, 1)
@@ -256,7 +256,7 @@ test('a block from a letter is on the last page of the address book', async ({ p
   await word(page, 'Tear the letter').click()
   await expect(letter(page)).toHaveCount(0)
   await rest(page)
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   await page.keyboard.press('End')
@@ -343,7 +343,7 @@ test('a letter about a new lock shows both keys and leads to an open friend', as
   await expect(letter(page)).toHaveCount(0)
   await rest(page)
   await expect(announced(page)).toHaveText('The new lock is right.')
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await page.keyboard.press('n')
   await rest(page)
@@ -510,7 +510,7 @@ test('a room without the rack for letters says nothing about them', async ({ pag
     return top - window.room.engine.room.bookcase.top
   })
   expect(await page.evaluate(() => window.room.engine.objects.letters)).toBeUndefined()
-  await expect(page.locator('[data-object="address-book"]')).toHaveCount(1)
+  await expect(page.locator('[data-object="friends"]')).toHaveCount(1)
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
   // A chute would be 560 mm high.
   expect(await topOfRack()).toBeLessThan(60)
@@ -522,7 +522,7 @@ test('a room without the rack for letters says nothing about them', async ({ pag
     window.room.askForLetters()
   })
   // The address book opens with the friends of this answer, so the letters are known then.
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await rest(page)
   expect((await page.evaluate(() => Reflect.get(window, 'said') as string[])).filter((text) => text.includes('A letter came.'))).toEqual([])
   // The browser remembers the last room.
@@ -669,7 +669,7 @@ test('an open letter draws no frames', async ({ page }) => {
 
 test('the letters are in the view and beside the address book', async ({ page }) => {
   await openHome(page)
-  const [book, letters] = [await objectOf(page, 'address-book'), await objectOf(page, 'letters')]
+  const [book, letters] = [await objectOf(page, 'friends'), await objectOf(page, 'letters')]
   expect(letters.left).toBeGreaterThanOrEqual(book.right - 1)
   expect(letters.top).toBeGreaterThan(0)
 })

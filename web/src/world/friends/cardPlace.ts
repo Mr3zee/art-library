@@ -15,5 +15,15 @@ export function placeCard(slot: Rect, least: { width: number; height: number }):
 
 export const middleOf = ({ left, top, width, height }: Rect) => ({ x: left + width / 2, y: top + height / 2 })
 
-/** The pose of a card in its slits. A card in the hand is higher than its slits, so its lower part is still behind the page. At this depth, it is in front of the paper of the pocket. */
-export const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: READING_Z + 12.5, peek: Math.min(1, slot.height / ((slot.width / width) * height)) })
+/** The pose of a card in its slits. A card in the hand is higher than its slits, so its lower part is still behind the page. Its depth in the slits is in front of the paper of the pocket. */
+export const homeOf = (slot: Rect, width: number, height: number, z: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: Math.min(READING_Z + 12.5, z), peek: Math.min(1, slot.height / ((slot.width / width) * height)) })
+
+/** The part of a case that its narrow sides need. */
+const CASE_EDGE = 0.05
+
+/** The pose of a card in the middle of a flat case, at the depth `z` that it keeps on its way. It is smaller than the case. */
+export function homeInCase(slot: Rect, width: number, height: number, z: number): ScreenPose {
+  const free = 1 - 2 * CASE_EDGE
+  const scale = Math.min(1, (slot.width * free) / width)
+  return { ...middleOf(slot), scale, angle: 0, z, peek: Math.min(1, (slot.height * free) / (scale * height)) }
+}

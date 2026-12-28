@@ -210,6 +210,36 @@ test('a can and a case touch nothing on their whole way', { tag: NIGHTLY }, asyn
   await carryItem(page, 'a case', true)
 })
 
+test('each cartridge and the leaflet touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page, 'films')
+  const cartridges = page.locator('.friends-set [data-card]')
+  const inHand = page.locator('.cartridge-side:not([inert])')
+  const leaflet = page.locator('.friend-card:not([inert]):has(.leaflet-page)')
+  const goBack = async () => {
+    for (let step = 0; step < 2 && await page.evaluate(() => window.room.engine.objects.friendsSet?.isHome === false); step++) {
+      await page.keyboard.press('Escape')
+      await rest(page)
+    }
+    expect(await page.evaluate(() => window.room.engine.objects.friendsSet?.isHome)).toBe(true)
+  }
+  await expectSolid(page, 'the leaflet comes with its question and goes back', async () => {
+    await press(page, 'friends')
+    await expect(leaflet).toHaveCount(1)
+    await rest(page)
+    await goBack()
+  })
+  const names = await cartridges.evaluateAll((all) => all.map((each) => each.getAttribute('data-card') ?? ''))
+  expect(names.length).toBeGreaterThan(8)
+  for (const name of names) {
+    await expectSolid(page, `the cartridge ${name}`, async () => {
+      await page.locator(`.friends-set [data-card="${name}"]`).press('Enter')
+      await expect(inHand).toHaveCount(1)
+      await rest(page)
+      await goBack()
+    })
+  }
+})
+
 test('the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
   await page.goto('/?readers=24&invites=2&domain=1')
   await page.waitForFunction(() => 'desk' in window && window.desk.keeper !== null, null, { timeout: START_LIMIT })

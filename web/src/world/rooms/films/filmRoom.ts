@@ -2,7 +2,6 @@ import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { onlyItems } from '../../books/emptyShelves.ts'
 import { films } from '../../films/films.ts'
-import { addressBookOnly } from '../../friends/book.ts'
 import { rangeOf } from '../../objects/drawerLetters.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { lift } from '../../objects/LiftObject.ts'
@@ -16,6 +15,7 @@ import type { RoomDescription } from '../RoomDescription.ts'
 import { canWords } from './crateWords.ts'
 import { addDoorPull } from './doorPull.ts'
 import { filmShelfWords } from './shelfWords.ts'
+import { setAndCartridges } from './friends.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
 import { cartLever, lever } from './lever.ts'
@@ -63,7 +63,7 @@ export const room: RoomDescription = {
   shutter: 'curtain',
   furniture,
   objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, lift, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
-  friends: addressBookOnly,
+  friends: setAndCartridges,
   fixings: {
     lever: 'cabinet',
     cartLever: 'cart',
@@ -80,14 +80,13 @@ export const room: RoomDescription = {
     crate: 'opening',
     doors: 'boards',
     deskBell: 'wall',
-    friendsRack: 'cabinet',
-    addressBook: 'cabinet',
+    friendsSet: 'cabinet',
     waySign: 'wall',
   },
   sounds: { row: 'ratchet', stop: 'stop' },
   visit: {
     colors: colors.visit,
-    hidden: ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
+    hidden: ['deskBell', 'friendsSet', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
   extensions: { left: projector, right: projector },

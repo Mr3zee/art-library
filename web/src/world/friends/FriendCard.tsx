@@ -1,5 +1,5 @@
 import type { AddressCardView, NewLockView } from 'art-library-client'
-import { useEffect, useRef, type RefObject } from 'react'
+import { useContext, useEffect, useRef, type RefObject } from 'react'
 import { t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
@@ -7,11 +7,10 @@ import { restOfInk, rowsOfInk } from '../books/rubbing.ts'
 import { RUBBER } from '../papers/rubberForm.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useRubbing } from '../papers/useRubbing.ts'
-import { CardInHand, type CardHandle } from './CardInHand.tsx'
-import { placeCard } from './cardPlace.ts'
-import { POCKET_CARD_Z } from '../depths.ts'
+import type { CardHandle } from './CardInHand.tsx'
 import { canVisit, inGroups, nameOnCard, writtenState } from './friendTexts.ts'
 import type { Farewell } from './hand.ts'
+import { HolderContext, useCardTexts } from './holder.ts'
 
 interface FriendCardProps {
   engine: Engine | null
@@ -51,13 +50,15 @@ function sizeOf(slot: Rect, card: AddressCardView, unit: number) {
  * request is in pencil, so the rubber takes it back, also with two presses.
  */
 export function FriendCard({ engine, card, slot, unit, isOpen, asks, isTorn, isRubbed, onAsk, onVisit, onEnd, onConfirmLock, onPutBack, onBlank, onGone }: FriendCardProps) {
-  const place = placeCard(slot, sizeOf(slot, card, unit))
+  const tell = useCardTexts()
+  const holder = useContext(HolderContext)
+  const place = holder.place(slot, sizeOf(slot, card, unit))
   const hand = useRef<CardHandle>(null)
   const ink = useRef<HTMLDivElement>(null)
   const rubbing = useRubbing({
     engine,
     unit,
-    z: POCKET_CARD_Z,
+    z: holder.z,
     rest: { x: place.left + place.width - (RUBBER.width / 2 + 2) * unit, y: place.top + place.height - WORDS_FOOT - RUBBER.width * 0.3 * unit },
     holdsPad: false,
     onPlace: (outline) => {
@@ -100,10 +101,10 @@ export function FriendCard({ engine, card, slot, unit, isOpen, asks, isTorn, isR
     onEnd()
   }
   return (
-    <CardInHand
+    <holder.Thing
       ref={hand}
       {...{ engine, place, slot, isOpen, isTorn, onGone }}
-      label={t('friends.card.spoken', { name: nameOnCard(card) ?? card.address })}
+      label={tell('friends.card.spoken', { name: nameOnCard(card) ?? card.address })}
       isLifted={asks !== null && asks !== 'rub'}
       seed={card.id.length + (card.address.codePointAt(0) ?? 0)}
       focusKey={asks ?? ''}
@@ -113,7 +114,7 @@ export function FriendCard({ engine, card, slot, unit, isOpen, asks, isTorn, isR
       ) : (
         <CardWords {...{ card, asks, onAsk, onVisit, onEnd, onConfirmLock, onPutBack }} />
       )}
-    </CardInHand>
+    </holder.Thing>
   )
 }
 
@@ -168,6 +169,7 @@ export function LockWords({ name, lock }: { name: string; lock: NewLockView }) {
 type WordsProps = Pick<FriendCardProps, 'card' | 'asks' | 'onAsk' | 'onVisit' | 'onEnd' | 'onConfirmLock' | 'onPutBack'>
 
 function CardWords({ card, asks, onAsk, onVisit, onEnd, onConfirmLock, onPutBack }: WordsProps) {
+  const tell = useCardTexts()
   const { address, condition, newLock } = card
   const shown = nameOnCard(card) ?? address
   const state = writtenState(card)
@@ -180,11 +182,11 @@ function CardWords({ card, asks, onAsk, onVisit, onEnd, onConfirmLock, onPutBack
       ) : newLock ? (
         <LockWords name={shown} lock={newLock} />
       ) : (
-        state !== null && <p className="friend-says">{condition === 'NOT_AVAILABLE' ? t('friends.state.not-available.text') : state}</p>
+        state !== null && <p className="friend-says">{condition === 'NOT_AVAILABLE' ? tell('friends.state.not-available.text') : state}</p>
       )}
       <div className="friend-ways">
         {asks ? (
-          <button type="button" className="paper-word" onClick={onEnd}>{t('friends.card.tear')}</button>
+          <button type="button" className="paper-word" onClick={onEnd}>{tell('friends.card.tear')}</button>
         ) : (
           <>
             {newLock && <button type="button" className="paper-word" onClick={onConfirmLock}>{t('friends.card.lock.confirm')}</button>}

@@ -5,9 +5,10 @@ import { rest, START_LIMIT } from './room.ts'
 /** The demo waits this long for each answer. No other timer of the page has this time, so a test can hold the answers. */
 const ANSWER_MS = 1234
 
-/** Opens the own room of the demo with friends. @param options more of the address, for example `books=2000` */
+/** Opens the own room of the demo with friends. @param options more of the address, for example `books=2000`, or `friends=40` for other friends */
 export async function openHome(page: Page, options = '') {
-  await page.goto(`/?friends=1${options && `&${options}`}`)
+  const friends = new URLSearchParams(options).has('friends') ? '' : 'friends=1&'
+  await page.goto(`/?${friends}${options}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)

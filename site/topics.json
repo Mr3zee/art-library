@@ -30,6 +30,7 @@
     "friends.new": "use/friends#add-a-friend-with-an-address",
     "friends.note": "use/friends#the-address-book",
     "friends.pocket": "use/friends#add-a-friend-with-a-calling-card",
+    "friends.set": "use/friends#the-television",
     "friends.sharing": "use/friends#choose-what-friends-see",
     "friends.state": "use/friends#the-address-book",
     "keeper.envelope": "run/accounts#a-lost-password",

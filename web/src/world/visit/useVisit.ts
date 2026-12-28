@@ -5,6 +5,8 @@ import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
 import type { Engine } from '../Engine.ts'
 import type { PassageGoal, PassagePlace } from './passage.ts'
+import { say } from '../../texts/texts.ts'
+import { planWait } from './waitSign.ts'
 
 const createVisit = () => createVisitViewModel(gateway)
 const createBookcase = () => createVisitedBookcaseViewModel(gateway)
@@ -49,6 +51,8 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   const [shown, setShown] = useState<Shown>({ room: 'own', number: 0, view: null, start: 0 })
   const [isEntered, setIsEntered] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
+  /** The visit began at the television set, and the set didn't give it to the passage yet. */
+  const [isAtSet, setIsAtSet] = useState(false)
   const [place, setPlace] = useState<PassagePlace>('away')
   /** The change of the library after which the room was at rest last. */
   const [settled, setSettled] = useState(0)
@@ -70,8 +74,11 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   const isBookThere = pulled !== null
   const isSettled = settled === shown.number
 
+  const wait = planWait({ isGoing: !isFriendRoom && phase !== 'HOME', isAtSet, hasAnswer, refusal: visit.refusal ? { text: say(visit.refusal.message), canTryAgain: visit.refusal.canTryAgain } : null })
+  /** What the set shows. */
+  const sign = wait === 'door' ? null : wait
   let goal: PassageGoal
-  if (!isFriendRoom) goal = { kind: phase !== 'HOME' && (isOwnRoomFree || place === 'shut') ? 'shut' : isSettled ? 'away' : 'shut' }
+  if (!isFriendRoom) goal = { kind: wait === 'door' && (isOwnRoomFree || place === 'shut') ? 'shut' : isSettled ? 'away' : 'shut' }
   else if (!isGoingOn) goal = { kind: isBookThere ? 'open' : 'shut' }
   else if (!isSettled) goal = { kind: 'shut' }
   else goal = isEntered ? { kind: 'open' } : { kind: 'ajar', share: progress.share }
@@ -97,6 +104,12 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
       cancelAnimationFrame(request)
     }
   }, [place, goal.kind, isSettled, isAtRest, hasAnswer, isLeaving, phase, progress, friendView, model, shown.number])
+
+  // The friend's books were never in the room, so nothing must go away before the set shows the reason.
+  const isEndedAtSet = sign !== null && phase === 'CLOSING'
+  useEffect(() => {
+    if (isEndedAtSet) model.finishClosing()
+  }, [isEndedAtSet, model])
 
   // An open room asks for a newer version when the reader comes back to the window.
   useEffect(() => {
@@ -184,8 +197,9 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
     isBlocked: isFriendRoom ? !isGoingOn || goal.kind !== 'open' : phase !== 'HOME' || !isSettled,
     /** The first books are visible, and the reader can go in. */
     canEnter: goal.kind === 'ajar',
-    isWaiting: phase === 'WAITING' && !isFriendRoom,
-    refusal: isFriendRoom ? null : (visit.refusal ?? null),
+    isWaiting: phase === 'WAITING' && !isFriendRoom && !sign,
+    sign,
+    refusal: isFriendRoom || sign ? null : (visit.refusal ?? null),
     goal,
     /** The motion can be short: the library is there already. */
     isFast: phase === 'HOME' || phase === 'OPEN',
@@ -208,9 +222,14 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
       setPulled(null)
     },
     bookcaseModel,
-    start: (friendId: string) => {
+    /** @param isAtSet the television set shows the wait, until `giveToPassage` */
+    start: (friendId: string, isAtSet = false) => {
       setIsLeaving(false)
+      setIsAtSet(isAtSet)
       model.start(friendId)
+    },
+    giveToPassage: () => {
+      setIsAtSet(false)
     },
     enter: () => {
       setIsEntered(true)

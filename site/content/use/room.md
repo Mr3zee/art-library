@@ -93,8 +93,6 @@ The duster tidies one shelf. It hangs on a hook between the bookcase and the whe
 
 The empty holder with the words "New shelf" hangs low on the wall. Press it to make a [new shelf](shelves.md#make-a-new-shelf).
 
-![An empty brass label holder on a string, with the words New shelf.](new-shelf.webp "The holder for a new shelf")
-
 ## The ring with old labels
 
 When you remove a shelf that has books, its label goes onto a ring on the wall. You can [bring the shelf back](shelves.md#bring-a-shelf-back) from there.

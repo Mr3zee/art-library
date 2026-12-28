@@ -28,12 +28,14 @@ const MOST_BYTES = 300_000
 const NEW_FROM = 0.002
 
 type Box = ScreenBox
-/** A reader has only this room. The demo also has the room of the films, and no reader can open that one yet. */
-const ROOMS = 'wings=BOOKS'
+/** The pictures show this room. The demo also has the room of the films, whose sign would be in them. */
+const ROOMS = 'BOOKS'
 
 interface Shot {
   /** The address in the demo, without the rooms. */
   url?: string
+  /** The rooms of the reader, when it isn't only the one of the books. */
+  rooms?: string
   /** Brings the room into the state of the picture, and returns the part of the window for it. */
   take: (page: Page) => Promise<Box | null>
 }
@@ -135,7 +137,6 @@ const SHOTS: Record<string, Shot> = {
       return around(await boxOf(page.locator('.label-editor')), 90, 60)
     },
   },
-  'new-shelf': { take: async (page) => around(await objectOf(page, 'spare'), 90, 60) },
   spine: {
     take: async (page) => {
       const books = await page.evaluate(() => window.room.books.filter(({ title }) => ["The Hitchhiker's Guide to the Galaxy", 'Neuromancer', 'Good Omens', 'The Hobbit', 'The Fellowship of the Ring', 'Hyperion', 'American Gods'].includes(title)))
@@ -228,12 +229,26 @@ const SHOTS: Record<string, Shot> = {
     // Friends without a request: a pencil card has the date of today.
     url: '/?friends=12&each=0',
     take: async (page) => {
-      await press(page, 'address-book')
+      await press(page, 'friends')
       await rest(page)
       await page.keyboard.press('ArrowRight')
       await rest(page)
       const sides = page.locator('.address-book .book-side:not([inert])')
       return around(join(await boxOf(sides.first()), await boxOf(sides.last())), 60, 40)
+    },
+  },
+  television: {
+    url: '/?room=films&friends=12&each=0',
+    rooms: 'BOOKS,VIDEO',
+    take: async (page) => {
+      await press(page, 'friends')
+      await rest(page)
+      // The leaflet with its question comes first, and then its cartridge goes back.
+      for (let step = 0; step < 2; step++) {
+        await page.keyboard.press('Escape')
+        await rest(page)
+      }
+      return null
     },
   },
   'friend-request': {
@@ -332,12 +347,12 @@ const changed: string[] = []
 const failed: string[] = []
 try {
   const tools = await (await prepare(await browser.newContext())).newPage()
-  for (const [name, { url = '/', take }] of Object.entries(SHOTS)) {
+  for (const [name, { url = '/', rooms = ROOMS, take }] of Object.entries(SHOTS)) {
     if (names.length > 0 && !names.includes(name)) continue
     const context = await prepare(await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY, locale: 'en-US' }))
     const page = await context.newPage()
     try {
-      await page.goto(`${server.url}${url}${url.includes('?') ? '&' : '?'}${ROOMS}`)
+      await page.goto(`${server.url}${url}${url.includes('?') ? '&' : '?'}wings=${rooms}`)
       await page.evaluate(() => document.fonts.ready)
       await rest(page)
       const box = await take(page)

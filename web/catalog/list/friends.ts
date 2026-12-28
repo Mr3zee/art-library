@@ -2,7 +2,7 @@ import { clicked, goTo, inTurn, press, pressed, rest, word } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
-const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'both' } as const
+const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'books' } as const
 /** The rubber takes a tick away, and the pen writes it again. The held clock moves them only with a step, and the stand doesn't know when they end. */
 const rubAndWrite: WorldElement['motions'][number]['play'] = async (page, step) => {
   const box = page.locator('.address-book').getByRole('switch', { name: 'Your reviews' })
@@ -20,7 +20,7 @@ const rubAndWrite: WorldElement['motions'][number]['play'] = async (page, step) 
   await until(() => !(document.querySelector('[data-box="reviews"]')?.getAnimations({ subtree: true }) ?? []).some(({ playState }) => playState === 'running' || playState === 'paused'))
 }
 const openAddressBook: Drive = async (page) => {
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
 }
 /** Presses a letter at the edge of the pages. */
@@ -44,10 +44,10 @@ const openedLetter: Drive = async (page) => {
   while (await isUnopened()) await inTurn(pressed('letters'), word('Put it back', '.letter-text'))(page)
 }
 
-/** The things and the papers for friends. The two rooms have the same ones. */
+/** The things and the papers for friends in the book room, and the door of a visit, which both rooms have. */
 export const FRIENDS: readonly WorldElement[] = [
   {
-    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }, { name: 'Of the films, without a chute', url: '/?friends=1&room=films', near: [0.5, 0.5] }], motions: [],
+    ...FLAT, id: 'friends-rack', name: 'Brass rack with the chute for the letters', files: ['world/objects/FriendsRack.ts'], url: HOME, parts: ['objects.friendsRack', 'piece:bookcase'], fit: ['objects.friendsRack'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'With the chute', near: [0.4, 0.85] }], motions: [],
   },
   {
     ...FLAT, id: 'friends-letters', name: 'Letters in the brass rack', files: ['world/objects/Letters.ts', 'world/objects/envelopeForm.ts', 'world/friends/Envelope3D.ts'], url: '/?friends=1', parts: ['objects.letters', 'objects.friendsRack', 'piece:bookcase'], fit: ['objects.letters'], context: 'The rack and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
@@ -59,9 +59,9 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/objects/BoundBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
-    states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Of the films', url: '/?friends=1&room=films' }],
+    states: [{ name: 'Shut', near: [0.5, 0.3] }],
     motions: [
-      { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'address-book') },
+      { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'friends') },
       { name: 'Goes back', how: 'Press "Put away".', papers: ['.address-book'], before: openAddressBook, play: word('Put away', '.address-book') },
     ],
   },
@@ -98,19 +98,19 @@ export const FRIENDS: readonly WorldElement[] = [
     } }],
   },
   {
-    ...FLAT, id: 'friends-clasp-slip', isWide: true, name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
+    ...FLAT, room: 'both', id: 'friends-clasp-slip', isWide: true, name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('friends') }], motions: [],
   },
   {
-    ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
+    ...FLAT, room: 'both', id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
     states: [{ name: 'In front of the room', parts: ['extras.door', 'piece:floor'], fit: ['extras.door'], near: [0.05, 0.3], go: nobodyAnswers }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', parts: ['extras.door', ...BOOK, 'paper:.friend-card'], papers: ['.door-card', '.door-note', '.address-book', '.friend-card'], before: cardOf('M', 'mila@'), play: word('Visit', '.friend-card') }],
   },
   {
-    ...FLAT, id: 'visit-door-note', name: 'Card and note on the door', files: ['world/visit/DoorPapers.tsx', 'world/visit/fitText.ts'], url: HOME, zone: 'Visit', parts: ['extras.door.note', 'extras.door.card', 'extras.door.holder'], papers: ['.door-note', '.door-card'],
+    ...FLAT, room: 'both', id: 'visit-door-note', name: 'Card and note on the door', files: ['world/visit/DoorPapers.tsx', 'world/visit/fitText.ts'], url: HOME, zone: 'Visit', parts: ['extras.door.note', 'extras.door.card', 'extras.door.holder'], papers: ['.door-note', '.door-card'],
     states: [{ name: 'Nobody answers', near: [0.4, 0.6], go: nobodyAnswers }], motions: [],
   },
   {
-    ...FLAT, id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card', 'piece:bookcase'], fit: ['extras.name card'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
+    ...FLAT, room: 'both', id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card', 'piece:bookcase'], fit: ['extras.name card'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
   },
 ]
 

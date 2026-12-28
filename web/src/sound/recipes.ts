@@ -29,6 +29,7 @@ export type SoundName =
   | 'plunge'
   | 'bell'
   | 'door'
+  | 'cartridge'
 
 /** Where a sound goes, and when it starts. */
 interface Stage {
@@ -195,6 +196,13 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
     rub(stage, { from: 92, to: 150, sharpness: 1.2, attack: 0.3, release: 0.75, gain: 0.5 })
     rub(stage, { from: 260, to: 380, attack: 0.35, release: 0.6, gain: 0.14 })
     for (let wheel = 0; wheel < 4; wheel++) knock(stage, { at: 0.22 + wheel * 0.17 + around(0, 0.02), frequency: around(150, 16), release: 0.03, gain: 0.07 })
+  },
+  /** The catch of the slot takes a cartridge: it slides in, and a plastic case clicks against a spring. */
+  cartridge: (stage) => {
+    rub(stage, { from: 560, to: 700, attack: 0.01, release: 0.05, gain: 0.2 })
+    knock(stage, { at: 0.03, frequency: around(240, 14), release: 0.035, gain: 0.34 })
+    rub(stage, { at: 0.03, from: around(1300, 100), sharpness: 4, attack: 0.001, release: 0.014, gain: 0.3 })
+    knock(stage, { at: 0.1, frequency: around(170, 10), release: 0.04, gain: 0.14 })
   },
   /** Two dull pushes against the post of the cart. */
   refusal: (stage) => {

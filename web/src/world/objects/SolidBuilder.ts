@@ -98,6 +98,16 @@ export interface SolidPart {
   back?: number
   /** The object that the piece belongs to, if another object draws it. */
   owner?: string
+  /** A frame. Things go through it, and its box is full, so the collision check leaves it out. */
+  isHollow?: true
+  /** A flat case with a paper in it. For the collision check, only its two broad sides are solid, and each one is so thick. */
+  wall?: number
+}
+
+/** Marks a geometry that is a frame, see `SolidPart`. */
+export function hollow(geometry: BufferGeometry): BufferGeometry {
+  geometry.userData['isHollow'] = true
+  return geometry
 }
 
 /**
@@ -141,8 +151,8 @@ export class SolidBuilder {
     this.closePart(start)
   }
 
-  private closePart(start: number, back?: number) {
-    this.parts.push({ start, end: this.positions.length / 3, ...(back === undefined ? {} : { back }) })
+  private closePart(start: number, back?: number, isHollow = false) {
+    this.parts.push({ start, end: this.positions.length / 3, ...(back === undefined ? {} : { back }), ...(isHollow && { isHollow }) })
   }
 
   block(block: Block): this {
@@ -356,7 +366,7 @@ export class SolidBuilder {
     for (let index = 0; index < (order?.count ?? position.count); index++) {
       this.indices.push(start + (order ? order.getX(index) : index))
     }
-    this.closePart(start)
+    this.closePart(start, undefined, geometry.userData['isHollow'] === true)
     source.dispose()
     form.dispose()
   }

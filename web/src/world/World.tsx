@@ -73,6 +73,7 @@ import { useScreen, useSettledRatio } from './useScreen.ts'
 import type { FriendsHandle } from './friends/FriendsDescription.ts'
 import type { LetterHandle } from './friends/LetterPaper.tsx'
 import { ClaspSlip } from './friends/ClaspSlip.tsx'
+import { plainFriends } from './friends/book.ts'
 import { useFriends } from './friends/useFriends.ts'
 import { OpenLetter } from './friends/OpenLetter.tsx'
 import { useLetters } from './friends/useLetters.ts'
@@ -194,19 +195,20 @@ export default function World() {
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
+  const { Papers: FriendsPapers, papers: friendsScript } = hasScene ? description.friends : plainFriends
   const friends = useFriends({
-    papers: description.friends.papers,
+    papers: friendsScript,
     hasScene,
-    isAway: isSignedOut || visit.isActive,
+    isAway: isSignedOut || (visit.isActive && !visit.sign),
     clearRoom: () => {
       catalog.close()
       oldLabels.close()
       if (shelves.draft) shelvesModel.cancelLabel()
     },
     giveBack: () => {
-      focus.giveBack('address-book')
+      focus.giveBack('friends')
     },
-    visit: visit.start,
+    visit,
   })
   const friendsPapers = useRef<FriendsHandle>(null)
   const letterPaper = useRef<LetterHandle>(null)
@@ -287,7 +289,6 @@ export default function World() {
   /** The room with the columns of the rooms beside it. */
   const roomInRow = useMemo(() => withWays(room, way.ways), [room, way.ways])
   const { isKeeper } = desk
-  const { friends: { papers: friendsScript, Papers: FriendsPapers } } = description
   const late = useMemo(() => [friendsScript, ...(isKeeper ? [keeperScript] : []), ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [friendsScript, neighbors, isFilm, isKeeper])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
@@ -451,7 +452,7 @@ export default function World() {
         catalog.drawerState.toggle(index)
       },
     },
-    friends: { isOpen: friends.isOpen, isClasped: friends.isClasped, open: friends.open },
+    friends,
     letters: { waiting: letters.waiting, isOpen: letters.isOpen, open: letters.open },
     way, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
@@ -626,7 +627,8 @@ export default function World() {
     focus.giveBack(name)
     return true
   }
-  useVisitManners({ isVisiting, isFriendRoom, pointer, focus, closeOwn })
+  // While the television set has the wait, it stays in front of the reader.
+  useVisitManners({ isVisiting: isVisiting && !visit.sign, isFriendRoom, pointer, focus, closeOwn })
 
   const escape = (): boolean => {
     if (isVisiting && isBlocked) visit.goHome()
@@ -887,6 +889,7 @@ export default function World() {
       {keeper.pages}
       <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={friends} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
       <ClaspSlip
+        isAtSet={engine?.objects.friendsSet !== undefined}
         engine={hasScene ? engine : null}
         isOpen={friends.hasSlip || letters.hasSlip}
         screen={screen}
@@ -926,7 +929,7 @@ export default function World() {
       <ProblemSlip
         engine={hasScene ? engine : null}
         // At the desk and with the letters, the slip waits below the window. A letter itself can only fail with its boxes.
-        problem={isAtDesk || isOut || isVisiting || (letters.isThere && !problem?.isForLetters) ? null : problem}
+        problem={isAtDesk || isOut || isVisiting || (friends.isThere && engine?.objects.friendsSet !== undefined) || (letters.isThere && !problem?.isForLetters) ? null : problem}
         rect={slipArea ? slipRect(slipArea.width, slipArea.height, { bookRight: null, crate: null, canPan: false }) : slipRect(screen.width, screen.height, slipPlace)}
         onAgain={answers.tryAgain}
         onLeave={answers.leave}

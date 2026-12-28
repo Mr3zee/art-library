@@ -133,6 +133,30 @@ The address book has the page "Only for you" after the card "What friends see". 
 
 When you close your room for friends, the list stays. The books in it stay hidden when you open the room again.
 
+## The television {objects: Television set for friends}
+
+The room of the films has a small television in place of the address book. It stands on the cabinet, with a rack of cartridges beside it. Both show the same friends.
+
+![A walnut television with a dark glass, and beside it a rack with ten cartridges. Each cartridge has a name, the first one says You, and the last one says New.](television.webp "The television with the cartridges of the friends")
+
+Press the television to go near. Each friend has a cartridge with the name on it. "You" is the first one, and "+ New" is the last one.
+
+- Type a letter to go to a name. The arrow keys go from cartridge to cartridge, and the small brass wheel moves the row.
+- Press a cartridge to take it. It has the words of the card in the address book: "Visit", "Remove", and "Block".
+- Escape, or a press beside the cartridge, puts it back, and then you leave the television.
+
+| To do this | Use |
+|---|---|
+| Visit a friend | "Visit". The cartridge goes into the television. When your friend's library answers, the door comes. When it doesn't, the glass has snow and the reason. Press the cartridge to try again. |
+| Add a friend with an address | "+ New". Write the address, press "Turn it over", and then "Send the request". |
+| Give an invite link to one person | "+ New" and "Invite". The invite stands in the row until it ends. "Take it back" stops its link. |
+| Take a request back | The cartridge in pencil, "Rub it out", and then "Rub it all out". |
+| Remove or block a friend | "Remove" or "Block", and then "Pull again". The first pull changes nothing. |
+| Choose what friends see | "You" and "What friends see". The paper stands out of the cartridge until you answer its question. |
+| See what you hide, or remove a block | "You", and then "Only for you" or "Not welcome". |
+
+Your letters are only in the room of the books.
+
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
 When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. The flap of a letter that you didn't open yet is shut. After you open it, the flap stands a little open.

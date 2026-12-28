@@ -132,7 +132,7 @@ curl --cookie "$cookies" --json '{"list": "ALLOW", "domain": "library.example.or
 
 Run the self-test again. Now `DOCUMENT` must be `OK` too. At the end, [sign out](accounts.md#sign-out).
 
-Your readers can now add friends of other libraries with the address book in the room. See [Friends](../use/friends.md#the-address-book).
+Your readers can now add friends of other libraries with the address book or the television set in the room. See [Friends](../use/friends.md#the-address-book).
 
 ## Allow only your own certificates
 

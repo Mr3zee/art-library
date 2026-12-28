@@ -11,6 +11,8 @@ export interface FriendsLinks {
   canLeave: () => boolean
   /** Nothing moves, and nobody looks at the friends. New letters can come. */
   isCalm: () => boolean
+  /** How near the camera is to the object, from 0 to 1. */
+  nearShare: () => number
 }
 
 /** What the engine knows about the object for friends of a room, whatever it looks like: an address book, or a television set. */

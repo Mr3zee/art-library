@@ -318,6 +318,8 @@ export const tokenSchema = {
   'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */
   'motion.wheel': spring,
+  /** The spring behind the slot of the television gives way, and it holds the cartridge. */
+  'motion.catch': spring,
   'motion.turn': number('ms', 200, 1500),
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),

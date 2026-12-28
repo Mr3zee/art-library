@@ -4,7 +4,7 @@ import { announced, openWithoutScene, test } from './room.ts'
 /** Without WebGL, each room shows the friends as plain pages. No function is missing there. */
 const ROOMS = ['books', 'films'] as const
 
-const rack = (page: Page) => page.locator('[data-object="address-book"]')
+const rack = (page: Page) => page.locator('[data-object="friends"]')
 const book = (page: Page) => page.locator('.address-book')
 const cardOn = (page: Page, address: string) => book(page).locator('.book-card[data-card]:not([data-empty])').filter({ hasText: address })
 const inHand = (page: Page) => page.locator('.friend-card:not([inert])')

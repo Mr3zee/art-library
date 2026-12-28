@@ -3,6 +3,7 @@ import type { Box3, Group } from 'three'
 import type { ItemKind } from '../books/itemKind.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
+import type { FriendsState } from '../friends/FriendsState.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
@@ -106,7 +107,7 @@ export interface RoomState {
   crate: CrateControls
   desk: DeskControls
   /** The object for friends. */
-  friends: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
+  friends: FriendsState
   /** The letters in the rack, the front one first. */
   letters: { waiting: readonly WaitingLetter[]; isOpen: boolean; open: () => void }
   way: WayControls

@@ -14,12 +14,12 @@ const Z = POCKET_CARD_Z
 const build = (materials: Materials) => createPaperSheet(materials, SIZE.width / UNIT, SIZE.height / UNIT)
 
 /** The slip at the closed clasp: the friends didn't load. */
-export function ClaspSlip({ engine, isOpen, screen, onAgain, onLeave }: { engine: Engine | null; isOpen: boolean; screen: { width: number; height: number }; onAgain: () => void; onLeave: () => void }) {
+export function ClaspSlip({ engine, isAtSet, isOpen, screen, onAgain, onLeave }: { engine: Engine | null; /** The room has the television set and not the address book. */ isAtSet: boolean; isOpen: boolean; screen: { width: number; height: number }; onAgain: () => void; onLeave: () => void }) {
   const rect = { ...SIZE, left: Math.round((screen.width - SIZE.width) / 2), top: Math.round(screen.height * 0.2) }
   return (
     <PaperLayer engine={engine} className="slip clasp-slip" isOpen={isOpen} rect={rect} unit={UNIT} z={Z} home={() => ({ ...fromHand(rect)(), z: Z })} build={build}>
-      <div className="slip-text" role="group" aria-label={t('friends.clasp.spoken')}>
-        <p role="alert">{t('friends.clasp.text')}</p>
+      <div className="slip-text" role="group" aria-label={t(isAtSet ? 'friends.set.clasp.spoken' : 'friends.clasp.spoken')}>
+        <p role="alert">{t(isAtSet ? 'friends.set.clasp.text' : 'friends.clasp.text')}</p>
         <div className="slip-actions">
           <button type="button" className="paper-word" autoFocus onClick={onAgain}>{t('friends.clasp.again')}</button>
           <button type="button" className="paper-word" data-quiet onClick={onLeave}>{t('friends.clasp.leave')}</button>

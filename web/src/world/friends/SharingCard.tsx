@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { say, t } from '../../texts/texts.ts'
 import { alwaysSeen, datesOf, progressOf, roomWord } from './roomWords.ts'
+import { useCardTexts } from './holder.ts'
 import { InkBox, type Box } from './InkBox.tsx'
 import { useInk } from './inkRubber.ts'
 import type { FriendsState } from './FriendsState.ts'
@@ -41,6 +42,7 @@ interface SharingCardProps extends SharingProps {
 
 /** The printed form: the boxes for the facts, and one box for each room. It is the same for all friends. */
 export function SharingCard({ sharing, model, part, hasFriends, announce }: SharingCardProps) {
+  const tell = useCardTexts()
   const { isLoaded, failure, isSaving, wings } = sharing
   const boxes = useRef<HTMLDivElement>(null)
   const count = wings.length
@@ -76,7 +78,7 @@ export function SharingCard({ sharing, model, part, hasFriends, announce }: Shar
       )}
       {!isLoaded && hasFacts && (
         <p className="book-pencil">
-          {say(failure) ?? t('friends.sharing.loading')}{' '}
+          {say(failure) ?? tell('friends.sharing.loading')}{' '}
           {failure && <button type="button" className="paper-word" onClick={() => { model.refresh() }}>{t('friends.sharing.again')}</button>}
         </p>
       )}
@@ -91,6 +93,7 @@ function Question({ sharing, model, hasFriends, onEnd }: SharingProps & { hasFri
   const isThere = useInk(mustReview, root)
   const isAnswered = !mustReview
   /** The question was on the card, so its answer is news. */
+  const tell = useCardTexts()
   const isAsked = useRef(false)
   const latestEnd = useRef(onEnd)
   useEffect(() => {
@@ -111,7 +114,7 @@ function Question({ sharing, model, hasFriends, onEnd }: SharingProps & { hasFri
     <div ref={root} className="book-pencil sharing-question" inert={isAnswered}>
       <p>{t('friends.sharing.before', { friends: !hasFriends ? 'other' : wings.length > 1 ? 'rooms' : 'room', boxes: boxesOf({ sharing, model }).length })}</p>
       <p>
-        {t('friends.sharing.review', { count: reviewCount })}{' '}
+        {tell('friends.sharing.review', { count: reviewCount })}{' '}
         <button type="button" className="paper-word" onClick={() => { model.confirm() }}>{t('friends.sharing.confirm')}</button>
       </p>
     </div>

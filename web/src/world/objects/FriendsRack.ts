@@ -69,8 +69,7 @@ export class FriendsRack implements Body {
   readonly hotspot: Hotspot
   onMove: () => void = () => undefined
 
-  /** @param hasChute letters come down into this rack */
-  constructor({ materials, room }: BodyParts, hasChute: boolean) {
+  constructor({ materials, room }: BodyParts) {
     const { left, right, book, letters } = planRack(room)
     const { top } = room.bookcase
     const brass = new SolidBuilder()
@@ -99,7 +98,7 @@ export class FriendsRack implements Body {
     for (const depth of [z.back, z.front]) addWire(brass, [[first, rail, depth], [last, rail, depth]], ROD.radius)
     addSolder(small, [...posts.flatMap((x): [number, number, number][] => [[x, rail, z.back], [x, rail, z.front], [x, side, z.back]]), [middle, arch, z.back]], ROD.solder)
     const casters: Box3[] = []
-    if (hasChute) casters.push(addChute(brass, small, top, letters))
+    casters.push(addChute(brass, small, top, letters))
     const wires = brass.build()
     for (const box of boxesOf(wires)) {
       const size = box.getSize(new Vector3())
@@ -241,12 +240,13 @@ function pressedSheet(x: number, y: number, width: number, height: number, joint
   return geometry
 }
 
-const rack = (hasChute: boolean) => defineObject({
-  create: (parts) => new FriendsRack(parts, hasChute),
+/** The rack for the address book and the letters. */
+export const friendsRack = defineObject({
+  create: (parts) => new FriendsRack(parts),
   describe: (body, { friends }) => [
     {
       role: 'button',
-      name: 'address-book',
+      name: 'friends',
       label: t('friends.book.spoken'),
       isExpanded: friends.isOpen,
       hotspot: () => body?.hotspot ?? null,
@@ -254,7 +254,3 @@ const rack = (hasChute: boolean) => defineObject({
     },
   ],
 })
-
-export const friendsRack = rack(false)
-/** For a room with the role `letters`. */
-export const letterRack = rack(true)

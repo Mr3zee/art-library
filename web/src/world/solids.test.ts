@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry } from 'three'
+import type { SolidPart } from './objects/SolidBuilder.ts'
 import { BENT, type BentSheet } from './solidMarks.ts'
 import { box, depthBetween, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
 
@@ -73,4 +74,15 @@ void test('a sheet that is on the other side of another one went through it', ()
   assert.ok(passage(sheet(20), sheet(-20), still, still))
   assert.equal(passage(sheet(20), sheet(5), still, still), null, 'It stops in front of the other one.')
   assert.equal(passage(sheet(20, 200), sheet(-20, 200), still, still), null, 'It goes past the edge of the other one.')
+})
+
+void test('a paper goes in and out between the broad sides of its case, and it touches the case when it goes through a side', () => {
+  const form = new BoxGeometry(14, 52, 62)
+  const paperAt = (x: number) => box(place(x), [-0.1, -20, -25], [0.1, 20, 60])
+  const depths = (x: number) => piecesOf(form).map((piece) => depthBetween(solidOf(place(0), piece), paperAt(x)))
+  assert.ok(depths(0).some((depth) => depth > 0), 'A full case has no space for a paper.')
+  form.userData['parts'] = [{ start: 0, end: form.getAttribute('position').count, wall: 2 }] satisfies SolidPart[]
+  assert.equal(piecesOf(form).length, 2)
+  assert.ok(depths(0).every((depth) => depth < 0))
+  for (const x of [-6, 6]) assert.ok(depths(x).some((depth) => depth > 0), `The paper is in a side at ${String(x)}.`)
 })

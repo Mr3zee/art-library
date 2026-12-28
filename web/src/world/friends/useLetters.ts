@@ -134,7 +134,7 @@ export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack,
 
   /** The next letter of the rack, or the address book when there is none. */
   const focusAfter = () => {
-    giveBack(order.some((id) => id !== heldId && ids.includes(id)) ? 'letters' : 'address-book')
+    giveBack(order.some((id) => id !== heldId && ids.includes(id)) ? 'letters' : 'friends')
   }
   return {
     view,

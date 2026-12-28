@@ -63,5 +63,44 @@
   "handTape": {
     "ground": "#ff9f63",
     "ink": "#160702"
+  },
+  "cartridge": {
+    "cases": {
+      "teal": "#2c6f70",
+      "amber": "#c98a2c",
+      "rust": "#a63a12",
+      "violet": "#6b4a7a",
+      "moss": "#4f6b3a",
+      "blue": "#2f4f7f",
+      "walnut": "#8c5a34",
+      "wine": "#7d2f45"
+    },
+    "reel": "#b9a77f",
+    "ring": "#cdbb93",
+    "pale": "#ecdfc0",
+    "mailer": "#c9a66b",
+    "label": "#f7eedb",
+    "grayLabel": "#c9c4b6",
+    "ink": "#2a1c12",
+    "pencil": "#6b6457",
+    "band": "#dd4f14",
+    "noBand": "#d6caae",
+    "lampOff": "#5b2c12",
+    "lampOn": "#ffb648"
+  },
+  "tube": {
+    "glass": "#121918",
+    "beam": "#eef6f2",
+    "wall": "#27506e",
+    "floor": "#17303f",
+    "wood": "#5b4334",
+    "inside": "#1b2530",
+    "door": "#7a5a41",
+    "lamp": "rgba(255,214,150,0.75)",
+    "noLamp": "rgba(255,214,150,0)",
+    "words": "#f4ead2",
+    "band": "rgba(12,18,20,0.82)",
+    "haze": "rgba(27,50,74,0.34)",
+    "scan": "rgba(0,10,20,0.14)"
   }
 }

@@ -19,7 +19,7 @@ import type { WaySigns } from './WaySigns.ts'
 import type { WheelObject } from './WheelObject.ts'
 import type { WheelSign } from './WheelSign.ts'
 
-/** The parts of the object for friends. Each form has its own ones, see `FriendsDescription`. */
+/** The parts of the object for friends. Each form has its own ones, see `FriendsDescription`. A room with a form of its own adds the parts to this interface. */
 export interface FriendsBodies {
   friendsRack?: Public<FriendsRack>
   addressBook?: Public<AddressBook>

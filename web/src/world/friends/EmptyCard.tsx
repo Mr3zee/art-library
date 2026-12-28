@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Rect } from '../papers/rect.ts'
-import { CardInHand, type CardHandle } from './CardInHand.tsx'
-import { placeCard } from './cardPlace.ts'
+import type { CardHandle } from './CardInHand.tsx'
+import { HolderContext, useCardMessages, useCardTexts } from './holder.ts'
 import { progressOf, seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
 import type { FriendsState } from './FriendsState.ts'
@@ -17,6 +17,8 @@ interface EmptyCardProps {
   isOpen: boolean
   onSend: () => void
   onPutBack: () => void
+  /** The same blank can become an invite for one person. The address book has its own cards for them. `null`: no more links are possible. */
+  onInvite?: (() => void) | null
   onGone: () => void
   announce: (text: string) => void
 }
@@ -29,8 +31,9 @@ const FIFTH = 28
  * The empty card. The reader writes an address or an invite link on its front. The back has the complete address and what the friend will see. Only
  * the word on the back sends something.
  */
-export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onGone, announce }: EmptyCardProps) {
+export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onInvite, onGone, announce }: EmptyCardProps) {
   const { draft } = book.friends
+  const holder = useContext(HolderContext)
   const card = useRef<CardHandle>(null)
   // The card keeps its size while it is out.
   const [size] = useState({ width: SIZE.width, height: SIZE.height + (progressOf(book.sharing.wings) === null ? 0 : FIFTH) })
@@ -48,9 +51,9 @@ export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onGon
   }, [isBack, wantsBack])
   const side = { book, draft: shown, onPutBack, announce }
   return (
-    <CardInHand ref={card} engine={engine} label={t('friends.new.title')} place={placeCard(slot, size)} slot={slot} isOpen={isOpen} focusKey={String(isBack)} onGone={onGone}>
-      {isBack ? <Back {...side} onSend={onSend} /> : <Front {...side} />}
-    </CardInHand>
+    <holder.Thing ref={card} engine={engine} label={t('friends.new.title')} place={holder.place(slot, size)} slot={slot} isOpen={isOpen} focusKey={String(isBack)} onGone={onGone}>
+      {isBack ? <Back {...side} onSend={onSend} /> : <Front {...side} {...(onInvite !== undefined && { onInvite })} />}
+    </holder.Thing>
   )
 }
 
@@ -58,7 +61,9 @@ interface SideProps extends Pick<EmptyCardProps, 'book' | 'onPutBack' | 'announc
   draft: FriendsState['friends']['draft']
 }
 
-function Front({ book, draft, onPutBack, announce }: SideProps) {
+function Front({ book, draft, onPutBack, onInvite, announce }: SideProps & Pick<EmptyCardProps, 'onInvite'>) {
+  const tell = useCardTexts()
+  const messageOf = useCardMessages()
   const { friends, friendsModel } = book
   const isAlone = !friends.otherInstancesAllowed
   const noteId = useId()
@@ -100,10 +105,12 @@ function Front({ book, draft, onPutBack, announce }: SideProps) {
         />
       </label>
       <p id={noteId} className="friend-note" data-problem={problem !== null}>
-        {problem ?? t(isAlone ? 'friends.new.hint.alone' : 'friends.new.hint')}
+        {problem ?? tell(isAlone ? 'friends.new.hint.alone' : 'friends.new.hint')}
       </p>
+      {onInvite === null && <p className="friend-note">{messageOf(book.invites.limitReason)}</p>}
       <div className="friend-ways">
-        <button type="submit" className="paper-word">{t('friends.new.turn')}</button>
+        <button type="submit" className="paper-word">{tell('friends.new.turn')}</button>
+        {onInvite && <button type="button" className="paper-word" onClick={onInvite}>{t('friends.set.new.invite')}</button>}
         <button type="button" className="paper-word" data-quiet onClick={onPutBack}>{t('friends.card.put-back')}</button>
       </div>
     </form>
@@ -111,9 +118,11 @@ function Front({ book, draft, onPutBack, announce }: SideProps) {
 }
 
 function Back({ book, draft, onSend, onPutBack, announce }: SideProps & { onSend: () => void }) {
+  const tell = useCardTexts()
   const { friends, friendsModel, sharing, sharingModel } = book
   const { recipient, foreignOrigin } = draft
-  const problem = say(friends.problem?.message)
+  const messageOf = useCardMessages()
+  const problem = messageOf(friends.problem?.message)
   useEffect(() => {
     if (problem !== null) announce(problem)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,12 +132,12 @@ function Back({ book, draft, onSend, onPutBack, announce }: SideProps & { onSend
       <p className="friend-address friend-to">{recipient}</p>
       <div className="friend-says">
         {problem !== null && <p className="friend-note" data-problem>{problem}</p>}
-        {foreignOrigin != null && <p className="friend-note">{t('friends.new.origin', { origin: foreignOrigin, own: window.location.origin })}</p>}
+        {foreignOrigin != null && <p className="friend-note">{tell('friends.new.origin', { origin: foreignOrigin, own: window.location.origin })}</p>}
         <p>{t('friends.new.back.text', { rooms: seenRooms(sharing) })}</p>
         {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
       </div>
       <div className="friend-ways">
-        <button type="button" className="paper-word" onClick={onSend}>{t('friends.new.send')}</button>
+        <button type="button" className="paper-word" onClick={onSend}>{tell('friends.new.send')}</button>
         <button type="button" className="paper-word" onClick={() => { friendsModel.changeRecipient() }}>{t('friends.new.change')}</button>
         <button type="button" className="paper-word" data-quiet onClick={onPutBack}>{t('friends.card.put-back')}</button>
       </div>

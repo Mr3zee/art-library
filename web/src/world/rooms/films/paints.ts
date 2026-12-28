@@ -1,8 +1,8 @@
-import { Vector2, type Material } from 'three'
+import { DoubleSide, Vector2, type Material } from 'three'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import type { Materials, SharedMaterials } from '../../materials/materials.ts'
 import { paintNamed } from '../../materials/paintNamed.ts'
-import { createSolidMaterial } from '../../materials/solidMaterial.ts'
+import { createSolidMaterial, type NightUniforms } from '../../materials/solidMaterial.ts'
 import type { PaintLook } from '../RoomDescription.ts'
 
 /** The color of the hand: the thing that the reader presses or pulls has it, and nothing else. */
@@ -46,12 +46,33 @@ export const PAINTS = {
   glass: { color: colors.glass, metalness: 0.75, roughness: 0.06 },
   /** The threads of the cloth in front of the loudspeaker, see `weave`, and its rubber feet. */
   grille: { color: colors.grille, metalness: 0, roughness: 0.7 },
+  /** The cartridges, their labels, and the plates of the rack: one picture has all their colors and names. */
+  print: ({ surfaces: { paper }, night }: SharedMaterials) => {
+    /** The labels get the light of a paper when the reader comes near, and the cases keep the light of the room. */
+    const near = { value: 0 }
+    const labelLight: NightUniforms = {
+      uNight: { get value() { return night.uNight.value * near.value } },
+      uNightPage: night.uNightPage,
+      uDayPage: { get value() { return night.uDayPage.value * near.value } },
+      uOwnLight: near,
+    }
+    return Object.assign(
+      createSolidMaterial({ color: 'white', roughness: 0.4, side: DoubleSide, normalMap: paper.normal, normalScale: new Vector2(0.08, 0.08) }, { hasPictures: true, isPaperOpaque: true, tile: paper.tile, night: labelLight }),
+      { near },
+    )
+  },
 } as const satisfies Record<string, PaintLook | ((shared: SharedMaterials) => Material)>
 
 type Paint = keyof typeof PAINTS
 
 /** The paints of this room among the materials of the engine. */
 export const paintOf = (materials: Pick<Materials, 'paints'>, name: Paint): Material => paintNamed(materials, name)
+
+/** How near the reader is to a material whose papers get more light then. */
+export function nearOf(material: Material): { value: number } {
+  if (!('near' in material)) throw new Error('This paint has the same light at each distance.')
+  return material.near as { value: number }
+}
 
 /** Embossed tape: the letters are white where the tool stretched it. */
 export const TAPE = { ...colors.tape, roughness: 0.52 }

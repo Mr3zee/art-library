@@ -187,6 +187,8 @@ export class Engine {
   private isGapMarked = false
   private density = 0
   private nearTimes = 1
+  /** The last near view was the one of the friends. */
+  private isAtFriends = false
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
   private onPrepared: (share: number) => void = () => undefined
@@ -455,6 +457,7 @@ export class Engine {
       project: (x, y, z) => this.project(x, y, z),
       // The way of the things goes through the lanes of the books and through the place of the cards.
       canLeave: () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null,
+      nearShare: () => (this.isAtFriends ? this.rig.nearShare : 0),
       // After a sign-out, the letters go also while the reader is at the desk.
       isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
     })
@@ -753,6 +756,7 @@ export class Engine {
       return
     }
     if (!this.framing) return
+    this.isAtFriends = false
     // The texts of the near things get their pixels before the camera starts. From far, they look the same as before.
     this.printNear(NEAR_TEXT)
     const { innerWidth: width, innerHeight: height } = window
@@ -762,6 +766,18 @@ export class Engine {
     const middle = y + viewOn(view, at.y)
     const rise = riseOver(distance, z, middle - this.room.floor, y + oldLabels.bottom - this.room.floor)
     this.rig.goNear({ x: x + besideHook(at.x, width / view.scale), y: middle, height: (distance + z) * 2 * LENS, rise, shift: -rise / distance / LENS })
+  }
+
+  /** Goes near to the object for friends, or back. @param view the middle of the view from the right end of the top of the bookcase, and the pixels for one millimeter at its depth */
+  lookAtFriends(view: { x: number; y: number; z: number; scale: number } | null) {
+    if (view === null) {
+      this.rig.goNear(null)
+      return
+    }
+    this.isAtFriends = true
+    const { right, top } = this.room.bookcase
+    const distance = window.innerHeight / 2 / LENS / view.scale
+    this.rig.goNear({ x: right + view.x, y: top + view.y, height: (distance + view.z) * 2 * LENS, rise: 0, shift: 0 })
   }
 
   /** The reader is at the usual place again, so the names on the wall give their extra pixels back. */

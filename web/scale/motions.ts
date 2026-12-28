@@ -147,7 +147,7 @@ export const MOTIONS: readonly Motion[] = [
   {
     name: 'address book',
     prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
-    start: async (page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) },
+    start: async (page) => { await press(page, 'friends'); await page.waitForFunction(() => window.room.addressBook.isStill) },
   },
   { name: 'address book away', start: (page) => page.keyboard.press('Escape') },
   // The library of the films is small, so the way back is the last motion.

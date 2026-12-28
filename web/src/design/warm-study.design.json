@@ -226,6 +226,7 @@
     "motion.tuck": { "duration": 0.7, "bounce": 0 },
     "motion.note": { "duration": 1.1, "bounce": 0 },
     "motion.wheel": { "duration": 0.2, "bounce": 0.34 },
+    "motion.catch": { "duration": 0.16, "bounce": 0.45 },
     "motion.swing": { "duration": 0.7, "bounce": 0.5 },
     "motion.turn": 620,
     "motion.open": 720,

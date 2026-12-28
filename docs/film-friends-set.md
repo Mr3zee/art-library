@@ -1,6 +1,6 @@
 # The television for friends in the film room
 
-Status: a plan. Nothing of it is built. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
+Status: steps 1 and 2 are built, and step 3 waits for answers of the stakeholder. It follows P-238, P-246, P-247, and P-248, on the wall of P-245: in the film room, a walnut television and a rack of film
 cartridges replace the book "Friends".
 
 - Section 1 is for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
@@ -281,7 +281,7 @@ export interface FriendsDescription {
 | `web/src/world/rooms/films/friendsSetPlan.ts` | Places, ways, the near view. No three.js, so Node tests it. |
 | `web/src/world/friends/rackPlan.ts` | The order of the row, the steps of the loop, the letter plate, the far jump |
 | `web/src/world/rooms/films/DrawnFilm.ts` | The strip that a pull draws out |
-| `web/src/world/friends/set/` | The papers: `CartridgeSide`, `FoldedSheet`, `Leaflet`, `Mailer`. A late script `setPapers`. |
+| `web/src/world/rooms/films/set/` | The papers: `CartridgeInHand`, `OwnCartridge`, `Leaflet`, `SetSlip`. The late script is `SetPapers`. |
 | `web/src/world/friends/useFriends.ts` | The logic without a form: what the reader holds, a visit, a letter, the focus |
 
 ### Changed

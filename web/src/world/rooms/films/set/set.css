@@ -1,0 +1,126 @@
+/* The near view of the television set. The 3D scene has the things, and this layer has the buttons on them and the words. */
+.friends-set {
+  position: absolute;
+  inset: 0;
+  font-size: var(--size-address-text);
+  /* Not `hidden`: the browser scrolls such a layer when a field outside of the window gets the focus. */
+  overflow: clip;
+  pointer-events: none;
+}
+
+.friends-set[data-wide='false'] {
+  touch-action: none;
+}
+
+.friends-set-around {
+  position: absolute;
+  inset: 0;
+}
+
+.friends-set[data-open='true'] > :is(.friends-set-around, .cartridge-button),
+.friends-set[data-open='true'] > :not([inert]) > .cartridge-button,
+.friends-set[data-open='true'] :is(.friend-card, .set-slip):not([inert]) {
+  pointer-events: auto;
+}
+
+.cartridge-button {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* A friend in the closed half. The keyboard and a screen reader find it, and its focus brings the row. */
+.cartridge-button[data-away='true'] {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.cartridge-side {
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+/* The size of the letters follows the paper, so the lines are the same in each window. */
+.cartridge-side .friend-card-text {
+  padding: 1.35em 1em 0.6em;
+  font-size: var(--letters);
+  text-align: center;
+}
+
+.cartridge-side .friend-name {
+  font-family: var(--font-print);
+  font-size: 1.7em;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.cartridge-side .friend-ways,
+.leaflet-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2em 1em;
+}
+
+.leaflet-page.book-page {
+  position: static;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.leaflet-page[data-more] {
+  mask-image: linear-gradient(to top, transparent, black 3.2em);
+}
+
+/* A label is lower than a card of the book, so the boxes stand in two columns. */
+.cartridge-side .friend-says {
+  padding-top: 0.45em;
+}
+
+.cartridge-side .friend-says:has(> .ink-box) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0 0.8em;
+}
+
+.cartridge-side .friend-says > p {
+  grid-column: 1 / -1;
+}
+
+.cartridge-side .ink-box {
+  padding: 0.12em 0;
+  font-size: 0.92em;
+  line-height: 1.1;
+}
+
+.cartridge-side .friend-key small {
+  font-size: 1em;
+}
+
+.cartridge-side .friend-ways {
+  gap: 0 0.8em;
+  font-size: 0.94em;
+}
+
+.cartridge-side .friend-line {
+  margin-top: 0.5em;
+}
+
+.cartridge-side .friend-pencil {
+  align-self: center;
+}
+
+.cartridge-side .friend-pencil > p {
+  text-align: center;
+}
+
+.sharing-note {
+  flex: none;
+  margin: 0 0 0.4em;
+}
