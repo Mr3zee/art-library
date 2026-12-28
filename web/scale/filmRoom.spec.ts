@@ -142,10 +142,11 @@ for (const room of ['books', 'films'] as const) {
       const { engine } = window.room
       const near: number[] = []
       engine.root.traverseVisible(({ geometry, material }: Shown) => {
-        if (geometry && material === engine.materials.holder) near.push(geometry.getAttribute('position').count)
+        // The corners after the drawn ones are only for the shadow.
+        if (geometry && material === engine.materials.holder) near.push(Math.min(geometry.drawRange.count, geometry.getIndex()?.count ?? geometry.getAttribute('position').count))
       })
       const own = engine.description.look.label.holder()
-      const count = own.getAttribute('position').count
+      const count = own.getIndex()?.count ?? own.getAttribute('position').count
       own.dispose()
       return { near, count }
     })
