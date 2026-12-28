@@ -1,9 +1,9 @@
 # The porter's trolley for a list of new books
 
-Status: a plan. Nothing of it is built. It follows P-239, P-240, and P-241: a list of new books comes into the room on a porter's trolley, and the reader gives each book its place. It
+Status: a plan. The stakeholder answered its questions on 28 December, see [section 8](#8-the-answers-of-the-stakeholder). It follows P-239 to P-241 and P-266 to P-271: a list of new books comes into the room on a porter's trolley, and the reader gives each book its place. It
 replaces the "delivery crate" of P-072 and P-095.
 
-- Section 1 is for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
+- Section 1 is for the stakeholder.
 - Sections 2 to 7 are for the builders.
 - Build [the lift](lift.md) and the [reading wheel](reading-wheels.md) of the book room first, see [section 7](#7-steps).
 
@@ -49,7 +49,8 @@ A press on the printed label of the trolley ("20 books, 1 of 2") brings the slip
 | Each line without a book | The reader corrects the number and presses "Look again", writes the card by hand, or strikes the line out |
 | "All to the wheel" | Sends the whole list to the wishlist |
 | "All to one shelf" | Asks for the shelf, and sends the whole list there |
-| "Later" | The trolley rolls out. The card stays. |
+| "Bring them back" | After "All to …", until the trolley leaves the room for good: the books come back to the delivery. A book that the reader changed since then stays (P-269). Not for a book in "Give away" (P-283). |
+| "Later" | The trolley rolls out. The card stays, and the next list comes first (P-267). |
 | "Send it back" | Gives up the rest of the list, in two presses |
 
 **"All to the wheel" (P-240):** the books of the first one or two loads go over one by one, each faster than the one before. Then the trolley rolls out. The rest goes to the hidden trays out of the view,
@@ -63,7 +64,7 @@ while the counter on the slip runs down. "All to one shelf" is the same with a s
 | Free | Drawers R–U and V–Z, the lift, the upper left row, the right bay, the levers, "Give away", the wheel | The lift, both rows of the right bay, the upper left row, the levers, "Give away", the wheel |
 
 - It covers them only while the reader unpacks. "Later" or the empty deck ends it.
-- When the reader puts a book on the covered board, or wants a covered drawer with the keyboard, the trolley rolls out first, see [question 3](#8-questions-for-the-stakeholder).
+- When the reader puts a book on the covered board, or wants a covered drawer with the keyboard, the trolley rolls out by itself (P-268). After a book, it comes back. For a drawer, it waits for a press on the card.
 
 ### Special cases
 
@@ -71,8 +72,11 @@ while the counter on the slip runs down. "All to one shelf" is the same with a s
 |---|---|
 | 1 or 2 books | One bundle. The label says "2 books, all here". |
 | 200 books | 15 trips, or "All to …" |
+| All found books have a place, and lines without a book are left | The card stays until the reader corrects these lines or strikes them out (P-281) |
+| The app closes after "All to …" | The books stay where they are, and no card shows. "Bring them back" ends with the next list (P-282). |
 | The catalog found nothing | The card says "Delivery, nothing found". The trolley brings only the slip. |
-| Several lists wait | One card with the sum. The oldest list comes first, see [question 2](#8-questions-for-the-stakeholder). |
+| Several lists wait | One card with the sum. The oldest list comes first, with its own trips and its own slip. "Later" puts it behind the others (P-267). |
+| The reader presses "Stop here" during the search | The search ends, and the card comes with the books that it found. The other lines are on the slip, and "Look again" works for each (P-271). |
 | A book of the list got into the library in another way | It isn't on the trolley. The slip counts it as "here already". |
 | The reader searches for a waiting book in the drawers | The card of the search says "It waits in your delivery". A place on this card takes it out of the delivery, and it comes with the lift. |
 | The app closes in the middle of a trip | Each placed book stays in its place. The others wait. Next time, only the card is there. |
@@ -170,52 +174,66 @@ A waiting book is a **line of a delivery** in `library`. It isn't an item.
 `media-model.md` says that an imported book belongs to `sync` until it has a place. This plan keeps that: a later import can show its entries on the same trolley. For this, the gateway's type `Delivery` has a field `source`, which
 is `LIST` now. The trolley and its view model read only this type.
 
-### The tables, `V19__deliveries.sql`
+### The tables, `V23__deliveries.sql`
 
 | Table | Columns |
 |---|---|
-| `delivery` | `id`, `account_id`, `wing`, `key` (unique for the account), `created_at` |
-| `delivery_line` | `id`, `delivery_id`, `position`, `text` (what the reader wrote, up to 40 characters), `kind`, `record_id` or NULL, `state` |
+| `delivery` | `id`, `account_id`, `wing`, `key` (unique in the wing), `created_at`, `turn` (the order of the lists), `ready` |
+| `delivery_line` | `id`, `delivery_id`, `position`, `text` (what the reader wrote, up to 40 characters), `state`, `kind` and `record_id` or NULL, `item_id` or NULL |
 
 | State of a line | Meaning |
 |---|---|
 | `OPEN` | The catalog didn't answer yet |
 | `FOUND` | It has a record and waits for a place |
 | `NOT_FOUND`, `NOT_AVAILABLE` | No book, or the catalogs didn't answer |
+| `STOPPED` | "Stop here" ended the search before the catalog answered |
 | `TWICE` | An earlier line of a waiting delivery has the same book |
+| `TAKEN` | "All to …" gave it a place, and "Bring them back" can still take it back. `item_id` has the item. |
 
-A line that gets a place, or that the reader strikes out, is deleted. A delivery without lines is deleted. "Here already" isn't stored: the gateway computes it from the library, so it is always right.
-
+- A line that gets a place on its own, or that the reader strikes out, is deleted. A delivery without lines is deleted.
+- **`ready`** is false during the first search (P-271). It becomes true when no line is `OPEN` any more, or with "Stop here", and it never goes back: "Look again" for one line doesn't hide the card. Nothing can be taken from a delivery that isn't ready.
+- "Here already" isn't stored. `Library` in `shared/api` computes it from the items, so it is always right, also after a change of one book.
 - A foreign key to `wing_state` deletes everything with the account.
-- Limit: 2,000 lines for one wing, as `DELIVERY_MAX_LINES`. It only stops a wrong client.
+- Limits: 500 lines for one list, as one search of the catalog, and 2,000 lines for one wing, as `MAX_DELIVERY_LINES`.
+- A record of a line counts as used. So the catalog keeps a waiting book when the account that created its card goes away.
 - No migration of old lists is necessary, because a list lives only in the page today and nothing is shipped (T-148).
 
 ### The calls
 
+All routes begin with `/library/deliveries`.
+
 | Call of `LibraryService` | Gateway | What it does |
 |---|---|---|
-| `CreateDelivery` | `POST /library/deliveries` | Keeps all lines at once, with a key of the client. The same key gives the same delivery. |
-| `SettleDeliveryLines` | `PUT /library/deliveries/{id}/lines` | Writes the results of the catalog, or a corrected text. The gateway checks each record with the catalog, as `POST /library/items` does. |
-| `TakeFromDelivery` | `POST /library/deliveries/{id}/take` | Makes items from 1 to all lines, on a shelf, on the cart, or in the crate. One transaction. |
-| `DropDeliveryLines` | `POST /library/deliveries/{id}/drop` | Strikes out lines, or gives up the list. It has the IDs that the reader saw, as `EmptyCrate`. |
+| `CreateDelivery` | `POST ?wing=BOOKS` | Keeps all lines at once, with a key of the client. The same key gives the same delivery. |
+| `SettleDeliveryLines` | `PUT /{id}/lines` | Writes the results of the catalog, or a corrected text. The gateway checks each record with the catalog, and the answer has the records. |
+| `StopDelivery` | `POST /{id}/stop` | "Stop here": each `OPEN` line becomes `STOPPED`, and the delivery is ready |
+| `PostponeDelivery` | `POST /{id}/later` | "Later": the delivery goes behind the others |
+| `TakeFromDelivery` | `POST /{id}/take` | Makes items from 1 to all lines, on a shelf, on the wishlist, or in the crate. One transaction. With `canComeBack`, the lines stay as `TAKEN`. |
+| `BringBackDelivery` | `POST /{id}/bring-back` | "Bring them back": deletes the items of the `TAKEN` lines, and the lines wait again |
+| `FinishDelivery` | `POST /{id}/finish` | The trolley left for good. The way back ends. A waiting book and a line without a book stay (P-281). |
+| `DropDeliveryLines` | `POST /{id}/drop` | Strikes out lines, or gives up the list. It has the IDs that the reader saw, as `EmptyCrate`. |
 
-- `GetLibraryResponse` and `LibraryChange` get `deliveries`. So the revision of the wing also covers them, and another device sees them as it sees each other change.
-- `TakeFromDelivery` follows the rules of `AddItem`: a shelf gives `NOT_STARTED`, and the cart gives no status. A line whose record is in the library already is skipped, and the answer names it.
-- **Into "Give away":** the new item is `crated` with the status `NOT_STARTED` and without an old shelf. The code reads this as "the old place is gone, and the user chooses" (read in `AccountLibrary.oldPlace`). So it needs no new column.
+- `GetLibraryResponse` and `LibraryChange` get `deliveries`. So the revision of the wing also covers them, and another device sees them as it sees each other change. A change has only the deliveries that changed, and the order of all.
+- `TakeFromDelivery` follows the rules of `AddItem`: a shelf gives `NOT_STARTED`, and the wishlist gives no status. A line whose record is in the library already is skipped, and the answer names it.
+- **Trays:** one book uses `ItemTarget.tray` as today, with a crossing thing or a new tray (P-235, P-242). For "All to the wheel", the client gives a tray for each book, because the server doesn't know widths. These books go behind the last thing of the wheel, so no other thing changes its
+  tray. When the wheel changed since then, the call is refused.
+- **Into "Give away":** the new item is `crated` with the status `NOT_STARTED` and without an old shelf. The code reads this as "the old place is gone, and the user chooses" (read in `AccountLibrary.oldPlace`). So it needs no new column. It has no "Bring them back" (P-283): the reader takes the book out of "Give away".
 - `AddItem` with the record of a waiting line deletes this line in the same transaction.
-- Errors: 409 `DELIVERY_CHANGED` when a line isn't there any more, 409 `DELIVERY_FULL` for the limit, 404 for another account.
+- **A book that the reader changed stays (P-269):** each change of an item deletes its `TAKEN` line. Every call of the library goes through the one function that does this, so no call can forget it. A tidy-up of the shelf, and a thing that crosses to the next tray, change no book.
+- When the app closes before the trolley left, nobody finishes the delivery. It has no waiting book, so no card shows it, and the next list deletes it (P-282).
+- Errors: 409 `DELIVERY_CHANGED` when a line isn't there any more, 409 `DELIVERY_SEARCHING` for a take before the search ended, 429 `DELIVERY_FULL` for the limit. A delivery of another account gives 404, as an unknown one.
 
 ### Privacy
 
-- `itemsForFriends` doesn't change. `CreateDelivery`, `SettleDeliveryLines`, and `DropDeliveryLines` run with `isOnlyForOwner`, so the sharing counter stays, and a friend can't learn that a list waits.
-- A test asks as a friend before and after each of the four calls. Only `TakeFromDelivery` to a shelf or to the cart may change the answer.
-- No change between instances.
+- `itemsForFriends` doesn't change. All calls run with `isOnlyForOwner`, except a take to a shelf or to the wishlist, and its way back. So the sharing counter stays, and a friend can't learn that a list waits.
+- A test asks as a friend before and after each call. Only `TakeFromDelivery` to a shelf or to the wishlist, and `BringBackDelivery`, may change the answer.
+- No change between instances (P-056). A test with two instances checks that nothing of a delivery reaches the other one.
 
 ### Who looks for the books
 
 - The client, as today: `BatchJob` starts a job of up to 500 ISBNs in the catalog and asks for its results (read).
 - **New:** the lines are on the server before the search starts. When the app closes, the lines stay `OPEN`, and the next page of any device goes on. Nothing is lost, but nobody searches while no page is open.
-- Two devices can search at the same time. `SettleDeliveryLines` keeps the first result of a line.
+- Two devices can search at the same time. `SettleDeliveryLines` keeps the first result of a line. A result names the text that it is for, so a late result can't fill a corrected line.
 - A worker on the server isn't in this plan. The catalog already keeps a job for 24 hours, so most results are there after a short absence.
 
 ### Export
@@ -247,7 +265,7 @@ This also closes the debts D-WP5B3-3 and D-WB7-1.
 
 | File | Content |
 |---|---|
-| `shared/client/.../library/DeliveryViewModel.kt`, `DeliveryState.kt` | The waiting lists, the present load, the slip, "take", "all", "later", the correction of a line |
+| `shared/client/.../library/DeliveryViewModel.kt`, `DeliveryState.kt` | The waiting lists, the present load, the slip, "take", "all", "bring them back", "later", "stop here", the correction of a line |
 | `shared/client/.../library/Trips.kt` | `planTrips`: which books are on which trip, from their sizes. Tested in Kotlin. |
 | `web/src/world/objects/TrolleyObject.ts`, `trolleyPlan.ts` | The trolley, its wheels, strings, and label; the places and ways, without three.js |
 | `web/src/world/objects/DeliveryCard.ts` | The folded card, its way from the drawer and onto the deck |
@@ -357,7 +375,7 @@ Order: both steps of the lift, then steps 1 and 2 of the reading wheels, then th
 
 ### Step 1: Deliveries on the server
 
-Section 3 with the view model and `planTrips`. The app looks and works as before, because the card catalog doesn't use a delivery yet. Nothing of this step is thrown away.
+**Done.** Section 3 with the view model and `planTrips`. The wrapper of the view model for the web app belongs to step 2. The app looks and works as before, because the card catalog doesn't use a delivery yet. Nothing of this step is thrown away.
 
 - **Service tests:** each call with another account, another wing, a wrong ID, the same key, two devices at the same time, and the limit; a book into the crate and back to a shelf; `AddItem` with a waiting record; the deletion of an account.
 - **Privacy tests:** the answers for a friend and the sharing counter before and after each call.
@@ -379,7 +397,7 @@ same merge. The step can't be smaller: without "All to …", the reader of a lis
 
 ### Step 3: The trolley of the film room
 
-With the first list or import of films, see [question 5](#8-questions-for-the-stakeholder). The object is the same with other paint, canvas straps with buckles, 5 cans in a bundle, and a series case beside them. The room must free its calls first.
+With the first import of films, not before (P-270). The object is the same with other paint, canvas straps with buckles, 5 cans in a bundle, and a series case beside them. The room must free its calls first.
 
 - **Unit tests:** the plan with ten cans, and with the longest case beside one bundle.
 - **Browser, three engines:** `delivery` in the film room, `filmCatalog`, `films`, `series`.
@@ -388,51 +406,26 @@ With the first list or import of films, see [question 5](#8-questions-for-the-st
 
 Each step also updates the texts, the documents, the site, and `docs/visual-audit.md`.
 
-## 8. Questions for the stakeholder
+## 8. The answers of the stakeholder
 
-**1. How does the delivery card stand on the bookcase?** The sketch has a small brass stand. P-239 says that nothing of the delivery is in the room at rest, so the stand would have to come and go too.
+The stakeholder answered the six questions of this plan on 28 December 2026.
 
-| Option | What it costs |
-|---|---|
-| A (recommended). A folded card without a stand. It is the index card of the list: it comes from the drawer, folds, and goes up. | Nothing more. For a list from another device, the card comes from the front, as other things do today. |
-| B. The brass stand comes with the card and leaves with it. | 1 more draw call while a list waits. The book room then has exactly none left, and the film room has none for it. |
-| C. The empty brass stand is always there. | The same draw call, always. It changes P-239. |
+| Question | Answer | Decision |
+|---|---|---|
+| How does the delivery card stand on the bookcase? | A folded card without a stand. It is the index card of the list. For a list from another device, it comes from the front, as other things do today. | P-266 |
+| How do several waiting lists look? | One card with the sum. The oldest list comes first, and each list has its own trips and its own slip. "Later" puts the present list behind the others. | P-267 |
+| What happens when the reader wants something behind the trolley? | The trolley rolls out by itself and comes back. For a covered drawer, it rolls out and waits for a press on the card. | P-268 |
+| Can "All to the wheel" and "All to one shelf" be taken back? | Yes, with "Bring them back" on the slip, until the trolley leaves the room for good. A book that the reader changed since then stays. | P-269 |
+| When does the film room get its trolley? | With the first import of films | P-270 |
+| When does the card come? | When the search is complete. "Stop here" ends the search, and the found books come. | P-271 |
 
-**2. How do several waiting lists look?**
+Three more answers came after step 1:
 
-| Option | What it costs |
-|---|---|
-| A (recommended). One card with the sum. The oldest list comes first, and each list has its own trips and its own slip. | The reader can't choose the list. "Later" puts the present list behind the others. |
-| B. One card for each list, side by side. | 1 more draw call for each card, and space on the bookcase for about two |
-| C. One card, and all lists as one large list. | One slip for all. "All to one shelf" then means all lists. |
-
-**3. What happens when the reader wants something behind the trolley?** For example, a book goes to a shelf that the trolley covers.
-
-| Option | What it costs |
-|---|---|
-| A (recommended). The trolley rolls out by itself, the book goes in, and the trolley comes back. For a covered drawer, it rolls out and waits for a press on the card. | About 3 seconds for each book on that board |
-| B. The reader must press "Later" first. A covered shelf takes no book. | One rule less, but the shelf refuses, and the reader must learn why |
-
-**4. Can "All to the wheel" and "All to one shelf" be taken back?**
-
-| Option | What it costs |
-|---|---|
-| A (recommended). Yes, with "Bring them back" on the slip, until the trolley leaves the room for good. A book that the reader changed since then stays. | One more call of the server, and the way back as a motion of one or two loads |
-| B. No. The two words ask for a second press, with the count and the place. | A wrong shelf means many single moves |
-
-**5. When does the film room get its trolley?** Films have no list today, so nothing can arrive on it.
-
-| Option | What it costs |
-|---|---|
-| A (recommended). With the first import of films. | Until then, the film room has no trolley. The plan and the server are ready for it. |
-| B. Now, with a new card "A list" for films. | A list of titles needs its own design: a film has no number like an ISBN, and a title finds several films. |
-
-**6. When does the card come?** A search of 200 books can take minutes.
-
-| Option | What it costs |
-|---|---|
-| A (recommended). When the search is complete. The count on the card is then right, and the slip has all lines. | The reader waits for the slowest book. "Stop here" ends the search, and the found books come. |
-| B. With the first 14 books. | The count on the card and on the slip changes while the reader unpacks |
+| Question | Answer | Decision |
+|---|---|---|
+| What happens to lines without a book when all found books have a place? | The card stays until the reader corrects the lines or strikes them out | P-281 |
+| What happens when the app closes after "All to …"? | The books stay, and no card shows. "Bring them back" ends when the next list comes. | P-282 |
+| Does a book from the trolley come back from "Give away"? | Not with "Bring them back". The reader takes it out of "Give away". | P-283 |
 
 ## 9. Risks, and what this plan couldn't find out
 

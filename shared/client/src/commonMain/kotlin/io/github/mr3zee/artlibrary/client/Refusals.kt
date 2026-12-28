@@ -117,6 +117,9 @@ private fun ApiError.messageOfCode(): Message = when (code) {
     ApiErrorCode.OLD_SHELF_LIMIT -> ClientMessages.refusalRingFull(max(LibraryLimits.MAX_OLD_SHELVES))
     ApiErrorCode.CUT_STATUSES_CHANGED -> ClientMessages.refusalRibbonsChanged()
     ApiErrorCode.CUT_STATUS_LIMIT -> ClientMessages.refusalRibbonsFull(max(LibraryLimits.MAX_CUT_STATUSES))
+    ApiErrorCode.DELIVERY_CHANGED -> ClientMessages.refusalDeliveryChanged()
+    ApiErrorCode.DELIVERY_SEARCHING -> ClientMessages.refusalDeliverySearching()
+    ApiErrorCode.DELIVERY_FULL -> ClientMessages.refusalDeliveryFull(max(LibraryLimits.MAX_DELIVERY_LINES))
     ApiErrorCode.CROSSED_OUT_LIMIT -> ClientMessages.refusalCardFull(max(LibraryLimits.MAX_CROSSED_OUT_LINES))
 
     ApiErrorCode.INVALID_ADDRESS -> ClientMessages.friendsWrongAddress()

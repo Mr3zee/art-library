@@ -31,15 +31,20 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LineResult
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
@@ -362,6 +367,41 @@ class HttpConformanceTest {
         sameError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) {
             library.createCustomStatus(CustomStatusRequest("One more", "#112233"))
         }
+        same { library.getLibrary() }
+    }
+
+    @Test
+    fun deliveries() = conformance {
+        val texts = listOf(" 1 ", "2", "3", "4")
+        val id = same { library.createDelivery("key", texts) }.deliveryId
+        same { library.createDelivery("key", texts) }
+        sameError(400, ApiErrorCode.BAD_REQUEST) { library.createDelivery("key", emptyList()) }
+        val (a, b, c, d) = same { library.getLibrary() }.deliveries.single().lines
+        val records = List(2) { same { books.createManual(ManualBookRequest("Waiting $it")) }.id }
+        fun DeliveryLine.found(record: String) = SettledLine(this.id, result = LineResult(text, DeliveryLineState.FOUND, record))
+        same { library.settleDelivery(id, listOf(a.found(records[0]), b.found(records[1]), c.found(records[1]))) }
+        sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { library.settleDelivery(id, listOf(d.found("missing"))) }
+        val target = ItemTarget(ItemPlace.Cart, 0)
+        sameError(409, ApiErrorCode.DELIVERY_SEARCHING) { library.takeFromDelivery(id, TakeFromDeliveryRequest(listOf(a.id), target)) }
+        same { library.stopDelivery(id) }
+        same { library.settleDelivery(id, listOf(SettledLine(d.id, "44", LineResult("44", DeliveryLineState.NOT_AVAILABLE)))) }
+        sameError(409, ApiErrorCode.DELIVERY_CHANGED) { library.settleDelivery(id, listOf(SettledLine(a.id, "x"))) }
+        val other = same { library.createDelivery("other", listOf("5")) }.deliveryId
+        assertEquals(listOf(other, id), same { library.postponeDelivery(id) }.deliveryOrder)
+
+        val wishlist = same { library.getLibrary() }.cart.size
+        val tray = same { library.getLibrary() }.cartTrays.last()
+        val all = TakeFromDeliveryRequest(listOf(a.id, b.id), ItemTarget(ItemPlace.Cart, wishlist), listOf(tray, tray + 1), canComeBack = true)
+        sameError(409, ApiErrorCode.DELIVERY_CHANGED) { library.takeFromDelivery(id, all.copy(target = target)) }
+        same { library.takeFromDelivery(id, all) }
+        same { library.getLibrary() }
+        same { library.bringBackDelivery(id) }
+        sameError(409, ApiErrorCode.DELIVERY_CHANGED) { library.bringBackDelivery(id) }
+        same { library.takeFromDelivery(id, TakeFromDeliveryRequest(listOf(b.id), ItemTarget(ItemPlace.Crate, 0))) }
+        same { library.dropDeliveryLines(id, listOf(a.id)) }
+        sameError(409, ApiErrorCode.DELIVERY_CHANGED) { library.dropDeliveryLines(id, listOf(a.id)) }
+        same { library.finishDelivery(id) }
+        for (missing in listOf("missing", "a/b")) sameError(404, ApiErrorCode.NOT_FOUND) { library.finishDelivery(missing) }
         same { library.getLibrary() }
     }
 

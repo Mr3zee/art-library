@@ -36,6 +36,7 @@ import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.api.library.copies
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
+import io.github.mr3zee.artlibrary.client.library.DeliveryApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
 import io.github.mr3zee.artlibrary.client.library.WingsApi
@@ -104,7 +105,7 @@ internal class MemoryWingsApi(private val state: MemoryState, private val call: 
  */
 internal class MemoryLibraryApi(
     private val state: MemoryState, private val call: MemoryCalls, private val wing: Wing, private val isFailing: () -> Boolean,
-) : LibraryApi {
+) : LibraryApi, DeliveryApi by MemoryDeliveries(state, call, wing) {
     /** Finds the wing of an entity, as the server does. Without the entity, [wing] gives the error. */
     private fun wingWith(isThere: Library.() -> Boolean): MemoryWing {
         val account = state.session()
@@ -163,7 +164,8 @@ internal class MemoryLibraryApi(
         val change = library.changeLists(mapOf(target.place to list), listOf(library.posed(item, target.pose, list))).copy(cartTrays = library.traysAt(target, list, item.id))
         val kept = session.kept.withoutHandOrders(listOf(target.place))
         val new = if (wing == Wing.BOOKS) change.copy(editions = listOfNotNull(book)) else change.copy(records = listOfNotNull(record?.toApi()))
-        AddItemResponse(item.id, session.apply(new, kept))
+        val deliveries = library.deliveries.withoutWaiting(item.kind, recordId)
+        AddItemResponse(item.id, session.apply(new.copy(deliveries = deliveries), kept))
     }
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange = call {
@@ -191,8 +193,7 @@ internal class MemoryLibraryApi(
     /** @param list the list with the item at its new place. @return `null` for a shelf */
     private fun Library.traysAt(target: ItemTarget, list: List<String>, itemId: String): List<Int>? =
         if (target.place != ItemPlace.Cart) null
-        else traysAfter(trays.orEmpty(), list, itemId, target.tray)
-            ?: conflict(ApiErrorCode.SHELF_CHANGED, "The wishlist changed. Try again.", ApiErrorReason.WISHLIST_CHANGED)
+        else traysAfter(trays.orEmpty(), list, itemId, target.tray) ?: wishlistChanged(ApiErrorCode.SHELF_CHANGED)
 
     /** @param list the list with the item at its new place */
     private fun Library.posed(item: LibraryItem, pose: ItemPose?, list: List<String>): LibraryItem = when (pose) {
@@ -215,10 +216,7 @@ internal class MemoryLibraryApi(
         val item = library.item(itemId)
         val crate = library.crate.map { it.item.id }
         if (itemId in crate || crate.toSet() != expectedCrateIds.toSet()) crateChanged()
-        if (crate.size >= LibraryLimits.MAX_CRATE_ITEMS) {
-            val text = "The crate is full: it has ${LibraryLimits.MAX_CRATE_ITEMS} books. Empty it, or take a book out."
-            fail(429, ApiErrorCode.CRATE_FULL, text, values = ApiErrorValues(max = LibraryLimits.MAX_CRATE_ITEMS))
-        }
+        checkSpaceInCrate(crate.size + 1)
         val source = library.idsAt(item.place)
         val crated = CratedBook(item.copy(place = ItemPlace.Crate), ItemTarget(item.place, source.indexOf(itemId)))
         val change = library.changeLists(mapOf(item.place to source - itemId))
@@ -641,11 +639,11 @@ private fun Library.shelf(id: String): Shelf =
 private fun Library.customStatus(id: String): CustomStatus =
     customStatuses.find { it.id == id } ?: notFound("This status doesn't exist.")
 
-private fun Library.checkPlace(place: ItemPlace) {
+internal fun Library.checkPlace(place: ItemPlace) {
     if (place is ItemPlace.OnShelf) shelf(place.shelfId)
 }
 
-private fun checkTarget(target: ItemTarget) {
+internal fun checkTarget(target: ItemTarget) {
     if (target.place == ItemPlace.Crate) badRequest("The crate isn't a place for this request.")
     if (target.pose != null && target.place == ItemPlace.Cart) badRequest("Only an item on a shelf stands or lies.")
     val tray = target.tray ?: return
@@ -654,6 +652,15 @@ private fun checkTarget(target: ItemTarget) {
     val isNextOpened = tray.opened == tray.number + 1 && tray.crossingItemIds.isNotEmpty()
     if (tray.opened != null && tray.opened != tray.number && !isNextOpened)
         badRequest("Only the tray of the item or of the crossing items can be new.", ApiErrorReason.WRONG_TRAY)
+}
+
+internal fun wishlistChanged(code: ApiErrorCode): Nothing = conflict(code, "The wishlist changed. Try again.", ApiErrorReason.WISHLIST_CHANGED)
+
+/** @param size the number of books after the call */
+internal fun checkSpaceInCrate(size: Int) {
+    if (size <= LibraryLimits.MAX_CRATE_ITEMS) return
+    val text = "The crate is full: it has space for ${LibraryLimits.MAX_CRATE_ITEMS} books. Empty it, or take a book out."
+    fail(429, ApiErrorCode.CRATE_FULL, text, values = ApiErrorValues(max = LibraryLimits.MAX_CRATE_ITEMS))
 }
 
 private fun crateChanged(): Nothing =
@@ -707,9 +714,9 @@ private fun LibraryItem.checkInLibrary() {
     }
 }
 
-private fun Library.idsAt(place: ItemPlace): List<String> = itemIds(place) ?: notFound("This shelf doesn't exist.")
+internal fun Library.idsAt(place: ItemPlace): List<String> = itemIds(place) ?: notFound("This shelf doesn't exist.")
 
-private fun Library.changeLists(lists: Map<ItemPlace, List<String>>, items: List<LibraryItem> = emptyList()) =
+internal fun Library.changeLists(lists: Map<ItemPlace, List<String>>, items: List<LibraryItem> = emptyList()) =
     MemoryChange(
         items = items,
         shelves = lists.mapNotNull { (place, ids) ->
@@ -721,11 +728,11 @@ private fun Library.changeLists(lists: Map<ItemPlace, List<String>>, items: List
         crate = lists[ItemPlace.Crate]?.let { ids -> crate.filter { it.item.id in ids } },
     )
 
-private fun checkIndex(index: Int) {
+internal fun checkIndex(index: Int) {
     validateIndex(index, size = 0).orBadRequest()
 }
 
-private fun List<String>.inserted(id: String, index: Int): List<String> {
+internal fun List<String>.inserted(id: String, index: Int): List<String> {
     val position = validateIndex(index, size).orBadRequest()
     return take(position) + id + drop(position)
 }

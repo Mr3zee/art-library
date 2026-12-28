@@ -65,6 +65,7 @@ class TestServer(
     passwordLinkLimits: AttemptLimits = limits,
     maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    maxDeliveryLines: Int = LibraryLimits.MAX_DELIVERY_LINES,
     instanceWings: Set<Wing> = BOOKS_ONLY,
     val database: DatabaseConfig = TestPostgres.createDatabase("library"),
 ) : AutoCloseable {
@@ -77,6 +78,7 @@ class TestServer(
             passwordLinkLimits = passwordLinkLimits,
             maxCrateItems = maxCrateItems,
             maxCrossedOutLines = maxCrossedOutLines,
+            maxDeliveryLines = maxDeliveryLines,
             instanceWings = instanceWings,
         ),
         telemetry,

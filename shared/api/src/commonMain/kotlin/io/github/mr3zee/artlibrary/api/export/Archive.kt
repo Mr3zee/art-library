@@ -122,11 +122,13 @@ This is a copy of everything that you have in your library.
 
 account.json                 Your names, what your friends see, and the order of your rooms
 rooms/                       One file for each room: the shelves, the wishlist, the crate, your own statuses, the old
-                             labels, and each item with its history, ratings, reviews, copies, and crossed-out lines
+                             labels, the lists of new books that wait for a place, and each item with its history,
+                             ratings, reviews, copies, and crossed-out lines
 records-without-item.json    What you typed by hand, and what is in no room any more
 covers/                      The pictures that you uploaded, and the covers of books that you copied from a friend
 csv/                         The same for a spreadsheet: one file for each kind of item, history.csv with each read,
-                             showing, and play, and seasons.csv. They don't have the crossed-out lines and the labels.
+                             showing, and play, and seasons.csv. They don't have the crossed-out lines, the labels,
+                             and the lists that wait.
 schema.json                  The description of the JSON files, as a JSON Schema
 manifest.json                The version of the format, the date, and your options. It is the last file: without it,
                              the copy isn't complete.

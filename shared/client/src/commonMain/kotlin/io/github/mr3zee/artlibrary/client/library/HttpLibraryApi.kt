@@ -4,6 +4,8 @@ import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.api.library.CreateDeliveryRequest
+import io.github.mr3zee.artlibrary.api.library.CreateDeliveryResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -11,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.api.library.DropDeliveryLinesRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
@@ -32,7 +35,11 @@ import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.library.SettleDeliveryRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryResponse
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
@@ -136,6 +143,27 @@ internal class HttpLibraryApi(private val http: GatewayHttp, private val wing: W
     override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
         http.post("${cutStatus(cutStatusId)}/discard") { jsonBody(CutStatusRequest(expectedCutStatusIds)) }
 
+    override suspend fun createDelivery(key: String, lines: List<String>): CreateDeliveryResponse =
+        http.post("library/deliveries?wing=$wing") { jsonBody(CreateDeliveryRequest(key, lines)) }
+
+    override suspend fun settleDelivery(deliveryId: String, lines: List<SettledLine>): LibraryChange =
+        http.put("${delivery(deliveryId)}/lines") { jsonBody(SettleDeliveryRequest(lines)) }
+
+    override suspend fun stopDelivery(deliveryId: String): LibraryChange = http.post("${delivery(deliveryId)}/stop")
+
+    override suspend fun postponeDelivery(deliveryId: String): LibraryChange = http.post("${delivery(deliveryId)}/later")
+
+    override suspend fun takeFromDelivery(deliveryId: String, request: TakeFromDeliveryRequest): TakeFromDeliveryResponse =
+        http.post("${delivery(deliveryId)}/take") { jsonBody(request) }
+
+    override suspend fun bringBackDelivery(deliveryId: String): LibraryChange = http.post("${delivery(deliveryId)}/bring-back")
+
+    override suspend fun finishDelivery(deliveryId: String): LibraryChange = http.post("${delivery(deliveryId)}/finish")
+
+    override suspend fun dropDeliveryLines(deliveryId: String, lineIds: List<String>): LibraryChange =
+        http.post("${delivery(deliveryId)}/drop") { jsonBody(DropDeliveryLinesRequest(lineIds)) }
+
+    private fun delivery(id: String) = "library/deliveries/${pathPart(id)}"
     private fun item(id: String) = "library/items/${pathPart(id)}"
     private fun card(itemId: String, season: Int?) = if (season == null) item(itemId) else "${item(itemId)}/seasons/$season"
     private fun read(id: String) = "library/reads/${pathPart(id)}"

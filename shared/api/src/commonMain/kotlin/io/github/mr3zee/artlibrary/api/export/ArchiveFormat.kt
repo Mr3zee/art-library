@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.api.export
 
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.GameCase
@@ -79,9 +80,11 @@ data class ArchiveRoom(
     val oldShelves: List<ArchiveOldShelf>,
     /** The deleted own statuses. The oldest one is first. */
     val cutStatuses: List<ArchiveCutStatus>,
+    /** The lists of new things without a place. The next one is first. */
+    val deliveries: List<ArchiveDelivery>,
     /** Shelf by shelf, then the wishlist, and then the crate. */
     val items: List<ArchiveItem>,
-    /** What the items are about, in the order of the items. */
+    /** What the items are about, in the order of the items, and then the records of the deliveries. */
     val records: List<ArchiveRecord>,
 )
 
@@ -113,6 +116,18 @@ data class ArchiveOldShelf(val id: String, val name: String, val items: List<Str
 /** @property items the ones that get the status back */
 @Serializable
 data class ArchiveCutStatus(val id: String, val name: String, val color: String, val items: List<String>)
+
+/** A list of new things that waits until the owner gives each one its place. */
+@Serializable
+data class ArchiveDelivery(val createdAt: Instant, val lines: List<ArchiveDeliveryLine>)
+
+/**
+ * @property text what the owner wrote
+ * @property kind present as [record]
+ * @property record the ID of an [ArchiveRecord] of the same file, when the search found one
+ */
+@Serializable
+data class ArchiveDeliveryLine(val text: String, val state: DeliveryLineState, val kind: ItemKind? = null, val record: String? = null)
 
 @Serializable
 data class ArchiveItem(

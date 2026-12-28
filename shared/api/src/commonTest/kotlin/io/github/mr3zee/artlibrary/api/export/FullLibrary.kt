@@ -11,6 +11,10 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatus
+import io.github.mr3zee.artlibrary.api.library.Delivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
+import io.github.mr3zee.artlibrary.api.library.DeliverySource
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -139,6 +143,15 @@ internal object FullLibrary {
         ),
         oldShelves = listOf(OldShelf("old-shelf-1", "Old novels", listOf("book-2"), index = 62)),
         cutStatuses = listOf(CutStatus("cut-1", "Old status", "#fedcba", listOf("book-3"))),
+        deliveries = listOf(
+            Delivery(
+                "delivery-1", DeliverySource.LIST, ready = true, createdAt = day,
+                lines = listOf(
+                    DeliveryLine("waiting-1", "978-0-14-032872-1", DeliveryLineState.TAKEN, ItemKind.BOOK, "edition-1", itemId = "book-1"),
+                    DeliveryLine("waiting-2", "9780306406157", DeliveryLineState.NOT_FOUND),
+                ),
+            ),
+        ),
     )
 
     val video = Library(

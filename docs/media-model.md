@@ -569,8 +569,9 @@ The download has the name `art-library-<date>.zip`. No file name has a text of t
 | `crate` | `item`, and its old place: `fromWishlist`, `fromShelf`, `fromIndex` |
 | `ownStatuses` | `id`, `name`, `color` |
 | `oldShelves`, `cutStatuses` | The labels of deleted shelves and statuses, with the items that come back with them |
+| `deliveries` | The lists of new things that wait for a place, in their order: `createdAt`, and `lines` with `text`, `state`, `kind`, and `record` |
 | `items` | Shelf by shelf, then the wishlist, then the crate |
-| `records` | What the items are about |
+| `records` | What the items and the waiting lines are about |
 
 | Field of an item | Content |
 |---|---|

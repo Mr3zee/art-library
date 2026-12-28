@@ -81,6 +81,19 @@ import "google/protobuf/timestamp.proto";
 // - The three calls have the cut statuses that the client knows, with the same rule as for the old shelves.
 // - Only the account itself gets its cut statuses. No call of SharingService shows them.
 //
+// Rules for deliveries:
+// - A Delivery is a list of new things that waits until the user gives each thing its place. A waiting thing isn't an item: no other call shows it, and
+//   no rule counts it. The states of a line are at DeliveryLineState.
+// - `ready` is false until the first search is complete: no line is OPEN any more, or StopDelivery ended the search. It never goes back to false.
+// - The deliveries of a wing have an order. A new one is the last one, and PostponeDelivery makes one the last one.
+// - A delivery without a line goes away. Then its ID is NOT_FOUND, as an unknown one.
+// - AddItem with the record of a line that is FOUND deletes this line. A record is FOUND or TAKEN in one line of the wing at most, and TWICE in the others.
+// - A line that is TAKEN has a way back: BringBackDelivery. FinishDelivery ends it, and so does each change of the item: each call that returns the item in
+//   `LibraryChange.items` or `removed_item_ids`. A new order of the shelf and an item that crosses to the next tray don't end it.
+// - A list has at most 500 lines, and the deliveries of a wing have at most 2,000 lines together.
+// - Only the account itself gets its deliveries. No call of SharingService shows them. Only TakeFromDelivery to a shelf or to the cart, and
+//   BringBackDelivery, raise the sharing counter.
+//
 // Rules for the order by hand:
 // - The first ReorderShelf keeps the order that the shelf had. More calls of ReorderShelf keep this first order. RestoreShelfOrder brings it back.
 // - When an item joins the shelf, leaves it, or moves on it, the present order is the order by hand, and nothing can come back.
@@ -470,6 +483,91 @@ service LibraryService {
   // Errors:
   // - ABORTED: the wing has other cut statuses than `expected_cut_status_ids`, or none with the ID.
   rpc DeleteCutStatus(DeleteCutStatusRequest) returns (DeleteCutStatusResponse);
+
+  // Keeps a list of new things. Each line is OPEN. A delivery that has only things with a place, from a client that closed before FinishDelivery, goes
+  // away with this call.
+  //
+  // A second call with the same key changes nothing and returns the delivery of the first one, as long as it exists.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the wing is unspecified or unknown, the key isn't 1 to 64 letters, digits, underscores, and hyphens, the list has no line or more
+  //   than 500, or a line is blank or has more than 40 characters.
+  // - NOT_FOUND: no account has the ID, or the account didn't open the wing.
+  // - RESOURCE_EXHAUSTED: the deliveries of the wing would have more than 2,000 lines.
+  rpc CreateDelivery(CreateDeliveryRequest) returns (CreateDeliveryResponse);
+
+  // Writes the results of the search, and corrected lines. The service can't check that a record exists. The caller checks it with the catalog first.
+  //
+  // Only a line that is OPEN and still has the text of the result takes a result. Any other result has no effect, also for a line that is gone: another
+  // device was faster, or the user corrected the line.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no change or more than 500, a text is not valid, an outcome is missing, a `record_id` is not a UUID, or a kind is
+  //   unknown or of another wing.
+  // - NOT_FOUND: no delivery of the account has the ID.
+  // - ABORTED: a corrected line is gone, or it has a record.
+  rpc SettleDeliveryLines(SettleDeliveryLinesRequest) returns (SettleDeliveryLinesResponse);
+
+  // Ends the search: each line that is OPEN becomes STOPPED.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - NOT_FOUND: no delivery of the account has the ID.
+  rpc StopDelivery(StopDeliveryRequest) returns (StopDeliveryResponse);
+
+  // Puts the delivery behind the others.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - NOT_FOUND: no delivery of the account has the ID.
+  rpc PostponeDelivery(PostponeDeliveryRequest) returns (PostponeDeliveryResponse);
+
+  // Makes an item of each line, in the order of the request, and puts them beside each other. The rules of AddItem apply: on a shelf, an item gets the
+  // status NOT_STARTED. In the crate, it has this status and no old place. A line whose record is an item already is skipped, and it stays.
+  //
+  // Changes: the new items, the shelf, the cart, or the crate, and the deliveries.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no line or one line twice, the target has no place, a pose, or a negative index, `trays` or the tray is not valid,
+  //   or `can_come_back` is true for the crate.
+  // - NOT_FOUND: no delivery or no shelf of the account has the ID.
+  // - FAILED_PRECONDITION: the delivery isn't ready.
+  // - ABORTED: a line is gone or isn't FOUND, or the trays don't fit the cart. The refusal WISHLIST_CHANGED tells the second case.
+  // - RESOURCE_EXHAUSTED: the crate doesn't have the space.
+  rpc TakeFromDelivery(TakeFromDeliveryRequest) returns (TakeFromDeliveryResponse);
+
+  // Deletes the items of the lines that are TAKEN. The lines are FOUND again.
+  //
+  // Changes: the removed items, each list that lost one, and the deliveries.
+  //
+  // Errors:
+  // - NOT_FOUND: no delivery of the account has the ID.
+  // - ABORTED: no line is TAKEN any more.
+  rpc BringBackDelivery(BringBackDeliveryRequest) returns (BringBackDeliveryResponse);
+
+  // Ends the way back, and deletes the lines that need nothing more: TAKEN, TWICE, and FOUND with a record that is an item already. The other lines stay.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - NOT_FOUND: no delivery of the account has the ID.
+  rpc FinishDelivery(FinishDeliveryRequest) returns (FinishDeliveryResponse);
+
+  // Strikes out exactly these lines. The records stay in the catalog. When another line has the same record and is TWICE, it becomes FOUND.
+  //
+  // Changes: the deliveries.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no ID.
+  // - NOT_FOUND: no delivery of the account has the ID.
+  // - ABORTED: one of the lines is gone or is TAKEN. Nothing is deleted.
+  rpc DropDeliveryLines(DropDeliveryLinesRequest) returns (DropDeliveryLinesResponse);
 }
 
 // The part of the library that a call changed. The comment of each call lists its changes.
@@ -495,8 +593,12 @@ message LibraryChange {
   optional Crate crate = 8;
   optional OldShelves old_shelves = 9;
   optional CutStatuses cut_statuses = 10;
-  // The wing that changed. All fields above are about it.
+  // The wing that changed. All fields are about it.
   Wing wing = 11;
+  // New deliveries, and deliveries with a changed line or a changed `ready`.
+  repeated Delivery deliveries = 12;
+  // The order of the deliveries. A delivery that isn't in it is gone.
+  optional DeliveryOrder delivery_order = 13;
 }
 
 // One room of a library. Each account opens the ones that it wants.
@@ -686,7 +788,7 @@ message Place {
   oneof kind {
     OnCart cart = 1;
     string shelf_id = 2;
-    // Only `CratedItem.item` has this place. A target with it is INVALID_ARGUMENT.
+    // `CratedItem.item` has this place, and the target of TakeFromDelivery can have it. Each other target with it is INVALID_ARGUMENT.
     InCrate crate = 3;
   }
 }
@@ -882,6 +984,51 @@ message CutStatus {
   repeated string item_ids = 4;
 }
 
+// A list of new things that waits. See the rules for deliveries at LibraryService. Only the owner gets it. Don't add it to a type in sharing.proto.
+message Delivery {
+  // UUID.
+  string id = 1;
+  bool ready = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // In the order of the list. At least one.
+  repeated DeliveryLine lines = 4;
+}
+
+message DeliveryLine {
+  // UUID.
+  string id = 1;
+  // What the user wrote.
+  string text = 2;
+  DeliveryLineState state = 3;
+  // `kind` and `record_id` are present for FOUND, TWICE, and TAKEN.
+  optional ItemKind kind = 4;
+  // UUID in the catalog.
+  optional string record_id = 5;
+  // Only for TAKEN.
+  optional string item_id = 6;
+}
+
+enum DeliveryLineState {
+  DELIVERY_LINE_STATE_UNSPECIFIED = 0;
+  // The search didn't answer yet.
+  DELIVERY_LINE_STATE_OPEN = 1;
+  // It waits for a place.
+  DELIVERY_LINE_STATE_FOUND = 2;
+  DELIVERY_LINE_STATE_NOT_FOUND = 3;
+  // The sources of the catalog didn't answer.
+  DELIVERY_LINE_STATE_NOT_AVAILABLE = 4;
+  // The user ended the search before the answer.
+  DELIVERY_LINE_STATE_STOPPED = 5;
+  // Another line of a delivery of the wing has the same record.
+  DELIVERY_LINE_STATE_TWICE = 6;
+  // It has a place, and BringBackDelivery can take the step back.
+  DELIVERY_LINE_STATE_TAKEN = 7;
+}
+
+message DeliveryOrder {
+  repeated string delivery_ids = 1;
+}
+
 message ListWingsRequest {
   string account_id = 1;
 }
@@ -935,6 +1082,8 @@ message GetLibraryResponse {
   CutStatuses cut_statuses = 9;
   // The wing of the request.
   Wing wing = 10;
+  // In their order.
+  repeated Delivery deliveries = 11;
 }
 
 message AddItemRequest {
@@ -1309,5 +1458,126 @@ message DeleteCutStatusRequest {
 }
 
 message DeleteCutStatusResponse {
+  LibraryChange change = 1;
+}
+
+message CreateDeliveryRequest {
+  string account_id = 1;
+  Wing wing = 2;
+  // The client chooses a new one for each list.
+  string key = 3;
+  // The service trims each line.
+  repeated string lines = 4;
+}
+
+message CreateDeliveryResponse {
+  string delivery_id = 1;
+  LibraryChange change = 2;
+}
+
+message SettleDeliveryLinesRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+  // The service takes them in this order. So a correction and a result for one line can be in one request.
+  repeated DeliveryLineChange changes = 3;
+}
+
+message DeliveryLineChange {
+  string line_id = 1;
+  oneof kind {
+    // The new text, or the same text for a second search. The line is OPEN again.
+    string corrected_text = 2;
+    DeliveryLineResult result = 3;
+  }
+}
+
+message DeliveryLineResult {
+  // The text that the client looked for.
+  string text = 1;
+  oneof outcome {
+    DeliveryRecord found = 2;
+    DeliveryNotFound not_found = 3;
+    DeliveryNotAvailable not_available = 4;
+  }
+}
+
+message DeliveryRecord {
+  ItemKind kind = 1;
+  string record_id = 2;
+}
+
+message DeliveryNotFound {}
+
+message DeliveryNotAvailable {}
+
+message SettleDeliveryLinesResponse {
+  LibraryChange change = 1;
+}
+
+message StopDeliveryRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+}
+
+message StopDeliveryResponse {
+  LibraryChange change = 1;
+}
+
+message PostponeDeliveryRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+}
+
+message PostponeDeliveryResponse {
+  LibraryChange change = 1;
+}
+
+message TakeFromDeliveryRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+  // At least one.
+  repeated string line_ids = 3;
+  // Without a pose. Only one line can have a `tray`. For the crate, the index has no effect.
+  Target target = 4;
+  // Only for the cart, and without `Target.tray`: the tray of each line. The items go behind the last item of the cart, so no other item changes its tray.
+  // `Target.index` is the number of items on the cart that the client counted, and with another number the call is ABORTED. The first tray is the last one
+  // of the cart or the next one, and each number is the one before it or the next one. Empty: all items go to the tray that AddItem would choose.
+  repeated int32 trays = 5;
+  // The lines stay as TAKEN, see BringBackDelivery.
+  bool can_come_back = 6;
+}
+
+message TakeFromDeliveryResponse {
+  LibraryChange change = 1;
+  // The lines whose record is an item already.
+  repeated string skipped_line_ids = 2;
+}
+
+message BringBackDeliveryRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+}
+
+message BringBackDeliveryResponse {
+  LibraryChange change = 1;
+}
+
+message FinishDeliveryRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+}
+
+message FinishDeliveryResponse {
+  LibraryChange change = 1;
+}
+
+message DropDeliveryLinesRequest {
+  string account_id = 1;
+  string delivery_id = 2;
+  // The lines that the user saw. An ID can be in the list twice.
+  repeated string line_ids = 3;
+}
+
+message DropDeliveryLinesResponse {
   LibraryChange change = 1;
 }

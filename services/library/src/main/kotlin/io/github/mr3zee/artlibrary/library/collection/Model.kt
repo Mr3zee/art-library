@@ -136,12 +136,71 @@ data class CustomStatus(val id: Uuid, val name: String, val color: String)
  */
 data class CutStatus(val id: Uuid, val name: String, val color: String, val itemIds: List<Uuid>)
 
+enum class DeliveryLineState {
+    /** The search didn't answer yet. */
+    OPEN,
+
+    /** It waits for a place. */
+    FOUND,
+    NOT_FOUND,
+
+    /** The sources of the catalog didn't answer. */
+    NOT_AVAILABLE,
+
+    /** The user ended the search before the answer. */
+    STOPPED,
+
+    /** Another line of a delivery has the same record. */
+    TWICE,
+
+    /** It has a place, and the user can still take the step back. */
+    TAKEN,
+}
+
+/**
+ * @property text what the user wrote
+ * @property kind `null` without a [recordId]
+ * @property recordId for the states `FOUND`, `TWICE`, and `TAKEN`
+ * @property itemId only for the state `TAKEN`
+ */
+data class DeliveryLine(val id: Uuid, val text: String, val state: DeliveryLineState, val kind: ItemKind?, val recordId: Uuid?, val itemId: Uuid?)
+
+/**
+ * A list of new things that waits until the user gives each thing its place. Only the owner gets it.
+ *
+ * @property ready the first search is complete, or the user ended it. Before that, nothing can be taken.
+ * @property lines at least one, in the order of the list
+ */
+data class Delivery(val id: Uuid, val ready: Boolean, val createdAt: Instant, val lines: List<DeliveryLine>)
+
+/** What a client says about one line. */
+sealed interface LineChange {
+    val lineId: String
+
+    /** The user corrected the text, or wants to look for the same text again. */
+    data class Correction(override val lineId: String, val text: String) : LineChange
+
+    /** @property text the text that the client looked for */
+    data class Result(override val lineId: String, val text: String, val outcome: LineOutcome) : LineChange
+}
+
+sealed interface LineOutcome {
+    /** @property recordId the caller checked it with the catalog */
+    data class Found(val kind: ItemKind, val recordId: String) : LineOutcome
+    data object NotFound : LineOutcome
+    data object NotAvailable : LineOutcome
+}
+
+/** @property skippedLineIds the lines whose record the library has already. They stay. */
+data class Taken(val skippedLineIds: List<Uuid>, val change: LibraryChange)
+
 /**
  * One wing of an account.
  *
  * @property crate the items in the crate, the oldest one first. [items] doesn't have them.
  * @property oldShelves the labels on the ring, the oldest one first
  * @property cutStatuses the oldest one is first
+ * @property deliveries in the order in which they come to the user
  */
 data class Library(
     val accountId: Uuid,
@@ -156,6 +215,7 @@ data class Library(
     val cutStatuses: List<CutStatus> = emptyList(),
     /** The tray of each item of [cart], in the same order. */
     val cartTrays: List<Int> = emptyList(),
+    val deliveries: List<Delivery> = emptyList(),
 )
 
 /** The entities and the lists that one call changed. Each one is complete. `null` means no change. */
@@ -173,6 +233,9 @@ data class LibraryChange(
     val cutStatuses: List<CutStatus>? = null,
     /** The tray of each item of [cart], in the same order. It isn't `null` when [cart] isn't. */
     val cartTrays: List<Int>? = null,
+    val deliveries: List<Delivery> = emptyList(),
+    /** All deliveries in their order. A delivery that isn't in it is gone. */
+    val deliveryOrder: List<Uuid>? = null,
 )
 
 /** @property id the new entity */
@@ -182,6 +245,9 @@ data class Created(val id: Uuid, val change: LibraryChange)
 sealed interface TargetPlace {
     data object Cart : TargetPlace
     data class OnShelf(val shelfId: String) : TargetPlace
+
+    /** Only for a line of a delivery. */
+    data object Crate : TargetPlace
 }
 
 /** @property pose `null`: an item keeps how it stands or lies, and a new item stands */

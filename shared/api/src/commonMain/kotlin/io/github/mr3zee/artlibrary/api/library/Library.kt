@@ -26,7 +26,7 @@ data class Library(
     /** The oldest is first. */
     val customStatuses: List<CustomStatus>,
     /**
-     * The editions of the books and of the crate, in no order. Empty in the other wings. An edition that the catalog doesn't have is absent: show a
+     * The editions of the books, of the crate, and of [deliveries], in no order. Empty in the other wings. An edition that the catalog doesn't have is absent: show a
      * placeholder for its items.
      */
     val editions: List<BookEdition>,
@@ -50,6 +50,8 @@ data class Library(
      * item is empty.
      */
     val cartTrays: List<Int> = emptyList(),
+    /** The lists of new things that wait for a place. The first one is on the trolley, and the others come after it (P-267). */
+    val deliveries: List<Delivery> = emptyList(),
 )
 
 /**
@@ -209,7 +211,7 @@ sealed interface ItemPlace {
     @SerialName("SHELF")
     data class OnShelf(val shelfId: String) : ItemPlace
 
-    /** Only [CratedBook.item] has this place. It isn't a target: [PutInCrateRequest] puts an item into the crate. */
+    /** Only [CratedBook.item] has this place. [PutInCrateRequest] puts an item into the crate. As a target, only [TakeFromDeliveryRequest] can have it. */
     @Serializable
     @SerialName("CRATE")
     data object Crate : ItemPlace

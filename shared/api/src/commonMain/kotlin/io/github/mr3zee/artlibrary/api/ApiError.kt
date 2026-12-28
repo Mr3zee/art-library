@@ -244,6 +244,12 @@ enum class ApiErrorCode {
     CUT_STATUSES_CHANGED,
     /** The account has the maximum number of cut statuses, so a status can't go. */
     CUT_STATUS_LIMIT,
+    /** The delivery doesn't have a line that the client knows, or it has no way back any more. Nothing changed. Load the library again. */
+    DELIVERY_CHANGED,
+    /** The first search of the delivery isn't complete, so nothing of it can get a place. */
+    DELIVERY_SEARCHING,
+    /** The waiting deliveries of the wing have the maximum number of lines together. */
+    DELIVERY_FULL,
 
     /** The card of the book has the maximum number of crossed-out lines. The call changed nothing. */
     CROSSED_OUT_LIMIT,

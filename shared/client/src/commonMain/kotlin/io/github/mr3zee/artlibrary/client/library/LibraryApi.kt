@@ -49,7 +49,7 @@ data class TaggedLibrary(val library: Library, val tag: String?)
  * - After a [GatewayException] with a status from 500 or without a status, the result is unknown: the change can be
  *   stored. Load the library again. Don't send the change again automatically.
  */
-interface LibraryApi {
+interface LibraryApi : DeliveryApi {
     suspend fun getLibrary(): Library = checkNotNull(loadLibrary(known = null)) { "A load without a known library has no answer." }.library
 
     /**

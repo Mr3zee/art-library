@@ -93,8 +93,8 @@ class LargeLibraryTest {
                 }
                 assertEquals(count, library.items.sumOf { it.experiences.size })
                 val ownQueries = queries.size
-                fun isPrivate(query: String) = "private_notes" in query || "crossed_out_line" in query
-                assertEquals(2, queries.count(::isPrivate))
+                fun isPrivate(query: String) = "private_notes" in query || "crossed_out_line" in query || "delivery" in query
+                assertEquals(3, queries.count(::isPrivate))
                 val visible = VisibleItems(account, Wing.BOOKS, SharingSwitches(true, true, true, true, true), setOf(ItemKind.BOOK))
                 val outline = database.query {
                     addLogger(logger)
@@ -112,7 +112,7 @@ class LargeLibraryTest {
             }
         }
         // The outline has one more query for each 1,000 items.
-        assertEquals(listOf(Triple(11, 5, 5), Triple(11, 7, 4)), counts)
+        assertEquals(listOf(Triple(12, 5, 5), Triple(12, 7, 4)), counts)
     }
 
     @Test

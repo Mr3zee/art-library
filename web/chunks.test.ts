@@ -21,12 +21,12 @@ const FIRST: Limits = {
   things: [315.3, 106],
   /** The room that the reader sees first. */
   bookRoom: [51.9, 20.5],
-  client: [2013.4, 543.6],
+  client: [2028.6, 547.2],
   three: [954.9, 249.1],
   react: [222.2, 68.5],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [85.6, 20.3],
+  texts: [85.8, 20.3],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each

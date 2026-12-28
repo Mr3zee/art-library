@@ -62,6 +62,8 @@ import org.jetbrains.exposed.v1.jdbc.update
 internal class AccountLibrary(private val transaction: JdbcTransaction, private val accountId: Uuid, val wing: Wing) {
     private fun WingTable.isOwn(): Op<Boolean> = isIn(this@AccountLibrary.accountId, this@AccountLibrary.wing)
 
+    val deliveries = AccountDeliveries(accountId, wing)
+
     // The library. The number of queries doesn't depend on the number of entities.
 
     fun load(revision: Long): Library {
@@ -83,6 +85,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             crate = crate,
             oldShelves = oldShelves(),
             cutStatuses = cutStatuses(),
+            deliveries = deliveries.all(),
         )
     }
 
@@ -159,6 +162,11 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun itemWithRecord(kind: ItemKind, recordId: Uuid): Item? =
         items(ItemTable.isOwn() and (ItemTable.kind eq kind) and (ItemTable.recordId eq recordId)).singleOrNull()
 
+    /** The ones of [records] that the wing has, also in the crate. */
+    fun ownRecords(records: List<Uuid>): Set<Uuid> = ItemTable.select(ItemTable.recordId)
+        .where { ItemTable.isOwn() and (ItemTable.recordId eq anyFrom(records)) }
+        .mapTo(mutableSetOf()) { it[ItemTable.recordId] }
+
     /** `null` when the item stands or isn't here. */
     fun stackOf(itemId: Uuid): Uuid? =
         ItemTable.select(ItemTable.stackId).where { ItemTable.isOwn() and (ItemTable.id eq itemId) }.singleOrNull()?.get(ItemTable.stackId)
@@ -167,7 +175,9 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         .where { ItemTable.isOwn() and (ItemTable.customStatusId eq customStatusId) }
         .map { it[ItemTable.id] }
 
+    /** An item that goes into the crate at once has no old place: the user chooses one when it comes out. */
     fun insertItem(item: Item, position: Int) {
+        val isCrated = item.place == Place.Crate
         ItemTable.insert {
             it[id] = item.id
             it[ItemTable.accountId] = this@AccountLibrary.accountId
@@ -184,6 +194,8 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             it[faceOut] = item.faceOut
             it[tray] = item.tray
             it.setGameCopy(edition, item.edition)
+            it[crated] = isCrated
+            it[cratedFromPosition] = if (isCrated) Int.MAX_VALUE else null
         }
     }
 
@@ -241,6 +253,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun place(target: TargetPlace): Place = when (target) {
         TargetPlace.Cart -> Place.Cart
         is TargetPlace.OnShelf -> Place.OnShelf(shelf(target.shelfId))
+        TargetPlace.Crate -> Place.Crate
     }
 
     fun itemIds(place: Place): List<Uuid> = ItemTable.select(ItemTable.id)

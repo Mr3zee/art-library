@@ -7,12 +7,14 @@ import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LineResult
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -20,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.GamePart
@@ -120,6 +123,17 @@ private suspend fun GatewayApi.fillBooks(png: ByteArray, withNotes: Boolean) {
     val wish = plain("A wish in the crate", ItemPlace.Cart)
     if (withNotes) api.setPrivateNotes(crated, PrivateNotesRequest("$SECRET in the crate"))
     for (item in listOf(crated, wish)) api.putInCrate(item, api.getLibrary().crateIds)
+
+    val waiting = books.createManual(ManualBookRequest("Waiting")).id
+    val delivery = api.createDelivery("full-account", listOf("9780306406157", "9780140328000")).deliveryId
+    val (found, missing) = api.getLibrary().deliveries.single().lines
+    api.settleDelivery(
+        delivery,
+        listOf(
+            SettledLine(found.id, result = LineResult(found.text, DeliveryLineState.FOUND, waiting)),
+            SettledLine(missing.id, result = LineResult(missing.text, DeliveryLineState.NOT_FOUND)),
+        ),
+    )
 }
 
 private suspend fun GatewayApi.fillVideo(png: ByteArray, withNotes: Boolean) {

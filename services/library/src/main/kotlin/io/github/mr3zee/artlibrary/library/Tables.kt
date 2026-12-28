@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.account.AccountRole
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.collection.DeliveryLineState
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -255,6 +256,25 @@ internal object CutStatusTable : WingTable("cut_status") {
 internal object CutStatusItemTable : Table("cut_status_item") {
     val itemId = uuid("item_id")
     val cutStatusId = uuid("cut_status_id")
+}
+
+/** The lists of new things that wait. An own table for the same reason as [OldShelfTable]. */
+internal object DeliveryTable : WingTable("delivery") {
+    val key = text("key")
+    val turn = long("turn")
+    val ready = bool("ready").databaseGenerated()
+    val createdAt = timestampWithTimeZone("created_at")
+}
+
+internal object DeliveryLineTable : Table("delivery_line") {
+    val id = uuid("id")
+    val deliveryId = uuid("delivery_id")
+    val position = integer("position")
+    val text = text("text")
+    val state = enumerationByName<DeliveryLineState>("state", 20)
+    val kind = enumerationByName<ItemKind>("kind", 10).nullable()
+    val recordId = uuid("record_id").nullable()
+    val itemId = uuid("item_id").nullable()
 }
 
 /** An own table, so that no query for friends can select the notes by accident. The package `library.sharing` must not use it. */

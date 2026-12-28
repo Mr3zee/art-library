@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryRequest
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Copies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
@@ -13,6 +14,8 @@ import io.github.mr3zee.artlibrary.library.v1.FrontCrop
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
@@ -22,13 +25,23 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.Delivery
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLine
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineChange
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineResult
+import io.github.mr3zee.artlibrary.library.v1.DeliveryNotAvailable
+import io.github.mr3zee.artlibrary.library.v1.DeliveryNotFound
+import io.github.mr3zee.artlibrary.library.v1.DeliveryRecord
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.FaceOut
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryRequest
 import io.github.mr3zee.artlibrary.library.v1.GameCopy
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Holding
+import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
@@ -47,6 +60,7 @@ import io.github.mr3zee.artlibrary.library.v1.OwnPlatform
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.PlayExtent
 import io.github.mr3zee.artlibrary.library.v1.Pose
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
@@ -65,8 +79,12 @@ import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Standing
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.Tray
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
@@ -491,6 +509,83 @@ class AccountCalls(private val service: LibraryService, private val account: Str
             expectedCutStatusIds = known
         }).change
     }
+
+    suspend fun createDelivery(texts: List<String>, clientKey: String = Uuid.random().toString()): CreateDeliveryResponse =
+        service.createDelivery(CreateDeliveryRequest {
+            accountId = account
+            wing = ownWing
+            key = clientKey
+            lines = texts
+        })
+
+    suspend fun settle(delivery: String, vararg lineChanges: DeliveryLineChange): LibraryChange = service.settleDeliveryLines(SettleDeliveryLinesRequest {
+        accountId = account
+        deliveryId = delivery
+        changes = lineChanges.toList()
+    }).change
+
+    suspend fun take(
+        delivery: String, lines: List<String>, place: Place, index: Int = 0, trays: List<Int> = emptyList(), tray: Tray? = null, canComeBack: Boolean = false,
+    ): TakeFromDeliveryResponse = service.takeFromDelivery(TakeFromDeliveryRequest {
+        accountId = account
+        deliveryId = delivery
+        lineIds = lines
+        target = target(place, index, tray = tray)
+        this.trays = trays
+        this.canComeBack = canComeBack
+    })
+
+    suspend fun drop(delivery: String, lines: List<String>): LibraryChange = service.dropDeliveryLines(DropDeliveryLinesRequest {
+        accountId = account
+        deliveryId = delivery
+        lineIds = lines
+    }).change
+
+    suspend fun stopDelivery(delivery: String): LibraryChange = service.stopDelivery(StopDeliveryRequest {
+        accountId = account
+        deliveryId = delivery
+    }).change
+
+    suspend fun postponeDelivery(delivery: String): LibraryChange = service.postponeDelivery(PostponeDeliveryRequest {
+        accountId = account
+        deliveryId = delivery
+    }).change
+
+    suspend fun bringBackDelivery(delivery: String): LibraryChange = service.bringBackDelivery(BringBackDeliveryRequest {
+        accountId = account
+        deliveryId = delivery
+    }).change
+
+    suspend fun finishDelivery(delivery: String): LibraryChange = service.finishDelivery(FinishDeliveryRequest {
+        accountId = account
+        deliveryId = delivery
+    }).change
+}
+
+val CRATE = Place { kind = Place.Kind.Crate(InCrate {}) }
+
+/** The catalog found [record] for the text of the line. */
+fun found(line: DeliveryLine, record: String = Uuid.random().toString(), itemKind: ItemKind = ItemKind.BOOK) =
+    result(line, DeliveryLineResult.Outcome.Found(DeliveryRecord {
+        kind = itemKind
+        recordId = record
+    }))
+
+fun notFound(line: DeliveryLine) = result(line, DeliveryLineResult.Outcome.NotFound(DeliveryNotFound {}))
+
+fun notAvailable(line: DeliveryLine) = result(line, DeliveryLineResult.Outcome.NotAvailable(DeliveryNotAvailable {}))
+
+private fun result(line: DeliveryLine, value: DeliveryLineResult.Outcome) = DeliveryLineChange {
+    lineId = line.id
+    kind = DeliveryLineChange.Kind.Result(DeliveryLineResult {
+        text = line.text
+        outcome = value
+    })
+}
+
+fun correction(line: DeliveryLine, text: String) = DeliveryLineChange {
+    lineId = line.id
+    kind = DeliveryLineChange.Kind.CorrectedText(text)
 }
 
 /** The wing that a client computes from the changes only. */
@@ -505,6 +600,7 @@ data class ClientLibrary(
     val oldShelves: List<OldShelf>,
     val cutStatuses: List<CutStatus>,
     val trays: List<Int>,
+    val deliveries: List<Delivery> = emptyList(),
 ) {
     constructor(library: GetLibraryResponse) : this(
         wing = library.wing,
@@ -517,6 +613,7 @@ data class ClientLibrary(
         oldShelves = library.oldShelves.shelves,
         cutStatuses = library.cutStatuses.statuses,
         trays = library.cart.trays,
+        deliveries = library.deliveries,
     ) {
         assertEquals(items.size, library.items.size)
         assertEquals(cart.size, trays.size)
@@ -530,6 +627,7 @@ data class ClientLibrary(
         val byId = (shelves + change.shelves).associateBy { it.id }
         val order = if (change.presence.hasShelfOrder) change.shelfOrder.shelfIds else shelves.map { it.id }
         assertTrue(change.shelves.all { it.id in order })
+        val deliveriesById = (deliveries + change.deliveries).associateBy { it.id }
         return ClientLibrary(
             wing = wing,
             shelves = order.map(byId::getValue),
@@ -541,6 +639,7 @@ data class ClientLibrary(
             oldShelves = if (change.presence.hasOldShelves) change.oldShelves.shelves else oldShelves,
             cutStatuses = if (change.presence.hasCutStatuses) change.cutStatuses.statuses else cutStatuses,
             trays = if (change.presence.hasCart) change.cart.trays else trays,
+            deliveries = if (change.presence.hasDeliveryOrder) change.deliveryOrder.deliveryIds.map(deliveriesById::getValue) else deliveries,
         )
     }
 }

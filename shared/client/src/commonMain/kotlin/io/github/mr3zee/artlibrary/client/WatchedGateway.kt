@@ -26,7 +26,9 @@ import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
@@ -205,6 +207,15 @@ internal class WatchedGateway(
 
         override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>) =
             watch { api.deleteCutStatus(cutStatusId, expectedCutStatusIds) }
+
+        override suspend fun createDelivery(key: String, lines: List<String>) = watchVerified { api.createDelivery(key, lines) }
+        override suspend fun settleDelivery(deliveryId: String, lines: List<SettledLine>) = watch { api.settleDelivery(deliveryId, lines) }
+        override suspend fun stopDelivery(deliveryId: String) = watch { api.stopDelivery(deliveryId) }
+        override suspend fun postponeDelivery(deliveryId: String) = watch { api.postponeDelivery(deliveryId) }
+        override suspend fun takeFromDelivery(deliveryId: String, request: TakeFromDeliveryRequest) = watch { api.takeFromDelivery(deliveryId, request) }
+        override suspend fun bringBackDelivery(deliveryId: String) = watch { api.bringBackDelivery(deliveryId) }
+        override suspend fun finishDelivery(deliveryId: String) = watch { api.finishDelivery(deliveryId) }
+        override suspend fun dropDeliveryLines(deliveryId: String, lineIds: List<String>) = watch { api.dropDeliveryLines(deliveryId, lineIds) }
     }
 
     private inner class WatchedFriends(private val api: FriendsApi) : FriendsApi {

@@ -61,6 +61,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 
 /**
  * The wings, and in each wing the items, experiences, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
+ * `Deliveries.kt` has the functions for the deliveries.
  *
  * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
  * state, in this order.
@@ -69,9 +70,10 @@ import org.jetbrains.exposed.v1.jdbc.update
  */
 class Libraries(
     private val database: ServiceDatabase,
-    private val clock: Clock,
-    private val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
+    internal val clock: Clock,
+    internal val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     private val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    internal val maxDeliveryLines: Int = LibraryLimits.MAX_DELIVERY_LINES,
     private val instanceWings: Set<Wing>,
 ) {
     // Wings.
@@ -140,6 +142,7 @@ class Libraries(
             setItemOrder(order)
             setTrays(trays)
             forgetHandOrder(place)
+            deliveries.deleteWaiting(kind, record)
             changeOf(place, items = listOf(item))
         })
     }
@@ -207,7 +210,7 @@ class Libraries(
      *
      * @param tray `null` when the item goes to the tray of the item before it, or of the item after it at the start of the wishlist
      */
-    private fun AccountLibrary.traysAt(tray: TargetTray?, order: List<Uuid>, itemId: Uuid): Map<Uuid, Int> {
+    internal fun AccountLibrary.traysAt(tray: TargetTray?, order: List<Uuid>, itemId: Uuid): Map<Uuid, Int> {
         val before = trays()
         val others = before - itemId
         if (tray == null) {
@@ -228,17 +231,12 @@ class Libraries(
         return trays
     }
 
-    private fun wishlistChanged(): Nothing =
-        fail(ErrorKind.CHANGED_ELSEWHERE, "The wishlist changed. Try again.", RefusalReason.WISHLIST_CHANGED)
-
     /** @param expectedCrateIds the items that the client counted for the space in the crate */
     suspend fun putInCrate(accountId: String, itemId: String, expectedCrateIds: List<String>): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         val crate = itemIds(Place.Crate)
         if (item.place == Place.Crate || crate.toSet() != expectedCrateIds.map(::parseId).toSet()) crateChanged()
-        if (crate.size >= maxCrateItems) {
-            fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has $maxCrateItems books. Empty it, or take a book out.", Refusal(max = maxCrateItems))
-        }
+        checkSpaceInCrate(crate.size + 1)
         val oldIndex = itemIds(item.place).indexOf(item.id)
         forgetOldShelvesOf(item.id)
         forgetHandOrder(item.place)
@@ -252,6 +250,13 @@ class Libraries(
         }
         setItemOrder(itemIds(item.place))
         changeOf(item.place, Place.Crate).copy(removedItemIds = listOf(item.id))
+    }
+
+    /** @param size the number of items after the call */
+    internal fun checkSpaceInCrate(size: Int) {
+        if (size > maxCrateItems) {
+            fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has space for $maxCrateItems books. Empty it, or take a book out.", Refusal(max = maxCrateItems))
+        }
     }
 
     suspend fun emptyCrate(accountId: String, itemIds: List<String>): LibraryChange {
@@ -734,10 +739,12 @@ class Libraries(
     /**
      * Runs one change of one wing. Increases the revision and the sharing counter of this wing by 1 when [block] doesn't throw.
      *
+     * Each function that changes a wing goes through here, so a change of an item always ends its way back into a delivery (P-269).
+     *
      * @param isOnlyForOwner no friend can ever see the changed data. Then the sharing counter stays: a friend can find out that it changed, from
      * the limit and the time of the comparisons that it causes.
      */
-    private suspend fun change(
+    internal suspend fun change(
         accountId: String,
         wing: WingOfCall,
         isOnlyForOwner: Boolean = false,
@@ -759,22 +766,26 @@ class Libraries(
             val library = AccountLibrary(this, id, state.wing)
             val isPrivate = library.isOnlyForOwner()
             val change = library.block()
+            library.deliveries.forgetWaysBackOf(change.items.map { it.id } + change.removedItemIds)
+            val deliveries = library.deliveries.finishChange()
             wings.setCounters(state.wing, revision, if (isPrivate) state.sharingCounter else state.sharingCounter + 1)
             change.copy(
                 revision = revision,
                 oldShelves = if (library.hasNewOldShelves) library.oldShelves() else null,
                 cutStatuses = if (library.hasNewCutStatuses) library.cutStatuses() else null,
+                deliveries = deliveries.changed,
+                deliveryOrder = deliveries.order,
             )
         }
 }
 
 /** Finds the wing that a call changes: the one in the request, or the one of the entity that the request names. */
-private fun interface WingOfCall {
+internal fun interface WingOfCall {
     /** Throws for an entity that the account doesn't have. */
     fun find(accountId: Uuid): Wing
 }
 
-private fun inWing(wing: Wing) = WingOfCall { wing }
+internal fun inWing(wing: Wing) = WingOfCall { wing }
 
 private fun ofItem(id: String) = WingOfCall { ItemTable.wingOf(it, id) ?: itemNotFound() }
 
@@ -801,10 +812,13 @@ private fun ofLine(id: String) = WingOfCall { account ->
     item?.let { ItemTable.wingOf(account, it) } ?: lineNotFound()
 }
 
-private fun WingTable.wingOf(accountId: Uuid, id: String): Wing? = parseId(id)?.let { wingOf(accountId, it) }
+internal fun WingTable.wingOf(accountId: Uuid, id: String): Wing? = parseId(id)?.let { wingOf(accountId, it) }
 
 /** @param before the status at the old place, or `null` without one */
-private fun statusAt(place: Place, before: ItemStatus?): ItemStatus? = if (place is Place.OnShelf) before ?: ItemStatus.INITIAL else null
+internal fun statusAt(place: Place, before: ItemStatus?): ItemStatus? = if (place is Place.OnShelf) before ?: ItemStatus.INITIAL else null
+
+internal fun wishlistChanged(): Nothing =
+    fail(ErrorKind.CHANGED_ELSEWHERE, "The wishlist changed. Try again.", RefusalReason.WISHLIST_CHANGED)
 
 private fun crateChanged(): Nothing = fail(ErrorKind.WRONG_STATE, "The books in the crate changed. Look at them before you try again.")
 
@@ -891,9 +905,9 @@ class EndedOpinion(val shown: Opinion?)
 
 private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == null || (stored != new && stored != shown)
 
-private fun Target.check() {
+internal fun Target.check() {
     checkIndex(index)
-    if (pose != null && place == TargetPlace.Cart) invalid("Only an item on a shelf stands or lies.")
+    if (pose != null && place !is TargetPlace.OnShelf) invalid("Only an item on a shelf stands or lies.")
     if (tray == null) return
     if (place != TargetPlace.Cart) invalid("Only an item on the wishlist has a tray.", RefusalReason.WRONG_TRAY)
     checkIndex(tray.number)

@@ -29,7 +29,9 @@ import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
@@ -225,6 +227,15 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
         override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>) =
             call("deleteCutStatus") { api.deleteCutStatus(cutStatusId, expectedCutStatusIds) }
+
+        override suspend fun createDelivery(key: String, lines: List<String>) = call("createDelivery") { api.createDelivery(key, lines) }
+        override suspend fun settleDelivery(deliveryId: String, lines: List<SettledLine>) = call("settleDelivery") { api.settleDelivery(deliveryId, lines) }
+        override suspend fun stopDelivery(deliveryId: String) = call("stopDelivery") { api.stopDelivery(deliveryId) }
+        override suspend fun postponeDelivery(deliveryId: String) = call("postponeDelivery") { api.postponeDelivery(deliveryId) }
+        override suspend fun takeFromDelivery(deliveryId: String, request: TakeFromDeliveryRequest) = call("takeFromDelivery") { api.takeFromDelivery(deliveryId, request) }
+        override suspend fun bringBackDelivery(deliveryId: String) = call("bringBackDelivery") { api.bringBackDelivery(deliveryId) }
+        override suspend fun finishDelivery(deliveryId: String) = call("finishDelivery") { api.finishDelivery(deliveryId) }
+        override suspend fun dropDeliveryLines(deliveryId: String, lineIds: List<String>) = call("dropDeliveryLines") { api.dropDeliveryLines(deliveryId, lineIds) }
     }
 
     override val friends = object : FriendsApi {

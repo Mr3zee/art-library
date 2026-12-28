@@ -11,6 +11,9 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Delivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -18,13 +21,17 @@ import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.LineResult
 import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.library.linesHereAlready
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
@@ -72,7 +79,8 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         // The items and the editions have no order.
         fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id }, records = records.sortedBy { it.id })
         assertEquals(expected.sorted(), actual.sorted())
-        assertEquals((actual.items + actual.crate.map { it.item }).map { it.recordId }.toSet(), actual.recordIds().toSet())
+        val waiting = actual.deliveries.flatMap { it.lines }.mapNotNull { it.recordId }
+        assertEquals((actual.items + actual.crate.map { it.item }).map { it.recordId }.toSet() + waiting, actual.recordIds().toSet())
     }
 
     private fun Library.after(change: LibraryChange): Library =
@@ -1278,6 +1286,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val shelfId = firstShelf()
         val status = library.createCustomStatus(CustomStatusRequest("A", "#aabbcc")).also { it.change.applied() }.statusId
 
+        val delivery = readyDelivery(1)
         gateway.registerReader("bob", wing)
         val calls = listOf<suspend () -> Unit>(
             { library.moveItem(item, ItemTarget(cart, 0)) },
@@ -1297,6 +1306,13 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
             { library.updateCustomStatus(status, CustomStatusRequest("A", "#aabbcc")) },
             { library.deleteCustomStatus(status, BuiltInStatus.FINISHED) },
             { library.restoreShelfOrder(shelfId) },
+            { library.settleDelivery(delivery.id, listOf(SettledLine(delivery.lines[0].id, correctedText = "x"))) },
+            { library.stopDelivery(delivery.id) },
+            { library.postponeDelivery(delivery.id) },
+            { library.takeFromDelivery(delivery.id, TakeFromDeliveryRequest(listOf(delivery.lines[0].id), ItemTarget(cart, 0))) },
+            { library.bringBackDelivery(delivery.id) },
+            { library.finishDelivery(delivery.id) },
+            { library.dropDeliveryLines(delivery.id, listOf(delivery.lines[0].id)) },
         )
         for (call in calls) assertError(404, ApiErrorCode.NOT_FOUND) { call() }
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(item)) }
@@ -1304,5 +1320,127 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         // Two accounts can have the same edition.
         library.addItem(client.items.single().recordId, ItemTarget(cart, 0))
         gateway.auth.login(LoginRequest("ann", "correct horse"))
+    }
+
+    // The lists of new things that wait for a place.
+
+    private fun delivery(id: String): Delivery = client.deliveries.single { it.id == id }
+    private fun DeliveryLine.found(recordId: String) = SettledLine(id, result = LineResult(text, DeliveryLineState.FOUND, recordId))
+    private fun DeliveryLine.result(state: DeliveryLineState) = SettledLine(id, result = LineResult(text, state))
+
+    private suspend fun newDelivery(key: String, vararg texts: String): Delivery =
+        library.createDelivery(key, texts.toList()).also { it.change.applied() }.let { delivery(it.deliveryId) }
+
+    /** A delivery that is ready, with [count] things that wait. */
+    private suspend fun readyDelivery(count: Int, key: String = "key"): Delivery {
+        val delivery = newDelivery(key, *Array(count) { "$it" })
+        library.settleDelivery(delivery.id, delivery.lines.map { it.found(newRecord()) }).applied()
+        return delivery(delivery.id)
+    }
+
+    private suspend fun take(delivery: Delivery, place: ItemPlace, trays: List<Int> = emptyList(), index: Int = 0, canComeBack: Boolean = false) =
+        library.takeFromDelivery(delivery.id, TakeFromDeliveryRequest(delivery.lines.map { it.id }, ItemTarget(place, index), trays, canComeBack))
+            .also { it.change.applied() }
+
+    @Test
+    fun aDeliveryIsReadyWhenItsSearchIsComplete() = test {
+        val delivery = newDelivery("key", " a ", "b", "c")
+        assertEquals(listOf("a", "b", "c"), delivery.lines.map { it.text })
+        // The same key is the same delivery.
+        assertEquals(delivery.id, library.createDelivery("key", listOf("other")).also { it.change.applied() }.deliveryId)
+        val (a, b, c) = delivery.lines
+        val record = newRecord()
+        library.settleDelivery(delivery.id, listOf(a.found(record), b.result(DeliveryLineState.NOT_FOUND))).applied()
+        assertFalse(delivery(delivery.id).ready)
+        val early = TakeFromDeliveryRequest(listOf(a.id), ItemTarget(shelf(), 0))
+        assertError(409, ApiErrorCode.DELIVERY_SEARCHING) { library.takeFromDelivery(delivery.id, early) }
+        library.settleDelivery(delivery.id, listOf(c.found(record))).applied()
+        assertTrue(delivery(delivery.id).ready)
+        assertEquals(listOf(DeliveryLineState.FOUND, DeliveryLineState.NOT_FOUND, DeliveryLineState.TWICE), delivery(delivery.id).lines.map { it.state })
+        assertEquals(kindOfWing to record, delivery(delivery.id).lines.first().let { it.kind to it.recordId })
+
+        // The other line gets the thing when the first one is struck out.
+        library.dropDeliveryLines(delivery.id, listOf(a.id, b.id)).applied()
+        assertEquals(DeliveryLineState.FOUND, delivery(delivery.id).lines.single().state)
+        assertError(409, ApiErrorCode.DELIVERY_CHANGED) { library.dropDeliveryLines(delivery.id, listOf(a.id)) }
+        library.dropDeliveryLines(delivery.id, listOf(c.id)).applied()
+        assertEquals(emptyList(), client.deliveries)
+    }
+
+    @Test
+    fun stopEndsTheSearchOfADelivery() = test {
+        val delivery = newDelivery("key", "a", "b")
+        val (a, b) = delivery.lines
+        library.stopDelivery(delivery.id).applied()
+        assertEquals(true to listOf(DeliveryLineState.STOPPED, DeliveryLineState.STOPPED), delivery(delivery.id).let { it.ready to it.lines.map { line -> line.state } })
+        // A corrected line gets its result, and a late one has no effect.
+        library.settleDelivery(delivery.id, listOf(SettledLine(a.id, "aa", LineResult("aa", DeliveryLineState.NOT_AVAILABLE)), b.found(newRecord()))).applied()
+        assertEquals(listOf(DeliveryLineState.NOT_AVAILABLE, DeliveryLineState.STOPPED), delivery(delivery.id).lines.map { it.state })
+        assertError(404, ApiErrorCode.EDITION_NOT_FOUND) { library.settleDelivery(delivery.id, listOf(b.found("00000000-0000-4000-8000-000000000000"))) }
+    }
+
+    @Test
+    fun laterPutsADeliveryBehindTheOthers() = test {
+        val ids = List(3) { newDelivery("key$it", "a").id }
+        assertEquals(ids, client.deliveries.map { it.id })
+        library.postponeDelivery(ids[0]).applied()
+        assertEquals(listOf(ids[1], ids[2], ids[0]), client.deliveries.map { it.id })
+    }
+
+    @Test
+    fun allOfADeliveryComesBackUntilTheTrolleyLeaves() = test {
+        val old = add()
+        val delivery = readyDelivery(3)
+        take(delivery, shelf(), canComeBack = true)
+        val (a, b, c) = delivery(delivery.id).lines.map { assertNotNull(it.itemId) }
+        assertEquals(listOf(a, b, c, old), itemsOf(firstShelf()))
+        // The reader changed this one, so it stays.
+        library.setStatus(b, read).applied()
+        library.bringBackDelivery(delivery.id).applied()
+        assertEquals(listOf(b, old), itemsOf(firstShelf()))
+        assertEquals(List(2) { DeliveryLineState.FOUND }, delivery(delivery.id).lines.map { it.state })
+        assertError(409, ApiErrorCode.DELIVERY_CHANGED) { library.bringBackDelivery(delivery.id) }
+
+        take(delivery(delivery.id), cart, trays = listOf(0, 1), canComeBack = true)
+        assertEquals(listOf(0, 1), client.cartTrays)
+        library.finishDelivery(delivery.id).applied()
+        assertEquals(emptyList(), client.deliveries)
+        assertEquals(2, client.cart.size)
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.bringBackDelivery(delivery.id) }
+    }
+
+    @Test
+    fun allToTheWheelNeedsTheWishlistThatTheUserSaw() = test {
+        add(cart)
+        val delivery = readyDelivery(2)
+        assertError(409, ApiErrorCode.DELIVERY_CHANGED, ApiErrorReason.WISHLIST_CHANGED) { take(delivery, cart, trays = listOf(0, 0), index = 0) }
+        assertError(409, ApiErrorCode.DELIVERY_CHANGED, ApiErrorReason.WISHLIST_CHANGED) { take(delivery, cart, trays = listOf(2, 2), index = 1) }
+        assertError(400, ApiErrorCode.BAD_REQUEST, ApiErrorReason.WRONG_TRAY) { take(delivery, cart, trays = listOf(0, 2), index = 1) }
+        take(delivery, cart, trays = listOf(0, 1), index = 1)
+        assertEquals(listOf(0, 0, 1), client.cartTrays)
+    }
+
+    @Test
+    fun aThingThatIsHereAlreadyGetsNoSecondPlace() = test {
+        val delivery = readyDelivery(2)
+        library.addItem(assertNotNull(delivery.lines[1].recordId), ItemTarget(cart, 0)).change.applied()
+        // It got its place in another way, so nothing waits for it.
+        assertEquals(listOf(delivery.lines[0].id), delivery(delivery.id).lines.map { it.id })
+        val owned = newDelivery("again", "x")
+        library.settleDelivery(owned.id, listOf(owned.lines.single().found(client.items.single().recordId))).applied()
+        assertEquals(setOf(owned.lines.single().id), client.linesHereAlready(delivery(owned.id)))
+        assertEquals(listOf(owned.lines.single().id), take(delivery(owned.id), shelf()).skippedLineIds)
+        assertEquals(1, client.items.size)
+        take(delivery(delivery.id), ItemPlace.Crate)
+        assertEquals(1, client.crate.size)
+    }
+
+    @Test
+    fun theLinesThatWaitHaveALimit() = test {
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.createDelivery("large", List(LibraryLimits.MAX_LINES_OF_LIST + 1) { "$it" }) }
+        repeat(LibraryLimits.MAX_DELIVERY_LINES / LibraryLimits.MAX_LINES_OF_LIST) { list ->
+            library.createDelivery("key$list", List(LibraryLimits.MAX_LINES_OF_LIST) { "$it" }).change.applied()
+        }
+        assertError(429, ApiErrorCode.DELIVERY_FULL, values = ApiErrorValues(max = LibraryLimits.MAX_DELIVERY_LINES)) { library.createDelivery("last", listOf("1")) }
     }
 }

@@ -42,7 +42,9 @@ internal class MemoryExportApi(
         }
         val history = rooms.flatMap(archive::history).joinToString("", prefix = historyStart())
         receive(zip.entry(HISTORY_FILE, history.encodeToByteArray()))
-        val used = rooms.flatMap { room -> room.items + room.crate.map { it.item } }.mapTo(mutableSetOf()) { it.recordId }
+        val used = rooms.flatMapTo(mutableSetOf()) { room ->
+            (room.items + room.crate.map { it.item }).map { it.recordId } + room.deliveries.flatMap { it.lines }.mapNotNull { it.recordId }
+        }
         write(
             archive.end(
                 books = state.editions.values.filter { it.createdBy == owner.id && it.edition.id !in used }.map { it.edition },

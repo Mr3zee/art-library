@@ -12,6 +12,10 @@ import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine as ApiCrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
+import io.github.mr3zee.artlibrary.api.library.Delivery as ApiDelivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine as ApiDeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState as ApiDeliveryLineState
+import io.github.mr3zee.artlibrary.api.library.DeliverySource
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -21,6 +25,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryResponse
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
@@ -52,12 +57,16 @@ import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemRes
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse as ProtoCreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryResponse as ProtoCreateDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse as ProtoCreateShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
@@ -74,6 +83,16 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.Delivery
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLine
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineChange
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineResult
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineState
+import io.github.mr3zee.artlibrary.library.v1.DeliveryNotAvailable
+import io.github.mr3zee.artlibrary.library.v1.DeliveryNotFound
+import io.github.mr3zee.artlibrary.library.v1.DeliveryOrder
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
@@ -100,6 +119,10 @@ import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
 import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
@@ -127,8 +150,14 @@ import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryResponse as ProtoTakeFromDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
@@ -267,6 +296,27 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
         record(message).let { RestoreCustomStatusResponse { change = it } }
 
     override suspend fun deleteCutStatus(message: DeleteCutStatusRequest) = record(message).let { DeleteCutStatusResponse { change = it } }
+
+    override suspend fun createDelivery(message: CreateDeliveryRequest) = record(message).let {
+        ProtoCreateDeliveryResponse {
+            deliveryId = "new"
+            change = it
+        }
+    }
+
+    override suspend fun takeFromDelivery(message: TakeFromDeliveryRequest) = record(message).let {
+        ProtoTakeFromDeliveryResponse {
+            skippedLineIds = listOf("m")
+            change = it
+        }
+    }
+
+    override suspend fun settleDeliveryLines(message: SettleDeliveryLinesRequest) = record(message).let { SettleDeliveryLinesResponse { change = it } }
+    override suspend fun stopDelivery(message: StopDeliveryRequest) = record(message).let { StopDeliveryResponse { change = it } }
+    override suspend fun postponeDelivery(message: PostponeDeliveryRequest) = record(message).let { PostponeDeliveryResponse { change = it } }
+    override suspend fun bringBackDelivery(message: BringBackDeliveryRequest) = record(message).let { BringBackDeliveryResponse { change = it } }
+    override suspend fun finishDelivery(message: FinishDeliveryRequest) = record(message).let { FinishDeliveryResponse { change = it } }
+    override suspend fun dropDeliveryLines(message: DropDeliveryLinesRequest) = record(message).let { DropDeliveryLinesResponse { change = it } }
 }
 
 /** Has each edition whose ID doesn't start with `missing`. */
@@ -294,6 +344,37 @@ private fun protoEdition(editionId: String) = Edition {
 
 private fun edition(id: String) = BookEdition(id, "T", source = BookSource.MANUAL, sourceKey = id)
 
+private val listDay = Instant.parse("2026-12-28T10:00:00Z")
+
+private val protoDelivery = Delivery {
+    id = "d"
+    ready = true
+    createdAt = listDay.toTimestamp()
+    lines = listOf(
+        DeliveryLine {
+            id = "l"
+            text = "1"
+            state = DeliveryLineState.NOT_FOUND
+        },
+        DeliveryLine {
+            id = "m"
+            text = "2"
+            state = DeliveryLineState.TAKEN
+            kind = ItemKind.BOOK
+            recordId = "waiting"
+            itemId = "i"
+        },
+    )
+}
+
+private val apiDelivery = ApiDelivery(
+    "d", DeliverySource.LIST, ready = true, listDay,
+    listOf(
+        ApiDeliveryLine("l", "1", ApiDeliveryLineState.NOT_FOUND),
+        ApiDeliveryLine("m", "2", ApiDeliveryLineState.TAKEN, DomainItemKind.BOOK, recordId = "waiting", itemId = "i"),
+    ),
+)
+
 /** @property request `METHOD path`, with the path after `/api/v1/library` */
 private class Change(
     val request: String,
@@ -309,6 +390,9 @@ private const val ADD_ITEM = """{"recordId":"e","target":{"place":{"type":"SHELF
 
 private val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
 private val fullCard = GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CROSSED_OUT_LIMIT)
+
+private val deliveryChanged = GrpcStatusCode.ABORTED to (409 to ApiErrorCode.DELIVERY_CHANGED)
+private const val TAKE = """{"lineIds":["l"],"target":{"place":{"type":"CART"},"index":0}}"""
 
 private fun conflict(code: ApiErrorCode) = GrpcStatusCode.FAILED_PRECONDITION to (409 to code)
 
@@ -716,7 +800,140 @@ class LibraryRoutesTest {
             },
             mapOf(GrpcStatusCode.ABORTED to (409 to ApiErrorCode.CUT_STATUSES_CHANGED)),
         ),
+        Change(
+            "POST /deliveries?wing=BOOKS",
+            """{"key":"k","lines":[" 1 ","2"]}""",
+            CreateDeliveryRequest {
+                accountId = ACCOUNT_ID
+                wing = Wing.BOOKS
+                key = "k"
+                lines = listOf("1", "2")
+            },
+            mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.DELIVERY_FULL)),
+            created = true,
+        ),
+        Change(
+            "PUT /deliveries/d/lines",
+            """{"lines":[{"lineId":"l","correctedText":" 3 ","result":{"text":"3","state":"NOT_FOUND"}},{"lineId":"m","result":{"text":"2","state":"NOT_AVAILABLE"}}]}""",
+            SettleDeliveryLinesRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+                changes = listOf(
+                    "l" to DeliveryLineChange.Kind.CorrectedText("3"),
+                    "l" to result("3", DeliveryLineResult.Outcome.NotFound(DeliveryNotFound {})),
+                    "m" to result("2", DeliveryLineResult.Outcome.NotAvailable(DeliveryNotAvailable {})),
+                ).map { (line, change) ->
+                    DeliveryLineChange {
+                        lineId = line
+                        kind = change
+                    }
+                }
+            },
+            mapOf(notFound, deliveryChanged),
+        ),
+        Change(
+            "POST /deliveries/d/stop",
+            null,
+            StopDeliveryRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "POST /deliveries/d/later",
+            null,
+            PostponeDeliveryRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "POST /deliveries/d/bring-back",
+            null,
+            BringBackDeliveryRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+            },
+            mapOf(notFound, deliveryChanged),
+        ),
+        Change(
+            "POST /deliveries/d/finish",
+            null,
+            FinishDeliveryRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "POST /deliveries/d/drop",
+            """{"lineIds":["l"]}""",
+            DropDeliveryLinesRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+                lineIds = listOf("l")
+            },
+            mapOf(notFound, deliveryChanged),
+        ),
     )
+
+    private fun result(searched: String, found: DeliveryLineResult.Outcome) = DeliveryLineChange.Kind.Result(DeliveryLineResult {
+        text = searched
+        outcome = found
+    })
+
+    @Test
+    fun takesLinesFromADelivery() = testGateway(catalog, library) {
+        val targets = mapOf(
+            """{"type":"CART"},"index":3""" to Place.Kind.Cart(OnCart {}),
+            """{"type":"SHELF","shelfId":"s"},"index":3""" to Place.Kind.ShelfId("s"),
+            """{"type":"CRATE"},"index":3""" to Place.Kind.Crate(InCrate {}),
+        )
+        for ((json, placeKind) in targets) {
+            library.requests.clear()
+            val body = """{"lineIds":["l","m"],"target":{"place":$json},"trays":[4,5],"canComeBack":true}"""
+            val answer = client.send("POST /deliveries/d/take", body).read<TakeFromDeliveryResponse>()
+            assertEquals(TakeFromDeliveryResponse(listOf("m"), ApiLibraryChange(DomainWing.BOOKS, revision = 5)), answer)
+            val expected = TakeFromDeliveryRequest {
+                accountId = ACCOUNT_ID
+                deliveryId = "d"
+                lineIds = listOf("l", "m")
+                target = Target {
+                    place = Place { kind = placeKind }
+                    index = 3
+                }
+                trays = listOf(4, 5)
+                canComeBack = true
+            }
+            assertEquals(listOf<Any>(expected), library.requests)
+        }
+        val errors = mapOf(
+            notFound,
+            deliveryChanged,
+            conflict(ApiErrorCode.DELIVERY_SEARCHING),
+            GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CRATE_FULL),
+        )
+        assertErrors(errors, { library.failure = it }) { client.send("POST /deliveries/d/take", TAKE) }
+    }
+
+    /** `library` can't look into the catalog. */
+    @Test
+    fun checksTheRecordsOfADelivery() = testGateway(catalog, library, records = noRecords) {
+        fun body(record: String) = """{"lines":[{"lineId":"l","result":{"text":"1","state":"FOUND","recordId":"$record"}}]}"""
+        client.send("PUT /deliveries/d/lines", body("missing")).assertError(HttpStatusCode.NotFound, ApiErrorCode.EDITION_NOT_FOUND)
+        assertEquals(emptyList(), library.requests)
+        // The change has the edition, so that the app can show the book.
+        assertEquals(listOf(edition("e")), client.send("PUT /deliveries/d/lines", body("e")).read<ApiLibraryChange>().editions)
+        val sent = (library.requests.single() as SettleDeliveryLinesRequest).changes.single().kind as DeliveryLineChange.Kind.Result
+        val found = (sent.value.outcome as DeliveryLineResult.Outcome.Found).value
+        assertEquals(ItemKind.BOOK to "e", found.kind to found.recordId)
+    }
+
+    private val noRecords = object : RecordService by unused() {
+        override suspend fun getRecords(message: GetRecordsRequest) = GetRecordsResponse {}
+    }
 
     @Test
     fun sendsChangesToLibrary() = testGateway(catalog, library) {
@@ -795,6 +1012,19 @@ class LibraryRoutesTest {
             "POST /old-shelves/o/discard" to "{}",
             "POST /cut-statuses/c/restore" to "{}",
             "POST /cut-statuses/c/discard" to "{}",
+            "POST /deliveries?wing=BOOKS" to """{"lines":["1"]}""",
+            "POST /deliveries?wing=BOOKS" to """{"key":"a b","lines":["1"]}""",
+            "POST /deliveries?wing=BOOKS" to """{"key":"k","lines":[]}""",
+            "POST /deliveries?wing=BOOKS" to """{"key":"k","lines":[" "]}""",
+            "POST /deliveries?wing=BOOKS" to """{"key":"k","lines":["${"1".repeat(41)}"]}""",
+            "PUT /deliveries/d/lines" to """{"lines":[]}""",
+            "PUT /deliveries/d/lines" to """{"lines":[{"lineId":"l"}]}""",
+            "PUT /deliveries/d/lines" to """{"lines":[{"lineId":"l","correctedText":""}]}""",
+            "PUT /deliveries/d/lines" to """{"lines":[{"lineId":"l","result":{"text":"1","state":"FOUND"}}]}""",
+            "PUT /deliveries/d/lines" to """{"lines":[{"lineId":"l","result":{"text":"1","state":"TAKEN"}}]}""",
+            "POST /deliveries/d/take" to TAKE.replace("\"l\"", ""),
+            "POST /deliveries/d/take" to TAKE.replace("0}", "-1}"),
+            "POST /deliveries/d/drop" to """{"lineIds":[]}""",
         )
         for ((request, body) in requests) {
             client.send(request, body).assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
@@ -859,6 +1089,8 @@ class LibraryRoutesTest {
             cart = Cart { itemIds = listOf("j"); trays = listOf(4) }
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
             crate = protoCrate
+            deliveries = listOf(protoDelivery)
+            deliveryOrder = DeliveryOrder { deliveryIds = listOf("x", "d") }
         }
         testGateway(library = FakeLibrary(full)) {
             assertEquals(
@@ -873,6 +1105,8 @@ class LibraryRoutesTest {
                     cartTrays = listOf(4),
                     customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
                     crate = apiCrate,
+                    deliveries = listOf(apiDelivery),
+                    deliveryOrder = listOf("x", "d"),
                 ),
                 client.send("DELETE /items/old").read(),
             )
@@ -903,6 +1137,7 @@ class LibraryRoutesTest {
             revision = 4
             accountId = "owner"
             crate = protoCrate
+            deliveries = listOf(protoDelivery)
         }
         assertEquals(
             Library(
@@ -913,10 +1148,11 @@ class LibraryRoutesTest {
                 items = listOf(apiFullItem, apiCartItem),
                 customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
                 // The catalog doesn't have the edition of the item on the cart.
-                editions = listOf(edition("crated"), edition("e")),
+                editions = listOf(edition("crated"), edition("e"), edition("waiting")),
                 revision = 4,
                 accountId = "owner",
                 crate = apiCrate,
+                deliveries = listOf(apiDelivery),
             ),
             client.send(GET_BOOKS).read<Library>().run { copy(editions = editions.sortedBy { it.id }) },
         )
@@ -973,6 +1209,7 @@ class LibraryRoutesTest {
                 client.send("POST /items$wing", ADD_ITEM),
                 client.send("POST /shelves$wing", """{"name":"S","index":0}"""),
                 client.send("POST /statuses$wing", """{"name":"a","color":"#aabbcc"}"""),
+                client.send("POST /deliveries$wing", """{"key":"k","lines":["1"]}"""),
             )
         } + client.send("PUT /wings/books") + client.send("PUT /wings/MUSIC")
         assertEquals(setOf(HttpStatusCode.NotFound to body), answers.map { it.status to it.bodyAsText() }.toSet())

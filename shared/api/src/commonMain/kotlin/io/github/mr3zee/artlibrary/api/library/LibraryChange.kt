@@ -28,7 +28,7 @@ data class LibraryChange(
     /** See [Library.cartTrays]. It comes with each [cart]. */
     val cartTrays: List<Int>? = null,
     val customStatuses: List<CustomStatus>? = null,
-    /** The edition of a new item. A change of an old item has no edition. */
+    /** The edition of a new item, or of a line of a delivery that the search found. A change of an old item has no edition. */
     val editions: List<BookEdition> = emptyList(),
     /** All books in the crate, the oldest one first. */
     val crate: List<CratedBook>? = null,
@@ -38,6 +38,10 @@ data class LibraryChange(
     val cutStatuses: List<CutStatus>? = null,
     /** The same as [editions] for a film, a series, or a game. */
     val records: List<MediaRecord> = emptyList(),
+    /** New deliveries, and deliveries with a change. */
+    val deliveries: List<Delivery> = emptyList(),
+    /** The IDs of all deliveries in their order. A delivery that isn't in it is deleted. */
+    val deliveryOrder: List<String>? = null,
 )
 
 sealed interface ApplyResult {
@@ -62,7 +66,10 @@ fun Library.with(change: LibraryChange): ApplyResult {
     val removed = change.removedItemIds.toSet()
     val newItems = items.filter { it.id !in changedItems && it.id !in removed } + change.items
     val newCrate = change.crate ?: crate
-    val recordIds = (newItems + newCrate.map { it.item }).map { it.recordId }.toSet()
+    val deliveriesById = (deliveries + change.deliveries).associateBy { it.id }
+    val newDeliveries = change.deliveryOrder?.map(deliveriesById::getValue) ?: deliveries
+    val waiting = newDeliveries.flatMap { it.lines }.mapNotNull { it.recordId }
+    val recordIds = (newItems + newCrate.map { it.item }).map { it.recordId }.toSet() + waiting
     return ApplyResult.Applied(
         Library(
             wing = wing,
@@ -78,6 +85,7 @@ fun Library.with(change: LibraryChange): ApplyResult {
             cutStatuses = change.cutStatuses ?: cutStatuses,
             records = (records + change.records).associateBy { it.id }.values.filter { it.id in recordIds },
             cartTrays = change.cartTrays ?: cartTrays,
+            deliveries = newDeliveries,
         ),
     )
 }

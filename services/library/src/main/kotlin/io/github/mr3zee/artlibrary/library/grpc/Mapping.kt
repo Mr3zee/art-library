@@ -31,6 +31,9 @@ import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
 import io.github.mr3zee.artlibrary.library.collection.CutStatus
+import io.github.mr3zee.artlibrary.library.collection.Delivery
+import io.github.mr3zee.artlibrary.library.collection.DeliveryLine
+import io.github.mr3zee.artlibrary.library.collection.DeliveryLineState
 import io.github.mr3zee.artlibrary.library.collection.Item
 import io.github.mr3zee.artlibrary.library.collection.LibraryChange
 import io.github.mr3zee.artlibrary.library.collection.OldShelf
@@ -40,6 +43,8 @@ import io.github.mr3zee.artlibrary.library.collection.Place
 import io.github.mr3zee.artlibrary.library.collection.Pose
 import io.github.mr3zee.artlibrary.library.collection.Experience
 import io.github.mr3zee.artlibrary.library.collection.ExperienceValues
+import io.github.mr3zee.artlibrary.library.collection.LineChange
+import io.github.mr3zee.artlibrary.library.collection.LineOutcome
 import io.github.mr3zee.artlibrary.library.collection.SeasonProgress
 import io.github.mr3zee.artlibrary.library.collection.Shelf
 import io.github.mr3zee.artlibrary.library.collection.Target
@@ -65,6 +70,12 @@ import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.CutStatus as ProtoCutStatus
 import io.github.mr3zee.artlibrary.library.v1.CutStatuses
+import io.github.mr3zee.artlibrary.library.v1.Delivery as ProtoDelivery
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLine as ProtoDeliveryLine
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineChange
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineResult
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineState as ProtoDeliveryLineState
+import io.github.mr3zee.artlibrary.library.v1.DeliveryOrder
 import io.github.mr3zee.artlibrary.library.v1.GameCopy as ProtoGameCopy
 import io.github.mr3zee.artlibrary.library.v1.Holding as ProtoHolding
 import io.github.mr3zee.artlibrary.library.v1.InCrate
@@ -118,11 +129,12 @@ private fun ErrorKind.toStatusCode(): GrpcStatusCode = when (this) {
 
 // Requests. A message without a required part is INVALID_ARGUMENT.
 
-internal fun ProtoTarget.toCore() = Target(
+/** @param canBeCrate only a line of a delivery can go into the crate with a target */
+internal fun ProtoTarget.toCore(canBeCrate: Boolean = false) = Target(
     place = when (val kind = place.kind) {
         is ProtoPlace.Kind.Cart -> TargetPlace.Cart
         is ProtoPlace.Kind.ShelfId -> TargetPlace.OnShelf(kind.value)
-        is ProtoPlace.Kind.Crate -> invalid("The crate isn't a target. PutInCrate puts an item into it.")
+        is ProtoPlace.Kind.Crate -> if (canBeCrate) TargetPlace.Crate else invalid("The crate isn't a target. PutInCrate puts an item into it.")
         null -> invalid("The target has no place.")
     },
     index = index,
@@ -138,6 +150,19 @@ private fun ProtoPose.toCore(): Pose = when (val kind = kind) {
     is ProtoPose.Kind.StackOfItemId -> Pose.InStackOf(kind.value)
     is ProtoPose.Kind.FaceOut -> Pose.FaceOut
     null -> invalid("The pose is empty.")
+}
+
+internal fun DeliveryLineChange.toCore(): LineChange = when (val kind = kind) {
+    is DeliveryLineChange.Kind.CorrectedText -> LineChange.Correction(lineId, kind.value)
+    is DeliveryLineChange.Kind.Result -> LineChange.Result(lineId, kind.value.text, kind.value.toOutcome())
+    null -> invalid("The change of the line is empty.")
+}
+
+private fun DeliveryLineResult.toOutcome(): LineOutcome = when (val outcome = outcome) {
+    is DeliveryLineResult.Outcome.Found -> LineOutcome.Found(outcome.value.kind.toCore(), outcome.value.recordId)
+    is DeliveryLineResult.Outcome.NotFound -> LineOutcome.NotFound
+    is DeliveryLineResult.Outcome.NotAvailable -> LineOutcome.NotAvailable
+    null -> invalid("The result has no outcome.")
 }
 
 internal fun ProtoWing.toCore(): Wing = toCoreOrNull() ?: invalid("The wing is unknown.")
@@ -314,6 +339,34 @@ internal fun LibraryChange.toProto() = ProtoLibraryChange {
     change.oldShelves?.let { oldShelves = it.toOldShelves() }
     change.cutStatuses?.let { cutStatuses = it.toCutStatuses() }
     wing = change.wing.toProto()
+    deliveries = change.deliveries.map { it.toProto() }
+    change.deliveryOrder?.let { deliveryOrder = DeliveryOrder { deliveryIds = it.toTexts() } }
+}
+
+internal fun Delivery.toProto() = ProtoDelivery {
+    val delivery = this@toProto
+    id = delivery.id.toString()
+    ready = delivery.ready
+    createdAt = delivery.createdAt.toProto()
+    lines = delivery.lines.map { it.toProto() }
+}
+
+private fun DeliveryLine.toProto() = ProtoDeliveryLine {
+    val line = this@toProto
+    id = line.id.toString()
+    text = line.text
+    state = when (line.state) {
+        DeliveryLineState.OPEN -> ProtoDeliveryLineState.OPEN
+        DeliveryLineState.FOUND -> ProtoDeliveryLineState.FOUND
+        DeliveryLineState.NOT_FOUND -> ProtoDeliveryLineState.NOT_FOUND
+        DeliveryLineState.NOT_AVAILABLE -> ProtoDeliveryLineState.NOT_AVAILABLE
+        DeliveryLineState.STOPPED -> ProtoDeliveryLineState.STOPPED
+        DeliveryLineState.TWICE -> ProtoDeliveryLineState.TWICE
+        DeliveryLineState.TAKEN -> ProtoDeliveryLineState.TAKEN
+    }
+    line.kind?.let { kind = it.toProto() }
+    line.recordId?.let { recordId = it.toString() }
+    line.itemId?.let { itemId = it.toString() }
 }
 
 internal fun Item.toProto() = ProtoItem {

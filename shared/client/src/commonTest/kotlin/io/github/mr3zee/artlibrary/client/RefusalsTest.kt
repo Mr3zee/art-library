@@ -64,6 +64,17 @@ class RefusalsTest {
     }
 
     @Test
+    fun aRefusalOfADeliveryHasItsOwnMessage() {
+        fun idOf(code: ApiErrorCode) = ApiError(code, SENTENCE).toMessage().id
+        assertEquals("client.refusal.delivery-changed", idOf(ApiErrorCode.DELIVERY_CHANGED))
+        assertEquals("client.refusal.delivery-searching", idOf(ApiErrorCode.DELIVERY_SEARCHING))
+        assertEquals(ClientMessages.refusalDeliveryFull(7), ApiError(ApiErrorCode.DELIVERY_FULL, SENTENCE, values = ApiErrorValues(max = 7)).toMessage())
+        // The books can have a place on another tray, so the wishlist has the better sentence.
+        val trays = ApiError(ApiErrorCode.DELIVERY_CHANGED, SENTENCE, ApiErrorReason.WISHLIST_CHANGED)
+        assertEquals("client.refusal.wishlist-changed", trays.toMessage().id)
+    }
+
+    @Test
     fun eachWrongValueHasAMessage() {
         for (value in ValueName.entries) for (error in ValidationError.entries) {
             assertIsOfTheCatalog(Validation.Invalid(error, value, 1, 2).toMessage(), "$value $error")

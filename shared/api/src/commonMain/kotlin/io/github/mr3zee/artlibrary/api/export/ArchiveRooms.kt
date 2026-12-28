@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
+import io.github.mr3zee.artlibrary.api.library.Delivery
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -24,8 +25,9 @@ internal fun Library.toArchive(records: List<ArchiveRecord>) = ArchiveRoom(
     ownStatuses = customStatuses.map { ArchiveStatus(it.id, it.name, it.color) },
     oldShelves = oldShelves.map { ArchiveOldShelf(it.id, it.name, it.itemIds, it.index) },
     cutStatuses = cutStatuses.map { ArchiveCutStatus(it.id, it.name, it.color, it.itemIds) },
+    deliveries = deliveries.map { it.toArchive() },
     items = itemsByPlace.map { it.toArchive() },
-    records = records.associateBy { it.id }.let { byId -> itemsByPlace.map { it.recordId }.distinct().mapNotNull(byId::get) },
+    records = records.associateBy { it.id }.let { byId -> (itemsByPlace.map { it.recordId } + waitingRecordIds).distinct().mapNotNull(byId::get) },
 )
 
 /** The shelves from left to right, the wishlist, and the crate: the API has no order, and a person can read the file in this one. */
@@ -35,6 +37,10 @@ private val Library.itemsByPlace: List<LibraryItem>
         // An item without a place would be an error of the server. The export has it too.
         return ((shelves.flatMap { it.itemIds } + cart).mapNotNull(byId::get) + items).distinctBy { it.id } + crate.map { it.item }
     }
+
+private val Library.waitingRecordIds: List<String> get() = deliveries.flatMap { it.lines }.mapNotNull { it.recordId }
+
+private fun Delivery.toArchive() = ArchiveDelivery(createdAt, lines.map { ArchiveDeliveryLine(it.text, it.state, it.kind, it.recordId) })
 
 private fun CratedBook.toArchive(): ArchiveCrated {
     val old = from

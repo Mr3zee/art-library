@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.export.ArchiveAccount
+import io.github.mr3zee.artlibrary.api.export.ArchiveDeliveryLine
 import io.github.mr3zee.artlibrary.api.export.ArchiveItem
 import io.github.mr3zee.artlibrary.api.export.ArchiveLineKind
 import io.github.mr3zee.artlibrary.api.export.ArchiveLooseRecords
@@ -14,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.export.ArchiveRoomSharing
 import io.github.mr3zee.artlibrary.api.export.ArchiveSharing
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
@@ -22,6 +24,7 @@ import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.random.Random
 import kotlin.test.Test
@@ -113,6 +116,12 @@ abstract class ExportApiSuite : GatewaySuite() {
         assertEquals(BuiltInStatus.POSTPONED, below.status)
         assertEquals(listOf(room.item("Wanted").id), room.wishlist)
         assertEquals(listOf(room.item("In the crate").id to false, room.item("A wish in the crate").id to true), room.crate.map { it.item to it.fromWishlist })
+
+        val waiting = room.records.single { it.title == "Waiting" }.id
+        assertEquals(
+            listOf(ArchiveDeliveryLine("9780306406157", DeliveryLineState.FOUND, ItemKind.BOOK, waiting), ArchiveDeliveryLine("9780140328000", DeliveryLineState.NOT_FOUND)),
+            room.deliveries.single().lines,
+        )
 
         val record = room.records.single { it.id == book.record }
         assertTrue(record.typedByHand)

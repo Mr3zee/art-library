@@ -12,6 +12,8 @@ import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Delivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -102,6 +104,9 @@ internal class MemoryWing(private val state: MemoryState, private val account: M
     var kept = KeptThings()
         private set
 
+    /** The ID of the delivery that a call with this key made. */
+    val deliveryKeys = mutableMapOf<String, String>()
+
     /** The place of each crossed-out line, by its ID. */
     val lineNumbers = mutableMapOf<String, LineNumbers>()
 
@@ -116,6 +121,7 @@ internal class MemoryWing(private val state: MemoryState, private val account: M
             if (status.id !in statusNumbers) statusNumbers[status.id] = statusNumbers.size
         }
         val crated = (change.crate ?: library.crate).mapTo(mutableSetOf()) { it.item.id }
+        val deliveries = deliveriesAfter(change)
         val next = LibraryChange(
             wing = wing,
             revision = library.revision + 1,
@@ -131,12 +137,26 @@ internal class MemoryWing(private val state: MemoryState, private val account: M
             oldShelves = if (kept.oldShelves == this.kept.oldShelves) null else kept.oldShelves.map { it.toApi(crated) },
             cutStatuses = if (kept.cutStatuses == this.kept.cutStatuses) null else kept.cutStatuses.map { it.toApi() },
             records = change.records,
+            deliveries = deliveries - library.deliveries.toSet(),
+            deliveryOrder = if (deliveries == library.deliveries) null else deliveries.map { it.id },
         )
         val changed = (library.with(next) as ApplyResult.Applied).library
         val packed = if (next.cart != null && next.cartTrays == null) state.withRecords(changed).packedTrays(BookcaseShape()) else null
         library = if (packed == null) changed else changed.copy(cartTrays = packed)
         this.kept = kept
         return if (packed == null) next else next.copy(cartTrays = packed)
+    }
+
+    /** Each change goes through here, so a changed item always loses its way back to the delivery (P-269). */
+    private fun deliveriesAfter(change: MemoryChange): List<Delivery> {
+        val changedIds = (change.items.map { it.id } + change.removedItemIds).toSet()
+        val waysBack = library.deliveries.flatMap { it.lines }.mapNotNull { it.itemId }
+        val ended = waysBack.filter { it in changedIds }.toSet()
+        return (change.deliveries ?: library.deliveries).mapNotNull { delivery ->
+            val lines = delivery.lines.filter { it.itemId !in ended }
+            if (lines.isEmpty()) null
+            else delivery.copy(lines = lines, ready = delivery.ready || lines.none { it.state == DeliveryLineState.OPEN })
+        }
     }
 }
 
@@ -153,6 +173,8 @@ internal data class MemoryChange(
     val editions: List<BookEdition> = emptyList(),
     val crate: List<CratedBook>? = null,
     val records: List<MediaRecord> = emptyList(),
+    /** All deliveries after the call. [MemoryWing.apply] deletes the empty ones. */
+    val deliveries: List<Delivery>? = null,
 )
 
 /**
@@ -254,7 +276,8 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
 
     /** The library with its current editions or records. A stored library doesn't have them, and without them, a thing doesn't have its real size. */
     fun withRecords(library: Library): Library {
-        val ids = (library.items + library.crate.map { it.item }).map { it.recordId }
+        val waiting = library.deliveries.flatMap { it.lines }.mapNotNull { it.recordId }
+        val ids = ((library.items + library.crate.map { it.item }).map { it.recordId } + waiting).distinct()
         return if (library.wing == Wing.BOOKS) library.copy(editions = ids.mapNotNull { editions[it]?.edition })
         else library.copy(records = ids.mapNotNull { records[it]?.toApi() })
     }

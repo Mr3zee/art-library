@@ -14,6 +14,8 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
  * @property maxCrateItems the maximum number of books in the crate of one account. It only stops a wrong client: the app knows the size of the
  *   books and refuses a book much earlier.
  * @property maxCrossedOutLines the maximum number of crossed-out lines on the library card and the private note of one book
+ * @property maxDeliveryLines the maximum number of lines in the waiting deliveries of one wing. It only stops a wrong client, and it has no environment
+ *   variable.
  * @property instanceWings the wings that an account can open. The other services ask this service, so no other one has a setting for it. For everybody
  *   outside, another wing doesn't exist. The books are always one of them. The games aren't in the default, because their room isn't built.
  * @property attemptLimits the limits for sign-in and for changes of a password. Each of the two has its own count. The
@@ -28,6 +30,7 @@ data class LibraryConfig(
     val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
     val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    val maxDeliveryLines: Int = LibraryLimits.MAX_DELIVERY_LINES,
     val instanceWings: Set<Wing> = setOf(Wing.BOOKS, Wing.VIDEO),
 ) {
     companion object {

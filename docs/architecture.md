@@ -610,6 +610,14 @@ All these routes need a session.
 | `POST /library/statuses/{statusId}/cut` | `DeleteCustomStatusRequest`: the replacement, and all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUT_STATUS_LIMIT` |
 | `POST /library/cut-statuses/{cutStatusId}/restore` | `CutStatusRequest`: all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUSTOM_STATUS_LIMIT` |
 | `POST /library/cut-statuses/{cutStatusId}/discard` | `CutStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED` |
+| `POST /library/deliveries?wing={wing}` | `CreateDeliveryRequest`: a key of the client, and 1 to 500 lines of 1 to 40 characters. The same key gives the same delivery. | 201 `CreateDeliveryResponse` | 429 `DELIVERY_FULL` |
+| `PUT /library/deliveries/{deliveryId}/lines` | `SettleDeliveryRequest`: what the search found, or corrected texts | `LibraryChange` with the found records | 404 `NOT_FOUND`, 404 `EDITION_NOT_FOUND`, 409 `DELIVERY_CHANGED` |
+| `POST /library/deliveries/{deliveryId}/stop` | Ends the search | `LibraryChange` | 404 `NOT_FOUND` |
+| `POST /library/deliveries/{deliveryId}/later` | The delivery goes behind the others | `LibraryChange` | 404 `NOT_FOUND` |
+| `POST /library/deliveries/{deliveryId}/take` | `TakeFromDeliveryRequest`: the lines that get a place, the place, a tray for each line that goes to the wishlist, and `canComeBack` | `TakeFromDeliveryResponse`: the change, and the lines whose record was here already | 404 `NOT_FOUND`, 409 `DELIVERY_SEARCHING`, 409 `DELIVERY_CHANGED` (a line is gone, or `WISHLIST_CHANGED`), 429 `CRATE_FULL` |
+| `POST /library/deliveries/{deliveryId}/bring-back` | The things that can come back wait again | `LibraryChange` | 404 `NOT_FOUND`, 409 `DELIVERY_CHANGED` |
+| `POST /library/deliveries/{deliveryId}/finish` | Ends the way back | `LibraryChange` | 404 `NOT_FOUND` |
+| `POST /library/deliveries/{deliveryId}/drop` | `DropDeliveryLinesRequest`: the lines that the user saw and gives up | `LibraryChange` | 404 `NOT_FOUND`, 409 `DELIVERY_CHANGED` |
 
 `Library` has the ID of its account in `accountId`. Another tab of the browser can sign in another account, so a client
 compares the ID with the account that it shows. `LibraryChange` has no account ID.
@@ -966,6 +974,19 @@ computes the place of each book. The server has only a limit against a wrong cli
 `DELETE /library/items/{itemId}` deletes an item of any wing at once, but only an untouched one on the cart: it has no read, opinion, private note, crossed-out line, or progress. The
 notes of a season count too. It is for a copy that the reader takes out of the bag again. Each other item goes through the crate, so `ITEM_NOT_NEW` protects the words of the reader.
 
+### Deliveries
+
+A delivery is a list of new things that waits until the user gives each thing its place (P-239). [The porter's trolley](delivery-trolley.md#3-the-state-a-book-waits-for-a-place) has
+the plan, and `library.proto` has the rules of each call. Nothing in the room shows a delivery yet.
+
+- A waiting thing is a line of `Library.deliveries` and no item. So no rule for items needs an exception for it.
+- `Delivery.ready` is false until the first search is complete or the user stops it (P-271). Before that, nothing can get a place.
+- The client searches with a job for many ISBNs and sends the results. The lines are on the server before the search starts, so the next page goes on after a page closes. While no page is open, nobody searches.
+- The deliveries have an order, the oldest first. "Later" makes one the last one (P-267).
+- With `canComeBack`, the lines stay as `TAKEN` with their item. Each change of the item ends the way back for its line (P-269). `Libraries.change` has the rule for all calls, so a new call can't forget it.
+- `Library.linesHereAlready` in `shared/api` finds the things that the user has already. The server skips them in a take.
+- Limits: 500 lines in one list, and 2,000 lines in the deliveries of one wing. A delivery writes no record, so it doesn't count for the 500 new records of a day.
+
 ### Crossed-out lines
 
 A read, an opinion, or a private note that the user crosses out stays with its item, without a time limit (P-125). `LibraryItem.crossedOut` has these
@@ -1116,6 +1137,7 @@ Rules for the modules:
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
 | `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
+| `DeliveryViewModel` | None yet: the porter's trolley and its card | The lists that wait, their search, the sum for the card, the packing slip, the loads of the trolley |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `OpenFilmViewModel` | Open film can | The card of a film, the place of each showing, the stamps of the copies |
@@ -1301,6 +1323,8 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `holding` | A copy that the user owns: item, order of the stamps, medium, or platform with case and store |
 | `private_notes` | Item, season or null, text. The row goes away with its item. |
 | `crossed_out_line` | Item, kind (experience, opinion, or notes), the season of the card, the values, the order of the experience, the order of the crossings. A row never changes. It goes away with its item. |
+| `delivery` | A list of new things that waits: account, wing, key of the client, order of the lists, ready or not, time of creation. It goes away with its last line. |
+| `delivery_line` | Delivery, position, the text that the user wrote, state, kind and ID of the record or null, and the item while "Bring them back" is possible |
 
 - A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. An
   instance has only the books by default. See [Films, series, and video games](media-model.md).
@@ -1311,6 +1335,8 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - Each query for a friend, for a count, or for a list must have a condition on `crated`. Without it, an item in the crate looks like an item on the cart.
 - `old_shelf` and `cut_status` with their lists of items, and `item.hand_position`, are for the owner only ([Ways back](ways-back.md#4-the-other-ways-back)). No query for a friend reads
   them. An old shelf isn't a row of `shelf`, and a cut status isn't a row of `custom_status`, so no other query needs a condition.
+- `delivery` and `delivery_line` are for the owner only. No query for a friend reads them, and only a thing that gets a place, or loses it again, increases the sharing counter.
+  `DeliveryPrivacyTest` in `library` and in `all-in-one` checks it, and also that another account gets the answer for an unknown delivery.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
 - `VisibleFacts.kt` in `library.sharing` has one rule for each column of `item`, `experience`, `season_progress`, and `holding`: always visible, visible with a
   switch, or never. A column without a rule stops a visit. See [What a friend gets](federation.md#what-a-friend-gets).

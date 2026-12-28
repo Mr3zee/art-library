@@ -234,12 +234,39 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterReques
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
+import io.github.mr3zee.artlibrary.api.library.Delivery as ApiDelivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState as ApiDeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
+import io.github.mr3zee.artlibrary.api.library.LineResult
 import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
+import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest as ApiTakeRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.domain.BookFormat as DomainBookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus as DomainBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.Delivery
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLine
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineChange
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineResult
+import io.github.mr3zee.artlibrary.library.v1.DeliveryLineState
+import io.github.mr3zee.artlibrary.library.v1.DeliveryOrder
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesResponse
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesResponse
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryResponse
 
 /**
  * The gRPC services on top of [memory], which has the rules. The services only convert messages, and they have
@@ -468,6 +495,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 crate = library.crate.toProto()
                 oldShelves = library.oldShelves.toOldShelves()
                 cutStatuses = library.cutStatuses.toCutStatuses()
+                deliveries = library.deliveries.map { it.toProto() }
                 wing = message.wing
             }
         }
@@ -606,6 +634,44 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             change(message.accountId) { api.deleteCutStatus(message.cutStatusId, message.expectedCutStatusIds) }
                 .let { DeleteCutStatusResponse { change = it } }
 
+        override suspend fun createDelivery(message: CreateDeliveryRequest) = call {
+            checkAccount(message.accountId)
+            val result = wing(message.wing).createDelivery(message.key, message.lines)
+            CreateDeliveryResponse {
+                deliveryId = result.deliveryId
+                change = result.change.toProto()
+            }
+        }
+
+        override suspend fun settleDeliveryLines(message: SettleDeliveryLinesRequest) =
+            change(message.accountId) { api.settleDelivery(message.deliveryId, message.changes.map { it.toApi() }) }
+                .let { SettleDeliveryLinesResponse { change = it } }
+
+        override suspend fun takeFromDelivery(message: TakeFromDeliveryRequest) = call {
+            checkAccount(message.accountId)
+            val request = ApiTakeRequest(message.lineIds, message.target.toApi(), message.trays, message.canComeBack)
+            val result = api.takeFromDelivery(message.deliveryId, request)
+            TakeFromDeliveryResponse {
+                change = result.change.toProto()
+                skippedLineIds = result.skippedLineIds
+            }
+        }
+
+        override suspend fun dropDeliveryLines(message: DropDeliveryLinesRequest) =
+            change(message.accountId) { api.dropDeliveryLines(message.deliveryId, message.lineIds) }.let { DropDeliveryLinesResponse { change = it } }
+
+        override suspend fun stopDelivery(message: StopDeliveryRequest) =
+            change(message.accountId) { api.stopDelivery(message.deliveryId) }.let { StopDeliveryResponse { change = it } }
+
+        override suspend fun postponeDelivery(message: PostponeDeliveryRequest) =
+            change(message.accountId) { api.postponeDelivery(message.deliveryId) }.let { PostponeDeliveryResponse { change = it } }
+
+        override suspend fun bringBackDelivery(message: BringBackDeliveryRequest) =
+            change(message.accountId) { api.bringBackDelivery(message.deliveryId) }.let { BringBackDeliveryResponse { change = it } }
+
+        override suspend fun finishDelivery(message: FinishDeliveryRequest) =
+            change(message.accountId) { api.finishDelivery(message.deliveryId) }.let { FinishDeliveryResponse { change = it } }
+
         private suspend fun change(accountId: String, change: suspend () -> ApiLibraryChange): LibraryChange = call {
             checkAccount(accountId)
             change().toProto()
@@ -736,7 +802,7 @@ internal suspend fun <T> call(block: suspend () -> T): T = try {
         404 -> GrpcStatusCode.NOT_FOUND
         409 -> when (e.error?.code) {
             ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorCode.USER_NAME_TAKEN, ApiErrorCode.PLATFORM_CODE_USED -> GrpcStatusCode.ALREADY_EXISTS
-            ApiErrorCode.OLD_SHELVES_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED -> GrpcStatusCode.ABORTED
+            ApiErrorCode.OLD_SHELVES_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED, ApiErrorCode.DELIVERY_CHANGED -> GrpcStatusCode.ABORTED
             else -> GrpcStatusCode.FAILED_PRECONDITION
         }
 
@@ -789,7 +855,40 @@ private fun ApiLibraryChange.toProto(): LibraryChange {
         api.crate?.let { crate = it.toProto() }
         api.oldShelves?.let { oldShelves = it.toOldShelves() }
         api.cutStatuses?.let { cutStatuses = it.toCutStatuses() }
+        deliveries = api.deliveries.map { it.toProto() }
+        api.deliveryOrder?.let { deliveryOrder = DeliveryOrder { deliveryIds = it } }
     }
+}
+
+private fun ApiDelivery.toProto(): Delivery {
+    val api = this
+    return Delivery {
+        id = api.id
+        ready = api.ready
+        createdAt = api.createdAt.toTimestamp()
+        lines = api.lines.map { line ->
+            DeliveryLine {
+                id = line.id
+                text = line.text
+                state = DeliveryLineState.entries.single { it.toString() == line.state.name }
+                line.kind?.let { found -> kind = ItemKind.entries.single { it.toString() == found.name } }
+                line.recordId?.let { recordId = it }
+                line.itemId?.let { itemId = it }
+            }
+        }
+    }
+}
+
+private fun DeliveryLineChange.toApi(): SettledLine = when (val change = checkNotNull(kind)) {
+    is DeliveryLineChange.Kind.CorrectedText -> SettledLine(lineId, correctedText = change.value)
+    is DeliveryLineChange.Kind.Result -> SettledLine(
+        lineId,
+        result = when (val outcome = checkNotNull(change.value.outcome)) {
+            is DeliveryLineResult.Outcome.Found -> LineResult(change.value.text, ApiDeliveryLineState.FOUND, outcome.value.recordId)
+            is DeliveryLineResult.Outcome.NotFound -> LineResult(change.value.text, ApiDeliveryLineState.NOT_FOUND)
+            is DeliveryLineResult.Outcome.NotAvailable -> LineResult(change.value.text, ApiDeliveryLineState.NOT_AVAILABLE)
+        },
+    )
 }
 
 private fun List<ApiOldShelf>.toOldShelves() = OldShelves {

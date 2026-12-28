@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.library.AccountDeletionTable
 import io.github.mr3zee.artlibrary.library.AccountTable
+import io.github.mr3zee.artlibrary.library.DeliveryLineTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.InviteTable
 import io.github.mr3zee.artlibrary.library.ItemTable
@@ -221,12 +222,18 @@ class Administration(
             .map { AccountDeletion(it[AccountDeletionTable.accountId], it[AccountDeletionTable.userName]) }
     }
 
-    /** The query has no condition on the kind or the wing: a record of any kind stays in the catalog as long as one account has it. */
+    /**
+     * The query has no condition on the kind or the wing: a record of any kind stays in the catalog as long as one account has it. A record that waits in
+     * a delivery counts too.
+     */
     suspend fun usedRecords(recordIds: List<String>): List<Uuid> = database.query {
         // One parameter for all IDs, so the number of records has no limit.
-        ItemTable.select(ItemTable.recordId).withDistinct()
-            .where { ItemTable.recordId eq anyFrom(recordIds.mapNotNull(::parseId)) }
-            .map { it[ItemTable.recordId] }
+        val ids = recordIds.mapNotNull(::parseId)
+        val ofItems = ItemTable.select(ItemTable.recordId).withDistinct().where { ItemTable.recordId eq anyFrom(ids) }.map { it[ItemTable.recordId] }
+        val waiting = DeliveryLineTable.select(DeliveryLineTable.recordId).withDistinct()
+            .where { DeliveryLineTable.recordId eq anyFrom(ids) }
+            .mapNotNull { it[DeliveryLineTable.recordId] }
+        (ofItems + waiting).distinct()
     }
 
     suspend fun finishDeletion(accountId: String) {

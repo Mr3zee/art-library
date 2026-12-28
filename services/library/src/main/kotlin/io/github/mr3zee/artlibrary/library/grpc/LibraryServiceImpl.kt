@@ -3,13 +3,25 @@ package io.github.mr3zee.artlibrary.library.grpc
 import io.github.mr3zee.artlibrary.library.collection.EndedOpinion
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
+import io.github.mr3zee.artlibrary.library.collection.bringBackDelivery
+import io.github.mr3zee.artlibrary.library.collection.createDelivery
+import io.github.mr3zee.artlibrary.library.collection.dropDeliveryLines
+import io.github.mr3zee.artlibrary.library.collection.finishDelivery
 import io.github.mr3zee.artlibrary.library.collection.opinionOf
+import io.github.mr3zee.artlibrary.library.collection.postponeDelivery
+import io.github.mr3zee.artlibrary.library.collection.settleDeliveryLines
+import io.github.mr3zee.artlibrary.library.collection.stopDelivery
+import io.github.mr3zee.artlibrary.library.collection.takeFromDelivery
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.BringBackDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
@@ -22,8 +34,12 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.DropDeliveryLinesResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
@@ -35,6 +51,8 @@ import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
 import io.github.mr3zee.artlibrary.library.v1.OpenWingResponse
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.PostponeDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
@@ -71,6 +89,12 @@ import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesResponse
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesRequest
+import io.github.mr3zee.artlibrary.library.v1.SettleDeliveryLinesResponse
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.StopDeliveryResponse
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryRequest
+import io.github.mr3zee.artlibrary.library.v1.TakeFromDeliveryResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
@@ -116,6 +140,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
             oldShelves = library.oldShelves.toOldShelves()
             cutStatuses = library.cutStatuses.toCutStatuses()
             wing = library.wing.toProto()
+            deliveries = library.deliveries.map { it.toProto() }
         }
     }
 
@@ -303,5 +328,53 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     override suspend fun deleteCutStatus(message: DeleteCutStatusRequest): DeleteCutStatusResponse = answer {
         val changed = libraries.deleteCutStatus(message.accountId, message.cutStatusId, message.expectedCutStatusIds)
         DeleteCutStatusResponse { change = changed.toProto() }
+    }
+
+    override suspend fun createDelivery(message: CreateDeliveryRequest): CreateDeliveryResponse = answer {
+        val created = libraries.createDelivery(message.accountId, message.wing.toCore(), message.key, message.lines)
+        CreateDeliveryResponse {
+            deliveryId = created.id.toString()
+            change = created.change.toProto()
+        }
+    }
+
+    override suspend fun settleDeliveryLines(message: SettleDeliveryLinesRequest): SettleDeliveryLinesResponse = answer {
+        val changed = libraries.settleDeliveryLines(message.accountId, message.deliveryId, message.changes.map { it.toCore() })
+        SettleDeliveryLinesResponse { change = changed.toProto() }
+    }
+
+    override suspend fun takeFromDelivery(message: TakeFromDeliveryRequest): TakeFromDeliveryResponse = answer {
+        val taken = libraries.takeFromDelivery(
+            message.accountId, message.deliveryId, message.lineIds, message.target.toCore(canBeCrate = true), message.trays, message.canComeBack,
+        )
+        TakeFromDeliveryResponse {
+            change = taken.change.toProto()
+            skippedLineIds = taken.skippedLineIds.map { it.toString() }
+        }
+    }
+
+    override suspend fun dropDeliveryLines(message: DropDeliveryLinesRequest): DropDeliveryLinesResponse = answer {
+        val changed = libraries.dropDeliveryLines(message.accountId, message.deliveryId, message.lineIds)
+        DropDeliveryLinesResponse { change = changed.toProto() }
+    }
+
+    override suspend fun stopDelivery(message: StopDeliveryRequest): StopDeliveryResponse = answer {
+        val changed = libraries.stopDelivery(message.accountId, message.deliveryId)
+        StopDeliveryResponse { change = changed.toProto() }
+    }
+
+    override suspend fun postponeDelivery(message: PostponeDeliveryRequest): PostponeDeliveryResponse = answer {
+        val changed = libraries.postponeDelivery(message.accountId, message.deliveryId)
+        PostponeDeliveryResponse { change = changed.toProto() }
+    }
+
+    override suspend fun bringBackDelivery(message: BringBackDeliveryRequest): BringBackDeliveryResponse = answer {
+        val changed = libraries.bringBackDelivery(message.accountId, message.deliveryId)
+        BringBackDeliveryResponse { change = changed.toProto() }
+    }
+
+    override suspend fun finishDelivery(message: FinishDeliveryRequest): FinishDeliveryResponse = answer {
+        val changed = libraries.finishDelivery(message.accountId, message.deliveryId)
+        FinishDeliveryResponse { change = changed.toProto() }
     }
 }

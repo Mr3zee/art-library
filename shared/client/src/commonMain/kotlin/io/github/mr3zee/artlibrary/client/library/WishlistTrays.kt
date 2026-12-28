@@ -111,6 +111,20 @@ internal fun Library.withTray(target: ItemTarget, thing: BookFace, shape: Bookca
     return if (target.index < cart.size) wheel.targetAt(target.index) else wheel.targetAtEnd()
 }
 
+/**
+ * The tray of each thing when all of them go behind the last thing of the wishlist (P-240). They fill the last tray and then new ones, so no other thing
+ * changes its tray. Empty when nothing tells the numbers of the trays now.
+ */
+internal fun Library.traysBehind(things: List<BookFace>, shape: BookcaseShape): List<Int> {
+    val trays = trays ?: return emptyList()
+    val last = trays.values.maxOrNull() ?: 0
+    val lastTray = trays.filterValues { it == last }.keys.mapNotNull { bookFace(it, shape) }
+    fun boardsOf(faces: List<BookFace>) = arrangeOnBoards(faces.mapIndexed { index, face -> face.onTray(index) }, shape.cartBoardMm).map { it.board }
+    val boards = boardsOf(lastTray + things).drop(lastTray.size)
+    // A tray can have more than its width since a thing on it got its real size. Then all new things go to new trays.
+    return if (boardsOf(lastTray).any { it > 0 }) boardsOf(things).map { last + 1 + it } else boards.map { last + it }
+}
+
 /** The trays when the items of the wishlist fill them without a gap. The demo starts with them. */
 internal fun Library.packedTrays(shape: BookcaseShape): List<Int> =
     arrangeOnBoards(cart.mapIndexed { index, id -> checkNotNull(bookFace(id, shape)).onTray(index) }, shape.cartBoardMm).map { it.board }

@@ -5,10 +5,15 @@ import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import kotlin.random.Random
 
-/** What the client knows about one job of the server that finds the editions of many ISBNs. */
-internal class BatchJob(val isbns: List<String>) {
-    /** The server returns the same job for the same key, so a lost answer to the start starts no second job. */
-    val key: String = Random.nextBytes(16).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+/** A key for a call that the client can send again without a second effect. */
+internal fun newRequestKey(): String = Random.nextBytes(16).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+
+/**
+ * What the client knows about one job of the server that finds the editions of many ISBNs.
+ *
+ * @property key the server returns the same job for the same key, so a lost answer to the start starts no second job
+ */
+internal class BatchJob(val isbns: List<String>, val key: String = newRequestKey()) {
     var id: String? = null
         private set
     var cursor: String? = null

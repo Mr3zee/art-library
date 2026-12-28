@@ -18,6 +18,13 @@ object LibraryLimits {
 
     /** The crossed-out lines of one book. The default of the server. An instance can have another value. */
     const val MAX_CROSSED_OUT_LINES = 50
+
+    /** The lines of one list of new books: as many as one search of the catalog can have. */
+    const val MAX_LINES_OF_LIST = BookLimits.BATCH_MAX_ISBNS
+
+    /** The lines of all waiting deliveries of one wing together. The default of the server. */
+    const val MAX_DELIVERY_LINES = 2_000
+    const val DELIVERY_LINE_MAX_LENGTH = 40
 }
 
 /** The name of the shelf that each new wing for books has. */
@@ -57,6 +64,14 @@ private fun validateLongText(value: ValueName, text: String?, maxLength: Int): V
         else -> Validation.Valid(trimmed)
     }
 }
+
+/** Checks what the user wrote on one line of a list of new books, and trims it. An ISBN with a mistake is valid here: the user corrects it later. */
+fun validateDeliveryLine(text: String): Validation<String> =
+    validateLine(ValueName.ISBN, text, LibraryLimits.DELIVERY_LINE_MAX_LENGTH)
+
+/** Checks the number of lines in one list, or in one request about it. */
+fun validateDeliverySize(size: Int): Validation<Int> =
+    validateNumber(ValueName.ISBN_COUNT, size, 1..LibraryLimits.MAX_LINES_OF_LIST)
 
 /**
  * Returns the position for an entity that a call puts into a list of [size] entities. For a move, the list

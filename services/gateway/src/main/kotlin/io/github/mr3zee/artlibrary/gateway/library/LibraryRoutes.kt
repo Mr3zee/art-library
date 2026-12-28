@@ -98,6 +98,7 @@ import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest as ProtoRestor
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest as ProtoSetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest as ProtoSetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.presence
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.library")
 
@@ -113,6 +114,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
         wingRoutes(library)
         itemRoutes(library, catalog, records)
         crateRoutes(library)
+        deliveryRoutes(library, catalog, records)
         readRoutes(library)
         crossedOutRoutes(library)
         shelfRoutes(library)
@@ -126,7 +128,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
  * The wing of a call that has no ID of an entity. An unknown name gives the same answer as a wing that the instance doesn't have and as one that the
  * account didn't open: 404 with the default text.
  */
-private fun ApplicationCall.wing(): Wing {
+internal fun ApplicationCall.wing(): Wing {
     val name = request.queryParameters["wing"]
     return Wing.entries.find { it.name == name } ?: notFound()
 }
@@ -163,7 +165,7 @@ private fun Route.wingRoutes(library: LibraryService) = route("/wings") {
 }
 
 /**
- * @property recordIds the records of all items, also the ones that the catalog doesn't have
+ * @property recordIds the records of all items and of the deliveries, also the ones that the catalog doesn't have
  * @property records the records of the films, the series, and the games as the catalog has them
  */
 internal class OwnLibrary(val library: Library, val recordIds: List<String>, val records: List<Record>)
@@ -180,7 +182,8 @@ internal suspend fun readOwnLibrary(
             },
         )
     }
-    val recordIds = (response.items + response.crate.items.map { it.item }).map { it.recordId }.distinct()
+    val waitingIds = response.deliveries.flatMap { it.lines }.filter { it.presence.hasRecordId }.map { it.recordId }
+    val recordIds = ((response.items + response.crate.items.map { it.item }).map { it.recordId } + waitingIds).distinct()
     val editions = if (room == Wing.BOOKS) catalog.editions(recordIds) else emptyList()
     val media = if (room == Wing.BOOKS) emptyList() else records.records(recordIds)
     val missing = recordIds - editions.mapTo(mutableSetOf()) { it.id } - media.mapTo(mutableSetOf()) { it.id }
@@ -204,6 +207,7 @@ internal suspend fun readOwnLibrary(
         oldShelves = response.oldShelves.toApi(),
         cutStatuses = response.cutStatuses.toApi(),
         records = media.map { it.toApi() }.sortedBy { it.id },
+        deliveries = response.deliveries.map { it.toApi() },
     )
     return OwnLibrary(own, recordIds, media)
 }
