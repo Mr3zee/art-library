@@ -7,9 +7,10 @@ import { createRoom } from '../room.ts'
 import { COLUMN_MM, withWays } from '../ways.ts'
 import { BASE, buildHalfColumn, COLUMN_DEPTH, shaftOutline } from './column.ts'
 import { WALL_Z } from './parts.ts'
+import { BOOK_WHEEL } from './wheelPlan.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
-const room = withWays(createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens), { left: 'a', right: 'b' })
+const room = withWays(createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL), { left: 'a', right: 'b' })
 
 for (const side of ['left', 'right'] as const) {
   const geometry = buildHalfColumn(room, side)

@@ -68,6 +68,7 @@
     "status": "use/library-card#the-ribbon-shows-the-status",
     "way": "use/films#go-from-room-to-room",
     "wheel.crank": "use/room#turn-the-wheel",
+    "wheel.film.refusal": "use/room#the-sign-on-the-wheel",
     "wheel.place": "use/room#turn-the-wheel",
     "wheel.refusal": "use/room#the-sign-on-the-wheel",
     "wheel.sign": "use/room#the-wishlist-wheel"

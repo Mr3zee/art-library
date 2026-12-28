@@ -53,10 +53,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   const boards = typeof look.floor === 'string' ? surfaces.oak : bakeOak(baker, tokens, look.floor)
   const feathers = createFeatherMaterials(baker, tokens)
   baker.compile(compiler)
-  const shelves: Record<Area, ShelfUniforms> = {
-    bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
-    cart: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
-  }
+  const shelves: ShelfUniforms = { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } }
   const { wood, brass, paper, message, felt } = recipes
   const createHand = () => {
     const { color, metalness, roughness } = look.hand
@@ -141,18 +138,16 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     wood: wood(undefined, false, grain),
     /** A thin polished veneer around a small box: the same wood, with its pores almost closed. */
     veneer: Object.assign(wood(undefined, false, grain), { normalScale: new Vector2(0.22, 0.22) }),
-    shelfWood: { bookcase: wood(shelves.bookcase, false, grain), cart: wood(shelves.cart, false, grain) },
+    shelfWood: wood(shelves, false, grain),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }, { isMetal: true }),
     brass: brass(),
     /** What the hand uses: a cord, a bell, a grip. */
     hand: createHand(),
     plainBrass: plainBrass(),
-    /** What the boards of the cart hang on. It is there only between the two ends of the posts, as the boards are. */
-    cartCarrier: plainBrass(shelves.cart),
-    shelfBrass: brass(shelves.bookcase),
-    label: label(shelves.bookcase),
+    shelfBrass: brass(shelves),
+    label: label(shelves),
     /** The holder of a label, on a shelf and everywhere else. */
-    shelfHolder: holderOf(shelves.bookcase),
+    shelfHolder: holderOf(shelves),
     holder: holderOf(),
     tag: paper(),
     drawerLabel: label(),
@@ -172,7 +167,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     crateTag,
     /** The word on its cover. It has the picture of `bellCard`. */
     bookCard: label(undefined, bookNight),
-    spareLabel: label(),
+    spareLabel: Object.assign(label(), look.label.spareTape ? { roughness: look.label.spareTape.roughness } : {}),
     /** The papers of the ring. They have the picture of `spareLabel`. */
     oldLabel: Object.assign(label(undefined, nearLight), { near }),
     /** The hook and the ring. `lightBrass` gives it its light. */
@@ -193,7 +188,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
           { hasRoots: true, wear: tokens['texture.wear.strength'] },
         ),
     paints: Object.fromEntries(Object.entries(look.paints).map(([name, each]) => [name, typeof each === 'function' ? each(shared) : paint(each)])),
-    shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
+    shelfShadow: createShelfShadow(shelves),
     wall: createSolidMaterial(
       { color: look.wall.color, roughness: tokens['material.wallpaper.roughness'], normalMap: upper.normal },
       { detail: upper.detail, tile: upper.tile },

@@ -6,12 +6,13 @@ import { frameRoom } from './framing.ts'
 import { createRoom, type Room } from './room.ts'
 import { layOutFilmRoom } from './rooms/films/layout.ts'
 import { stepTo, viewOnWay, waysOf, withWays, type Side, type View } from './ways.ts'
+import { BOOK_WHEEL } from './objects/wheelPlan.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../design/warm-study.design.json', import.meta.url), 'utf8')))
 const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
 const rooms = {
-  books: withWays(createRoom(SHAPE, tokens), { left: null, right: 'films' }),
+  books: withWays(createRoom(SHAPE, tokens, BOOK_WHEEL), { left: null, right: 'films' }),
   films: withWays(layOutFilmRoom(SHAPE, tokens), { left: 'books', right: null }),
 }
 /** How far the back of a cabinet is behind its front. */

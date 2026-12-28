@@ -16,7 +16,6 @@ import {
   type BufferGeometry,
 } from 'three'
 import { lettersSoFar, tokens } from '../../design/design.ts'
-import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
 import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -40,8 +39,6 @@ interface LeverPlace {
   z: number
   /** The upper end of the chain and of the scale. */
   top: number
-  /** The size of the lever. The one of the cart is smaller. */
-  size: number
 }
 
 /** The look of a lever and the motions of its parts. The unit is a millimeter of the lever, and the origin is its axis. */
@@ -60,8 +57,8 @@ export interface LeverModel {
   move: (state: { tilt: number; position: number; share: number }) => void
 }
 
-/** @param way from the axis to the upper end, in millimeters of the lever. @param size the size of the lever. The one of the cart is smaller */
-export type LeverBuilder = (materials: Materials, way: number, size: number, area: Area) => LeverModel
+/** @param way from the axis to the upper end */
+export type LeverBuilder = (materials: Materials, way: number) => LeverModel
 
 const ARM_MM = 52
 /** The shadow of the plates and the wheels leaves out details that are smaller than this. */
@@ -81,7 +78,7 @@ const TOUCHED = 0.16
 export const MAX_ANGLE = 40 * (Math.PI / 180)
 
 /** The brass lever: a chain goes from its gear up the side of the case, and a pointer shows the place on a scale. */
-const buildBrassLever: LeverBuilder = (materials, way, size) => {
+const buildBrassLever: LeverBuilder = (materials, way) => {
   const plate = new SolidBuilder()
   plate.plate({ x: -4, y: -46, z: -4, width: 27, height: 92, depth: 3.4, bevel: 1.4, round: 5.5 })
   plate.plate({ x: -1.4, y: -43.2, z: -2, width: 21.8, height: 86.4, depth: 2.2, bevel: 1, round: 3.6, crown: 0.24 })
@@ -146,7 +143,7 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
 
   const loop = { radius: CHAIN.radius, high }
   // The links of the small lever are only a few pixels large.
-  const chain = new InstancedMesh(buildLink(size < 1), materials.brass, countLinks(loop))
+  const chain = new InstancedMesh(buildLink(), materials.brass, countLinks(loop))
   chain.position.set(AXLE_X, 0, CHAIN.z)
   chain.frustumCulled = false
   const pointer = new SolidBuilder()
@@ -165,11 +162,11 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
     parts: [back, pulley, gearWheel, turning, chain, arrow],
     flat: [handle, pulley, gearWheel, arrow],
     counter: { ...COUNTER, geometry: joinGeometries([number, ...tags]), ends: END_TAG },
-    box: new Box3(new Vector3(-6, -66, -6 / size), new Vector3(ARM_MM + 14, 48, 18 / size)),
+    box: new Box3(new Vector3(-6, -66, -6), new Vector3(ARM_MM + 14, 48, 18)),
     move: ({ tilt, position, share }) => {
       turning.rotation.z = tilt * MAX_ANGLE
       // The gear pulls the chain, and the chain turns the wheel above.
-      const turn = position / (30 * size)
+      const turn = position / 30
       gearWheel.rotation.z = pulley.rotation.z = -turn
       layLinks(chain, loop, turn * CHAIN.radius)
       arrow.position.y = SCALE.from + long * (1 - share)
@@ -189,9 +186,7 @@ export class LeverObject implements Body {
   private readonly tilt = new Spring(0, 0.012, tokens['motion.settle'])
   private readonly travel: Travel
   private readonly motor: Motor
-  private readonly place: LeverPlace
   /** The furniture that the lever moves. */
-  private readonly furniture: Area
   private readonly materials: Materials
   private readonly number: Mesh
   private readonly drum: NumberDrum | null
@@ -206,23 +201,19 @@ export class LeverObject implements Body {
   private isTouched = false
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, travels, motor }: BodyParts, area: Area, build: LeverBuilder) {
-    const place: LeverPlace = area === 'cart' ? room.cartLever : room.lever
-    this.furniture = area
+  constructor({ materials, room, travels, motor }: BodyParts, build: LeverBuilder) {
+    const place: LeverPlace = room.lever
     this.materials = materials
-    this.place = place
-    this.travel = travels[area]
+    this.travel = travels.bookcase
     this.motor = motor
     this.axisY = place.y
-    const { size } = place
     this.group.position.set(place.x, place.y, place.z)
-    this.group.scale.setScalar(size)
-    this.model = build(materials, (place.top - place.y) / size, size, area)
+    this.model = build(materials, place.top - place.y)
     const { parts, counter, box } = this.model
     const flat = new Set(this.model.flat)
     this.row = room.row
     this.drum = counter.drum ? new NumberDrum(counter.drum, counter.width) : null
-    this.number = new Mesh(this.drum?.geometry ?? counter.geometry, area === 'cart' ? materials.cartCounter : materials.counter)
+    this.number = new Mesh(this.drum?.geometry ?? counter.geometry, materials.counter)
     this.number.receiveShadow = true
     this.group.add(...parts, this.number)
     this.group.traverse((object) => {
@@ -232,7 +223,7 @@ export class LeverObject implements Body {
     })
     this.hotspot = {
       order: 3,
-      box: new Box3(box.min.clone().multiplyScalar(size).add(this.group.position), box.max.clone().multiplyScalar(size).add(this.group.position)),
+      box: new Box3(box.min.clone().add(this.group.position), box.max.clone().add(this.group.position)),
       onHover: (isHovered) => {
         this.isTouched = isHovered
         this.motor.start(this.step)
@@ -258,9 +249,8 @@ export class LeverObject implements Body {
       : Array.from({ length: count }, (_, index) => print(`${String(index + 1)} / ${String(count)}`, size, { width, height }))
     if (ends) texts.push(...[1, count].map((end) => print(String(end), size * 0.62, { width: ends.width, height: ends.height })))
     const old = this.sheet
-    this.sheet = new TextSheet(texts, density * this.place.size)
-    // Each lever has its own numbers.
-    this.number.material = this.materials.counterOf(this.furniture, this.sheet.texture)
+    this.sheet = new TextSheet(texts, density)
+    this.number.material = this.materials.counterOf('bookcase', this.sheet.texture)
     old?.texture.dispose()
     this.update()
   }
@@ -342,24 +332,23 @@ function cutGear() {
 }
 
 /** @param build the look of the lever */
-export const leverOf = (area: Area, build: LeverBuilder = buildBrassLever) =>
+export const leverOf = (build: LeverBuilder = buildBrassLever) =>
   defineObject({
-    create: (parts) => new LeverObject(parts, area, build),
+    create: (parts) => new LeverObject(parts, build),
     describe: (body, { engine, view }) => {
       if (!body || !engine) return []
       const { room } = engine
-      const travel = engine.travels[area]
-      const isCart = area === 'cart'
+      const travel = engine.travels.bookcase
       const plan = planShelving(view, room)
-      const rows = isCart ? room.cart.rows : room.visibleRows
+      const rows = room.visibleRows
       const value = travel.shelf
-      const last = Math.max(0, (isCart ? view.cart.boards : plan.rows) - rows)
-      const names = isCart ? [] : plan.sections.filter(({ row, start }) => start < value + rows && start + row.boards > value).map(({ row }) => row.name)
+      const last = Math.max(0, plan.rows - rows)
+      const names = plan.sections.filter(({ row, start }) => start < value + rows && start + row.boards > value).map(({ row }) => row.name)
       return [
         {
           role: 'slider',
-          name: isCart ? 'cart-lever' : 'lever',
-          label: isCart ? 'Lever of the cart' : 'Lever of the bookcase',
+          name: 'lever',
+          label: 'Lever of the bookcase',
           hotspot: () => body.hotspot,
           value,
           last,
@@ -385,4 +374,4 @@ export const leverOf = (area: Area, build: LeverBuilder = buildBrassLever) =>
     },
   })
 
-export const lever = leverOf('bookcase')
+export const lever = leverOf()

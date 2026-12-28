@@ -8,6 +8,7 @@ import type { BodyParts } from '../src/world/objects/RoomObject.ts'
 
 const { tokens } = await import('../src/design/design.ts')
 const { createRoom } = await import('../src/world/room.ts')
+const { BOOK_WHEEL } = await import('../src/world/objects/wheelPlan.ts')
 const { Motor, SoftSpring } = await import('../src/world/springs.ts')
 const { lampBeam, moonBeam } = await import('../src/world/objects/beams.ts')
 const { LabelRing: Ring } = await import('../src/world/objects/LabelRing.ts')
@@ -17,7 +18,7 @@ const { fromWall } = await import('../src/world/papers/route.ts')
 const { layOutFilmRoom } = await import('../src/world/rooms/films/layout.ts')
 const { WARM_LIGHT } = await import('../src/world/objects/lampLight.ts')
 
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL)
 const names = Array.from({ length: 9 }, (_, index) => ({ id: String(index), name: `Label ${String(index)}` }))
 
 const shadeMaterial = new Material()

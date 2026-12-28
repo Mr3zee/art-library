@@ -2,12 +2,14 @@ import { Group, Mesh, type BufferGeometry, type MeshStandardMaterial } from 'thr
 import { tokens } from '../../design/design.ts'
 import { t } from '../../texts/texts.ts'
 import { Spring, type Motor } from '../springs.ts'
+import type { LabelLook } from '../rooms/RoomDescription.ts'
 import { createPaper } from './paperSheet.ts'
 import { shareShadow } from './plainShadow.ts'
 import { addFrame, addScrew, at } from './parts.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { slab } from './shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
+import { createTagCard } from './tagCard.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import { SIGN_MM, type WheelSize } from './wheelPlan.ts'
 
@@ -17,6 +19,8 @@ const FIELD = { edge: 9, depth: 1.8 }
 const FRONT = { width: 120, height: 19 }
 const BACK = { width: 168, height: 56 }
 const REASON_SIZE = 1.25
+/** An embossed tape in a room whose labels are of tape: its thickness, and the slope of its light at its two long edges. */
+const TAPE = { thickness: 1, bend: 0.4 }
 /** The frame stands out over the paper by this much. */
 const FRAME_MM = 1.4
 /** The shadow doesn't show details that are smaller than this. */
@@ -24,6 +28,8 @@ const SHADOW_CELL = 5
 
 /** The way from the middle of the board to the face of its field. */
 const FACE_MM = SIGN_MM.depth / 2 + FIELD.depth
+
+type Refusal = 'wheel.refusal' | 'wheel.film.refusal'
 
 /**
  * The sign of a reading wheel: a panel of the wood of the wheel, with a small label in a frame. It hangs on the still axle between the two trays in front, and it closes the space between them.
@@ -33,14 +39,18 @@ export class WheelSign implements Body {
   readonly group = new Group()
   private readonly turn = new Spring(0, 0.003, tokens['motion.swing'])
   private readonly motor: Motor
+  private readonly refusal: Refusal
   private readonly sides: readonly [front: MeshStandardMaterial, back: MeshStandardMaterial]
   private readonly geometries: BufferGeometry[] = []
   private readonly papers: Mesh[] = []
+  private readonly tape: LabelLook['tape']
   private sheet: TextSheet | null = null
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, motor }: Pick<BodyParts, 'materials' | 'room' | 'motor'>, { axle }: WheelSize) {
+  constructor({ materials, room, motor, look }: Pick<BodyParts, 'materials' | 'room' | 'motor' | 'look'>, { axle }: WheelSize, refusal: Refusal) {
     this.motor = motor
+    this.refusal = refusal
+    this.tape = look.label.tape
     this.sides = [materials.sign, materials.refusal]
     const { left, right, height, depth } = SIGN_MM
     const width = right - left
@@ -63,8 +73,8 @@ export class WheelSign implements Body {
   /** Draws the two sides. @param density pixels for one millimeter */
   print(density: number) {
     const texts: PaperText[] = [
-      { ...FRONT, text: t('wheel.sign'), size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
-      { ...BACK, text: t('wheel.refusal'), size: tokens['size.sign-note'] * REASON_SIZE, font: 'font.label', color: 'color.night-ink.print', lines: 3 },
+      { ...FRONT, text: t('wheel.sign'), size: tokens['size.sign-text'], font: 'font.label', tape: this.tape, lines: 1 },
+      { ...BACK, text: t(this.refusal), size: tokens['size.sign-note'] * REASON_SIZE, font: 'font.label', color: 'color.night-ink.print', lines: 3 },
     ]
     this.sheet?.texture.dispose()
     this.sheet = new TextSheet(texts, density * 1.1)
@@ -75,7 +85,8 @@ export class WheelSign implements Body {
     for (const paper of this.papers.splice(0)) this.group.remove(paper)
     for (const geometry of this.geometries.splice(0)) geometry.dispose()
     texts.forEach(({ width, height }, index) => {
-      const geometry = createPaper(width, height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, height / 2, FACE_MM + 0.4)
+      const rect = this.sheet?.rectOf(index) ?? [0, 0, 1, 1]
+      const geometry = this.tape && index === 0 ? buildTape(FRONT, rect) : createPaper(width, height, rect).translate(0, height / 2, FACE_MM + 0.4)
       // The back is upside down, because the board turns around its long side.
       if (index === 1) geometry.rotateX(Math.PI)
       const paper = new Mesh(geometry, this.sides[index === 0 ? 0 : 1])
@@ -115,9 +126,18 @@ export class WheelSign implements Body {
   }
 }
 
-export const wheelSignOf = (size: WheelSize) =>
+/** The tape is a thick strip that lies on the wood. It bends a little across its length, so a lamp is a soft line on it. */
+function buildTape({ width, height }: { width: number; height: number }, rect: readonly [number, number, number, number]): BufferGeometry {
+  const tape = createTagCard(width, height, rect, null, TAPE.thickness).translate(0, height / 2, FACE_MM + TAPE.thickness - 0.02)
+  const [position, normal] = [tape.getAttribute('position'), tape.getAttribute('normal')]
+  for (let index = 0; index < position.count; index++) if (normal.getZ(index) > 0.9) normal.setXYZ(index, normal.getX(index), (position.getY(index) / height) * 2 * TAPE.bend, 1)
+  return tape
+}
+
+/** @param refusal the words on the back for the things of this room */
+export const wheelSignOf = (size: WheelSize, refusal: Refusal) =>
   defineObject({
-    create: (parts) => new WheelSign(parts, size),
+    create: (parts) => new WheelSign(parts, size, refusal),
     update: (body, { view }) => {
       body.refuse(view.isRefused || view.notice?.isFromCart === true)
     },

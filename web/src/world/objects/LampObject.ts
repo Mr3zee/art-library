@@ -4,6 +4,7 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  LatheGeometry,
   MathUtils,
   Matrix4,
   Mesh,
@@ -11,6 +12,7 @@ import {
   SphereGeometry,
   SpotLight,
   TubeGeometry,
+  Vector2,
   Vector3,
   type BufferAttribute,
   type BufferGeometry,
@@ -27,7 +29,7 @@ import type { LampLight } from '../rooms/RoomDescription.ts'
 import { LAMP, type Room } from '../room.ts'
 import { uniformsOf } from '../picture/reach.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { beamPlace, lampBeam, moonBeam, type BeamLight } from './beams.ts'
+import { beamPlace, lampBeam, MOON_WIDE, moonBeam, type BeamLight } from './beams.ts'
 import { Filament } from './filament.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { addScrew, at } from './parts.ts'
@@ -127,8 +129,6 @@ const NIGHT_BESIDE_LAMP = 0.4
 const INSIDE_AT_NIGHT = 0.3
 /** The light on the fronts of the furniture doesn't reach the opening. The enamel has the light of the bulb, see `glowInside`. */
 const INSIDE_BY_DAY = 0.4
-/** The moon shines from the left, so the wheel at the right makes the picture of its shadows wide. With more points in a row, a point stays as small on the shelves. */
-const MOON_WIDE = 1.3
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
 
@@ -265,7 +265,7 @@ export class LampObject implements Body {
     const string = new Mesh(chain.build(), materials.hand)
     this.string.add(string)
     // A shadow is soft, so nobody sees the threads of the cord or the facets of a ball in it.
-    const still = [turned(form, 20).translate(0, -drop, 0), rod(1.8, 12, GRIP.hole - drop)]
+    const still = [new LatheGeometry(form.map(([x, y]) => new Vector2(x, y)), 20).translate(0, -drop, 0), rod(1.8, 12, GRIP.hole - drop)]
     const beads = Array.from({ length: count }, (_, index) => new SphereGeometry(CHAIN.ball, 6, 4).translate(0, -index * CHAIN.step, 0))
     const hanging = joinGeometries([rod(CHAIN.wire, 0, -CORD_MM), ...beads, turned(KNOB, 12).translate(0, -CORD_MM, 0)])
     const { mesh: shade, place } = withShadowOf(shape([...outside, [radius, -height]]), still, hanging, materials.enamel)

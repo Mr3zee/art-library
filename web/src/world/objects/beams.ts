@@ -73,11 +73,9 @@ function frameOf({ width, height, floor, ends, lamp, wheel, cart }: Room, from: 
     // The view gets narrower to the reader.
     ...[0.1, 0.9].flatMap((share) => [floor, height * 0.95].map((y) => [width * share, y, NEAR_Z] as const)),
   ]
-  if (wheel) {
-    // Nothing is open while the wheel turns or while the hand carries a thing in front of it, so the light is at its place then.
-    const [tray, front] = [wheel.axle.y - wheel.hang, reachOf(wheel) + FRONT_MM]
-    places.push(...[cart.left, cart.right].flatMap((x) => [tray - wheel.board.thickness, tray + wheel.back].map((y) => [x, y, front] as const)))
-  }
+  // Nothing is open while the wheel turns or while the hand carries a thing in front of it, so the light is at its place then.
+  const [tray, front] = [wheel.axle.y - wheel.hang, reachOf(wheel) + FRONT_MM]
+  places.push(...[cart.left, cart.right].flatMap((x) => [tray - wheel.board.thickness, tray + wheel.back].map((y) => [x, y, front] as const)))
   const across = places.map(([x, , z]) => (x - from.x) / (from.z - z))
   const up = places.map(([, y, z]) => (y - from.y) / (from.z - z))
   return { left: Math.min(...across), right: Math.max(...across), bottom: Math.min(...up), top: Math.max(...up) }
@@ -90,8 +88,7 @@ function frameOf({ width, height, floor, ends, lamp, wheel, cart }: Room, from: 
  *
  * @returns how much a direction belongs to the trays, from 0 to 1, and the part of the light that they get
  */
-export function lightOnTrays({ wheel, cart }: Pick<Room, 'wheel' | 'cart'>, from: Vector3): { shareOf: (direction: Vector3) => number; part: number } | null {
-  if (!wheel) return null
+export function lightOnTrays({ wheel, cart }: Pick<Room, 'wheel' | 'cart'>, from: Vector3): { shareOf: (direction: Vector3) => number; part: number } {
   // At rest, both trays in front have the same depth.
   const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, 1, 0)]
   const [left, right] = [cart.left + ACROSS.board, cart.left + ACROSS.board + ACROSS.boardWidth]
@@ -292,7 +289,7 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
       const light = shape(direction, MathUtils.clamp(inBeam.x / ahead, -1, 1), MathUtils.clamp(inBeam.y / ahead, -1, 1))
       const at = (row * PICTURE.wide + column) * 4
       data.fill(DataUtils.toHalfFloat(light), at, at + 4)
-      const share = trays?.shareOf(direction) ?? 0
+      const share = trays.shareOf(direction)
       if (share > 0) onTrays.push({ at, light, share })
     }
   }
@@ -301,7 +298,7 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
   picture.needsUpdate = true
   let last = 1
   const lightTrays = (nearness: number) => {
-    if (!trays || nearness === last) return
+    if (nearness === last) return
     last = nearness
     const less = (1 - trays.part) * (1 - MathUtils.clamp(nearness, 0, 1))
     for (const { at, light, share } of onTrays) data.fill(DataUtils.toHalfFloat(light * (1 - share * less)), at, at + 4)
@@ -329,6 +326,9 @@ export function lampBeam(room: Room, { color, power, distance }: { color: ColorR
     shape: ({ y }) => MathUtils.lerp(1, BOUNCE_UP, MathUtils.smoothstep(y, -0.05, 0.09)),
   })
 }
+
+/** The moon shines from the left, so the wheel at the right makes the picture of its shadows wide. With more points in a row, a point stays as small on the shelves. */
+export const MOON_WIDE = 1.3
 
 /** The light of the moon through a high window at the left, behind the reader. The panes are soft, because it is far away. */
 export function moonBeam(room: Room, tokens: Tokens): BeamLight {

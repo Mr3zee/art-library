@@ -266,8 +266,6 @@ export const tokenSchema = {
   'size.headroom': number('mm', 6, 50),
   'size.margin': number('mm', 8, 60),
   'size.aisle': number('mm', 70, 200),
-  'size.cart-post': number('mm', 8, 24),
-  'size.caster': number('mm', 16, 40),
   'size.setback': number('mm', 4, 24),
   'size.misalignment': number('mm', 0, 12),
   'size.ribbon': number('mm', 3, 8),

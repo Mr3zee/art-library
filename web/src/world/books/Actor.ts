@@ -140,7 +140,8 @@ const DRAWER_SIZE = 0.6
 const LIFT_YAW = -90 * RADIANS
 /** A thing goes forward over the counter first, and it turns to the hand when it is in front of the flaps. */
 const TURN_SHARE = 0.55
-const OVER_SHARE = 0.4
+/** A can stands in a groove of the platform. The lane of a reading wheel is far away, so the can must be over the edge of the groove early on its way. */
+const OVER_SHARE = 0.25
 /** The parts of `motion.emerge` for the way from a drawer to a board. */
 const OUT_OF_DRAWER = { rise: 0.2, forth: 0.18, across: 0.38, in: 0.24 }
 /**

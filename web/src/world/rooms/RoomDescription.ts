@@ -8,7 +8,6 @@ import type { ItemKind } from '../books/itemKind.ts'
 import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
-import type { CartPlan } from '../objects/plans.ts'
 import type { LetterRange } from '../objects/drawerLetters.ts'
 import type { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
@@ -104,8 +103,8 @@ export interface LabelLook {
   letters: number
   /** `null` is paper with a dark print. */
   tape: { ground: string; ink: string; roughness: number } | null
-  /** The colors of the label for a new shelf. `null` is the same as `tape`. */
-  spareTape: { ground: string; ink: string } | null
+  /** The label for a new shelf. `null` is the same as `tape`. */
+  spareTape: { ground: string; ink: string; roughness: number } | null
 }
 
 /** The doors in front of the free space of a bay. */
@@ -149,8 +148,8 @@ export interface RoomLook {
   nightLight: number
 }
 
-/** An object of the room, a part of the furniture (the cabinet, or the trolley or the wheel of the wishlist), or a thing beside the room. */
-export type ShadedThing = Role | 'cabinet' | 'cart' | 'chair' | 'projector'
+/** An object of the room, the cabinet, or a thing beside the room. */
+export type ShadedThing = Role | 'cabinet' | 'chair' | 'projector'
 
 /** A solid part of the room that no hand moves. */
 export interface Piece {
@@ -165,8 +164,10 @@ export interface Piece {
   /** The piece is the painted shade of this thing. The room draws it only while the thing stands there. */
   of?: ShadedThing
   castsShadow?: boolean
-  /** The shadow comes from a coarser form of the piece, without the details that are smaller than this, in millimeters. See `coarsenShadow`. */
+  /** The shadow comes from a coarser form of the piece, without the details that are smaller than this, in millimeters. With 0, it has the exact form. See `coarsenShadow`. */
   shadowCell?: number
+  /** The shadow comes from this plain form in place of a coarser one. It must be inside of the piece, so it throws no shadow on it. */
+  shadow?: BufferGeometry
   receivesShadow?: boolean
 }
 
@@ -178,11 +179,6 @@ export interface FurnitureBuilders {
   cabinet(room: Room, materials: Materials, tokens: Tokens): Piece[]
   /** The boards and the back, from the top of the first board down. */
   boards(room: Room, rows: number, tokens: Tokens): BufferGeometry
-  /** The trolley of the wishlist. A room with a reading wheel has none, see `WheelObject`. */
-  cart?(room: Room, plan: CartPlan, materials: Materials, tokens: Tokens): Piece[]
-  cartBoards?(room: Room, rows: number, tokens: Tokens): BufferGeometry
-  /** What the boards of the cart hang on. It moves with them, and it has the same origin. */
-  cartCarrier?(room: Room, rows: number, tokens: Tokens): BufferGeometry
   /** The dark places where the furniture stands on the floor, and where metal lies on the wall. Each one names its thing, see `Piece.of`. */
   shades(room: Room, materials: Materials, tokens: Tokens): Piece[]
 }

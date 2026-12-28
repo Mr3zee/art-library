@@ -36,19 +36,11 @@ export interface CartPlan {
   bottom: number
 }
 
-/** The cart always has the same boards, also when it has only a few books. For a wheel, the space is the one of the trays in front. */
-export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
-  const { cart: { rows }, wheel } = room
-  if (wheel) {
-    const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, rows - 1, 0)]
-    return { rows, boards: Math.max(rows, boards), bottom: lower.y - wheel.board.thickness, top: upper.y + room.space }
-  }
-  const bottom = room.floor + tokens['size.caster'] * CASTER_HEIGHT
-  return { rows, boards: Math.max(rows, boards), bottom, top: bottom + rows * room.row }
+/** The space is the one of the trays in front. The wheel always has the same trays, also when it has only a few books. */
+export function planCart(boards: number, { cart: { rows }, wheel, space }: Room): CartPlan {
+  const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, rows - 1, 0)]
+  return { rows, boards: Math.max(rows, boards), bottom: lower.y - wheel.board.thickness, top: upper.y + space }
 }
-
-/** The wheel and its fork, in parts of the diameter of the wheel. */
-export const CASTER_HEIGHT = 1.42
 
 /** An envelope in the rack, in millimeters. The letter in the hand of the reader is the same one, only nearer. */
 export const ENVELOPE = { width: 73, height: 52, thickness: 1.1, flap: 0.56 }

@@ -205,7 +205,7 @@ screen reader, and the line of light for the focus then work without more code.
 | `hotspot` | A box in millimeters of the room. The pointer asks for it again and again, so it can move with the object. `null` means that the item isn't there. |
 | `onFocus` | For an item that can be outside of the view. The keyboard comes to it, and the function brings it into the view. |
 | `grab` | For an item that the hand pulls, such as a lever or a drawer. It returns what a move and the release do. |
-| `area` of `Body` | The boards of the bookcase or of the cart carry the object. Its hotspot then needs the position of `travels[area]`. |
+| `isOnBoards` of `Body` | The boards of the bookcase carry the object. Its hotspot then needs the position of `travels.bookcase`. |
 
 - An action goes to a view model. Add a new view model to `RoomState` in `RoomObject.ts` and in `World.tsx`.
 - A motion is a `Spring` and a function for `motor.start`. It returns `false` when it is at rest.

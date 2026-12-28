@@ -6,19 +6,22 @@ import { rangeOf } from '../../objects/drawerLetters.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { lift } from '../../objects/LiftObject.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
-import { note, sign } from '../../objects/PaperSigns.ts'
+import { note } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
+import { wheelOf } from '../../objects/WheelObject.ts'
+import { FILM_WHEEL } from '../../objects/wheelPlan.ts'
+import { wheelSignOf } from '../../objects/WheelSign.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { canWords } from './crateWords.ts'
 import { addDoorPull } from './doorPull.ts'
 import { filmShelfWords } from './shelfWords.ts'
 import { setAndCartridges } from './friends.ts'
-import { furniture } from './furniture.ts'
+import { addTrayBoard, furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
-import { cartLever, lever } from './lever.ts'
+import { lever } from './lever.ts'
 import { HAND_TAPE, ORANGE, PAINTS, TAPE } from './paints.ts'
 import { phone } from './PhoneObject.ts'
 import { projector } from './projector.ts'
@@ -62,11 +65,11 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
-  objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, lift, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
+  objects: { lever, wheel: wheelOf(FILM_WHEEL, { addBoard: addTrayBoard, grip: 'orange' }), lamp, bell: speaker, duster, drawers, lift, note, sign: wheelSignOf(FILM_WHEEL, 'wheel.film.refusal'), labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
   friends: setAndCartridges,
   fixings: {
     lever: 'cabinet',
-    cartLever: 'cart',
+    wheel: 'floor',
     lamp: 'ceiling',
     bell: 'cabinet',
     duster: 'wall',
@@ -79,7 +82,7 @@ export const room: RoomDescription = {
     oldLabels: 'wall',
     crate: 'opening',
     doors: 'boards',
-    deskBell: 'wall',
+    deskBell: 'cabinet',
     friendsSet: 'cabinet',
     waySign: 'wall',
   },
@@ -87,7 +90,7 @@ export const room: RoomDescription = {
   visit: {
     colors: colors.visit,
     hidden: ['deskBell', 'friendsSet', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
-    usable: ['lever', 'cart-lever', 'lamp', 'bell'],
+    usable: ['lever', 'crank', 'lamp', 'bell'],
   },
   extensions: { left: projector, right: projector },
   budgets: { lights: 4, textures: 48, textBytes: 70_000_000, programs: 40, drawCalls: 215, triangles: 800_000 },

@@ -109,11 +109,7 @@ export async function rest(page: Page) {
 export const holdObjects = (page: Page, ...names: (keyof RoomProbe['engine']['description']['objects'])[]) =>
   page.evaluate((names) => {
     const { objects } = window.room.engine.description
-    for (const name of names) {
-      const object = objects[name]
-      if (!object) throw new Error(`This room has no object "${name}".`)
-      object.update = () => undefined
-    }
+    for (const name of names) objects[name].update = () => undefined
   }, names)
 
 /** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */

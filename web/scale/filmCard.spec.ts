@@ -9,7 +9,7 @@ import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NI
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
-/** A film of the first shelf without a line, one with a line of 2012, and the first film of the trolley. */
+/** A film of the first shelf without a line, one with a line of 2012, and the first film of the wheel. */
 const FRESH = 4
 const WATCHED = 6
 const TODAY = 'Watched today'
@@ -193,7 +193,7 @@ test('the reader pulls the leader, and the card with the statuses gives the film
   expect(await page.locator('.film-page, .paper').allInnerTexts().then((all) => all.join(' '))).not.toMatch(/ribbon|book/i)
 })
 
-test('a film on the trolley has a leader without a word, and a pull says why', async ({ page }) => {
+test('a film on the wheel has a leader without a word, and a pull says why', async ({ page }) => {
   await openRoom(page)
   await openCan(page, 0, 'cart')
   await expect(leader(page)).toHaveAccessibleName('No status yet')
@@ -374,8 +374,8 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'the can closes', run: closeCan },
   { name: 'the can at the end of a row opens', run: async (page) => { await openCan(page, 0) } },
   { name: 'it closes', run: closeCan },
-  { name: 'a can of the trolley opens', run: async (page) => { await openCan(page, 0, 'cart') } },
-  { name: 'it closes on the trolley', run: closeCan },
+  { name: 'a can of the wheel opens', run: async (page) => { await openCan(page, 0, 'cart') } },
+  { name: 'it closes on the wheel', run: closeCan },
 ]
 
 test('nothing goes through another thing while a can opens, and its papers come out', { tag: NIGHTLY }, async ({ page }) => {

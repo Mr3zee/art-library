@@ -295,20 +295,18 @@ export class CollisionCheck {
   private *sources(): Generator<Source> {
     const { engine } = this
     const { opening } = engine.room
-    const ranges = { bookcase: (): Bounds => [opening.bottom, opening.top], cart: (): Bounds => [engine.cart.bottom, engine.cart.top] }
+    const inOpening = (): Bounds => [opening.bottom, opening.top]
     const none = () => null
     for (const child of engine.field.group.parent?.children ?? []) {
       if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: child.name, clip: none }
     }
-    for (const [area, group] of Object.entries({ bookcase: engine.contents.bookcase, cart: engine.contents.cart })) {
-      for (const child of group.children) {
-        if (child instanceof Mesh && child.name && group.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
-      }
+    for (const child of engine.shelves.children) {
+      if (child instanceof Mesh && child.name) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: 'bookcase', clip: inOpening }
     }
     for (const [name, { isMover = false }] of objectsOf(engine.description)) {
       const body = engine.objects[name] as Body
       if (!body.group.parent) continue
-      const range = body.area ? ranges[body.area] : none
+      const range = body.isOnBoards ? inOpening : none
       for (const mesh of this.solidMeshes(body.group)) yield { mesh, kind: isMover ? 'mover' : 'thing', name, owner: name, clip: range }
     }
     for (const [name, extra] of engine.extras) {

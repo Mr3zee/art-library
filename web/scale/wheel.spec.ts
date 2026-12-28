@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test'
-import { expectStill, objectOf, open, rest, shelfOf, someBook, test, wheel } from './room.ts'
+import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
+import { installRecorder, record } from './recorder.ts'
+import { expectStill, NIGHTLY, objectOf, open, rest, shelfOf, someBook, START_LIMIT, test, wheel } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The trays of the wheel, and the ones that stand in front at rest. */
@@ -187,3 +189,41 @@ test('a full tray gives its last books to the next one, and a new tray comes in 
   expect(Math.min(...turns), 'The wheel turns back until the later trays are behind the front ones.').toBeCloseTo(-1, 3)
   expect(await shelfOf(page, 'cart')).toBe(0)
 })
+
+for (const name of ['books', 'films'] as const) {
+  test(`the wheel keeps the budgets of a frame when its trays get other things, in the room "${name}"`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?room=${name}&books=${String(MANY)}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    await installRecorder(page)
+    const budgets = await budgetsOf(page)
+    const press = async (key: string) => { await crank(page).press(key) }
+    const carry = async () => {
+      const goal = await someBook(page, 'cart')
+      const itemId = await page.evaluate(() => {
+        // Only a thing without a line on its card can go to the wishlist.
+        const isFresh = (itemId: string) => {
+          const thing = window.room.engine.field.bookOf(itemId)
+          return thing?.reads.length === 0 && !thing.opinion
+        }
+        const { top, bottom } = window.room.openings.bookcase
+        return window.room.books.find((each) => each.area === 'bookcase' && isFresh(each.itemId) && each.top > top && each.bottom < bottom)?.itemId
+      })
+      const from = await page.evaluate((itemId) => window.room.books.find((each) => each.itemId === itemId), itemId)
+      if (!from) throw new Error('No thing on the shelves can go to the wheel.')
+      await page.mouse.move((from.left + from.right) / 2, (from.top + from.bottom) / 2)
+      await page.mouse.down()
+      await page.mouse.move(goal.x, goal.y, { steps: 15 })
+      await rest(page)
+      await page.mouse.up()
+      await rest(page)
+      expect(await page.evaluate((itemId) => window.room.books.find((each) => each.itemId === itemId)?.area, from.itemId)).toBe('cart')
+    }
+    const motions = [['one tray', () => press('ArrowDown')], ['to the end', () => press('End')], ['to the start', () => press('Home')], ['a thing comes to a full tray', carry], ['one more', carry]] as const
+    for (const [motion, run] of motions) {
+      const { frames } = await record(page, run, rest)
+      expect(frames.length, motion).toBeGreaterThan(3)
+      expectFramesInBudgets(`${motion}, ${name}`, frames, budgets)
+    }
+  })
+}

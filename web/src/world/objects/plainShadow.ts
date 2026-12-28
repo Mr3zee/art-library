@@ -141,23 +141,40 @@ export function coarseTriangles(geometry: BufferGeometry, cell: number): number[
   return coarse
 }
 
-/** A geometry with only the corners of the coarser form, see `coarseTriangles`. */
-export function coarseForm(geometry: BufferGeometry, cell: number): BufferGeometry {
-  const [places, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
-  const numbers = new Map<number, number>()
-  const index = coarseTriangles(geometry, cell).map((point) => {
-    const number = numbers.get(point) ?? numbers.size
-    numbers.set(point, number)
+/**
+ * A geometry with only these corners of another one, for a shadow. It keeps the types of the lists, because joined geometries need the same ones.
+ *
+ * @param keyOf points with the same key become one
+ */
+function withCorners(geometry: BufferGeometry, corners: readonly number[], keyOf: (point: number) => number | string): BufferGeometry {
+  const numbers = new Map<number | string, number>()
+  const points: number[] = []
+  const index = corners.map((point) => {
+    const key = keyOf(point)
+    const number = numbers.get(key) ?? points.push(point) - 1
+    numbers.set(key, number)
     return number
   })
-  const points = [...numbers.keys()]
   const listOf = ({ array, itemSize, normalized }: BufferAttribute) => {
     const own = array.constructor as new (count: number) => TypedArray
     const list = new own(points.length * itemSize)
     points.forEach((point, at) => { list.set(array.subarray(point * itemSize, (point + 1) * itemSize), at * itemSize) })
     return new BufferAttribute(list, itemSize, normalized)
   }
+  const [places, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
   return new BufferGeometry().setAttribute('position', listOf(places as BufferAttribute)).setAttribute('normal', listOf(normals as BufferAttribute)).setIndex(index)
+}
+
+/** A geometry with only the corners of the coarser form, see `coarseTriangles`. */
+export const coarseForm = (geometry: BufferGeometry, cell: number) => withCorners(geometry, coarseTriangles(geometry, cell), (point) => point)
+
+/**
+ * The same triangles with each point only once. A picture needs a corner once for each face, because each face has its own direction. A shadow needs
+ * only the place, so most of its points and their bytes go away.
+ */
+export function onePointEach(geometry: BufferGeometry): BufferGeometry {
+  const places = geometry.getAttribute('position')
+  return withCorners(geometry, [...(geometry.index?.array ?? Array(places.count).keys())], (point) => [places.getX(point), places.getY(point), places.getZ(point)].join())
 }
 
 /** The place of a mesh in the group of another one. */
@@ -176,17 +193,18 @@ function placeIn(top: Mesh['parent'], mesh: Mesh): Matrix4 {
  *
  * @param meshes parts of one thing, in the group of the first one or in groups below it. They never move against each other, but a round part can
  *   turn around its own axis.
- * @param cells the side of a cube in millimeters, for all parts or for each one. With 0, the shadow has the form of the part itself, for a part
- * that is as thin as a cube.
+ * @param forms the side of a cube in millimeters, for all parts or for each one. With 0, the shadow has the form of the part itself, for a part
+ * that is as thin as a cube. A part can also have a plain form of its own, see `setPlainShadow`.
  * @throws Error if a part has a plain shadow already. The reader would see its plain form.
  */
-export function shareShadow(meshes: readonly Mesh[], cells: number | readonly number[]) {
+export function shareShadow(meshes: readonly Mesh[], forms: number | readonly (number | BufferGeometry)[]) {
   const [first, ...others] = meshes
   if (!first) return
   if (meshes.some(({ geometry }) => geometry.drawRange.count !== Infinity)) throw new Error('A part has a plain shadow of its own already.')
   setPlainShadow(first, meshes.map((mesh, part) => {
-    const cell = typeof cells === 'number' ? cells : (cells[part] ?? 0)
-    return (cell === 0 ? mesh.geometry.clone() : coarseForm(mesh.geometry, cell)).applyMatrix4(placeIn(first.parent, mesh))
+    const form = typeof forms === 'number' ? forms : (forms[part] ?? 0)
+    const shadow = typeof form !== 'number' ? form : form === 0 ? mesh.geometry : coarseForm(mesh.geometry, form)
+    return onePointEach(shadow).applyMatrix4(placeIn(first.parent, mesh))
   }))
   for (const mesh of others) {
     mesh.castShadow = false

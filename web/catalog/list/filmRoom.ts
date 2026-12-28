@@ -1,4 +1,4 @@
-import { clicked, drag, failing, fromElsewhere, giveAway, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
+import { clicked, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -18,11 +18,22 @@ const SERIES = 'The Turnip Commission'
 /** Nobody watched an episode of it. */
 const NEW_SERIES = 'Seven Clerks and a Volcano'
 const LONG_SERIES = 'The Bramblewick Almanac Hour'
+const WHEEL = ['objects.wheel', 'objects.sign'] as const
+/** The wheel and the cabinet, for a thing that goes from one to the other. */
+const WHEEL_AND_CABINET = [...WHEEL, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'] as const
+/** The library with 300 films has more boards of the wishlist than the reader sees. */
+const LONG_WISHLIST = '/?room=films&books=300'
+const ON_WHEEL = 'On the wishlist wheel'
+const NEW_CARD = '.catalog-card:not([inert])'
+/** The case of a series on the wheel. It is folded there. */
+const WHEEL_CASE = 'The Long Tea Interval'
+const LAST_ON_BOARD: Pick = (items) => {
+  const last = items.filter(({ board }) => board === 'cart 1').at(-1)
+  if (!last) throw new Error('The wheel has nothing on its first tray.')
+  return [last]
+}
 /** The can with a rating turns its lid to the front. */
 const lidToFront = turnedTimes(titled(SEEN), 2)
-const TROLLEY = ['piece:cart', 'piece:cart boards', 'piece:cart carrier', 'objects.sign', 'objects.cartLever'] as const
-const ON_TROLLEY = 'On the wishlist trolley'
-const NEW_CARD = '.catalog-card:not([inert])'
 const NEW_FILM = 'Second Try'
 /** The words of the shelves on the card. */
 const FIRST_SHELF = `${NEW_CARD} .card-shelves button`
@@ -42,9 +53,9 @@ const written = (seasons = 0): Drive => async (page) => {
     await button('Fill in')
   }
   await button(/^Write it down/)
-  await page.getByRole('button', { name: ON_TROLLEY }).first().waitFor()
+  await page.getByRole('button', { name: ON_WHEEL }).first().waitFor()
 }
-const toTrolley = word(ON_TROLLEY, NEW_CARD)
+const toWheel = word(ON_WHEEL, NEW_CARD)
 const toShelf: Drive = async (page) => {
   await word('On a shelf, not watched', NEW_CARD)(page)
   await page.locator(FIRST_SHELF).first().click()
@@ -56,8 +67,6 @@ const NEW_ONE: Pick = (items) => items.filter(({ title }) => title === NEW_FILM)
 const LIFT = ['piece:bookcase', 'piece:bookcase boards', 'objects.lift', 'objects.drawers'] as const
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
-/** The case of a series on the trolley. It is folded there. */
-const TROLLEY_CASE = 'The Long Tea Interval'
 
 /** The things of the room of the films, and its cans. */
 export const FILM_ROOM: readonly WorldElement[] = [
@@ -84,14 +93,14 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [
       { name: 'Shut', near: [0.7, 0.5] },
       { name: 'Open and empty', near: [0.5, 0.75], go: (page) => page.evaluate(() => { window.room.engine.objects.lift.jump('up') }) },
-      { name: 'With a can', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(0, toTrolley) },
+      { name: 'With a can', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(0, toWheel) },
       { name: 'With a case of one season', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(1, toShelf) },
       { name: 'With the longest case', items: NEW_ONE, near: [0.3, 0.6], go: waitsOnLift(20, toShelf) },
-      { name: 'With the longest case, folded', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(20, toTrolley) },
+      { name: 'With the longest case, folded', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(20, toWheel) },
     ],
     motions: [
-      { name: 'A new can comes up', how: 'Write the card of a film at the orange drawer, and press "On the wishlist trolley".', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: written(), play: toTrolley },
-      { name: 'A can from another device comes up', how: 'Put a film on the wishlist on another device, and come back to this page.', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], play: fromElsewhere(NEW_FILM) },
+      { name: 'A new can comes up', how: 'Write the card of a film at the orange drawer, and press "On the wishlist wheel".', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], atNight: true, before: written(), play: toWheel },
+      { name: 'A can from another device comes up', how: 'Put a film on the wishlist on another device, and come back to this page.', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], play: fromElsewhere(NEW_FILM) },
       { name: 'The longest case goes to a shelf', how: 'Write the card of a series with 20 seasons, and choose a shelf.', parts: LIFT, itemsOf: ['bookcase'], before: inTurn(written(20), word('On a shelf, not watched', NEW_CARD), (page) => page.locator(FIRST_SHELF).first().waitFor()), play: (page) => page.locator(FIRST_SHELF).first().click() },
     ],
   },
@@ -101,7 +110,45 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'A drawer opens', how: 'Press a drawer.', fit: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
   },
   {
-    ...NO_WORDS, id: 'films-trolley-sign', name: 'Sign on the trolley', room: 'films', zone: 'Trolley', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.sign', 'piece:cart', 'piece:cart boards'], fit: ['objects.sign'], context: 'The trolley that it stands on.', ground: 'air', states: [{ name: 'With the name of the wishlist' }], motions: [],
+    ...NO_WORDS, id: 'films-wheel', name: 'Reading wheel of the wishlist', room: 'films', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts', 'world/objects/wheelPlan.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: WHEEL, ground: 'floor',
+    states: [
+      { name: 'Empty', near: [0.2, 0.1] },
+      { name: 'With cans and a folded case', parts: WHEEL, itemsOf: ['cart'], near: [0.4, 0.3] },
+      { name: 'Full, with more boards than trays', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], near: [0.4, 0.7] },
+    ],
+    motions: [
+      { name: 'One tray further', how: 'Turn the mouse wheel over the trays, or swipe over them with a finger.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: wheeled('cart', 120) },
+      { name: 'One tray back', how: 'Turn the mouse wheel over the trays in the other direction.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], before: (page) => page.evaluate(() => { window.room.scrollTo('cart', 3 * window.room.scroll.row) }), play: wheeled('cart', -120) },
+      { name: 'The crank is held', how: 'Pull the crank down, hold it, and let it go.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: (page, step) => pull(page, step, 'crank', { x: 0, y: 45 }) },
+      { name: 'The wheel turns while a can waits at the edge', how: 'Drag a can to the lower edge of the trays, hold it there, and let it go.', url: LONG_WISHLIST, parts: WHEEL, itemsOf: ['cart'], play: async (page, step) => {
+        const from = await placeOf(page, LAST_ON_BOARD)
+        const { bottom } = await page.evaluate(() => window.room.openings.cart)
+        await page.mouse.move(from.x, from.y)
+        await page.mouse.down()
+        await glide(page, step, from, { x: from.x, y: bottom - 4 }, 40)
+        await step(60)
+        await page.mouse.up()
+      } },
+      { name: 'A can gets another place', how: 'Drag a can to another place on the trays.', parts: WHEEL, itemsOf: ['cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Velocity of Marmalade'), await pointOf(page, 'Thunder Is a Slow Translator')) } },
+      { name: 'A can goes to a shelf', how: 'Drag a can from the wheel to a shelf. It belongs to the library then.', parts: WHEEL_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Velocity of Marmalade'), await pointOf(page, 'Moths over Ostrava Lane'), 50) } },
+      { name: 'A folded case goes to a shelf', how: 'Drag the case from the wheel to a shelf.', parts: WHEEL_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, WHEEL_CASE), await pointOf(page, 'Pigeon Ambassador'), 50) } },
+      { name: 'A new can comes from the lift', how: 'Write the card of a film at the orange drawer, and press "On the wishlist wheel".', parts: [...WHEEL, ...LIFT, 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-7'), filled(/^Title$/, 'Second Try', NEW_CARD), word(/^Write it down/, NEW_CARD), (page) => page.getByRole('button', { name: ON_WHEEL }).first().waitFor()), play: word(ON_WHEEL, NEW_CARD) },
+      { name: 'Pushes a can of the library back', how: 'Drag a can of the library to the wheel, and let it go.', parts: WHEEL_AND_CABINET, itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, FILM), await pointOf(page, 'Velocity of Marmalade'), 50) } },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'films-wheel-sign', name: 'Sign on the axle of the wheel', room: 'films', zone: 'Wishlist wheel', files: ['world/objects/WheelSign.ts'], url: ROOM, parts: ['objects.sign', 'objects.wheel'], fit: ['objects.sign'], context: 'The wheel that carries it.', ground: 'wall', states: [{ name: 'With the name of the wishlist' }],
+    motions: [{ name: 'The sign turns to the reason', how: 'Hold a film with a rating over the wheel.', parts: WHEEL, items: titled(SEEN), itemsOf: ['cart'], play: async (page, step) => {
+      const [from, to] = [await pointOf(page, SEEN), await pointOf(page, 'Velocity of Marmalade')]
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await glide(page, step, from, to, 20)
+      await step(60)
+    } }],
+  },
+  {
+    ...NO_WORDS, id: 'films-wheel-crank', name: 'Crank, scale, and counter of the wheel', room: 'films', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts'], url: '/?room=films&books=300', parts: ['objects.wheel.driving'], ground: 'air', states: [{ name: 'At rest', near: [0.4, 0.86] }],
+    motions: [{ name: 'Pulled down and let go', how: 'Pull the crank down, and let it go.', play: (page, step) => pull(page, step, 'crank', { x: 0, y: 45 }) }],
   },
   {
     ...NO_WORDS, id: 'films-lamp', name: 'Orange dome lamp', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/things.ts', 'world/objects/LampObject.ts'], url: ROOM, parts: ['objects.lamp'], ground: 'air',
@@ -113,7 +160,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'At rest' }, { name: 'Under the pointer', pointer: hovered('bell') }], motions: [{ name: 'Switched', how: 'Press the speaker.', play: (page) => press(page, 'bell') }],
   },
   {
-    ...NO_WORDS, id: 'films-phone', name: 'Telephone that calls the front desk', room: 'films', zone: 'Wall and ceiling', files: ['world/rooms/films/PhoneObject.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['objects.deskBell'], ground: 'wall',
+    ...NO_WORDS, id: 'films-phone', name: 'Telephone that calls the front desk', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/PhoneObject.ts', 'world/rooms/films/phoneForm.ts', 'world/rooms/films/forms.ts'], url: ROOM, parts: ['objects.deskBell'], ground: 'floor',
     states: [{ name: 'At rest' }, { name: 'Under the pointer', pointer: hovered('desk-call') }], motions: [{ name: 'Calls', how: 'Press the telephone.', keepsView: true, play: (page) => press(page, 'desk-call') }],
   },
   {
@@ -215,9 +262,9 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'Turns its front to the room', how: 'Right-click the case, or hold it and tap with a second finger.', items: titled(SERIES), play: turned(titled(SERIES)), ends: ['the front of the case to the room', (items) => items.every(({ position }) => position === 'face-out')] }],
   },
   {
-    id: 'case-folded', name: 'Folded travel case on the trolley', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseForm.ts', 'world/films/paintCase.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
-    items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the trolley, without the trolley', near: [0.5, 0.4] }],
-    motions: [{ name: 'Comes out, gets wide, and opens', how: 'Press the case.', items: titled(TROLLEY_CASE), parts: ['pulled'], papers: ['.series-page'], play: pressedItem(TROLLEY_CASE) }],
+    id: 'case-folded', name: 'Folded travel case on the wheel', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseForm.ts', 'world/films/paintCase.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
+    items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the wheel, without the wheel', near: [0.5, 0.4] }],
+    motions: [{ name: 'Comes out, gets wide, and opens', how: 'Press the case.', items: titled(WHEEL_CASE), parts: ['pulled'], papers: ['.series-page'], play: pressedItem(WHEEL_CASE) }],
   },
   {
     id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/handSticker.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',

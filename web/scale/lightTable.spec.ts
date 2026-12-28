@@ -98,7 +98,7 @@ test('without WebGL, a film gets its first picture, and a file that is no pictur
   const card = page.locator('.catalog-card:not([inert])')
   await card.getByRole('textbox', { name: 'Title', exact: true }).fill('Plain Paper')
   await card.getByRole('button', { name: 'Write it down' }).click()
-  await card.getByRole('button', { name: 'On the wishlist trolley' }).click()
+  await card.getByRole('button', { name: 'On the wishlist wheel' }).click()
   await openFilm(page, 'Plain Paper')
   await filmPage(page).getByRole('button', { name: 'Add a picture' }).click()
   await expect(table(page).getByText('No picture yet')).toBeVisible()

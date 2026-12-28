@@ -273,10 +273,10 @@ for (const [name, createRoom, least] of [['the knobs', createHeadlessRoom, 1], [
   await room.close()
 })
 
-/** Films, a series of one season, and the longest case, which is folded on the trolley and has its full width on a shelf. */
+/** Films, a series of one season, and the longest case, which is folded on the wheel and has its full width on a shelf. */
 const NEW_FILMS = [['Fog over the Long Pier', 0], ['The Tide Clerk', 1], ['Every Winter at the Lock', 20]] as const
 
-for (const count of [0, 300]) void test(`a new can and a new case come up with the lift among ${String(count)} films, for a shelf and for the trolley`, async () => {
+for (const count of [0, 300]) void test(`a new can and a new case come up with the lift among ${String(count)} films, for a shelf and for the wheel`, async () => {
   const room = await createFilmRoom(count)
   await room.rest()
   const shelf = room.model.getSnapshot().shelves[0]?.id

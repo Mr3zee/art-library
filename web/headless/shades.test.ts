@@ -10,17 +10,17 @@ const { Engine } = await import('../src/world/Engine.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
 const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
-/** A thing stands or hangs at most this far from its shade. The lowest board of the trolley is the farthest one. */
+/** A thing stands or hangs at most this far from its shade. The lowest tray of the wheel is the farthest one. */
 const NEAR_MM = 150
 /** The surfaces that get the shades. */
 const SURFACES = ['wall', 'floor']
 
 /** The shades of the furniture in each room, by their things. The other shades are parts of their objects. */
 const HOME: Readonly<Record<string, readonly ShadedThing[]>> = {
-  books: ['bell', 'cabinet', 'cart', 'crate', 'duster', 'lift'],
-  films: ['cabinet', 'cart', 'crate', 'deskBell', 'duster', 'lift'],
+  books: ['bell', 'cabinet', 'crate', 'duster', 'lift', 'wheel'],
+  films: ['cabinet', 'crate', 'deskBell', 'duster', 'lift', 'wheel'],
 }
-const VISIT: Readonly<Record<string, readonly ShadedThing[]>> = { books: ['bell', 'cabinet', 'cart', 'lift'], films: ['cabinet', 'cart', 'lift'] }
+const VISIT: Readonly<Record<string, readonly ShadedThing[]>> = { books: ['bell', 'cabinet', 'lift', 'wheel'], films: ['cabinet', 'lift', 'wheel'] }
 
 /** The things that stand in front of the longer wall when other rooms are beside this one. */
 const BESIDE: Readonly<Record<string, ShadedThing>> = { books: 'chair', films: 'projector' }
@@ -62,7 +62,7 @@ for (const { id, load } of ROOMS) {
       const engine = new Engine(createRenderer() as never, description, SHAPE, false)
       engine.setRow(row)
       const { root, materials, standing } = engine as unknown as { root: Object3D; materials: typeof engine.materials; standing: { group: Object3D; buildBoards: () => void; receiveGuest: (isFriend: boolean) => void; showCart: (isThere: boolean) => boolean } }
-      // The trolley has no boards before the library comes.
+      // The wheel has no trays before the library comes.
       standing.buildBoards()
       const isShade = ({ material }: MeshOf) => material === materials.shade || material === materials.footShade
 
@@ -95,11 +95,11 @@ for (const { id, load } of ROOMS) {
       standing.receiveGuest(true)
       check('on a visit', onVisit)
       standing.showCart(false)
-      check('on a visit without a wishlist', onVisit.filter((thing) => thing !== 'cart'))
+      check('on a visit without a wishlist', onVisit.filter((thing) => thing !== 'wheel'))
       // Another neighbor builds the shades again.
       hasNeighbors = !hasNeighbors
       engine.setRow(row.length > 1 ? [id] : ['a', id, 'b'])
-      check('on a visit without a wishlist, after a change of the rooms', onVisit.filter((thing) => thing !== 'cart'))
+      check('on a visit without a wishlist, after a change of the rooms', onVisit.filter((thing) => thing !== 'wheel'))
       standing.showCart(true)
       standing.receiveGuest(false)
       check('at home again', things)

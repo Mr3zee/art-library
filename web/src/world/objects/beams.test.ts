@@ -4,13 +4,13 @@ import { test } from 'node:test'
 import { DataUtils, MathUtils, Vector3, type DataTexture } from 'three'
 import { parseDesign } from '../../design/validate.ts'
 import { createRoom } from '../room.ts'
-import { lampBeam, moonBeam } from './beams.ts'
+import { lampBeam, MOON_WIDE, moonBeam } from './beams.ts'
 import { ACROSS, BOOK_WHEEL, FILM_WHEEL, trayAt } from './wheelPlan.ts'
 import { LIGHT_COMES_MM } from '../depths.ts'
 import { WALL_Z } from './parts.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL)
 const beamOf = { lamp: () => lampBeam(room, { color: '#ffffff', power: 1, distance: 0.72 }, room.lamp.top - 130), moon: () => moonBeam(room, tokens) }
 const beams = { lamp: beamOf.lamp(), moon: beamOf.moon() }
 /** The pixels of the picture of the shadows at the best quality. */
@@ -72,7 +72,7 @@ for (const [name, beam] of Object.entries(beams)) {
   void test(`no edge of a shadow has steps that a person sees: ${name}`, () => {
     const sizes = [0, room.width / 2, room.width].flatMap((x) => [0, room.height / 2, room.height].map((y) => {
       const [from, right, up] = [placeOf(x, y, WALL), placeOf(x + 1, y, WALL), placeOf(x, y + 1, WALL)]
-      return Math.max(2 / (from.distanceTo(right) * PIXELS), 2 / (from.distanceTo(up) * PIXELS))
+      return Math.max(2 / (from.distanceTo(right) * PIXELS * (name === 'moon' ? MOON_WIDE : 1)), 2 / (from.distanceTo(up) * PIXELS))
     }))
     // The filter is five points wide, so a point of 1.6 mm gives a soft edge without a step.
     assert.ok(Math.max(...sizes) < 1.6, `${String(Math.max(...sizes))} mm`)
@@ -83,7 +83,9 @@ for (const [name, beam] of Object.entries(beams)) {
 // The trays stand far in front of the shelves. Without this, their spines had nearly twice the light, and a pale title was gone.
 for (const [wheelName, wheel] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as const) {
   const shape = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
-  const [withWheel, without] = [createRoom(shape, tokens, wheel), { ...createRoom(shape, tokens, wheel), wheel: null }]
+  // With its trays at the wall, a wheel needs no other light.
+  const atWall = { ...wheel, axle: { ...wheel.axle, z: wheel.axle.z - trayAt(wheel, 0, 0).z } }
+  const [withWheel, without] = [createRoom(shape, tokens, wheel), createRoom(shape, tokens, atWall)]
   const lights = {
     lamp: (each: typeof withWheel) => lampBeam(each, { color: '#ffffff', power: 1, distance: tokens['light.lamp-distance'] }, each.lamp.rim),
     moon: (each: typeof withWheel) => moonBeam(each, tokens),
@@ -100,6 +102,11 @@ for (const [wheelName, wheel] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] 
       const way = new Vector3(x, y, z).sub(light.position)
       return DataUtils.fromHalfFloat(data[(row * width + column) * 4] ?? 0) / way.multiplyScalar((depth - light.position.z) / way.z).lengthSq()
     }
+    // The two pictures have different frames, so their points are not at the same places.
+    const assertSame = (place: readonly [number, number, number], depth: number) => {
+      const part = lightAt(beam, place, depth) / lightAt(plain, place, depth)
+      assert.ok(Math.abs(part - 1) < 0.01, `${place.map(Math.round).join()}: ${part.toFixed(3)} of the light without trays`)
+    }
     for (const tray of [0, 1]) for (const across of [0.1, 0.5, 0.9]) for (const up of [0.1, 0.5, 0.8]) {
       const { y, z } = trayAt(wheel, tray, 0)
       const place = [withWheel.cart.left + ACROSS.board + across * ACROSS.boardWidth, y + up * wheel.load, z] as const
@@ -107,10 +114,10 @@ for (const [wheelName, wheel] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] 
       assert.ok(Math.abs(part - 1) < 0.02, `tray ${String(tray)}, ${place.map(Math.round).join()}: ${part.toFixed(2)} of the light at the wall`)
       // An open thing in front of the wheel has the whole light.
       for (const light of [beam, plain]) light.comeNear(LIGHT_COMES_MM)
-      assert.equal(lightAt(beam, place, z), lightAt(plain, place, z))
+      assertSame(place, z)
       for (const light of [beam, plain]) light.comeNear(0)
     }
     // The bookcase, the crate, and the hooks on the wall keep their light.
-    for (const [x, y, z] of [[400, 500, 0], [900, 300, 0], [withWheel.crate.x, withWheel.floor + 100, 0], [withWheel.duster.x, withWheel.duster.y - 80, WALL_Z]] as const) assert.equal(lightAt(beam, [x, y, z], z), lightAt(plain, [x, y, z], z))
+    for (const [x, y, z] of [[400, 500, 0], [900, 300, 0], [withWheel.crate.x, withWheel.floor + 100, 0], [withWheel.duster.x, withWheel.duster.y - 80, WALL_Z]] as const) assertSame([x, y, z], z)
   })
 }

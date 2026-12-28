@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
 import { frameRoom } from '../framing.ts'
+import { layOutFilmRoom } from '../rooms/films/layout.ts'
 import { createRoom, LENS } from '../room.ts'
 import { boxHeights, CRANK, STAND } from './wheelForm.ts'
 import { ACROSS, BOOK_WHEEL, endHeightAt, FILM_WHEEL, FRONT_TRAYS, SIGN_MM, trayAt, type WheelSize } from './wheelPlan.ts'
@@ -12,9 +13,7 @@ const shape = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceM
 const WINDOWS = [[390, 844], [600, 900], [834, 1112], [1000, 600], [1024, 768], [1150, 650], [1440, 900], [1920, 1080], [2560, 1100], [3440, 1440]] as const
 /** The width of the scale on the post. */
 const SCALE_MM = 6.4
-/** The room of the books, and the planned place of the wheel in the room of the films. */
-const books = createRoom(shape, tokens, BOOK_WHEEL)
-const ROOMS = [['books', BOOK_WHEEL, books.cart.left, books.width], ['films', FILM_WHEEL, 1179, 1530]] as const
+const ROOMS = [['books', BOOK_WHEEL, createRoom(shape, tokens, BOOK_WHEEL)], ['films', FILM_WHEEL, layOutFilmRoom(shape, tokens)]] as const
 type Point = readonly [number, number, number]
 /** The things stand at least so far behind the front edge of their board. */
 const INSET_MM = 4
@@ -69,11 +68,9 @@ function pointsOf(size: WheelSize, left: number, tray: number): Point[] {
   return points
 }
 
-for (const [name, size, left, width] of ROOMS) {
+for (const [name, size, room] of ROOMS) {
   void test(`nobody sees a load at the moment when it changes, from any place of the camera: ${name}`, () => {
-    const own = createRoom(shape, tokens, size)
-    const room = { ...own, width, cart: { ...own.cart, left, right: left + ACROSS.width } }
-    const screens = screensOf(size, left)
+    const screens = screensOf(size, room.cart.left)
     const seen: string[] = []
     for (const [windowWidth, windowHeight] of WINDOWS) {
       const { scale, y, stops } = frameRoom(windowWidth, windowHeight, room, tokens)
@@ -83,8 +80,8 @@ for (const [name, size, left, width] of ROOMS) {
       for (let step = 0; step <= 8; step++) {
         const eye: Point = [first + ((last - first) * step) / 8, y, distance]
         for (let tray = FRONT_TRAYS; tray < size.trays; tray++) {
-          const all = pointsOf(size, left, tray)
-          const open = all.filter((point) => !isHidden(eye, point, screens, size, left))
+          const all = pointsOf(size, room.cart.left, tray)
+          const open = all.filter((point) => !isHidden(eye, point, screens, size, room.cart.left))
           if (open.length > 0) seen.push(`${String(windowWidth)}x${String(windowHeight)} at ${eye[0].toFixed(0)}, tray ${String(tray)}: ${String(open.length)} of ${String(all.length)}, for example ${open[0]?.map((value) => value.toFixed(0)).join() ?? ''} and ${open.at(-1)?.map((value) => value.toFixed(0)).join() ?? ''}`)
         }
       }
@@ -98,10 +95,8 @@ const WHOLE = [[1080, 600], [1080, 900], [1200, 900], [1280, 800], [1366, 768], 
 /** So much wall is beside the box and the post, so that they don't look cut. The grip comes nearer to the edge for a moment in a turn. */
 const AIR = { still: 4, crank: 0 }
 
-for (const [name, size, left, width] of ROOMS) {
+for (const [name, size, room] of ROOMS) {
   void test(`the crank, the counter, and the scale are in the window, and the wheel hides none of them: ${name}`, () => {
-    const own = createRoom(shape, tokens, size)
-    const room = { ...own, width, cart: { ...own.cart, left, right: left + ACROSS.width } }
     const { box, x, arm, out, grip, gripRadius, post, postWidth } = CRANK
     const [, top] = boxHeights(size, room.floor)
     const reach = arm + gripRadius
@@ -113,7 +108,7 @@ for (const [name, size, left, width] of ROOMS) {
     for (const [windowWidth, windowHeight] of WHOLE) {
       const { scale, stops: [eye = 0] } = frameRoom(windowWidth, windowHeight, room, tokens)
       const distance = windowHeight / scale / 2 / LENS
-      const inPicture = (side: number, z: number) => eye + (left + side - eye) * (distance / (distance - z))
+      const inPicture = (side: number, z: number) => eye + (room.cart.left + side - eye) * (distance / (distance - z))
       const edge = eye + windowWidth / scale / 2
       const window = `${String(windowWidth)}x${String(windowHeight)}`
       for (const { part, side, z } of ends) {

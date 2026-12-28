@@ -28,8 +28,7 @@ function looseThings(description: RoomDescription): { count: number; loose: stri
     for (const mesh of field.group.parent?.children ?? []) if (mesh instanceof Mesh && names.includes(mesh.name)) box.expandByObject(mesh)
     return box
   }
-  // A wheel stands in the place of the cart.
-  const [cabinet, cart] = [boxOf(['bookcase']), objects.wheel ? new Box3().setFromObject(objects.wheel.group) : boxOf(['cart'])]
+  const [cabinet, cart] = [boxOf(['bookcase']), new Box3().setFromObject(objects.wheel.group)]
   const wall = description.furniture.walls(room, materials).filter(({ name }) => name !== 'floor').map(({ geometry }) => {
     geometry.computeBoundingBox()
     return geometry.boundingBox ?? new Box3()

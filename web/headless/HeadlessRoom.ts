@@ -288,7 +288,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       else catalogModel.placeOnShelf(rowId)
       return true
     },
-    /** Another device puts new books into the library, and this room gets them in one change. @param rowId a shelf, or `null` for the cart */
+    /** Another device puts new books into the library, and this room gets them in one change. @param rowId a shelf, or `null` for the wheel */
     addElsewhere: async (isbns: readonly string[], rowId: string | null) => {
       const other = createCardCatalogViewModel(library, 'DAY_FIRST')
       other.addList(isbns.join('\n'), rowId ?? model.getSnapshot().cart.id)
@@ -297,7 +297,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       isElsewhere = false
       hasNews = true
     },
-    /** Puts a new film, or a series with this number of seasons, into the hand of the reader of a card by hand. @param rowId a shelf, or `null` for the trolley */
+    /** Puts a new film, or a series with this number of seasons, into the hand of the reader of a card by hand. @param rowId a shelf, or `null` for the wheel */
     addFilm: async (title: string, seasons: number, rowId: string | null) => {
       if (engine.isSwitching || recordModel.getSnapshot().inHand?.isPlacing) return false
       await openCard()

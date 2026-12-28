@@ -38,8 +38,8 @@ export function placeOnLoop({ radius, high }: ChainLoop, distance: number): { x:
 }
 
 /** A link has two straight sides and two round ends. All corners of its form are in the ends, so the few that it has are enough. */
-export function buildLink(isSmall: boolean): BufferGeometry {
-  const ofEnd = isSmall ? 4 : 6
+export function buildLink(): BufferGeometry {
+  const ofEnd = 6
   const around = 2 * (ofEnd + 1)
   const wire = new TorusGeometry(HALF_MM, WIRE_MM, 4, around)
   const [place, normal] = [wire.getAttribute('position'), wire.getAttribute('normal')]

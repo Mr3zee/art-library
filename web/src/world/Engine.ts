@@ -379,8 +379,8 @@ export class Engine {
     return this.standing.travels
   }
 
-  get contents(): Record<Area, Group> {
-    return this.standing.contents
+  get shelves(): Group {
+    return this.standing.shelves
   }
 
   get cart(): CartPlan {
@@ -403,14 +403,14 @@ export class Engine {
 
   /** What the reader moves the boards with. */
   private driveOf(area: Area) {
-    const { lever, cartLever, wheel } = this.objects
-    return area === 'bookcase' ? lever : wheel ?? cartLever
+    const { lever, wheel } = this.objects
+    return area === 'bookcase' ? lever : wheel
   }
 
   private createTravel(area: Area, { sounds }: RoomDescription, way: WheelWay | null): Travel {
     const travel = new Travel(this.motor, tokens['motion.shelf'].duration, () => {
       this.applyScroll(area)
-      this.driveOf(area)?.follow()
+      this.driveOf(area).follow()
       this.onShift()
     }, way)
     travel.onPass = () => {
@@ -452,6 +452,7 @@ export class Engine {
   }
 
   private connect() {
+    this.objects.waySign.eye = () => this.rig.camera.position
     this.desk.group.position.x = this.room.width / 2
     const loadPictures = this.covers.onReady
     this.covers.onReady = () => {
@@ -494,7 +495,7 @@ export class Engine {
     this.field.areLabelsStill = () => !labels.isCrossing && !oldLabels.isInWay
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
-    for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area) || (area === 'cart' && this.standing.way !== null && this.pulled.progress > READ_FROM)
+    for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area) || (area === 'cart' && this.pulled.progress > READ_FROM)
     this.friends.connect({
       view: () => this.rig.view,
       project: (x, y, z) => this.project(x, y, z),
@@ -1584,7 +1585,7 @@ export class Engine {
    * @returns `false` while the wheel turns, or while another motion is in the way
    */
   private addTray(shown: Change, after: BookcaseView): boolean {
-    const tray = this.standing.way && newTrayIn(shown.view, after)
+    const tray = newTrayIn(shown.view, after)
     if (tray === null) return true
     // A book from the drawer needs its own tray in front, so it lands before the wheel turns for this change.
     if (this.field.hasNewFor('cart')) return false
@@ -1598,7 +1599,7 @@ export class Engine {
    * @param stops the places that the reader sees in this change
    */
   private canCross(before: BookcaseView, after: BookcaseView, stops: readonly Place[]): boolean {
-    const board = this.standing.way && crossedTrayIn(before, after)
+    const board = crossedTrayIn(before, after)
     if (board === null) return true
     if (this.field.hasNewFor('cart')) return false
     if (stops.some((stop) => stop.area === 'cart' && Math.max(board - stop.board, stop.board - board + 1) >= this.cart.rows)) return true
@@ -1625,7 +1626,7 @@ export class Engine {
     for (const placed of view.cart.books) put({ ...unitOf(placed), placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
-    this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
+    this.limitTravels(plan, planCart(view.cart.boards, room))
     this.field.expectBook(book)
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
@@ -1653,12 +1654,12 @@ export class Engine {
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
     this.standing.plan = plan
-    this.standing.cart = planCart(view.cart.boards, room, tokens)
+    this.standing.cart = planCart(view.cart.boards, room)
     this.standing.buildBoards()
     this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
     this.objects.doors.arrange(this.plan.ends, this.plan.rows)
     this.objects.lever.print(this.density * this.nearTimes)
-    this.driveOf('cart')?.print(this.density)
+    this.driveOf('cart').print(this.density)
     this.field.arrange(
       {
         boards,
@@ -1680,7 +1681,7 @@ export class Engine {
 
   private cartRack(): Rack {
     const { room, standing: { way } } = this
-    return way && room.wheel ? new WheelRack(room.row, room.wheel, way, room.cart) : new ShelfRack(room.row, this.cart)
+    return new WheelRack(room.row, room.wheel, way, room.cart)
   }
 
   /** A long travel case can't show its front. The label of its shelf says why. */
@@ -1716,11 +1717,9 @@ export class Engine {
   private applyScroll(area: Area) {
     const { position: own, stop } = this.travels[area]
     const away = this.absence.value
-    const { way } = this.standing
-    const isWheel = area === 'cart' && way !== null
-    if (isWheel) this.turnAway(way, own)
-    const position = isWheel ? own - this.turned * this.room.row : own * (1 - Math.min(1, away)) - away * this.room.row * (area === 'cart' ? this.cart.rows : this.room.visibleRows)
-    this.standing.scroll(area, (area === 'cart' ? this.cart.top : this.room.opening.top) + position, position)
+    if (area === 'cart') this.turnAway(own)
+    const position = area === 'cart' ? own - this.turned * this.room.row : own * (1 - Math.min(1, away)) - away * this.room.row * this.room.visibleRows
+    this.standing.scroll(area, position)
     // The texts of the books are ready before the shelves come back.
     this.field.scroll(area, position, this.absence.target === 0 ? stop : null, this.travels[area].isUnderFinger)
     this.keepInFront()
@@ -1733,12 +1732,12 @@ export class Engine {
    * When the things leave the room, the wheel turns back by the trays in front, and only empty trays come up behind the last ones that the reader saw.
    * The next things come with the same turns in the other direction.
    */
-  private turnAway(way: WheelWay, own: number) {
+  private turnAway(own: number) {
     const turns = this.absence.value * this.cart.rows
     const before = this.turned
     this.turned = this.absence.isAtRest ? turns : nextTurn(before, turns)
     if (this.turned !== before && isWhole(this.turned)) this.motor.endFrame()
-    way.emptyBelow = turns > 0 ? Math.ceil(own / this.room.row) : -Infinity
+    this.standing.way.emptyBelow = turns > 0 ? Math.ceil(own / this.room.row) : -Infinity
   }
 
   /** Moves the boards and the camera until a book is in the view. */
@@ -2054,7 +2053,7 @@ export class Engine {
   }
 
   dragLabel(shelfId: string, x: number, y: number) {
-    this.objects.labels.drag(shelfId, x, Math.max(y, lowestInHand(this.room.floor)) - this.contents.bookcase.position.y)
+    this.objects.labels.drag(shelfId, x, Math.max(y, lowestInHand(this.room.floor)) - this.shelves.position.y)
   }
 
   /** The label of a shelf comes from the ring on the wall when the shelf is there. @param from its place in the room */

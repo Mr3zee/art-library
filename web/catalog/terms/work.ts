@@ -44,7 +44,7 @@ const PEOPLE: readonly Term[] = [
   { name: 'Builder', also: ['builders'], text: 'An agent that makes a new thing.' },
   { name: 'Fixer', also: ['fixers'], text: 'An agent that repairs the findings of the elements in its zone.' },
   { name: 'Critic', also: ['critics', 'independent critic'], text: 'An agent that looks for faults and didn\'t make the thing. Since December 27, 2026, you judge the pictures yourself.' },
-  { name: 'Zone', also: ['zones'], text: 'A group of elements that one fixer cares for, for example "Trolley". On this page, a room has its elements in these groups.' },
+  { name: 'Zone', also: ['zones'], text: 'A group of elements that one fixer cares for, for example "Travel case". On this page, a room has its elements in these groups.' },
 ]
 
 const CATALOG: readonly Term[] = [

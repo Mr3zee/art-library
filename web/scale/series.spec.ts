@@ -147,7 +147,7 @@ test('the strap of a case has the color of the status', async ({ page }) => {
   for (const { area, status, colors, marks } of straps) {
     expect(colors.length, 'A case is one part.').toBe(1)
     expect(marks).toBe(true)
-    // Only a series on the trolley has no status, and its strap has no dye (P-175).
+    // Only a series on the wheel has no status, and its strap has no dye (P-175).
     expect(status === null).toBe(area === 'cart')
     byStatus.set(status ?? 'none', (byStatus.get(status ?? 'none') ?? new Set()).add(colors[0] ?? 0))
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Box3, BufferGeometry } from 'three'
 import { boxesOf } from './plainShadow.ts'
-import { buildCrank, buildPinion, buildStand, buildTray, buildWheels, CRANK, pinionAt, PINION_TEETH, pinionPitchOf, pitchOf, RIM_TEETH, STAND } from './wheelForm.ts'
+import { buildCrank, buildPinion, buildStand, buildTray, buildWheels, CRANK, pinionAt, PINION_TEETH, pinionPitchOf, pitchOf, RIM_TEETH, STAND, TOOTH_MM } from './wheelForm.ts'
 import { ACROSS, BOOK_WHEEL, FILM_WHEEL, reachOf, trayAt, type WheelSize } from './wheelPlan.ts'
 
 const FLOOR = 34
@@ -27,7 +27,7 @@ for (const [name, size] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as [st
   })
 
   void test(`the wheels turn between the trays and the legs, and the crank turns free: ${name}`, () => {
-    const wheels = Object.values(buildWheels(size)).map(boxOf)
+    const wheels = [buildWheels(size).wood, buildWheels(size).brass].map(boxOf)
     const legs = boxesOf(buildStand(size, 0, FLOOR).wood).filter(({ max, min }) => max.y > size.axle.y - size.rim && (max.x < ACROSS.board || min.x > ACROSS.wheels[1]))
     const [low, high] = [Math.min(...wheels.map(({ min }) => min.x)), Math.max(...wheels.map(({ max }) => max.x))]
     for (const { min, max } of legs) assert.ok(max.x < low || min.x > high, `a leg from ${min.x.toFixed(1)} to ${max.x.toFixed(1)} is in the way of the wheels from ${low.toFixed(1)} to ${high.toFixed(1)}`)
@@ -37,6 +37,21 @@ for (const [name, size] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as [st
     assert.ok(gearBox && foot.length > 0 && foot.every((piece) => !piece.intersectsBox(gearBox)), 'the box is not in the foot')
     const gear = boxOf(buildPinion(size))
     assert.ok(gear.min.x > ACROSS.board + ACROSS.boardWidth + ACROSS.end + ACROSS.wing + AIR_MM && gear.max.x < ACROSS.rightLeg, 'the small gear is between the trays and the leg')
+  })
+
+  void test(`the plain shadow of the wheels is inside of them, and each spoke has its own: ${name}`, () => {
+    const { wood, brass, shadows } = buildWheels(size)
+    const real = [wood, brass].map(boxOf)
+    const [reach, sides] = [Math.max(...real.map(({ max }) => max.y)), real.map(({ min, max }) => [min.x, max.x])]
+    const [from, to] = [Math.min(...sides.map(([low = 0]) => low)), Math.max(...sides.map(([, high = 0]) => high))]
+    const forms = shadows.map(boxOf)
+    for (const { min, max } of forms) assert.ok(min.x > from && max.x < to && max.y < reach && max.z < reach, 'a form stands out of the wheels')
+    assert.ok(Math.max(...forms.map(({ max }) => max.y)) > reach - TOOTH_MM, 'the shadow is as large as the wheel')
+    // A spoke is the only piece of wood that is longer than it is wide and doesn't go around the axle.
+    const middles = (boxes: Box3[]) => boxes.filter(({ min, max }) => Math.hypot(min.y + max.y, min.z + max.z) > 100).map(({ min, max }) => [min.y + max.y, min.z + max.z])
+    const [seen, thrown] = [middles(boxesOf(wood).filter(({ min, max }) => max.x - min.x > 5)), middles(forms)]
+    assert.equal(thrown.length, size.trays * 4)
+    for (const [y = 0, z = 0] of thrown) assert.ok(seen.some(([otherY = 0, otherZ = 0]) => Math.hypot(y - otherY, z - otherZ) < 6), 'the shadow of a spoke is beside it')
   })
 
   void test(`nothing is in the circle of the crank: ${name}`, () => {

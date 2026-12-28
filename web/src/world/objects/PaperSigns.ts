@@ -1,155 +1,15 @@
-import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { tokens } from '../../design/design.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
-import { addFrame, addScrew, at, facing, WALL_Z } from './parts.ts'
-import { CART_POST_MM } from './furniture.ts'
+import { facing, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper, PAPER_MM } from './paperSheet.ts'
-import { slab } from './shapes.ts'
-import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
-import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
+import { fitPaper, TextSheet } from './TextSheet.ts'
 import { say } from '../../texts/texts.ts'
-import { createTagCard } from './tagCard.ts'
 import { turned } from './turned.ts'
-import type { LabelLook } from '../rooms/RoomDescription.ts'
-
-const REFUSAL = 'This book has a line on its card. It stays in the library.'
-const SIGN = { width: 136, height: 25 }
-/** The thickness of an embossed tape, and the slope of its light at its two long edges. */
-const TAPE_MM = 1
-const TAPE_BEND = 0.4
-/** The length of the pins between the sign and the upper rail of the cart. */
-const PIN = 7
-/** The form of such a pin, from the rail up, as points of [radius, height]: a collar on the rail, a round neck, and a collar below the wood. */
-const FOOT = [[0, 0], [2.7, 0], [2.8, 0.6], [2.2, 1.2], [1.4, 1.9], [1.3, 3.5], [1.4, 5], [2.1, 5.8], [2.6, 6.4], [2.6, PIN], [0, PIN]] as const
-/** The sign comes near to the reader when it has something to say. It stays above the books that go to the cart, and behind the ones that come across the room. */
-const NEAR = { scale: 1.9, z: 50 }
-
-/** The sign of the cart. Its back says why the cart doesn't take a book. */
-export class CartSign implements Body {
-  readonly group = new Group()
-  private readonly board = new Group()
-  private readonly turn = new Spring(0, 0.003, tokens['motion.swing'])
-  private readonly near = new Spring(0, 0.01, tokens['motion.settle'])
-  private readonly motor: Motor
-  private readonly sides: readonly [front: MeshStandardMaterial, back: MeshStandardMaterial]
-  private sheet: TextSheet | null = null
-  private readonly geometries: BufferGeometry[] = []
-  private readonly papers: Mesh[] = []
-  private readonly rest: Vector3
-  private readonly tape: LabelLook['tape']
-  onMove: () => void = () => undefined
-
-  constructor({ materials, room, look, cart, motor }: BodyParts) {
-    this.motor = motor
-    this.tape = look.label.tape
-    this.sides = [materials.sign, materials.refusal]
-    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + CART_POST_MM - 1 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
-    this.group.position.copy(this.rest)
-    const wood = new SolidBuilder()
-    const brass = new SolidBuilder()
-    const pins = new SolidBuilder()
-    const { width, height } = SIGN
-    const board = slab({ width, height, depth: 4, round: 2.6, bevel: 1.2, steps: 4 })
-    // The grain goes along the board, in its real size.
-    const grain = board.getAttribute('uv')
-    for (let index = 0; index < grain.count; index++) grain.setXY(index, (grain.getX(index) * 10) / GRAIN_TILE.length, (grain.getY(index) * 5) / GRAIN_TILE.width)
-    wood.add(board, at(-width / 2, -height / 2, 2), 1, 501)
-    for (const z of [2, -3.6]) addFrame(brass, -width / 2 + 2, -height / 2 + 2, z, width - 4, height - 4, 1.4)
-    for (const side of [-1, 1]) {
-      addScrew(brass, side * (width / 2 - 5.7), 0, 2, 1.6, side)
-      // The two pins that hold the sign on the rail. They don't turn with it.
-      pins.add(turned(FOOT, 24, 2), at(side * width * 0.36, -height / 2 - PIN, 0))
-    }
-    // One pore of the open grain is as long as a third of the narrow rail and looks like a scratch there.
-    this.board.add(new Mesh(wood.build(), this.tape ? materials.veneer : materials.wood), new Mesh(brass.build(), materials.plainBrass))
-    this.group.add(this.board, new Mesh(pins.build(), materials.brass))
-    this.group.traverse((object) => {
-      object.castShadow = true
-      object.receiveShadow = true
-    })
-  }
-
-  /** Draws the two sides. @param density pixels for one millimeter */
-  print(density: number) {
-    const size = { width: SIGN.width - 16, height: SIGN.height - 6 }
-    const texts: PaperText[] = [
-      { ...size, text: 'Wishlist', size: tokens['size.sign-text'], font: 'font.label', tape: this.tape, lines: 1 },
-      { ...size, text: REFUSAL, size: tokens['size.sign-note'] * 0.72, font: 'font.label', color: 'color.night-ink.print', lines: 2 },
-    ]
-    this.sheet?.texture.dispose()
-    // The back is larger for the reader, so it needs more pixels.
-    this.sheet = new TextSheet(texts, density * 1.6)
-    for (const side of this.sides) {
-      side.map = this.sheet.texture
-      side.needsUpdate = true
-    }
-    for (const paper of this.papers.splice(0)) this.board.remove(paper)
-    for (const geometry of this.geometries.splice(0)) geometry.dispose()
-    texts.forEach((_, index) => {
-      const rect = this.sheet?.rectOf(index) ?? [0, 0, 1, 1]
-      const geometry = this.tape && index === 0 ? this.buildTape(size, rect) : createPaper(size.width, size.height, rect).translate(0, size.height / 2, 2.4)
-      // The back is upside down, because the sign turns around its long side.
-      if (index === 1) geometry.rotateX(Math.PI)
-      const paper = new Mesh(geometry, this.sides[index === 0 ? 0 : 1])
-      paper.receiveShadow = true
-      this.geometries.push(geometry)
-      this.papers.push(paper)
-      this.board.add(paper)
-    })
-    this.showBack()
-  }
-
-  /** The tape is a thick strip that lies on the wood. It bends a little across its length, so a lamp is a soft line on it. */
-  private buildTape({ width, height }: { width: number; height: number }, rect: readonly [number, number, number, number]): BufferGeometry {
-    const tape = createTagCard(width, height, rect, null, TAPE_MM).translate(0, height / 2, 2 + TAPE_MM - 0.02)
-    const [position, normal] = [tape.getAttribute('position'), tape.getAttribute('normal')]
-    for (let index = 0; index < position.count; index++) if (normal.getZ(index) > 0.9) normal.setXYZ(index, normal.getX(index), (position.getY(index) / height) * 2 * TAPE_BEND, 1)
-    return tape
-  }
-
-  /** The board hides the words on its back until it turns. */
-  private showBack() {
-    const [, back] = this.papers
-    if (back) back.visible = this.board.rotation.x !== 0
-  }
-
-  refuse(isRefused: boolean) {
-    this.turn.aim(isRefused ? Math.PI : 0)
-    this.near.aim(isRefused ? 1 : 0)
-    if (!this.turn.isAtRest || !this.near.isAtRest) this.motor.start(this.step)
-  }
-
-  private readonly step = (seconds: number): boolean => {
-    const isTurning = this.turn.step(seconds)
-    const isComing = this.near.step(seconds)
-    this.board.rotation.x = this.turn.value
-    this.showBack()
-    const larger = (NEAR.scale - 1) * this.near.value
-    this.group.scale.setScalar(1 + larger)
-    // Its lower end stays above the books.
-    this.group.position.set(this.rest.x, this.rest.y + larger * (SIGN.height / 2 + PIN), this.rest.z + NEAR.z * this.near.value)
-    this.onMove()
-    return isTurning || isComing
-  }
-
-  dispose() {
-    this.motor.stop(this.step)
-    this.sheet?.texture.dispose()
-    this.group.traverse((object) => {
-      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
-    })
-  }
-}
-
-export const sign = defineObject({
-  create: (parts) => new CartSign(parts),
-  update: (body, { view }) => {
-    body.refuse(view.isRefused || view.notice?.isFromCart === true)
-  },
-})
 
 /** The pin of the note, from the paper to the front, as points of [radius, height]: a collar that holds the paper, a neck, and a round head. */
 const PIN_FORM = [[3, 0.2], [3.1, 0.7], [2.5, 1.1], [1.7, 1.7], [1.7, 2.3], [2.9, 3.1], [4, 4.4], [4.4, 5.9], [4.1, 7.3], [3, 8.5], [1.6, 9.1], [0, 9.3]] as const

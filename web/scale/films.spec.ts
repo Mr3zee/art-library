@@ -78,18 +78,18 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
     },
   },
   {
-    name: 'a can goes to the trolley',
+    name: 'a can goes to the wheel',
     run: async (page) => {
       // Only a film without a line on its card can go to the wishlist.
       const can = (await cansOf(page)).find(({ isFresh }) => isFresh)
       if (!can) throw new Error('Each film has a line on its card.')
       const goal = await canOf(page, 1, 'cart')
       await carry(page, can, goal)
-      await expect.poll(() => rowOf(page, can.itemId)).toMatch(/^Wishlist trolley/)
+      await expect.poll(() => rowOf(page, can.itemId)).toMatch(/^Wishlist wheel/)
     },
   },
-  { name: 'a can of the trolley comes to the reader', run: async (page) => { await takeOut(page, await canOf(page, 2, 'cart')) } },
-  { name: 'it goes back to the trolley', run: putBack },
+  { name: 'a can of the wheel comes to the reader', run: async (page) => { await takeOut(page, await canOf(page, 2, 'cart')) } },
+  { name: 'it goes back to the wheel', run: putBack },
   {
     name: 'a can goes into the crate',
     run: async (page) => {
@@ -158,7 +158,7 @@ test('no can goes through another thing on its ways', { tag: NIGHTLY }, async ({
   for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
 })
 
-test('a can of the lowest board of the trolley goes over the counter of the lift', { tag: NIGHTLY }, async ({ page }) => {
+test('a can of the lowest tray of the wheel goes over the counter of the lift', { tag: NIGHTLY }, async ({ page }) => {
   await openFilms(page)
   const cans = await cansOf(page, 'cart')
   const low = cans.filter(({ board }) => board === cans.at(-1)?.board)
@@ -234,7 +234,7 @@ test('the tape of a can has the color of the status', { tag: NIGHTLY }, async ({
   }
 })
 
-test('a can on the wishlist trolley has a tape without a dye, and a can with a status has the color of it', async ({ page }) => {
+test('a can on the wishlist wheel has a tape without a dye, and a can with a status has the color of it', async ({ page }) => {
   await openFilms(page, '')
   const tapes = await page.evaluate(() => {
     const { field } = window.room.engine
@@ -249,7 +249,7 @@ test('a can on the wishlist trolley has a tape without a dye, and a can with a s
   // 0 is a can without a tape.
   expect([...plain][0]).toBeGreaterThan(0)
   for (const { area, status, tape } of tapes) {
-    expect(status === null, 'Only a can on the trolley has no status.').toBe(area === 'cart')
+    expect(status === null, 'Only a can on the wheel has no status.').toBe(area === 'cart')
     expect(plain.has(tape)).toBe(status === null)
   }
 })

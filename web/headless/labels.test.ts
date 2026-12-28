@@ -36,7 +36,6 @@ async function carryToWheel(room: HeadlessRoom, name: string, wait: number) {
   const thing = await player.object(name)
   assert.ok(thing, name)
   const { cart, wheel } = room.engine.room
-  assert.ok(wheel)
   const goal = room.screen((cart.left + cart.right) / 2, wheel.axle.y, 0)
   await player.move(thing)
   await player.press()

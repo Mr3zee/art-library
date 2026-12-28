@@ -60,7 +60,7 @@ void test('the entry "Budget" has the numbers of the rooms', () => {
 const find = (query: string) => ALL.map((term) => ({ name: term.name, rank: rankOf(query, [term.name, ...(term.also ?? [])], term.text) })).filter(({ rank }) => rank > 0).sort((a, b) => a.rank - b.rank).map(({ name }) => name)
 
 void test('the search finds the names of the reports first', () => {
-  const first = { 'the ring': 'Ring of old labels', "the crate's strip": "Crate's strip", 'crate’s strip': "Crate's strip", "the lever's counter": 'Counter of the lever', '1/24': 'Counter of the lever', 'the carrier': 'Parts of the trolley', cart: 'Reading wheel', 'wishlist cart': 'Reading wheel', trolley: 'Trolley', 'the lamp frame': 'Lamp frame', TRAPDOOR: 'Trapdoor', 'as it was': 'As it was', landed: 'Merged', safari: 'WebKit' }
+  const first = { 'the ring': 'Ring of old labels', "the crate's strip": "Crate's strip", 'crate’s strip': "Crate's strip", "the lever's counter": 'Counter of the lever', '1/24': 'Counter of the lever', 'the toothed rim': 'Toothed rim', cart: 'Reading wheel', 'wishlist cart': 'Reading wheel', trolley: 'Reading wheel', 'the lamp frame': 'Lamp frame', TRAPDOOR: 'Trapdoor', 'as it was': 'As it was', landed: 'Merged', safari: 'WebKit' }
   assert.deepEqual(Object.fromEntries(Object.keys(first).map((query) => [query, find(query)[0]])), first)
 })
 

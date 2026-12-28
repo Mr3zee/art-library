@@ -1543,7 +1543,7 @@ A room is a value:
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
   with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
 - A painted shade on the floor or on the wall names its thing (`of`). `StandingRoom` draws the shade only while the thing stands in the room. A visit
-  takes things away, and a friend who doesn't show the wishlist has no trolley and no wheel. `headless/shades.test.ts` checks each of these states.
+  takes things away, and a friend who doesn't show the wishlist has no wheel. `headless/shades.test.ts` checks each of these states.
 - `headless/rooms.test.ts` checks that each object reaches the thing that holds it.
 
 An item on a shelf is a value too:

@@ -7,8 +7,9 @@ const { Mesh, MeshStandardMaterial, Vector3 } = await import('three')
 const { planRack } = await import('../src/world/objects/FriendsRack.ts')
 const { Letters } = await import('../src/world/objects/Letters.ts')
 const { createRoom } = await import('../src/world/room.ts')
+const { BOOK_WHEEL } = await import('../src/world/objects/wheelPlan.ts')
 const { tokens } = await import('../src/design/design.ts')
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL)
 
 type Step = (seconds: number) => boolean
 

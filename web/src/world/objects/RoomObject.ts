@@ -28,8 +28,8 @@ export interface Hotspot {
 /** The 3D part of an object. It lives as long as the engine. */
 export interface Body {
   readonly group: Group
-  /** The furniture whose boards carry the object. Without it, the object has a fixed place in the room. */
-  readonly area?: Area
+  /** The boards of the bookcase carry the object and move it. Without it, the object has a fixed place in the room. */
+  readonly isOnBoards?: boolean
   /** The engine sets it. The object calls it in each frame in which it moves, because its shadow moves too. */
   onMove: () => void
   /** Draws the texts again. @param density pixels for one millimeter */

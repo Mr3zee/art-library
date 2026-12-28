@@ -384,7 +384,7 @@ test('the ring isn’t in front of the spare label holder, and nothing is in fro
 /** The windows of the check below: usual ones, a low one, a small one, a phone, and a tall one with three boards. */
 const WINDOWS = [[1440, 900], [1920, 1080], [1150, 650], [1000, 760], [390, 844], [1150, 1200]] as const
 
-// In the room of the films, the wall below the hook is only high enough for the upper five. On a phone, the post of the trolley there hides 3 px of the metal end
+// In the room of the films, the wall below the hook is only high enough for the upper five. On a phone, the post of the wheel there hides 3 px of the metal end
 // of the spare label, because the wall has no more space (`films-old-labels` in docs/visual-audit.md).
 for (const [room, count, windows] of [['books', 10, WINDOWS], ['films', 5, WINDOWS.filter(([width]) => width > 390)]] as const) {
   test(`in the room of the ${room}, nothing is in front of ${String(count)} old labels or of the spare label, in each window`, { tag: NIGHTLY }, async ({ page }) => {
@@ -399,7 +399,7 @@ for (const [room, count, windows] of [['books', 10, WINDOWS], ['films', 5, WINDO
     for (const [width, height] of windows) {
       await page.setViewportSize({ width, height })
       await rest(page)
-      // A narrow window goes to the wall between the bookcase and the trolley.
+      // A narrow window goes to the wall between the bookcase and the wheel.
       await page.evaluate(() => {
         const { rig, room } = window.room.engine
         rig.reveal(room.opening.right, room.cart.left)

@@ -330,9 +330,9 @@ void test('the camera takes a new place at once behind the closed shutter, and g
 })
 
 void test('the shutter is in front of everything of the room and far behind the desk', () => {
-  for (const wheel of [null, BOOK_WHEEL, FILM_WHEEL]) {
+  for (const wheel of [BOOK_WHEEL, FILM_WHEEL]) {
     const z = shutterDepth({ wheel, lift: engine.room.lift })
-    const front = wheel ? Math.max(...Array.from({ length: 300 }, (_, step) => trayAt(wheel, 0, step / 100).z)) : 0
+    const front = Math.max(...Array.from({ length: 300 }, (_, step) => trayAt(wheel, 0, step / 100).z))
     assert.ok(z > front + 20 && z > engine.room.lift.counter.front + 20, String(z))
     assert.ok(z > VEIL_Z + 20, 'The shade makes the shutter dark a second time.')
     for (const [width, height] of [[390, 844], [1150, 650], [5120, 1440]] as const) {

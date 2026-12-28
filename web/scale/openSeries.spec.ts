@@ -109,7 +109,7 @@ for (const [seasons, width] of [[1, 44], [5, 109], [20, 400], [40, 400]] as cons
   })
 }
 
-test('a folded case of the trolley opens with its texts, and the print is as wide as the case', async ({ page }) => {
+test('a folded case of the wheel opens with its texts, and the print is as wide as the case', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 13, 'cart')
   const { rect, print, width } = await page.evaluate(() => {
@@ -562,7 +562,7 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'both cases of a long series come', run: async (page) => { await openSeries(page, 40) } },
   { name: 'they change their places', run: (page) => takeOut(page, 30) },
   { name: 'they go back', run: closeSeries },
-  { name: 'a folded case of the trolley opens', run: async (page) => { await openSeries(page, 13, 'cart') } },
+  { name: 'a folded case of the wheel opens', run: async (page) => { await openSeries(page, 13, 'cart') } },
   { name: 'it folds and goes back', run: closeSeries },
   { name: 'a case goes into the crate', run: async (page) => { inCrate = await crate(page, 5) } },
   { name: 'a case of the crate opens', run: (page) => openCrated(page, inCrate) },

@@ -77,7 +77,7 @@ export function buildSignArm(): BufferGeometry {
   const [high, low] = [top - 4, TOP + 5]
   const count = Math.max(2, Math.round((high - low) / 5.4))
   for (let index = 0; index < count; index++) {
-    const link = buildLink(false)
+    const link = buildLink()
     brass.add(link, at(0, high - ((index + 0.5) * (high - low)) / count, 0).multiply(new Matrix4().makeRotationY(index % 2 === 0 ? 0 : Math.PI / 2)))
   }
   brass.add(nearTurned([[4.4, 0], [4.2, 0.8], [1.7, 1.6], [1.5, 4.4], [2.2, 5], [1.6, 6], [0, 6.2]], 2), at(0, TOP, 0))

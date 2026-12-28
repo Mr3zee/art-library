@@ -1,6 +1,6 @@
 # The reading wheels for the wishlist
 
-Status: steps 1 and 2 are built, and step 3 is a plan. [What the build changed](#what-the-build-changed) has the differences from the first plan. It follows P-229: the book cart and the film trolley become reading wheels, after the book wheel of Ramelli (1588).
+Status: built. [What the build changed](#what-the-build-changed) has the differences from the first plan. It follows P-229: the book cart and the film trolley become reading wheels, after the book wheel of Ramelli (1588).
 
 - Sections 1 and 2 are for the stakeholder, with the [questions](#7-questions-for-the-stakeholder).
 - Sections 3 to 6 are for the builders.
@@ -127,14 +127,14 @@ These sizes and forms differ from the sketch and from the first plan. The tests 
 | Thickness of the sign's board | 6 | 10 | The axle is 9 thick and goes through the board. |
 | Left wheel | Panels between the spokes | The same panels. Its brass hoop is round across its width | The panels are the only way to close the view from the middle of the room. The round hoop has a bright line, also at night. |
 | Radius of the pins, film room | 210 | 218 | Two trays with travel cases came nearer than 2.5 to each other. Now they keep 5. |
-| Axle, film room | Y 360 | Y 368 | The larger wheel needs the same 8 of air above the floor. |
+| Axle, film room | Y 360 | Y 365 | The larger wheel needs the same 8 of air above the floor. |
 | Backs, film room | 205 | 214 | From a high camera, the reader saw the upper edge of the hidden cases. |
-| Rim, film room | About 255 | 278 | With 255, a corner of the hidden load was in the view beside the wheel. |
+| Rim, film room | About 255 | 276 | With 255, a corner of the hidden load was in the view beside the wheel. |
 | Teeth | On both wheels | 132 on the right wheel, and a plain brass hoop on the left one | Only the right wheel touches the small gear of the crank. |
 | Crank | At the right side of the post, with an arm of 27 | In front of the right leg, on a box of dark brass. It faces the reader, and its arm is 13 long | At the side of the post it was outside of the window, because a nearer thing looks larger. In front, the reader sees its whole turn beside the small gear on the toothed rim. |
 | Counter | At the upper end of the post | On the box of the crank | The edge of the window cut it. |
 | Post, film room | As high as in the book room | Its upper end is at Y 213 | The large rim hides everything above that from the middle of the room. |
-| Ends of a tray | As high as the back | As high as the back in their back half, and then down in a curve to 30 percent at the front, as on the desks of Ramelli | The back hides the load of the tray behind it, so it is 6 higher than the highest book. The front half of an end hides nothing. |
+| Ends of a tray | As high as the back | As high as the back in their back half, and then down in a curve to 30 percent at the front, as on the desks of Ramelli. | The back hides the load of the tray behind it, so it is 6 higher than the highest book. The front half of an end hides nothing. |
 
 One turn of the crank is one tray in both rooms. The gears that make this ratio are in the brass box behind the crank.
 
@@ -154,7 +154,9 @@ would go through them. They come nearer to the reader now. Each one keeps its si
 | Editor of a label | 150 | 340 | In front of the veil |
 | Lamp's light and moon's light on the fronts, while a thing is open | As far away as always | 244 nearer to the reader | An open thing gets the same light as before the wheels. At its usual place, the light is so near that the edge of its picture crosses the thing. |
 | Slip about a problem | 1,180 | 1,180 | It is in front of all things. |
-| Cards of the index | 34 | 34 | They are beside the wheel and never in front of it. |
+| Cards of the index | 34 | 34 | They are beside the wheel and never in front of it. A card of the last drawer ends 3 beside it. |
+| Label in the hand: of a shelf, or an old one from the ring | 82 | 82, and in front of the wheel 408 | It comes out to the reader beside the wheel, and then it goes in front of it, as the duster does. |
+| Strip of the crate | Up to 1,180 | The same way out | It goes to the side only from Z 324 on, in front of the trays. |
 
 The wheels don't turn while a thing is open.
 
@@ -165,8 +167,8 @@ A thing at Z 225 looks 9 % larger than one at Z = 0, so the crank needs more wid
 | | Book room | Film room |
 |---|---|---|
 | Width today (`createRoom`, `layOutFilmRoom`) | 1,423 | 1,447 |
-| Width with the wheel | About 1,505 | About 1,530 |
-| Because of | The crank and its post | The same |
+| Width with the wheel | 1,505 | 1,540 |
+| Because of | The crank and its post | The same, and 13 more of wall for the ring of old labels between the lever and the wheel |
 
 The sketches said 60 to 75 more. The larger wheel and its place beside the crate make it about 82. The crank can't go behind the right wheel, because the wheel then hides it.
 In this width there is space for a small crank only. A crank with an arm twice as long needs about 25 more. The box and the post have at least 4 of wall beside them in each window that shows the whole room.
@@ -183,7 +185,7 @@ What the reader gets:
 | 1024 × 768 | 0.72 → one bay at 0.97 | 0.71 → one bay | Both rooms show one bay |
 | 390 × 844 | One bay at 0.75 | One bay at 0.75 | Nothing |
 
-The whole room needs a window of 1,049 (books) and 1,066 pixels (films), in place of 992 and 1,009. The limit comes from the smallest text on a spine (`scene.min-spine-text`).
+The whole room needs a window of 1,049 (books) and 1,074 pixels (films), in place of 992 and 1,009. The limit comes from the smallest text on a spine (`scene.min-spine-text`).
 
 ### The lamp of the book room
 
@@ -211,7 +213,7 @@ between the front trays. A change there would pop. These parts close the view:
 | Thin panels between the spokes of the left wheel | The view from the left |
 | A full back on each tray, up to 268 high | The view through and over the front trays |
 | The board of the sign on the axle: 202 wide and 86 high | The gap between the front trays |
-| A larger rim in the film room (278) | The corners above and below the wheel |
+| A larger rim in the film room (276) | The corners above and below the wheel |
 
 With all four, no line of sight is left. `objects/wheelSight.test.ts` checks it for ten sizes of the window and all places of the camera.
 
@@ -353,7 +355,7 @@ The same with 4 trays, the groove, the walnut, brass, and orange of the room, an
 - **Tests:** as in step 2, with cans and cases of 200. `filmRoom`, `films`, `series`, `openSeries`, `filmCard`, and `filmCatalog` in three engines. The room at rest has at most 160 draw calls.
 - **Catalog:** `films-wheel`, `films-wheel-crank`, `films-wheel-sign`, and new pictures of `case-folded`.
 
-Each step also updates the documents and the pages of the site, and the rows of `docs/visual-audit.md`. Between steps 2 and 3, the book room has a wheel and the film room has its trolley. Both are complete.
+Each step also updates the documents and the pages of the site, and the rows of `docs/visual-audit.md`.
 
 ## 7. Questions for the stakeholder
 

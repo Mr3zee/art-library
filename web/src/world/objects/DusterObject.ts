@@ -28,7 +28,7 @@ import { farthestOverShelf, farthestWithRail, GROOVES, GROOVES_MIDDLE, halfOfRai
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SOLID } from '../solidMarks.ts'
 import { lightPlace } from './LampObject.ts'
-import { shareShadow } from './plainShadow.ts'
+import { coarsenShadow, shareShadow } from './plainShadow.ts'
 import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { createTagCard } from './tagCard.ts'
@@ -193,6 +193,7 @@ export class DusterObject implements Body {
     // The peg stays on the wall, so it doesn't get the tones of the duster near the light.
     const peg = new Mesh(buildHook(), colors.metal === materials.toolBrass ? materials.brass : colors.metal)
     peg.position.set(this.hook.x, this.hook.y + PEG.y, this.hook.z)
+    coarsenShadow(peg, SHADOW_CELL)
     const { windings, loops } = buildCords(handle)
     this.rails = [buildRail(SORTS.length), buildRail(MOST_TAGS)]
     const cord = new Mesh(windings, materials.cord)

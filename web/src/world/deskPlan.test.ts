@@ -5,10 +5,11 @@ import { parseDesign } from '../design/validate.ts'
 import { BELL_SPACE_MM, DESK, planDesk } from './deskPlan.ts'
 import { frameRoom } from './framing.ts'
 import { createRoom } from './room.ts'
+import { BOOK_WHEEL } from './objects/wheelPlan.ts'
 
 const design = new URL('../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(design, 'utf8')))
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens, BOOK_WHEEL)
 const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 const WINDOWS = [[1150, 650], [1000, 600], [820, 600], [2560, 1100], [834, 1112], [390, 844], [844, 390]] as const
 

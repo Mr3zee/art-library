@@ -16,7 +16,7 @@ const AIR_MM = 30
  * its own share of this darkness, so the shade must not make it dark a second time. The desk is far in front of it.
  */
 export function shutterDepth({ wheel, lift }: Pick<Room, 'wheel' | 'lift'>): number {
-  const wheelFront = wheel ? wheel.axle.z + Math.max(wheel.radius + wheel.board.depth / 2, wheel.rim) : 0
+  const wheelFront = wheel.axle.z + Math.max(wheel.radius + wheel.board.depth / 2, wheel.rim)
   return Math.max(VEIL_Z, wheelFront, lift.counter.front + lift.over) + AIR_MM
 }
 

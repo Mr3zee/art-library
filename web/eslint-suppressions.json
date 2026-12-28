@@ -41,12 +41,12 @@
   },
   "src/world/objects/LeverObject.ts": {
     "texts/catalog-only": {
-      "count": 3
+      "count": 2
     }
   },
   "src/world/objects/PaperSigns.ts": {
     "texts/catalog-only": {
-      "count": 5
+      "count": 3
     }
   },
   "src/world/objects/ShelfFittings.ts": {

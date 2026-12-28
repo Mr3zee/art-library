@@ -4,13 +4,14 @@ import { LAMP, LENS } from '../room.ts'
 import { turnedPlace } from './turnedPlace.ts'
 
 const [WIDTH, HEIGHT, HALF, Z] = [1505, 794, 94, -184]
+const EYE = { x: WIDTH / 2, z: HEIGHT / 2 / LENS }
 
 void test('the lamp hides no part of the turned sign, wherever it hangs and wherever the reader stands', () => {
   let moved = 0
   for (const [side, rest] of [['left', 54], ['right', 1504]] as const) {
     for (let lamp = 0; lamp <= WIDTH; lamp += 5) {
-      const x = turnedPlace({ width: WIDTH, height: HEIGHT, lamp: { x: lamp, top: HEIGHT + 150, rim: HEIGHT - 40 } }, side, rest, HALF, Z)
-      if (Math.abs(x - rest) > 34.5) moved++
+      const x = turnedPlace({ width: WIDTH, height: HEIGHT, lamp: { x: lamp, top: HEIGHT + 150, rim: HEIGHT - 40 } }, side, rest, HALF, Z, EYE)
+      if (Math.abs(x - rest) > (side === 'left' ? 34.5 : HALF)) moved++
       assert.ok(side === 'left' ? x > rest : x < rest, `The ${side} sign goes away from the room.`)
       const distance = HEIGHT / 2 / LENS
       for (let step = 0; step <= 10; step++) {
@@ -25,6 +26,16 @@ void test('the lamp hides no part of the turned sign, wherever it hangs and wher
 
 void test('without a lamp in front of it, the turned sign stays near its wires', () => {
   const room = { width: WIDTH, height: HEIGHT, lamp: { x: WIDTH / 2, top: HEIGHT + 150, rim: HEIGHT - 40 } }
-  assert.equal(turnedPlace(room, 'left', 54, HALF, Z), 88)
-  assert.equal(turnedPlace(room, 'right', 1504, HALF, Z), 1470)
+  assert.equal(turnedPlace(room, 'left', 54, HALF, Z, EYE), 88)
+  assert.equal(turnedPlace(room, 'right', 1504, HALF, Z, EYE), WIDTH - HALF)
+})
+
+void test('a thing beside the left sign hides no part of it from the eye, and moves only this sign', () => {
+  const room = { width: WIDTH, height: HEIGHT, lamp: { x: WIDTH - 200, top: HEIGHT + 150, rim: HEIGHT - 40 }, besideSign: { x: 169, z: -40 } }
+  for (const eye of [{ x: 261, z: 4035 }, { x: 770, z: 2836 }]) {
+    const end = turnedPlace(room, 'left', 54, HALF, Z, eye) + HALF
+    const seen = eye.x + ((end - eye.x) * (eye.z - room.besideSign.z)) / (eye.z - Z)
+    assert.ok(seen < room.besideSign.x && seen > room.besideSign.x - 5, `The end of the sign is at ${String(seen)}.`)
+    assert.equal(turnedPlace(room, 'right', 1504, HALF, Z, eye), turnedPlace({ width: WIDTH, height: HEIGHT, lamp: room.lamp }, 'right', 1504, HALF, Z, eye))
+  }
 })

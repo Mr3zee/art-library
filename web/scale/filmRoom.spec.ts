@@ -111,7 +111,7 @@ test('the keyboard reaches each thing of the film room in the order of the roles
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'drawer', 'label', 'spare', 'crate-ring', 'desk-call', 'friends', 'way-left'])
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'crank', 'lamp', 'bell', 'duster', 'drawer', 'label', 'spare', 'crate-ring', 'desk-call', 'friends', 'way-left'])
   await page.locator('[data-object="lamp"]').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)
@@ -210,9 +210,12 @@ test('no paper of a picture with texts paints over the end of the tape beside it
   await openFilms(page)
   await restTexts(page)
   const colors = await page.evaluate(() => {
-    const phone = window.room.engine.objects.deskBell as unknown as { sheet: { texture: { image: HTMLCanvasElement }; rectOf: (index: number) => readonly [number, number, number, number] } }
-    const { image } = phone.sheet.texture
-    const [x, y, width, height] = phone.sheet.rectOf(0)
+    const { objects, materials } = window.room.engine
+    // The words of the telephone are in the picture of the television set. The label is the first paper of their mesh.
+    const { label } = objects.deskBell as unknown as { label: Mesh }
+    const image = materials.bellCard.map?.image as HTMLCanvasElement
+    const rect = label.geometry.getAttribute('pictureRect')
+    const [x, y, width, height] = [rect.getX(0), rect.getY(0), rect.getZ(0), rect.getW(0)]
     const middle = Math.round((1 - y - height / 2) * image.height)
     // The ground of the tape near its left end, and the last complete pixel of its right end.
     return [x * image.width + 4, (x + width) * image.width - 1].map((left) => [...(image.getContext('2d')?.getImageData(Math.floor(left), middle, 1, 1).data ?? [])])

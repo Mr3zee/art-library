@@ -52,7 +52,8 @@ function addFilmCan(painted: PaintedBuilder, index: number, x: number) {
 
 /** The body of the real projector, and reels with fewer edges: at this size, nobody sees more. */
 function addProjector(painted: PaintedBuilder, place: Matrix4) {
-  const paints = { sage: 'sage', graphite: 'graphite', dark: 'black', steel: 'steel', ivory: 'ivory', orange: 'orange', glass: 'glass' } as const
+  // The table with its cans, the reels, and the film are no parts of the figure. Each other part of the projector needs a color here.
+  const paints = { sage: 'sage', graphite: 'graphite', dark: 'black', tube: 'black', steel: 'steel', ivory: 'ivory', orange: 'orange', glass: 'glass' } as const satisfies Record<Exclude<keyof Parts, 'wood' | 'brass' | 'film' | 'rolls' | 'discs' | 'plain'>, string>
   const parts = Object.assign(new Parts(), Object.fromEntries(Object.entries(paints).map(([name, paint]) => [name, painted.with(paint)])))
   addBody(parts, place)
   REEL.places.forEach(([x, y], index) => {

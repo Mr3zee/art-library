@@ -191,8 +191,6 @@
     "size.headroom": 15,
     "size.margin": 18,
     "size.aisle": 200,
-    "size.cart-post": 13,
-    "size.caster": 25,
     "size.setback": 9,
     "size.misalignment": 6,
     "size.ribbon": 5,

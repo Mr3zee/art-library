@@ -7,14 +7,14 @@ import { HAND_Z, type Room } from '../room.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
-import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'
+import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { labelPaper, labelSize, lowestInHand } from './labelForm.ts'
 import { aboveCrate, shareAbove } from './overCrate.ts'
 import { buildSheet, createPaper, PAPER_MM } from './paperSheet.ts'
 import { buildPin } from './ringForm.ts'
-import { courseIn, freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
+import { freeBelow, hookOf, RING_HANG_MM, sparePin } from './ringPlace.ts'
 import { planCases, RING_CASES, RING_LOW, RING_MIDDLE } from './ringPlan.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import type { SpareLabel } from './SpareLabel.ts'
@@ -161,7 +161,6 @@ export class LabelRing implements Body {
   private takenId: string | null = null
   private hand: GrabPoint | null = null
   private readonly cart: Room['cart']
-  private readonly course: Course
   /** The time that the ring is without a label, in seconds. */
   private emptySeconds = 0
   /** No case on the ring is free, so the ring goes up and comes back with one more case for the next label. */
@@ -187,7 +186,6 @@ export class LabelRing implements Body {
     this.motor = motor
     this.hook = hookOf(room)
     this.cart = room.cart
-    this.course = courseIn(room)
     const { box: { top }, z: front } = crateFront(room)
     this.free = freeBelow(room, { top, back: CRATE.back, front })
     this.top = room.height - this.hook.y
@@ -324,7 +322,7 @@ export class LabelRing implements Body {
     const one = id === null || id === this.chosenId ? null : this.caseOf(id)
     if (one) return { x: one.rest.x.target, y: one.rest.y.target + WINDOW.y }
     const { x, y } = this.cases.find((each) => each === chosen)?.rest ?? this.cases[0]?.rest ?? { x: null, y: null }
-    return cardPose({ ...NO_POSE, x: x?.target ?? 0, y: y?.target ?? 0 }, 1, 1, this.course)
+    return cardPose({ ...NO_POSE, x: x?.target ?? 0, y: y?.target ?? 0 }, 1, 1)
   }
 
   private get plan() {
@@ -452,7 +450,7 @@ export class LabelRing implements Body {
     const from = along(pose, BODY_MIDDLE)
     let card: Pose | null = null
     if (one.shown.value > 0) {
-      const { x, y, z, turn } = cardPose(this.restNow(one), one.front.value, one.shown.value, this.course)
+      const { x, y, z, turn } = cardPose(this.restNow(one), one.front.value, one.shown.value)
       card = { x: x - from.x, y: y - from.y, z: z - from.z, turn }
       group.add(this.card)
     }
@@ -581,7 +579,7 @@ export class LabelRing implements Body {
   }
 
   private poseOf(one: RingCase): Pose {
-    const pose = casePose(this.restNow(one), one.front.value, one.shown.value, this.course)
+    const pose = casePose(this.restNow(one), one.front.value, one.shown.value)
     return { ...pose, y: pose.y + raiseOf(one.out.value, labelPaper().width, this.floor) }
   }
 
@@ -688,7 +686,7 @@ export class LabelRing implements Body {
   }
 
   private placeCard(owner: RingCase) {
-    const { x, y, z, turn, open } = cardPose(this.restNow(owner), owner.front.value, owner.shown.value, this.course)
+    const { x, y, z, turn, open } = cardPose(this.restNow(owner), owner.front.value, owner.shown.value)
     if (this.card.parent !== this.swinging) this.swinging.add(this.card)
     this.card.position.set(x, y, z)
     this.card.rotation.z = turn

@@ -75,7 +75,7 @@ export const room: RoomDescription = {
   },
   shutter: 'slats',
   furniture,
-  objects: { lever, wheel: wheelOf(BOOK_WHEEL), lamp, bell, duster, drawers, lift, note, sign: wheelSignOf(BOOK_WHEEL), labels, spareLabel, oldLabels, crate, doors, deskBell, waySign },
+  objects: { lever, wheel: wheelOf(BOOK_WHEEL), lamp, bell, duster, drawers, lift, note, sign: wheelSignOf(BOOK_WHEEL, 'wheel.refusal'), labels, spareLabel, oldLabels, crate, doors, deskBell, waySign },
   friends: addressBookWithLetters,
   fixings: {
     lever: 'cabinet',

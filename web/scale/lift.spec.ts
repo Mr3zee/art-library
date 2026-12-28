@@ -88,21 +88,21 @@ async function write(page: Page, title: string, seasons: number) {
     await word(page, 'Fill in').click()
   }
   await word(page, 'Write it down').click()
-  await expect(word(page, 'On the wishlist trolley')).toBeVisible()
+  await expect(word(page, WHEEL)).toBeVisible()
 }
 
 for (const books of [0, 2000]) {
-  // The case of 20 seasons is the longest one. On the trolley it is folded, and on a shelf it has its full width.
+  // The case of 20 seasons is the longest one. On the wheel it is folded, and on a shelf it has its full width.
   for (const [thing, seasons] of [['a new can', 0], ['the case of one season', 1], ['the longest case', 20]] as const) {
-    test(`the film lift brings ${thing} to the trolley and to a shelf with ${String(books)} more films`, async ({ page }) => {
+    test(`the film lift brings ${thing} to the wheel and to a shelf with ${String(books)} more films`, async ({ page }) => {
       await page.goto(`/?room=films${books > 0 ? `&books=${String(books)}` : ''}`)
       await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
       await rest(page)
-      for (const place of ['trolley', 'shelf']) {
+      for (const place of ['wheel', 'shelf']) {
         const title = `Tin Harbor for the ${place}`
         await write(page, title, seasons)
         const there = await watch(page)
-        if (place === 'trolley') await word(page, 'On the wishlist trolley').click()
+        if (place === 'wheel') await word(page, WHEEL).click()
         else {
           await word(page, 'On a shelf, not watched').click()
           await card(page).locator('.card-shelves button').first().click()
@@ -151,12 +151,7 @@ for (const room of ['books', 'films']) {
     else await write(page, 'Tin Harbor', 20)
     await rest(page)
     const { frames } = await record(page, async () => {
-      if (room === 'books') await word(page, WHEEL).click()
-      else {
-        // One more board on the trolley makes all its boards again in one frame, see D-LIFT-1 in docs/tech-debt.md.
-        await word(page, 'On a shelf, not watched').click()
-        await card(page).locator('.card-shelves button').first().click()
-      }
+      await word(page, WHEEL).click()
       await page.waitForFunction(() => window.room.engine.objects.lift.isUp)
     }, rest)
     expect(frames.length).toBeGreaterThan(ENOUGH)

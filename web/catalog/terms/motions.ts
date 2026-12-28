@@ -6,20 +6,20 @@ const COMING: readonly Term[] = [
   { name: 'Comes out and opens', also: ['opening of a book', 'pulled from the shelf'], text: 'A book, a can, or a case leaves its board, comes to you, and opens. Press a thing on a shelf to see it.', shownIn: ['book-open', 'can-open', 'case-open'] },
   { name: 'Shuts and goes back', also: ['closing of a book'], text: 'The open book, can, or case closes and returns to its place on the board. Press the room beside it to see it.', shownIn: ['book-open', 'can-open', 'case-open'] },
   { name: 'Unfolds', also: ['folds', 'fold'], text: 'A sheet with a fold opens to its full size. It folds before it goes back.', shownIn: ['paper-private-note'], picture: { state: 'Unfolded and empty' } },
-  { name: 'Turns over', also: ['turn over'], text: 'A sign, a tag, or a label shows its other side. The other side has the other choice, or the reason why something isn\'t possible.', shownIn: ['paper-bookplate', 'can-friends-label', 'books-way-sign', 'books-wheel-sign'], picture: { of: 'books-wheel-sign', state: 'With the reason of a refusal' } },
+  { name: 'Turns over', also: ['turn over'], text: 'A sign, a tag, or a label shows its other side. The other side has the other choice, or the reason why something isn\'t possible.', shownIn: ['paper-bookplate', 'can-friends-label', 'books-way-sign', 'books-wheel-sign', 'films-wheel-sign'], picture: { of: 'books-wheel-sign', state: 'With the reason of a refusal' } },
   { name: 'Page turns', also: ['turn of a page'], text: 'A page of the address book moves over to show the next one. Press a letter at the edge to see it.', shownIn: ['friends-pages'] },
 ]
 
 const ON_THE_SHELVES: readonly Term[] = [
-  { name: 'Shelves travel', also: ['scroll', 'shelves scroll', 'travel'], text: 'All boards of the bookcase move up or down together, and they stop at a whole board. Pull the lever, turn the mouse wheel, or swipe.', shownIn: ['books-boards'] },
-  { name: 'Wheel turns', also: ['trays turn'], text: 'The trays of the reading wheel go around the axle and stay level. The wheel starts and stops softly, and it stops only when two whole trays stand in front.', shownIn: ['books-wheel', 'books-wheel-crank'] },
+  { name: 'Shelves travel', also: ['scroll', 'shelves scroll', 'travel'], text: 'All boards of the bookcase or of the film cabinet move up or down together, and they stop at a whole board. Pull the lever, turn the mouse wheel, or swipe.', shownIn: ['books-boards', 'films-lever'] },
+  { name: 'Wheel turns', also: ['trays turn'], text: 'The trays of the reading wheel go around the axle and stay level. The wheel starts and stops softly, and it stops only when two whole trays stand in front.', shownIn: ['books-wheel', 'books-wheel-crank', 'films-wheel', 'films-wheel-crank'] },
   { name: 'Far jump', also: ['long travel', 'jump to a far shelf'], text: 'A travel over many boards at once. The boards between go by fast.', shownIn: ['books-boards'] },
   { name: 'Turns on its board', also: ['turned', 'way of standing'], text: 'A book or a can changes how it stands: upright, flat in a stack, or with its front to the room. Right-click it.', shownIn: ['book-standing', 'book-front', 'can-standing', 'case-standing'], picture: { of: 'book-front', state: 'With a picture' } },
   { name: 'Pushes to the next board', also: ['push', 'makes room'], text: 'You put a book on a full board, and the last books of this board move to the next one.', shownIn: ['book-standing', 'book-lying'] },
   { name: 'In the hand', also: ['held', 'dragged', 'drag'], text: 'You hold a thing with the pointer, and it follows the pointer until you let it go.', shownIn: ['books-duster', 'books-label'], picture: { of: 'books-duster', state: 'In the hand, with the paper tags' } },
   { name: 'Refused', also: ['refusal', 'comes back'], text: 'A place can\'t take the thing that you drop on it. The thing returns to its board, and a sign shows the reason.', shownIn: ['books-wheel', 'books-wheel-sign', 'books-way-sign'], picture: { of: 'books-wheel-sign', state: 'With the reason of a refusal' } },
   { name: 'Tidied', also: ['sweep', 'sweeps over a shelf', 'sorted'], text: 'The duster goes along a shelf, and the books take the order of the tag that you pressed.', shownIn: ['books-duster'] },
-  { name: 'Is folded', also: ['folds to a small width'], text: 'A travel case with more than five cans gets small when it goes to the trolley or into the crate. It gets wide again on a shelf.', shownIn: ['case-folded'] },
+  { name: 'Is folded', also: ['folds to a small width'], text: 'A travel case with more than five cans gets small when it goes to the reading wheel or into the crate. It gets wide again on a shelf.', shownIn: ['case-folded'] },
 ]
 
 const AT_THE_CRATE: readonly Term[] = [

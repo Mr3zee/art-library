@@ -28,7 +28,6 @@ const buffers = (debt: string, most: number): Excesses => ({ bufferBytes: { debt
 const FIRST_CAN = buffers('D-LIGHTTABLE-5', 5_680_000)
 /** The points of the leader, in each frame of its way. */
 const LEADER = buffers('D-LIGHTTABLE-5', 1_250_000)
-const TROLLEY = buffers('D-LIFT-1', 2_380_000)
 
 /**
  * The motions that are over a budget of a frame today, by the test that finds them. Each value is the highest one of Firefox and WebKit, and about 20 kB more: a small
@@ -43,7 +42,6 @@ export const KNOWN = {
   lamp: { 'the lamp goes off at 0': FIRST_CAN, 'the lamp goes on at 0': LEADER, 'the lamp goes off at 1': LEADER, 'the lamp goes on at 1': LEADER },
   drawers: {
     'it turns back, and it is one of a film': { textureBytes: { debt: 'D-FIRSTCAN-6', most: 11_500_000 } },
-    'a new case folds and goes to the trolley': TROLLEY,
   },
   openCan: {
     'the can opens': FIRST_CAN,
@@ -53,8 +51,8 @@ export const KNOWN = {
     'the can closes': LEADER,
     'the can at the end of a row opens': LEADER,
     'it closes': LEADER,
-    'a can of the trolley opens': LEADER,
-    'it closes on the trolley': LEADER,
+    'a can of the wheel opens': LEADER,
+    'it closes on the wheel': LEADER,
   },
   openCase: { 'the can opens': FIRST_CAN },
   cans: {
@@ -62,9 +60,8 @@ export const KNOWN = {
     'the can goes back': LEADER,
     'the can at the end of a row comes out': LEADER,
     'it goes back to the end': LEADER,
-    'a can goes to the trolley': TROLLEY,
-    'a can of the trolley comes to the reader': LEADER,
-    'it goes back to the trolley': LEADER,
+    'a can of the wheel comes to the reader': LEADER,
+    'it goes back to the wheel': LEADER,
     'the can looks at the reader from the crate': LEADER,
     'it goes back into the crate': LEADER,
   },

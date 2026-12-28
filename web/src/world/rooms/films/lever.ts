@@ -7,7 +7,7 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { AROUND, FilmPrint, FIRST_HOLE, foldedFilm, HOLE_ROWS, slotHeight, type FilmWay } from './foldedFilm.ts'
 import { hoop, softPlate } from './forms.ts'
-import { CART_LEVER_OUT_MM, LEVER_BELOW_MM, LEVER_OUT_MM } from './layout.ts'
+import { LEVER_BELOW_MM, LEVER_OUT_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 
 /** The chrome plate behind it stands out by 3 mm at each side. */
@@ -31,14 +31,12 @@ const RAIL = { x: 37.2, z: -5.4, radius: 1.3, collar: 4.4 }
  * The lever of the films: a crank turns a sprocket, and the sprocket moves a loop of film. Both ends of the loop go over a bar at 45 degrees
  * and through a slot into the cabinet, where the film moves the boards. A bracket holds the plate at the side of the cabinet.
  */
-const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
-  const isSmall = area === 'cart'
-  const out = (isSmall ? CART_LEVER_OUT_MM : LEVER_OUT_MM) / size
-  const segments = isSmall ? 18 : 32
+const buildFilmLever: LeverBuilder = (materials, way) => {
+  const out = LEVER_OUT_MM
+  const segments = 32
   const chrome = new SolidBuilder()
   const petrol = new SolidBuilder()
   const ivory = new SolidBuilder()
-  const brass = new SolidBuilder()
   const { width, below, above } = PLATE
 
   chrome.plate({ x: -3, y: -below - 3, z: -6, width: width + 6, height: below + above + 6, depth: 4, bevel: 1.4, round: 11, corners: 12, crown: 0.04 })
@@ -51,7 +49,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   // The scale: a wedge of marks on an ivory strip. The marks get longer to the end of the library.
   const marks = { bottom: 72, height: way - 91 }
   ivory.add(softPlate({ width: 8, height: way - 82, depth: 4.4, bevel: 0.7, round: 2.6, corners: 8, steps: 3 }), at(23.5, 68, -8.6))
-  const count = isSmall ? 12 : 24
+  const count = 24
   for (let mark = 0; mark <= count; mark++) ivory.block({ x: 24.6, y: marks.bottom + (mark * marks.height) / count, z: -4.4, width: 1.2 + 4.4 * (1 - mark / count), height: 0.7, depth: 0.25, bevel: 0.05, grain: 'x', seed: 5, tint: 0.12 })
 
   const fold = { left: FILM.left, width: FILM.width, bar: BAR.radius, end: -out + 1.5 }
@@ -61,7 +59,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
     back: { ...fold, z: FILM.back, turn: way - TURNS.low, side: -1, axis: { y: SPROCKET.y, radius: 0 } },
   } as const satisfies Record<string, FilmWay>
   const ways = [loop.front, loop.back]
-  const print = new FilmPrint(ways, ways.map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
+  const print = new FilmPrint(ways, ways.map((each) => foldedFilm(each, 1)))
   for (const each of Object.values(loop)) {
     const { turn, z, side } = each
     const middle = { x: FILM.left + FILM.width / 2, z: z - side * BAR.radius }
@@ -81,23 +79,12 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   chrome.add(softPlate({ width: 19.2, height: 6, depth: 1.8, bevel: 0.7, round: 1.8, corners: 8, steps: 4 }), at(2.4, 22, 8.6))
   for (const x of [3.6, 20.4]) chrome.add(turned([[1.1, 0], [1.1, 7], [0, 7]], 20, 1), facing(x, 25, 2))
 
-  if (isSmall) {
-    // Two brass clamps around the post of the trolley.
-    const [inner, outer] = [6.7 / size, 8 / size]
-    for (const y of [-24, 14]) {
-      brass.add(turned([[inner, -5], [outer - 0.6, -5], [outer, -4.4], [outer, 4.4], [outer - 0.6, 5], [inner, 5], [inner, -5]], 64, 1), at(-out - 6.5 / size, y, 7 / size))
-      // The lug goes from the ring behind the plate, and a screw holds it.
-      brass.block({ x: -out - 1, y: y - 4, z: -9, width: out + 9, height: 8, depth: 3.4, bevel: 1, grain: 'x', seed: 6 })
-      brass.block({ x: -out - 1.2, y: y - 4, z: -9, width: 3.4, height: 8, depth: 9 + 7 / size, bevel: 1, grain: 'z', seed: 6 })
-    }
-  } else {
-    // A plate with four screws at the side of the cabinet, and two arms that carry the lever.
-    chrome.block({ x: -out, y: -46, z: -56, width: 3.4, height: 82, depth: 52, bevel: 1.2, grain: 'y', seed: 6 })
-    for (const y of [-38, 28]) for (const z of [-48, -26]) chrome.add(turned([[0, 0], [3.4, 0], [3, 1.4], [0, 1.9]].reverse() as [number, number][], 20, 1), at(-out + 3.4, y, z).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
-    for (const y of [-34, 12]) {
-      chrome.block({ x: -out + 0.5, y, z: -11, width: out + 8, height: 14, depth: 5, bevel: 1.3, grain: 'x', seed: 6, crown: 0.2 })
-      addScrew(chrome, -out + 9, y + 7, -6, 2.6, y)
-    }
+  // A plate with four screws at the side of the cabinet, and two arms that carry the lever.
+  chrome.block({ x: -out, y: -46, z: -56, width: 3.4, height: 82, depth: 52, bevel: 1.2, grain: 'y', seed: 6 })
+  for (const y of [-38, 28]) for (const z of [-48, -26]) chrome.add(turned([[0, 0], [3.4, 0], [3, 1.4], [0, 1.9]].reverse() as [number, number][], 20, 1), at(-out + 3.4, y, z).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
+  for (const y of [-34, 12]) {
+    chrome.block({ x: -out + 0.5, y, z: -11, width: out + 8, height: 14, depth: 5, bevel: 1.3, grain: 'x', seed: 6, crown: 0.2 })
+    addScrew(chrome, -out + 9, y + 7, -6, 2.6, y)
   }
 
   // The sprocket. Its teeth are in the holes of the film.
@@ -116,12 +103,12 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   arm.plate({ x: -5, y: -4.5, z: 0, width: 44, height: 9, depth: 3.4, bevel: 1.2, round: 4.4, corners: 12, crown: 0.05 })
   arm.add(turned([[8.4, -10], [8, -2.4], [7, 4.6], [5.8, 5.6], [0, 5.8]], segments, 2), facing(0, 0, 0))
   const ball = new SolidBuilder()
-  ball.add(turned([[3.4, 0], [3.4, 3], [5, 5.4], [8.6, 10], [10, 16], [9.2, 21], [6, 24.4], [0, 25]], isSmall ? 36 : 64), facing(34, 0, 3))
+  ball.add(turned([[3.4, 0], [3.4, 3], [5, 5.4], [8.6, 10], [10, 16], [9.2, 21], [6, 24.4], [0, 25]], 64), facing(34, 0, 3))
   const crank = new Group()
   crank.position.set(HUB.x, HUB.y, 12.6)
   const hand = [new Mesh(arm.build(), paintOf(materials, 'chrome')), new Mesh(ball.build(), paintOf(materials, 'orange'))]
   crank.add(...hand)
-  ivory.add(new TorusGeometry(17, 0.6, 8, isSmall ? 48 : 96), at(HUB.x, HUB.y, 2.2))
+  ivory.add(new TorusGeometry(17, 0.6, 8, 96), at(HUB.x, HUB.y, 2.2))
 
   // The pointer slides on a rod beside the scale. The rod stands in the edge of the plate, and a bracket on the long plate holds its upper end.
   const [rodFrom, rodTo] = [above + 1, way - 12]
@@ -138,7 +125,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   const window = { width: COUNTER.width, height: 2 * radius * Math.sin(half) }
   const deep = radius * (1 - Math.cos(half))
   chrome.add(hoop({ width: window.width + 4, height: window.height + 4, depth: deep + 1.4, wall: 2.2, round: 2.6, bevel: 0.7 }), at(2, COUNTER.y - window.height / 2 - 2, 2))
-  const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
+  const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), wheel, arrow]
   // The film has a shadow on the plate and on the wall. The pictures on it don't need one of their own.
   const film = new Mesh(print.geometry, paintOf(materials, 'film'))
   castFrom(film, print.corners)
@@ -152,13 +139,12 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {
       crank.rotation.z = tilt * MAX_ANGLE
-      wheel.rotation.x = -position / ((SPROCKET.radius + 0.25) * size)
+      wheel.rotation.x = -position / ((SPROCKET.radius + 0.25))
       // The front of the loop goes up with the boards, and its back comes down.
-      print.move([position / size, -position / size])
+      print.move([position, -position])
       arrow.position.y = marks.bottom + marks.height * (1 - share)
     },
   }
 }
 
-export const lever = leverOf('bookcase', buildFilmLever)
-export const cartLever = leverOf('cart', buildFilmLever)
+export const lever = leverOf(buildFilmLever)

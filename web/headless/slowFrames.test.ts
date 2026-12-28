@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { HeadlessRoom } from './HeadlessRoom.ts'
 
-const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
+const { createFilmRoom, createHeadlessRoom } = await import('./HeadlessRoom.ts')
 const { isWhole } = await import('../src/world/objects/wheelPlan.ts')
 
 /** The times of a frame on slow computers, in seconds. The motor splits each of them into steps. */
 const SLOW_FRAMES = [0.05, 0.1, 0.2]
 const MANY = 400
+const ROOMS = { books: createHeadlessRoom, films: createFilmRoom }
 /** The times of a press in a frame. */
 const PARTS = 12
 
@@ -49,11 +50,11 @@ function watchWheel({ engine }: HeadlessRoom) {
   }
 }
 
-for (const frame of SLOW_FRAMES) {
-  const name = `with frames of ${String(frame * 1000)} ms`
+for (const [id, create] of Object.entries(ROOMS)) for (const frame of SLOW_FRAMES) {
+  const name = `${id}, with frames of ${String(frame * 1000)} ms`
 
   void test(`${name}, a picture shows the wheel at each tray where its things change`, async () => {
-    const room = await createHeadlessRoom(MANY)
+    const room = await create(MANY)
     const { cart } = room.engine.travels
     await room.rest()
     const wheel = watchWheel(room)
@@ -99,7 +100,7 @@ for (const frame of SLOW_FRAMES) {
   })
 
   void test(`${name}, a picture shows the wheel at each tray that gets empty when the reader leaves`, async () => {
-    const room = await createHeadlessRoom(MANY)
+    const room = await create(MANY)
     await room.rest()
     const wheel = watchWheel(room)
     room.engine.setAway(true)

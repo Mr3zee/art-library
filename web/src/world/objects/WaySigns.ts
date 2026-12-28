@@ -14,7 +14,7 @@ import { addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
-import { turnedPlace } from './turnedPlace.ts'
+import { turnedPlace, type Eye } from './turnedPlace.ts'
 
 /** The lamp of the book room hangs beside the sign, so it is narrow. */
 const WALL_SIGN = { width: 102, height: 32 }
@@ -27,9 +27,10 @@ const FROM_RIGHT_MM = 14
 const ON_COLUMN: Readonly<Record<Side, number>> = { left: 516, right: 466 }
 const TAPE = { ground: colors.enamel, ink: colors.ink }
 /**
- * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back, see `turnedPlace`.
+ * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back, see `turnedPlace`. A larger sign
+ * has no space between the phone of the film room and the edge of a narrow window.
  */
-const NEAR = { scale: 0.75, z: 78, down: 12, turnFrom: 0.3 }
+const NEAR = { scale: 0.64, z: 78, down: 12, turnFrom: 0.3 }
 /**
  * The soft dark patch on the wall is the shadow of the sign beside it. It gets wider by this part, and paler, while the sign leaves the wall. In front of
  * the reader, the sign is too far away for it.
@@ -121,8 +122,8 @@ interface Sign {
   reason: StayReason | null
   /** Its shadow on the wall, with a material of its own, because each sign has another distance from the wall. */
   shade: Mesh<PlaneGeometry, ShaderMaterial>
-  /** The place on X where the reader reads its back. */
-  turnedX: number
+  /** The place on X where the reader reads its back. `null`: the sign is on its wires, and gets the place when it leaves them. */
+  turnedX: number | null
   /** The sign on the wall. It turns. */
   board: Group
   rest: Vector3
@@ -145,6 +146,8 @@ export class WaySigns implements Body {
   /** The hand or the focus is on a sign, so the reader can go soon. */
   onWanted: (side: Side) => void = () => undefined
   onMove: () => void = () => undefined
+  /** The place of the reader's eye, from the engine. The turned sign is free of the things of the room from there. */
+  eye!: () => Eye
   private readonly materials: Materials
   private readonly motor: Motor
   private signs: Sign[] = []
@@ -238,7 +241,7 @@ export class WaySigns implements Body {
     const box = new Box3(new Vector3(-width / 2 - 6, -height / 2 - 8, 0), new Vector3(width / 2 + 6, height / 2 + 8, 8)).translate(rest)
     const onHover = (isHovered: boolean) => { if (isHovered) this.onWanted(side) }
     return {
-      side, to, carrier, board, face, hung, plate, wires, shade, rest, turnedX: turnedPlace(room, side, rest.x, (width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z), near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
+      side, to, carrier, board, face, hung, plate, wires, shade, rest, turnedX: null, near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
       lift: new SoftSpring(comesDown ? 1 : 0, 0.0005, tokens['motion.note'], WIRE.takeMs), sway: new Spring(0, 0.0002, tokens['motion.swing']),
     }
   }
@@ -406,15 +409,18 @@ export class WaySigns implements Body {
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
     for (const sign of this.signs) {
-      const { near, board, rest, side, turnedX, shade } = sign
+      const { near, board, rest, side, shade } = sign
       isMoving = near.step(seconds) || isMoving
       if (near.isAtRest && near.value === 0) sign.reason = null
       isMoving = this.carry(sign, seconds) || isMoving
       const { value } = near
       const isOffWires = value !== 0
+      // It keeps its place until it is back, also when the reader goes on.
+      if (!isOffWires) sign.turnedX = null
+      else sign.turnedX ??= turnedPlace(this.room, side, rest.x, (WALL_SIGN.width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z, this.eye())
       sign.hung.visible = !isOffWires
       sign.plate.visible = sign.wires.visible = isOffWires
-      board.position.set(rest.x + (turnedX - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
+      board.position.set(rest.x + ((sign.turnedX ?? rest.x) - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
       board.scale.setScalar(1 + NEAR.scale * value)
       const away = MathUtils.clamp(value, 0, 1)
       shade.position.set(board.position.x, board.position.y, rest.z)

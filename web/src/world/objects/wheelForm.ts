@@ -1,17 +1,17 @@
-import { BufferAttribute, CylinderGeometry, Matrix4, Shape, ShapeGeometry, type BufferGeometry } from 'three'
+import { BufferAttribute, CylinderGeometry, LatheGeometry, Matrix4, Shape, ShapeGeometry, Vector2, type BufferGeometry } from 'three'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { addScrew, at, facing } from './parts.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { barShadows } from './plainShadow.ts'
 import { extrude } from './shapes.ts'
 import { turned } from './turned.ts'
-import { ACROSS, angleOf, END, endHeightAt, type WheelSize } from './wheelPlan.ts'
+import { ACROSS, angleOf, endHeightAt, type WheelSize } from './wheelPlan.ts'
 
 /** The teeth on the rim. Each tray has the same number of them, with 3 and with 4 trays. */
 export const RIM_TEETH = 132
 /** The teeth of the small gear that turns the rim. */
 export const PINION_TEETH = 22
-const TOOTH_MM = 4.4
+export const TOOTH_MM = 4.4
 /** The height of the wood of a rim. */
 const RIM_MM = 17
 /** The profile of the wood in parts of its height and of the width of the wheel: a wide step at the inner edge and a flat band above it. */
@@ -75,7 +75,8 @@ export function buildWheels(size: WheelSize) {
     } else {
       const teeth = gear(pitchOf(size), RIM_TEETH)
       teeth.holes.push(circle(outer - 0.6))
-      brass.add(extrude(teeth, 5.6, 0.4, 1, RIM_TEETH), intoWheel(left + 3.2))
+      // The rim hides the inner edge of the brass.
+      brass.add(extrude(teeth, 5.6, 0.4, 1, 72), intoWheel(left + 3.2))
     }
     wood.addTurned(turned(HUB), alongX(left + wheel / 2 - 6.4, 0, 0), 613 + side)
     for (const end of [0, 1]) brass.add(turned([[AXLE_MM, 0], [9.4, 0], [9.2, 0.8], [7.4, 1.3], [AXLE_MM, 1.4]]), alongX(left + wheel / 2 + (end ? 6.1 : -6.1), 0, 0).multiply(new Matrix4().makeRotationZ(end ? 0 : Math.PI)))
@@ -85,12 +86,51 @@ export function buildWheels(size: WheelSize) {
       const outwards = at(left + wheel / 2, 0, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2 - angle)).multiply(at(0, HUB_MM - 2.5, 0))
       wood.addTurned(turned(SPOKE.map(([r, share]) => [r, share * length] as const)), outwards, 621 + side * spokes + spoke)
       const [y, z] = [Math.sin(angle) * size.radius, Math.cos(angle) * size.radius]
-      // Each second spoke carries a tray on its pin, with a brass washer at both sides of the rim. A flat screw holds the other ones.
-      if (spoke % 2 === 0) for (const end of [0, 1]) brass.add(turned([[0, 0], [6.6, 0], [6.2, 1.2], [3.2, 1.4], [2.8, 2.5], [0, 2.7]]), alongX(end ? left + wheel - 1.1 : left + 1.1, y, z).multiply(new Matrix4().makeRotationZ(end ? 0 : Math.PI)))
+      // Each second spoke carries a tray on its pin, with a brass washer at the outer side of the rim. The plate on the end of the tray hides the inner side.
+      if (spoke % 2 === 0) brass.add(turned([[0, 0], [6.6, 0], [6.2, 1.2], [3.2, 1.4], [2.8, 2.5], [0, 2.7]]), alongX(side ? left + wheel - 1.1 : left + 1.1, y, z).multiply(new Matrix4().makeRotationZ(side ? 0 : Math.PI)))
     }
     if (side === 0) addPanels(wood, size, left + wheel / 2 - PANEL_MM / 2, inner)
   })
-  return { wood: wood.build(), brass: brass.build() }
+  return { wood: wood.build(), brass: brass.build(), shadows: ACROSS.wheels.flatMap((left, side) => wheelShadow(size, left, side === 0)) }
+}
+
+/** The facets of the shadow of a wheel. With so many, its outline is at most 0.6 mm inside the real one. */
+const SHADOW_FACETS = 48
+/** The plain forms are so far inside the real ones. */
+const INSIDE_MM = 0.3
+
+/**
+ * The plain forms for the shadow of one wheel: its rim, the band of brass on it, its hub, its spokes, and the panels as one disc. The teeth are too small
+ * for a shadow.
+ */
+function wheelShadow(size: WheelSize, left: number, hasPanels: boolean): BufferGeometry[] {
+  const { wheel } = ACROSS
+  const [inner, outer, middle] = [size.rim - RIM_MM + 2 * INSIDE_MM, size.rim - INSIDE_MM, left + wheel / 2]
+  const step = inner + 0.42 * RIM_MM - 3 * INSIDE_MM
+  const lathe = (points: readonly (readonly [number, number])[], x: number, facets = SHADOW_FACETS) => new LatheGeometry(points.map(([r, across]) => new Vector2(r, across)), facets).applyMatrix4(alongX(x, 0, 0))
+  const ring = (from: number, to: number, half: number) => lathe([[from, -half], [to, -half], [to, half], [from, half], [from, -half]], middle)
+  const [wide, narrow] = [wheel / 2 - 3 * INSIDE_MM, wheel * 0.41 - INSIDE_MM]
+  const spokes = size.trays * 2
+  return [
+    ring(inner, step, wide), ring(step - 1, outer, narrow), ring(outer - 1, outer + 2, 2.4),
+    lathe([[0, -6], [HUB_MM - 1, -3.6], [HUB_MM - 1, 3.6], [0, 6]], middle, 20),
+    ...(hasPanels ? [lathe([[0, -0.9], [inner + 1, -0.9], [inner + 1, 0.9], [0, 0.9]], middle)] : []),
+    ...Array.from({ length: spokes }, (_, spoke) => new CylinderGeometry(3.2, 3.2, inner - HUB_MM + 2, 6, 1, true)
+      .applyMatrix4(at(middle, 0, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2 - angleOf(size, 0, 0) - (spoke * Math.PI * 2) / spokes)).multiply(at(0, (inner + HUB_MM) / 2, 0)))),
+  ]
+}
+
+/** One side of a panel. The left one looks back along its depth. */
+function flatSide(shape: Shape, isRight: boolean): BufferGeometry {
+  const side = new ShapeGeometry(shape, 24)
+  if (isRight) return side
+  const [index, normal] = [side.getIndex(), side.getAttribute('normal')]
+  for (let corner = 0; index && corner < index.count; corner += 3) {
+    const [second, third] = [index.getX(corner + 1), index.getX(corner + 2)]
+    index.setX(corner + 1, third).setX(corner + 2, second)
+  }
+  for (let point = 0; point < normal.count; point++) normal.setZ(point, -1)
+  return side
 }
 
 /** The thin panels between the spokes of the left wheel. Nobody sees the trays behind the front ones through them. */
@@ -103,31 +143,37 @@ function addPanels(wood: SolidBuilder, size: WheelSize, x: number, inner: number
     const shape = new Shape().absarc(0, 0, inner + 2, from, from + part, false)
     shape.absarc(0, 0, HUB_MM - 3, from + part, from, true)
     shape.closePath()
-    wood.add(withGrain(extrude(shape, PANEL_MM, 0.2, 1, 24), from + part / 2), intoWheel(x), 0.86 + 0.05 * (index % 2), 641 + index)
+    // Its edges are in the rim, the hub, and the spokes, so it has only its two sides.
+    for (const isRight of [false, true]) wood.add(withGrain(flatSide(shape, isRight), from + part / 2), intoWheel(isRight ? x + PANEL_MM : x), 0.86 + 0.05 * (index % 2), 641 + index)
   }
 }
 
 /** The outline of the end of a tray, see `endHeightAt`. The first number is the way from the back. The curve is almost upright where it meets the front edge. */
 function endOutline(size: WheelSize, depth: number, low: number): Shape {
-  const steps = 40
-  const start = END.from * depth
+  const steps = 80
   const shape = new Shape().moveTo(0, low).lineTo(depth, low)
-  for (let step = steps; step >= 0; step--) {
-    const way = start + (step / steps) * (depth - start)
-    shape.lineTo(way, endHeightAt(size, way / depth) - 0.7)
-  }
+  for (let step = steps; step > 0; step--) shape.lineTo((step / steps) * depth, endHeightAt(size, step / steps) - 0.7)
   return shape.lineTo(0, size.back - 0.7).closePath()
 }
 
+/** What a room changes in the form of its wheel. */
+export interface WheelLook {
+  /** Adds the board of a tray between its front edge of brass and its back, in the place of three planks. Its upper side is at Y 0. */
+  addBoard?: (wood: SolidBuilder, place: { width: number; back: number; front: number; thickness: number }) => void
+  /** The paint of the grip of the crank. Without it, the grip is of the wood of the room. */
+  grip?: string
+}
+
 /** One tray. The origin is at the left end of the front edge of its board, on the upper side. */
-export function buildTray(size: WheelSize) {
+export function buildTray(size: WheelSize, { addBoard }: WheelLook = {}) {
   const { board, back, hang } = size
   const [wood, brass] = [new SolidBuilder(), new SolidBuilder()]
   const { boardWidth: width, end, wing } = ACROSS
   const { depth, thickness } = board
   const planks = 3
   const all = depth - 2.4 - BACK_MM
-  for (let plank = 0; plank < planks; plank++) {
+  addBoard?.(wood, { width, back: -depth + BACK_MM, front: -2.4, thickness })
+  for (let plank = 0; plank < (addBoard ? 0 : planks); plank++) {
     wood.block({ x: 0, y: -thickness, z: -depth + BACK_MM + (plank * all) / planks, width, height: thickness, depth: all / planks - (plank + 1 < planks ? 0.5 : 0), bevel: 0.8, grain: 'x', seed: 661 + plank })
   }
   // A brass edge with screws keeps the front of the board.
@@ -141,7 +187,7 @@ export function buildTray(size: WheelSize) {
     wood.add(withGrain(extrude(outline, end, 0.7, 2), Math.PI / 2), upright(x), 1, 681 + index)
     // The pin goes from the end into the rim of its wheel, through a plate on the end.
     const [out, side] = index === 0 ? [Math.PI, -end] : [0, width + end]
-    brass.add(turned([[0, -0.4], [11, -0.4], [11, 0.7], [10, 1.2], [5, 1.4], [3.4, 2.2], [3, 2.6], [3, 10], [0, 10]]), alongX(side, hang, -depth / 2).multiply(new Matrix4().makeRotationZ(out)))
+    brass.add(turned([[11, -0.4], [11, 0.7], [10, 1.2], [5, 1.4], [3.4, 2.2], [3, 2.6], [3, 10]]), alongX(side, hang, -depth / 2).multiply(new Matrix4().makeRotationZ(out)))
   }
   const timber = wood.build()
   // The shadow of an end has its curve. The other pieces are boxes.
@@ -225,7 +271,10 @@ export function buildStand(size: WheelSize, left: number, floor: number) {
   }
   addAxle(brass, size, left)
   addPost(wood, brass, size, left, floor)
-  return { wood: joinGeometries([wood.build(), ...legs]), brass: brass.build(), rubber: rubber.build() }
+  // The plain form of a tire is 0.1 mm smaller, so its shadow begins at the floor under it.
+  const tire = [[0, -0.24], [0.8, -0.24], [0.975, -0.12], [0.975, 0.12], [0.8, 0.24], [0, 0.24]].map(([r = 0, h = 0]) => new Vector2(Math.max(0, r * STAND.caster - 0.1), h * STAND.caster))
+  const tires = [left, left + ACROSS.rightLeg].flatMap((x) => STAND.casters.map((z) => new LatheGeometry(tire, 20).applyMatrix4(facing(x + ACROSS.leg / 2, floor + STAND.caster, z))))
+  return { wood: joinGeometries([wood.build(), ...legs]), brass: brass.build(), rubber: rubber.build(), tires: joinGeometries(tires) }
 }
 
 /** The post at the right front with the scale, and the box of the crank. */

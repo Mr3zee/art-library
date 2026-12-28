@@ -299,7 +299,7 @@ An item has three positions now: standing, lying, and face-out.
 4. **A full board makes space.** When an item needs more width than its board has free, the last items of the board go to the next board of the same named shelf, as after a drop (P-061, P-184). The order doesn't change. A turn is never refused for missing space.
 5. **The tidy-up** keeps the position and the order. It only closes the gaps.
 6. **Sorting** treats a face-out item as all others.
-7. A new item stands. The lower shelf of the trolley and the crate don't have face-out.
+7. A new item stands. The trays of the wishlist and the crate don't have face-out.
 
 **The motion,** always complete and never through a neighbor (P-089, P-103):
 
@@ -444,18 +444,17 @@ A script compared each pair of things beside the cabinet, in 3D with a limit of 
 | Films | Duster and trolley | Touched | The duster is smaller and nearer to the wall |
 | Films | "Give away" crate and trolley | Touched at the wheel | The crate is smaller and stands more to the left |
 
-In the view, the crate still covers a part of the trolley, because it stands in front of it. In the film room, the feathers of the duster are still behind the bow of the trolley. These pairs don't touch.
+In the view, the crate still covers a part of the trolley, because it stands in front of it. The pair doesn't touch. Since then, a [reading wheel](reading-wheels.md) stands in the place of the film room's trolley, with a new wall around it (P-245).
 
 ### How the levers are fixed
 
 | Lever | Bracket | Link |
 |---|---|---|
 | Films, shelves | A chrome plate with four brass screws on the side of the cabinet, and two arms | The loop of film turns over two bars and goes through two chrome slots into the cabinet |
-| Films, trolley | Two brass clamps around the right front post | The film goes into a chrome guide at the post |
 | Games, shelves | A steel plate with four screws on the side of the cabinet, and two arms | A cable in a steel tube goes into the side of the cabinet |
 | Games, trolley | Two clamps around the right front post | A cable in a steel tube goes into the lower end of the post |
 
-Nothing hangs in the air. The phone has a chrome plate with four screws. The bell, the spare label, and the signs are flat on the wall. Each duster hangs on a hook.
+Nothing hangs in the air. The phone stands on the cabinet, and its plate has two feet. The bell, the spare label, and the signs are flat on the wall. Each duster hangs on a hook.
 
 ### The digital panel
 
@@ -680,16 +679,16 @@ Night rooms, the open cartridge game, the digital game, and the layout of the op
 | You can press | Before | Now |
 |---|---|---|
 | Lever of the shelves | The brass lever of the book room, on a brown wall | Film loop, petrol plate with a chrome edge, orange crank. It is fixed to the side of the cabinet. |
-| Lever of the trolley | A small brass lever | The same lever at half the size |
+| Crank of the wishlist wheel | A brass crank on a post | The same crank with an orange grip |
 | Duster | Dark feathers on a brown pattern | An orange handle, in front of the pale wall |
-| Bell of the front desk | A small orange phone | A larger orange wall phone with a dial and the label "Front desk" |
+| Bell of the front desk | A small orange phone | An orange telephone with a dial on the top of the cabinet, at the left, and the plate "Front desk" beside it (P-286) |
 | Cord of the lamp | A thin cord with a dark end | An orange drop at its end |
 | Spare shelf label | A paper on the wall | Orange embossed tape "+ New shelf" on an ivory plate |
 | Signs to the other rooms | At the edge of the view | Green enamel with a brass edge, in the upper corners |
-| Wishlist trolley | Walnut on brown | Brass tubes, an orange grip, and a black label "Wishlist" |
+| Wishlist wheel | Walnut on brown | Brass teeth and edges, an orange grip, and a black label "Wishlist" |
 | "Give away" crate | Walnut with a small ring | Ivory paint, steel corners, and a large brass ring for the trapdoor |
 | Card catalog | Walnut drawers | Pale drawers. The orange one is "+ New film". |
-| Friends | A leather book below the phone | An orange list finder of the 1960s on the cabinet |
+| Friends | A leather book | An orange list finder of the 1960s on the cabinet |
 | Shelf labels | Paper | Black embossed tape in a chrome holder |
 
 ### A film and a series
@@ -887,19 +886,20 @@ With `?room=films&books=2000`, the room has 2,000 films with invented titles.
 |---|---|---|
 | Wall, rail, lower wall, floor | Yes | None |
 | Cabinet: groove, round posts, dark back, sliding door, legs, cornice | Yes | The door doesn't open yet. |
-| Aisle | 212 mm, in the book room 200 mm | The phone and its label stand between the lever and the trolley. With the smaller aisle, the trolley covers the label. |
+| Aisle | 225 mm, in the book room 200 mm | From the top, the duster, the spare label, and the ring of old labels hang between the lever and the wishlist wheel, clear of both (P-245, P-300). |
 | Lever: crank, film, scale, counter, bracket | Yes | The film goes through two slots into the side of the cabinet. |
 | Drawers | Seven pale ones and an orange one, "+ New film" | They open. See [The card catalog of the films](#the-card-catalog-of-the-films). |
 | Lamp, duster | Yes | The forms are parameters of the objects of the book room. |
-| Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. The back post of the trolley is 62 mm in front of the wall, so the phone ends 55 mm in front of it. |
+| Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. It stands on the cabinet, at the left (P-286). |
 | Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
-| Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
+| Trolley | No | It is a reading wheel with four trays, see [The reading wheels](reading-wheels.md). Each tray has the groove for the cans. |
 | Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor. It takes the cans, and the books in the crate stay in their own room. Its words still say "book" (D-F3-3). |
-| Spare label | Orange tape in the holder of the shelf labels | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. |
+| Spare label | Dull orange tape in the holder of the shelf labels (P-300) | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. Near the lamp, glossy tape made its dark letters pale. |
 | Sign to the books | Yes | Since F8 it is 102 mm wide and not 122 mm, because both rooms have the same sign. |
 | Address book, rack | The ones of the book room, with orange cloth | None |
 | Vase, list finder | Not built | The vase has no use. The list finder comes with the catalog of the films. |
 | Letters of the shelf labels | 12.8 mm, the design has 14.3 mm | The paper of a label is 15 mm high, and the letters need free space. |
+| Letters of the drawers | As large as the letters of the shelf labels (P-300) | In the book room, they are smaller by a tenth. This room is about 6 percent smaller on the screen. |
 
 The curtain follows the proposal in [A shutter for each room](#a-shutter-for-each-room), with one difference: a fold doesn't go up as a flat strip.
 With 12 ms between two strips, the hem had steps of 15 px, and the letters of the title broke at each seam. Now both sides of a fold follow their
@@ -953,7 +953,7 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 | Part | As designed | Departure, and why |
 |---|---|---|
 | Rim, lips, two tones of tin | Yes | The light makes the lips, and they add no triangles. |
-| Tape in the color of the status | Yes | A film on the trolley has no status, so the cloth of its tape has no dye (P-175). |
+| Tape in the color of the status | Yes | A film on the wheel has no status, so the cloth of its tape has no dye (P-175). |
 | Part of the poster on the band | Yes | The shader cuts it out of the picture of the cover. The design has a picture from the server for it. So the band needs no second download, and a late picture changes no can on a shelf (P-119). |
 | Title | Largest letters that fit, in one to three lines | The band has 89 mm for the title. No title has letters below 11 px in a window of 1150 × 650, and none has more than two lines. The wide letters come first, then the narrow ones, and then the narrow ones pressed to 85 % of their width. Of the 2,150 films of the demo, 587 have one line and 1,563 have two. 851 end with dots: the first cut comes at about 21 to 30 letters. The open can shows each title in full. |
 | Year, rating | Yes | In the same window, both have 11 px. The year is higher on the paper, because the round rim shows it from the side. A year that is too wide for the band is pressed together. A series has a case, see [The series case as built](#the-series-case-as-built). |
@@ -988,7 +988,7 @@ HTML on the 3D papers, as in an open book.
 |---|---|
 | Lid | It lies beside the can with the complete poster. |
 | Reel | Nothing. The leader comes from it, and the reel turns with it. |
-| Leader | It is 35 mm film, see [The leader](#the-leader). Its head has the color of the status, the word, and the rating. A press on its flat part brings the card with the statuses. On the trolley, it has no dye and no word, and a press says why. |
+| Leader | It is 35 mm film, see [The leader](#the-leader). Its head has the color of the status, the word, and the rating. A press on its flat part brings the card with the statuses. On the wheel, it has no dye and no word, and a press says why. |
 | Print inspection card, printed head | The title, the director, the year, and the minutes. Nobody can change them here. |
 | Label on the head | It says if friends see the film. A press turns it over. |
 | Copy stamps on the card | A press on a pale word stamps a copy that the reader owns, or takes the stamp away. |
@@ -1035,7 +1035,7 @@ has, the drawer for a correction, and the words for a new item.
 | Orange drawer "+ New film" | An empty card by hand. The tabs change it into one of a series, and its texts stay. |
 | Card of a film | Title, directors, original title, year, minutes, and a picture |
 | Card of a series | Title, creators, original title, year, and a picture. The other side has one line for each season: number, name, episodes, and year. "+ Season", "+ Specials", and "Many…" add lines. |
-| A new can | Its card goes into the drawer, and the can comes up with [the lift](lift.md) in the counter below the right bay. It stands with its edge to the reader, goes to the front, turns, and goes to the trolley or to its shelf. A case comes up in the form that its place needs. |
+| A new can | Its card goes into the drawer, and the can comes up with [the lift](lift.md) in the counter below the right bay. It stands with its edge to the reader, goes to the front, turns, and goes to the wheel or to its shelf. A case comes up in the form that its place needs. |
 | Correction | The can or the case closes and goes back. Then the filled card comes out of the orange drawer. After "Write it down" or "Leave it", the room shows the item. |
 
 | Part | As designed | Departure, and why |
@@ -1061,10 +1061,10 @@ of the reader. `seriesPlan.ts` has the places in each window, `stripPlan.ts` the
 | Width | 31, 109, 206, and 400 mm for 1, 5, 10, and 20 seasons | None. A series without a season has a case with one can without a number. |
 | Depth | 200 mm | 186 mm. The deeper case touches the back of the cabinet when a neighbor pushes it. |
 | Front | The title, the number of seasons, one dot for each season, the year, and the rating | A case of one or two seasons has the title across its width, from the bottom to the top. |
-| Strap | In the color of the status | None. A series on the trolley has a strap without a dye (P-175). |
+| Strap | In the color of the status | None. A series on the wheel has a strap without a dye (P-175). |
 | Two cases of a long series | They stand beside each other and move together | None. When the board has no space for the second one, it stands on the next board. |
 | Front to the reader | Up to 9 seasons | A longer case stays, and the message says that it is too deep. |
-| Trolley and crate | Not in the design | There, a case with more than 5 cans folds to 109 mm and stands for all cases of its series. It is wide again on a shelf and in front of the reader. Its front shows the complete poster, 44 × 66 mm. |
+| Wheel and crate | Not in the design | There, a case with more than 5 cans folds to 109 mm and stands for all cases of its series. It is wide again on a shelf and in front of the reader. Its front shows the complete poster, 44 × 66 mm. |
 
 | Part of the open case | What the reader does with it |
 |---|---|
@@ -1131,7 +1131,7 @@ A friend sees it and can't change it.
 | Another device | The server saves the turn as one move of one item. Each device computes the boards from it, so no device sees a half of it. While an item is open there, the others move after it is back. |
 | Drag | An item keeps its position. Over a stack, it goes onto the stack. Between two items, a lying item starts its own stack there. |
 | In the hand | The item stays upright. A turn changes the width of the gap where it lands. |
-| Trolley, crate | All items stand. An item that comes back from there stands too. |
+| Wheel, crate | All items stand. An item that comes back from there stands too. |
 
 **Departures from the design**
 
@@ -1165,7 +1165,7 @@ It is the bookplate of a book in the style of the inspection card (MF7), see [Bu
 | Refused change | It turns back, and the slip says why, with "Try again". |
 | Other papers | The status card, the open note, and a can that shuts wait until the label lies on its card. A can that shuts makes the label turn faster. |
 | Open note in a high window | It lies on a part of the label. The label keeps its print there, and it takes no press. |
-| Trolley | The label is there and works, as on the cart of the books. |
+| Wishlist wheel | The label is there and works, as on the wheel of the books. |
 | Can from the crate | The label shows its side and can't turn (P-124). |
 | A friend's room | No label, no space for it, and no word in the mirror |
 | Tape and shelf | No sign (P-110) |
@@ -1195,7 +1195,7 @@ It is the bookplate of a book in the style of the inspection card (MF7), see [Bu
 | Duster | The motion and the feathers | The color of the handle |
 | Bell | The logic | The phone |
 | Lamp | The three lights, the cord, the moon light | The shade and the end of the cord |
-| Cart | The size, the boards, the logic | The model of the trolley |
+| Wishlist wheel | The form, the logic | The number of the trays, the groove, the paint of the grip |
 | Crate | The trapdoor and the logic | The model. It is 206 mm deep, because a can is 184 mm. |
 | Friends, spare label, catalog | The logic | The models |
 

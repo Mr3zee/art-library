@@ -2,6 +2,7 @@ import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferAttribute, type B
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import { t } from '../../texts/texts.ts'
 import type { Materials } from '../materials/materials.ts'
+import { paintNamed } from '../materials/paintNamed.ts'
 import type { Room } from '../room.ts'
 import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -9,11 +10,11 @@ import type { Travel } from '../Travel.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { createPaper } from './paperSheet.ts'
 import { addFrame, addScrew, at } from './parts.ts'
-import { setPlainShadow, shareShadow } from './plainShadow.ts'
+import { setPlainShadow, shareShadow, withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
-import { boxHeights, buildCrank, buildPinion, buildStand, buildTray, buildWheels, CRANK, PINION_TEETH, pinionAt, RIM_TEETH, STAND } from './wheelForm.ts'
+import { boxHeights, buildCrank, buildPinion, buildStand, buildTray, buildWheels, CRANK, PINION_TEETH, pinionAt, RIM_TEETH, STAND, type WheelLook } from './wheelForm.ts'
 import { trayAt, type WheelSize } from './wheelPlan.ts'
 
 /** The way of the hand for the full speed, in millimeters. */
@@ -23,7 +24,10 @@ const TOUCHED = 0.09
 /** A shadow doesn't show details that are smaller than this. */
 const SHADOW_CELL = 5
 /** The scale on the post: its ends count from the box of the crank and from the upper end of the post. */
-const SCALE = { above: 18, below: 16, width: 6.4 }
+const SCALE = { above: 18, below: 16, width: 6.4, marks: 20, wide: 5 }
+/** A short post has no space for the tags at the ends. The counter tells the same numbers. */
+const SHORT_SCALE = { above: 7, below: 7, width: 6.4, marks: 10, wide: 5 }
+const LEAST_WITH_TAGS_MM = 100
 const END_TAG = { width: 9, height: 6 }
 /** The counter is on the front of the box. */
 const COUNTER = { width: 17, height: 8.4 }
@@ -34,15 +38,17 @@ const NEARER = 1.15
 
 /** The scale, its pointer, and the counter. The origin is the middle of the front of the post, at the height 0 of the room. */
 function buildScale(size: WheelSize, floor: number) {
-  const [from, to] = [boxHeights(size, floor)[1] + SCALE.above, size.post - SCALE.below]
+  const [, foot] = boxHeights(size, floor)
+  const hasTags = size.post - foot >= LEAST_WITH_TAGS_MM
+  const { above, below, width, marks, wide: each } = hasTags ? SCALE : SHORT_SCALE
+  const [from, to] = [foot + above, size.post - below]
   const brass = new SolidBuilder()
-  const { width } = SCALE
   brass.block({ x: -width / 2, y: from - 3, z: -0.6, width, height: to - from + 6, depth: 1.8, bevel: 0.6, grain: 'y', seed: 4 })
-  for (let mark = 0; mark <= 20; mark++) {
-    const wide = mark % 5 === 0 ? 4.4 : 2.4
-    brass.add(new PlaneGeometry(wide, 0.7), at(-width / 2 + 0.6 + wide / 2, from + (mark * (to - from)) / 20, 1.24), 0.3)
+  for (let mark = 0; mark <= marks; mark++) {
+    const wide = mark % each === 0 ? 4.4 : 2.4
+    brass.add(new PlaneGeometry(wide, 0.7), at(-width / 2 + 0.6 + wide / 2, from + (mark * (to - from)) / marks, 1.24), 0.3)
   }
-  const tags = [to + 5.6, from - 5.6 - END_TAG.height].map((low) => {
+  const tags = (hasTags ? [to + 5.6, from - 5.6 - END_TAG.height] : []).map((low) => {
     brass.plate({ x: -END_TAG.width / 2 - 1, y: low - 1, z: -0.6, width: END_TAG.width + 2, height: END_TAG.height + 2, depth: 1.8, bevel: 0.5, round: 1.4, corners: 8 })
     return createPaper(END_TAG.width, END_TAG.height, [0, 0, 0, 0]).translate(0, low + END_TAG.height, 1.35)
   })
@@ -55,7 +61,7 @@ function buildScale(size: WheelSize, floor: number) {
   const pointer = new SolidBuilder()
   pointer.block({ x: -width / 2 - 1.6, y: -2.2, z: 0.2, width: width + 3.2, height: 4.4, depth: 3.4, bevel: 1.1, grain: 'x', seed: 8, crown: 0.24 })
   addScrew(pointer, 0, 0, 3.4, 1.3, 0.4)
-  return { from, to, brass: brass.build(), pointer: pointer.build(), papers: joinGeometries([number, ...tags]) }
+  return { from, to, brass: brass.build(), pointer: pointer.build(), papers: joinGeometries([number, ...tags]), hasTags }
 }
 
 /** The part of the room beside the bookcase where a wheel stands. */
@@ -81,6 +87,8 @@ export class WheelObject implements Body {
   private readonly crank = new Group()
   private readonly pointer: Mesh
   private readonly number: Mesh
+  /** The numbers at the ends of the scale. */
+  private readonly hasTags: boolean
   /** The lower and the upper end of the way of the pointer. */
   private readonly way: readonly [low: number, high: number]
   /** The play between the gears when the hand comes to the grip. */
@@ -95,27 +103,31 @@ export class WheelObject implements Body {
   private isTouched = false
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, motor, travels }: Pick<BodyParts, 'materials' | 'room' | 'motor' | 'travels'>, size: WheelSize) {
+  constructor({ materials, room, motor, travels }: Pick<BodyParts, 'materials' | 'room' | 'motor' | 'travels'>, size: WheelSize, look: WheelLook = {}) {
     this.size = size
     this.motor = motor
     this.materials = materials
     this.travel = travels.cart
     const { left } = room.cart
-    const { wood, brass, rubber } = buildStand(size, left, room.floor)
+    const { wood, brass, rubber, tires } = buildStand(size, left, room.floor)
     const stand = [new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), new Mesh(rubber, materials.rubber)]
     const wheels = buildWheels(size)
     this.wheels.position.set(left, size.axle.y, size.axle.z)
-    this.add(this.wheels, [[wheels.wood, materials.wood], [wheels.brass, materials.brass]])
-    this.trays = this.hangTrays(room, size)
+    const rims = new Mesh(wheels.brass, materials.brass)
+    // The collision check still finds it. The plain forms of the wood throw its shadow.
+    rims.userData[SOLID] = true
+    this.wheels.add(withPlainShadow(wheels.wood, wheels.shadows, materials.wood), rims)
+    this.trays = this.hangTrays(room, size, look)
     const { y, z } = pinionAt(size)
     this.axisY = CRANK.y
     this.pinion = new Mesh(buildPinion(size), materials.darkBrass)
     this.pinion.position.set(left, y, z)
     const crank = buildCrank()
     this.crank.position.set(left + CRANK.x, CRANK.y, CRANK.box.front)
-    this.add(this.crank, [[crank.brass, materials.brass], [crank.wood, materials.wood]])
+    this.add(this.crank, [[crank.brass, materials.brass], [crank.wood, look.grip === undefined ? materials.wood : paintNamed(materials, look.grip)]])
     const scale = buildScale(size, room.floor)
     this.way = [scale.from, scale.to]
+    this.hasTags = scale.hasTags
     const post = new Group()
     post.position.set(left + CRANK.post + CRANK.postWidth / 2, 0, STAND.front)
     const bar = new Mesh(scale.brass, materials.brass)
@@ -125,7 +137,9 @@ export class WheelObject implements Body {
     post.add(this.pointer, this.number)
     this.driving.add(this.crank, post)
     this.group.add(...stand, this.wheels, ...this.trays, this.pinion, this.driving)
-    shareShadow([...stand, this.pinion, bar], SHADOW_CELL)
+    // The tires stand on the floor, so a coarse form would move their shadow. They have a plain one of the same size.
+    shareShadow([...stand.slice(0, 2), this.pinion, bar, new Mesh(tires)], [SHADOW_CELL, SHADOW_CELL, SHADOW_CELL, SHADOW_CELL, 0])
+    for (const mesh of stand) mesh.userData[SOLID] = true
     this.group.traverse((object) => { object.receiveShadow = true })
     // The pointer lies on the scale, so nobody sees its shadow.
     this.pointer.userData[SOLID] = true
@@ -152,8 +166,8 @@ export class WheelObject implements Body {
   }
 
   /** All trays have the same geometries. The shadow of a tray comes from its plain boards, so a load behind it never changes its shadow. */
-  private hangTrays({ cart }: Place, size: WheelSize): Group[] {
-    const { wood, brass, shadows } = buildTray(size)
+  private hangTrays({ cart }: Place, size: WheelSize, look: WheelLook): Group[] {
+    const { wood, brass, shadows } = buildTray(size, look)
     const boards = new Mesh(wood, this.materials.wood)
     setPlainShadow(boards, shadows)
     return Array.from({ length: size.trays }, () => {
@@ -238,7 +252,7 @@ export class WheelObject implements Body {
     if (shelf === this.shown || !this.sheet) return
     this.shown = shelf
     const rects = this.number.geometry.getAttribute('pictureRect') as BufferAttribute
-    const places = [shelf, this.count, this.count + 1]
+    const places = this.hasTags ? [shelf, this.count, this.count + 1] : [shelf]
     const points = rects.count / places.length
     for (const [part, place] of places.entries()) {
       const rect = this.sheet.rectOf(place)
@@ -259,9 +273,9 @@ export class WheelObject implements Body {
 /** The arm of the crank leans to the left at rest. */
 const REST = 0.5
 
-export const wheelOf = (size: WheelSize) =>
+export const wheelOf = (size: WheelSize, look?: WheelLook) =>
   defineObject({
-    create: (parts) => new WheelObject(parts, size),
+    create: (parts) => new WheelObject(parts, size, look),
     describe: (body, { engine, view }) => {
       if (!body || !engine) return []
       const travel = engine.travels.cart

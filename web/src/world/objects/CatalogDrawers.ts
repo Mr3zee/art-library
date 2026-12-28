@@ -134,7 +134,7 @@ export class CatalogDrawers implements Body {
     this.density = density
     this.sheet?.texture.dispose()
     const { count } = this
-    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1, isInkCentered: true }))
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * (this.tape ? 1 : 0.9), font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1, isInkCentered: true }))
     this.sheet = new TextSheet(texts, density * SHARPNESS)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true

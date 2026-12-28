@@ -348,10 +348,10 @@ export function buildShades(room: Room, { shade, footShade }: Pick<Materials, 's
     { ...SHADE, geometry: lay(width + 150, 130, bookcase.left + width / 2, 26), material: shade, of: 'cabinet' },
     { ...SHADE, geometry: lay(lift.counter.right - lift.counter.left + 70, 130, (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26), material: shade, of: 'lift' },
   ]
-  for (const { x, z } of wheel ? castersOf(room) : wheelsOf(room, tokens)) shades.push({ ...SHADE, geometry: lay(58, 40, x - 3, z + 2), material: footShade, of: 'cart' })
+  for (const { x, z } of castersOf(room)) shades.push({ ...SHADE, geometry: lay(58, 40, x - 3, z + 2), material: footShade, of: 'wheel' })
   // The trays of a wheel hang near to the floor, in front of its axle and behind it.
-  const below = wheel ? lay(400, 520, cart.left + ACROSS.width / 2 - 14, wheel.axle.z) : lay(330, 300, (cart.left + cart.right) / 2 - 14, -tokens['size.board-depth'] / 2)
-  shades.push({ ...SHADE, geometry: below, material: footShade, of: 'cart' })
+  const below = lay(400, 520, cart.left + ACROSS.width / 2 - 14, wheel.axle.z)
+  shades.push({ ...SHADE, geometry: below, material: footShade, of: 'wheel' })
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
   shades.push({ ...SHADE, geometry: new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5), material: footShade, of: 'duster' })
   shades.push({ ...SHADE, geometry: lay(tokens['size.crate-width'] * 1.9, 330, crate.x - 6, -14), material: footShade, of: 'crate' })
@@ -362,11 +362,3 @@ export function buildShades(room: Room, { shade, footShade }: Pick<Materials, 's
 export const SHADE = { castsShadow: false, receivesShadow: false } as const
 
 const castersOf = ({ cart }: Room) => [ACROSS.leg / 2, ACROSS.rightLeg + ACROSS.leg / 2].flatMap((x) => STAND.casters.map((z) => ({ x: cart.left + x, z })))
-
-function wheelsOf({ cart }: Room, tokens: Tokens) {
-  const post = tokens['size.cart-post']
-  return [cart.left, cart.right - post].flatMap((x) => [-post, -tokens['size.board-depth']].map((z) => ({ x: x + post / 2, z: z + post / 2 })))
-}
-
-/** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
-export const CART_POST_MM = 11

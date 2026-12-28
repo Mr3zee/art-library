@@ -6,7 +6,7 @@ import { tapeNumber } from './canShader.ts'
 
 const color = new Color()
 
-/** The number of the tape for the shader. A film on the trolley has no status, so the cloth of its tape has no dye (P-175). */
+/** The number of the tape for the shader. A film on the wheel has no status, so the cloth of its tape has no dye (P-175). */
 export const tapeOf = (film: BookView): number => tapeNumber(ribbonColor(film, color) ?? color.set(colors.undyed))
 
 /** The thickest can is as heavy as a usual book. */

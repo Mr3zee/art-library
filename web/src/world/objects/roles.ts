@@ -11,7 +11,7 @@ import type { LampObject } from './LampObject.ts'
 import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
 import type { LiftObject } from './LiftObject.ts'
-import type { CartSign, PinnedNote } from './PaperSigns.ts'
+import type { PinnedNote } from './PaperSigns.ts'
 import type { Body, Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
@@ -30,10 +30,8 @@ export interface FriendsBodies {
 /** What each object of a room can do, whatever it looks like: the lever can be a handle or a loop of film, and the bell can be a phone. */
 interface RoleBodies {
   lever: Public<LeverObject>
-  /** The lever of a trolley. */
-  cartLever?: Public<LeverObject>
   /** The reading wheel of the wishlist, with its crank. */
-  wheel?: Public<WheelObject>
+  wheel: Public<WheelObject>
   lamp: Public<LampObject>
   /** It reads the newest version of the library. */
   bell: Public<BellObject>
@@ -44,7 +42,7 @@ interface RoleBodies {
   lift: Public<LiftObject>
   note: Public<PinnedNote>
   /** The sign of the wishlist. */
-  sign: Public<CartSign | WheelSign>
+  sign: Public<WheelSign>
   /** The names of the shelves. */
   labels: Public<ShelfLabels>
   spareLabel: Public<SpareLabel>

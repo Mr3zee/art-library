@@ -36,7 +36,7 @@ const BOARD = { depth: 200, thickness: 10 }
  * so they are 14 higher than the largest case, and the wheel is large enough for them.
  */
 export const BOOK_WHEEL: WheelSize = { trays: 3, axle: { y: 391, z: 71 }, radius: 210, hang: 129, board: BOARD, load: 262, back: 268, rim: 216, post: 487 }
-export const FILM_WHEEL: WheelSize = { trays: 4, axle: { y: 368, z: 71 }, radius: 218, hang: 98, board: BOARD, load: 200, back: 214, rim: 278, post: 213 }
+export const FILM_WHEEL: WheelSize = { trays: 4, axle: { y: 365, z: 71 }, radius: 218, hang: 98, board: BOARD, load: 200, back: 214, rim: 276, post: 213 }
 
 /**
  * The board of the sign on the still axle. It goes from one wheel to the other and closes the gap between the two trays in front.
@@ -65,15 +65,15 @@ export const ACROSS = {
 } as const
 
 /**
- * The end of a tray is as high as the back only where it meets the back. It goes down in a curve to a low front, as at the desks on the wheel of Ramelli.
- * The front is a part of the height of the back, and the curve is between two parts of the way to the front.
+ * The end of a tray is as high as the back in its back half. Then it goes down in a curve to a low front, as at the desks on the wheel of Ramelli.
+ * The front is a part of the height of the back, and the curve begins at a part of the way to the front.
  */
-export const END = { front: 0.3, from: 0.5, to: 1 }
+const END = { front: 0.3, from: 0.5 }
 
 /** The height of an end over its board. @param share the way from the back to the front, from 0 to 1 */
-export function endHeightAt({ back }: WheelSize, share: number): number {
-  const way = Math.min(1, Math.max(0, (share - END.from) / (END.to - END.from)))
-  return back * (1 - (1 - END.front) * way * way)
+export function endHeightAt({ back }: Pick<WheelSize, 'back'>, share: number): number {
+  const way = Math.min(1, Math.max(0, (share - END.from) / (1 - END.from)))
+  return back - back * (1 - END.front) * way * way
 }
 
 /** The trays that stand in front at rest. */
@@ -91,6 +91,9 @@ export function trayAt(size: WheelSize, tray: number, turn: number): Ledge {
   const angle = angleOf(size, tray, turn)
   return { y: size.axle.y + size.radius * Math.sin(angle) - size.hang, z: size.axle.z + size.radius * Math.cos(angle) + size.board.depth / 2 }
 }
+
+/** The highest place that the back of a tray reaches in a turn. */
+export const topOf = ({ axle, radius, hang, back }: WheelSize) => axle.y + radius - hang + back
 
 /** The largest depth that a tray reaches in a turn. */
 export const reachOf = ({ axle, radius, board }: WheelSize) => axle.z + radius + board.depth / 2

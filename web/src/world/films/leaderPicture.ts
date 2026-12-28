@@ -32,7 +32,7 @@ const LEAST_BRIGHT = 0.62
 const FONT = tokens['font.spine.condensed']
 const CONDENSED: Letters = { family: isFontFamily(FONT) ? `"${FONT}", ${fontFamilies[FONT]}` : FONT, weight: 600 }
 
-/** The words on the leader: the status of the film. A film on the trolley has none, and its leader has no dye. */
+/** The words on the leader: the status of the film. A film on the wheel has none, and its leader has no dye. */
 const keyOf = (film: BookView) => JSON.stringify([filmStatus(film), film.ribbon?.color ?? film.ribbon?.status ?? null, film.shelfRating?.quarters ?? null])
 
 /** The print on the leader: the status on its colored head, the countdown, and the first pictures of the film. */

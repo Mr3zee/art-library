@@ -13,7 +13,7 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 
 ### One new thing
 
-1. The reader fills the index card and presses "On the wishlist wheel", "On the wishlist trolley", or the name of a shelf, as today.
+1. The reader fills the index card and presses "On the wishlist wheel" or the name of a shelf, as today.
 2. The card goes down into its drawer, and the drawer slides shut. Today the drawer stays open, because the thing comes out of it.
 3. In a narrow window, the view moves to the lift. In a wide window, the lift is always in the view.
 4. The crank on the front of the counter turns. The two flaps in the top swing up, one to the left and one to the right.
@@ -27,7 +27,7 @@ All sizes are millimeters of the room. X goes to the right, Y goes up, and Z com
 |---|---|---|
 | One thing | As above. The book stands with its cover to the reader. | As above. A can or a case stands as on a shelf, with its rim or its spine to the reader. |
 | Several in a row | The flaps stay open. The platform goes down and up for each book. The next book comes up when the one before it is clear. | The same. Films have no list, but a second card can be ready before the first film is at its place. |
-| To the wishlist | The book passes in front of the crate to the wheel. | The same, to the trolley or the wheel. |
+| To the wishlist | The book passes in front of the crate to the wheel. | The same. |
 | To a shelf | The boards travel to the place first, as today. The book waits on the platform or in front of the shelves. | The same. |
 | To the crate | This way doesn't exist. The card offers only the wishlist and the shelves. A thing comes to the crate from the hand. | The same. |
 | A correction of a record | The lift doesn't move. The open book goes back to its place, its card comes out of a drawer, and after "Write it down" the room shows the book (P-188). | The same, with the card in the orange drawer. |
@@ -136,7 +136,7 @@ P-089 says that no solid thing passes through another one. These ways cross the 
 | A thing in the hand | `carry` in `ItemField.ts` lets it go down to 8 mm above the floor, right in front of the base. In the film room, the counter is there up to Y 214 and Z 212. | A thing in the hand comes out in front of the counter. While its back is still behind the front of the counter, the hand doesn't go down onto the counter or into its side. The thing passes in front of the counter, not over it. |
 | From the crate to a shelf, and back, in the film room | The rim of the crate is at Y 126 and the counter's top is at Y 214. A straight way cuts the corner of the counter. | The thing goes straight up over the crate to the height of the shelf first, and then to the left. In the book room, the rim is higher than the counter, so the way stays. |
 | From the crate to the reader, and back, in the film room | The same corner. | The thing comes straight up out of the crate to 3 mm above the counter, and then goes to the reader. It waits while the flaps are open. |
-| From the lowest board of the trolley to the reader, and back | The board is lower than the counter's top. A straight way cuts the corner of the counter by up to 23 mm. | The can or the case goes up first, and to the left when it is 3 mm above the counter (`asideAt` in `ItemField.ts`). In the book room, a book from the lowest tray of the wheel comes out in front of the counter, so its straight way is free. |
+| From the lowest tray of the film wheel to the reader, and back | The tray is lower than the counter's top. A straight way cuts the corner of the counter by up to 23 mm. | The can or the case goes up first, and to the left when it is 3 mm above the counter (`asideAt` in `ItemField.ts`). In the book room, a book from the lowest tray of the wheel comes out in front of the counter, so its straight way is free. |
 | The open case of a long series | Its lid hangs in front of the counter, and the grip of the crank was 8 to 12 mm in it. | The lid is flatter there. Its front and the strip keep their places, so the reader sees no difference. |
 | Any thing that passes the lift while it works | The flaps and a thing on the platform are up to Z 110 or Z 202. | The lift has a region, as a drawer has today (`drawerRegion`). The flaps open only when the region is free, and other ways wait. For the hand, the counter is as high as its open flaps. |
 | Doors in front of free space of a bay | They turn on hinges at the front of the bay, over the counter. | The flaps wait for `areDoorsStill`, and a door waits for shut flaps. |
@@ -221,8 +221,8 @@ Both rooms are measured with `pnpm test:budgets` in WebKit, with 2,000 books or 
 | Triangles, book room: 860,000 | 795,361 when the lamp goes on or off | The lift and its counter are there, and two drawers are gone | 788,281 |
 | Triangles, film room: 800,000 | 786,371 when the lamp goes on or off | The counter and the moving parts. The moving parts and the joined brass have plain shadows. | 779,895 |
 | Shaders: 40 of 40 | 40 | 0. Use wood, brass, and felt materials that the room has, in the same form (plain or instanced). | 40 |
-| Buffers in one frame: 750,000 bytes | 728,976 (a label in the hand) | Matrices of the flaps, the crank, and the platform: below 1,000 bytes | With a new thing on its way: books 148,676, films 288,664. One more board on the trolley needs 2.3 MB, see D-LIFT-1 in [Technical debt](tech-debt.md). |
-| Scripts | The limits before the lift: `things` 305.1 kB, `parts` 180.6 kB, `bookRoom` 51 kB | Measured with the lift of the book room: `things` 308.0 kB, `parts` 181.0 kB, `bookRoom` 52.9 kB. With the one of the film room: `filmRoom` 142.2 kB, before 141 at most | The limits are 2 % above the measured sizes: 338.1, 194.8, 54.7, and 145 kB. The first three also have the reading wheel of the book room |
+| Buffers in one frame: 750,000 bytes | 728,976 (a label in the hand) | Matrices of the flaps, the crank, and the platform: below 1,000 bytes | With a new thing on its way: books 148,676, films 288,664. |
+| Scripts | The limits before the lift: `things` 305.1 kB, `parts` 180.6 kB, `bookRoom` 51 kB | Measured with the lift of the book room: `things` 308.0 kB, `parts` 181.0 kB, `bookRoom` 52.9 kB. With the one of the film room: `filmRoom` 142.2 kB, before 141 at most | With the wheels in both rooms, most of the code of a wheel is in `things`, and the two rooms are smaller. The limits are `things` 338.1, `bookRoom` 44.1, and `filmRoom` 141.5 kB. |
 
 How to stay in the limits:
 

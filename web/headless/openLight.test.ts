@@ -48,12 +48,8 @@ for (const { id, description } of rooms) {
       lamp.comeNear(0)
     })
 
-    void test(`a wheel that turns is in the picture of the ${name}, ${id}`, (context) => {
+    void test(`a wheel that turns is in the picture of the ${name}, ${id}`, () => {
       const { wheel, cart } = room
-      if (!wheel) {
-        context.skip('The room has no wheel.')
-        return
-      }
       const tray = wheel.axle.y - wheel.hang
       for (const x of [cart.left, cart.right]) for (const y of [tray, tray + wheel.back]) assert.ok(placeIn(light, x, y, reachOf(wheel)) <= 1, `${String(x)}, ${String(y)}`)
     })

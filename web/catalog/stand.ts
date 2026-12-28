@@ -39,7 +39,7 @@ export interface Bounds {
 /** What stays in the picture. */
 export interface Selection {
   /**
-   * The 3D parts, each one as the path from the engine: `objects.lever`, or `objects.desk.parts.cap`. `piece:cart` is a piece of the furniture
+   * The 3D parts, each one as the path from the engine: `objects.lever`, or `objects.desk.parts.cap`. `piece:bookcase` is a piece of the furniture
    * with this name, `walls` the walls and the floor of the room with all their boards, and `paper:.slip` the sheet of a paper by its CSS selector. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
    */
   parts: readonly string[]
@@ -83,7 +83,7 @@ const SIDE_LIGHT = 1.2
 const STRONG_LIGHT = 30
 /** The names that the shades of the furniture have, see `ShadedThing`. An object has its shade under its own name. */
 const SHADED_PIECES: Readonly<Record<string, ShadedThing>> = {
-  'piece:bookcase': 'cabinet', 'piece:cart': 'cart', 'objects.wheel': 'cart', 'piece:chair': 'chair', 'piece:projector': 'projector',
+  'piece:bookcase': 'cabinet', 'piece:chair': 'chair', 'piece:projector': 'projector',
 }
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 
@@ -697,7 +697,6 @@ export class Stand {
   /** The reading wheel or an item on its trays is in the picture. */
   private get hasWheel(): boolean {
     const { engine: { objects: { wheel }, field }, itemIds } = this
-    if (!wheel) return false
     if (field.visible.some(({ place: { area, book } }) => area === 'cart' && itemIds.has(book.itemId))) return true
     const { group } = wheel
     return this.parts.some(({ object }) => {

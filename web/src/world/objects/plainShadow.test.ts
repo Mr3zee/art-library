@@ -4,7 +4,7 @@ import { Box3, BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandard
 import { buildDome } from './bellForm.ts'
 import { receiverBody } from '../rooms/films/phoneForm.ts'
 import { addKnob, at, knobShadow } from './parts.ts'
-import { coarsenShadow, coarseTriangles, shadowBox, shareShadow, turnedShadow, withPlainShadow } from './plainShadow.ts'
+import { coarsenShadow, coarseTriangles, onePointEach, shadowBox, shareShadow, turnedShadow, withPlainShadow } from './plainShadow.ts'
 import { SOLID } from '../solidMarks.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
@@ -140,6 +140,15 @@ void test('a part in a group below the first one throws its shadow at its own pl
   const { geometry } = first
   const [, high] = reachOf(pointsOf(geometry, trianglesOf(geometry).slice(geometry.drawRange.start, geometry.drawRange.start + geometry.drawRange.count)), new Vector3(1, 0, 0))
   assert.ok(high > 148.5 && high <= 150, String(high))
+})
+
+void test('a shadow with each point only once has the same triangles, in the same directions', () => {
+  for (const form of [new BoxGeometry(10, 20, 30), new CylinderGeometry(5, 8, 20, 24).toNonIndexed()]) {
+    const once = onePointEach(form)
+    const cornersOf = (geometry: BufferGeometry) => pointsOf(geometry, geometry.index ? trianglesOf(geometry) : Array.from({ length: geometry.getAttribute('position').count }, (_, corner) => corner)).map((point) => point.toArray())
+    assert.deepEqual(cornersOf(once), cornersOf(form))
+    assert.ok(once.getAttribute('position').count * 2 < form.getAttribute('position').count)
+  }
 })
 
 void test('a thin part keeps its form in the shared shadow, and a part with a plain shadow of its own is refused', () => {

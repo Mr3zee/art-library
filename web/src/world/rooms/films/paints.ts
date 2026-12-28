@@ -76,5 +76,5 @@ export function nearOf(material: Material): { value: number } {
 
 /** Embossed tape: the letters are white where the tool stretched it. */
 export const TAPE = { ...colors.tape, roughness: 0.52 }
-/** White letters are too pale on orange, so they are dark. */
-export const HAND_TAPE = colors.handTape
+/** White letters are too pale on orange, so they are dark. This tape is dull, because on a tape with a gloss, the lamp beside it makes the dark letters pale. */
+export const HAND_TAPE = { ...colors.handTape, roughness: 0.95 }

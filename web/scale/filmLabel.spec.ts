@@ -13,7 +13,7 @@ const HIDDEN = 'Label: “Only for me”. Turn it over to show the film to frien
 const FILM = 'The Lamplighter\'s Ninth Ledger'
 /** The reader wrote this record by hand. */
 const OWN_FILM = 'Our Summer at Pebble Quay'
-const ON_TROLLEY = 'Thunder Is a Slow Translator'
+const ON_WHEEL = 'Thunder Is a Slow Translator'
 const LONG_FILM = 'A Short History of the Long Corridor'
 
 async function openRoom(page: Page, options = '') {
@@ -72,7 +72,7 @@ async function isHiddenOnServer(page: Page, title: string) {
   }, title)
 }
 
-for (const [place, title] of [['shelf', FILM], ['trolley', ON_TROLLEY]] as const) {
+for (const [place, title] of [['shelf', FILM], ['wheel', ON_WHEEL]] as const) {
   test(`a press on the label hides a film of the ${place} from friends, and the next press shows it again`, async ({ page }) => {
     await openRoom(page)
     await openCan(page, title)

@@ -197,9 +197,9 @@ for (const [name, url] of [['books', '/?books=300'], ['films', '/?room=films&boo
       }
       return { bookcase: darkest(bookcase.left + (bookcase.right - bookcase.left) * 0.3), cart: darkest((cart.left + cart.right) / 2) }
     })
-    // The bookcase has 0.69, and the wheel and the trolley have less than 0.6. A floor without the shades has 1.
+    // The bookcase has 0.69, and the wheels have less than 0.6. A floor without the shades has 1.
     expect(shares.bookcase, 'the bookcase').toBeLessThan(0.8)
-    expect(shares.cart, 'the wheel or the trolley').toBeLessThan(0.7)
+    expect(shares.cart, 'the wheel').toBeLessThan(0.7)
   })
 }
 

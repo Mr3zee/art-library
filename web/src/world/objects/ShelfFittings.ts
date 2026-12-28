@@ -69,7 +69,7 @@ const OVER_Z = { down: 20, up: 23.3 }
  */
 export class ShelfLabels implements Body {
   readonly group = new Group()
-  readonly area = 'bookcase'
+  readonly isOnBoards = true
   private readonly brass: ShelfInstances
   private readonly paper: ShelfInstances
   private labels = new Map<string, Label>()
@@ -107,14 +107,14 @@ export class ShelfLabels implements Body {
     this.room = room
     this.motor = motor
     const { width, height } = labelSize()
-    this.brass = new ShelfInstances(look.label.holder(), materials.shelfHolder, MAX_LABELS, materials.shelves.bookcase, materials.shelfShadow.bookcase)
+    this.brass = new ShelfInstances(look.label.holder(), materials.shelfHolder, MAX_LABELS, materials.shelves, materials.shelfShadow)
     const paper = paperInFrame(width - HOLDER_SIDE * 2 + 1, height - 2).translate(0, 0, 0.8)
     if (look.label.tape) {
       // A tape bends a little across its length, so its upper and its lower edge have another light than its middle.
       const [position, normal] = [paper.getAttribute('position'), paper.getAttribute('normal')]
       for (let index = 0; index < position.count; index++) normal.setXYZ(index, 0, (position.getY(index) / (height / 2 - 1)) * TAPE_BEND, 1)
     }
-    this.paper = new ShelfInstances(paper, materials.label, MAX_LABELS, materials.shelves.bookcase, null, true)
+    this.paper = new ShelfInstances(paper, materials.label, MAX_LABELS, materials.shelves, null, true)
     this.group.add(this.brass, this.paper)
   }
 
@@ -494,7 +494,7 @@ const GONE = 0.95
 /** Pairs of doors close the free space below the last shelf of a bay. They open when a shelf needs the space. */
 export class CabinetDoors implements Body {
   readonly group = new Group()
-  readonly area = 'bookcase'
+  readonly isOnBoards = true
   private readonly wood: readonly [ShelfInstances, ShelfInstances]
   private readonly brass: readonly [ShelfInstances, ShelfInstances]
   private cabinets = new Map<string, Cabinet>()
@@ -508,10 +508,10 @@ export class CabinetDoors implements Body {
   constructor({ materials, room, motor, look }: BodyParts) {
     this.room = room
     this.motor = motor
-    const shadow = materials.shelfShadow.bookcase
+    const shadow = materials.shelfShadow
     const leaves = [buildLeaf(room, 1, look.doors), buildLeaf(room, 2, look.doors)] as const
-    const mesh = (geometry: BufferGeometry, material: Material) => new ShelfInstances(geometry, material, MAX_DOORS, materials.shelves.bookcase, shadow)
-    this.wood = [mesh(leaves[0].wood, materials.shelfWood.bookcase), mesh(leaves[1].wood, materials.shelfWood.bookcase)]
+    const mesh = (geometry: BufferGeometry, material: Material) => new ShelfInstances(geometry, material, MAX_DOORS, materials.shelves, shadow)
+    this.wood = [mesh(leaves[0].wood, materials.shelfWood), mesh(leaves[1].wood, materials.shelfWood)]
     this.brass = [mesh(leaves[0].brass, materials.shelfBrass), mesh(leaves[1].brass, materials.shelfBrass)]
     this.group.add(...this.wood, ...this.brass)
   }

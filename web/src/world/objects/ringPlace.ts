@@ -1,6 +1,5 @@
 import type { Vector3 } from 'three'
 import { behind, type Room } from '../room.ts'
-import { COURSES, type Course } from './caseMoves.ts'
 import { WALL_Z } from './parts.ts'
 import { RING } from './ringPlan.ts'
 
@@ -14,12 +13,6 @@ const AIR_MM = 3
 
 /** The hook of the ring, where the ring rests. */
 export const hookOf = (room: Room): Vector3 => behind(room, room.ring.x, room.ring.y, WALL_Z + RING.out)
-
-/**
- * How a chosen case swings up in this room. The trays of a reading wheel go back to the wall, so they are as deep as the ring. The posts of a cart end in front
- * of it, and there the floor is nearer.
- */
-export const courseIn = ({ wheel }: Pick<Room, 'wheel'>): Course => (wheel ? COURSES.deep : COURSES.wide)
 
 /** How far the cases can hang down from the hook, so the reader sees all of them above the crate. @param crate its upper edge, and the depths of its back and of its front */
 export function freeBelow(room: Room, { top, back, front }: { top: number; back: number; front: number }): number {

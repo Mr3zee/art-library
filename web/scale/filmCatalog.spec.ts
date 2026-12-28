@@ -14,7 +14,7 @@ const NEW = 7
 const OWN = 'Our Summer at Pebble Quay'
 const PRINTED = 'Pigeon Ambassador'
 const OWN_SERIES = "Grandmother's Weather Report"
-const TROLLEY = 'On the wishlist trolley'
+const WHEEL = 'On the wishlist wheel'
 const SHELF = 'On a shelf, not watched'
 
 async function openRoom(page: Page, options = '') {
@@ -66,14 +66,14 @@ async function writeSeries(page: Page, title: string, seasons: number) {
   await line(page, 'Episodes in each season').fill('8')
   await word(page, 'Fill in').click()
   await word(page, 'Write it down').click()
-  await expect(word(page, TROLLEY)).toBeVisible()
+  await expect(word(page, WHEEL)).toBeVisible()
   await rest(page)
 }
 
 /** Takes the new item out of its drawer. It is at its place afterwards. */
-async function place(page: Page, title: string, name: string = TROLLEY) {
+async function place(page: Page, title: string, name: string = WHEEL) {
   await word(page, name).click()
-  await expect(announced(page)).toContainText(`On the wishlist trolley: ${title}`)
+  await expect(announced(page)).toContainText(`On the wishlist wheel: ${title}`)
   await expect(cards(page)).toHaveCount(0)
   await rest(page)
 }
@@ -151,7 +151,7 @@ test('a found card shows where its film or its series is, and the room brings it
   await openDrawer(page, 4)
   await results(page).filter({ hasText: PRINTED }).getByRole('button').click()
   await expect(card(page)).toContainText('This film is on the shelf Long evenings.')
-  await expect(word(page, TROLLEY)).toHaveCount(0)
+  await expect(word(page, WHEEL)).toHaveCount(0)
   // The record is from a source, so nobody can correct it.
   await expect(word(page, 'Correct the record')).toHaveCount(0)
   await word(page, 'Show it to me').click()
@@ -224,7 +224,7 @@ test('the card of a season, and the card of a series from a source, have no corr
   await expect(filmPage(page).getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
 })
 
-test('a film by hand with all its lines comes out of the orange drawer and stands on the trolley', async ({ page }) => {
+test('a film by hand with all its lines comes out of the orange drawer and stands on the wheel', async ({ page }) => {
   await openRoom(page)
   await openDrawer(page)
   await writeFilm(page, 'Midnight Tram')
@@ -459,10 +459,10 @@ test('a card that the library doesn\'t save comes on the slip, and "Try again" s
   await expect(slip(page)).toHaveCount(0)
   // The same for the way to its place.
   await page.evaluate(() => { window.room.failNextChange() })
-  await word(page, TROLLEY).click()
+  await word(page, WHEEL).click()
   await expect(slip(page)).toBeVisible()
   await slip(page).getByRole('button', { name: 'Try again' }).click()
-  await expect(announced(page)).toContainText('On the wishlist trolley: Second Try')
+  await expect(announced(page)).toContainText('On the wishlist wheel: Second Try')
   await rest(page)
   expect((await onServer(page, 'Second Try'))?.area).toBe('cart')
 })
@@ -519,7 +519,7 @@ test('the reader can\'t leave the film room while a card is out, and the sign sa
   await expect.poll(() => page.evaluate(() => window.room.engine.description.id)).toBe('books')
 })
 
-test('without motion, a new film is on the trolley at once', async ({ page }) => {
+test('without motion, a new film is on the wheel at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openRoom(page)
   await openDrawer(page)
@@ -535,7 +535,7 @@ test('without WebGL, the drawers of the films are buttons, and a film gets its c
   await page.locator(`[data-object="drawer-${String(NEW)}"]`).click()
   await line(page, 'Title').fill('Plain Paper')
   await word(page, 'Write it down').click()
-  await word(page, TROLLEY).click()
+  await word(page, WHEEL).click()
   await item(page, 'Plain Paper').click()
   await filmPage(page).getByRole('button', { name: 'Correct the record' }).click()
   await line(page, 'Title').fill('Plainer Paper')
@@ -571,9 +571,9 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'the card becomes one of a series', run: async (page) => { await tab(page, 'Series').click(); await expect(word(page, 'Seasons…')).toBeVisible() } },
   { name: 'the card turns', run: async (page) => { await word(page, 'Seasons…').click(); await expect(word(page, '+ Season')).toBeVisible() } },
   { name: 'it turns back, and it is one of a film', run: async (page) => { await tab(page, 'Film').click(); await writeFilm(page, 'Moving Can') } },
-  { name: 'the card with the new film comes', run: async (page) => { await word(page, 'Write it down').click(); await expect(word(page, TROLLEY)).toBeVisible() } },
-  { name: 'the new can flies to the trolley', run: async (page) => { await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Can') } },
-  { name: 'a new case folds and goes to the trolley', run: async (page) => { await writeSeries(page, 'Moving Case', 12); await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Case') } },
+  { name: 'the card with the new film comes', run: async (page) => { await word(page, 'Write it down').click(); await expect(word(page, WHEEL)).toBeVisible() } },
+  { name: 'the new can flies to the wheel', run: async (page) => { await word(page, WHEEL).click(); await expect(announced(page)).toContainText('Moving Can') } },
+  { name: 'a new case folds and goes to the wheel', run: async (page) => { await writeSeries(page, 'Moving Case', 12); await word(page, WHEEL).click(); await expect(announced(page)).toContainText('Moving Case') } },
   { name: 'a new case goes to a shelf', run: async (page) => { await writeSeries(page, 'Standing Case', 5); await word(page, SHELF).click(); await card(page).locator('.card-shelves button').first().click(); await expect(announced(page)).toContainText('Standing Case') } },
 ]
 /** The demo has an own series. */
@@ -750,7 +750,7 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
       await word(page, '+ Specials').click()
       await check('the seasons', season(page, 5, 'Year'), /^\+ Season/, /^Season 5, Year/, /^Turn it over/)
       await word(page, 'Write it down').click()
-      await check('the new series', word(page, TROLLEY), /trolley/, /shelf/)
+      await check('the new series', word(page, WHEEL), /wheel/, /shelf/)
     }
 
     test(`no control on the cards of the films lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildHanger, PIN } from './ringForm.ts'
 import { CASE, CASE_DEPTH, WINDOW } from './caseForm.ts'
-import { casePose, COURSES, restOf } from './caseMoves.ts'
+import { casePose, restOf } from './caseMoves.ts'
 import { planCases, RING, RING_CASES, RING_MIDDLE } from './ringPlan.ts'
 import { buildHook, buildRing, buildTwine, twineLength } from './tagRing.ts'
 
@@ -93,11 +93,11 @@ void test('the twine keeps its length when its case comes nearer to the ring', (
   for (const [index, place] of planCases(RING_CASES, 250).places.entries()) {
     const length = twineLength(place.on, place)
     const hanging = areaOf(buildTwine(place.on, place, length, STRANDS))
-    const level = buildTwine(place.on, casePose(restOf(place), 1, 1, COURSES.wide), length, STRANDS)
+    const level = buildTwine(place.on, casePose(restOf(place), 1, 1), length, STRANDS)
     assert.ok(Math.abs(areaOf(level) / hanging - 1) < 0.12, `${String(index)}: ${String(areaOf(level) / hanging)}`)
     assert.ok(turnsOutward(level), String(index))
     // In front of the case, the twine is beside the window, so it covers no name.
-    const { x, y, z, turn } = casePose(restOf(place), 1, 1, COURSES.wide)
+    const { x, y, z, turn } = casePose(restOf(place), 1, 1)
     const isOverName = pointsOf(level).some((point) => {
       const [dx, dy] = [point.x - x, point.y - y]
       const [across, along] = [dx * Math.cos(turn) + dy * Math.sin(turn), dy * Math.cos(turn) - dx * Math.sin(turn)]
