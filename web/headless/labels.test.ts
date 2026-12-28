@@ -68,3 +68,30 @@ for (const wait of [0, 0.02]) {
     await room.close()
   })
 }
+
+void test('an old label swings up level near the ring and goes back, and neither its case nor its card touches the wheel', async () => {
+  const room = await createHeadlessRoom(0)
+  const { engine } = room
+  await room.rest()
+  const ring = engine.objects.oldLabels
+  for (const count of [1, 5, 10]) {
+    const labels = Array.from({ length: count }, (_, index) => ({ id: String(index), name: `Label ${String(index)}` }))
+    ring.setLabels(labels, engine.objects.spareLabel, false, null)
+    await room.rest()
+    // The first label is the newest one, and the last one hangs on the shortest twine.
+    for (const id of new Set(['0', String(count - 1)])) {
+      const check = room.watch()
+      engine.lookAtRing(ring.middleOf(id))
+      ring.setLabels(labels, engine.objects.spareLabel, true, null)
+      ring.choose(id)
+      ring.touch()
+      assert.notEqual(await room.rest(), Infinity)
+      engine.lookAtRing(null)
+      ring.choose(null)
+      ring.setLabels(labels, engine.objects.spareLabel, false, null)
+      assert.notEqual(await room.rest(), Infinity)
+      assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [], `${String(count)} labels, the label ${id}`)
+    }
+  }
+  await room.close()
+})
