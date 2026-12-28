@@ -385,8 +385,9 @@ class TwoInstancesTest {
     }
 
     /**
-     * P-263. The own `federation` is off while Kim opens the letter, so nothing can go out at that moment. Nothing waits there for later either, and the
-     * sender sees no change. `FederationContractTest` has the rule for the contract.
+     * P-263. Only `federation` can call another instance, so the test looks at each way to it: no service calls it when Kim opens a letter, also not with
+     * a call whose failure nobody reports, and no table gets work for later. The sender sees no change after it. `FederationContractTest` has the rule for
+     * the contract.
      */
     @Test
     fun anOpenedLetterSendsNothingToAnotherInstance() = test { own, other, ann, kim ->
@@ -397,14 +398,21 @@ class TwoInstancesTest {
         lee.waitFor { it.sentRequests.singleOrNull()?.state == SentRequestState.SENT }
         val letter = kim.friends.getFriends().letters.single { it.kind == LetterKind.FRIEND_REQUEST }.id
         val answers = listOf(lee, ann).map { it.friends.getFriends() }
-        fun work(stack: RealStack) = stack.storedData().filterKeys { it.startsWith("federation.") }
 
-        other.stopFederation()
-        val before = work(other)
-        val seen = own.storedData().filterKeys { it != "library.session" }
-        assertEquals(listOf(letter), kim.auth.changeOpenedLetters(ChangeOpenedLettersRequest(opened = listOf(letter))).ids)
-        assertEquals(before, work(other))
-        assertEquals(setOf("library.opened_letter"), other.storedData().filterValues { rows -> rows.any { letter in it } }.keys - work(other).keys)
+        other.countCallsToFederation { calls ->
+            fun tables(stack: RealStack) = stack.storedData() - setOf("library.opened_letter", "library.session")
+            val before = tables(other)
+            val seen = tables(own)
+            val counted = calls()
+            assertEquals(listOf(letter), kim.auth.changeOpenedLetters(ChangeOpenedLettersRequest(opened = listOf(letter))).ids)
+            assertEquals(listOf(letter), kim.auth.openedLetters().ids)
+            assertEquals(counted, calls(), "Something called federation.")
+            assertEquals(before, tables(other))
+            assertEquals(seen, tables(own))
+            // The counter works: this call needs federation.
+            assertUnavailable { kim.friends.getFriends() }
+            assertTrue(calls() > counted)
+        }
 
         other.startFederation()
         RawBrowser(other).use { browser ->
@@ -413,7 +421,6 @@ class TwoInstancesTest {
         }
         assertTrue(kim.friends.getFriends().letters.any { it.id == letter })
         assertEquals(answers, listOf(lee, ann).map { it.friends.getFriends() })
-        assertEquals(seen, own.storedData().filterKeys { it != "library.session" })
     }
 
     /** P-057 and P-058. */

@@ -25,10 +25,15 @@ import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.opentelemetry.api.OpenTelemetry
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketException
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.Timestamp
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -144,6 +149,25 @@ class RealStack(
 
     /** Stops only the federation service. */
     fun stopFederation() = federation.close()
+
+    /**
+     * Stops only the federation service, and counts who calls it while [block] runs. So a test also sees a call whose failure nobody reports. Each call
+     * makes a connection here, because the counter closes it at once.
+     */
+    suspend fun countCallsToFederation(block: suspend (calls: () -> Int) -> Unit) {
+        stopFederation()
+        val calls = AtomicInteger()
+        ServerSocket(federationConfig.grpc.port, 50, InetAddress.getByName(LOOPBACK)).use { socket ->
+            thread(isDaemon = true) {
+                try {
+                    while (true) socket.accept().use { calls.incrementAndGet() }
+                } catch (_: SocketException) {
+                    // The test closed the counter.
+                }
+            }
+            block(calls::get)
+        }
+    }
 
     /** Starts the federation service again on its old port. */
     fun startFederation() {
