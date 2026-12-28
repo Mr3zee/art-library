@@ -76,7 +76,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   can meet another moment of it.
   `SCALE_SPEED=1` gives the real clock. A test with `slowFrames` needs it too: `test.use({ clock: 'real' })`. The CI and
   `tools/ci-like.sh` have the real clock for all tests except the ones with `test.use({ clock: 'counted' })`. These compare times or steps of a
-  motion, so each frame must have the same time for the page there too. A `pass` of more than a minute also needs this clock, because the real one
+  motion, so each frame must have the same time for the page there too. A test that holds the clock with `holdClock` needs it as well. A `pass` of more than a minute also needs this clock, because the real one
   waits for the real time. Without it, the test fails at once, with each command.
 - A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
 - Each run serves the app on its own free port for both parts. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.

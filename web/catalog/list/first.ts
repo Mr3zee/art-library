@@ -6,8 +6,8 @@ const DAY = 'The page is there before the lamp.'
 const waitsForLibrary: Drive = async (page) => {
   await page.waitForFunction(() => Math.abs(Number(document.getElementById('first')?.style.getPropertyValue('--first-progress') ?? 0) - 0.85) < 0.001)
   await page.evaluate(async () => {
-    window.holdClock?.(true)
-    while (document.getAnimations().some((motion) => motion instanceof CSSTransition)) await window.stepClock?.()
+    window.holdClock(true)
+    while (document.getAnimations().some((motion) => motion instanceof CSSTransition)) await window.stepClock()
     // The light behind the shutter grows and falls without an end, and it began with the page.
     for (const motion of document.getAnimations()) if (motion.effect?.getComputedTiming().endTime === Infinity) motion.currentTime = 0
   })
@@ -17,7 +17,7 @@ const beforeLift: Drive = async (page) => {
   await waitsForLibrary(page)
   await page.evaluate(async () => {
     const end = Date.now() + 60_000
-    while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock?.()
+    while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock()
     // The lift starts in the last step. Without this, it goes on in the real time until the next step.
     for (const motion of document.getAnimations()) motion.pause()
   })

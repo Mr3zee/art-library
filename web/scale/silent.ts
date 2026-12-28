@@ -71,6 +71,8 @@ const COUNTED_FRAME = process.env['CI'] ? 50 : SCREEN_FRAME
  *
  * `clock`: the CI and `pnpm test:scale` have the real clock in place of the `fast` one. A test that compares times or steps of a motion takes the
  * `counted` one: there too, each frame has the same time for the page, so a slow computer changes nothing. A long `pass` needs it too.
+ *
+ * A test with `holdClock` and `stepClock` also takes the `counted` clock, because the real one has neither. A step is a frame of a screen, also in the CI.
  */
 export const test = base.extend<{ clock: Clock }>({
   clock: ['fast', { option: true }],
@@ -79,7 +81,7 @@ export const test = base.extend<{ clock: Clock }>({
     clocks.set(context, clock)
     // A test with the tag `ALONE` of `room.ts` measures.
     const isFast = clock === 'fast' && !tags.includes('@alone') && SPEED > 1
-    if (isFast || clock === 'counted') await context.addInitScript(fastClock, { speed: SPEED, frame: clock === 'counted' ? COUNTED_FRAME : SCREEN_FRAME })
+    if (isFast || clock === 'counted') await context.addInitScript(fastClock, { speed: SPEED, frame: clock === 'counted' ? COUNTED_FRAME : SCREEN_FRAME, step: SCREEN_FRAME })
     await provide(context)
   },
 })

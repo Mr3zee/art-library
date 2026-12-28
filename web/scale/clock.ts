@@ -3,6 +3,8 @@ export interface ClockOptions {
   speed: number
   /** The time of one frame for the page, in milliseconds. */
   frame: number
+  /** The time of one step of the held clock, in milliseconds. The default is the time of a frame. */
+  step?: number
   /** The date when the page starts, in milliseconds since 1970. The default is the real one. */
   date?: number
 }
@@ -25,7 +27,7 @@ export const SCREEN_FRAME = 1000 / 60
  *
  * It runs in the page, so it uses nothing from this file.
  */
-export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
+export function fastClock({ speed, frame: FRAME, step: HELD_FRAME = FRAME, date }: ClockOptions) {
   /** The room has budgets of a few milliseconds for the work in one frame, so the time doesn't stand still during a frame. */
   const WORK = 12
   const WAIT_SPEED = 20
@@ -163,21 +165,24 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
       return
     }
     frameAt = real.now()
-    runFrame(Math.max(0, FRAME - passed))
+    runFrame(FRAME, Math.max(0, FRAME - passed))
     plan()
   }
 
-  /** @returns the animations that ended in this frame */
-  const runFrame = (missing: number) => {
-    moveTo(base + FRAME)
+  /**
+   * @param missing the part of the time that the browser didn't give to its animations yet
+   * @returns the animations that ended in this frame
+   */
+  const runFrame = (time: number, missing: number) => {
+    moveTo(base + time)
     const ended = moveAnimations(missing)
     runTimers()
     const waiting = [...frames]
-    const time = now()
+    const start = now()
     for (const [id, action] of waiting) {
       if (!frames.delete(id)) continue
       try {
-        action(time)
+        action(start)
       } catch (error) {
         reportError(error)
       }
@@ -221,7 +226,7 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   }
   /** One frame of the held clock. The answers of the page that need no time, such as a render of React, come before the next one. */
   const stepClock = async () => {
-    const ended = runFrame(FRAME)
+    const ended = runFrame(HELD_FRAME, HELD_FRAME)
     if (ended.length > 0) await heard(ended)
     for (let turn = 0; turn < 3; turn++) {
       for (let task = 0; task < TASKS / 3; task++) await nextTask()

@@ -386,12 +386,12 @@ async function play(page: Page, motion: Motion, onFrames: (count: number) => Pro
   const step = async (frames: number) => {
     for (let left = frames; left > 0; left--) {
       lastStep = Date.now()
-      await page.evaluate(() => window.stepClock?.())
+      await page.evaluate(() => window.stepClock())
       count++
       if (count % every === 0) await onFrames(count)
     }
   }
-  await page.evaluate(() => { window.holdClock?.(true) })
+  await page.evaluate(() => { window.holdClock(true) })
   await onFrames(0)
   // The clock stands still here, so a drive that waits for the rest of the room would wait for all time.
   const played = motion.play(page, step)
@@ -514,7 +514,7 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
   const masks: Bits[] = []
   let count = 0
   try {
-    await page.evaluate(() => { window.holdClock?.(true) })
+    await page.evaluate(() => { window.holdClock(true) })
     const take = async () => {
       pictures.push(await page.screenshot({ animations: 'allow' }))
       masks.push(await maskOfPage(page, desk, element.papers.join()))
@@ -522,7 +522,7 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
     await take()
     await motion.play(page, async (frames) => {
       for (let left = frames; left > 0; left--) {
-        await page.evaluate(() => window.stepClock?.())
+        await page.evaluate(() => window.stepClock())
         if (++count % FRAMES_IN_PICTURE === 0) await take()
       }
     })

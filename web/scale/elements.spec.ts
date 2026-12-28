@@ -9,6 +9,9 @@ import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.t
 
 /** The catalog of the elements shows each one alone, see `web/catalog/`. Two shoots of the same thing must give the same picture, or nobody can see what changed. */
 
+// Some tests hold the clock, and the real one of the CI can't stand still.
+test.use({ clock: 'counted' })
+
 const find = (id: string): WorldElement => {
   const element = ELEMENTS.find((each) => each.id === id)
   if (!element) throw new Error(`The catalog has no element ${id}.`)
@@ -104,15 +107,15 @@ test('the catalog records the same frame of a motion each time', async ({ page }
     await open(page, element)
     await select(page, element, {})
     const before = await take(page, element)
-    await page.evaluate(() => { window.holdClock?.(true) })
+    await page.evaluate(() => { window.holdClock(true) })
     await element.motions[0]?.play(page, () => Promise.resolve())
-    for (let frames = 0; frames < 20; frames++) await page.evaluate(() => window.stepClock?.())
+    for (let frames = 0; frames < 20; frames++) await page.evaluate(() => window.stepClock())
     pictures.push(await take(page, element))
     // The bell swings, so this frame isn't the one at rest.
     expect((await compare(page, before, pictures.at(-1) ?? before)).count).toBeGreaterThan(MOST_VALUES * 5)
     // The bell is the switch of the sounds, and the browser keeps it for the next visit.
     await page.evaluate(() => {
-      window.holdClock?.(false)
+      window.holdClock(false)
       localStorage.clear()
     })
   }
@@ -195,17 +198,17 @@ test('another ground and other furniture around a thing are no other look of it'
 test('an animation that starts with the held clock moves only with its frames', async ({ page }) => {
   await open(page, find('books-lever'))
   const times = await page.evaluate(async () => {
-    window.holdClock?.(true)
+    window.holdClock(true)
     let motion: Animation | undefined
     requestAnimationFrame(() => { motion = document.body.animate({ opacity: [1, 0.9] }, 1000) })
-    await window.stepClock?.()
+    await window.stepClock()
     const found = [motion?.currentTime]
     // `performance.now` and the timers of the page stand still, so this waits for the browser itself.
     await new Promise((resolve) => { const channel = new MessageChannel(); let count = 0; channel.port1.onmessage = () => { if (++count > 5000) resolve(null); else channel.port2.postMessage(null) }; channel.port2.postMessage(null) })
     found.push(motion?.currentTime)
-    await window.stepClock?.()
+    await window.stepClock()
     found.push(motion?.currentTime)
-    window.holdClock?.(false)
+    window.holdClock(false)
     return found.map(Number)
   })
   expect(times[0]).toBe(0)
@@ -247,7 +250,7 @@ test('the frames of a motion show each step alone, though each one has only the 
 test('with the held clock, the page hears the end of an animation in the same step', async ({ page }) => {
   await open(page, find('books-lever'))
   const steps = await page.evaluate(async () => {
-    window.holdClock?.(true)
+    window.holdClock(true)
     const found: number[] = []
     // The browser sends the event with its own frames, so one try can be right by chance.
     for (let round = 0; round < 30; round++) {
@@ -255,12 +258,12 @@ test('with the held clock, the page hears the end of an animation in the same st
       document.body.animate({ opacity: [1, 0.9] }, 40).addEventListener('finish', (event) => { heard.push(event) })
       let count = 0
       while (heard.length === 0 && count < 20) {
-        await window.stepClock?.()
+        await window.stepClock()
         count++
       }
       found.push(count)
     }
-    window.holdClock?.(false)
+    window.holdClock(false)
     return found
   })
   expect(steps).toEqual(Array.from({ length: 30 }, () => 3))

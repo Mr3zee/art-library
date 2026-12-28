@@ -175,20 +175,23 @@ test('the words "Leave it" and "Rub all of it out" stay until the rubber takes t
   expect(new Set(ways.map(({ rubbed }) => rubbed)).size).toBeGreaterThan(3)
 })
 
-test('the words "Leave it" take a press while the rubber lies over them', async ({ page }) => {
-  await open(page, 0)
-  const book = await openBook(page, 'Foundation')
-  await writeLine(book, 'May 2024', 9, REVIEW)
-  await crossOut(book, 'May 2024')
-  await crossedLine(book).click()
-  await rest(page)
-  const { x, y } = await stopRubberOver(page, book.locator('.crossed-actions button').first(), () => rubOut(book).click())
-  await expect(leaveLine(book)).toHaveCount(1)
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await expect(leaveLine(book)).toHaveCount(0)
-  await rest(page)
-  await expect(crossedLine(book)).toHaveCount(1)
+test.describe('with a clock that the test holds', () => {
+  test.use({ clock: 'counted' })
+  test('the words "Leave it" take a press while the rubber lies over them', async ({ page }) => {
+    await open(page, 0)
+    const book = await openBook(page, 'Foundation')
+    await writeLine(book, 'May 2024', 9, REVIEW)
+    await crossOut(book, 'May 2024')
+    await crossedLine(book).click()
+    await rest(page)
+    const { x, y } = await stopRubberOver(page, book.locator('.crossed-actions button').first(), () => rubOut(book).click())
+    await expect(leaveLine(book)).toHaveCount(1)
+    await page.mouse.click(x, y)
+    await goOn(page)
+    await expect(leaveLine(book)).toHaveCount(0)
+    await rest(page)
+    await expect(crossedLine(book)).toHaveCount(1)
+  })
 })
 
 test('the ink that the rubber took away never shows again', async ({ page }) => {

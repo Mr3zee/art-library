@@ -242,18 +242,21 @@ test('a request goes into the row in pencil, and two presses with the rubber tak
   expect((await stateOf(page)).names).not.toContain('zoe@b.example')
 })
 
-test('a press on the rubber doesn\'t reach the space behind the cartridge', async ({ page }) => {
-  await openSet(page)
-  await cartridge(page, 'Request to ada').click()
-  await rest(page)
-  const { x, y } = await stopRubberOver(page, label(page).locator('[data-first]'), () => word(page, 'Rub it out').click())
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await rest(page)
-  await expect(word(page, 'Rub it all out')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await rest(page)
-  await expect(page.locator('mask[id^="rubber"]')).toHaveCount(0)
+test.describe('with a clock that the test holds', () => {
+  test.use({ clock: 'counted' })
+  test('a press on the rubber doesn\'t reach the space behind the cartridge', async ({ page }) => {
+    await openSet(page)
+    await cartridge(page, 'Request to ada').click()
+    await rest(page)
+    const { x, y } = await stopRubberOver(page, label(page).locator('[data-first]'), () => word(page, 'Rub it out').click())
+    await page.mouse.click(x, y)
+    await goOn(page)
+    await rest(page)
+    await expect(word(page, 'Rub it all out')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await expect(page.locator('mask[id^="rubber"]')).toHaveCount(0)
+  })
 })
 
 test('an address that isn\'t one stays on the label with its reason', async ({ page }) => {

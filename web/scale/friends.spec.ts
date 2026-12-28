@@ -1037,16 +1037,19 @@ test('only the second press of the rubber takes a sent request back', async ({ p
   await expect(emptyCard(page)).toBeFocused()
 })
 
-test('the words "Rub it all out" take a press while the rubber lies over them', async ({ page }) => {
-  await openHome(page)
-  await openBook(page)
-  await take(page, 'ada', 'ada@b.example')
-  const { x, y } = await stopRubberOver(page, taken(page).locator('.friend-ways .paper-word').first(), () => word(page, 'Rub it out').click())
-  await expect(word(page, 'Rub it all out')).toHaveCount(1)
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await rest(page)
-  expect(await requests(page)).not.toContain('ada@b.example')
+test.describe('with a clock that the test holds', () => {
+  test.use({ clock: 'counted' })
+  test('the words "Rub it all out" take a press while the rubber lies over them', async ({ page }) => {
+    await openHome(page)
+    await openBook(page)
+    await take(page, 'ada', 'ada@b.example')
+    const { x, y } = await stopRubberOver(page, taken(page).locator('.friend-ways .paper-word').first(), () => word(page, 'Rub it out').click())
+    await expect(word(page, 'Rub it all out')).toHaveCount(1)
+    await page.mouse.click(x, y)
+    await goOn(page)
+    await rest(page)
+    expect(await requests(page)).not.toContain('ada@b.example')
+  })
 })
 
 test('a card that is back before the rubber is away leaves no hole in the words of its page', async ({ page }) => {
@@ -1688,41 +1691,44 @@ test('a refused tick goes back with its motion, and the slip says why', async ({
   await expect(page.locator('mask[id^="rubber"]')).toHaveCount(0)
 })
 
-test('a press on a box below the rubber changes it', async ({ page }) => {
-  await openHome(page)
-  await openBook(page)
-  const { x, y } = await stopRubberOver(page, box(page, FILMS_ROOM), () => box(page, BOOKS_ROOM).click())
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
-  await rest(page)
-  expect((await stored(page)).openRooms).toEqual([])
-  await expect(book(page).locator('[data-box="BOOKS"] [data-written="true"], [data-box="VIDEO"] [data-written="true"]')).toHaveCount(0)
-})
-
-test('a second press on the box below the rubber writes its tick again', async ({ page }) => {
-  await openHome(page)
-  await openBook(page)
-  const { x, y } = await stopRubberOver(page, box(page, BOOKS_ROOM), () => box(page, BOOKS_ROOM).click())
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await expect(box(page, BOOKS_ROOM)).toHaveAttribute('aria-checked', 'true')
-  await rest(page)
-  expect((await stored(page)).openRooms).toEqual(['BOOKS', 'VIDEO'])
-  await expect(book(page).locator('[data-box="BOOKS"] [data-written="true"]')).toHaveCount(1)
-})
-
-test.describe('with a finger', () => {
-  test.use({ hasTouch: true })
-  test('a finger reaches a box below the rubber', async ({ page }) => {
+test.describe('with a clock that the test holds', () => {
+  test.use({ clock: 'counted' })
+  test('a press on a box below the rubber changes it', async ({ page }) => {
     await openHome(page)
     await openBook(page)
-    const { x, y } = await stopRubberOver(page, box(page, FILMS_ROOM), () => box(page, BOOKS_ROOM).tap())
-    await page.touchscreen.tap(x, y)
+    const { x, y } = await stopRubberOver(page, box(page, FILMS_ROOM), () => box(page, BOOKS_ROOM).click())
+    await page.mouse.click(x, y)
     await goOn(page)
     await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
     await rest(page)
     expect((await stored(page)).openRooms).toEqual([])
+    await expect(book(page).locator('[data-box="BOOKS"] [data-written="true"], [data-box="VIDEO"] [data-written="true"]')).toHaveCount(0)
+  })
+
+  test('a second press on the box below the rubber writes its tick again', async ({ page }) => {
+    await openHome(page)
+    await openBook(page)
+    const { x, y } = await stopRubberOver(page, box(page, BOOKS_ROOM), () => box(page, BOOKS_ROOM).click())
+    await page.mouse.click(x, y)
+    await goOn(page)
+    await expect(box(page, BOOKS_ROOM)).toHaveAttribute('aria-checked', 'true')
+    await rest(page)
+    expect((await stored(page)).openRooms).toEqual(['BOOKS', 'VIDEO'])
+    await expect(book(page).locator('[data-box="BOOKS"] [data-written="true"]')).toHaveCount(1)
+  })
+
+  test.describe('with a finger', () => {
+    test.use({ hasTouch: true })
+    test('a finger reaches a box below the rubber', async ({ page }) => {
+      await openHome(page)
+      await openBook(page)
+      const { x, y } = await stopRubberOver(page, box(page, FILMS_ROOM), () => box(page, BOOKS_ROOM).tap())
+      await page.touchscreen.tap(x, y)
+      await goOn(page)
+      await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+      await rest(page)
+      expect((await stored(page)).openRooms).toEqual([])
+    })
   })
 })
 

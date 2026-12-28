@@ -10,12 +10,12 @@ const FRAMES = 240
  * @returns the middle of the thing on the window
  */
 export async function stopRubberOver(page: Page, target: Locator, call: () => Promise<void>): Promise<{ x: number; y: number }> {
-  await page.evaluate(() => { window.holdClock?.(true) })
+  await page.evaluate(() => { window.holdClock(true) })
   await call()
   const at = await target.evaluate(async (element, frames) => {
     const { rubber } = window.room.engine
     for (let frame = 0; frame < frames; frame++) {
-      await window.stepClock?.()
+      await window.stepClock()
       if (!rubber.group.visible) continue
       const { left, top, width, height } = element.getBoundingClientRect()
       const [x, y] = [left + width / 2, top + height / 2]
@@ -32,4 +32,4 @@ export async function stopRubberOver(page: Page, target: Locator, call: () => Pr
   return at ?? { x: 0, y: 0 }
 }
 
-export const goOn = (page: Page) => page.evaluate(() => { window.holdClock?.(false) })
+export const goOn = (page: Page) => page.evaluate(() => { window.holdClock(false) })

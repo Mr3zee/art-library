@@ -336,22 +336,25 @@ test('the box "Other libraries" is only there with a domain, and one press chang
   await expect(box).toHaveCount(0)
 })
 
-test('a second press on the box "Other libraries" below the rubber writes its tick again', async ({ page }) => {
-  await openLedger(page, 'readers=3&domain=1')
-  await takeOut(page, 'reader2')
-  const box = card(page).getByRole('switch', { name: 'Other libraries' })
-  if (await box.getAttribute('aria-checked') === 'false') await box.click()
-  await rest(page)
-  await expect(box).toHaveAttribute('aria-checked', 'true')
-  // The rubber takes away only the tick, and the words of the switch are far longer.
-  const { x, y } = await stopRubberOver(page, box.locator('.ink-square'), () => box.click())
-  expect(await page.locator('.ledger-card-words').evaluate((words) => words.style.mask), 'the rubber hides the words below it').toContain('rubber')
-  await page.mouse.click(x, y)
-  await goOn(page)
-  await expect(box).toHaveAttribute('aria-checked', 'true')
-  await rest(page)
-  await expect(card(page).locator('[data-written="true"]')).toHaveCount(1)
-  await expect(page.locator('mask[id^="rubber"]')).toHaveCount(0)
+test.describe('with a clock that the test holds', () => {
+  test.use({ clock: 'counted' })
+  test('a second press on the box "Other libraries" below the rubber writes its tick again', async ({ page }) => {
+    await openLedger(page, 'readers=3&domain=1')
+    await takeOut(page, 'reader2')
+    const box = card(page).getByRole('switch', { name: 'Other libraries' })
+    if (await box.getAttribute('aria-checked') === 'false') await box.click()
+    await rest(page)
+    await expect(box).toHaveAttribute('aria-checked', 'true')
+    // The rubber takes away only the tick, and the words of the switch are far longer.
+    const { x, y } = await stopRubberOver(page, box.locator('.ink-square'), () => box.click())
+    expect(await page.locator('.ledger-card-words').evaluate((words) => words.style.mask), 'the rubber hides the words below it').toContain('rubber')
+    await page.mouse.click(x, y)
+    await goOn(page)
+    await expect(box).toHaveAttribute('aria-checked', 'true')
+    await rest(page)
+    await expect(card(page).locator('[data-written="true"]')).toHaveCount(1)
+    await expect(page.locator('mask[id^="rubber"]')).toHaveCount(0)
+  })
 })
 
 /** The sheet of the envelope with the link for a new password. */
