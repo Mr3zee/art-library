@@ -1,4 +1,4 @@
-import { Box3, CylinderGeometry, ExtrudeGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three'
+import { Box3, CylinderGeometry, ExtrudeGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial, type ShaderMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import colors from '../../design/ways.colors.json' with { type: 'json' }
 import { playSound } from '../../sound/player.ts'
@@ -30,6 +30,11 @@ const TAPE = { ground: colors.enamel, ink: colors.ink }
  * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back, see `turnedPlace`.
  */
 const NEAR = { scale: 0.75, z: 78, down: 12, turnFrom: 0.3 }
+/**
+ * The soft dark patch on the wall is the shadow of the sign beside it. It gets wider by this part, and paler, while the sign leaves the wall. In front of
+ * the reader, the sign is too far away for it.
+ */
+const SHADE_GROWS = 0.6
 /** The least space above the picture rail. */
 const ABOVE_RAIL_MM = 21
 const DEPTH = 3
@@ -61,6 +66,13 @@ function addWires(brass: SolidBuilder) {
     for (let turn = 0; turn < 4; turn++) brass.add(new TorusGeometry(WIRE.radius, WIRE.radius * 0.6, 8, 16).rotateX(Math.PI / 2), at(x, top + 2 * WIRE.eye + 0.9 + turn, WIRE.z))
     brass.add(new CylinderGeometry(WIRE.radius, WIRE.radius, WIRE.length, 10), at(x, top + 2 * WIRE.eye + WIRE.length / 2, WIRE.z))
   }
+}
+
+const strengthOf = (material: ShaderMaterial): { value: number } => material.uniforms['uStrength'] as { value: number }
+
+/** @param share the part of the full strength */
+function setStrength(own: ShaderMaterial, full: ShaderMaterial, share: number) {
+  strengthOf(own).value = strengthOf(full).value * share
 }
 
 /** Why the reader can't leave the room now. */
@@ -107,6 +119,8 @@ interface Sign {
   plate: Mesh
   wires: Mesh
   reason: StayReason | null
+  /** Its shadow on the wall, with a material of its own, because each sign has another distance from the wall. */
+  shade: Mesh<PlaneGeometry, ShaderMaterial>
   /** The place on X where the reader reads its back. */
   turnedX: number
   /** The sign on the wall. It turns. */
@@ -166,7 +180,7 @@ export class WaySigns implements Body {
     const gone = before.filter((sign) => !this.signs.includes(sign))
     for (const sign of gone) sign.near.aim(0)
     this.leaving.push(...gone)
-    if (!viewTop) for (const sign of this.leaving.splice(0)) this.remove(sign.carrier)
+    if (!viewTop) for (const sign of this.leaving.splice(0)) this.takeAway(sign)
     for (const sign of this.columnSigns.splice(0)) this.remove(sign)
     this.columnSigns = this.signs.map(({ side }) => this.buildColumnSign(side))
     if (this.columnSigns.length > 0) this.group.add(...this.columnSigns)
@@ -179,6 +193,11 @@ export class WaySigns implements Body {
     part.removeFromParent()
     part.traverse((object) => { if (object instanceof Mesh) (object as Mesh).geometry.dispose() })
     if (this.hangers.children.length === 0) this.hangers.removeFromParent()
+  }
+
+  private takeAway({ carrier, shade }: Sign) {
+    this.remove(carrier)
+    shade.material.dispose()
   }
 
   private hang(side: Side, to: string, comesDown: boolean): Sign {
@@ -206,7 +225,7 @@ export class WaySigns implements Body {
     wires.position.copy(rest)
     plate.visible = wires.visible = false
     // The dark place on the wall below and beside the sign.
-    const shade = new Mesh(new PlaneGeometry(width + 34, height + 30).translate(-2, -4, 0.5), this.materials.shade)
+    const shade = new Mesh(new PlaneGeometry(width + 34, height + 30).translate(-2, -4, 0.5), this.materials.shade.clone())
     shade.position.copy(rest)
     carrier.add(board, shade, wires)
     // The first step of the motion knows the edge of the view, and then the sign is above it.
@@ -216,7 +235,7 @@ export class WaySigns implements Body {
     const box = new Box3(new Vector3(-width / 2 - 6, -height / 2 - 8, 0), new Vector3(width / 2 + 6, height / 2 + 8, 8)).translate(rest)
     const onHover = (isHovered: boolean) => { if (isHovered) this.onWanted(side) }
     return {
-      side, to, carrier, board, face, hung, plate, wires, rest, turnedX: turnedPlace(room, side, rest.x, (width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z), near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
+      side, to, carrier, board, face, hung, plate, wires, shade, rest, turnedX: turnedPlace(room, side, rest.x, (width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z), near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
       lift: new SoftSpring(comesDown ? 1 : 0, 0.0005, tokens['motion.note'], WIRE.takeMs), sway: new Spring(0, 0.0002, tokens['motion.swing']),
     }
   }
@@ -229,7 +248,7 @@ export class WaySigns implements Body {
       lift.aim(1)
       if (lift.isAtRest) {
         this.leaving.splice(this.leaving.indexOf(sign), 1)
-        this.remove(carrier)
+        this.takeAway(sign)
         return false
       }
     } else {
@@ -385,7 +404,7 @@ export class WaySigns implements Body {
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
     for (const sign of [...this.leaving, ...this.signs]) {
-      const { near, board, rest, side, turnedX } = sign
+      const { near, board, rest, side, turnedX, shade } = sign
       isMoving = near.step(seconds) || isMoving
       if (near.isAtRest && near.value === 0) sign.reason = null
       isMoving = this.carry(sign, seconds) || isMoving
@@ -395,6 +414,11 @@ export class WaySigns implements Body {
       sign.plate.visible = sign.wires.visible = isOffWires
       board.position.set(rest.x + (turnedX - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
       board.scale.setScalar(1 + NEAR.scale * value)
+      const away = MathUtils.clamp(value, 0, 1)
+      shade.position.set(board.position.x, board.position.y, rest.z)
+      shade.scale.set(1 + SHADE_GROWS * away, 1 + SHADE_GROWS * away, 1)
+      setStrength(shade.material, this.materials.shade, (1 - away) ** 2)
+      shade.visible = away < 1
       board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
       // Both signs of a side have the same lamp, and the reader sees only one of them.
       if (!this.signs.includes(sign) && this.signs.some((other) => other.side === side && other.lift.value < 1)) continue
@@ -411,6 +435,7 @@ export class WaySigns implements Body {
     this.takePapersOff()
     clearTimeout(this.timer)
     this.motor.stop(this.step)
+    for (const { shade } of [...this.signs, ...this.leaving]) shade.material.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
