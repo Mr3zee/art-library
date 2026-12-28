@@ -290,6 +290,8 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun delete(accountId: String) = call("delete") { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = call("createPasswordLink") { api.createPasswordLink(accountId) }
         override suspend fun cancelPasswordLink(accountId: String) = call("cancelPasswordLink") { api.cancelPasswordLink(accountId) }
+        override suspend fun getInvites() = call("getOpenInvites") { api.getInvites() }
+        override suspend fun cancelInvite(inviteId: String) = call("cancelInvite") { api.cancelInvite(inviteId) }
         override suspend fun setRegistrationMode(mode: RegistrationMode) = call("setRegistrationMode") { api.setRegistrationMode(mode) }
     }
 }

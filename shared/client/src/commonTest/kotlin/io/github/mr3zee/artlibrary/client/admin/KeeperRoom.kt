@@ -77,7 +77,7 @@ internal class KeeperRoom(private val scope: TestScope, domain: String?) {
     }
 
     /** Everything that the store has. */
-    fun allStates(): List<Any?> = listOf(store.accounts, store.contacts, store.settings, store.instance).map { it.state.value }
+    fun allStates(): List<Any?> = listOf(store.accounts, store.contacts, store.settings, store.invites, store.instance).map { it.state.value }
 
     fun <VM : ViewModel<*>> VM.start(): VM = apply {
         models += this
@@ -85,6 +85,7 @@ internal class KeeperRoom(private val scope: TestScope, domain: String?) {
     }
 
     fun readers() = ReadersViewModel(store, testDispatcher).start()
+    fun invites() = OpenInvitesViewModel(store, testDispatcher).start()
     fun links() = PasswordLinkViewModel(store, testDispatcher).start()
     fun box() = SignalBoxViewModel(store, testDispatcher).start()
     fun sign() = NewReadersViewModel(store, testDispatcher).start()

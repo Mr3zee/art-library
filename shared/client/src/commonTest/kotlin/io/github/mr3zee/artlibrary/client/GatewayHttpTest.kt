@@ -400,6 +400,7 @@ class GatewayHttpTest {
                 path.endsWith("/password-link") && request.method == HttpMethod.Post && "admin" in path ->
                     """{"link":"l","expiresAt":"2026-12-24T10:00:00Z"}"""
 
+                "admin/invites" in path -> """{"invites":[]}"""
                 else -> """{"accounts":[]}"""
             }
             if (path.endsWith("auth/password-link")) respond("", HttpStatusCode.NoContent) else respond(body, HttpStatusCode.OK, jsonHeaders)
@@ -411,6 +412,8 @@ class GatewayHttpTest {
             delete("a/b")
             createPasswordLink("a/b")
             cancelPasswordLink("a/b")
+            getInvites()
+            cancelInvite("a/b")
         }
         gateway.auth.usePasswordLink(UsePasswordLinkRequest("c", "p"))
         gateway.auth.removePasswordLetter()
@@ -418,6 +421,7 @@ class GatewayHttpTest {
             listOf(
                 "GET admin/accounts ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
                 "POST admin/accounts/a%2Fb/password-link ", "DELETE admin/accounts/a%2Fb/password-link ",
+                "GET admin/invites ", "DELETE admin/invites/a%2Fb ",
                 """POST auth/password-link {"code":"c","newPassword":"p"}""", "DELETE auth/password-letter ",
             ),
             engine.requestHistory.map {

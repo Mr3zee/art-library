@@ -271,6 +271,8 @@ internal class WatchedGateway(
         override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }
         override suspend fun cancelPasswordLink(accountId: String) = watch { api.cancelPasswordLink(accountId) }
+        override suspend fun getInvites() = watch { api.getInvites() }
+        override suspend fun cancelInvite(inviteId: String) = watch { api.cancelInvite(inviteId) }
         override suspend fun setRegistrationMode(mode: RegistrationMode) = watch { api.setRegistrationMode(mode) }
     }
 }

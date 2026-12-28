@@ -89,6 +89,8 @@ import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CancelInviteRequest
+import io.github.mr3zee.artlibrary.library.v1.CancelInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.Cart
@@ -153,6 +155,9 @@ import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesRequest
+import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesResponse
+import io.github.mr3zee.artlibrary.library.v1.OpenInvite
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
@@ -385,6 +390,26 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             checkAccount(message.administratorId)
             val _ = api.setRegistrationMode(ApiRegistrationMode.valueOf(message.registrationMode.toString()))
             SetRegistrationModeResponse {}
+        }
+
+        override suspend fun listOpenInvites(message: ListOpenInvitesRequest) = call {
+            checkAccount(message.administratorId)
+            val open = api.getInvites().invites
+            ListOpenInvitesResponse {
+                invites = open.map { invite ->
+                    OpenInvite {
+                        id = invite.id
+                        expiresAt = invite.expiresAt.toTimestamp()
+                        invite.createdBy?.let { createdBy = it }
+                    }
+                }
+            }
+        }
+
+        override suspend fun cancelInvite(message: CancelInviteRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.cancelInvite(message.inviteId)
+            CancelInviteResponse {}
         }
 
         override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest) = call {

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.admin
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
+import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
 import io.github.mr3zee.artlibrary.api.admin.SetAccountStateRequest
 import io.github.mr3zee.artlibrary.api.admin.SetRegistrationModeRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
@@ -23,6 +24,10 @@ internal class HttpAccountAdminApi(private val http: GatewayHttp) : AccountAdmin
 
     override suspend fun cancelPasswordLink(accountId: String): ManagedAccountList = http.delete("${path(accountId)}/password-link")
 
+    override suspend fun getInvites(): OpenInviteList = http.get(INVITES)
+
+    override suspend fun cancelInvite(inviteId: String): OpenInviteList = http.delete("$INVITES/${pathPart(inviteId)}")
+
     override suspend fun setRegistrationMode(mode: RegistrationMode): InstanceInfo =
         http.put("admin/registration") { jsonBody(SetRegistrationModeRequest(mode)) }
 
@@ -30,5 +35,6 @@ internal class HttpAccountAdminApi(private val http: GatewayHttp) : AccountAdmin
 
     private companion object {
         const val PATH = "admin/accounts"
+        const val INVITES = "admin/invites"
     }
 }

@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
+import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 
@@ -28,6 +29,12 @@ interface AccountAdminApi {
 
     /** Without an open link, it changes nothing. */
     suspend fun cancelPasswordLink(accountId: String): ManagedAccountList
+
+    /** The invites for new accounts that somebody can still use, of all administrators. It has no code. */
+    suspend fun getInvites(): OpenInviteList
+
+    /** From now on, nobody can register with its code. Fails with [ApiErrorCode.NOT_FOUND] for an invite that isn't open any more. */
+    suspend fun cancelInvite(inviteId: String): OpenInviteList
 
     /** Sets who can register, from now on. The accounts and the open invites stay as they are. */
     suspend fun setRegistrationMode(mode: RegistrationMode): InstanceInfo

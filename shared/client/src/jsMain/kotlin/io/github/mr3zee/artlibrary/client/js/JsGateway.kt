@@ -244,6 +244,18 @@ fun failReaders(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isReadersFailing = isFailing
 }
 
+/** Adds open invites for new readers. Only a gateway of [createInMemoryGateway] with a session can do it. */
+@JsExport
+fun addInvites(gateway: JsGateway, count: Int) {
+    (gateway.api as? InMemoryGateway)?.addInvites(count)
+}
+
+/** Somebody uses each open invite, and this page doesn't know it yet. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun useInvitesElsewhere(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.useInvitesElsewhere()
+}
+
 /**
  * Another administrator changes an account, and this page doesn't know it yet. Only a gateway of [createInMemoryGateway] can do it.
  *

@@ -195,6 +195,11 @@ class HttpConformanceTest {
         assertEquals(links.first.expiresAt, links.second.expiresAt)
         same { accounts.getAccounts() }
         same { accounts.cancelPasswordLink(bob) }
+        same { auth.createInvite() }
+        val invite = same { accounts.getInvites() }.invites.single()
+        assertEquals("ann", invite.createdBy)
+        assertEquals(0, same { accounts.cancelInvite(invite.id) }.invites.size)
+        sameError(404, ApiErrorCode.NOT_FOUND) { accounts.cancelInvite(invite.id) }
         val codes = each { PasswordLink.parse(accounts.createPasswordLink(bob).link).valueOrNull()!!.code }
         val oneCode = codes.toList().iterator()
         same { auth.usePasswordLink(UsePasswordLinkRequest(oneCode.next(), "new-password")) }
@@ -475,6 +480,8 @@ class HttpConformanceTest {
             { accounts.delete("no") },
             { accounts.createPasswordLink("no") },
             { accounts.cancelPasswordLink("no") },
+            { accounts.getInvites() },
+            { accounts.cancelInvite("no") },
             { library.getLibrary() },
             { library.addItem("no", target) },
             { library.moveItem("no", target) },

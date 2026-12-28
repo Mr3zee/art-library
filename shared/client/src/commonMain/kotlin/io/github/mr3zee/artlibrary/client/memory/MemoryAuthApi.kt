@@ -80,8 +80,9 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
         if (session.account.role != AccountRole.ADMINISTRATOR) {
             fail(403, ApiErrorCode.FORBIDDEN, "Only an administrator can create an invite.")
         }
-        val invite = Invite("INVITE${state.nextNumber()}", expiresAt = state.clock.now() + 7.days)
-        state.invites[invite.code] = StoredInvite(session, invite.expiresAt)
+        val number = state.nextNumber()
+        val invite = Invite("INVITE$number", expiresAt = state.clock.now() + 7.days)
+        state.invites[invite.code] = StoredInvite("invite-$number", session, invite.expiresAt)
         invite
     }
 

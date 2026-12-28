@@ -218,7 +218,8 @@ class SessionStore(
         api.auth.changePassword(request)
     }
 
-    internal suspend fun createInvite(): Invite = api.auth.createInvite()
+    /** The ledger asks for the open invites again when it opens. */
+    internal suspend fun createInvite(): Invite = api.auth.createInvite().also { administration.invites.clear() }
 
     private fun enter(account: Account) {
         val current = state.value.phase

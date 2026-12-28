@@ -16,12 +16,14 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.PasswordLink
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -102,6 +104,8 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
             { accounts.delete(cat) },
             { accounts.createPasswordLink(cat) },
             { accounts.cancelPasswordLink(cat) },
+            { accounts.getInvites() },
+            { accounts.cancelInvite("wrong") },
         )
         for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call = call)
         auth.logout()
@@ -215,6 +219,30 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         signIn("ann")
         accounts.setRegistrationMode(RegistrationMode.OPEN)
         register("eve")
+    }
+
+    @Test
+    fun aCanceledInviteAdmitsNobody() = test {
+        suspend fun register(name: String, code: String) = auth.register(RegisterRequest(name, PASSWORD, name, code))
+
+        accounts.setRegistrationMode(RegistrationMode.INVITE)
+        val first = auth.createInvite()
+        clock.advance(1.seconds)
+        val second = auth.createInvite()
+        val open = accounts.getInvites().invites
+        assertEquals(listOf(first.expiresAt to "ann", second.expiresAt to "ann"), open.map { it.expiresAt to it.createdBy })
+
+        assertEquals(open.drop(1), accounts.cancelInvite(open.first().id).invites)
+        assertError(404, ApiErrorCode.NOT_FOUND) { accounts.cancelInvite(open.first().id) }
+        val refusals = listOf(first.code, "unknown").map { assertFailsWith<GatewayException> { register("dan", it) } }
+        assertEquals(setOf(404 to ApiErrorCode.INVALID_INVITE), refusals.map { it.status to it.error?.code }.toSet())
+        assertEquals(refusals.first().error, refusals.last().error)
+
+        // The other invite still works, one time.
+        register("dan", second.code)
+        signIn("ann")
+        assertEquals(emptyList(), accounts.getInvites().invites)
+        assertError(404, ApiErrorCode.NOT_FOUND) { accounts.cancelInvite(open.last().id) }
     }
 
     /** Signs in `ann`, and waits until each service deleted the data. */

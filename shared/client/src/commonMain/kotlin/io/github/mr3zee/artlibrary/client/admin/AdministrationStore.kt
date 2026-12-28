@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.admin
 
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
+import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
@@ -56,6 +57,9 @@ class AdministrationStore internal constructor(
     val contacts: Part<List<AccountFederation>> = Part { api.federation.getAccounts() }
     val settings: Part<FederationSettings> = Part { api.federation.getSettings() }
 
+    /** The invites for new accounts that somebody can still use. They have no code. */
+    val invites: Part<OpenInviteList> = Part { api.accounts.getInvites() }
+
     /** Everybody can read it. It is a part because the administrator changes its registration mode. */
     val instance: Part<InstanceInfo> = Part(onInstance) { api.auth.instance() }
 
@@ -93,7 +97,7 @@ class AdministrationStore internal constructor(
     /** When this function returns, neither the store nor a view model has data of the administration. */
     private fun clear() {
         visit++
-        for (part in listOf(accounts, contacts, settings, instance)) part.clear()
+        for (part in listOf(accounts, contacts, settings, invites, instance)) part.clear()
         for (viewer in viewers) viewer.forget()
     }
 

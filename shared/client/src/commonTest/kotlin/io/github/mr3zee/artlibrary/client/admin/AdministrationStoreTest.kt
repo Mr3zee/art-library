@@ -15,18 +15,21 @@ import kotlin.test.assertTrue
 /** The store and the view models when the reader or the role changes. */
 class AdministrationStoreTest {
     private val empty: List<Any?> = listOf(
-        ReadersState(), PasswordLinkState(), SignalBoxState(), KeyCabinetState(), NewReadersState(), BrassKeyState(),
-        Answer<Any>(), Answer<Any>(), Answer<Any>(), Answer<Any>(),
+        ReadersState(), PasswordLinkState(), SignalBoxState(), KeyCabinetState(), NewReadersState(), BrassKeyState(), OpenInvitesState(),
+        Answer<Any>(), Answer<Any>(), Answer<Any>(), Answer<Any>(), Answer<Any>(),
     )
 
-    /** Fills everything: a first motion in each object, results of the self-test, and an open link. */
-    private fun fill(room: KeeperRoom): () -> List<Any?> {
+    /** Fills everything: a first motion in each object, an open invite, results of the self-test, and an open link. */
+    private suspend fun fill(room: KeeperRoom): () -> List<Any?> {
         val readers = room.readers()
         val links = room.links()
         val box = room.box()
         val cabinet = room.cabinet()
         val sign = room.sign()
         val key = room.key()
+        room.server.auth.createInvite()
+        val invites = room.invites()
+        invites.offerCancel(invites.state.value.slips.orEmpty().single().id)
         sign.offer(RegistrationMode.CLOSED)
         readers.act(room.id("cat"), ReaderAction.TURN_OFF)
         box.runTest()
@@ -34,7 +37,8 @@ class AdministrationStoreTest {
         cabinet.offer(KeyAction.REPLACE)
         links.offerLink(room.id("bob"))
         links.confirm()
-        val states: () -> List<Any?> = { listOf<AdministrationViewModel<*>>(readers, links, box, cabinet, sign, key).map { it.state.value } + room.allStates() }
+        val states: () -> List<Any?> = { listOf<AdministrationViewModel<*>>(readers, links, box, cabinet, sign, key, invites).map { it.state.value } + room.allStates() }
+        assertEquals(empty.size, states().size)
         for ((state, nothing) in states() zip empty) assertTrue(state != nothing)
         return states
     }
@@ -134,14 +138,16 @@ class AdministrationStoreTest {
     /** The answers belong to the last reader. */
     @Test
     fun anAnswerAfterTheSignOutGoesToNobody() = keeperTest { room ->
-        val gates = listOf("getAccounts", "getContacts", "getSettings", "instance").map(room.api::stop)
+        val gates = listOf("getAccounts", "getContacts", "getSettings", "getOpenInvites", "instance").map(room.api::stop)
         val readers = room.readers()
-        assertTrue(readers.state.value.isLoading)
+        val invites = room.invites()
+        assertTrue(readers.state.value.isLoading && invites.state.value.isLoading)
         room.signOut()
         room.signIn("bob")
         for (gate in gates) gate.complete(Unit)
         assertEquals(ReadersState(), readers.state.value)
-        assertEquals(empty.takeLast(4), room.allStates())
+        assertEquals(OpenInvitesState(), invites.state.value)
+        assertEquals(empty.takeLast(5), room.allStates())
     }
 
     /** The second change waits for the first one, and the reader changes in between. */

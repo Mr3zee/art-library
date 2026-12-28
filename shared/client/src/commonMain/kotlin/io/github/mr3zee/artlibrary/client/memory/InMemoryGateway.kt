@@ -22,6 +22,8 @@ import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.Wing
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlinx.coroutines.delay
@@ -156,6 +158,18 @@ class InMemoryGateway(
 
     /** The list of all readers for the administrator fails with the HTTP status 503. For tests of the UI. */
     var isReadersFailing: Boolean = false
+
+    /** Open invites of this session. Each one ends an hour after the one before. For the demo and for tests of the UI. */
+    fun addInvites(count: Int) {
+        val session = state.session()
+        repeat(count) {
+            val number = state.nextNumber()
+            state.invites["INVITE$number"] = StoredInvite("invite-$number", session, state.clock.now() + 6.days + it.hours)
+        }
+    }
+
+    /** Somebody uses each open invite. This session doesn't know it yet. For tests of the UI. */
+    fun useInvitesElsewhere() = state.invites.clear()
 
     /** Another administrator changes an account, or deletes it with `null`. For tests of the UI. */
     fun changeAccountElsewhere(userName: String, to: AccountState?) = memoryAccounts.changeElsewhere(userName, to)

@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
+import io.github.mr3zee.artlibrary.api.admin.OpenInvite
+import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
@@ -49,8 +51,6 @@ internal class MemoryAccountAdminApi(
 
     override suspend fun delete(accountId: String): ManagedAccountList = change(accountId) { account ->
         if (!account.isOff) conflict(ApiErrorCode.CONFLICT, "This account isn't off. Turn it off first.", ApiErrorReason.ACCOUNT_IS_ACTIVE)
-        friends.deleteAccount(account)
-        state.accounts.remove(account.account.userName)
         remove(account)
         list()
     }
@@ -62,6 +62,8 @@ internal class MemoryAccountAdminApi(
 
     private fun remove(account: MemoryAccount) {
         val accountId = account.account.id
+        friends.deleteAccount(account)
+        state.accounts.remove(account.account.userName)
         state.reservedNames += account.account.userName
         state.invites.values.removeAll { it.createdBy == account }
         val used = state.accounts.values.flatMap { it.wings }.flatMap { it.library.items }.map { it.recordId }.toSet()
@@ -85,6 +87,23 @@ internal class MemoryAccountAdminApi(
     override suspend fun cancelPasswordLink(accountId: String): ManagedAccountList = change(accountId) {
         it.passwordLink = null
         list()
+    }
+
+    override suspend fun getInvites(): OpenInviteList = administrator {
+        if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The invites don't answer.")
+        openInvites()
+    }
+
+    override suspend fun cancelInvite(inviteId: String): OpenInviteList = administrator {
+        if (openInvites().invites.none { it.id == inviteId }) notFound("This invite isn't open any more.")
+        state.invites.values.removeAll { it.id == inviteId }
+        openInvites()
+    }
+
+    private fun openInvites(): OpenInviteList {
+        val now = state.clock.now()
+        val open = state.invites.values.filter { now < it.expiresAt }.sortedBy { it.expiresAt }
+        return OpenInviteList(open.map { OpenInvite(it.id, it.expiresAt, it.createdBy.account.userName) })
     }
 
     override suspend fun setRegistrationMode(mode: RegistrationMode): InstanceInfo = administrator {

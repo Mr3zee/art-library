@@ -165,7 +165,7 @@ internal class LineNumbers(val read: Int?, val line: Int)
 internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null, val createdAt: Instant? = null)
 
 /** An invite for the instance. It has no effect while the account of [createdBy] is off. */
-internal class StoredInvite(val createdBy: MemoryAccount, val expiresAt: Instant)
+internal class StoredInvite(val id: String, val createdBy: MemoryAccount, val expiresAt: Instant)
 
 /** The database of a real instance stores microseconds. */
 internal fun Instant.withoutNanos(): Instant = Instant.fromEpochSeconds(epochSeconds, nanosecondsOfSecond / 1_000 * 1_000)
