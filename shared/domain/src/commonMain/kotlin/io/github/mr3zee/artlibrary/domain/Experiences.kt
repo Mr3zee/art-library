@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.domain
 
+import kotlin.math.roundToInt
+
 object ExperienceLimits {
     /** 100,000 hours. */
     val MINUTES = 0..6_000_000
@@ -30,6 +32,9 @@ enum class ItemFact(private vararg val kinds: ItemKind) {
 
     /** The part of the picture on the lid of a can. */
     POSTER_CROP(ItemKind.FILM, ItemKind.SERIES),
+
+    /** The part of the picture on the front of a standing case. */
+    FRONT_CROP(ItemKind.SERIES),
     ;
 
     fun isOf(kind: ItemKind): Boolean = kind in kinds
@@ -60,6 +65,30 @@ data class CoverCrop(val left: Int, val top: Int, val height: Int)
 
 const val COVER_CROP_UNITS = 10_000
 
+/** The part on a lid and on a front is at least a third of the picture (P-260). A spine has no such limit: the one of a lying game is much lower. */
+val CHOSEN_CROP_SIZE = 3_333..COVER_CROP_UNITS
+
+/**
+ * The part of a picture on the front of a standing case (P-259). The front has another shape for each number of seasons, so no rectangle fits all of them.
+ *
+ * @property middleX the middle of the part, in units of 1/10,000 of the width of the picture
+ * @property middleY the same for the height
+ * @property size how much of the largest part with the shape of the front it is, in units of 1/10,000
+ */
+data class FrontCrop(val middleX: Int, val middleY: Int, val size: Int)
+
+fun validateFrontCrop(crop: FrontCrop): Validation<FrontCrop> = checked {
+    number(ValueName.CROP, crop.middleX, 0..COVER_CROP_UNITS)
+    number(ValueName.CROP, crop.middleY, 0..COVER_CROP_UNITS)
+    number(ValueName.CROP_SIZE, crop.size, CHOSEN_CROP_SIZE)
+    crop
+}
+
+fun validatePosterCrop(crop: CoverCrop): Validation<CoverCrop> = checked {
+    number(ValueName.CROP_SIZE, validateCoverCrop(crop).orStop().height, CHOSEN_CROP_SIZE)
+    crop
+}
+
 fun validateCoverCrop(crop: CoverCrop): Validation<CoverCrop> = checked {
     number(ValueName.CROP, crop.left, 0..COVER_CROP_UNITS)
     number(ValueName.CROP, crop.top, 0..COVER_CROP_UNITS)
@@ -74,9 +103,16 @@ fun validateCoverCrop(crop: CoverCrop): Validation<CoverCrop> = checked {
  * @property standing on the spine of a standing item
  * @property lying on the spine of a lying item
  * @property poster on the lid of a can, see [ItemFact.POSTER_CROP]
+ * @property front on the front of a standing case, see [ItemFact.FRONT_CROP]. Use [frontOn], because the front follows the poster.
  */
-data class CoverCrops(val coverKey: String, val standing: CoverCrop? = null, val lying: CoverCrop? = null, val poster: CoverCrop? = null) {
-    val isEmpty: Boolean get() = standing == null && lying == null && poster == null
+data class CoverCrops(
+    val coverKey: String,
+    val standing: CoverCrop? = null,
+    val lying: CoverCrop? = null,
+    val poster: CoverCrop? = null,
+    val front: FrontCrop? = null,
+) {
+    val isEmpty: Boolean get() = standing == null && lying == null && poster == null && front == null
 }
 
 const val COVER_KEY_MAX_LENGTH = 100
@@ -89,7 +125,9 @@ fun validateCoverCrops(crops: CoverCrops): Validation<CoverCrops> = checked {
         !crops.coverKey.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' } -> stop(ValidationError.WRONG_CHARACTER, ValueName.CROP)
         crops.isEmpty -> stop(ValidationError.TOO_SHORT, ValueName.CROP)
     }
-    listOfNotNull(crops.standing, crops.lying, crops.poster).forEach { validateCoverCrop(it).orStop() }
+    listOfNotNull(crops.standing, crops.lying).forEach { validateCoverCrop(it).orStop() }
+    crops.poster?.let { validatePosterCrop(it).orStop() }
+    crops.front?.let { validateFrontCrop(it).orStop() }
     crops
 }
 
@@ -116,4 +154,32 @@ fun CoverCrop.partFor(coverRatio: Double, shapeRatio: Double): CoverPart {
         width = width,
         height = shown,
     )
+}
+
+/** Returns the rectangle of a picture for the front of a standing case. The parameters are the ones of [CoverCrop.partFor]. */
+fun FrontCrop.partFor(coverRatio: Double, shapeRatio: Double): CoverPart {
+    val widthOfHeight = shapeRatio / coverRatio
+    val shown = size.toDouble() / COVER_CROP_UNITS
+    val width = shown * minOf(widthOfHeight, 1.0)
+    val height = shown * minOf(1 / widthOfHeight, 1.0)
+    return CoverPart(
+        left = (middleX.toDouble() / COVER_CROP_UNITS - width / 2).coerceIn(0.0, 1 - width),
+        top = (middleY.toDouble() / COVER_CROP_UNITS - height / 2).coerceIn(0.0, 1 - height),
+        width = width,
+        height = height,
+    )
+}
+
+/** The label on the lid of a can: its width divided by its height. */
+const val LID_LABEL_RATIO = 2.0 / 3
+
+/**
+ * The part on the front of a standing case. The front follows the poster until the user moves it (P-259): then it has the middle of the poster's part.
+ *
+ * @param coverRatio the width of the picture divided by its height
+ * @return `null` when the user chose none of the two parts. Then the front keeps the part that the room chooses (P-252).
+ */
+fun CoverCrops.frontOn(coverRatio: Double): FrontCrop? = front ?: poster?.partFor(coverRatio, LID_LABEL_RATIO)?.let {
+    fun units(value: Double) = (value * COVER_CROP_UNITS).roundToInt()
+    FrontCrop(units(it.left + it.width / 2), units(it.top + it.height / 2), COVER_CROP_UNITS)
 }

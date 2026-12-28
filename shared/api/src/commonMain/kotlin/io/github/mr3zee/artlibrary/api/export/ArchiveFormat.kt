@@ -217,6 +217,7 @@ data class ArchiveSeasonProgress(
  * @property standing on the spine of a standing item
  * @property lying on the spine of a lying item
  * @property poster only for a film and a series: on the lid of the can
+ * @property front only for a series: on the front of a standing case. Without it, the front follows [poster].
  */
 @Serializable
 data class ArchiveCrops(
@@ -224,7 +225,12 @@ data class ArchiveCrops(
     val standing: ArchiveCrop? = null,
     val lying: ArchiveCrop? = null,
     val poster: ArchiveCrop? = null,
+    val front: ArchiveFrontCrop? = null,
 )
+
+/** The middle of the part, in units of 1/10,000 of the cover. The size is in units of 1/10,000 of the largest part with the shape of the front. */
+@Serializable
+data class ArchiveFrontCrop(val middleX: Int, val middleY: Int, val size: Int)
 
 /** One part, in units of 1/10,000 of the cover. */
 @Serializable

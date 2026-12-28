@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.records.toApi
 import io.github.mr3zee.artlibrary.api.records.toDomain
 import io.github.mr3zee.artlibrary.domain.CoverCrop as DomainCrop
 import io.github.mr3zee.artlibrary.domain.CoverCrops as DomainCrops
+import io.github.mr3zee.artlibrary.domain.FrontCrop as DomainFrontCrop
 import io.github.mr3zee.artlibrary.domain.Copies as DomainCopies
 import io.github.mr3zee.artlibrary.domain.ExperienceLimits
 import io.github.mr3zee.artlibrary.domain.GameCopy as DomainGameCopy
@@ -58,6 +59,10 @@ sealed interface Holding {
 @Serializable
 data class CoverCrop(val left: Int, val top: Int, val height: Int)
 
+/** The part on the front of a standing case, as [DomainFrontCrop]: its middle and its size. */
+@Serializable
+data class FrontCrop(val middleX: Int, val middleY: Int, val size: Int)
+
 /**
  * The parts of one picture that an item shows. `null`: the user chose no part for this place.
  *
@@ -65,9 +70,16 @@ data class CoverCrop(val left: Int, val top: Int, val height: Int)
  * @property standing on the spine of a standing item
  * @property lying on the spine of a lying item
  * @property poster only for a film and a series: on the lid of the can
+ * @property front only for a series: on the front of a standing case. `null`: the front follows [poster].
  */
 @Serializable
-data class CoverCrops(val coverKey: String, val standing: CoverCrop? = null, val lying: CoverCrop? = null, val poster: CoverCrop? = null)
+data class CoverCrops(
+    val coverKey: String,
+    val standing: CoverCrop? = null,
+    val lying: CoverCrop? = null,
+    val poster: CoverCrop? = null,
+    val front: FrontCrop? = null,
+)
 
 /**
  * All copies of an item.
@@ -143,6 +155,10 @@ fun CoverCrop.toDomain() = DomainCrop(left, top, height)
 
 fun DomainCrop.toApi() = CoverCrop(left, top, height)
 
-fun CoverCrops.toDomain() = DomainCrops(coverKey, standing?.toDomain(), lying?.toDomain(), poster?.toDomain())
+fun FrontCrop.toDomain() = DomainFrontCrop(middleX, middleY, size)
 
-fun DomainCrops.toApi() = CoverCrops(coverKey, standing?.toApi(), lying?.toApi(), poster?.toApi())
+fun DomainFrontCrop.toApi() = FrontCrop(middleX, middleY, size)
+
+fun CoverCrops.toDomain() = DomainCrops(coverKey, standing?.toDomain(), lying?.toDomain(), poster?.toDomain(), front?.toDomain())
+
+fun DomainCrops.toApi() = CoverCrops(coverKey, standing?.toApi(), lying?.toApi(), poster?.toApi(), front?.toApi())

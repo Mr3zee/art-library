@@ -324,6 +324,7 @@ internal class MemoryLibraryApi(
         val item = session.library.item(itemId)
         item.checkNotInCrate()
         item.checkHas(ItemFact.POSTER_CROP, crops?.poster)
+        item.checkHas(ItemFact.FRONT_CROP, crops?.front)
         session.apply(MemoryChange(items = listOf(item.copy(coverCrops = crops))))
     }
 

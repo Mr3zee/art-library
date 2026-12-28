@@ -622,6 +622,15 @@ message CoverCrop {
   int32 height = 3;
 }
 
+// The part of a picture on the front of a standing case. The front has another shape for each number of seasons, so the part has no edges.
+message FrontCrop {
+  // The middle of the part, each from 0 to 10,000: units of 1/10,000 of the width and of the height of the picture.
+  int32 middle_x = 1;
+  int32 middle_y = 2;
+  // 3,333 to 10,000: units of 1/10,000 of the largest part with the shape of the front.
+  int32 size = 3;
+}
+
 // The parts of one picture. The catalog has the picture of an item, so this service can't know when it changes. A client shows the parts only while the
 // picture of the record has this key. At least one part is present.
 message CoverCrops {
@@ -630,8 +639,10 @@ message CoverCrops {
   // On the spine of a standing and of a lying item. Absent: the client chooses the part.
   optional CoverCrop standing = 2;
   optional CoverCrop lying = 3;
-  // Only for a film and a series: on the label of the lid, 2:3. Absent: the client chooses the part.
+  // Only for a film and a series: on the label of the lid, 2:3, with a `height` of at least 3,333. Absent: the client chooses the part.
   optional CoverCrop poster = 4;
+  // Only for a series: on the front of a standing case. Absent: the front follows `poster`, and without `poster` the client chooses the part.
+  optional FrontCrop front = 5;
 }
 
 enum CrossedOutKind {

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -94,6 +95,8 @@ private fun Holding.toArchive(): ArchiveCopy = when (this) {
 
 private fun SeasonProgress.toArchive() = ArchiveSeasonProgress(season, episodes, opinion?.toArchive(), privateNotes)
 
-private fun CoverCrops.toArchive() = ArchiveCrops(coverKey, standing?.toArchive(), lying?.toArchive(), poster?.toArchive())
+private fun CoverCrops.toArchive() = ArchiveCrops(coverKey, standing?.toArchive(), lying?.toArchive(), poster?.toArchive(), front?.toArchive())
+
+private fun FrontCrop.toArchive() = ArchiveFrontCrop(middleX, middleY, size)
 
 private fun CoverCrop.toArchive() = ArchiveCrop(left, top, height)

@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.Copies
 import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.FrontCrop
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -619,6 +620,8 @@ private fun UpdateBuilder<*>.setGameCopy(columns: GameCopyColumns, copy: GameCop
 }
 
 internal fun CoverCrop.toSql(): List<Short> = listOf(left.toShort(), top.toShort(), height.toShort())
+
+internal fun FrontCrop.toSql(): List<Short> = listOf(middleX.toShort(), middleY.toShort(), size.toShort())
 
 /** Only an item from the cart has no status, so a status without a shelf means that the shelf is gone. */
 private fun ResultRow.oldPlace(): Place? {

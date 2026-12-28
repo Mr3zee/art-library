@@ -354,11 +354,13 @@ class Libraries(
             val item = item(itemId)
             item.checkNotInCrate()
             item.checkHas(ItemFact.POSTER_CROP, crops?.poster)
+            item.checkHas(ItemFact.FRONT_CROP, crops?.front)
             updateItem(item.id) {
                 it[cropsCoverKey] = crops?.coverKey
                 it[standingCrop] = crops?.standing?.toSql()
                 it[lyingCrop] = crops?.lying?.toSql()
                 it[posterCrop] = crops?.poster?.toSql()
+                it[frontCrop] = crops?.front?.toSql()
             }
             changeOf(items = listOf(item.copy(coverCrops = crops)))
         }

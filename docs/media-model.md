@@ -275,7 +275,8 @@ changes many files and nothing else.
 | `total_minutes` | Game | The total that the user wrote. Empty: the total is the sum of the plays. Never on the cart. |
 | `tray` | All | The tray of the reading wheel, from 0 (P-235). Each item on the wishlist has one, and no other item. |
 | `standing_crop`, `lying_crop` | All | The part of the cover (P-141): left edge, upper edge, and height, in units of 1/10,000 of the cover |
-| `poster_crop` | Film, series | The same for the lid of a can |
+| `poster_crop` | Film, series | The same for the lid of a can. The height is at least a third (P-260). |
+| `front_crop` | Series | The part on the front of a standing case (P-259): the middle from the left and from the top, in units of 1/10,000 of the cover, and the size, from a third to the complete largest part. The front has another shape for each number of seasons, so the part has no edges. |
 | `crops_cover_key` | All | The key of the picture that the parts are for. It is there only together with a part. A new picture has another key, so it shows no old part. |
 | `built_in_status` | All | The seven names. `WAITING` only for a series, `ENDLESS` only for a game. |
 
@@ -585,7 +586,7 @@ The download has the name `art-library-<date>.zip`. No file name has a text of t
 | `copyOnShelf`, `copies` | `medium`, or `platform`, `case`, `store`, `ownPlatform` |
 | `seasons` | Series only: `season`, `episodes`, `notFinished`, `privateNotes` |
 | `totalMinutes` | Games only: the total that the reader wrote |
-| `coverCrops` | The parts of the picture with the key `cover`: `standing`, `lying`, and `poster`, each with `left`, `top`, `height`, in 1/10,000 |
+| `coverCrops` | The parts of the picture with the key `cover`: `standing`, `lying`, and `poster`, each with `left`, `top`, `height`, in 1/10,000, and `front` with `middleX`, `middleY`, `size` |
 
 | Field of a record | Content |
 |---|---|

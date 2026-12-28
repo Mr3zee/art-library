@@ -128,6 +128,7 @@ abstract class ExportApiSuite : GatewaySuite() {
         assertEquals(2, room.item("A Film").copies.size)
         assertEquals(1007, room.item("A Film").coverCrops?.poster?.left)
         val series = room.item("A Series")
+        assertEquals(1010, series.coverCrops?.front?.middleX)
         assertEquals(listOf(8 to "secret of season 1", 0 to "secret of season 2"), series.seasons.map { it.episodes to it.privateNotes })
         assertEquals(listOf(12, 14), room.records.single { it.title == "A Series" }.series?.seasons?.map { it.episodes })
     }

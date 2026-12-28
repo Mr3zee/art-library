@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Copies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
 import io.github.mr3zee.artlibrary.library.v1.CoverCrops
+import io.github.mr3zee.artlibrary.library.v1.FrontCrop
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
@@ -133,11 +134,20 @@ fun crop(left: Int, top: Int, height: Int) = CoverCrop {
     this.height = height
 }
 
-fun crops(standing: CoverCrop? = null, lying: CoverCrop? = null, poster: CoverCrop? = null, key: String = "cover-1") = CoverCrops {
+fun front(middleX: Int, middleY: Int, size: Int) = FrontCrop {
+    this.middleX = middleX
+    this.middleY = middleY
+    this.size = size
+}
+
+fun crops(
+    standing: CoverCrop? = null, lying: CoverCrop? = null, poster: CoverCrop? = null, front: FrontCrop? = null, key: String = "cover-1",
+) = CoverCrops {
     coverKey = key
     standing?.let { this.standing = it }
     lying?.let { this.lying = it }
     poster?.let { this.poster = it }
+    front?.let { this.front = it }
 }
 
 fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {

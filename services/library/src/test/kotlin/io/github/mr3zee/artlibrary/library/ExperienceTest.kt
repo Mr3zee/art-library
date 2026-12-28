@@ -471,12 +471,13 @@ class ExperienceTest {
     @Test
     fun eachPositionHasItsPartOfTheCover() = test {
         val film = videos.add(ItemKind.FILM, CART)
-        val parts = crops(crop(0, 2_500, 7_500), crop(10_000, 0, 1), crop(1, 2, 3))
+        val parts = crops(crop(0, 2_500, 7_500), crop(10_000, 0, 1), crop(1, 2, 3_333))
         videos.change { setCrops(film, parts) }
         assertEquals(parts, videos.item(film).coverCrops)
         for (wrong in listOf(crop(-1, 0, 1), crop(10_001, 0, 1), crop(0, -1, 1), crop(0, 0, 0), crop(0, 1, 10_000))) {
             for (value in listOf(crops(wrong), crops(lying = wrong), crops(poster = wrong))) invalid { videos.calls.setCrops(film, value) }
         }
+        invalid { videos.calls.setCrops(film, crops(poster = crop(0, 0, 3_332))) }
         // The call replaces all parts.
         videos.change { setCrops(film, crops(lying = crop(1, 1, 1))) }
         assertEquals(crops(lying = crop(1, 1, 1)), videos.item(film).coverCrops)
@@ -490,7 +491,7 @@ class ExperienceTest {
         for (key in listOf("", "a b", "../a", "x".repeat(101))) invalid { videos.calls.setCrops(film, crops(crop(0, 0, 1), key = key)) }
         invalid { videos.calls.setCrops(film, crops()) }
         for (key in listOf("0f".repeat(32), "cover-2")) {
-            videos.change { setCrops(film, crops(poster = crop(0, 0, 1), key = key)) }
+            videos.change { setCrops(film, crops(poster = crop(0, 0, 5_000), key = key)) }
             assertEquals(key, videos.item(film).coverCrops.coverKey)
         }
     }
@@ -504,6 +505,19 @@ class ExperienceTest {
         conflict { games.calls.setCrops(game, poster) }
         books.change { setCrops(book, crops(crop(0, 0, 5_000))) }
         games.change { setCrops(game, crops(crop(0, 0, 5_000))) }
+    }
+
+    @Test
+    fun onlyASeriesHasAPartForTheFrontOfItsCase() = test {
+        val series = videos.add(ItemKind.SERIES)
+        val parts = crops(poster = crop(0, 0, 5_000), front = front(0, 10_000, 3_333))
+        videos.change { setCrops(series, parts) }
+        assertEquals(parts, videos.item(series).coverCrops)
+        for (wrong in listOf(front(-1, 0, 5_000), front(0, 10_001, 5_000), front(0, 0, 3_332), front(0, 0, 10_001))) {
+            invalid { videos.calls.setCrops(series, crops(front = wrong)) }
+        }
+        val (film, book, game) = Triple(videos.add(ItemKind.FILM), books.add(ItemKind.BOOK), games.add(ItemKind.GAME))
+        for ((room, item) in listOf(videos to film, books to book, games to game)) conflict { room.calls.setCrops(item, crops(front = front(0, 0, 5_000))) }
     }
 
     // The wishlist and the crate.
@@ -610,10 +624,13 @@ class ExperienceTest {
             change(film, "built_in_status = 'WAITING'"), change(series, "built_in_status = 'ENDLESS'"), change(book, "built_in_status = 'UNREAD'"),
             change(film, "crops_cover_key = 'a', standing_crop = '{1,2}'"), change(film, "crops_cover_key = 'a', standing_crop = '{1,2,NULL}'"),
             change(film, "crops_cover_key = 'a', lying_crop = '{0,1,10000}'"), change(film, "crops_cover_key = 'a', lying_crop = '{0,0,0}'"),
-            change(film, "crops_cover_key = 'a', poster_crop = '{0,1,10000}'"), change(film, "crops_cover_key = 'a', poster_crop = '{1,2}'"),
-            change(game, "crops_cover_key = 'a', poster_crop = '{0,0,1}'"), change(book, "crops_cover_key = 'a', poster_crop = '{0,0,1}'"),
+            change(film, "crops_cover_key = 'a', poster_crop = '{0,1,10000}'"), change(film, "crops_cover_key = 'a', poster_crop = '{1,5000}'"),
+            change(game, "crops_cover_key = 'a', poster_crop = '{0,0,5000}'"), change(book, "crops_cover_key = 'a', poster_crop = '{0,0,5000}'"),
+            change(film, "crops_cover_key = 'a', poster_crop = '{0,0,3332}'"), change(film, "crops_cover_key = 'a', front_crop = '{0,0,5000}'"),
+            change(series, "crops_cover_key = 'a', front_crop = '{0,0,3332}'"), change(series, "crops_cover_key = 'a', front_crop = '{0,10001,5000}'"),
+            change(series, "crops_cover_key = 'a', front_crop = '{0,5000}'"), change(series, "front_crop = '{0,0,5000}'"),
             // A part and the key of its picture are there together.
-            change(film, "poster_crop = '{0,0,1}'"), change(film, "crops_cover_key = 'a'"), change(film, "crops_cover_key = 'a b', poster_crop = '{0,0,1}'"),
+            change(film, "poster_crop = '{0,0,5000}'"), change(film, "crops_cover_key = 'a'"), change(film, "crops_cover_key = 'a b', poster_crop = '{0,0,5000}'"),
         )
         val notRejected = statements.map { sql -> sql to runCatching { server.execute(sql) }.exceptionOrNull() }
             .filterNot { (_, failure) -> (failure as? SQLException)?.sqlState?.startsWith("23") == true }

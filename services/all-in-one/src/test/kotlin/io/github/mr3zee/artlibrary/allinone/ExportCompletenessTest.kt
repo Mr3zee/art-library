@@ -30,7 +30,7 @@ class ExportCompletenessTest {
         "library.custom_status" to "id wing name color",
         "library.item" to "id wing kind record_id shelf_id built_in_status custom_status_id format added_at hidden opinion_rating_quarters " +
             "opinion_review crated_from_shelf_id crated_from_position stack_id face_out edition_platform edition_case edition_store edition_own_name " +
-            "edition_own_code total_minutes crops_cover_key standing_crop lying_crop poster_crop tray",
+            "edition_own_code total_minutes crops_cover_key standing_crop lying_crop poster_crop front_crop tray",
         "library.holding" to "item_id kind medium platform case_family store own_name own_code",
         "library.season_progress" to "item_id kind season episodes opinion_rating_quarters opinion_review",
         "library.old_shelf" to "id wing name position",

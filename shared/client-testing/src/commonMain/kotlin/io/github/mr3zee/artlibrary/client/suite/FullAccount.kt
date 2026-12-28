@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CoverCrops
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -140,6 +141,7 @@ private suspend fun GatewayApi.fillVideo(png: ByteArray, withNotes: Boolean) {
     val seriesRecord = records.createManual(ManualRecordRequest("A Series", year = 2001, details = RecordDetails.Series(listOf("A Creator"), seasons)))
     val series = api.add(seriesRecord.id, ItemTarget(shelf, 1))
     api.setStatus(series, StatusRef.BuiltIn(BuiltInStatus.WAITING))
+    api.setCoverCrops(series, SetCoverCropsRequest(CoverCrops(cover, front = FrontCrop(1010, 1011, 5012))))
     api.addRead(series, ReadRequest("2023-03", 37, "A strong start", venue = Venue.HOME), season = 1)
     api.crossOutRead(api.addRead(series, ReadRequest("2020", 23, "An old showing", venue = Venue.ELSEWHERE), season = 2).readId)
     api.setEpisodesSeen(series, 1, SetEpisodesRequest(8, shown = 0))

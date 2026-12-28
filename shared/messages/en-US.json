@@ -1026,6 +1026,7 @@
   "client.value.publisher.too-long": "The publisher has more than {max, number} characters.",
   "client.value.publisher.wrong-character": "The publisher has a line break or a control character.",
   "client.value.page-count.range": "The number of pages must be from {min, number} to {max, number}.",
+  "client.value.crop-too-small": "Show at least a third of the picture.",
   "client.value.height.range": "The height in millimeters must be from {min, number} to {max, number}.",
   "client.value.width.range": "The width in millimeters must be from {min, number} to {max, number}.",
   "client.value.thickness.range": "The thickness in millimeters must be from {min, number} to {max, number}.",

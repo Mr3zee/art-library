@@ -172,6 +172,7 @@ private fun messageOf(value: ValueName, error: ValidationError, min: Int?, max: 
         ValueName.PAGE_COUNT -> number(error, ClientMessages.valuePageCountRange(low, high))
         ValueName.HEIGHT -> number(error, ClientMessages.valueHeightRange(low, high))
         ValueName.WIDTH -> number(error, ClientMessages.valueWidthRange(low, high))
+        ValueName.CROP_SIZE -> ClientMessages.valueCropTooSmall()
         ValueName.THICKNESS -> number(error, ClientMessages.valueThicknessRange(low, high))
         ValueName.LANGUAGE -> ClientMessages.valueLanguageWrong()
         ValueName.ISBN -> ClientMessages.valueIsbnWrong()

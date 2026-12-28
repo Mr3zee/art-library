@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.Copies
 import io.github.mr3zee.artlibrary.domain.CoverCrop
 import io.github.mr3zee.artlibrary.domain.CoverCrops
+import io.github.mr3zee.artlibrary.domain.FrontCrop
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.GameEdition
@@ -55,6 +56,7 @@ import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Copies as ProtoCopies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop as ProtoCoverCrop
 import io.github.mr3zee.artlibrary.library.v1.CoverCrops as ProtoCoverCrops
+import io.github.mr3zee.artlibrary.library.v1.FrontCrop as ProtoFrontCrop
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
@@ -239,6 +241,7 @@ internal fun ProtoCoverCrops.toCore() = CoverCrops(
     standing = if (presence.hasStanding) standing.toCore() else null,
     lying = if (presence.hasLying) lying.toCore() else null,
     poster = if (presence.hasPoster) poster.toCore() else null,
+    front = if (presence.hasFront) front.run { FrontCrop(middleX, middleY, size) } else null,
 )
 
 private fun ProtoCoverCrop.toCore() = CoverCrop(left = left, top = top, height = height)
@@ -378,6 +381,7 @@ internal fun CoverCrops.toProto() = ProtoCoverCrops {
     crops.standing?.let { standing = it.toProto() }
     crops.lying?.let { lying = it.toProto() }
     crops.poster?.let { poster = it.toProto() }
+    crops.front?.let { front = ProtoFrontCrop { middleX = it.middleX; middleY = it.middleY; size = it.size } }
 }
 
 private fun CoverCrop.toProto() = ProtoCoverCrop {

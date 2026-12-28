@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -48,6 +49,7 @@ import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.GameStore
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.ValueName
 import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -383,7 +385,7 @@ abstract class CardApiSuite : GatewaySuite() {
     @Test
     fun eachPositionHasItsPartOfTheCover() = test {
         val (film, api) = id(ItemKind.FILM) to calls(ItemKind.FILM)
-        val crops = CoverCrops("a", CoverCrop(0, 2_500, 7_500), CoverCrop(10_000, 0, 1), CoverCrop(1, 2, 3))
+        val crops = CoverCrops("a", CoverCrop(0, 2_500, 7_500), CoverCrop(10_000, 0, 1), CoverCrop(1, 2, 3_333))
         api.setCoverCrops(film, SetCoverCropsRequest(crops))
         assertEquals(crops, item(ItemKind.FILM).coverCrops)
         for (wrong in listOf(CoverCrops("a", CoverCrop(0, 1, 10_000)), CoverCrops("a"), CoverCrops("", poster = CoverCrop(0, 0, 1)))) {
@@ -400,6 +402,27 @@ abstract class CardApiSuite : GatewaySuite() {
         val poster = SetCoverCropsRequest(CoverCrops("a", poster = CoverCrop(0, 0, 5_000)))
         for (kind in listOf(ItemKind.FILM, ItemKind.SERIES)) calls(kind).setCoverCrops(id(kind), poster)
         wrongKind(ItemKind.GAME) { calls(ItemKind.GAME).setCoverCrops(id(ItemKind.GAME), poster) }
+    }
+
+    @Test
+    fun onlyASeriesHasAPartForTheFrontOfItsCase() = test {
+        val parts = CoverCrops("a", poster = CoverCrop(0, 0, 5_000), front = FrontCrop(0, 10_000, 3_333))
+        calls(ItemKind.SERIES).setCoverCrops(id(ItemKind.SERIES), SetCoverCropsRequest(parts))
+        assertEquals(parts, item(ItemKind.SERIES).coverCrops)
+        for (kind in listOf(ItemKind.FILM, ItemKind.GAME)) wrongKind(kind) {
+            calls(kind).setCoverCrops(id(kind), SetCoverCropsRequest(CoverCrops("a", front = FrontCrop(0, 0, 5_000))))
+        }
+    }
+
+    /** P-260. */
+    @Test
+    fun aChosenPartHasAtLeastAThirdOfThePicture() = test {
+        val (series, api) = id(ItemKind.SERIES) to calls(ItemKind.SERIES)
+        for (small in listOf(CoverCrops("a", poster = CoverCrop(0, 0, 3_332)), CoverCrops("a", front = FrontCrop(0, 0, 3_332)))) {
+            assertError(400, ApiErrorCode.BAD_REQUEST, ApiErrorReason.OUT_OF_RANGE, ApiErrorValues(ValueName.CROP_SIZE, 3_333, 10_000)) {
+                api.setCoverCrops(series, SetCoverCropsRequest(small))
+            }
+        }
     }
 
     @Test

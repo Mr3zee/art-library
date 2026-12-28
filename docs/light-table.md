@@ -94,7 +94,8 @@ For A, check in the lift's code before the build:
 
 **Built:** the storage, the way to the friends, the export, and the function for the rectangle. Nothing shows a part yet.
 
-An item has up to three parts of its picture: `standing_crop` and `lying_crop` for the spine, and `poster_crop` for the lid of a can. Each one has `left`, `top`, and `height` in
+An item has up to four parts of its picture: `standing_crop` and `lying_crop` for the spine, `poster_crop` for the lid of a can, and `front_crop` for
+[the front of a standing case](#the-front-of-a-standing-case). Each of the first three has `left`, `top`, and `height` in
 1/10,000 of the picture.
 
 | Rule | Why |
@@ -104,12 +105,8 @@ An item has up to three parts of its picture: `standing_crop` and `lying_crop` f
 | `poster_crop` is only for a film and a series | Only they have a lid. Books get no table now (P-272). |
 | `standing_crop` and `lying_crop` stay | The spine of a game shows a part of its cover (P-141). P-186 removed the strip only from the band of a film can. |
 
-**To build next:**
-
-- **The least size** (P-260). The part of the poster has at least a third of the picture's height, so `height` is at least 3,333. The server refuses a smaller one. The parts for a
-  spine have no such limit, because the spine of a lying game is much lower than a third of its cover.
-- **The part for the front of a standing case** (P-259), see below.
-
+**The least size** (P-260). The part of the poster has at least a third of the picture's height, so `height` is at least 3,333. The server refuses a smaller one. The parts for a
+spine have no such limit, because the spine of a lying game is much lower than a third of its cover.
 ### The front of a standing case
 
 The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it changes when a season comes or when the case folds:
@@ -125,6 +122,8 @@ A stored part has no width: the shape of the place decides it. If the part is wi
 calculates this for the room, the page without WebGL, and the tests.
 
 One rectangle doesn't fit these shapes: their proportions go from about 0.5 to 3.4. So the part for the front has other numbers than the one for the poster:
+
+`CoverCrops.frontOn` and `FrontCrop.partFor` in `shared/domain` have the rules of this section.
 
 | Number | Meaning |
 |---|---|

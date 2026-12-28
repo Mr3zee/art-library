@@ -1026,6 +1026,7 @@
   "client.value.publisher.too-long": "On a card by hand. {max} is the limit.",
   "client.value.publisher.wrong-character": "On a card by hand.",
   "client.value.page-count.range": "On a card by hand. {min} is the lowest number, and {max} is the highest one.",
+  "client.value.crop-too-small": "At the light table, where the user chooses the part of a poster that a film or a series shows.",
   "client.value.height.range": "On a card by hand. {min} is the lowest number, and {max} is the highest one.",
   "client.value.width.range": "On a card by hand. {min} is the lowest number, and {max} is the highest one.",
   "client.value.thickness.range": "On a card by hand. {min} is the lowest number, and {max} is the highest one.",

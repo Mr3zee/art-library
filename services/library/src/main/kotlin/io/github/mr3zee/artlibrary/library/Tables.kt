@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.CoverCrop
 import io.github.mr3zee.artlibrary.domain.CoverCrops
+import io.github.mr3zee.artlibrary.domain.FrontCrop
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.GameEdition
@@ -174,8 +175,11 @@ internal object ItemTable : WingTable("item") {
     val lyingCrop = array<Short>("lying_crop").nullable()
     val posterCrop = array<Short>("poster_crop").nullable()
 
-    /** The constraints `item_edition`, `item_total_minutes`, and `item_poster_crop` reject a value for a book. */
-    val notForBooks: List<Column<*>> = edition.all + totalMinutes + posterCrop
+    /** The middle from the left and from the top, and the size. */
+    val frontCrop = array<Short>("front_crop").nullable()
+
+    /** The constraints `item_edition`, `item_total_minutes`, `item_poster_crop`, and `item_front_crop` reject a value for a book. */
+    val notForBooks: List<Column<*>> = edition.all + totalMinutes + posterCrop + frontCrop
 }
 
 /** The columns of a copy of a game. Two tables have them. */
@@ -194,9 +198,15 @@ internal class GameCopyColumns(table: Table, platform: String, case: String, pre
     }
 }
 
-/** The query for the books has no column for the poster. */
+/** The query for the books has no column for the poster and for the front. */
 internal fun ResultRow.toCoverCrops(): CoverCrops? = this[ItemTable.cropsCoverKey]?.let { key ->
-    CoverCrops(key, this[ItemTable.standingCrop]?.toCrop(), this[ItemTable.lyingCrop]?.toCrop(), getOrNull(ItemTable.posterCrop)?.toCrop())
+    CoverCrops(
+        key,
+        standing = this[ItemTable.standingCrop]?.toCrop(),
+        lying = this[ItemTable.lyingCrop]?.toCrop(),
+        poster = getOrNull(ItemTable.posterCrop)?.toCrop(),
+        front = getOrNull(ItemTable.frontCrop)?.let { (middleX, middleY, size) -> FrontCrop(middleX.toInt(), middleY.toInt(), size.toInt()) },
+    )
 }
 
 private fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())

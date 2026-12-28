@@ -97,6 +97,40 @@ class ExperiencesTest {
     }
 
     @Test
+    fun aChosenPartHasAtLeastAThirdOfThePicture() {
+        fun poster(height: Int) = isValid(validateCoverCrops(CoverCrops("a", poster = CoverCrop(0, 0, height))))
+        fun front(size: Int) = isValid(validateCoverCrops(CoverCrops("a", front = FrontCrop(0, 10_000, size))))
+        assertEquals(listOf(false, true, true, false), listOf(3_332, 3_333, 10_000, 10_001).map(::poster))
+        assertEquals(listOf(false, true, true, false), listOf(3_332, 3_333, 10_000, 10_001).map(::front))
+        assertTrue(isValid(validateCoverCrops(CoverCrops("a", CoverCrop(0, 0, 1), CoverCrop(0, 0, 1)))))
+        for ((x, y) in listOf(-1 to 0, 10_001 to 0, 0 to -1, 0 to 10_001)) assertTrue(!isValid(validateFrontCrop(FrontCrop(x, y, 5_000))), "$x $y")
+    }
+
+    @Test
+    fun thePartOfAFrontFitsEachShape() {
+        val poster = 2.0 / 3
+        // A wide front has the complete width, and a narrow one the complete height.
+        assertPart(0.0, 0.375, 1.0, 0.25, FrontCrop(5_000, 5_000, 10_000).partFor(poster, 8.0 / 3))
+        assertPart(0.25, 0.0, 0.5, 1.0, FrontCrop(5_000, 5_000, 10_000).partFor(poster, 1.0 / 3))
+        // At an edge, the part moves back into the picture.
+        assertPart(0.5, 0.875, 0.5, 0.125, FrontCrop(10_000, 10_000, 5_000).partFor(poster, 8.0 / 3))
+        for (x in listOf(0, 3_333, 10_000)) for (size in listOf(3_333, 10_000)) for (coverRatio in listOf(0.3, poster, 3.0)) for (shapeRatio in listOf(0.48, 1.0, 3.4)) {
+            val part = FrontCrop(x, x, size).partFor(coverRatio, shapeRatio)
+            assertTrue(part.left >= 0 && part.top >= 0 && part.left + part.width <= 1 + 1e-9 && part.top + part.height <= 1 + 1e-9, "$part")
+            assertTrue(abs(part.width * coverRatio / part.height - shapeRatio) < 1e-9, "$part")
+        }
+    }
+
+    /** P-252 and P-259. */
+    @Test
+    fun theFrontFollowsThePosterUntilTheUserMovesIt() {
+        val (poster, front) = CoverCrop(2_000, 4_000, 5_000) to FrontCrop(1, 2, 3_333)
+        assertNull(CoverCrops("a", standing = poster).frontOn(2.0 / 3))
+        assertEquals(FrontCrop(4_500, 6_500, 10_000), CoverCrops("a", poster = poster).frontOn(2.0 / 3))
+        assertEquals(front, CoverCrops("a", poster = poster, front = front).frontOn(2.0 / 3))
+    }
+
+    @Test
     fun cleansTheCopies() {
         val typed = GameCopy(GameEdition(GamePlatform.OTHER, GameCase.BIG_BOX, OwnPlatform(" Amiga ", "ami")))
         assertEquals(games(amiga, pc), validateCopies(games(typed, pc)).valueOrNull())

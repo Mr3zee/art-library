@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.FrontCrop
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -33,6 +34,7 @@ import io.github.mr3zee.artlibrary.library.v1.Copies as ProtoCopies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop as ProtoCoverCrop
 import io.github.mr3zee.artlibrary.library.v1.CoverCrops as ProtoCoverCrops
 import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
+import io.github.mr3zee.artlibrary.library.v1.FrontCrop as ProtoFrontCrop
 import io.github.mr3zee.artlibrary.library.v1.GameCopy as ProtoGameCopy
 import io.github.mr3zee.artlibrary.library.v1.Holding as ProtoHolding
 import io.github.mr3zee.artlibrary.library.v1.OwnPlatform as ProtoOwnPlatform
@@ -81,6 +83,7 @@ internal fun ProtoCoverCrops.toApi() = CoverCrops(
     standing = if (presence.hasStanding) standing.toApi() else null,
     lying = if (presence.hasLying) lying.toApi() else null,
     poster = if (presence.hasPoster) poster.toApi() else null,
+    front = if (presence.hasFront) front.run { FrontCrop(middleX, middleY, size) } else null,
 )
 
 private fun ProtoCoverCrop.toApi() = CoverCrop(left, top, height)
@@ -153,6 +156,7 @@ internal fun CoverCrops.toProto(): ProtoCoverCrops {
         crops.standing?.let { standing = it.toUncheckedProto() }
         crops.lying?.let { lying = it.toUncheckedProto() }
         crops.poster?.let { poster = it.toUncheckedProto() }
+        crops.front?.let { front = ProtoFrontCrop { middleX = it.middleX; middleY = it.middleY; size = it.size } }
     }
 }
 

@@ -70,6 +70,9 @@ enum class ValueName {
     /** A part of a cover that an item shows, or the key of its picture. */
     CROP,
 
+    /** How much of a picture a part shows. */
+    CROP_SIZE,
+
     /** The domain of an instance, also in the address of a friend. */
     DOMAIN,
     INVITE_LINK,
