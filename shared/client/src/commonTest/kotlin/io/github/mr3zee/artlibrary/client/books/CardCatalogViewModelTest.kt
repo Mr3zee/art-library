@@ -516,7 +516,7 @@ class CardCatalogViewModelTest {
         room.model.type("One more")
         room.model.writeByHand()
         room.model.saveManual()
-        assertEquals(ClientMessages.catalogTooManyCards(), room.state.manual?.problem?.message)
+        assertEquals(ClientMessages.catalogTooManyCards(RecordLimits.MAX_NEW_RECORDS_PER_DAY), room.state.manual?.problem?.message)
         assertEquals("One more", room.state.manual?.texts?.get(ManualField.TITLE))
 
         api.reject("createManual", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))

@@ -830,7 +830,7 @@
   "client.catalog.finish-card-first": "A problem in the card catalog. The user started another card, and it isn't saved.",
   "client.catalog.read-only": "A problem in the card catalog. The card comes from an outside catalog, or another reader wrote it.",
   "client.catalog.shelf-is-gone": "A problem in the card catalog. Another device removed the shelf.",
-  "client.catalog.too-many-cards": "A problem on a card by hand. The library takes a limited number of new cards in one day.",
+  "client.catalog.too-many-cards": "A problem on a card by hand. {max} is the largest number of new cards in 24 hours, for books, films, series, and games together.",
   "client.catalog.refused": "A problem on a card by hand. The server refused a value for a reason that the app doesn't know.",
   "client.catalog.title-empty": "Beside the title on a card by hand.",
   "client.catalog.language": "Beside the original language on a card by hand. The code is an ISO 639 code, and \"en\" is the one for English.",

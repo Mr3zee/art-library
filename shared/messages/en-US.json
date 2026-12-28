@@ -830,7 +830,7 @@
   "client.catalog.finish-card-first": "Write this card down first, or tear it up.",
   "client.catalog.read-only": "This card isn't yours, so you can't change it.",
   "client.catalog.shelf-is-gone": "This shelf isn't there any more. Choose another place.",
-  "client.catalog.too-many-cards": "No more new cards for now. Try again later.",
+  "client.catalog.too-many-cards": "You wrote {max, plural, one {# new card} other {# new cards}} in 24 hours. Try again tomorrow.",
   "client.catalog.refused": "The library didn't accept this card. Look at it again.",
   "client.catalog.title-empty": "Write the title.",
   "client.catalog.language": "Write the language as a code, for example en.",

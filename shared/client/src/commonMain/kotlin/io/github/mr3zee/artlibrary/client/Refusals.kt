@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitRefusal
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.IsbnError
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.ValidationError
 import io.github.mr3zee.artlibrary.domain.ValueName
@@ -44,7 +45,7 @@ private fun ApiError.messageOf(reason: ApiErrorReason): Message? = when (reason)
     ApiErrorReason.WRONG_TRAY -> ClientMessages.refusalWrongTray()
 
     ApiErrorReason.OTHER_CREATOR -> ClientMessages.refusalOtherCreator()
-    ApiErrorReason.RECORDS_OF_THE_DAY -> ClientMessages.catalogTooManyCards()
+    ApiErrorReason.RECORDS_OF_THE_DAY -> ClientMessages.catalogTooManyCards(max(RecordLimits.MAX_NEW_RECORDS_PER_DAY))
     ApiErrorReason.COVERS_OF_THE_DAY -> ClientMessages.catalogCoverBusy()
     ApiErrorReason.COVER_EMPTY -> ClientMessages.catalogCoverEmpty()
     ApiErrorReason.COVER_TOO_LARGE -> ClientMessages.catalogCoverTooLarge()

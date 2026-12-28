@@ -41,6 +41,8 @@ class RefusalsTest {
         val code = ApiErrorCode.CRATE_FULL
         assertEquals(ClientMessages.refusalCrateFull(7), ApiError(code, SENTENCE, values = ApiErrorValues(max = 7)).toMessage())
         assertEquals(ClientMessages.refusalCrateFull(LibraryLimits.MAX_CRATE_ITEMS), ApiError(code, SENTENCE).toMessage())
+        val cards = ApiError(ApiErrorCode.TOO_MANY_REQUESTS, SENTENCE, ApiErrorReason.RECORDS_OF_THE_DAY, ApiErrorValues(max = 7))
+        assertEquals(ClientMessages.catalogTooManyCards(7), cards.toMessage())
     }
 
     @Test

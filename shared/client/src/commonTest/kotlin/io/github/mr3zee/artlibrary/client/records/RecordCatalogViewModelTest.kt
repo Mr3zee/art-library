@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.OwnPlatform
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
@@ -365,12 +366,12 @@ class RecordCatalogViewModelTest {
     }
 
     @Test
-    fun theDayHasALimitOfNewCards() = runTest {
+    fun aRefusedCardKeepsItsWordsAndSaysWhy() = runTest {
         for (kind in kinds) {
             val room = room(kind)
             room.write("One more")
             for ((error, expected) in listOf(
-                apiError(429, ApiErrorCode.TOO_MANY_REQUESTS) to "client.catalog.too-many-cards",
+                apiError(429, ApiErrorCode.TOO_MANY_REQUESTS) to "client.problem.pause",
                 apiError(400, ApiErrorCode.BAD_REQUEST) to "client.catalog.refused",
                 apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE) to "client.problem.unavailable",
             )) {
@@ -384,13 +385,15 @@ class RecordCatalogViewModelTest {
     }
 
     @Test
-    fun theRealLimitOfTheDayArrivesToo() = runTest {
-        val room = room(ItemKind.FILM)
+    fun theLimitOfTheDayHasItsOwnSentence() = runTest {
         val request = ManualRecordRequest("Many", details = RecordDetails.Film())
         repeat(RecordLimits.MAX_NEW_RECORDS_PER_DAY) { server.records.createManual(request) }
-        room.write("One more")
-        room.model.saveManual()
-        assertEquals("client.catalog.too-many-cards", room.card.problem?.message?.id)
+        for (kind in kinds) {
+            val room = room(kind)
+            room.write("One more")
+            room.model.saveManual()
+            assertEquals(ClientMessages.catalogTooManyCards(RecordLimits.MAX_NEW_RECORDS_PER_DAY), room.card.problem?.message)
+        }
     }
 
     @Test

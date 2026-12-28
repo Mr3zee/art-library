@@ -623,7 +623,6 @@ private fun MediaRecord.newFace(copy: GameCopy?) =
 
 /** For the card by hand. */
 private fun GatewayException.toCatalogProblem(): Problem = when (error?.code) {
-    ApiErrorCode.TOO_MANY_REQUESTS -> Problem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.catalogTooManyCards())
     ApiErrorCode.PLATFORM_CODE_USED -> Problem(ProblemKind.REJECTED, ClientMessages.catalogPlatformCodeUsed())
     ApiErrorCode.FORBIDDEN -> Problem(ProblemKind.REJECTED, ClientMessages.catalogReadOnly())
     ApiErrorCode.NOT_FOUND -> Problem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged())
