@@ -30,21 +30,23 @@ class JsWingsViewModel internal constructor(private val model: WingsViewModel) :
         model.open(Wing.valueOf(wing))
     }
 
-    /** @param wings each opened wing exactly once, in the new order */
+    /** Shows the new order at once. @param wings each opened wing exactly once */
     fun reorder(wings: Array<String>) {
         model.reorder(wings.map(Wing::valueOf))
     }
 }
 
 /**
- * @property opened in the order of the rooms. `null` until the server answers.
+ * @property opened in the order of the rooms, as the server has it. `null` until the server answers.
+ * @property order `opened` in the order that the reader made last, also before the server has it. After a refusal, it is `opened` again.
  * @property openable the wings that the reader can open. `null` until the server answers.
  * @property failure why the last load failed, or `null`
- * @property isBusy a change runs, so another one does nothing
+ * @property isBusy a change runs. Until its end, `open` does nothing, and only the last new order waits.
  */
 @JsExport
 class WingsView internal constructor(state: WingsState) {
     val opened: Array<String>? = state.opened?.map { it.name }?.toTypedArray()
+    val order: Array<String>? = state.order?.map { it.name }?.toTypedArray()
     val openable: Array<String>? = state.openable?.map { it.name }?.toTypedArray()
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)

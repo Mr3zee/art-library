@@ -26,6 +26,7 @@ import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
 import { besideHook, planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
+import { WALL_Z } from './objects/parts.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
@@ -1020,11 +1021,24 @@ export class Engine {
     this.onAhead = onAhead
   }
 
-  /** @param row the IDs of the rooms of the reader, from the left to the right */
+  /** The height of the upper edge of the view at the wall. The lens can look down at the desk. */
+  private readonly viewTop = (): number => {
+    const { camera } = this.rig
+    camera.updateMatrixWorld()
+    const near = new Vector3(0, 1, -1).unproject(camera)
+    const far = new Vector3(0, 1, 1).unproject(camera)
+    return near.lerp(far, (WALL_Z - near.z) / (far.z - near.z)).y
+  }
+
+  /**
+   * The signs of the new ways come down from above the view, and the other ones go up. Before the first picture, they hang at their places.
+   *
+   * @param row the IDs of the rooms of the reader, from the left to the right
+   */
   setRow(row: readonly string[]) {
     this.row = row
     if (this.ahead && !row.includes(this.ahead.id)) this.forgetAhead()
-    if (!this.standing.setWays(waysOf(row, this.description.id))) return
+    if (!this.standing.setWays(waysOf(row, this.description.id), this.density > 0 ? this.viewTop : null)) return
     // The signs are new.
     if (this.density > 0) this.objects.waySign.print(this.density)
     this.changeShadows()

@@ -182,3 +182,6 @@ export const overCrate = (page: Page) => page.evaluate(() => {
 
 /** The next change of the library fails, so a slip or a note comes. */
 export const failing: Drive = (page) => page.evaluate(() => { window.room.failNextChange() })
+
+/** Changes the row of the rooms. The front desk has no figures yet, so no press does it. */
+export const setRow = (...row: string[]) => async (page: Page) => { await page.evaluate((next) => { window.room.engine.setRow(next) }, row) }

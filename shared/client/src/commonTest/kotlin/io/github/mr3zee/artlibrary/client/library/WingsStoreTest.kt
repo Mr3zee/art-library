@@ -105,6 +105,27 @@ class WingsStoreTest {
         assertNotNull(session.library.state.value.library)
     }
 
+    /** The app asked for the library before the reader opened the room, as it does behind the choice of the first room. */
+    @Test
+    fun aRoomThatTheReaderOpensLoadsItsLibrary() = runTest {
+        val server = newAccount()
+        server.wings.openWing(Wing.BOOKS)
+        val api = FaultyGateway(server)
+        val session = SessionStore(api, dispatcher())
+        session.check()
+        val films = session.library(Wing.VIDEO)
+        films.load()
+        assertEquals(StoredLibrary(), films.state.value)
+        api.calls.clear()
+        session.wings.open(Wing.VIDEO)
+        assertEquals(Wing.VIDEO, films.state.value.library?.wing)
+
+        // Nobody asked for the library of the games.
+        session.wings.open(Wing.GAMES)
+        assertEquals(StoredLibrary(), session.library(Wing.GAMES).state.value)
+        assertEquals(1, api.count("getLibrary"))
+    }
+
     @Test
     fun aFailedCallForTheWingsIsAFailedLoad() = runTest {
         val api = FaultyGateway(newAccount())
@@ -215,5 +236,76 @@ class WingsStoreTest {
         model.open(Wing.VIDEO)
         assertNotNull(state().problem)
         assertEquals(listOf(Wing.GAMES, Wing.VIDEO, Wing.BOOKS), state().opened)
+    }
+
+    private suspend fun TestScope.modelOf(api: FaultyGateway, server: InMemoryGateway, vararg wings: Wing): WingsViewModel {
+        for (wing in wings) server.wings.openWing(wing)
+        return WingsViewModel(WingsStore(api.wings), dispatcher()).apply { subscribe {} }
+    }
+
+    @Test
+    fun aNewOrderShowsBeforeTheServerAnswers() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server, Wing.BOOKS, Wing.VIDEO)
+        val gate = api.stop("reorderWings")
+        model.reorder(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertEquals(listOf(Wing.VIDEO, Wing.BOOKS), model.state.value.order)
+        // The rooms themselves change places only when the server has the order.
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), model.state.value.opened)
+        gate.complete(Unit)
+        assertEquals(listOf(Wing.VIDEO, Wing.BOOKS), model.state.value.opened)
+        assertEquals(false, model.state.value.isBusy)
+    }
+
+    @Test
+    fun onlyTheLastOrderWaitsForTheServer() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server, *Wing.entries.toTypedArray())
+        val gate = api.stop("reorderWings")
+        model.reorder(listOf(Wing.VIDEO, Wing.BOOKS, Wing.GAMES))
+        model.reorder(listOf(Wing.VIDEO, Wing.GAMES, Wing.BOOKS))
+        val last = listOf(Wing.GAMES, Wing.VIDEO, Wing.BOOKS)
+        model.reorder(last)
+        assertEquals(last, model.state.value.order)
+        gate.complete(Unit)
+        assertEquals(last, server.wings.getWings().opened)
+        assertEquals(last to last, model.state.value.opened to model.state.value.order)
+        assertEquals(2, api.count("reorderWings"))
+    }
+
+    @Test
+    fun aRefusedOrderGoesBack() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server, Wing.BOOKS, Wing.VIDEO)
+        api.reject("reorderWings", noConnection)
+        model.reorder(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), model.state.value.order)
+        assertNotNull(model.state.value.problem)
+    }
+
+    /** The order of the reader doesn't know the room that another device opened. */
+    @Test
+    fun aRoomFromAnotherDeviceEndsTheOrderOfTheReader() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server, Wing.BOOKS, Wing.VIDEO)
+        server.wings.openWing(Wing.GAMES)
+        model.reorder(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertEquals(Wing.entries, model.state.value.order)
+        assertNotNull(model.state.value.problem)
+    }
+
+    /** An order that isn't a new order of the opened rooms never reaches the server. */
+    @Test
+    fun anOrderWithOtherRoomsDoesNothing() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server, Wing.BOOKS, Wing.VIDEO)
+        for (wrong in listOf(emptyList(), listOf(Wing.VIDEO), listOf(Wing.VIDEO, Wing.VIDEO), listOf(Wing.VIDEO, Wing.GAMES))) model.reorder(wrong)
+        assertEquals(0, api.count("reorderWings"))
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), model.state.value.order)
     }
 }

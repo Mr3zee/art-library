@@ -434,7 +434,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 
 ### A wing is off until its room exists
 
-- The setting `LIBRARY_OPEN_WINGS` has the wings of an instance. The default is `books`, and `books` must be in the list. M3 replaced the constant `OPEN_WINGS`
+- The setting `LIBRARY_OPEN_WINGS` has the wings of an instance. The default is `books,video`, and `books` must be in the list. M3 replaced the constant `OPEN_WINGS`
   and the switches of the tests with it.
 - Only `library` reads the setting. `GetInstanceInfo` tells the wings to the other services. `gateway` asks for each request about records. `federation` asks
   at its start and then every minute.

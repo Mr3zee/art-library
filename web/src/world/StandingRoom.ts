@@ -156,9 +156,10 @@ export class StandingRoom {
   /**
    * Opens or closes the ways to other rooms. On the side of a way, the wall ends at the column, and the thing of the extension stands in front of it.
    *
+   * @param viewTop the height of the upper edge of the view at the wall, or `null` when nobody sees the room. The signs come from there.
    * @returns `false` when the room was like this before
    */
-  setWays(ways: Ways): boolean {
+  setWays(ways: Ways, viewTop: (() => number) | null = null): boolean {
     if (hasSameWays(this.ways, ways)) return false
     const { description: { layout }, objects, shape } = this
     this.ways = ways
@@ -167,7 +168,7 @@ export class StandingRoom {
     for (const mesh of this.surroundings.splice(0)) this.remove(mesh)
     this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
     this.surround(room, ways)
-    objects.waySign.setWays(room, ways)
+    objects.waySign.setWays(room, ways, viewTop)
     objects.lamp.reachTo(room)
     return true
   }

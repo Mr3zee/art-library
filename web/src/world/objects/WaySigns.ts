@@ -1,4 +1,4 @@
-import { Box3, ExtrudeGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, Vector2, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three'
+import { Box3, CylinderGeometry, ExtrudeGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import colors from '../../design/ways.colors.json' with { type: 'json' }
 import { playSound } from '../../sound/player.ts'
@@ -6,8 +6,8 @@ import { t } from '../../texts/texts.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Room } from '../room.ts'
 import { SOLID } from '../solids.ts'
-import { Spring, type Motor } from '../springs.ts'
-import { NO_WAYS, SIDES, type Side, type Ways } from '../ways.ts'
+import { SoftSpring, Spring, type Motor } from '../springs.ts'
+import { SIDES, type Side, type Ways } from '../ways.ts'
 import { COLUMN_DEPTH } from './column.ts'
 import { createPaper } from './paperSheet.ts'
 import { addScrew, at, WALL_Z } from './parts.ts'
@@ -45,6 +45,23 @@ const LIT = 1.5
 /** Before, the lamp burns low, so the arrow invites the reader also in the dark part of the wall. */
 const LOW = 0.1
 const LAMP_SECONDS = 0.35
+/**
+ * The sign on the wall hangs on two brass wires, which go up out of the view. So it comes down on them and goes up on them. `over` is the space above the
+ * edge of the view, and `eye` is the radius of the rings on the upper edge of the sign.
+ */
+const WIRE = { radius: 0.8, length: 1600, inset: 16, z: 2, eye: 2.6, over: 14, takeMs: 180 }
+/** The sign swings a little when it stops: the speed of the push in radians in a second, and the height of the fixed end of the wires above it. */
+const SWAY = { push: 0.09, above: 600 }
+
+function addWires(brass: SolidBuilder) {
+  const top = WALL_SIGN.height / 2 + RIM
+  for (const x of [WIRE.inset - WALL_SIGN.width / 2, WALL_SIGN.width / 2 - WIRE.inset]) {
+    brass.add(new TorusGeometry(WIRE.eye, WIRE.radius, 8, 24), at(x, top + WIRE.eye, WIRE.z))
+    // The end of the wire is wound around itself above the ring.
+    for (let turn = 0; turn < 4; turn++) brass.add(new TorusGeometry(WIRE.radius, WIRE.radius * 0.6, 8, 16).rotateX(Math.PI / 2), at(x, top + 2 * WIRE.eye + 0.9 + turn, WIRE.z))
+    brass.add(new CylinderGeometry(WIRE.radius, WIRE.radius, WIRE.length, 10), at(x, top + 2 * WIRE.eye + WIRE.length / 2, WIRE.z))
+  }
+}
 
 /** Why the reader can't leave the room now. */
 export type StayReason = 'paper' | 'hand' | 'desk' | 'guest' | 'crate'
@@ -74,6 +91,22 @@ function matchLight(words: BufferGeometry, x: number, { width, height }: { width
 
 interface Sign {
   side: Side
+  /** The ID of the room that the sign names. */
+  to: string
+  /** The sign with its shade. It goes up and down. */
+  carrier: Group
+  /** 0: the sign is at its place on the wall. 1: it is above the view. */
+  lift: SoftSpring
+  /** The angle of the wires. */
+  sway: Spring
+  /** The enamel. */
+  face: Mesh
+  /** The brass with the wires in one mesh, so a sign at rest needs no draw call for its wires. */
+  hung: Mesh
+  /** The brass and the wires alone, for a sign that comes off the wires and turns. */
+  plate: Mesh
+  wires: Mesh
+  reason: StayReason | null
   /** The sign on the wall. It turns. */
   board: Group
   rest: Vector3
@@ -91,16 +124,20 @@ interface Sign {
  */
 export class WaySigns implements Body {
   readonly group = new Group()
+  /** The signs on their wires. Without a sign, it isn't in the room. */
+  private readonly hangers = new Group()
   /** The hand or the focus is on a sign, so the reader can go soon. */
   onWanted: (side: Side) => void = () => undefined
   onMove: () => void = () => undefined
   private readonly materials: Materials
   private readonly motor: Motor
   private signs: Sign[] = []
-  private ways: Ways = NO_WAYS
+  /** The signs that go away. The next one at the same place waits for them. */
+  private leaving: Sign[] = []
+  private columnSigns: Group[] = []
+  private viewTop: () => number = () => 0
   private room: Room
   private sheet: TextSheet | null = null
-  private density = 0
   private readonly papers = new Group()
   private timer: ReturnType<typeof setTimeout> | undefined
 
@@ -110,74 +147,152 @@ export class WaySigns implements Body {
     this.room = room
   }
 
-  /** Hangs the signs of the ways up, and takes the other ones away. */
-  setWays(room: Room, ways: Ways) {
-    this.clear()
+  /**
+   * Hangs the signs of the ways up, and takes the other ones away. A sign to the same room stays as it is.
+   *
+   * @param viewTop the height of the upper edge of the view at the wall. `null`: nobody sees the room, so the signs are at their places at once.
+   */
+  setWays(room: Room, ways: Ways, viewTop: (() => number) | null) {
+    if (viewTop) this.viewTop = viewTop
     this.room = room
-    this.ways = ways
-    this.signs = SIDES.filter((side) => ways[side] !== null).map((side) => this.hang(side))
-    for (const { side } of this.signs) this.group.add(this.buildColumnSign(side))
-    for (const { side } of this.signs) this.materials.wayLamp[side].emissiveIntensity = LOW
-    if (this.density > 0) this.print(this.density)
+    this.takePapersOff()
+    const before = [...this.signs]
+    this.signs = SIDES.flatMap((side) => {
+      const to = ways[side]
+      return to === null ? [] : [before.find((sign) => sign.side === side && sign.to === to) ?? this.hang(side, to, viewTop !== null)]
+    })
+    const gone = before.filter((sign) => !this.signs.includes(sign))
+    for (const sign of gone) sign.near.aim(0)
+    this.leaving.push(...gone)
+    if (!viewTop) for (const sign of this.leaving.splice(0)) this.remove(sign.carrier)
+    for (const sign of this.columnSigns.splice(0)) this.remove(sign)
+    this.columnSigns = this.signs.map(({ side }) => this.buildColumnSign(side))
+    if (this.columnSigns.length > 0) this.group.add(...this.columnSigns)
+    for (const { side, light } of this.signs) this.materials.wayLamp[side].emissiveIntensity = MathUtils.lerp(LOW, LIT, light)
+    if (viewTop) this.motor.start(this.step)
     this.onMove()
   }
 
-  private hang(side: Side): Sign {
+  private remove(part: Group | Mesh) {
+    part.removeFromParent()
+    part.traverse((object) => { if (object instanceof Mesh) (object as Mesh).geometry.dispose() })
+    if (this.hangers.children.length === 0) this.hangers.removeFromParent()
+  }
+
+  private hang(side: Side, to: string, comesDown: boolean): Sign {
     const { room } = this
     const { width, height } = WALL_SIGN
     const x = side === 'left' ? room.bookcase.left + FROM_LEFT_MM + width / 2 : room.width - FROM_RIGHT_MM - width / 2
     const rest = behind(room, x, (room.bookcase.top + room.height) / 2 + ABOVE_RAIL_MM, WALL_Z)
-    const board = this.build(side, WALL_SIGN)
+    const carrier = new Group()
+    const { board, face, plate } = this.build(side, WALL_SIGN)
     board.position.copy(rest)
-    this.group.add(board)
+    const part = (add: (brass: SolidBuilder) => void) => {
+      const brass = new SolidBuilder()
+      add(brass)
+      const mesh = new Mesh(brass.build(), this.materials.plainBrass)
+      mesh.receiveShadow = true
+      mesh.userData[SOLID] = true
+      return mesh
+    }
+    const hung = part((brass) => {
+      this.addPlate(brass, WALL_SIGN)
+      addWires(brass)
+    })
+    board.add(hung)
+    const wires = part(addWires)
+    wires.position.copy(rest)
+    plate.visible = wires.visible = false
     // The dark place on the wall below and beside the sign.
     const shade = new Mesh(new PlaneGeometry(width + 34, height + 30).translate(-2, -4, 0.5), this.materials.shade)
     shade.position.copy(rest)
-    this.group.add(shade)
+    carrier.add(board, shade, wires)
+    // The first step of the motion knows the edge of the view, and then the sign is above it.
+    carrier.visible = !comesDown
+    this.hangers.add(carrier)
+    if (this.hangers.parent === null) this.group.add(this.hangers)
     const box = new Box3(new Vector3(-width / 2 - 6, -height / 2 - 8, 0), new Vector3(width / 2 + 6, height / 2 + 8, 8)).translate(rest)
     const onHover = (isHovered: boolean) => { if (isHovered) this.onWanted(side) }
-    return { side, board, rest, near: new Spring(0, 0.004, tokens['motion.settle']), back: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover } }
+    return {
+      side, to, carrier, board, face, hung, plate, wires, rest, near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
+      lift: new SoftSpring(comesDown ? 1 : 0, 0.0005, tokens['motion.note'], WIRE.takeMs), sway: new Spring(0, 0.0002, tokens['motion.swing']),
+    }
+  }
+
+  /** Moves a sign on its wires. Returns `false` when it is at its place, or away. */
+  private carry(sign: Sign, seconds: number): boolean {
+    const { side, carrier, lift, sway, rest, near } = sign
+    if (this.leaving.includes(sign)) {
+      if (!near.isAtRest) return true
+      lift.aim(1)
+      if (lift.isAtRest) {
+        this.leaving.splice(this.leaving.indexOf(sign), 1)
+        this.remove(carrier)
+        return false
+      }
+    } else {
+      if (lift.value === 1 && this.leaving.some((other) => other.side === side)) return true
+      lift.aim(0)
+    }
+    const wasMoving = lift.step(seconds)
+    if (wasMoving && lift.isAtRest && lift.value === 0) sway.push(side === 'left' ? SWAY.push : -SWAY.push)
+    const isSwaying = sway.step(seconds)
+    const up = lift.value * Math.max(0, this.viewTop() + WIRE.over - (rest.y - WALL_SIGN.height / 2 - RIM))
+    // The carrier turns around the fixed end of the wires.
+    const [sin, cos] = [Math.sin(sway.value), Math.cos(sway.value)]
+    const top = rest.y + SWAY.above
+    carrier.rotation.z = sway.value
+    carrier.position.set(rest.x - rest.x * cos + top * sin, up + top - rest.x * sin - top * cos, 0)
+    carrier.visible = true
+    return wasMoving || isSwaying || !sway.isAtRest
   }
 
   private buildColumnSign(side: Side): Group {
-    const sign = this.build(side, COLUMN_SIGN)
+    const { board: sign } = this.build(side, COLUMN_SIGN)
     sign.position.set(this.room.ends[side], ON_COLUMN[side], WALL_Z + COLUMN_DEPTH + 5)
     return sign
   }
 
+  /** One cast plate behind the enamel. Its wide round edge is the frame, and it catches the light on each side in another way. */
+  private addPlate(brass: SolidBuilder, { width, height }: { width: number; height: number }) {
+    brass.plate({ x: -width / 2 - RIM, y: -height / 2 - RIM, z: 0, width: width + 2 * RIM, height: height + 2 * RIM, depth: 3.6, bevel: 2.2, round: 3 + RIM, corners: 12 })
+    for (const end of [-1, 1]) addScrew(brass, end * (width / 2 - 6), 0, 1 + DEPTH, 2, end)
+  }
+
   /** The middle of the sign is the origin, and its back lies on z = 0. */
-  private build(side: Side, { width, height }: { width: number; height: number }): Group {
+  private build(side: Side, size: { width: number; height: number }): { board: Group; face: Mesh; plate: Mesh } {
+    const { width, height } = size
     const { wayEnamel, wayLamp, plainBrass: metal } = this.materials
     const sign = new Group()
     const enamel = new SolidBuilder()
     enamel.plate({ x: -width / 2, y: -height / 2, z: 1, width, height, depth: DEPTH, bevel: 1.2, round: 3, corners: 4 })
     const brass = new SolidBuilder()
-    // One cast plate behind the enamel. Its wide round edge is the frame, and it catches the light on each side in another way.
-    brass.plate({ x: -width / 2 - RIM, y: -height / 2 - RIM, z: 0, width: width + 2 * RIM, height: height + 2 * RIM, depth: 3.6, bevel: 2.2, round: 3 + RIM, corners: 12 })
-    for (const end of [-1, 1]) addScrew(brass, end * (width / 2 - 6), 0, 1 + DEPTH, 2, end)
+    this.addPlate(brass, size)
     const arrow = new SolidBuilder()
     const out = side === 'left' ? -1 : 1
     arrow.add(buildArrow(), at(out * (width / 2 - ARROW_MM), 0, 0.6 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)))
-    const board = new Mesh(enamel.build(), wayEnamel)
-    sign.add(board, new Mesh(brass.build(), metal), new Mesh(arrow.build(), wayLamp[side]))
+    const face = new Mesh(enamel.build(), wayEnamel)
+    const plate = new Mesh(brass.build(), metal)
+    sign.add(face, plate, new Mesh(arrow.build(), wayLamp[side]))
     sign.traverse((object) => {
       object.receiveShadow = true
       object.userData[SOLID] = true
     })
     // The small parts lie on this one, so nobody sees their shadows.
-    board.castShadow = true
-    return sign
+    face.castShadow = true
+    return { board: sign, face, plate }
   }
 
   print(density: number) {
-    this.density = density
     this.takePapersOff()
-    if (this.signs.length === 0) return
+    // A sign that goes away keeps its word until it is out of the view.
+    const signs = [...this.signs, ...this.leaving]
+    if (signs.length === 0) return
     // The paper of the words ends before the foot of the arrow. Else it hides the cut face there.
     const front = { width: 56, height: 22 }
     const back = { width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }
     const texts: PaperText[] = [
-      ...this.signs.map(({ side }) => ({ ...front, text: roomName(this.ways[side] ?? ''), size: 17, font: 'font.label', tape: TAPE, lines: 1 }) as const),
+      ...signs.map(({ to }) => ({ ...front, text: roomName(to), size: 17, font: 'font.label', tape: TAPE, lines: 1 }) as const),
       ...REASONS.map((reason) => ({ ...back, text: stayText(reason), size: 9.6, font: 'font.label', tape: TAPE, lines: 2 }) as const),
     ]
     // The back comes near, so it needs more pixels.
@@ -186,12 +301,14 @@ export class WaySigns implements Body {
     waySign.map = this.sheet.texture
     waySign.needsUpdate = true
     this.materials.keepItemsApart(this.sheet.texture)
-    this.signs.forEach((sign, index) => {
+    signs.forEach((sign, index) => {
+      if (sign.reason) this.writeBack(sign, sign.reason)
       const x = sign.side === 'left' ? WORD_MM : -WORD_MM
       const paper = this.paper(front, index, waySign)
       matchLight(paper.geometry, x, WALL_SIGN)
       paper.position.set(x, 0, 1 + WORDS_MM + DEPTH)
       sign.board.add(paper)
+      if (index >= this.signs.length) return
       const twin = this.paper(front, index, waySign)
       matchLight(twin.geometry, x, COLUMN_SIGN)
       twin.position.set(this.room.ends[sign.side] + x, ON_COLUMN[sign.side], WALL_Z + COLUMN_DEPTH + 6 + WORDS_MM + DEPTH)
@@ -214,7 +331,7 @@ export class WaySigns implements Body {
       paper.removeFromParent()
       paper.geometry.dispose()
     }
-    for (const sign of this.signs) sign.back = null
+    for (const sign of [...this.signs, ...this.leaving]) sign.back = null
     this.sheet?.texture.dispose()
     this.sheet = null
   }
@@ -239,18 +356,10 @@ export class WaySigns implements Body {
 
   /** The sign turns, and its back has the reason. After a time, it goes back to the wall. */
   refuse(side: Side, reason: StayReason) {
-    const index = this.signs.findIndex((sign) => sign.side === side)
-    const sign = this.signs[index]
-    if (!sign || !this.sheet) return
-    if (sign.back) {
-      sign.back.removeFromParent()
-      sign.back.geometry.dispose()
-    }
-    sign.back = this.paper({ width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }, this.signs.length + REASONS.indexOf(reason), this.materials.waySign)
-    // The board turns around its long side, so its back is upside down.
-    sign.back.rotation.x = Math.PI
-    sign.back.position.z = -0.1
-    sign.board.add(sign.back)
+    const sign = this.signs.find((each) => each.side === side)
+    // A sign that comes down can't turn.
+    if (!sign || !this.sheet || !sign.lift.isAtRest) return
+    this.writeBack(sign, reason)
     if (sign.near.target === 0) playSound('paper')
     sign.near.aim(1)
     this.motor.start(this.step)
@@ -261,16 +370,33 @@ export class WaySigns implements Body {
     }, tokens['motion.sign'])
   }
 
+  private writeBack(sign: Sign, reason: StayReason) {
+    sign.reason = reason
+    if (sign.back) this.remove(sign.back)
+    sign.back = this.paper({ width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }, this.signs.length + this.leaving.length + REASONS.indexOf(reason), this.materials.waySign)
+    // The board turns around its long side, so its back is upside down.
+    sign.back.rotation.x = Math.PI
+    sign.back.position.z = -0.1
+    sign.board.add(sign.back)
+  }
+
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
-    for (const sign of this.signs) {
+    for (const sign of [...this.leaving, ...this.signs]) {
       const { near, board, rest, side } = sign
       isMoving = near.step(seconds) || isMoving
+      if (near.isAtRest && near.value === 0) sign.reason = null
+      isMoving = this.carry(sign, seconds) || isMoving
       const { value } = near
+      const isOffWires = value !== 0
+      sign.hung.visible = !isOffWires
+      sign.plate.visible = sign.wires.visible = isOffWires
       const inward = side === 'left' ? 1 : -1
       board.position.set(rest.x + inward * NEAR.inward[side] * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
       board.scale.setScalar(1 + NEAR.scale * value)
       board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
+      // Both signs of a side have the same lamp, and the reader sees only one of them.
+      if (!this.signs.includes(sign) && this.signs.some((other) => other.side === side && other.lift.value < 1)) continue
       const light = MathUtils.clamp(sign.light + (sign.isOpen ? 1 : -1) * (seconds / LAMP_SECONDS), 0, 1)
       isMoving ||= light !== sign.light
       sign.light = light
@@ -287,9 +413,12 @@ export class WaySigns implements Body {
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
+    this.hangers.clear()
     this.group.clear()
     this.papers.clear()
     this.signs = []
+    this.leaving = []
+    this.columnSigns = []
   }
 
   dispose() {

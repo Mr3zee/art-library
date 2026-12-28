@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test'
 import { oppositeOf, type Side } from '../src/world/ways.ts'
-import { countGraphics, countPrograms, readHeld } from './recorder.ts'
-import { failMove, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, pass, press, rest, restTexts, slip, someBook, START_LIMIT, test, touch } from './room.ts'
+import { countGraphics, countPrograms, installRecorder, readHeld, record } from './recorder.ts'
+import { failMove, item, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, openWithoutScene, pass, press, rest, restTexts, slip, someBook, START_LIMIT, test, touch } from './room.ts'
 import { visit } from './visits.ts'
+import { expectSolid } from './watch.ts'
 
 /** Opens the small library, which has books and films. */
 async function openRoom(page: Page, options = '') {
@@ -517,3 +518,130 @@ test('a room without a neighbor has a plain wall and no sign', async ({ page }) 
   await rest(page)
   expect(await roomOf(page)).toBe('books')
 })
+
+test('without WebGL, a reader with one room finds no sign, no link, and no key to another room', async ({ page }) => {
+  await openWithoutScene(page, '/?wings=BOOKS')
+  // The room itself is there, so the counts below aren't the ones of an empty page.
+  await expect(item(page, 'Dune')).toHaveCount(1)
+  await expect(page.locator('[data-object^="way-"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /films/i })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /films/i })).toHaveCount(0)
+  await expect(page.locator('a[href*="room="]')).toHaveCount(0)
+  for (const key of [keyOf.right, keyOf.left]) await page.keyboard.press(key)
+  await expect(item(page, 'Dune')).toHaveCount(1)
+  await expect(said(page)).not.toContainText('You are in the room')
+})
+
+test('without WebGL, a reader with two rooms goes to the other one with its sign', async ({ page }) => {
+  await openWithoutScene(page)
+  await expect(signOf(page, 'left')).toHaveCount(0)
+  await signOf(page, 'right').click()
+  await expect(said(page)).toHaveText('You are in the room Films.')
+  await expect(signOf(page, 'left')).toHaveCount(1)
+  await expect(item(page, 'Dune')).toHaveCount(0)
+})
+
+interface SignFrame { to: string; top: number; bottom: number; y: number; wiresEnd: number }
+/** Changes the row of the rooms, as another device or the front desk does, and returns the signs of each frame that are drawn. */
+async function signsWhile(page: Page, row: readonly string[]): Promise<SignFrame[][]> {
+  await page.evaluate((next) => {
+    const { engine } = window.room
+    const signs = engine.objects.waySign as unknown as { signs: Hung[]; leaving: Hung[]; onMove: () => void }
+    interface Hung { to: string; carrier: { visible: boolean; position: { y: number } }; rest: { x: number; y: number; z: number }; hung: { geometry: { boundingBox: { max: { y: number } } | null; computeBoundingBox: () => void } } }
+    const frames: unknown[] = []
+    Object.assign(window, { signFrames: frames })
+    const { onMove } = signs
+    signs.onMove = () => {
+      frames.push([...signs.leaving, ...signs.signs].filter(({ carrier }) => carrier.visible).map(({ to, carrier, rest, hung: { geometry } }) => {
+        geometry.computeBoundingBox()
+        const at = (up: number) => engine.project(rest.x, rest.y + carrier.position.y + up, rest.z).y
+        return { to, top: at(18.4), bottom: at(-18.4), y: carrier.position.y, wiresEnd: at(geometry.boundingBox?.max.y ?? 0) }
+      }))
+      onMove()
+    }
+    engine.setRow(next)
+  }, row)
+  await rest(page)
+  return page.evaluate(() => (window as unknown as { signFrames: SignFrame[][] }).signFrames)
+}
+/** The longest step of a sign in one frame, in pixels. */
+const longestStep = (frames: readonly SignFrame[][], to: string) => {
+  const heights = frames.flatMap((frame) => frame.filter((sign) => sign.to === to).map(({ top }) => top))
+  return Math.max(0, ...heights.slice(1).map((height, index) => Math.abs(height - (heights[index] ?? height))))
+}
+
+test('a way sign comes down from above the view and goes up out of it, and nobody sees the end of its wires', async ({ page }) => {
+  await openRoom(page)
+  let up: SignFrame[][] = []
+  await expectSolid(page, 'the sign goes up', async () => { up = await signsWhile(page, ['books']) })
+  const gone = up.flat().at(-1)
+  expect(up[0]?.[0]?.y, 'It starts at its place on the wall.').toBe(0)
+  expect(gone?.bottom, 'It leaves the view before it goes away.').toBeLessThan(0)
+  expect(longestStep(up, 'films')).toBeLessThan(12)
+
+  let down: SignFrame[][] = []
+  await expectSolid(page, 'the sign comes down', async () => { down = await signsWhile(page, ['books', 'films']) })
+  const first = down.flat()[0]
+  expect(first?.bottom, 'Nobody sees it appear.').toBeLessThan(0)
+  expect(longestStep(down, 'films')).toBeLessThan(12)
+  expect(down.at(-1)?.[0]?.y).toBe(0)
+  expect(Math.max(...[...up, ...down].flat().map(({ wiresEnd }) => wiresEnd))).toBeLessThan(0)
+  await expectStill(page)
+})
+
+test('the wires of the way sign go up out of the view in each window, also in a tall one', async ({ page }) => {
+  await openRoom(page)
+  for (const [width, height] of [[1150, 650], [1920, 1080], [2560, 1080], [390, 844], [820, 1180], [900, 1600]] as const) {
+    await page.setViewportSize({ width, height })
+    await rest(page)
+    const end = await page.evaluate(() => {
+      const { engine } = window.room
+      const [sign] = (engine.objects.waySign as unknown as { signs: { rest: { x: number; y: number; z: number }; hung: { geometry: { boundingBox: { max: { y: number } } | null; computeBoundingBox: () => void } } }[] }).signs
+      if (!sign) throw new Error('No sign hangs in the room.')
+      const { rest, hung: { geometry } } = sign
+      geometry.computeBoundingBox()
+      return engine.project(rest.x, rest.y + (geometry.boundingBox?.max.y ?? 0), rest.z).y
+    })
+    if (process.env['BUDGET_LOG']) console.log('end of the wires', `${String(width)}x${String(height)}`, Math.round(end))
+    expect.soft(end, `${String(width)}x${String(height)}`).toBeLessThan(0)
+  }
+})
+
+test('a sign with another name waits until the old one is out of the view', async ({ page }) => {
+  await openRoom(page)
+  const frames = await signsWhile(page, ['books', 'games'])
+  const inView = frames.map((frame) => frame.filter(({ bottom }) => bottom > 0).map(({ to }) => to))
+  expect(inView.every((names) => names.length <= 1)).toBe(true)
+  expect(inView.flat().filter((name, index, all) => name !== all[index - 1])).toEqual(['films', 'games'])
+})
+
+test('the reader changes the row back while a sign goes up, and the sign is at its place at the end', async ({ page }) => {
+  await openRoom(page)
+  await page.evaluate(() => { window.room.engine.setRow(['books']) })
+  await pass(page, 700)
+  const frames = await signsWhile(page, ['books', 'films'])
+  expect(frames.at(-1)).toMatchObject([{ to: 'films', y: 0 }])
+})
+
+for (const [id, side, row] of [['books', 'right', ['books', 'films']], ['films', 'left', ['books', 'films']]] as const) {
+  test(`the way sign of the room ${id} keeps the budgets while it goes up, comes down, and turns over`, { tag: NIGHTLY }, async ({ page }) => {
+    await openRoom(page, id === 'films' ? 'room=films' : '')
+    expect(await roomOf(page)).toBe(id)
+    await installRecorder(page)
+    const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+    const change = (next: readonly string[]) => page.evaluate((next) => { window.room.engine.setRow(next) }, next)
+    const motions = [
+      { name: 'goes up', start: () => change([id]) },
+      { name: 'comes down', start: () => change(row) },
+      { name: 'turns over', start: () => page.evaluate((side) => { window.room.engine.objects.waySign.refuse(side, 'paper') }, side) },
+    ]
+    for (const { name, start } of motions) {
+      const { frames } = await record(page, start, rest)
+      expect(frames.length, `The sign that ${name} drew no frames.`).toBeGreaterThan(0)
+      const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(...frames.map((frame) => frame[key]))
+      if (process.env['BUDGET_LOG']) console.log(id, name, { drawCalls: most('drawCalls'), of: budgets.drawCalls, triangles: most('triangles'), programs: most('programs') })
+      for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+      expect.soft(most('programs'), `${name}: a shader compiles during the motion.`).toBe(0)
+    }
+  })
+}

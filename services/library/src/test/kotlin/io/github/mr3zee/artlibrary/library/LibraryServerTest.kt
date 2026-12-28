@@ -52,10 +52,10 @@ class LibraryServerTest {
         fun wings(text: String) =
             LibraryConfig.fromEnvironment(Environment(mapOf("LIBRARY_DB_PASSWORD" to "x", "LIBRARY_OPEN_WINGS" to text))).instanceWings
 
-        assertEquals(setOf(Wing.BOOKS), wings(""))
+        assertEquals(setOf(Wing.BOOKS, Wing.VIDEO), wings(""))
         assertEquals(setOf(Wing.BOOKS), wings("books"))
         assertEquals(Wing.entries.toSet(), wings("games, Books,VIDEO"))
-        // The app has only the room of the books.
+        // Each instance has the books.
         for (wrong in listOf("video", "books,films", "books,", "all")) assertFailsWith<StartupException>(wrong) { wings(wrong) }
     }
 

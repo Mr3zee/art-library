@@ -92,7 +92,7 @@ class SessionStore(
     private var expectedWing: Wing? = null
 
     /** The rooms of the account. */
-    val wings = WingsStore(api.wings)
+    val wings = WingsStore(api.wings, onNewWing = ::loadNewRoom)
     private val libraries = Wing.entries.associateWith { wing ->
         LibraryStore(api.library(wing), isExpected = { wing == expectedWing }, access = { accessTo(wing) })
     }
@@ -112,6 +112,12 @@ class SessionStore(
     /** The text form of an answer has all names, titles, and notes, but no secret. */
     private suspend fun prepare(answer: Any?) {
         if (answer != null && answer != Unit) prepareText(answer.toString())
+    }
+
+    /** The app can ask for the library of a room before the reader opens the room. That load found nothing, so it runs again. */
+    private fun loadNewRoom(wing: Wing) {
+        val library = library(wing)
+        if (library.isUsed) scope.launch { library.load() }
     }
 
     /** Call it before the first load. The library of [wing] then loads at the same time as the wings of the account. */

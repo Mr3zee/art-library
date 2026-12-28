@@ -12,7 +12,7 @@ import { prepareRooms } from './rooms.js'
 import { prepareEpochs } from './rooms2.js'
 import { scenes } from './scenes.js'
 import { scenes2, sheetOf } from './scenes2.js'
-import { scenes3 } from './scenes3.js'
+import { scenes3, scenes6 } from './scenes3.js'
 import { scenes4 } from './games4.js'
 import { scenes5 } from './games5.js'
 import { S } from './things.js'
@@ -21,7 +21,7 @@ const name = new URLSearchParams(location.search).get('scene') ?? 'film-a-shelf'
 chooseReducedMotion(true)
 await loadFonts()
 // Round two has the names without a prefix in the folder `round-2`: ?scene=2/film-shelf
-const what = name.startsWith('5/') ? scenes5[name.slice(2)] : name.startsWith('4/') ? scenes4[name.slice(2)] : name.startsWith('3/') ? scenes3[name.slice(2)] : name.startsWith('2/') ? scenes2[name.slice(2)] : scenes[name]
+const what = name.startsWith('6/') ? scenes6[name.slice(2)] : name.startsWith('5/') ? scenes5[name.slice(2)] : name.startsWith('4/') ? scenes4[name.slice(2)] : name.startsWith('3/') ? scenes3[name.slice(2)] : name.startsWith('2/') ? scenes2[name.slice(2)] : scenes[name]
 const { width = 1600, height = 900 } = what
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 renderer.setPixelRatio(2); renderer.setSize(width, height); renderer.toneMapping = EYE_TONE_MAPPING; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap

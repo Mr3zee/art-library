@@ -23,8 +23,10 @@ data class StoredWings(val wings: Wings? = null, val loading: Loading = Loading.
  * The room that this device showed last isn't here, because the server doesn't store it.
  *
  * All code runs on the main thread, as in a view model.
+ *
+ * @param onNewWing the reader got one more room, from this device or from another one. The first answer after a sign-in has no new room.
  */
-class WingsStore(private val api: WingsApi) {
+class WingsStore(private val api: WingsApi, private val onNewWing: (Wing) -> Unit = {}) {
     private val mutableState = MutableStateFlow(StoredWings())
     val state: StateFlow<StoredWings> = mutableState.asStateFlow()
     private val turn = Mutex()
@@ -75,7 +77,7 @@ class WingsStore(private val api: WingsApi) {
             withContext(NonCancellable) {
                 try {
                     val wings = api.call()
-                    if (session == this@WingsStore.session) mutableState.value = StoredWings(wings, Loading.Done)
+                    if (session == this@WingsStore.session) store(wings, known = state.value.wings)
                     null
                 } catch (e: GatewayException) {
                     if (e.isResultUnknown || e.error?.code == ApiErrorCode.WINGS_CHANGED) reload()
@@ -83,6 +85,11 @@ class WingsStore(private val api: WingsApi) {
                 }
             }
         }
+    }
+
+    private fun store(wings: Wings, known: Wings?) {
+        mutableState.value = StoredWings(wings, Loading.Done)
+        if (known != null) (wings.opened - known.opened.toSet()).forEach(onNewWing)
     }
 
     private suspend fun reload() {
@@ -100,7 +107,7 @@ class WingsStore(private val api: WingsApi) {
         try {
             val wings = api.call()
             if (session != this.session) return null
-            mutableState.value = StoredWings(wings, Loading.Done)
+            store(wings, before.wings)
             return wings
         } catch (e: GatewayException) {
             if (session == this.session) mutableState.value = before.copy(loading = Loading.Failed(e.toLoadFailure()))

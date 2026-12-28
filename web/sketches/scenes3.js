@@ -6,6 +6,7 @@ import { travelCase } from './series3.js'
 import { GROOVE } from './groove3.js'
 import { chair3 } from './chair3.js'
 import { make3b, setScreen } from './scenes3b.js'
+import { make6 } from './desk6.js'
 import { screen3 } from './panel3.js'
 import { boardY, floorOf, veil } from './rooms.js'
 import { F, name3 } from './objects3.js'
@@ -183,4 +184,5 @@ export const scenes3 = {
 void IN
 export { CHOSEN, PAPERS }
 setScreen(screen3)
+export const scenes6 = make6({ books: (all) => bookRoom3(all, { signs: [null, null] }), dark: (all) => { bookRoom3(all, { signs: [null, null] }); all.scene.add(veil(0.86)) }, ground })
 Object.assign(scenes3, make3b({ filmRoom, gameRoom, bookRoom3, way, ground, single, oakTop, sheet3 }))

@@ -1135,6 +1135,8 @@ Rules for the modules:
   (`SessionStore.expect`). Without a last room, the library waits for the wings: a new account has none, and the server answers 404 for a wing that isn't open. When the account doesn't have the wing of
   this library, the store stays empty, and this isn't a failure. The server doesn't know the last room of a device (P-164): `SettingsStore` has it.
 - The app has no choice of the first room yet. `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore` opens the books for an account without a wing.
+- `WingsViewModel` shows a new order of the rooms at once (`order`), and `opened` is what the server has. Only the last order waits for the server. When
+  the reader gets one more room, `SessionStore` loads its library if the app already asked for it. The plan is in [The first room](first-room.md).
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
 - `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
   first one. When the crate changes between them, the floor closes. The books stay in the state until the server answers, so no book falls that the

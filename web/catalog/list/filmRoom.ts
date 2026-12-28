@@ -79,7 +79,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
+    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], fit: ['objects.waySign.signs.0.face'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',
