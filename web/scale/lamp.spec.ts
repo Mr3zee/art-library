@@ -503,7 +503,7 @@ test.describe('with the same time for each frame', () => {
   for (const [thing, room, open] of [
     ['a book', 'books', openFirst],
     ['a film', 'films', openFirst],
-    ['the address book', 'books', async (page: Page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
+    ['the address book', 'books', async (page: Page) => { await press(page, 'friends'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
     ['a letter that goes back', 'books', openLetter],
     ['a letter that tears', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
     ['a letter that becomes a card', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],

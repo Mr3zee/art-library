@@ -124,7 +124,7 @@ test('no paper shows a sentence of the server', async ({ page }) => {
   await rest(page)
 
   // The reader blocks this address, so their own library refuses the card.
-  await press(page, 'address-book')
+  await press(page, 'friends')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   const empty = page.locator('.address-book .book-side:not([inert]) [data-card="empty"]')
