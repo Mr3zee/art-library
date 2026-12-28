@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { Object3D } from 'three'
 import { createPlayer } from './play.ts'
 import { createFilmRoom, createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 
 const { labelSize } = await import('../src/world/objects/labelForm.ts')
+const { tokens } = await import('../src/design/design.ts')
 
 for (const wait of [0, 0.02]) {
   void test(`a label from the hand goes in front of the crate and back to its shelf, ${wait === 0 ? 'fast' : 'slowly'}`, async () => {
@@ -106,7 +108,7 @@ for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', creat
       assert.notEqual(await room.rest(), Infinity)
     }
     const found = check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`)
-    assert.deepEqual(found.filter((line) => /bookcase|lift/.test(line)), [], found.join('; '))
+    assert.deepEqual(found, [])
     await room.close()
   })
 }
@@ -157,6 +159,34 @@ for (const thing of ['a label', 'an old label'] as const) {
     await player.release()
     assert.notEqual(await room.rest(), Infinity)
     assert.deepEqual(back.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [], 'on the way back')
+    await room.close()
+  })
+}
+
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) {
+  void test(`the duster in the hand goes in front of the counter and not into the floor, in the room of the ${name}`, async () => {
+    const room = await createRoom(0)
+    await room.rest()
+    const player = createPlayer(room, 0)
+    const start = await player.object('duster')
+    assert.ok(start)
+    const { lift: { counter }, floor } = room.engine.room
+    const middle = (counter.left + counter.right) / 2
+    const check = room.watch()
+    await player.move(start)
+    await player.press()
+    await player.release()
+    for (const goal of [[middle, counter.top + 90], [middle, counter.top / 2], [middle, floor], [counter.left - 120, floor], [middle, floor]] as const) {
+      await player.move(room.screen(goal[0], goal[1], counter.front))
+      await player.wait(1)
+      assert.ok(!room.engine.objects.duster.isHome)
+      const { position, rotation } = Reflect.get(room.engine.objects.duster, 'body') as Object3D
+      const tip = position.y - tokens['size.duster'] * Math.cos(rotation.z)
+      assert.ok(tip > floor, `the tip is ${(tip - floor).toFixed(1)} mm over the floor`)
+    }
+    await player.escape()
+    assert.notEqual(await room.rest(), Infinity)
+    assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [])
     await room.close()
   })
 }

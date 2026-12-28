@@ -77,6 +77,8 @@ const NEAR_HOOK_MM = 6
 /** The feathers and the handle go this far to each side of the hand. */
 const BESIDE_MM = 80
 const NEAR_SHELF_MM = 12
+/** The tips of the feathers go this far below the size of the duster. */
+const UNDER_MM = 6
 /** The part of the time that the duster needs to go to the left end of the shelf. */
 const THERE = 0.4
 /** A book comes out when the duster is this far away. The duster is a little behind its goal. */
@@ -157,7 +159,7 @@ export class DusterObject implements Body {
   /** The depth in front of the books that fly now. */
   frontOf: () => number = () => 0
   /** The depth in front of the furniture between two places. */
-  clearAt: (left: number, right: number) => number = () => 0
+  clearAt: (left: number, right: number, bottom?: number) => number = () => 0
   /** No book is in front of the hook, and none comes there. */
   isHookFree: () => boolean = () => true
   /** Books come out behind the duster and wait until it is home, so the hand can't take it. */
@@ -212,7 +214,7 @@ export class DusterObject implements Body {
     this.placeRail()
     this.hotspot = {
       order: 1,
-      box: new Box3(this.hook.clone().add(new Vector3(-36, -tokens['size.duster'] - 6, -24)), this.hook.clone().add(new Vector3(36, 14, 24))),
+      box: new Box3(this.hook.clone().add(new Vector3(-36, -tokens['size.duster'] - UNDER_MM, -24)), this.hook.clone().add(new Vector3(36, 14, 24))),
       onHover: (isHovered) => {
         if (isHovered && this.state === 'hook') this.nudge(4)
       },
@@ -328,16 +330,17 @@ export class DusterObject implements Body {
     this.motor.start(this.step)
   }
 
-  /** Moves the duster to the pointer. */
+  /** Moves the duster to the pointer. It hangs down from the hand, so its tip stays over the floor. */
   follow(x: number, y: number) {
     if (this.state !== 'hand') return
     this.x.configure(tokens['motion.follow'])
     this.y.configure(tokens['motion.follow'])
     this.x.aim(x - 20)
-    this.y.aim(y + tokens['size.duster'] * 0.8)
-    // The trays of a wheel stand far in front of the shelves, so the duster comes out to the reader before it goes there.
+    const length = tokens['size.duster'] + UNDER_MM
+    this.y.aim(Math.max(y + tokens['size.duster'] * 0.8, this.room.floor + length))
+    // The trays of a wheel and the low counter stand far in front of the shelves, so the duster comes out to the reader before it goes there.
     const [from, to] = [this.x.value, this.x.target]
-    this.depth = Math.max(this.depth, this.clearAt(Math.min(from, to) - BESIDE_MM, Math.max(from, to) + BESIDE_MM))
+    this.depth = Math.max(this.depth, this.clearAt(Math.min(from, to) - BESIDE_MM, Math.max(from, to) + BESIDE_MM, Math.min(this.y.value, this.y.target) - length))
     this.motor.start(this.step)
   }
 

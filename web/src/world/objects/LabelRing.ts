@@ -10,7 +10,7 @@ import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade,
 import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
-import { labelPaper, labelSize } from './labelForm.ts'
+import { labelPaper, labelSize, lowestInHand } from './labelForm.ts'
 import { aboveCrate, shareAbove } from './overCrate.ts'
 import { buildSheet, createPaper, PAPER_MM } from './paperSheet.ts'
 import { buildPin } from './ringForm.ts'
@@ -738,7 +738,7 @@ export class LabelRing implements Body {
 
   /** The hand pulls the newest label out of its case. @param point on the plane of the bookcase front */
   drag(point: GrabPoint) {
-    this.hand = point
+    this.hand = { ...point, y: Math.max(point.y, lowestInHand(this.floor + this.hook.y)) }
     this.motor.start(this.step)
   }
 

@@ -1,4 +1,4 @@
-import { clicked, drag, failing, fromElsewhere, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pastCounter, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
+import { clicked, drag, failing, fromElsewhere, giveAway, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -71,7 +71,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
-    states: [{ name: 'With a name' }], motions: [],
+    states: [{ name: 'With a name' }], motions: [{ name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], play: pastCounter((page) => labelOf(page, 'Late shows')) }],
   },
   {
     ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'air', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',

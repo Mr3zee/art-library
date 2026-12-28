@@ -71,6 +71,9 @@ interface SolidOptions {
   raised?: number
 }
 
+/** The height for the clip of the opening. A thing in front of the furniture is never cut, see `IN_FRONT_MM`, so it has the height of the middle. */
+const heightInOpening = 'inFront > 0.5 ? 0.5 * (uRange.x + uRange.y)'
+
 const place = /* glsl */ `
   vec4 inShelf = vec4(position, 1.0);
   #ifdef USE_INSTANCING
@@ -129,6 +132,8 @@ const inkOnPage = /* glsl */ `
 const vertexPars = (hasColors: boolean) => /* glsl */ `
   attribute float tint;
   attribute vec4 pictureRect;
+  attribute float inFront;
+  uniform vec2 uRange;
   attribute vec2 spread;
   ${hasColors ? 'attribute vec3 instanceColor;' : ''}
   uniform vec2 uRepeat;
@@ -157,7 +162,7 @@ const vertexPlace = /* glsl */ `
   ${place}
   vInShelf = inShelf.xyz;
   vec4 inRoom = modelMatrix * inShelf;
-  vHeight = inRoom.y;
+  vHeight = ${heightInOpening} : inRoom.y;
   vFront = inRoom.z;`
 
 const fragmentPars = /* glsl */ `
@@ -453,8 +458,8 @@ export function createShelfShadow(shelf: ShelfUniforms): MeshDepthMaterial {
     Object.assign(shader.uniforms, shelf)
     shareShadow(shader)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vHeight;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${place}\nvHeight = (modelMatrix * inShelf).y;`)
+      .replace('#include <common>', '#include <common>\nattribute float inFront;\nuniform vec2 uRange;\nvarying float vHeight;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${place}\nvHeight = ${heightInOpening} : (modelMatrix * inShelf).y;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${clip}`)
       .replace('#include <clipping_planes_fragment>', `if (vHeight < uRange.x - ${HIDDEN_MM} || vHeight > uRange.y + ${HIDDEN_MM}) discard;`)

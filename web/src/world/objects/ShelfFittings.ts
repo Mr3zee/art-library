@@ -255,7 +255,7 @@ export class ShelfLabels implements Body {
       }
       if (label.origin) this.onLeave(label.shelfId, new Vector3(label.x.value, label.origin.y, label.z.value))
       const size = label.origin || this.isHidden(label) ? 0 : Math.max(0, label.in.value)
-      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * (this.isOutside(label) ? 0 : NEW_Z))
       if (label.loose.value !== 0) {
         const { height } = labelSize()
         matrix.multiply(new Matrix4().makeTranslation(0, -height / 2, 0)).multiply(new Matrix4().makeRotationX(Math.max(0, label.loose.value) * LOOSE)).multiply(new Matrix4().makeTranslation(0, height / 2, 0))
@@ -271,6 +271,14 @@ export class ShelfLabels implements Body {
     for (const mesh of [this.brass, this.paper]) mesh.setTotal(index)
     this.onMove()
     return isMoving
+  }
+
+  /** The board of the label is behind the cornice or the base. A new label there comes at its board, because in front of the furniture the reader would see it. */
+  private isOutside({ y }: Label): boolean {
+    const { bottom, top } = this.room.opening
+    const half = labelSize().height / 2
+    const height = y.value + this.group.matrixWorld.elements[13]
+    return height + half < bottom || height - half > top
   }
 
   /** The labels that go away leave first, then the other ones move, and then the new ones come, also the ones from the ring. */

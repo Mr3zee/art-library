@@ -25,7 +25,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { FriendsForm } from './objects/FriendsForm.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
-import { labelSize } from './objects/labelForm.ts'
+import { labelSize, lowestInHand } from './objects/labelForm.ts'
 import { besideHook, planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
 import { WALL_Z } from './objects/parts.ts'
 import type { StayReason } from './objects/WaySigns.ts'
@@ -1852,7 +1852,7 @@ export class Engine {
   }
 
   dragLabel(shelfId: string, x: number, y: number) {
-    this.objects.labels.drag(shelfId, x, y - this.contents.bookcase.position.y)
+    this.objects.labels.drag(shelfId, x, Math.max(y, lowestInHand(this.room.floor)) - this.contents.bookcase.position.y)
   }
 
   /** The label of a shelf comes from the ring on the wall when the shelf is there. @param from its place in the room */

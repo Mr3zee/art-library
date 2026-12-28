@@ -172,6 +172,111 @@ for (const room of ROOMS) {
   })
 }
 
+type Held = 'labels' | 'oldLabels' | 'duster'
+
+/** The middle of a thing in the hand on the screen. */
+const middleOf = (page: Page, thing: Held): Promise<Point> => page.evaluate((thing) => {
+  const { engine } = window.room
+  const { labels, oldLabels, duster } = engine.objects
+  const placeOf = () => {
+    if (thing === 'duster') {
+      const feathers = Reflect.get(duster, 'feathers') as typeof engine.objects.labels.group.children[0] & { geometry: { boundingBox: { getCenter: (to: object) => typeof engine.objects.labels.group.position } | null; computeBoundingBox: () => void } }
+      feathers.geometry.computeBoundingBox()
+      return feathers.geometry.boundingBox?.getCenter(feathers.position.clone()).applyMatrix4(feathers.matrixWorld)
+    }
+    if (thing === 'oldLabels') {
+      const box = oldLabels.boxOf(oldLabels.frontId)
+      return box?.low.clone().add(box.high).multiplyScalar(0.5)
+    }
+    const held = [...(Reflect.get(labels, 'labels') as Map<string, { shelfId: string } & Record<'x' | 'y' | 'z', { value: number }>>).values()].find(({ shelfId }) => shelfId === Reflect.get(labels, 'dragged'))
+    return held && { x: held.x.value, y: held.y.value + labels.group.matrixWorld.elements[13], z: held.z.value }
+  }
+  const place = placeOf()
+  if (!place) throw new Error(`The hand has no thing of ${thing}.`)
+  const { x, y } = engine.project(place.x, place.y, place.z)
+  return { x, y }
+}, thing)
+
+/** The share of the color values at the middle of a thing that change when the thing isn't there. A thing that is cut or hidden has a small one. */
+const shownShare = (page: Page, thing: Held, middle: Point) => page.evaluate(({ thing, middle }) => {
+  const { engine } = window.room
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas')
+  if (!canvas) throw new Error('The room has no canvas.')
+  const { group } = engine.objects[thing]
+  const box = canvas.getBoundingClientRect()
+  const density = canvas.width / box.width
+  const [width, height] = [Math.round(40 * density), Math.round(6 * density)]
+  // The canvas keeps its picture only until the end of the task, and a screenshot can still show the frame before it.
+  const look = (isThere: boolean) => {
+    group.visible = isThere
+    engine.draw()
+    const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+    if (!context) throw new Error('There is no canvas for the pixels.')
+    context.drawImage(canvas, Math.round((middle.x - box.left) * density - width / 2), Math.round((middle.y - box.top) * density - height / 2), width, height, 0, 0, width, height)
+    return context.getImageData(0, 0, width, height).data
+  }
+  const [empty, complete] = [look(false), look(true)]
+  // Each pixel has three colors, and the fourth value never changes.
+  return empty.filter((value, index) => value !== complete[index]).length / (width * height * 3)
+}, { thing, middle })
+
+/** Places in front of each part of the furniture that a hand can go to. */
+const placesOf = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const { opening, bays, crate, drawers, floor, lift } = engine.room
+  const at = (x: number, y: number, z: number) => {
+    const { x: left, y: down } = engine.project(x, y, z)
+    return { x: left, y: down }
+  }
+  const [drawer, bay] = [drawers[0], bays[0]]
+  if (!drawer || !bay) throw new Error('The room has no drawer.')
+  return {
+    // Between two labels: the frame around the label that the hand would drop on covers a part of the thing in the hand.
+    shelves: at((bay.left + bay.right) / 2, opening.bottom + (opening.top - opening.bottom) * 0.3, 0),
+    cornice: at((bay.left + bay.right) / 2, opening.top + 8, 0),
+    drawers: at(drawer.x + drawer.width / 2 + 20, drawer.y + drawer.height / 2, 0),
+    counter: at((lift.counter.left + lift.counter.right) / 2, lift.counter.top / 2, lift.counter.front),
+    crate: at(crate.x, floor + 150, 0),
+  }
+})
+
+for (const room of ROOMS) {
+  test(`the reader sees all of a label, an old label, and the duster in the hand in front of the shelves, the drawers, the counter, and the crate: ${room}`, async ({ page }) => {
+    await openRoom(page, room)
+    const places = await placesOf(page)
+    const expectShown = async (thing: Held, isHeld: () => Promise<boolean>) => {
+      for (const [name, place] of Object.entries(places)) {
+        await page.mouse.move(place.x, place.y, { steps: 8 })
+        await rest(page)
+        expect(await isHeld(), `${thing}: ${name}`).toBe(true)
+        // A black tape in front of a dark door changes 80 percent of the values, and a label that is cut in the middle at most half of them.
+        expect.soft(await shownShare(page, thing, await middleOf(page, thing)), `${thing}: ${name}`).toBeGreaterThan(0.7)
+      }
+    }
+    const start = (await furnitureOf(page)).find(({ name }) => name.startsWith('label '))
+    if (!start) throw new Error('No label is in the view.')
+    await take(page, start)
+    await expectShown('labels', () => hasLabel(page))
+    await page.mouse.move(start.x, start.y, { steps: 8 })
+    await page.mouse.up()
+    await rest(page)
+    await press(page, 'duster')
+    await expectShown('duster', () => hasDuster(page))
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await page.locator(`[data-object="${await labelOf(page, REMOVED[room])}"]`).press('Enter')
+    await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    await page.locator('.targets').getByRole('button').first().press('Enter')
+    await expect(page.locator(RING)).toHaveCount(1)
+    await rest(page)
+    await take(page, await objectOf(page, 'old-labels'))
+    await rest(page)
+    await expectShown('oldLabels', () => hasOldLabel(page))
+    await page.mouse.up()
+    await rest(page)
+  })
+}
+
 test('a book and a letter touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, 'books')
   await carryItem(page, 'a book')

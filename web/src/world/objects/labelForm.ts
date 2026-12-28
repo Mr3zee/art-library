@@ -9,6 +9,9 @@ export function labelSize() {
   return { width: tokens['size.label-width'] + 18, height: Math.min(tokens['size.plank'] * 0.78, 17) }
 }
 
+/** The hand doesn't push a label into the floor. @returns the lowest place of the middle of a label in the hand */
+export const lowestInHand = (floor: number) => floor + labelSize().height / 2 + 2
+
 /** The size of the paper in its holder. */
 export function labelPaper() {
   const { width, height } = labelSize()
