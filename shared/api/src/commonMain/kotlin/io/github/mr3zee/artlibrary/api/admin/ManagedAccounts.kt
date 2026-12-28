@@ -40,6 +40,22 @@ enum class AccountState {
 @Serializable
 data class SetAccountStateRequest(val state: AccountState = AccountState.UNKNOWN)
 
+/**
+ * The response of `GET /api/v1/admin/invites` and of `DELETE /api/v1/admin/invites/{inviteId}`: the invites for new accounts that somebody can
+ * still use. The one that ends first is first.
+ */
+@Serializable
+data class OpenInviteList(val invites: List<OpenInvite>)
+
+/** It never has the code or a part of it. */
+@Serializable
+data class OpenInvite(
+    val id: String,
+    val expiresAt: Instant,
+    /** The user name of the administrator who made it, or `null` for an old invite. */
+    val createdBy: String? = null,
+)
+
 /** The body of `PUT /api/v1/admin/registration`. The response is the new `InstanceInfo`, as from `GET /api/v1/instance`. */
 @Serializable
 data class SetRegistrationModeRequest(val registrationMode: RegistrationMode)

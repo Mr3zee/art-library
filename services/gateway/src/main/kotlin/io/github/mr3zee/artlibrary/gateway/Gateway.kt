@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.withoutPropagation
 import io.github.mr3zee.artlibrary.gateway.admin.accountAdminRoutes
 import io.github.mr3zee.artlibrary.gateway.admin.federationAdminRoutes
+import io.github.mr3zee.artlibrary.gateway.admin.inviteAdminRoutes
 import io.github.mr3zee.artlibrary.gateway.admin.registrationAdminRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
@@ -132,6 +133,7 @@ internal fun Application.gatewayModule(
                 visitRoutes(backends.visits, backends.catalog, visitAnswers)
                 federationAdminRoutes(backends.instanceSettings, backends.accounts)
                 accountAdminRoutes(backends.accountAdministration, config.publicUrl)
+                inviteAdminRoutes(backends.accountAdministration)
                 registrationAdminRoutes(backends.accountAdministration, backends.accounts)
             }
         }

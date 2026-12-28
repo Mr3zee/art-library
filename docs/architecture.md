@@ -435,8 +435,14 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 | `POST /admin/accounts/{accountId}/password-link` | | 201 `NewPasswordLink` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account, or the account is off) |
 | `DELETE /admin/accounts/{accountId}/password-link` | | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
 | `PUT /admin/registration` | `SetRegistrationModeRequest` | `InstanceInfo` | |
+| `GET /admin/invites` | | `OpenInviteList` | |
+| `DELETE /admin/invites/{inviteId}` | | `OpenInviteList` | 404 `NOT_FOUND` (used, expired, or canceled already) |
 
 No answer has the books or the friends of an account, or a number of them.
+
+**The open invites (P-249):** the list has the end of each invite and the name of its maker, and never the code. A canceled invite is
+deleted, so its code gets the answer of an unknown code, after the same query. A registration at the same time comes completely before
+the cancellation or completely after it.
 
 **The own account:** these routes don't change it. So the administrator who makes a change always stays, and the instance always has an
 active administrator. The changes run one after the other, so two administrators can't turn each other off.
