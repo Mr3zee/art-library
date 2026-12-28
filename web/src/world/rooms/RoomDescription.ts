@@ -3,6 +3,7 @@ import type { BufferGeometry, Material } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { SoundName } from '../../sound/recipes.ts'
 import type { ShutterLook } from '../first/looks.ts'
+import type { FriendsDescription } from '../friends/FriendsDescription.ts'
 import type { ItemKind } from '../books/itemKind.ts'
 import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
@@ -54,6 +55,7 @@ export interface RoomDescription {
   readonly furniture: FurnitureBuilders
   /** The objects that the user can use, in the order of the Tab key. The desk of the reader comes after them: it is the same in all rooms. */
   readonly objects: RoomObjects
+  readonly friends: FriendsDescription
   /** What holds each object. Nothing hangs in the air. */
   readonly fixings: Readonly<Partial<Record<Role, Fixing>>>
   readonly sounds: RoomSounds

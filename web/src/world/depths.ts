@@ -18,6 +18,8 @@ export const PAGE_Z = READING_Z + 8
 export const RIBBON_CARD_Z = READING_Z + 13
 /** A card from the pocket of the open book in the hand: in front of the pages, and behind the slip. */
 export const POCKET_CARD_Z = READING_Z + 80
+/** A letter in the hand, in front of a leaf of the address book that turns, and behind the slip. */
+export const LETTER_Z = READING_Z + 540
 /** The name of a shelf in front of the reader. */
 export const LABEL_Z = VEIL_Z + 16
 /** A paper behind this depth is where the books move: an index card at the doors, or a label in front of the reader. */

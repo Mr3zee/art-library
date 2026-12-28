@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { t } from '../../texts/texts.ts'
 import { CALLING_CARD } from './bookFaces.ts'
 import { dayOf, focusOfInvite } from './friendTexts.ts'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 interface PocketPageProps {
-  friends: AddressBookState['friends']
-  invites: AddressBookState['invites']
+  friends: FriendsState['friends']
+  invites: FriendsState['invites']
   /** The card of the list that is in the hand. */
   outId: string | null
   /** @param invite a card of the list, or `null` for a blank one */

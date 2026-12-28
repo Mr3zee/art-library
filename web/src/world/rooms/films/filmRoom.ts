@@ -2,9 +2,8 @@ import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { onlyItems } from '../../books/emptyShelves.ts'
 import { films } from '../../films/films.ts'
-import { addressBook } from '../../objects/AddressBook.ts'
+import { addressBookOnly } from '../../friends/book.ts'
 import { rangeOf } from '../../objects/drawerLetters.ts'
-import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
@@ -59,8 +58,8 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
-  // No role `letters`: the letters wait in the room of the books, so the rack has no chute.
-  objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, friendsRack, addressBook, waySign },
+  objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
+  friends: addressBookOnly,
   fixings: {
     lever: 'cabinet',
     cartLever: 'cart',

@@ -13,7 +13,7 @@ declare global {
 /**
  * The entrance of the demo: `?visit=kim@b.example` or `?visit=kim` goes to a friend when the room is open, and `visitFriend('kim')` does it later.
  *
- * The address book calls the same `start` with the ID of a card, see `friends/useAddressBook.ts`.
+ * The address book calls the same `start` with the ID of a card, see `friends/useFriends.ts`.
  */
 export function useEntrance(isRoomOpen: boolean, friends: FriendsView, start: (friendId: string) => void) {
   const [wanted, setWanted] = useState(() => (isDemo ? new URLSearchParams(window.location.search).get('visit') : null))

@@ -83,7 +83,7 @@ const watchLetters = (page: Page) => page.evaluate(() => {
     if (isFalling) {
       seen.falling++
       if (engine.papers.all.length > 0) seen.tooEarly.push('a paper is open')
-      if (!engine.objects.addressBook.isHome) seen.tooEarly.push('the address book is out')
+      if (!engine.friends.isHome) seen.tooEarly.push('the address book is out')
       if (engine.pulled.awayId !== null) seen.tooEarly.push('a book is out')
     }
     requestAnimationFrame(look)
@@ -502,7 +502,7 @@ test('a room without the rack for letters says nothing about them', async ({ pag
   await rest(page)
   const topOfRack = () => page.evaluate(() => {
     let top = -Infinity
-    window.room.engine.objects.friendsRack.group.traverse((object) => {
+    window.room.engine.objects.friendsRack?.group.traverse((object) => {
       const { geometry } = object as Partial<Mesh>
       geometry?.computeBoundingBox()
       top = Math.max(top, geometry?.boundingBox?.max.y ?? -Infinity)

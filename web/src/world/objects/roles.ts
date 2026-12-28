@@ -12,12 +12,20 @@ import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
 import type { LiftObject } from './LiftObject.ts'
 import type { CartSign, PinnedNote } from './PaperSigns.ts'
-import type { Public, RoomObject } from './RoomObject.ts'
+import type { Body, Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 import type { WaySigns } from './WaySigns.ts'
 import type { WheelObject } from './WheelObject.ts'
 import type { WheelSign } from './WheelSign.ts'
+
+/** The parts of the object for friends. Each form has its own ones, see `FriendsDescription`. */
+export interface FriendsBodies {
+  friendsRack?: Public<FriendsRack>
+  addressBook?: Public<AddressBook>
+  /** The letters that wait for the reader. A room without this role has no letters, and they wait in the room that has it. */
+  letters?: Public<Letters>
+}
 
 /** What each object of a room can do, whatever it looks like: the lever can be a handle or a loop of film, and the bell can be a phone. */
 interface RoleBodies {
@@ -46,16 +54,13 @@ interface RoleBodies {
   doors: Public<CabinetDoors>
   /** It calls the front desk. */
   deskBell: Public<DeskBell>
-  friendsRack: Public<FriendsRack>
-  addressBook: Public<AddressBook>
-  /** The letters that wait for the reader. A room without this role has no letters, and they wait in the room that has it. */
-  letters?: Public<Letters>
   /** The ways to the rooms beside this one. */
   waySign: Public<WaySigns>
 }
 
-export type Role = keyof RoleBodies
-export type RoomObjects = { readonly [Name in keyof RoleBodies]: RoomObject<NonNullable<RoleBodies[Name]>> }
+export type Role = keyof RoleBodies | keyof FriendsBodies
+export type ObjectsOf<Parts extends { [Name in keyof Parts]?: Body }> = { readonly [Name in keyof Parts]: RoomObject<NonNullable<Parts[Name]>> }
+export type RoomObjects = ObjectsOf<RoleBodies>
 
 /** The 3D parts of a room, and the desk of the reader. */
-export type Bodies = RoleBodies & { desk: DeskObject }
+export type Bodies = RoleBodies & FriendsBodies & { desk: DeskObject }

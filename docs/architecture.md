@@ -1883,6 +1883,18 @@ Papers in front of the reader:
 - `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
+Friends in a room:
+
+- The logic of the friends doesn't know how a room shows them. `RoomDescription.friends` (`FriendsDescription.ts`) has the form: its 3D objects, the papers in front of
+  the reader, and their late script. Both rooms have an address book (`friends/book.ts`), and only the one of the book room has the letters.
+- `FriendsForm` is everything that the engine knows about a form: how near it is, if it is at home, and what covers its words. `bookForm.ts` is the one of the
+  address book. No other code of the engine names the book, the rack, or the letters.
+- `useFriends` has the view models and the way of the object: `none`, `open`, and `leaving`. The steps are pure functions in `flow.ts`. The visit of a card waits
+  there until the object is at its place.
+- `useFriendsHand` has the one thing that the reader took: a friend, an empty card, or an invite. The first press asks, and the second one ends it. The steps are pure
+  functions in `hand.ts`.
+- `friendsPlain.spec.ts` does each function of the friends in both rooms without WebGL.
+
 Address book:
 
 - `FriendsRack` and `AddressBook` are two objects in `web/src/world/objects`. `planRack` gives their places from the place of the bell, so they move
@@ -1896,7 +1908,6 @@ Address book:
 - The page materials make the light of the room even, so the words stay readable. So the shadows on the pages are in the brightness of their points (`dim`, `pageTint`).
 - `Handled` moves the book, its cover, and the leaf: a thing follows a hand, starts softly, and lands with the rest of its speed.
 - The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
-- `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
 - `BookPages` and everything below it is a late script (`bookScript.ts`). The rack and the shut book are in the script of the room. When the reader presses the
   book before the script is there, `OpenBook` brings the shut book to the reader, and it waits there without a frame. The cover opens after the first
   `setPages`. When the script doesn't load, the book goes back, and `ClaspSlip` has the reason and "Try again".
@@ -1907,7 +1918,7 @@ Address book:
   are in the HTML. A hidden list for the screen reader has the friends of the other pages, and it is there only while the book is open.
 - `CardInHand` is a card in front of the pages, with its way out of the slits and back. `FriendCard`, `EmptyCard`, and `CallingCard` are its contents.
   Each press except the second one puts the card back. `tearLine` gives the torn edge, and `TornCard3D` moves the halves. The words of the pages are
-  HTML over the canvas, so `AddressBook.setCovered` cuts a hole into them below each card.
+  HTML over the canvas, so `FriendsForm.cover` cuts a hole into them below each card.
 - A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
   keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
@@ -1915,8 +1926,8 @@ Address book:
 
 Letters:
 
-- The letters are a role of a room (`letters` in `objects/roles.ts`), so another room can show them as another object. The film room has no such role: its rack has no chute, and the letters wait in the
-  room of the books. `useLetters` has the logic for all rooms.
+- The letters are a part of the form of the friends (`letters` in `FriendsDescription.objects`), so another room can show them as another object. The film room has no letters: its rack
+  has no chute, and they wait in the room of the books. `useLetters` has the logic for all rooms.
 - `FriendsRack` of the book room also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
   letters needs one more draw call than a room without them, for any number of letters.
 - `useLetters` keeps the order in the rack and the phase of the letter in the hand. The order changes only while no letter is in the hand.
@@ -1925,7 +1936,7 @@ Letters:
 - `LetterPaper`, `LetterWords`, and `Envelope3D` are in the late script of the address book, because an accepted letter always needs its pages. The way of the paper
   begins at the envelope of the rack (`placeOf`).
 - The height of a sheet comes from its words. `LetterPaper` measures them before the paper comes.
-- `useAddressBook.openForCard` opens the book for the card of a new friend. The book opens without this card. Then a leaf turns to its page, and `onSlot` gives the
+- `useFriends.openForCard` opens the book for the card of a new friend. The book opens without this card. Then a leaf turns to its page, and `onSlot` gives the
   place where the card goes.
 - An accept is complete when the letter is gone and the friend has a card. A letter that is gone without an answer of the reader isn't valid any more.
 

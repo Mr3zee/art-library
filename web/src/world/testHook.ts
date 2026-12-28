@@ -433,8 +433,10 @@ function createProbe(engine: Engine) {
     },
     /** The address book: its way from the rack (0) to the reader (1), its cover, and if it lies still. */
     get addressBook() {
-      const { progress, openness, isStill, isHome } = engine.objects.addressBook
-      return { way: progress, openness, isStill, isHome, isThere: engine.objects.addressBook.group.parent !== null }
+      const { addressBook } = engine.objects
+      if (!addressBook) throw new Error('This room has no address book.')
+      const { progress, openness, isStill, isHome } = addressBook
+      return { way: progress, openness, isStill, isHome, isThere: addressBook.group.parent !== null }
     },
     /** The envelopes in the rack, the front one first. */
     get letters() {

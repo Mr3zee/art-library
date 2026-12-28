@@ -385,6 +385,19 @@ test('a room that is still coming has its place on the page, and its list comes 
   await expect(book(page)).not.toContainText('This list isn’t written yet.')
 })
 
+test('a list that comes late leaves the focus on the card that has it', async ({ page }) => {
+  await openWithHeldAnswers(page, `hidden=1&${WITH_LATE_ROOM}`)
+  await openBook(page)
+  await page.keyboard.press('k')
+  const kim = cardOn(page, 'kim@b.example')
+  await expect(kim).toBeFocused()
+  await expect(listOf(page, 'GAMES')).toContainText('This list isn’t written yet.')
+  await releaseAll(page)
+  await expect(listOf(page, 'GAMES').locator('li')).toHaveCount(2)
+  await rest(page)
+  await expect(kim).toBeFocused()
+})
+
 for (const key of ['ArrowRight', 'ArrowLeft'] as const) {
   test(`a room that came while the reader was at other pages is there after ${key}, and no page is lost`, async ({ page }) => {
     await openWithHeldAnswers(page, `hidden=300&${WITH_LATE_ROOM}`)
@@ -1031,6 +1044,7 @@ test('a card that is back before the rubber is away leaves no hole in the words 
   await rest(page)
   await page.evaluate(() => {
     const { rubber, objects: { addressBook } } = window.room.engine
+    if (!addressBook) throw new Error('This room has no address book.')
     // The rubber stays, as on a slow computer, and it moves once more in the frame in which the card comes back.
     rubber.withdraw = () => undefined
     const setCovered = addressBook.setCovered.bind(addressBook)
@@ -1668,6 +1682,7 @@ test('the rubber takes a tick away, and the book waits for it', async ({ page })
     const seen = { isInWords: false, lost: [] as string[], turned: [] as boolean[] }
     Object.assign(window, { seen })
     const { rubber, objects: { addressBook } } = window.room.engine
+    if (!addressBook) throw new Error('This room has no address book.')
     const look = () => {
       const side = document.querySelector<HTMLElement>('.book-side[data-side="right"]')
       if (rubber.group.visible && side?.style.clipPath.startsWith('path(')) seen.isInWords = true

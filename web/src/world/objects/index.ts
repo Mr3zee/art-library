@@ -1,11 +1,17 @@
 import type { StandingRoom } from '../StandingRoom.ts'
 import { desk } from './DeskObject.ts'
 import type { RoomDescription } from '../rooms/RoomDescription.ts'
+import type { Role } from './roles.ts'
 import type { Body, RoomItem, RoomObject, RoomState } from './RoomObject.ts'
 
+/** The own objects of a room in the order of the Tab key. */
+export function roomObjectsOf({ objects: { waySign, ...things }, friends }: Pick<RoomDescription, 'objects' | 'friends'>) {
+  return { ...things, ...friends.objects, waySign }
+}
+
 /** The objects of a room in the order of the Tab key, and then the desk. */
-export function* objectsOf({ objects }: RoomDescription): Generator<[name: keyof StandingRoom['objects'], object: RoomObject]> {
-  for (const [name, object] of Object.entries(objects)) yield [name as keyof typeof objects, object]
+export function* objectsOf(description: RoomDescription): Generator<[name: keyof StandingRoom['objects'], object: RoomObject]> {
+  for (const [name, object] of Object.entries(roomObjectsOf(description))) yield [name as Role, object]
   yield ['desk', desk]
 }
 

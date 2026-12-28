@@ -11,7 +11,7 @@ import type { WaitingLetter } from '../objects/Letters.ts'
 import type { Rect } from '../papers/rect.ts'
 import { bookScript } from './bookScript.ts'
 import { orderLetters } from './letterOrder.ts'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 const createLetters = () => createLettersViewModel(gateway)
 
@@ -36,7 +36,7 @@ export interface HeldLetter {
 
 interface LetterParts {
   engine: Engine | null
-  book: AddressBookState
+  book: FriendsState
   /** The session ended, or a visit goes on. */
   isAway: boolean
   /** The open book, the cards, and the labels go back first. */

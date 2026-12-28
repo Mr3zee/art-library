@@ -3,18 +3,16 @@ import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
 import { onlyItems } from '../../books/emptyShelves.ts'
-import { addressBook } from '../../objects/AddressBook.ts'
+import { addressBookWithLetters } from '../../friends/book.ts'
 import { bell } from '../../objects/BellObject.ts'
 import { drawers } from '../../objects/CatalogDrawers.ts'
 import { crate } from '../../objects/CrateObject.ts'
 import { deskBell } from '../../objects/DeskBell.ts'
 import { duster } from '../../objects/DusterObject.ts'
-import { letterRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { buildHolder } from '../../objects/labelForm.ts'
 import { lamp } from '../../objects/LampObject.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
-import { letters } from '../../objects/Letters.ts'
 import { lever } from '../../objects/LeverObject.ts'
 import { lift } from '../../objects/LiftObject.ts'
 import { wheelOf } from '../../objects/WheelObject.ts'
@@ -75,7 +73,8 @@ export const room: RoomDescription = {
   },
   shutter: 'slats',
   furniture,
-  objects: { lever, wheel: wheelOf(BOOK_WHEEL), lamp, bell, duster, drawers, lift, note, sign: wheelSignOf(BOOK_WHEEL), labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
+  objects: { lever, wheel: wheelOf(BOOK_WHEEL), lamp, bell, duster, drawers, lift, note, sign: wheelSignOf(BOOK_WHEEL), labels, spareLabel, oldLabels, crate, doors, deskBell, waySign },
+  friends: addressBookWithLetters,
   fixings: {
     lever: 'cabinet',
     wheel: 'floor',

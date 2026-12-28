@@ -243,14 +243,14 @@ function pressedSheet(x: number, y: number, width: number, height: number, joint
 
 const rack = (hasChute: boolean) => defineObject({
   create: (parts) => new FriendsRack(parts, hasChute),
-  describe: (body, { addressBook }) => [
+  describe: (body, { friends }) => [
     {
       role: 'button',
       name: 'address-book',
       label: t('friends.book.spoken'),
-      isExpanded: addressBook.isOpen,
+      isExpanded: friends.isOpen,
       hotspot: () => body?.hotspot ?? null,
-      use: addressBook.open,
+      use: friends.open,
     },
   ],
 })

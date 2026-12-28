@@ -1,7 +1,7 @@
 import { say, t } from '../../texts/texts.ts'
 import type { HiddenLine, HiddenPart } from './addressPages.ts'
 import { kindName, roomWord, untitled } from './roomWords.ts'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 /** The line below the title: the people, or else the name of the kind, and then the years. */
 function factsOf({ kind, people, firstYear, lastYear }: HiddenLine): string {
@@ -13,8 +13,8 @@ function factsOf({ kind, people, firstYear, lastYear }: HiddenLine): string {
 
 interface HiddenPageProps {
   parts: readonly HiddenPart[]
-  sharing: AddressBookState['sharing']
-  model: AddressBookState['sharingModel']
+  sharing: FriendsState['sharing']
+  model: FriendsState['sharingModel']
 }
 
 /** A page of the list "Only for you". A line stays after its press, so the reader can take the press back. */

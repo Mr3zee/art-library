@@ -5,7 +5,7 @@ import { LockWords } from './FriendCard.tsx'
 import { dayOf, nameIn, nameOnCard, writtenState } from './friendTexts.ts'
 import { seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 /** The first pull asks one of these. The second one is the answer with the same name. */
 export type LetterQuestion = 'decline' | 'block' | 'block-domain' | 'remove'
@@ -13,7 +13,7 @@ export type LetterAnswer = LetterQuestion | 'accept' | 'confirm' | 'put-away'
 
 export interface LetterWordsProps {
   letter: LetterView
-  book: AddressBookState
+  book: FriendsState
   question: LetterQuestion | null
   /** The answer that is on its way to the server. */
   answer: LetterAnswer | null

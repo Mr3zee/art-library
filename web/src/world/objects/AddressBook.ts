@@ -519,6 +519,6 @@ export const addressBook = defineObject({
   isMover: true,
   create: (parts) => new AddressBook(parts),
   update: (body, state) => {
-    body.setClasped(state.addressBook.isClasped)
+    body.setClasped(state.friends.isClasped)
   },
 })

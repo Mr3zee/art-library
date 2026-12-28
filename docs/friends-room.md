@@ -2,7 +2,8 @@
 
 This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 and step 8 of the [build steps](#6-build-steps) are built: the address
 book, adding a friend, the letters, the room of a friend, the sliding door, and the bookplate. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
-parentheses point to the [decision log](DECISIONS.md).
+parentheses point to the [decision log](DECISIONS.md). The logic is the same in each room, and a room can show the friends as another object, see
+"Friends in a room" in [Architecture](architecture.md).
 
 ## 1. The idea in one page
 

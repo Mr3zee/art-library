@@ -7,11 +7,11 @@ import { CardInHand, type CardHandle } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
 import { progressOf, seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 interface EmptyCardProps {
   engine: Engine | null
-  book: AddressBookState
+  book: FriendsState
   /** The place of the empty cards on the window. */
   slot: Rect
   isOpen: boolean
@@ -55,7 +55,7 @@ export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onGon
 }
 
 interface SideProps extends Pick<EmptyCardProps, 'book' | 'onPutBack' | 'announce'> {
-  draft: AddressBookState['friends']['draft']
+  draft: FriendsState['friends']['draft']
 }
 
 function Front({ book, draft, onPutBack, announce }: SideProps) {

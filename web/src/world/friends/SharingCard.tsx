@@ -3,9 +3,9 @@ import { say, t } from '../../texts/texts.ts'
 import { alwaysSeen, datesOf, progressOf, roomWord } from './roomWords.ts'
 import { useInk } from './inkRubber.ts'
 import { tickOf } from './tick.ts'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
-type SharingProps = { sharing: AddressBookState['sharing']; model: AddressBookState['sharingModel'] }
+type SharingProps = { sharing: FriendsState['sharing']; model: FriendsState['sharingModel'] }
 
 interface Box {
   /** The same for each paper with this box. */

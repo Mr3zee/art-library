@@ -22,6 +22,7 @@ import { NO_END } from './materials/solidMaterial.ts'
 import { DeskObject } from './objects/DeskObject.ts'
 import { joinGeometries } from './objects/joinGeometries.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
+import type { FriendsForm } from './objects/FriendsForm.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
@@ -263,7 +264,7 @@ export class Engine {
     this.rig.onMove = () => {
       this.placeDesk()
       this.pulled.place()
-      this.objects.addressBook.place()
+      this.friends.place()
       this.objects.oldLabels.light(this.rig.nearShare)
       this.papers.place()
       this.stamp.place()
@@ -294,6 +295,10 @@ export class Engine {
   }
 
   /** The 3D parts of the objects of the current room. See `objects/roles.ts`. */
+  get friends(): FriendsForm {
+    return this.standing.friends
+  }
+
   get objects(): Bodies {
     return this.standing.objects
   }
@@ -383,7 +388,7 @@ export class Engine {
   setSlip(slip: Paper | null) {
     if (slip === null && this.slip === null) return
     this.slip = slip
-    this.objects.addressBook.setSlip(slip === null ? [] : [slip.outline])
+    this.friends.setSlip(slip === null ? [] : [slip.outline])
     this.uncover()
   }
 
@@ -445,22 +450,15 @@ export class Engine {
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area) || (area === 'cart' && this.standing.way !== null && this.pulled.progress > READ_FROM)
-    const { addressBook, deskBell, friendsRack, letters } = this.objects
-    addressBook.view = () => this.rig.view
-    friendsRack.hotspot.onHover = (isHovered) => { addressBook.peek(isHovered) }
-    addressBook.project = (x, y, z) => this.project(x, y, z)
-    // The way of the book goes through the lanes of the other books and through the place of the cards.
-    const canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
-    addressBook.canLeave = canLeave
-    if (letters) letters.canLeave = canLeave
-    // After a sign-out, the letters go also while the reader is at the desk.
-    if (letters) letters.isCalm = () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest))
-    deskBell.neighbor = {
-      text: () => ({ ...addressBook.labelText, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
-      onPrint: (rect) => {
-        addressBook.setLabel(rect)
-      },
-    }
+    this.friends.connect({
+      view: () => this.rig.view,
+      project: (x, y, z) => this.project(x, y, z),
+      // The way of the things goes through the lanes of the books and through the place of the cards.
+      canLeave: () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null,
+      // After a sign-out, the letters go also while the reader is at the desk.
+      isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
+    })
+    this.objects.deskBell.neighbor = this.friends.neighbor
     for (const body of this.standing.bodies) body.onMove = this.changeShadows
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
@@ -594,7 +592,7 @@ export class Engine {
     if (this.inspect) this.inspect(time, (part) => { this.move(part, frameMs) })
     else this.move(time, frameMs)
     this.wasMoving = this.motor.isMoving
-    if (!this.wasMoving) this.objects.letters?.settle()
+    if (!this.wasMoving) this.friends.settle()
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
     this.covers.wait(this.wasMoving && !this.motor.isHurried && !this.isWarming)
@@ -602,7 +600,7 @@ export class Engine {
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
-    const dim = Math.max(this.pulled.progress, this.objects.addressBook.progress, this.objects.letters?.nearness ?? 0) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
+    const dim = Math.max(this.pulled.progress, this.friends.nearness) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
@@ -893,7 +891,7 @@ export class Engine {
 
   /** Nothing is in front of the own room or in the hand of the reader. */
   private get isRoomFree(): boolean {
-    return this.next.length === 0 && !this.wanted && !this.view?.heldItemId && this.papers.all.length === 0 && this.pulled.awayId === null && this.objects.addressBook.isHome && this.deskView === 'library' && this.objects.duster.isHome
+    return this.next.length === 0 && !this.wanted && !this.view?.heldItemId && this.papers.all.length === 0 && this.pulled.awayId === null && this.friends.isHome && this.deskView === 'library' && this.objects.duster.isHome
   }
 
   /** For the tests. */
@@ -1013,7 +1011,7 @@ export class Engine {
     if (this.view?.heldItemId || !this.objects.duster.isHome) return 'hand'
     // The strip with the words of the crate is a paper too.
     if (!this.field.isCrateAtRest) return 'crate'
-    return this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.objects.addressBook.isHome ? 'paper' : null
+    return this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.friends.isHome ? 'paper' : null
   }
 
   /** @param onAhead runs when the next room is ready, and when it isn't there anymore */

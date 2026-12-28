@@ -11,9 +11,7 @@ import { CardInHand, type CardHandle } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
 import { POCKET_CARD_Z } from '../depths.ts'
 import { canVisit, inGroups, nameOnCard, writtenState } from './friendTexts.ts'
-
-/** The first press shows what happens. `rub`: the reader takes a sent request back. */
-export type Farewell = 'remove' | 'block' | 'rub'
+import type { Farewell } from './hand.ts'
 
 interface FriendCardProps {
   engine: Engine | null

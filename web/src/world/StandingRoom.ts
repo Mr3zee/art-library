@@ -9,6 +9,8 @@ import type { Materials, SharedMaterials } from './materials/materials.ts'
 import type { PatientCompiler } from './materials/patience.ts'
 import { joinPieces } from './joinPieces.ts'
 import { buildHalfColumn } from './objects/column.ts'
+import type { FriendsForm } from './objects/FriendsForm.ts'
+import { roomObjectsOf } from './objects/index.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import { WheelWay } from './objects/wheelPlan.ts'
 import type { Bodies, Role } from './objects/roles.ts'
@@ -51,6 +53,8 @@ export class StandingRoom {
   readonly items: ItemsOnBoards
   /** The objects of the room and the desk, which goes from room to room. */
   readonly objects: Bodies
+  /** The object for friends, whatever it looks like. */
+  readonly friends: FriendsForm
   readonly travels: Record<Area, Travel>
   /** What scrolls. */
   readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
@@ -93,8 +97,9 @@ export class StandingRoom {
     this.way = room.wheel && new WheelWay(room.wheel)
     this.travels = { bookcase: createTravel('bookcase', null), cart: createTravel('cart', this.way) }
     const parts: BodyParts = { materials, room, crateWords: description.crateWords, look: description.look, sizeOf: description.items.sizeOf, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
-    const own = Object.entries(description.objects).map(([name, object]) => [name, object.create(parts)] as const)
+    const own = Object.entries(roomObjectsOf(description)).map(([name, object]) => [name, object.create(parts)] as const)
     this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
+    this.friends = description.friends.formOf(this.objects)
     for (const [name, body] of own as unknown as [string, Body][]) {
       body.group.name = name
       ;(body.area ? this.contents[body.area] : this.group).add(body.group)
@@ -113,7 +118,7 @@ export class StandingRoom {
   }
 
   private get roles(): Role[] {
-    return Object.keys(this.description.objects) as Role[]
+    return Object.keys(roomObjectsOf(this.description)) as Role[]
   }
 
   private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, shadowCell, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {

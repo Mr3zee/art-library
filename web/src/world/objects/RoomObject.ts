@@ -105,8 +105,8 @@ export interface RoomState {
   catalog: CatalogDrawer
   crate: CrateControls
   desk: DeskControls
-  /** The address book "Friends" in its rack. */
-  addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
+  /** The object for friends. */
+  friends: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
   /** The letters in the rack, the front one first. */
   letters: { waiting: readonly WaitingLetter[]; isOpen: boolean; open: () => void }
   way: WayControls

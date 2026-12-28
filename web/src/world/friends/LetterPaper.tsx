@@ -13,6 +13,7 @@ import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
+import { LETTER_Z } from '../depths.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
@@ -20,12 +21,10 @@ import { planBook } from './bookPlan.ts'
 import { nameIn } from './friendTexts.ts'
 import { useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 import type { LettersState } from './useLetters.ts'
 
 const UNIT = tokens['size.slip-grain']
-/** In front of a leaf of the address book that turns. */
-const Z = 790
 const EDGE = 12
 /** The narrowest sheet whose words fit in an envelope with the proportion of the ones in the rack, up to the last width. */
 const WIDTHS = [460, 490, 520, 550, 580, 610, 640]
@@ -41,7 +40,7 @@ interface LetterPaperProps {
   ref?: Ref<LetterHandle>
   engine: Engine | null
   letters: LettersState
-  book: AddressBookState
+  book: FriendsState
   screen: { width: number; height: number }
   /** The name of the reader, for the line of the signature. */
   signature: string
@@ -267,7 +266,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       dispose: () => {
         envelope.dispose()
         engine.objects.letters?.bringNear(0)
-        engine.objects.addressBook.setCovered([])
+        engine.friends.cover([])
       },
       onWay: (value: number) => {
         latest.onWay(value)
@@ -283,13 +282,13 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
         if (!sheet || !now) return
         envelopes.set(sheet, envelope)
         // The words of the address book are over the whole 3D scene, so they have a hole behind the sheet.
-        if (!engine.objects.addressBook.isHome) engine.objects.addressBook.setCovered([cornersOf(now)])
+        if (!engine.friends.isHome) engine.friends.cover([cornersOf(now)])
       },
     }
   })
   const poseOf = (scene: Engine): ScreenPose => {
     if (phase === 'card' && slot) return homeOf(slot, width, height)
-    if (phase === 'away') return { x: rect.left + width / 2, y: window.innerHeight + height, scale: 1, angle: 0.12, z: Z }
+    if (phase === 'away') return { x: rect.left + width / 2, y: window.innerHeight + height, scale: 1, angle: 0.12, z: LETTER_Z }
     return rackPose(scene, letter.id, rect)
   }
   const cover = (outline: readonly Point[] | null) => {
@@ -297,8 +296,8 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   }
   const words = { letter, book, question, answer, isGone, problem, signature }
   return (
-    <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={Z} home={poseOf} build={build} handleRef={paper} onStill={latest.onStill} onGone={latest.onGone}>
-      <RubberPaper engine={engine} unit={planBook(screen.width, screen.height).unit} z={Z} waits={false} onPlace={cover}>
+    <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={LETTER_Z} home={poseOf} build={build} handleRef={paper} onStill={latest.onStill} onGone={latest.onGone}>
+      <RubberPaper engine={engine} unit={planBook(screen.width, screen.height).unit} z={LETTER_Z} waits={false} onPlace={cover}>
       <div ref={text} className="letter-text" role="group" tabIndex={-1} aria-label={letter.address === null ? t('friends.letter.plain.spoken') : t('friends.letter.spoken', { name })} aria-busy={answer !== null} inert={phase !== 'open'}>
         {isCard && friend ? (
           <FriendSide card={friend} />
@@ -325,7 +324,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   )
 }
 
-function send(answer: LetterAnswer, letter: LetterView, { model }: LettersState, { sharing, sharingModel }: AddressBookState) {
+function send(answer: LetterAnswer, letter: LetterView, { model }: LettersState, { sharing, sharingModel }: FriendsState) {
   const { id, newLock } = letter
   switch (answer) {
     case 'accept':

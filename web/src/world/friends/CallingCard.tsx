@@ -9,11 +9,11 @@ import { placeCard } from './cardPlace.ts'
 import { dayOf } from './friendTexts.ts'
 import { progressOf, seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
-import type { AddressBookState } from './useAddressBook.ts'
+import type { FriendsState } from './FriendsState.ts'
 
 interface CallingCardProps {
   engine: Engine | null
-  book: AddressBookState
+  book: FriendsState
   /** A card of the list, or `null` for a blank one out of the pocket. */
   invite: InviteLinkView | null
   /** The mouth of the pocket on the window. */
