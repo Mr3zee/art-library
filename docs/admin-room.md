@@ -1,8 +1,9 @@
 # The administration in the room
 
 Status: [steps 1 and 2](#7-build-steps) and the server part of step 7 are built: the view models, the rules of the server, and the way in with the brass key. The
-keeper's side has no other object yet. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
-replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
+ledger of step 3 is built. Of step 4, the envelope and the card "New password" are built. The corner of the envelope behind the strip and the seal that cracks
+after 1 hour are open.
+The design follows P-108: the administration is a set of objects in the room, not a plain page. It replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
 
 - Sections 1 and 2 are for the stakeholder.
 - Sections 3 to 9 are for the builders and for the security review.
@@ -75,6 +76,7 @@ and the invite code.
 | Self-test | `POST /admin/federation/self-test` | `runSelfTest` | Yes | `SignalBoxViewModel` |
 | Name of the library and registration mode | `GET /instance` | `AuthApi` | Yes | `ReaderCardViewModel`, `NewReadersViewModel` |
 | Change who can register | `PUT /admin/registration` | `AccountAdminApi.setRegistrationMode` | Yes | `NewReadersViewModel` |
+| Open invites for new readers, and the end of one | `GET /admin/invites`, `DELETE /admin/invites/{id}` | `getInvites`, `cancelInvite` | Yes | `OpenInvitesViewModel` |
 | Invite code for one new reader | `POST /auth/invites` | `AuthApi` | Yes | `ReaderCardViewModel`. It is on the reader's card. |
 | Letter about a used password link, for the user | `DELETE /auth/password-letter` | `AuthApi` | Yes | `LettersViewModel` |
 | Letter about the key, for the administrator: no backup, or a key that other instances reject | `GET /admin/federation` | – | Yes | `LettersViewModel` (`MailLetter.InstanceKey`) |
@@ -158,7 +160,7 @@ All sizes are proposals. The builder checks them in the room.
 | Signal box | 240 × 170, 90 deep | Middle, at the back |
 | Key cabinet | 140 × 190, 60 deep | Right, at the back |
 | Ledger, closed | 200 × 260 × 24 | Middle, at the front, on a low sloped stand, because the reader sees the board from the front |
-| Rack with blank envelopes, sealing wax, and stamp | 120 × 60 | Right, at the front |
+| Rack with blank envelopes, sealing wax, and stamp | 120 × 60 | Right, at the front. It stands at the left, because the right has no space, see [the open points](keeper-side.md#the-place-of-the-rack-with-the-blank-envelopes). |
 | Key board with the brass key | 90 × 82 | Right end, at the front |
 
 Each object is a place to start from. A press brings the ledger, an envelope, or a printed strip in front of the reader, as a book comes from its shelf. The signal box and the
@@ -209,15 +211,17 @@ visible at a time.
 | Open password link | `passwordLinkExpiresAt` | The corner of a sealed envelope sticks out behind the strip: "until 15:40" |
 | No contact with other libraries | `AccountFederation.enabled` is false | An empty tick box "Other libraries" at the right end. The box is there only when the instance has a domain. |
 
-**Actions.** A press on a strip, or a pull, takes it out of its slits. It lies across the opposite page and shows its words.
+**Actions.** A press on a strip, or a pull, takes it out of its slits. A strip is a longer sheet, folded into five panels, and only the first
+panel is visible in the slits. The strip lies down on the opposite page, unfolds there, and shows its words. It folds before it goes back. In a narrow window with
+one page, it lies on this page.
 
 | Action | First motion | Words that appear | Second motion | Call |
 |---|---|---|---|---|
-| Turn off | "Turn off" lifts the right end of the strip, so its gray side is visible | "ann can't sign in, and all open sessions end now. Friends find a closed door. Nothing is lost. The app doesn't tell ann the reason, so tell them yourself." | The strip turns over. It slides back with its gray side up. | `setState(OFF)` |
-| Turn on | One motion: "Turn on" | "ann can sign in again with the old password." | – | `setState(ACTIVE)` |
+| Turn off | "Turn off" lifts the right lower corner of the sheet, so its gray side is visible | "ann can't sign in, and all open sessions end now. Friends find a closed door. Nothing is lost. The app doesn't tell ann the reason, so tell them yourself." | The strip folds and turns over. It slides back with its gray side up. | `setState(OFF)` |
+| Turn on | One motion: "Turn on" | Before the press: "ann can't sign in now. After “Turn on”, the old password works again." | – | `setState(ACTIVE)` |
 | Other libraries | One motion: the tick box | Under the box: "Friendships of ann with other libraries pause. None ends." | – | `setAccountEnabled` |
-| New password | "New password" pulls a blank envelope out of the rack | See [The sealed envelope](#the-sealed-envelope) | | |
-| Delete, only on a gray strip (question 3) | "Delete" pulls the strip out to the edge of the page. A tear of 10 mm starts at its upper edge. | "All books, reads, reviews, notes, and friendships of ann are gone for good. Nobody can bring them back. No new reader can ever have the name ann." | The strip tears into two halves, and both sink below the desk. The strips below move up. | `delete` |
+| New password | "New password" brings a blank envelope from below. The open ledger hides the rack. | See [The sealed envelope](#the-sealed-envelope) | | |
+| Delete, only on a gray strip (question 3) | "Delete" pulls the strip out to the edge of the page. A tear of 10 mm starts at its upper edge. | "All books, reads, reviews, notes, and friendships of ann are gone for good. Nobody can bring them back. No new reader can ever have the name ann." | The strip tears into two halves, and both sink below the desk. The strips below move up. The first strip of the next page goes through its slit and comes out at the end of this page. | `delete` |
 
 - Each second motion has its own words on the paper: "Turn ann off", "Delete ann for good". So no word is only "Yes".
 - The second motion starts only after the first animation ends. A double click counts one time, as at the trapdoor of the crate.
@@ -225,7 +229,20 @@ visible at a time.
   server doesn't have.
 - With an unknown result, the ledger loads again and shows the state of the server. The app never sends a deletion a second time by itself.
 - The answer `CONFLICT` for the own account can't happen, because the own strip has no actions. When it happens in two tabs, the ledger loads again.
-- An old backup still has a deleted account. The note in [Backup](backup.md) needs this sentence.
+- The strip follows the server also when another tab changed the account: it turns over, or it tears.
+- An old backup still has a deleted account, see [Backup](backup.md).
+
+**The slips of the open invites (P-249).** After the strip of the last reader, each open invite has a slip in the next slits. A slip is shorter than a
+strip. It says "Open invite", its last day, and who made it. It never has the code, because the server has only a hash of it.
+
+| Action | First motion | Words that appear | Second motion | Call |
+|---|---|---|---|---|
+| Cancel an invite | A press on the slip pulls it out. It unfolds on the opposite page, and a first tear is at its upper edge. | "Cancel this invite, and its code lets nobody in. You can make a new one on your own card." | "Cancel this invite" tears the slip. The slips below move up. | `cancelInvite` |
+
+- "Put back" and Escape put the slip back without a change.
+- The slip also tears when somebody used the invite before the second motion, because the server doesn't have it any more.
+- The slips of all administrators are there, and each administrator can cancel each of them.
+- When the invites don't load, the ledger opens without them, and a line in pencil says so.
 
 ### The sealed envelope
 
@@ -234,10 +251,13 @@ visible at a time.
 | 1. First motion | A blank sheet slides out of the envelope. Nothing is made yet. | "This link sets a new password for ann. Its holder can then read the books and the private notes of ann. Give it to ann only." When a link is open: "The link from before stops working." | None |
 | 2. Second motion: "Write the link" | A pen writes the link on the sheet | "It works one time, until 15:40. This library can't show it again." | `createPasswordLink` |
 | 3. "Copy" | The sheet gets the print "Copied". Without access to the clipboard, the text is selected. | "Send it yourself, for example with your own messenger." | None |
-| 4. Close: "Seal it", Escape, or a press beside it | The sheet slides back, the flap closes, and the stamp presses the wax. The envelope goes behind the strip of ann. | On the seal: "until 15:40" | None |
-| Cancel later | The envelope comes out, and it tears | "The link stops working now." | `cancelPasswordLink` |
+| 4. Close: "Seal it", Escape, or a press beside it | The sheet slides back, and the flap closes. The stick melts a drop of wax on it, and the stamp presses the wax. The envelope goes behind the strip of ann. | Below the seal: "until 15:40" | None |
+| Cancel later | First motion, "Cancel the link": the envelope comes out from behind the strip. Second motion, "Tear the envelope": it tears through its seal, and both halves fall. | "Tear the envelope, and nobody can set a new password with its link." | `cancelPasswordLink` |
 | After 1 hour | The seal cracks in two halves. The envelope opens, shows that it is empty, and sinks. | "This link is too old now." | `getAccounts` |
 
+- The sheet lies on the page opposite to the strip. In a window without the space for that, it covers the complete strip. So it never cuts a word of the strip in half.
+- While the envelope is in the hand, the pointer and the keyboard don't reach the strip or the pages. Only before the second motion of "Cancel later", the strip
+  has its two words "Tear the envelope" and "Put back".
 - Step 4 with Escape before "Copy" loses the link. So Escape first shows "You didn't copy the link yet", and the second Escape closes. This is the only
   place with two Escapes, because the server can't show the link again.
 - When the page is open at the end of the hour, one timer starts the motion. No countdown runs, so the room draws no frames at rest.
@@ -246,13 +266,15 @@ visible at a time.
 - **The link is a secret.** It is only in the state of the view model while the sheet is open. It isn't in the test hook, the announcements, the
   `aria-label`, the storage of the browser, or an error. The text on the sheet is a normal text that a screen reader can read when the user goes to it.
 
-**The other end of the link** (question 7): `/password#code=…` opens the app at the front desk.
+**The other end of the link** (question 7) is **done**: `/password#code=…` opens the app at the front desk.
 
-1. The page reads the code, and removes it from the address bar before it draws anything.
+1. `passwordLink.ts` reads the code, and removes it from the address bar and from the history of the tab before the page draws anything.
 2. The shutter opens at the desk. A blank card stands in the slot: "New password", with one line for the password.
-3. A push into the slot sends it (`usePasswordLink`). The reader's card then comes for the sign-in. The link starts no session.
-4. Each link without an effect gets the same words: "This link doesn't work any more. Ask your administrator for a new one."
+3. A push into the slot sends it (`usePasswordLink`). The reader's card then comes for the sign-in and says that the password is set. The link starts no session.
+4. Each link without an effect gets the same words: "This link isn't valid any more. Ask your administrator for a new one." When the first answer got lost, the card
+   says that the link perhaps set the password already.
 5. Another reader can be signed in in this browser. The card "New password" comes in front, and the other session stays as it is.
+6. Escape and "Put this card away" take the card away. A link that nobody used still works after that. After a reload of the page, the reader opens the link again.
 
 ### The signal box "Other libraries"
 
@@ -435,7 +457,7 @@ shared/client/.../client/admin/          the only package with administration co
 shared/client/.../js/admin/              the exports of the view models, without logic
 web/src/world/keeper/                    the only folder with objects of the administration
   index.ts                               the only import from outside; loads the rest for an administrator
-  useKeeper.ts                           the role, the facts for the tag, the keys of the keyboard
+  useKeeper.tsx                          the role, the facts for the tag, the keys of the keyboard
   keeperRoom.ts                          all that loads with `import()`
   KeeperSide.ts, BrassKey.ts, KeyBoard.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
   papers/                                the words
@@ -503,7 +525,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 1. View models. **Done**, see [Review of step 1](#6-the-structure-of-the-code-for-the-security-review). | `AdministrationStore` and the view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
 | 2. The way in. **Done.** | The brass key with its board, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
-| 4. The envelope and the card "New password" | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
+| 4. The envelope and the card "New password". Both are **done**, without the corner behind the strip and the end of the hour. | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
 | 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
 | 7. The sign and the card of the library. The server and the view model are **done**. | The sign on its chain with its two motions, and the card behind it. It is built one time, in this form. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
@@ -517,8 +539,6 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 | Missing | Needed for | Detail |
 |---|---|---|
-| The path `/password` in the web app | Step 4 | The gateway answers it with the web app, and the app ignores the path. Today a password link shows the normal front desk, so nobody can use it in a browser. |
-| A list of the open invites for new readers, and a way to cancel one | Not in this design | An invite can't be canceled today. It ends after 7 days, or when its administrator is off. |
 | A second administrator | Question 6 | Only the first registration gives the role. The text "Another administrator can change it" describes a case that can't happen. |
 | The own password again before a dangerous call | Question 4 | A field in three requests, with the limit of attempts of the change of a password |
 | The time of the last self-test | Not needed | The lamps are dark after each load of the page. |

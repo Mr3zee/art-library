@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
+import io.github.mr3zee.artlibrary.client.memory.addLongNames
 import io.github.mr3zee.artlibrary.client.session.SessionStore
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -244,11 +245,21 @@ fun failReaders(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isReadersFailing = isFailing
 }
 
+/** Adds two readers with the longest names. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun addLongNames(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.addLongNames()
+}
+
 /** Adds open invites for new readers. Only a gateway of [createInMemoryGateway] with a session can do it. */
 @JsExport
 fun addInvites(gateway: JsGateway, count: Int) {
     (gateway.api as? InMemoryGateway)?.addInvites(count)
 }
+
+/** The secret part of a password link for a reader of the demo. Only a gateway of [createInMemoryGateway] can make one. */
+@JsExport
+fun makePasswordLink(gateway: JsGateway, userName: String): String = (gateway.api as? InMemoryGateway)?.makePasswordLink(userName).orEmpty()
 
 /** Somebody uses each open invite, and this page doesn't know it yet. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport

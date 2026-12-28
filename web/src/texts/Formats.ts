@@ -40,6 +40,7 @@ export class Formats {
   readonly locale: string
   private readonly numbers: Intl.NumberFormat
   private readonly shortDates: Intl.DateTimeFormat
+  private readonly times: Intl.DateTimeFormat
   private readonly plurals: Intl.PluralRules
   private readonly lists: Intl.ListFormat
   private readonly collator: Intl.Collator
@@ -52,6 +53,7 @@ export class Formats {
     this.locale = new Intl.Locale(`und-${region}`).maximize().minimize().baseName
     this.numbers = new Intl.NumberFormat([this.locale, language], { ...DIGITS, maximumFractionDigits: 2 })
     this.shortDates = new Intl.DateTimeFormat([this.locale, language], { ...CALENDAR, year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+    this.times = new Intl.DateTimeFormat([this.locale, language], { ...DIGITS, hour: 'numeric', minute: '2-digit' })
     this.plurals = new Intl.PluralRules(language)
     this.lists = new Intl.ListFormat(language, { type: 'conjunction' })
     // Small and capital letters are equal, and accents too. "Book 9" is before "Book 10".
@@ -73,6 +75,11 @@ export class Formats {
   /** `12/24/2026` or `24.12.2026`. @param date `2026-12-24` */
   shortDate(date: string): string {
     return this.shortDates.format(Date.parse(`${date}T00:00:00Z`))
+  }
+
+  /** `15:40` or `3:40 PM`, in the time zone of the reader. */
+  time(millis: number): string {
+    return this.times.format(millis)
   }
 
   /** The name of a month in the language of the app. @param month from 1 to 12 */

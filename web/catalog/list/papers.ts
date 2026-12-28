@@ -25,6 +25,9 @@ const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getB
 /** The hand pushes the card into the slot there. */
 const CARD_EDGE = '.reader-card:not(.card-behind) .card-edge'
 
+const writePassword = (password: string): Drive => (page) => page.locator('.reader-card').getByLabel('Password', { exact: true }).first().fill(password)
+const sendPassword = (password: string): Drive => inTurn(writePassword(password), clicked(CARD_EDGE))
+
 /** The strip stands behind the things in the crate. */
 const STRIP = ['paper:.crate-strip', 'objects.crate'] as const
 
@@ -170,6 +173,15 @@ export const PAPERS: readonly WorldElement[] = [
       const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       await drag(page, step, from, { x: from.x, y: from.y + 90 }, 30)
     } }, { name: 'The card comes back with other words', how: 'Press the line with the password on your own card.', url: '/', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: inTurn(pressed('desk-call'), takePointerAway), play: word('Write a new password') }],
+  },
+  {
+    ...FLAT, id: 'desk-password-card', name: 'Card for a new password', zone: 'Front desk', files: ['world/papers/NewPasswordCard.tsx', 'world/papers/cardParts.tsx', 'world/papers/useHand.ts', 'world/useNewPassword.ts'], url: '/?signedOut=1&newPassword=reader', parts: ['objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
+    states: [
+      { name: 'Empty', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' },
+      { name: 'Too short', onlyDay: 'Without a session, the lamp has no cord to pull.', go: sendPassword('short') },
+      { name: 'The link has no effect', url: '/?signedOut=1&newPassword=nobody', onlyDay: 'Without a session, the lamp has no cord to pull.', go: sendPassword('a new long password') },
+    ],
+    motions: [{ name: 'Goes into the slot, and the card of the reader comes', how: 'Write a password and push the card down into the slot. A press on its upper edge does it too.', parts: ['objects.desk'], fit: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new'], before: writePassword('a new long password'), play: clicked(CARD_EDGE) }],
   },
   {
     ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell', 'piece:bookcase'], fit: ['objects.deskBell'], context: 'The bookcase that it stands on.', papers: [], ground: 'wall', turn: [34, 20],

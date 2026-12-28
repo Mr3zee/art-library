@@ -212,8 +212,8 @@ test('the keyboard goes to the keeper’s side, Escape goes back step by step, a
   await page.keyboard.up('Enter')
   await rest(page)
   expect(await walkOf(page)).toBe(-900)
-  // The key is in the group now, and it keeps the focus.
-  await expect(group(page).getByRole('button')).toHaveCount(1)
+  // The key is in the group now, before the ledger, and it keeps the focus.
+  await expect(group(page).getByRole('button')).toHaveText(['Back to your card', 'Open the ledger with all readers'])
   await expect(keyButton(page)).toBeFocused()
   await expect(keyButton(page)).toHaveAccessibleName('Back to your card')
   await page.keyboard.press('Escape')

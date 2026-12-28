@@ -1,5 +1,5 @@
 import type { RowView } from 'art-library-client'
-import { BufferAttribute, Group, Matrix4, PlaneGeometry, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
+import { Group, Matrix4, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
@@ -8,11 +8,11 @@ import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addKnob, at } from './parts.ts'
 import { addRosette, ROSETTE_MM } from './rosette.ts'
-import { HOLDER_SIDE, labelSize } from './labelForm.ts'
+import { HOLDER_SIDE, labelSize, paperInFrame } from './labelForm.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { ShelfInstances } from './ShelfInstances.ts'
-import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
@@ -70,28 +70,6 @@ const OVER_Z = { down: 20, up: 23.3 }
  * The brass holders with the names of the shelves. When a shelf gets one more board, the labels below it move down with
  * their boards.
  */
-/** The shadow of the frame on its paper, in millimeters from each edge. The lamp is above, so the shadow of the upper bar is the widest one. */
-const FRAME_SHADE = { top: 3.4, side: 2, bottom: 1.4, dark: 0.66 }
-
-/** The paper of a shelf label. It lies in its frame, so its edges are in the shadow of the bars. */
-function paperInFrame(width: number, height: number): BufferGeometry {
-  const paper = new PlaneGeometry(width, height, 3, 3)
-  const [position, uv] = [paper.getAttribute('position'), paper.getAttribute('uv')]
-  const [tint, spread] = [new Float32Array(position.count), new Float32Array(position.count * 2)]
-  const [xs, ys] = [[0, FRAME_SHADE.side, width - FRAME_SHADE.side, width], [height, height - FRAME_SHADE.top, FRAME_SHADE.bottom, 0]]
-  for (let index = 0; index < position.count; index++) {
-    const [column, row] = [index % 4, Math.floor(index / 4)]
-    const [x, y] = [xs[column] ?? 0, ys[row] ?? 0]
-    position.setXY(index, x - width / 2, y - height / 2)
-    uv.setXY(index, x / width, y / height)
-    spread.set([1 + x / GRAIN_TILE.length, 1 + y / GRAIN_TILE.width], index * 2)
-    tint[index] = column % 3 === 0 || row % 3 === 0 ? FRAME_SHADE.dark : 1
-  }
-  paper.setAttribute('tint', new BufferAttribute(tint, 1))
-  paper.setAttribute('spread', new BufferAttribute(spread, 2))
-  return paper
-}
-
 export class ShelfLabels implements Body {
   readonly group = new Group()
   readonly area = 'bookcase'

@@ -3,4 +3,4 @@
  * this folder can be imported from outside. The objects load with `import()`, only for an administrator.
  */
 export { keeperScript } from './keeperScript.ts'
-export { useKeeper } from './useKeeper.ts'
+export { useKeeper } from './useKeeper.tsx'

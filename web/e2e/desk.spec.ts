@@ -1,5 +1,5 @@
-import { expect } from '@playwright/test'
-import { Api, invite, KEEPER, keeper, newReader } from './api.ts'
+import { expect, type Page } from '@playwright/test'
+import { Api, invite, KEEPER, keeper, newReader, noteSecret } from './api.ts'
 import { card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, ringBell, test } from './story.ts'
 
 test('the keeper writes an invite, and a new reader hands in a blank card with it', { tag: ENGINE }, async ({ page, browser, troubles, extraHTTPHeaders }) => {
@@ -31,6 +31,62 @@ test('the keeper writes an invite, and a new reader hands in a blank card with i
   await expectWelcome(other, reader)
   expect(await (await Api.signedIn(reader)).send('GET', 'auth/me')).toMatchObject({ role: 'MEMBER', displayName: reader.displayName })
   await other.context().close()
+})
+
+/** The keeper takes the strip of a reader out of the ledger, and writes a link for a new password. */
+async function linkFromLedger(page: Page, userName: string): Promise<string> {
+  await page.goto('/')
+  await expectOpen(page)
+  await expectAtDesk(page)
+  await handIn(page, KEEPER)
+  await expectWelcome(page, KEEPER)
+  await ringBell(page)
+  // Without the clipboard, the sheet shows the complete link in a field.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('No clipboard.')) } })
+  })
+  for (const name of ['keeper-key', 'keeper-ledger']) await object(page, name).press('Enter')
+  const strips = page.locator('.ledger[data-open="true"]')
+  await expect(strips).toBeVisible()
+  // The newest reader is the last one.
+  await page.keyboard.press('End')
+  await strips.locator(`[aria-label^="${userName}, "]`).click()
+  await page.getByRole('button', { name: 'New password', exact: true }).click()
+  await page.getByRole('button', { name: 'Write the link' }).click()
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  const link = await page.getByRole('textbox', { name: 'Link for a new password' }).inputValue()
+  noteSecret(new URL(link).hash.replace('#code=', ''))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Cancel the link' })).toBeVisible()
+  return link
+}
+
+test('the keeper writes a link for a new password in the ledger, and the reader signs in with that password', { tag: ENGINE }, async ({ page, browser, reader, api, troubles, extraHTTPHeaders }) => {
+  troubles.allowed = FAILED_REQUESTS
+  await api.library()
+  await keeper()
+  const desk = await (await browser.newContext({ ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}) })).newPage()
+  const link = await linkFromLedger(desk, reader.userName)
+  await desk.context().close()
+  const { pathname, hash } = new URL(link)
+  await page.context().clearCookies()
+  await page.goto(`${pathname}${hash}`)
+  await expectOpen(page)
+  expect(page.url()).not.toContain('code')
+  const password = `${reader.password} again`
+  noteSecret(password)
+  await line(page, 'Password').fill(password)
+  await page.keyboard.press('Enter')
+  await expect(cardNote(page)).toHaveText('The new password is set. Sign in with it.')
+  await handIn(page, { ...reader, password })
+  await expectWelcome(page, reader)
+  // The same link a second time.
+  await page.goto(`${pathname}${hash}`)
+  await expectOpen(page)
+  await line(page, 'Password').fill('one more new password')
+  await page.keyboard.press('Enter')
+  await expect(cardNote(page)).toHaveText('This link isn\'t valid any more. Ask your administrator for a new one.')
 })
 
 test('a reader takes the card and leaves, and nothing of the library stays', { tag: ENGINE }, async ({ page, reader, api }) => {

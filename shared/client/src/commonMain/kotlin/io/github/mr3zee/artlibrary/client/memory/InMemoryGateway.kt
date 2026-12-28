@@ -171,6 +171,13 @@ class InMemoryGateway(
     /** Somebody uses each open invite. This session doesn't know it yet. For tests of the UI. */
     fun useInvitesElsewhere() = state.invites.clear()
 
+    /** The secret part of a new password link for [userName]. Without such an account, the link has no effect. For the demo and for tests of the UI. */
+    fun makePasswordLink(userName: String): String {
+        val code = "demo-link".padEnd(43, '-')
+        state.accounts[userName]?.passwordLink = code to state.clock.now() + 1.hours
+        return "#code=$code"
+    }
+
     /** Another administrator changes an account, or deletes it with `null`. For tests of the UI. */
     fun changeAccountElsewhere(userName: String, to: AccountState?) = memoryAccounts.changeElsewhere(userName, to)
 

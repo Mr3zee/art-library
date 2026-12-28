@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { labelOf, lift, NIGHTLY, objectOf, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid, type KnownContact } from './watch.ts'
 
@@ -208,4 +208,72 @@ test('a can and a case touch nothing on their whole way', { tag: NIGHTLY }, asyn
   await openRoom(page, 'films')
   await carryItem(page, 'a can')
   await carryItem(page, 'a case', true)
+})
+
+test('the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+  await page.goto('/?readers=24&invites=2&domain=1')
+  await page.waitForFunction(() => 'desk' in window && window.desk.keeper !== null, null, { timeout: START_LIMIT })
+  await rest(page)
+  for (const name of ['desk-call', 'keeper-key']) {
+    await press(page, name)
+    await rest(page)
+  }
+  const [ledger, envelope] = [page.locator('.ledger'), page.locator('.ledger-envelope')]
+  const card = page.getByRole('group', { name: /^(Paper strip of |Slip of an open invite$)/ })
+  /** The spoken words can say more than the printed ones. */
+  const word = (paper: Locator, name: string) => paper.getByRole('button', { name: new RegExp(`^${name}`) })
+  /** Takes a paper out of its slits. It is in the hand when its first word has the focus. */
+  const takeOut = async (name: string, first: string) => {
+    await page.locator('.ledger-side:not([inert]) .ledger-strip', { hasText: name }).first().click()
+    await expect(word(card, first)).toBeFocused()
+    await rest(page)
+  }
+  await expectSolid(page, 'the ledger comes to the hand and opens', async () => {
+    await press(page, 'keeper-ledger')
+    await expect(ledger).toHaveAttribute('data-open', 'true')
+  })
+  await expectSolid(page, 'a strip comes out and goes back', async () => {
+    await takeOut('reader2', 'New password')
+    await word(card, 'Put back').click()
+    await expect(card).toHaveCount(0)
+  })
+  await takeOut('reader3', 'New password')
+  await expectSolid(page, 'an envelope comes, gets its seal, and goes behind the strip', async () => {
+    await word(card, 'New password').click()
+    await expect(word(envelope, 'Write the link')).toBeFocused()
+    await rest(page)
+    await word(envelope, 'Write the link').click()
+    await expect(word(envelope, 'Copy')).toBeFocused()
+    await rest(page)
+    // Nobody copied the link, so the first press only says it.
+    await word(envelope, 'Seal it').click()
+    await rest(page)
+    await word(envelope, 'Seal it').click()
+    await expect(envelope).toHaveCount(0)
+  })
+  await expectSolid(page, 'the envelope comes out again and tears', async () => {
+    await word(card, 'Cancel the link').click()
+    await expect(word(card, 'Tear the envelope')).toBeFocused()
+    await rest(page)
+    await word(card, 'Tear the envelope').click()
+    await expect(envelope).toHaveCount(0)
+  })
+  await expectSolid(page, 'the strip with an account that goes off turns over', async () => {
+    await word(card, 'Turn off').click()
+    await rest(page)
+    await card.locator('[data-second]').click()
+    await expect(card).toHaveCount(0)
+  })
+  await expectSolid(page, 'the leaf turns', async () => {
+    await word(page.locator('.ledger-foot'), 'Next page').click()
+  })
+  await expectSolid(page, 'the slip of an invite comes out and tears', async () => {
+    await takeOut('Open invite', 'Cancel this invite')
+    await word(card, 'Cancel this invite').click()
+    await expect(card).toHaveCount(0)
+  })
+  await expectSolid(page, 'the ledger closes and goes back', async () => {
+    await page.keyboard.press('Escape')
+    await expect(ledger).toHaveCount(0)
+  })
 })

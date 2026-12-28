@@ -58,7 +58,7 @@ export const FRIENDS: readonly WorldElement[] = [
     }), frames: 180 }],
   },
   {
-    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
+    ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/objects/BoundBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: [...BOOK, 'objects.friendsRack', 'piece:bookcase'], fit: BOOK, context: 'The rack that it stands in, and the bookcase.', papers: [], ground: 'wall', turn: [34, 20],
     states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Of the films', url: '/?friends=1&room=films' }],
     motions: [
       { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'address-book') },
@@ -71,7 +71,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'A page turns', how: 'Press "Turn the page".', before: openAddressBook, play: pageTurned }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts', 'world/friends/inkRubber.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick and gets it again', how: 'Press a box two times.', parts: ['objects.addressBook', 'rubber'], before: openAddressBook, play: rubAndWrite }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/InkBox.tsx', 'world/friends/roomWords.ts', 'world/friends/inkRubber.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box loses its tick and gets it again', how: 'Press a box two times.', parts: ['objects.addressBook', 'rubber'], before: openAddressBook, play: rubAndWrite }],
   },
   {
     ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: openAddressBook }], motions: [],

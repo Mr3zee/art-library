@@ -1,12 +1,9 @@
 import { Mesh, type MeshStandardMaterial } from 'three'
 import { smooth } from '../books/pose.ts'
 import { BENT, SOLID, type BentSheet } from '../solidMarks.ts'
-import { curveAt, GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
+import { curveAt, GUTTER, pageTint, PAPER_FINENESS, type BookSize } from '../objects/bookForms.ts'
 import { LiveForm, type Patch, type Spot } from '../objects/LiveForm.ts'
-import { patchesOfLeaf, thicknessOf, type Faces } from './bookFaces.ts'
-import { BOOK } from './bookPlan.ts'
 
-const { width, height } = BOOK
 const HALF_SHEET = 0.09
 /** The fore edge is ahead of the fold by this part of the turn while the hand lifts it, and behind it while the leaf lies down. */
 const LEAD = 0.125
@@ -18,6 +15,14 @@ const STANDING = 0.36
 const THROUGH = 0.3
 /** Beside the fold, the leaf comes up to the height of the papers below it on so many millimeters. */
 const REST = 4
+
+/** What is on both sides of a leaf. The page is the plane z = 0, and it looks to +Z. */
+export interface LeafPapers {
+  front: readonly Patch[]
+  back: readonly Patch[]
+  /** How high the papers on the two pages below the leaf are, in millimeters. */
+  below: { left: number; right: number }
+}
 
 interface Place {
   x: number
@@ -31,13 +36,14 @@ export class TurningLeaf {
   private readonly form: LiveForm
   private readonly line: Place[] = Array.from({ length: STEPS + 1 }, () => ({ x: 0, z: 0, angle: 0 }))
   private depth = 0
-  /** The papers below the leaf at the left and at the right of the fold. */
-  private readonly below: { left: number; right: number }
+  private readonly below: LeafPapers['below']
+  private readonly width: number
 
-  constructor(faces: Faces, material: MeshStandardMaterial) {
-    this.below = { left: thicknessOf(faces.left), right: thicknessOf(faces.right) }
+  constructor({ width, height }: BookSize, { front, back, below }: LeafPapers, material: MeshStandardMaterial) {
+    this.width = width
+    this.below = below
     this.bend(0, 0)
-    const across = [0, 0.3, 0.9, 1.8, 3, GUTTER, ...Array.from({ length: 19 }, (_, index) => 8 + index * 3), width]
+    const across = [0, 0.3, 0.9, 1.8, 3, GUTTER, ...Array.from({ length: Math.floor((width - 8) / 3) + 1 }, (_, index) => 8 + index * 3), width]
     const sheet = (side: number): Patch => ({
       columns: across.length, rows: 2, out: [0, 0, side],
       at: (column, row, spot) => { Object.assign(spot, { x: across[column], y: row * height, z: side * HALF_SHEET, tint: pageTint(across[column] ?? 0, 1) }) },
@@ -47,7 +53,6 @@ export class TurningLeaf {
       at: (column, row, spot) => { Object.assign(spot, { x: across[column], y, z: (row === 0 ? 1 : -1) * HALF_SHEET, tint: 0.85 }) },
     })
     const fore: Patch = { columns: 2, rows: 2, out: [1, 0, 0], at: (column, row, spot) => { Object.assign(spot, { x: width, y: column * height, z: (row === 0 ? 1 : -1) * HALF_SHEET, tint: 0.88 }) } }
-    const { front, back } = patchesOfLeaf(faces)
     const flat = [
       ...[sheet(1), sheet(-1), edge(0, -1), edge(height, 1), fore].map((patch) => ({ patch, isBack: false })),
       ...front.map((patch) => ({ patch: raised(patch, HALF_SHEET), isBack: false })),
@@ -91,7 +96,7 @@ export class TurningLeaf {
 
   /** @param s millimeters from the fold along the leaf */
   private at(s: number): Place {
-    const { line } = this
+    const { line, width } = this
     const step = Math.max(0, Math.min(STEPS - 1, Math.floor((s / width) * STEPS)))
     const [from, to] = [line[step], line[step + 1]]
     if (!from || !to) return { x: s, z: 0, angle: 0 }
@@ -109,7 +114,7 @@ export class TurningLeaf {
     const lead = LEAD * Math.sin(2 * Math.PI * turn)
     const [root, tip] = [Math.PI * (turn - lead), Math.PI * (turn + lead)]
     let [x, z] = [0, 0]
-    const long = width / STEPS
+    const long = this.width / STEPS
     this.line.forEach((place, index) => {
       const angle = root + (tip - root) * smooth(0, 1, index / STEPS)
       if (index > 0) {
@@ -137,7 +142,7 @@ export class TurningLeaf {
   /** The places on a side where its strips of words begin and end, from the fold to the fore edge. */
   seams(isBack: boolean): { x: number; z: number }[] {
     return Array.from({ length: STRIPS + 1 }, (_, index) => {
-      const spot = { x: (width * index) / STRIPS, y: 0, z: (isBack ? -1 : 1) * (HALF_SHEET + 0.3), tint: 1 }
+      const spot = { x: (this.width * index) / STRIPS, y: 0, z: (isBack ? -1 : 1) * (HALF_SHEET + 0.3), tint: 1 }
       this.lay(spot)
       return spot
     })
@@ -145,7 +150,7 @@ export class TurningLeaf {
 
   /** The fore edge, for the shadow of the leaf. */
   get tip(): { x: number; z: number } {
-    return this.at(width)
+    return this.at(this.width)
   }
 
   dispose() {

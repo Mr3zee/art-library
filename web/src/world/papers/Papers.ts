@@ -43,6 +43,8 @@ export interface PaperSpec {
   element: HTMLElement
   rect: Rect
   z: number
+  /** The depth in front of the reader now, for a paper on a thing that the reader took from the desk. It takes the place of `z`, and the desk hides nothing of it. */
+  depth?: () => number
   /** CSS pixels for one unit of the 3D part. */
   unit: number
   /** Where the paper comes from and where it goes back. The place can move. */
@@ -255,6 +257,7 @@ export class Paper {
   /** A half turn of the paper, from 0 to 1. The other side is in front from the middle on. */
   private readonly turn = new Spring(0, 0.002, TURN)
   private onSide: (() => void) | null = null
+  private onTurned: (() => void) | null = null
   /** The distance to a new place in the same window, for example when the book beside the slip closes. */
   private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
@@ -299,8 +302,14 @@ export class Paper {
     this.stage.motor.start(this.step)
   }
 
-  /** Turns the paper over. @param onSide the paper shows only its edge now, so the text can change */
-  turnOver(onSide: () => void) {
+  /**
+   * Turns the paper over.
+   *
+   * @param onSide the paper shows only its edge now, so the text can change
+   * @param onTurned the other side lies in front of the reader
+   */
+  turnOver(onSide: () => void, onTurned?: () => void) {
+    this.onTurned = onTurned ?? null
     const isTurning = this.onSide !== null
     this.onSide = onSide
     if (isTurning) return
@@ -346,7 +355,12 @@ export class Paper {
       this.onSide()
       this.onSide = null
     }
-    if (!isTurning) this.turn.jump(0)
+    if (!isTurning) {
+      this.turn.jump(0)
+      const { onTurned } = this
+      this.onTurned = null
+      onTurned?.()
+    }
     const isMoving = isComing || ((isShifting || isTurning) && this.way.target === 1)
     this.place()
     this.stage.onChange()
@@ -427,7 +441,8 @@ export class Paper {
   }
 
   readonly place = () => {
-    const { rect, element, z, home, unit, tilt = 0, stands, route, isLevel = false, drift: follow = stands?.drift } = this.spec
+    const { rect, element, z: still, depth: live, home, unit, tilt = 0, stands, route, isLevel = false, drift: follow = stands?.drift } = this.spec
+    const z = live?.() ?? still
     const start = home()
     const { value } = this.way
     const { peek, behind } = start
@@ -474,7 +489,7 @@ export class Paper {
           : inPerspective(x, y, rect, turn, angle, scale, flat)
     // The desk hides the words below its edge, and a pocket hides the ones below its mouth.
     const mouth = shown < 1 ? y + half * scale * (2 * shown - 1) : Infinity
-    const end = Math.min(this.edge ?? Infinity, mouth)
+    const end = Math.min(this.spec.depth ? Infinity : (this.edge ?? Infinity), mouth)
     if (end < Infinity) element.style.clipPath = cutAt((end - y) / scale, rect, angle)
     else if (this.isInPocket) element.style.clipPath = ''
     this.isInPocket = shown < 1

@@ -168,8 +168,10 @@ export class Stand {
       // Not each board of a wall has a name, but the product draws all of them together, after the furniture.
       const isWanted = (mesh: Mesh) => (name === 'walls' ? mesh.renderOrder === DRAW_ORDER.wall : mesh.name === wanted || rangesOf(mesh.geometry, wanted).length > 0)
       const { group } = this.engine.objects.lever
-      const room = topBelow(group, this.engine.root)
-      room.traverse((object) => { if (object instanceof Mesh && isWanted(object as Mesh)) found.push({ object, index, piece: wanted }) })
+      const search = (from: Object3D) => { from.traverse((object) => { if (object instanceof Mesh && isWanted(object as Mesh)) found.push({ object, index, piece: wanted }) }) }
+      search(topBelow(group, this.engine.root))
+      // The things of the keeper's side aren't in the room of the lever.
+      if (found.length === 0 && name !== 'walls') search(this.engine.root)
       if (found.length === 0) throw new Error(`The room has no "${name}".`)
       return found
     }

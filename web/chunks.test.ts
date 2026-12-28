@@ -10,12 +10,13 @@ type Limits = Record<string, [raw: number, gzip: number]>
  * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
  */
 const FIRST: Limits = {
-  index: [9.1, 4.4],
+  /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
+  index: [9.4, 4.5],
   design: [22.2, 7.1],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [436.9, 156.1],
+  World: [449.5, 160.7],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [194.8, 75.2],
+  parts: [201.7, 77.7],
   /** The objects that more than one room has. */
   things: [331.3, 111.9],
   /** The room that the reader sees first. */
@@ -25,7 +26,7 @@ const FIRST: Limits = {
   react: [230, 71],
   'rolldown-runtime': [2, 1],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [76, 18],
+  texts: [79.6, 19.1],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -33,7 +34,9 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [79.7, 27.7],
+  BookPages: [58.9, 19.6],
+  /** What the address book and the ledger of the keeper's side share: the envelope, the card that tears, the leaf that turns with its words, and the boxes with their ink and rubber. */
+  Envelope3D: [23.6, 9.8],
   /** Only a reader with films loads it. */
   filmRoom: [141, 54.2],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
@@ -41,7 +44,7 @@ const LATE: Limits = {
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [17.4, 7.5],
+  keeperRoom: [77.5, 28.9],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

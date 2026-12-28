@@ -5,7 +5,9 @@ import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 const { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial } = await import('three')
 const { SOLID } = await import('../src/world/solidMarks.ts')
 const { TurningLeaf } = await import('../src/world/friends/TurningLeaf.ts')
+const { leafPapersOf } = await import('../src/world/friends/bookFaces.ts')
 const { planBook } = await import('../src/world/friends/bookPlan.ts')
+const { ADDRESS_BOOK } = await import('../src/world/objects/bookForms.ts')
 
 /** The thickness of a label. */
 const PAPER_MM = 0.35
@@ -93,7 +95,7 @@ void test('the check sees a leaf of the address book that turns into a letter', 
   const book = engine.objects.addressBook ?? assert.fail()
   book.setPlan(planBook(innerWidth, innerHeight))
   const turn = async (letterZ: number) => {
-    book.setPages({ left: null, right: null }, new TurningLeaf({ left: null, right: null, front: null, back: null }, engine.materials.bookPaper), 0.5)
+    book.setPages({ left: null, right: null }, new TurningLeaf(ADDRESS_BOOK, leafPapersOf({ left: null, right: null, front: null, back: null }), engine.materials.bookPaper), 0.5)
     book.open()
     await room.rest()
     const { x, y } = room.engine.rig.view
@@ -103,7 +105,7 @@ void test('the check sees a leaf of the address book that turns into a letter', 
     let top = -Infinity
     for (let time = 0; time < 3; time += 1 / 60) {
       await room.run(1 / 60)
-      const leaf = (Reflect.get(book, 'leaf') as { mesh: InstanceType<typeof Mesh> } | null)?.mesh
+      const leaf = (Reflect.get(book, 'bound') as { leaf: { mesh: InstanceType<typeof Mesh> } | null }).leaf?.mesh
       if (!leaf) continue
       top = Math.max(top, new Box3().setFromObject(leaf, true).max.z)
     }

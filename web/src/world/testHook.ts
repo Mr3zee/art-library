@@ -1,4 +1,4 @@
-import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeAccountElsewhere, changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failReaders, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, useInvitesElsewhere, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -493,6 +493,18 @@ function createProbe(engine: Engine) {
     /** The calls for the friends fail, or they work again. */
     failFriends(isFailing: boolean) {
       failFriends(gateway, isFailing)
+    },
+    /** The list of all readers doesn't load for the administrator, or it loads again. */
+    failReaders(isFailing: boolean) {
+      failReaders(gateway, isFailing)
+    },
+    /** Somebody uses each open invite. The page doesn't know it yet. */
+    useInvitesElsewhere() {
+      useInvitesElsewhere(gateway)
+    },
+    /** Another administrator changes an account, or deletes it with `null`. The page doesn't know it yet. */
+    changeAccountElsewhere(userName: string, state: 'ACTIVE' | 'OFF' | null) {
+      changeAccountElsewhere(gateway, userName, state)
     },
     /** The next lookup or search fails as if the book sources didn't answer. */
     failNextLookup() {

@@ -45,3 +45,10 @@ void test('Greek capitals have no accents, and the other scripts keep theirs', (
   assert.equal(toCapitals('Μάιος, ρολόι, προϊόν, Ὀδύσσεια, Émile'), 'ΜΑΪΟΣ, ΡΟΛΟΪ, ΠΡΟΪΟΝ, ΟΔΥΣΣΕΙΑ, ÉMILE')
   for (const text of ['Tõde ja õigus', 'Émile, Straße', 'Їжак і ґава', 'Ёлка', 'İstanbul fix']) assert.equal(toCapitals(text), text.toUpperCase())
 })
+
+void test('a time has the form of the region', () => {
+  const millis = new Date(2026, 11, 28, 15, 40).getTime()
+  // Some regions have a narrow space before "PM".
+  assert.equal(new Formats('en-US', 'US').time(millis).replace(/\s/u, ' '), '3:40 PM')
+  assert.equal(new Formats('en-US', 'DE').time(millis), '15:40')
+})

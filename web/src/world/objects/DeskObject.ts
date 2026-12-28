@@ -410,7 +410,7 @@ export class DeskObject implements Body {
   private readonly step = (seconds: number): boolean => {
     const { cards, guest, walk } = this
     guest?.step(seconds)
-    const isFree = cards.isAllGone && this.slide.value === 0 && (guest?.canWalk ?? true)
+    const { isFree } = this
     // The catch lets go first, and then the weight pulls.
     const isLetGo = this.rail.step(seconds, isFree && walk.wanted !== 0)
     if (walk.step(seconds, isFree && (isLetGo || walk.x !== 0))) this.onWalk(walk.x)
@@ -593,8 +593,14 @@ export class DeskObject implements Body {
     return distances.indexOf(Math.min(...distances))
   }
 
+  /** Nothing on the desk top or in front of it is in the way of the walk. */
+  private get isFree(): boolean {
+    return this.cards.isAllGone && this.slide.value === 0 && (this.guest?.canWalk ?? true)
+  }
+
+  /** A walk that waits is no motion. What is in its way starts the desk again when it goes. */
   get isMoving(): boolean {
-    return this.cards.isMoving || this.walk.isMoving || this.rail.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return this.cards.isMoving || (this.walk.isMoving && this.isFree) || this.rail.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
   /** For the tests: the solid parts that move. */

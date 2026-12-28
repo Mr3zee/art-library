@@ -1,19 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { say, t } from '../../texts/texts.ts'
 import { alwaysSeen, datesOf, progressOf, roomWord } from './roomWords.ts'
+import { InkBox, type Box } from './InkBox.tsx'
 import { useInk } from './inkRubber.ts'
-import { tickOf } from './tick.ts'
 import type { FriendsState } from './FriendsState.ts'
 
 type SharingProps = { sharing: FriendsState['sharing']; model: FriendsState['sharingModel'] }
-
-interface Box {
-  /** The same for each paper with this box. */
-  name: string
-  label: string
-  isOn: boolean
-  set: (isOn: boolean) => void
-}
 
 /** The boxes for the facts. All papers get them from here, so they say the same. */
 function boxesOf({ sharing, model }: SharingProps): Box[] {
@@ -26,22 +18,6 @@ function boxesOf({ sharing, model }: SharingProps): Box[] {
     { name: 'wishlist', label: t('friends.sharing.wishlist'), isOn: showWishlist, set: (isOn) => { model.showWishlist(isOn) } },
     ...(progress === null ? [] : [{ name: 'progress', label: t('friends.sharing.progress', { facts: progress }), isOn: showProgress, set: (isOn: boolean) => { model.showProgress(isOn) } }]),
   ]
-}
-
-/** The pen writes a tick, and the rubber takes it away, also when the server refuses a change. */
-function InkBox({ box: { name, label, isOn, set } }: { box: Box }) {
-  const tick = useRef<SVGSVGElement>(null)
-  const isWritten = useInk(isOn, tick)
-  const { line, width } = tickOf(name)
-  return (
-    <button type="button" role="switch" aria-checked={isOn} className="ink-box" data-box={name} onClick={() => { set(!isOn) }}>
-      <span className="ink-square" aria-hidden>
-        <svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="14" height="14" /></svg>
-        <svg ref={tick} viewBox="0 0 20 20" data-written={isWritten}><path pathLength={1} d={line} strokeWidth={width} /></svg>
-      </span>
-      {label}
-    </button>
-  )
 }
 
 /** A tick counts at once and for all friends. The empty card, the calling card, and a friend request have these boxes too. */

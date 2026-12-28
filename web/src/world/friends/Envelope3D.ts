@@ -1,4 +1,4 @@
-import { Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Object3D } from 'three'
+import { Group, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -73,6 +73,8 @@ const creaseOf = (width: number, height: number) => new LiveForm([{
 
 interface EnvelopeParts {
   materials: Materials
+  /** The paper of the envelope and its sheet. The default is the one of a letter from the rack of the friends. */
+  paper?: Material
   motor: Motor
   /** The size of the sheet in units. */
   width: number
@@ -112,14 +114,14 @@ export class Envelope3D {
 
   constructor(spec: EnvelopeParts) {
     this.spec = spec
-    const { materials, motor, width, height, seed, style } = spec
+    const { materials, paper = materials.letter, motor, width, height, seed, style } = spec
     const wide = width + 2 * MARGIN
     // Rounded pixels of the sheet don't change the proportion.
     const size = { width: wide, height: Math.max(height + 2 * MARGIN, (wide * ENVELOPE.height) / ENVELOPE.width) }
     this.size = size
     this.open = { now: spec.isSealed ? 0 : AT_AJAR, target: 0 }
     const mesh = (geometry: Mesh['geometry']) => {
-      const made = new Mesh(geometry, materials.letter)
+      const made = new Mesh(geometry, paper)
       made.receiveShadow = true
       made.userData[SOLID] = true
       return made
@@ -144,7 +146,7 @@ export class Envelope3D {
     this.bright = Float32Array.from(this.sheet.geometry.getAttribute('tint').array)
     this.envelope.add(back, shadeOnSheet, front, flap)
     this.flapMesh = flap
-    this.torn = new TornCard3D(materials, motor, size.width, size.height, seed, { layers: layersOf(style), material: materials.letter, hasSheet: true })
+    this.torn = new TornCard3D(materials, motor, size.width, size.height, seed, { layers: layersOf(style), material: paper, hasSheet: true })
     for (const part of this.torn.parts) part.visible = false
     this.parts = [this.shade, this.sheet, this.envelope, ...this.torn.parts]
     this.place()
@@ -188,8 +190,8 @@ export class Envelope3D {
   }
 
   /** The sheet comes out. */
-  unfold() {
-    this.onEnd = null
+  unfold(onEnd: (() => void) | null = null) {
+    this.onEnd = onEnd
     this.open.target = WHOLE_WAY
     this.spec.motor.start(this.step)
   }
@@ -202,7 +204,7 @@ export class Envelope3D {
   }
 
   /** Tears the shut envelope with its sheet. */
-  tear(onHalves: (left: HalfPlace) => void, onGone: () => void) {
+  tear(onHalves: (left: HalfPlace, right: HalfPlace) => void, onGone: () => void) {
     for (const part of [this.shade, this.sheet, this.envelope]) part.visible = false
     for (const part of this.torn.parts) part.visible = true
     this.torn.tear(this.spec.depth(), onHalves, onGone)
@@ -211,6 +213,11 @@ export class Envelope3D {
   /** For the tests: from 0 for a shut envelope to 1 for a sheet without its envelope. */
   get openness(): number {
     return this.open.now / WHOLE_WAY
+  }
+
+  /** How far the envelope is below its sheet, in units, or `null` when it is outside of the window. */
+  get fallen(): number | null {
+    return this.envelope.visible ? -this.envelope.position.y : null
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -255,8 +262,18 @@ export class Envelope3D {
     } else this.spec.onShow([{ x: x(0), y: -above }, { x: x(1), y: -above }, { x: x(1), y: y(0) }, middle, { x: x(0), y: y(0) }])
   }
 
-  /** The lowest points of the flap as the reader sees it, from left to right. A flap that stands off the envelope looks larger than a flat one. */
-  private flapEdge(): Point[] {
+  /** The outline of the part of the flap that stands above the envelope, as the reader sees it on the sheet. It is empty while the flap is down. */
+  get raisedFlap(): Point[] {
+    const edge = this.envelope.visible ? this.flapEdge('highest') : []
+    const [first] = edge
+    return first && edge.some(({ y }) => y < first.y - 0.5) ? edge : []
+  }
+
+  /**
+   * The lowest or the highest points of the flap as the reader sees it, from left to right. A flap that stands off the envelope looks larger than a
+   * flat one.
+   */
+  private flapEdge(end: 'lowest' | 'highest' = 'lowest'): Point[] {
     const { size: { width, height }, spec: { style, onSheet }, flapMesh } = this
     const long = height * style.flap
     flapMesh.updateWorldMatrix(true, false)
@@ -265,7 +282,7 @@ export class Envelope3D {
         const { y, z } = layFlap(bendOf(this.state.turn), long * pointAt(x, style.tip) * share, long)
         return onSheet(flapMesh.localToWorld(new Vector3(x * width, 0.994 * height + y, z)))
       })
-      return points.reduce((lowest, point) => (point.y > lowest.y ? point : lowest))
+      return points.reduce((best, point) => ((end === 'lowest' ? point.y > best.y : point.y < best.y) ? point : best))
     })
   }
 

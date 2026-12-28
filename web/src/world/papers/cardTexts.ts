@@ -7,14 +7,17 @@ export interface HintState {
   isExpired: boolean
   /** The name on the card was written before the session ended, and it isn't saved. */
   hasLostName: boolean
+  /** A link just set a new password, and the reader signs in with it now. */
+  isPasswordSet: boolean
   /** The account of the demo data, or `null` with a real gateway. */
   demo: { userName: string; password: string } | null
 }
 
 /** The pencil line of the desk, while there is no problem. */
-export function hintOf({ kind, isFirstRun, isExpired, hasLostName, demo }: HintState): string {
+export function hintOf({ kind, isFirstRun, isExpired, hasLostName, isPasswordSet, demo }: HintState): string {
   if (isFirstRun) return t('desk.card.hint.first-run')
   if (hasLostName) return t('desk.card.hint.lost-name')
+  if (kind === 'SIGN_IN' && isPasswordSet) return t('desk.link.set.sign-in')
   if (kind === 'SIGN_IN' && isExpired) return t('desk.card.hint.expired')
   if (kind === 'SIGN_IN' && demo) return t('desk.card.hint.demo', demo)
   if (kind === 'REGISTER') return t('desk.card.hint.register')

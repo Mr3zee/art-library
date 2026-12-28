@@ -136,6 +136,11 @@ export class TornCard3D {
     this.parts = [this.shade, this.halves.left, this.halves.right]
   }
 
+  /** A thing on the paper falls with its half. */
+  attach(side: 'left' | 'right', thing: Object3D) {
+    this.halves[side].add(thing)
+  }
+
   /** The card is in its pocket, and only this upper part of it is out, from 0 to 1. */
   peek(share: number) {
     const low = (0.5 - share) * this.height

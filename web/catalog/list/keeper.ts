@@ -27,6 +27,33 @@ const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, 
   ;(window.room.engine.extras.get('keeper') as unknown as { key: { tag: { setTag: (tag: string) => void } } }).key.tag.setTag(tag)
 }, tag))
 
+const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
+/** A word at the foot of the pages. */
+const inFoot = (word: string): Drive => (page) => page.click(`.ledger-side:not([inert]) .ledger-foot button:text-is("${word}")`)
+const inHand: Drive = (page) => page.waitForSelector('.ledger-card-words:not([inert])')
+/** Calls the strip of a reader. The film of a motion holds the clock, so it can't wait for the end of the way. */
+const callStrip = (user: string): Drive => (page) => page.click(`.ledger-side:not([inert]) [aria-label^="${user}, "]`)
+/** Takes the strip of a reader out of its slits. */
+const takeStrip = (user: string): Drive => inTurn(callStrip(user), inHand)
+/** Calls the first slip of an open invite. */
+const callInvite: Drive = (page) => page.click('.ledger-side:not([inert]) [aria-label^="Open invite, "]')
+const takeInvite = inTurn(callInvite, inHand)
+/** Presses a word on the strip in the hand. */
+const onStrip = (word: string): Drive => (page) => page.click(`.ledger-card-words:not([inert]) .ledger-card-ways button:text-is("${word}")`)
+/** Presses a word on the sheet of the envelope. */
+const onSheet = (word: string): Drive => (page) => page.click(`.envelope-sheet:not([inert]) button:text-is("${word}")`)
+/** The page keeps a copied link for itself, so the clipboard of the computer stays as it is. */
+const keepClipboard: Drive = (page) => page.evaluate(() => {
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } })
+})
+const blankEnvelope = inTurn(openLedger, takeStrip('reader3'), onStrip('New password'))
+const copiedLink = inTurn(blankEnvelope, keepClipboard, onSheet('Write the link'), onSheet('Copy'))
+const sealedEnvelope = inTurn(copiedLink, onSheet('Seal it'))
+const askedToTear = inTurn(sealedEnvelope, onStrip('Cancel the link'))
+const IN_HAND = { parts: ['extras.keeper.ledger'], papers: ['.ledger'] } as const
+const SHEET_FILES = ['world/keeper/papers/StripSheet.tsx', 'world/keeper/papers/useStripStage.ts', 'world/keeper/papers/FoldedStrip.ts', 'world/keeper/papers/stripForm.ts', 'world/keeper/papers/stripWords.ts']
+const STRIP_FILES = ['world/keeper/papers/StripInHand.tsx', ...SHEET_FILES, 'world/friends/InkBox.tsx']
+
 /** The keeper's side of the front desk. Only an administrator has it. */
 export const KEEPER: readonly WorldElement[] = [
   {
@@ -67,5 +94,67 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'The walk along the desk', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), ...ON_DESK, atNight: true },
       { name: 'The walk back to the card', how: 'Press the brass key again.', before: atKeeper, play: (page) => press(page, 'keeper-key'), ...ON_DESK },
     ],
+  },
+  {
+    ...DESK, id: 'desk-ledger', name: 'Ledger "Readers" on its stand', files: ['world/keeper/Ledger.ts', 'world/keeper/ledgerForm.ts', 'world/keeper/ledgerPlan.ts', 'world/keeper/ledgerWay.ts'], parts: ['objects.desk.furniture', 'extras.keeper.ledger'], fit: ['extras.keeper.ledger.book', 'piece:ledger stand'], turn: [30, 24],
+    context: 'The desk that it stands on. Only an administrator has the ledger.',
+    states: [{ name: 'Closed on its stand', go: atKeeper }],
+    motions: [
+      { name: 'Comes to the reader and opens', how: 'Press the ledger.', before: atKeeper, play: (page) => press(page, 'keeper-ledger'), ...IN_HAND, atNight: true },
+      { name: 'Closes and goes back to its stand', how: 'Press "Close".', before: openLedger, play: inFoot('Close'), ...IN_HAND },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-envelope-rack', name: 'Rack with blank envelopes, sealing wax, and a stamp', files: ['world/keeper/rackForm.ts', 'world/keeper/Ledger.ts'], parts: ['objects.desk.furniture', 'extras.keeper.ledger'], fit: ['piece:envelope rack'], turn: [30, 24],
+    context: 'The desk that it stands on, and the ledger beside it. Only an administrator has the rack.',
+    states: [{ name: 'With all its envelopes', go: atKeeper }],
+    motions: [],
+  },
+  {
+    ...DESK, id: 'desk-ledger-pages', isWide: true, name: 'Pages of the open ledger with the paper strips', files: ['world/keeper/papers/LedgerPages.tsx', 'world/keeper/papers/ledgerFaces.ts'], url: '/?readers=34', ...IN_HAND,
+    states: [{ name: 'Two pages', go: openLedger }, { name: 'One reader', url: '/?readers=1', go: openLedger }],
+    motions: [{ name: 'A leaf turns', how: 'Press "Next page".', before: openLedger, play: inFoot('Next page') }],
+  },
+  {
+    ...DESK, id: 'desk-ledger-strip', isWide: true, name: 'Paper strip of a reader in the hand', files: STRIP_FILES, url: '/?readers=34&domain=1', parts: ['extras.keeper.ledger', 'paper:.ledger-card'], papers: ['.ledger', '.ledger-card'],
+    states: [
+      { name: 'White, unfolded', go: inTurn(openLedger, takeStrip('reader3')) },
+      { name: 'After "Turn off": the corner is up', go: inTurn(openLedger, takeStrip('reader3'), onStrip('Turn off')) },
+      { name: 'Gray, unfolded', go: inTurn(openLedger, takeStrip('reader5')) },
+      { name: 'After "Delete": the first tear', go: inTurn(openLedger, takeStrip('reader5'), onStrip('Delete')) },
+    ],
+    motions: [
+      { name: 'Comes out of its slits and unfolds', how: 'Press the strip.', before: openLedger, play: callStrip('reader3'), atNight: true },
+      { name: 'Turns over and goes back', how: 'Press "Turn reader3 off".', before: inTurn(openLedger, takeStrip('reader3'), onStrip('Turn off')), play: onStrip('Turn reader3 off') },
+      { name: 'Tears, and the strips below move up', how: 'Press "Delete reader5 for good".', before: inTurn(openLedger, takeStrip('reader5'), onStrip('Delete')), play: onStrip('Delete reader5 for good') },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-ledger-invite', isWide: true, name: 'Slip of an open invite in the ledger', files: ['world/keeper/papers/InviteInHand.tsx', ...SHEET_FILES], url: '/?readers=8&invites=3', parts: ['extras.keeper.ledger', 'paper:.ledger-card'], papers: ['.ledger', '.ledger-card'],
+    states: [{ name: 'In their slits', go: openLedger }, { name: 'In the hand, with the first tear', go: inTurn(openLedger, takeInvite) }],
+    motions: [
+      { name: 'Comes out of its slits and unfolds', how: 'Press the slip.', before: openLedger, play: callInvite, atNight: true },
+      { name: 'Tears, and the slips below move up', how: 'Press "Cancel this invite".', before: inTurn(openLedger, takeInvite), play: onStrip('Cancel this invite') },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-password-envelope', isWide: true, name: 'Envelope with the link for a new password', files: ['world/keeper/papers/EnvelopeInHand.tsx', 'world/keeper/papers/EnvelopeWords.tsx', 'world/keeper/papers/SealedEnvelope.ts', 'world/keeper/papers/waxForm.ts', 'world/keeper/papers/envelopeWay.ts', 'world/keeper/papers/sealingTime.ts', 'world/friends/Envelope3D.ts'], url: '/?readers=34', parts: ['extras.keeper.ledger', 'paper:.ledger-card', 'paper:.ledger-envelope'], papers: ['.ledger', '.ledger-card', '.ledger-envelope'],
+    context: 'The open ledger and the strip of the reader. The link is of the demo and opens nothing.',
+    states: [
+      { name: 'The blank sheet', go: blankEnvelope },
+      { name: 'With the link, after "Copy"', go: copiedLink },
+      { name: 'Sealed, before the tear', go: askedToTear },
+    ],
+    motions: [
+      { name: 'Comes to the reader and opens', how: 'Press "New password" on the strip.', before: inTurn(openLedger, takeStrip('reader3')), play: onStrip('New password'), atNight: true },
+      { name: 'Closes, and the stamp presses the wax', how: 'Press "Seal it".', before: copiedLink, play: onSheet('Seal it'), atNight: true },
+      { name: 'Comes out from behind the strip', how: 'Press "Cancel the link" on the strip.', before: sealedEnvelope, play: onStrip('Cancel the link') },
+      { name: 'Tears through its seal and falls', how: 'Press "Tear the envelope".', before: askedToTear, play: onStrip('Tear the envelope') },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-ledger-slip', isWide: true, name: 'Slip at the closed ledger', files: ['world/keeper/papers/LedgerSlip.tsx'], url: '/?readersFail=1', parts: ['paper:.ledger-slip'], papers: ['.ledger-slip'],
+    states: [{ name: "The readers didn't load", go: inTurn(atKeeper, pressed('keeper-ledger')) }],
+    motions: [],
   },
 ]

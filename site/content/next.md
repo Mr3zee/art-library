@@ -17,10 +17,8 @@ You can visit a friend and read the cards of their books. You can't take a copy 
 
 ## Care for the library, in the room
 
-The administrator has the [brass key](run/accounts.md#the-keepers-side-of-the-desk) and the way to the keeper's side of the desk. The desk is still empty there. These tasks get their objects on it:
+The administrator has the [brass key](run/accounts.md#the-keepers-side-of-the-desk) and the way to the keeper's side of the desk. The [ledger](run/accounts.md#the-ledger-with-all-readers) there shows all readers, and you turn accounts off, delete them, or make a link for a new password there. These tasks get their objects too:
 
-- The accounts of the readers
-- A link for a new password, and the card on which the reader writes it
 - The contact with other libraries, and its test
 - The key of the library
 - The choice who can register

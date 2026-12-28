@@ -40,6 +40,7 @@ import { stripDepth, stripRect } from './papers/stripRect.ts'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { OldLabels } from './papers/OldLabels.tsx'
+import { NewPasswordCard } from './papers/NewPasswordCard.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
 import { placeOnWindow, slipRect } from './papers/slipRect.ts'
 import { ProblemSlip } from './papers/ProblemSlip.tsx'
@@ -223,7 +224,7 @@ export default function World() {
     announce,
   })
   const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || friends.isThere || letters.isThere
-  const { card, cardModel, desk } = useDesk({
+  const { card, cardModel, desk, newPassword } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
     isThingLeaving: friends.isThere || letters.isThere || oldLabels.isInFront,
     onPush: () => {
@@ -456,7 +457,7 @@ export default function World() {
   }
   const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
-  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, framing })
+  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, framing, screen, giveBack: focus.giveBack, announce })
   const items = [
     ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
     ...describeDoor(door, visit),
@@ -560,6 +561,7 @@ export default function World() {
     go: way.go,
     prepare: way.prepare,
     leaveDesk: () => {
+      if (keeper.close()) return
       if (isAtDesk) desk.leave()
       else oldLabels.close()
     },
@@ -632,6 +634,7 @@ export default function World() {
     else if (isFriendRoom && visit.book) return true
     else if (isFriendRoom && !isHeld) visit.goHome()
     else if (isAtDesk) {
+      if (keeper.close()) return true
       if (!desk.isDrawerOpen && !desk.isAtKeeper && card.form && !isOut) cardModel.closeForm()
       else desk.leave()
     } else if (letters.isThere) leaveLetter()
@@ -764,7 +767,7 @@ export default function World() {
         describeRow={description.items.describeRow}
         tabStops={focus.tabStops}
         // The rack gets the focus while the address book is still on its way back.
-        isInert={visit.book !== null || friends.isOpen || letters.isOpen || (shown !== null && (isRoomInert || !hasScene))}
+        isInert={visit.book !== null || keeper.isReading || friends.isOpen || letters.isOpen || (shown !== null && (isRoomInert || !hasScene))}
         isVisible={!hasScene}
         isAtDesk={isAtDesk || isBlocked}
         isClosed={(isOut || isSwitching) && !isFriendRoom}
@@ -787,7 +790,9 @@ export default function World() {
           engine?.focusItem(name)
         }}
       />
-      <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
+      {newPassword.isHere ? (
+        <NewPasswordCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={newPassword} library={card.instance?.name ?? null} desk={desk} announce={announce} />
+      ) : <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />}
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
       {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown?.isSeries && (
         <filmPapers.module.SeriesPage
@@ -879,6 +884,7 @@ export default function World() {
         />
       )}
       {friends.isThere && <FriendsPapers ref={friendsPapers} engine={hasScene ? engine : null} book={friends} screen={screen} announce={announce} onSlot={letters.setSlot} />}
+      {keeper.pages}
       <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={friends} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
       <ClaspSlip
         engine={hasScene ? engine : null}

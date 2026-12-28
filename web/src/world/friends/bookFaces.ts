@@ -2,7 +2,9 @@ import { GUTTER, pageTint, PAPER_FINENESS } from '../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
 import { isAtRight, pagesOfSpread, type AddressPages, type Leaf } from './addressPages.ts'
 import { BOOK, placeTab, TAB, type BookPlan, type Side } from './bookPlan.ts'
+import { shade } from './paperShade.ts'
 import { CHAMFER, range, slab, tintOfTab, type Sheet } from './paperSlab.ts'
+import type { LeafPapers } from './TurningLeaf.ts'
 
 /** The paper on one side of a page, in millimeters from the fold and from the lower edge of the page. */
 export interface Face {
@@ -105,39 +107,6 @@ const CORNER = { leg: 2.1, over: 0.2, rim: 0.16 }
 const HEM = 1.7
 const THUMB = { fromRight: 14.5, radius: 5.8 }
 
-/**
- * The soft shadow of a sheet on the paper below it. Its outer edge has the brightness of this paper.
- *
- * @param soft how dark it is at the middle of its reach
- * @param round the radius of the corners of the sheet
- */
-function shade(sheet: Sheet, z: number, reach: number, dark: number, ground: (x: number) => number, soft = 0.36, round = 0): Patch {
-  const [x, y, width, height] = [sheet.x + round, sheet.y + round, sheet.width - 2 * round, sheet.height - 2 * round]
-  const steps = [0, 1 / 3, 2 / 3, 1].map((share) => (share * Math.PI) / 2)
-  const along = range(x, x + width, 4)
-  const [right, top] = [x + width, y + height]
-  // Along the upper and the lower edge, the shadow needs places too: the page isn't as light everywhere, and a leaf that turns bends there.
-  const outline = [
-    ...steps.map((angle) => ({ x: right, y: top, angle })),
-    ...along.slice(1, -1).reverse().map((at) => ({ x: at, y: top, angle: Math.PI / 2 })),
-    ...steps.map((angle) => ({ x, y: top, angle: angle + Math.PI / 2 })),
-    ...steps.map((angle) => ({ x, y, angle: angle + Math.PI })),
-    ...along.slice(1, -1).map((at) => ({ x: at, y, angle: 1.5 * Math.PI })),
-    ...steps.map((angle) => ({ x: right, y, angle: angle + 1.5 * Math.PI })),
-    { x: right, y: top, angle: 0 },
-  ]
-  const inside = 0.4
-  return {
-    columns: outline.length, rows: 3, out: [0, 0, 1],
-    at: (column, row, spot) => {
-      const from = outline[column] ?? { x, y, angle: 0 }
-      const away = ([-inside, reach * 0.4, reach] as const)[row as 0]
-      const at = from.x + Math.cos(from.angle) * (away + round)
-      Object.assign(spot, { x: at, y: from.y + Math.sin(from.angle) * (away + round) - reach * 0.32, z, tint: ground(at) * (1 - dark * ([1, soft, 0] as const)[row as 0]) })
-    },
-  }
-}
-
 /** A corner of thicker paper that is pasted on the page. The card is in it. */
 function paperCorner(x: number, y: number, sideX: number, sideY: number, tint: number): Patch[] {
   const { leg, over } = CORNER
@@ -222,7 +191,7 @@ function patchesOf({ cards, slots, pocket, tabs }: Face, isLeftHand: boolean): P
 }
 
 /** How high the papers of a side are over their page. A leaf that lies down comes to rest on them. */
-export const thicknessOf = (face: Face | null) => (face?.pocket ? Z.pocket + 0.1 : face?.slots.length ? Z.card + Z.corner - 0.2 : 0)
+const thicknessOf = (face: Face | null) => (face?.pocket ? Z.pocket + 0.1 : face?.slots.length ? Z.card + Z.corner - 0.2 : 0)
 
 /** The papers on the two pages that lie. */
 export const buildFace = (face: Face | null, isLeftHand: boolean): LiveForm | null => {
@@ -231,4 +200,8 @@ export const buildFace = (face: Face | null, isLeftHand: boolean): LiveForm | nu
 }
 
 /** The papers on both sides of the leaf that turns. They bend with it, see `TurningLeaf`. */
-export const patchesOfLeaf = ({ front, back }: Faces) => ({ front: front ? patchesOf(front, false) : [], back: back ? patchesOf(back, true) : [] })
+export const leafPapersOf = ({ left, right, front, back }: Faces): LeafPapers => ({
+  front: front ? patchesOf(front, false) : [],
+  back: back ? patchesOf(back, true) : [],
+  below: { left: thicknessOf(left), right: thicknessOf(right) },
+})

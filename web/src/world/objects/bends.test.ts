@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
-import { BLOCK, Spine } from './bookForms.ts'
+import { ADDRESS_BOOK, BLOCK, Spine } from './bookForms.ts'
 import { AJAR, bendOf, bodyOf, flapOf, formOf, layFlap, MOUTH, mouthShade, openingOf, PLACES, pointAt, styleOf, type EnvelopeStyle } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
@@ -175,7 +175,7 @@ void test('the bare strip with the gum follows the edge of the flap without teet
 })
 
 void test('in an open book, the cloth goes in a slope from board to board and stays behind the pages', () => {
-  const spine = new Spine()
+  const spine = new Spine(ADDRESS_BOOK)
   for (const share of [0.1, 0.5, 0.9]) {
     const left = BLOCK * share
     const plane = BLOCK - left + 2

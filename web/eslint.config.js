@@ -54,7 +54,7 @@ export default defineConfig([
   },
   // The two exceptions of the rules for the administration.
   {
-    files: ['src/world/keeper/**/*.ts'],
+    files: ['src/world/keeper/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [ACTIVITY] }] },
   },
   {

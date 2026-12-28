@@ -10,9 +10,10 @@ import { hideBelowRubber } from '../papers/rubberMask.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
+import { ADDRESS_BOOK } from '../objects/bookForms.ts'
 import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
 import { BlockedPage } from './BlockedPage.tsx'
-import { BLANK, buildFace, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
+import { BLANK, buildFace, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, leafPapersOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
 import { BOOK, placeTab, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
 import { CallingCard } from './CallingCard.tsx'
 import { EmptyCard } from './EmptyCard.tsx'
@@ -242,7 +243,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: FriendsPa
     if (!engine || !body) return
     const faces = facesOf(turned, low, high, plan, missing)
     const isTurning = faces.front !== null || faces.back !== null
-    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.bookPaper) : null, to / Math.max(1, last))
+    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(ADDRESS_BOOK, leafPapersOf(faces), engine.materials.bookPaper) : null, to / Math.max(1, last))
   }, [engine, body, turned, low, high, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return

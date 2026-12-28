@@ -23,7 +23,7 @@ After the first start, your library keeps the value itself, and a change of the 
 2. Press the line **Invite**. The card shows a code.
 3. Send the code and the address of your library to the new reader.
 
-A code works one time, within 7 days. Everybody who has it can use it, so send it only to that person. [Your first visit](../use/first-visit.md) explains to them what to do.
+A code works one time, within 7 days. Everybody who has it can use it, so send it only to that person. When a code went to the wrong person, [cancel the invite](#cancel-an-invite). [Your first visit](../use/first-visit.md) explains to them what to do.
 
 ## The keeper's side of the desk
 
@@ -35,7 +35,7 @@ A brass key hangs beside your reader's card, on a small board with a paper tag. 
 
 In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
 
-The desk is empty there in this version, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key works: it gets a red edge when something needs attention.
+The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
 
 | Tag | What to do |
 |---|---|
@@ -44,9 +44,49 @@ The desk is empty there in this version, see [What comes next](../next.md#care-f
 | Key refused | All other libraries that yours knows refuse its key. See [Troubleshooting](troubleshooting.md#other-libraries-refuse-the-key). |
 | Look at the proxy | A setting of your proxy is wrong. Compare it with [Reverse proxies](proxies.md). |
 
+### The ledger with all readers
+
+Press the ledger to open it. Each reader has one paper strip, and the oldest account is first. A strip shows:
+
+- the user name, and the display name below it
+- the day of the registration
+- "Keeps the keys" on your own strip
+- "Off" on a gray strip: this reader can't sign in
+
+| Key | What it does |
+|---|---|
+| Arrow up, Arrow down | Goes to the next strip |
+| Arrow left, Arrow right | Turns a page |
+| Home, End | Goes to the first or to the last reader |
+| A letter | Goes to the next user name with this first letter |
+| Enter | Takes the strip out of the ledger |
+| Escape | Puts the strip back, or closes the ledger |
+
+Press a strip to take it out. It unfolds and shows what you can do:
+
+| Words | What happens |
+|---|---|
+| Turn off | This reader can't sign in any more, and all open sessions end. No data is lost. The strip goes back with its gray side up. |
+| Turn on | This reader can sign in again with the old password |
+| New password | Makes [a link for a new password](#a-lost-password), in an envelope |
+| Cancel the link | Only when such a link is open. The envelope comes out, and "Tear the envelope" ends the link. |
+| Delete | Only on a gray strip. The account and all of its books, reviews, and notes are gone for good. |
+| Other libraries | A box that is only there when your library has a domain. Without the tick, the friendships of this reader with other libraries pause. |
+
+"Turn off" and "Delete" need two presses. The first one shows what happens, and the second one does it. Your own strip is glued to the page: you can't turn off or delete your own account.
+
+### Cancel an invite
+
+After the strips of the readers, the ledger has a shorter slip for each open invite. It shows the last day of the invite and who made it, but not the code.
+
+1. Press the slip. It comes out of the ledger.
+2. Press **Cancel this invite**. The slip tears, and from now on nobody can use its code.
+
+"Put back" keeps the invite. When somebody used the code already, the slip tears too, and the new reader has a strip the next time that you open the ledger.
+
 ## Accounts in the terminal
 
-The room has no objects for the next tasks yet. Use `curl` and `jq` on the computer of the instance.
+The room has no object yet for the choice who can register. The other tasks work in both places. Use `curl` and `jq` on the computer of the instance.
 
 First sign in. The first command asks for your password and doesn't show it. Run it alone, and then the next ones:
 
@@ -85,20 +125,26 @@ Write `INVITE` or `OPEN` in place of `CLOSED` for the other values. The change w
 
 Nobody can read a password, not even you. Make a link for a new one:
 
+1. Take the strip of the reader out of [the ledger](#the-ledger-with-all-readers), and press **New password**. A blank envelope comes.
+2. Press **Write the link**. A link that you made before for this reader stops working.
+3. Press **Copy**. Your library can't show the link again.
+4. Press **Seal it**. The envelope goes behind the strip, and the strip shows until when the link works.
+
+To end a link early, press **Cancel the link** on the strip, and then **Tear the envelope**. In the terminal, this command makes a link:
+
 ```sh
 curl --silent --cookie "$cookies" --request POST $api/admin/accounts/$id/password-link
 ```
 
-The answer has the link and its end. It works one time, within 1 hour. Everybody with the link can take over the account.
+The answer has the link and its end.
 
-> [!COMING]
-> The web app has no page for this link yet. Until then, the owner of the account can use its code, the part after `code=`, in a terminal:
->
-> ```sh
-> curl --json '{"code": "THE-CODE", "newPassword": "a new long password"}' http://localhost:8480/api/v1/auth/password-link
-> ```
+A link works one time, within 1 hour. Everybody with the link can take over the account.
+
+Send the link to the owner of the account, on a way that nobody else reads. It opens a card for the new password, see [Forgot the password?](../use/first-visit.md#forgot-the-password).
 
 ## Turn an account off, or on again
+
+Take the strip of the reader out of [the ledger](#the-ledger-with-all-readers), and press "Turn off" or "Turn on". In the terminal:
 
 ```sh
 curl --silent --cookie "$cookies" --request PUT --json '{"state": "OFF"}' $api/admin/accounts/$id/state
@@ -108,7 +154,7 @@ The person can't sign in any more. No data is lost. Write `ACTIVE` in place of `
 
 ## Delete an account
 
-[Turn the account off](#turn-an-account-off-or-on-again) first. Your library refuses to delete an account that is on.
+[Turn the account off](#turn-an-account-off-or-on-again) first. Your library refuses to delete an account that is on. Then take the gray strip out of [the ledger](#the-ledger-with-all-readers), and press "Delete". In the terminal:
 
 ```sh
 curl --silent --cookie "$cookies" --request DELETE $api/admin/accounts/$id

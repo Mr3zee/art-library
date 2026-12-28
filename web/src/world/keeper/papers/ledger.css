@@ -1,0 +1,356 @@
+/* The words on the pages of the ledger. The 3D scene has the paper. `LedgerPages.tsx` gives the size of a millimeter. */
+.ledger {
+  position: absolute;
+  inset: 0;
+  font-size: max(calc(var(--least) * 1.08), calc(var(--mm) * 5.6));
+  pointer-events: none;
+}
+
+.ledger[data-open='true'] .ledger-side:not([inert]) {
+  pointer-events: auto;
+}
+
+.ledger-side {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  line-height: 1.15;
+  user-select: none;
+}
+
+.ledger-side h2 {
+  position: absolute;
+  inset: calc(var(--mm) * 9) 0 auto;
+  margin: 0;
+  font-family: var(--font-typewriter);
+  font-size: 1.2em;
+  font-weight: 400;
+  text-align: center;
+}
+
+.ledger-side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger-slot {
+  position: absolute;
+}
+
+/* The strips after a deleted one move up. `Ledger.ts` moves the paper, and `--rise` goes from 0 to 1. */
+.ledger-slot[data-move='UP'] {
+  transform: translateY(calc((1 - var(--rise)) * var(--mm) * 22));
+}
+
+/* These two go through a slit of the page. */
+.ledger-slot:is([data-move='IN'], [data-move='OUT']) {
+  overflow: hidden;
+}
+
+/* The strip that moves up lies over them until it is past. */
+.ledger-slot[data-move='IN'][data-below='true'] {
+  clip-path: inset(max(0em, calc(var(--mm) * (19 - 22 * var(--rise)))) 0 0);
+}
+
+.ledger-slot[data-move='OUT'][data-below='true'] {
+  clip-path: inset(0 0 max(0em, calc(var(--mm) * (22 * var(--rise) - 3))));
+}
+
+.ledger-slot[data-move='IN'] .ledger-strip {
+  transform: translateX(calc((var(--rise) - 1) * 100%));
+}
+
+.ledger-slot[data-move='OUT'] .ledger-strip {
+  transform: translateX(calc(var(--rise) * 100%));
+}
+
+.ledger-strip {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  /* In a low window, two lines of the usual height are higher than the strip. */
+  grid-template: repeat(2, min(1.3em, calc(var(--mm) * 8.9))) / 1fr auto;
+  align-content: center;
+  align-items: baseline;
+  column-gap: min(1em, calc(var(--mm) * 6));
+  padding: 0 calc(var(--mm) * 6);
+  line-height: min(1.15em, calc(var(--mm) * 6.7));
+}
+
+.ledger-strip[data-out='true'] {
+  visibility: hidden;
+}
+
+button.ledger-strip {
+  cursor: pointer;
+}
+
+/* The page cuts everything outside of it. */
+:where(:root[data-keys]) .ledger-strip:focus {
+  outline: 0.14em solid var(--color-ink-pen);
+  outline-offset: -0.14em;
+}
+
+.ledger-side[data-plain='true'] .ledger-strip {
+  border: thin solid var(--color-paper-rule);
+  background: var(--color-paper-light);
+}
+
+.ledger-side[data-plain='true'] .ledger-strip[data-state='OFF'] {
+  background: var(--color-paper-dark);
+}
+
+/* A long name ends at its column. The lower parts of the letters may go past the line. */
+.ledger-strip > * {
+  min-width: 0;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-user {
+  font-family: var(--font-typewriter);
+  font-size: max(var(--least), min(1em, calc(var(--mm) * 9)));
+}
+
+.ledger-name {
+  font-family: var(--font-print);
+  font-size: max(var(--least), 0.94em);
+}
+
+.ledger-since,
+.ledger-state {
+  font-size: max(var(--least), 0.88em);
+  text-align: end;
+}
+
+.ledger-since {
+  color: var(--color-ink-print);
+}
+
+.ledger-state {
+  font-family: var(--font-typewriter);
+}
+
+/* It begins and ends where the strips do: they are farther from the fold than from the outer edge. In a low window, the words are large for the page, so the number leaves the middle before a word breaks. */
+.ledger-foot {
+  position: absolute;
+  inset: auto calc(var(--mm) * 10) calc(var(--mm) * 3) calc(var(--mm) * 14);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: min(1em, calc(var(--mm) * 8));
+  white-space: nowrap;
+  font-size: max(var(--least), 0.9em);
+}
+
+.ledger-foot[data-hand='left'] {
+  inset-inline: calc(var(--mm) * 10) calc(var(--mm) * 14);
+}
+
+.ledger-foot > :last-child {
+  display: flex;
+  justify-content: flex-end;
+  gap: min(1.4em, calc(var(--mm) * 10));
+}
+
+.ledger-pencil {
+  position: absolute;
+  inset-inline: calc(var(--mm) * 14);
+  margin: 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: 1.21em;
+  line-height: 1.05;
+}
+
+.ledger-pencil[data-low] {
+  bottom: calc(var(--mm) * 9);
+}
+
+/* The strip in the hand. `StripInHand.tsx` gives its size, and `StripWords` has its copies while it folds. */
+.ledger-card {
+  pointer-events: auto;
+}
+
+.ledger-card[inert] {
+  pointer-events: none;
+}
+
+.ledger-card-copies > .ledger-card-words,
+.ledger-card-words {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: calc(var(--panel) * var(--panels));
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 0 calc(var(--mm) * 6) calc(var(--mm) * 3);
+  line-height: 1.25;
+  transform-origin: 0 0;
+}
+
+.ledger-card[data-plain='true'] .ledger-card-words {
+  background: var(--color-paper-light);
+}
+
+.ledger-card[data-plain='true'] .ledger-card-words[data-gray='true'] {
+  background: var(--color-paper-dark);
+}
+
+.ledger-card-head {
+  display: grid;
+  height: var(--panel);
+  flex: none;
+  grid-template: auto auto / 1fr auto;
+  align-content: center;
+  column-gap: 1em;
+  line-height: 1.15;
+}
+
+.ledger-card-head > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-card-words p {
+  margin: 0;
+}
+
+.ledger-card-words .ink-box {
+  padding: 0;
+  font-size: 1em;
+}
+
+.ledger-card-words p + .ink-box {
+  margin-top: 0.45em;
+}
+
+.ledger-card-small {
+  padding-inline-start: 1.9em;
+  color: var(--color-ink-print);
+  font-size: max(var(--least), 0.9em);
+}
+
+.ledger-card-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.2em;
+  margin-top: auto;
+}
+
+/* The right lower corner lifts, so no word is there. */
+.ledger-card-ways[data-corner] {
+  padding-inline-end: calc(var(--mm) * 20);
+}
+
+.ledger-card-ways .paper-word {
+  margin-inline: -0.15em;
+}
+
+/* The word waits until the paper is still. */
+.ledger-card-ways [aria-disabled='true'] {
+  cursor: default;
+}
+
+/* The envelope in the hand, with the sheet in it. `EnvelopeInHand.tsx` gives its size. */
+.ledger-envelope {
+  pointer-events: auto;
+  user-select: none;
+}
+
+.ledger-envelope[inert] {
+  pointer-events: none;
+}
+
+.envelope-measure {
+  position: absolute;
+  display: grid;
+  visibility: hidden;
+}
+
+.envelope-measure > * {
+  grid-area: 1 / 1;
+}
+
+.envelope-sheet {
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 1.1em 1.4em 0.8em;
+  line-height: 1.28;
+}
+
+.envelope-sheet h2 {
+  margin: 0;
+  font-family: var(--font-typewriter);
+  font-size: 1.1em;
+  font-weight: 400;
+}
+
+.envelope-sheet p {
+  margin: 0.45em 0 0;
+}
+
+.envelope-link {
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: 1.35em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  animation: letter-signs calc(var(--motion-write) * 2) ease-in-out;
+}
+
+.envelope-sheet .friend-complete {
+  flex: none;
+  user-select: text;
+}
+
+.envelope-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.2em;
+  margin-top: auto;
+  padding-top: 0.6em;
+}
+
+.envelope-ways .paper-word {
+  margin-inline: -0.15em;
+}
+
+/* The outer side of the envelope. Its words are the time below the seal. */
+.envelope-front {
+  position: absolute;
+  pointer-events: none;
+}
+
+.envelope-front p {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0.25em 0 0;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: 1.35em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.envelope-front p[data-new='true'] {
+  animation: letter-signs calc(var(--motion-write) * 2) ease-in-out;
+}
+
+.ledger-envelope[data-plain='true'] {
+  background: var(--color-paper-light);
+}

@@ -41,6 +41,11 @@ function join(pieces: readonly Piece[]): Piece[] {
   const [first, ...others] = pieces
   if (!first) return []
   if (others.length === 0 && !first.of) return [first]
+  return [{ ...first, geometry: joinNamed(pieces) }]
+}
+
+/** Makes one geometry from several ones. The catalog of the elements still finds each one by its name, see `rangesOf`. */
+export function joinNamed(pieces: readonly Pick<Piece, 'name' | 'of' | 'geometry'>[]): BufferGeometry {
   const geometry = joinGeometries(pieces.map((piece) => piece.geometry))
   let start = 0
   geometry.userData['pieces'] = pieces.map(({ name = '', of, geometry: { index, attributes } }): PieceRange => {
@@ -48,7 +53,7 @@ function join(pieces: readonly Piece[]): Piece[] {
     start += count
     return { name, of, start: start - count, count }
   })
-  return [{ ...first, geometry }]
+  return geometry
 }
 
 /** The parts of a joined geometry that come from the pieces with this name. It is empty for a geometry of only one piece. */

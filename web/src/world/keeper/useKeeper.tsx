@@ -1,5 +1,5 @@
 import { createBrassKeyViewModel } from 'art-library-client'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { tokens } from '../../design/design.ts'
 import { gateway } from '../../gateway.ts'
 import { useViewModel } from '../../useViewModel.ts'
@@ -12,12 +12,20 @@ import type { DeskControls } from '../useDesk.ts'
 import { keeperStops, keyAway } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
 import type { KeyTag } from './keyTag.ts'
+import type { LedgerHandle } from './papers/LedgerPages.tsx'
+import { useLedger } from './useLedger.ts'
 
 /** What the room does with the keeper's side. */
 export interface KeeperControls {
   items: RoomItem[]
   /** A key of the keyboard at the keeper's side. Returns `true` when the key did something */
   press: (key: string) => boolean
+  /** The ledger is in front of the reader. */
+  isReading: boolean
+  /** The words of the open ledger, and the slip when it doesn't open. */
+  pages: ReactNode
+  /** Closes the ledger. @returns `false` when nothing is open */
+  close: () => boolean
 }
 
 const createKey = () => createBrassKeyViewModel(gateway)
@@ -26,11 +34,15 @@ const createKey = () => createBrassKeyViewModel(gateway)
  * The keeper's side of the desk. Without the role `ADMINISTRATOR`, it loads nothing, builds nothing, and has no items. The view model
  * asks the server only with this role, and an answer 403 takes the role away.
  */
-export function useKeeper({ engine, desk, framing }: {
+export function useKeeper({ engine, desk, framing, screen, giveBack, announce }: {
   /** `null` without the 3D scene */
   engine: Engine | null
   desk: DeskControls
   framing: Framing
+  screen: { width: number; height: number }
+  /** Gives the focus to an item of the room with the next render. */
+  giveBack: (item: string) => void
+  announce: (text: string) => void
 }): KeeperControls {
   const { isKeeper, isAtKeeper, view } = desk
   const [key, model] = useViewModel(createKey)
@@ -58,6 +70,9 @@ export function useKeeper({ engine, desk, framing }: {
     }
   }, [engine, side])
 
+  const ledger = useLedger({ isAtKeeper, canOpen: module !== null, hasScene: engine !== null, giveBack })
+  const pages = useRef<LedgerHandle>(null)
+
   const { width, height } = framing
   useLayoutEffect(() => {
     const view = { width, plan: planDesk(framing, tokens) }
@@ -74,8 +89,17 @@ export function useKeeper({ engine, desk, framing }: {
   }, [isKeeper, view])
 
   return {
-    items: module?.describeKeeper(side, desk, tag) ?? [],
+    items: module?.describeKeeper(side, desk, tag, ledger) ?? [],
+    isReading: ledger.isOpen,
+    pages: module && isInRoom ? (
+      <>
+        {ledger.isThere && <module.LedgerPages ref={pages} engine={engine} side={side} ledger={ledger} screen={screen} announce={announce} />}
+        <module.LedgerSlip engine={engine} side={side} isOpen={ledger.hasSlip} screen={screen} onAgain={ledger.open} onLeave={ledger.close} />
+      </>
+    ) : null,
+    close: () => (pages.current?.putBack() ?? false) || ledger.close(),
     press: (key) => {
+      if (ledger.isThere) return pages.current?.press(key) ?? false
       if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false
       return side?.goBy(key === 'ArrowRight' ? 1 : -1) ?? false
     },

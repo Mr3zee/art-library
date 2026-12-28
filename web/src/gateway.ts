@@ -1,6 +1,7 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeItems, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { addInvites, addLongNames, createInMemoryGateway, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { bringLetters, watchWriting } from './design/letters.ts'
+import { takeLinkFromAddress } from './passwordLink.ts'
 
 const DEMO_DELAY_MS = 120
 
@@ -30,6 +31,10 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?letters=20` has requests of 20 more people, at most 100 with all others.
  * - `?domain=1` has a domain also without friends, and `?domain=0` has none. The friends need a domain, so they win.
  * - `?readers=12` has this number of accounts, at most 1,000. The own account is the administrator.
+ * - `?longNames=1` has two more readers with the longest names that the server allows. The second one can't sign in.
+ * - `?invites=2` has this number of open invites for new readers, at most 40.
+ * - `?newPassword=reader` opens a password link for the reader with this user name, as the path `/password` does. `?newPassword=old` opens one without an effect.
+ * - `?readersFail=1` never loads the list of the accounts for the administrator.
  * - `?selfTest=FAILED` gives this outcome to each check of the self-test: `OK`, `WARNING`, `FAILED`, `NOT_CHECKED`, `PRIVATE_ADDRESS`, or `UNKNOWN`.
  * - `?room=films` starts in the room of the films. Without it, the page starts in the last room of this browser.
  * - `?wings=BOOKS` has only the room of the books, as an instance without other open wings, and `?wings=VIDEO` only the one of the films.
@@ -69,6 +74,12 @@ function createDemoGateway(): Gateway {
   const letters = Number(address.get('letters'))
   if (hasFriends && Number.isInteger(letters) && letters > 0) requestFromMany(demo, Math.min(letters, 200))
   if (address.has('friendsFail')) failFriends(demo, true)
+  if (address.has('longNames')) addLongNames(demo)
+  const invites = Number(address.get('invites'))
+  if (Number.isInteger(invites) && invites > 0) addInvites(demo, Math.min(invites, 40))
+  const forWhom = address.get('newPassword')
+  if (forWhom !== null) takeLinkFromAddress({ pathname: '/password', search: '', hash: makePasswordLink(demo, forWhom) }, { replaceState: () => undefined })
+  if (address.has('readersFail')) failReaders(demo, true)
   return demo
 }
 

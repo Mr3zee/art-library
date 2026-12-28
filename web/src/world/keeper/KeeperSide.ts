@@ -9,6 +9,9 @@ import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
 import { isOutOfView, KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
+import { Ledger } from './Ledger.ts'
+import { STAND } from './ledgerForm.ts'
+import { LEDGER } from './ledgerPlan.ts'
 
 /** What the app wants at the keeper's side. */
 export interface KeeperState {
@@ -32,6 +35,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   readonly group = new Group()
   readonly kind = 'mover'
   readonly key: BrassKey
+  readonly ledger: Ledger
   private onGone: () => void = () => undefined
   private readonly engine: Engine
   private stops: readonly number[] = [KEEPER_SIDE.middle]
@@ -44,7 +48,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.engine = engine
     this.key = new BrassKey(engine.materials)
     this.group.name = 'keeper'
-    this.group.add(this.key.group)
+    this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), engine.materials)
+    this.group.add(this.key.group, this.ledger.group)
   }
 
   private get desk() {
@@ -154,11 +159,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   /** The board goes along with the walk from its place beside the card, so a board that comes is there first. */
   get canWalk(): boolean {
-    return this.key.way.isAtRest && !this.isAwaited
+    return this.key.way.isAtRest && !this.isAwaited && this.ledger.isHome
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || this.key.isSwinging
+    return this.holdsCards || this.key.isSwinging || this.ledger.isMoving
   }
 
   readonly step = (seconds: number) => {
@@ -184,12 +189,17 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     // The shoe of the board slides on the rail.
     if (moved !== 0 && !this.isSliding) playSound('slide-out', { weight: 0.2 })
     this.isSliding = moved !== 0
-    if (goal === 0 && way.value === 0 && desk.walk.isHome) this.onGone()
+    this.ledger.step(seconds)
+    if (goal === 0 && way.value === 0 && desk.walk.isHome && this.ledger.isHome) this.onGone()
   }
 
   readonly show = () => {
     const { key, desk } = this
     key.apply(keyShare(this.stops, desk.walk.x))
+    const { view, camera } = this.engine.rig
+    // The words of the ledger need the place of the desk in this frame.
+    this.group.position.copy(desk.group.position)
+    this.ledger.place({ ...view, y: camera.position.y }, desk.group.position)
     if (key.way.value > 0) desk.rail.carry({ left: key.boardX - KEY_PLACE.halfWidth, right: key.boardX + KEY_PLACE.halfWidth })
   }
 
@@ -202,6 +212,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   print(density: number) {
     this.key.tag.print(density)
+    this.ledger.print(density)
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -211,6 +222,29 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   get keySpot(): Hotspot {
     return { ...this.spot(this.key.boardX - SHOE.width / 2 - 1, -2, KEY_PLACE.z - 20, SHOE.width + 2, BOARD.height + SHOE.top + FOOT.floor + 4, 30, 26), onHover: this.answer }
+  }
+
+  /** The hand takes the ledger from its stand, or puts it back. */
+  setLedgerInHand(isInHand: boolean) {
+    this.ledger.setInHand(isInHand)
+    this.desk.wakeGuest()
+  }
+
+  /** The ledger has other pages, so the room draws a new picture. */
+  ledgerChanged() {
+    this.desk.wakeGuest()
+  }
+
+  /** The closed ledger with its stand. */
+  get ledgerSpot(): Hotspot {
+    return this.spot(STAND.x - STAND.half, 0, STAND.front - LEDGER.height, 2 * STAND.half, 90, LEDGER.height + 12, 27)
+  }
+
+  /** The keyboard comes to the ledger, so the walk stops in front of it. */
+  showLedger() {
+    if (!this.state.isAtKeeper) return
+    const stop = nearestStop(this.stops, STAND.x)
+    if (this.desk.walk.wanted !== stop) this.walk(stop)
   }
 
   /** The key swings on its hook under the pointer. */
@@ -225,13 +259,15 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     return this.spot(KEEPER_SIDE.left - 600, DESK.drawer.bottom - 20, DESK.back, 2400, -DESK.drawer.bottom + 20, DESK.front - DESK.back, 21)
   }
 
+  /** `front` is the depth of the nearest point of all things in the room. */
   probe() {
     const { way, metal, boardX } = this.key
     const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
-    return { stops: this.stops, way: way.value, x: boardX, rail: this.desk.rail.probe(), metal: { min: box.min.toArray(), max: box.max.toArray() } }
+    return { stops: this.stops, way: way.value, x: boardX, rail: this.desk.rail.probe(), isLedgerHome: this.ledger.isHome, front: new Box3().setFromObject(this.group).max.z, metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {
     this.key.dispose()
+    this.ledger.dispose()
   }
 }

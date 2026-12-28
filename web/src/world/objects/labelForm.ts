@@ -1,7 +1,7 @@
-import type { BufferGeometry } from 'three'
+import { BufferAttribute, PlaneGeometry, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { addFrame, addScrew } from './parts.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 
 export const HOLDER_SIDE = 9
 
@@ -28,4 +28,26 @@ export function buildHolder(): BufferGeometry {
     addScrew(brass, x, 0, 1.4, 2, side * 0.6)
   }
   return brass.build()
+}
+
+/** The shadow of the frame on its paper, in millimeters from each edge. The lamp is above, so the shadow of the upper bar is the widest one. */
+const FRAME_SHADE = { top: 3.4, side: 2, bottom: 1.4, dark: 0.66 }
+
+/** The paper of a shelf label. It lies in its frame, so its edges are in the shadow of the bars. */
+export function paperInFrame(width: number, height: number): BufferGeometry {
+  const paper = new PlaneGeometry(width, height, 3, 3)
+  const [position, uv] = [paper.getAttribute('position'), paper.getAttribute('uv')]
+  const [tint, spread] = [new Float32Array(position.count), new Float32Array(position.count * 2)]
+  const [xs, ys] = [[0, FRAME_SHADE.side, width - FRAME_SHADE.side, width], [height, height - FRAME_SHADE.top, FRAME_SHADE.bottom, 0]]
+  for (let index = 0; index < position.count; index++) {
+    const [column, row] = [index % 4, Math.floor(index / 4)]
+    const [x, y] = [xs[column] ?? 0, ys[row] ?? 0]
+    position.setXY(index, x - width / 2, y - height / 2)
+    uv.setXY(index, x / width, y / height)
+    spread.set([1 + x / GRAIN_TILE.length, 1 + y / GRAIN_TILE.width], index * 2)
+    tint[index] = column % 3 === 0 || row % 3 === 0 ? FRAME_SHADE.dark : 1
+  }
+  paper.setAttribute('tint', new BufferAttribute(tint, 1))
+  paper.setAttribute('spread', new BufferAttribute(spread, 2))
+  return paper
 }

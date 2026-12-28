@@ -1,5 +1,5 @@
 import { getDemoPassword, getDemoUserName, type ReaderCardView, type ReaderCardViewModel, type ReaderFieldView, type ReaderFormView } from 'art-library-client'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type PointerEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from 'react'
 import { isDemo } from '../../gateway.ts'
 import { playSound } from '../../sound/player.ts'
 import { say, t, writeDay } from '../../texts/texts.ts'
@@ -7,8 +7,10 @@ import { DESK, type DeskPlan } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { DeskControls } from '../useDesk.ts'
 import { localDay } from '../dates.ts'
+import { Rules, Title } from './cardParts.tsx'
 import { hintOf, LABELS, PRINTED } from './cardTexts.ts'
 import { DeskPaper } from './DeskPaper.tsx'
+import { useHand } from './useHand.ts'
 
 interface ReaderCardProps {
   /** The shutter in front of the room is open, so the pen can go to the card. */
@@ -36,11 +38,6 @@ const FIELDS: Record<keyof typeof LABELS, Input> = {
 const isField = (name: string): name is keyof typeof LABELS => name in LABELS
 const isKind = (name: string): name is keyof typeof PRINTED => name in PRINTED
 const DEMO = isDemo ? { userName: getDemoUserName(), password: getDemoPassword() } : null
-
-/** The hand must move the card so far that it goes into the slot or out of it, in millimeters. */
-const PUSH_MM = 14
-const PULL_MM = 26
-const STILL_PX = 5
 
 /** The card of the reader in the slot of the front desk, and the blank card of a new reader behind it. */
 export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
@@ -119,42 +116,6 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
 
 const isNewCard = ({ form }: ReaderCardView) => form?.kind === 'REGISTER'
 
-/** The hand pushes the card into the slot, or pulls it out. A press on the upper edge pushes it too. */
-function useHand(engine: Engine | null, unit: number, isActive: boolean, { push, pull }: { push: () => void; pull: (() => void) | null }) {
-  return (event: PointerEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement
-    if (event.button !== 0 || !isActive || !engine || target.closest('input, button, .card-code')) return
-    const { currentTarget: paper, pointerId, clientX: startX, clientY: startY } = event
-    // The pen stays on its line, and the hand marks no words.
-    event.preventDefault()
-    const { desk } = engine.objects
-    const isEdge = target.closest('.card-edge') !== null
-    const distanceOf = ({ clientY }: { clientY: number }) => (startY - clientY) / unit
-    paper.setPointerCapture(pointerId)
-    paper.dataset['held'] = 'true'
-    const onMove = (move: globalThis.PointerEvent) => {
-      if (move.pointerId === pointerId) desk.dragCard(distanceOf(move), pull !== null)
-    }
-    const end = (up: globalThis.PointerEvent) => {
-      if (up.pointerId !== pointerId) return
-      paper.removeEventListener('pointermove', onMove)
-      paper.removeEventListener('pointerup', end)
-      paper.removeEventListener('pointercancel', end)
-      delete paper.dataset['held']
-      const isDone = up.type !== 'pointercancel'
-      const distance = distanceOf(up)
-      const isPushed = isDone && distance < -PUSH_MM
-      desk.dropCard(isPushed)
-      const isStill = Math.hypot(up.clientX - startX, up.clientY - startY) < STILL_PX
-      if (isPushed || (isDone && isStill && isEdge)) push()
-      else if (isDone && distance > PULL_MM) pull?.()
-    }
-    paper.addEventListener('pointermove', onMove)
-    paper.addEventListener('pointerup', end)
-    paper.addEventListener('pointercancel', end)
-  }
-}
-
 /** The things of the desk that send the card down. When the reader comes back, they have the focus again, so the card doesn't take it. */
 const CARD_WAITS_FOR = ['desk-drawer', 'keeper-key']
 const isAtOtherThing = () => CARD_WAITS_FOR.includes(document.activeElement?.getAttribute('data-object') ?? '')
@@ -179,7 +140,7 @@ function Form({ card, form, model, desk, isActive, announce }: FormProps) {
   const noteId = useId()
   const wrong = fields.find((field) => field.problem)
   const note = say(form.problem?.message ?? wrong?.problem ?? card.problem?.message)
-  const hint = hintOf({ kind, isFirstRun: card.phase === 'FIRST_RUN', isExpired: card.isExpired, hasLostName: desk.hasLostName, demo: DEMO })
+  const hint = hintOf({ kind, isFirstRun: card.phase === 'FIRST_RUN', isExpired: card.isExpired, hasLostName: desk.hasLostName, isPasswordSet: desk.isPasswordSet, demo: DEMO })
 
   // The pen goes to the first empty line. After a refusal, it goes to the line with the problem.
   const wrongField = wrong?.field
@@ -290,18 +251,6 @@ function Line({ field, isNew, isSending, noteId, model }: LineProps) {
   )
 }
 
-/** The printed lines: a red one below the head of the card, and four blue ones. The red one ends before the round edge of the card. */
-function Rules() {
-  const { width, height } = DESK.card
-  return (
-    <svg className="card-rules" viewBox={`0 0 ${String(width)} ${String(height)}`} preserveAspectRatio="none" aria-hidden>
-      {[22.6, 38.8, 54.8, 70.8, 86.8].map((y) => (
-        <line key={y} x1={y < 30 ? 1.2 : 7} x2={width - (y < 30 ? 1.2 : 7)} y1={y} y2={y} />
-      ))}
-    </svg>
-  )
-}
-
 /** A card behind the front one. The words are only ink, and its title pulls it forward. */
 function Blank({ title, library, lines, userName }: { title: string; library: string | null; lines: readonly string[]; userName: string }) {
   return (
@@ -382,7 +331,7 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
           </div>
         )}
       </div>
-      <p className="card-note" data-problem={!!card.problem}>{note ?? ''}</p>
+      <p className="card-note" data-problem={!!card.problem}>{note ?? (desk.isPasswordSet ? t('desk.link.set') : '')}</p>
       <footer>
         <p>{t('desk.card.print.account')}</p>
         <button type="button" className="card-print" aria-disabled={isBusy} onClick={desk.takeCard}>
@@ -393,15 +342,6 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
         {t('desk.card.put-back.spoken')}
       </button>
     </div>
-  )
-}
-
-function Title({ text, library }: { text: string; library: string | null }) {
-  return (
-    <h2>
-      {text}
-      {library && <small dir="auto">{library}</small>}
-    </h2>
   )
 }
 

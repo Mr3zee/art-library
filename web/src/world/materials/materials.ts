@@ -253,6 +253,8 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     setNearness,
     bookNight,
     setBookInHand,
+    /** The light of the pages of another book that comes to the reader, with its own way to the hand. */
+    createBookLight: () => nightInHand(night, BOOK_LIGHT),
     setLetterInHand,
     floorEnd,
     /** Each atlas with the pictures of many items needs this, see `limitVersions`. */

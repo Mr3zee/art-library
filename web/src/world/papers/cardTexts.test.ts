@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { hintOf } from './cardTexts.ts'
 
-const empty = { kind: 'SIGN_IN', isFirstRun: false, isExpired: false, hasLostName: false, demo: null }
+const empty = { kind: 'SIGN_IN', isFirstRun: false, isExpired: false, hasLostName: false, isPasswordSet: false, demo: null }
 const demo = { userName: 'reader', password: 'a-demo-password' }
 
 void test('only the demo data shows the account of the demo, and only on an empty card for the sign-in', () => {

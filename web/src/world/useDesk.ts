@@ -5,6 +5,7 @@ import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import type { DeskView } from './deskPlan.ts'
 import type { CardsState } from './objects/DeskCards.ts'
+import { useNewPassword, type NewPasswordState } from './useNewPassword.ts'
 
 /** What the objects of the front desk know and do. */
 export interface DeskControls {
@@ -24,6 +25,8 @@ export interface DeskControls {
   isAtKeeper: boolean
   /** The reader writes on the card. */
   hasForm: boolean
+  /** A password link just set a password, and the card of the reader says it. */
+  isPasswordSet: boolean
   /** The name on the card isn't saved, because the session ended before. */
   hasLostName: boolean
   cards: Pick<CardsState, 'front' | 'hasOther' | 'isTaken'>
@@ -57,14 +60,19 @@ export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSoun
   card: ReaderCardView
   cardModel: ReaderCardViewModel
   desk: DeskControls
+  /** The card of a password link. It is in front of the card of the reader, whoever is signed in. */
+  newPassword: NewPasswordState
 } {
   const [card, cardModel] = useViewModel(create)
+  const newPassword = useNewPassword()
   const { phase, form } = card
   const [isCalled, setIsCalled] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [isTaken, setIsTaken] = useState(false)
   const [wantsKeeper, setWantsKeeper] = useState(false)
   const [hasLostName, setHasLostName] = useState(false)
+  const [isPasswordSet, setIsPasswordSet] = useState(false)
+  const [hadPasswordCard, setHadPasswordCard] = useState(newPassword.isHere)
   const isOut = phase === 'SIGNED_OUT' || phase === 'FIRST_RUN'
   const [wasOut, setWasOut] = useState(isOut)
   if (wasOut !== isOut) {
@@ -75,6 +83,13 @@ export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSoun
     setHasLostName(hasName)
     setIsDrawerOpen(false)
     setIsTaken(false)
+    setIsPasswordSet(false)
+  }
+  if (hadPasswordCard && !newPassword.isHere) {
+    setHadPasswordCard(false)
+    setIsPasswordSet(newPassword.isSet)
+    // The own card comes and says that the password is set.
+    if (newPassword.isSet && !isOut) setIsCalled(true)
   }
   if (hasLostName && form?.kind !== 'DISPLAY_NAME') setHasLostName(false)
   // The server didn't end the session, so the card comes back.
@@ -95,16 +110,17 @@ export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSoun
     }
   }, [cardModel])
 
-  const isHere = (isOut && !isRoomBusy) || (isCalled && !isThingLeaving)
+  const isHere = newPassword.isHere || (isOut && !isRoomBusy) || (isCalled && !isThingLeaving)
   const view = !isHere ? 'library' : isDrawerOpen ? 'drawer' : 'desk'
   const isAtKeeper = view === 'desk' && isKeeper && wantsKeeper
-  const isSending = form?.isSending === true
+  const isSending = newPassword.isHere ? newPassword.view.step === 'SENDING' : form?.isSending === true
   const leaveDesk = () => {
     if (!isCalled || card.isBusy || isSending) return
     cardModel.closeForm()
     cardModel.forgetInvite()
     cardModel.dismissProblem()
     setIsCalled(false)
+    setIsPasswordSet(false)
     setWantsKeeper(false)
     onHome('desk-call')
   }
@@ -119,19 +135,24 @@ export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSoun
     else if (isDrawerOpen) {
       setIsDrawerOpen(false)
       onHome('desk-drawer')
-    } else leaveDesk()
+    } else if (newPassword.isHere) newPassword.leave()
+    else leaveDesk()
   }
   const actions = useLatest({
     ring: () => {
       setIsDrawerOpen(false)
-      if (isCalled) leaveDesk()
+      if (newPassword.isHere) newPassword.leave()
+      else if (isCalled) leaveDesk()
       else if (!isOut) setIsCalled(true)
     },
     leave,
     handIn: () => {
       if (isSending || isTaken) return
       onPush()
-      if (!form) leave()
+      if (newPassword.isHere) {
+        if (newPassword.view.step === 'REFUSED') newPassword.leave()
+        else newPassword.model.submit()
+      } else if (!form) leave()
       else if (isUnchanged(card)) cardModel.closeForm()
       else cardModel.submit()
     },
@@ -148,18 +169,20 @@ export function useDesk({ isRoomBusy, isThingLeaving, onHome, onPush, toggleSoun
   return {
     card,
     cardModel,
+    newPassword,
     desk: {
       view,
       isCalled,
       isOut,
-      isCardUp: view === 'desk' && !isAtKeeper && phase !== 'UNKNOWN',
+      isCardUp: view === 'desk' && !isAtKeeper && (newPassword.isHere ? !newPassword.isLeaving : phase !== 'UNKNOWN'),
       isSending,
       isDrawerOpen,
       isKeeper,
       isAtKeeper,
       hasForm: !!form,
       hasLostName,
-      cards: { front: isNew ? 'new' : 'reader', hasOther: phase === 'SIGNED_OUT' && !card.registerRefusal, isTaken },
+      isPasswordSet,
+      cards: newPassword.isHere ? { front: 'new', hasOther: false, isTaken: false } : { front: isNew ? 'new' : 'reader', hasOther: phase === 'SIGNED_OUT' && !card.registerRefusal, isTaken },
       ...actions,
     },
   }

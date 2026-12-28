@@ -39,6 +39,12 @@ After many wrong passwords, the desk needs a pause of 15 minutes.
 
 The library sends no e-mail. Ask your administrator. They can make a link for a new password, but they can't see the old one.
 
+1. Open the link. A card with the title "New password" stands at the front desk.
+2. Write a new password on it, then push the card into the slot.
+3. Sign in with the new password on your reader's card.
+
+A link works one time, within an hour. When it doesn't work any more, ask for a new one.
+
 ## Leave the library
 
 On your own computer, you can simply close the window. On a computer that other people use too, leave properly:
