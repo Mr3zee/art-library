@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -216,6 +217,19 @@ class SessionStore(
 
     internal suspend fun changePassword(request: ChangePasswordRequest) {
         api.auth.changePassword(request)
+    }
+
+    /**
+     * Sets a password with a link. It can be the password of the reader who is signed in here, and then the server ended this session. So the app asks
+     * for the session after it.
+     */
+    internal suspend fun usePasswordLink(request: UsePasswordLinkRequest) {
+        api.auth.usePasswordLink(request)
+        try {
+            check()
+        } catch (_: GatewayException) {
+            // The password is set. The next call of the app finds the end of the session.
+        }
     }
 
     /** The ledger asks for the open invites again when it opens. */

@@ -523,6 +523,7 @@
   "client.card.too-many-registrations": "Too many attempts. Wait an hour, then try again.",
   "client.card.account-unconfirmed": "The library didn't confirm the account. Try to sign in.",
   "client.card.password-unconfirmed": "The library didn't answer. The new password can be valid.",
+  "client.card.link-perhaps-used": "This link isn't valid any more. Perhaps it already set your new password, so try to sign in with it.",
   "client.card.user-name.too-short": "The user name has fewer than {min, number} characters.",
   "client.card.user-name.too-long": "The user name has more than {max, number} characters.",
   "client.card.user-name.wrong-character": "A user name has only a to z, 0 to 9, “_”, and “-”.",

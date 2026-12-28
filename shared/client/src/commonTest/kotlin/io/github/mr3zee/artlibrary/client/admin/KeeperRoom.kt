@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
+import io.github.mr3zee.artlibrary.client.session.NewPasswordViewModel
 import io.github.mr3zee.artlibrary.client.session.SessionPhase
 import io.github.mr3zee.artlibrary.client.session.SessionStore
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +90,7 @@ internal class KeeperRoom(private val scope: TestScope, domain: String?) {
     fun links() = PasswordLinkViewModel(store, testDispatcher).start()
     fun box() = SignalBoxViewModel(store, testDispatcher).start()
     fun sign() = NewReadersViewModel(store, testDispatcher).start()
+    fun newPassword(address: String) = NewPasswordViewModel(session, address, testDispatcher).start()
     fun key() = BrassKeyViewModel(store, testDispatcher).start()
     fun cabinet() = KeyCabinetViewModel(store, testDispatcher).start()
 

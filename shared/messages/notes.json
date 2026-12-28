@@ -523,6 +523,7 @@
   "client.card.too-many-registrations": "On the blank card of a new reader.",
   "client.card.account-unconfirmed": "On the blank card of a new reader. The connection broke, so the account can exist already.",
   "client.card.password-unconfirmed": "On the reader's card. The connection broke.",
+  "client.card.link-perhaps-used": "On the card for a new password, which a link from the administrator opens. The first answer of the library got lost, so nobody knows if the password is set.",
   "client.card.user-name.too-short": "On the blank card of a new reader. {min} is the smallest number of characters.",
   "client.card.user-name.too-long": "On the blank card of a new reader. {max} is the largest number of characters.",
   "client.card.user-name.wrong-character": "On the blank card of a new reader.",
