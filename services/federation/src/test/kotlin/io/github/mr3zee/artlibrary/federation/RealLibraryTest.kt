@@ -270,7 +270,10 @@ class RealLibraryTest {
         val localToken = localToken()
         suspend fun answers(): List<List<Any?>> {
             outlines.set(0)
-            val later = List(100) { remoteAnswer(remoteToken) } + List(100) { localAnswer(localToken) }
+            // All 100 answers to one token are the same. The memory has space for one of them, and not for all.
+            val later = listOf<suspend () -> List<Any?>>({ remoteAnswer(remoteToken) }, { localAnswer(localToken) }).map { ask ->
+                ask().also { first -> repeat(99) { assertEquals(first, ask()) } }
+            }
             assertEquals(0, outlines.get())
             return later + listOf(remoteAnswer(null), localAnswer(null))
         }
