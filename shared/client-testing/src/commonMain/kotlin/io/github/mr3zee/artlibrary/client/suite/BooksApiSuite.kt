@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
@@ -138,10 +139,10 @@ abstract class BooksApiSuite : GatewaySuite() {
     @Test
     fun checksCover() = test {
         assertEquals(books.uploadCover(png, "image/png"), books.uploadCover(png.copyOf(), "image/png"))
-        assertError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) { books.uploadCover(png, "image/gif") }
-        assertError(400, ApiErrorCode.INVALID_COVER) { books.uploadCover(png, "image/jpeg") }
+        assertError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, ApiErrorReason.COVER_WRONG_TYPE) { books.uploadCover(png, "image/gif") }
+        assertError(400, ApiErrorCode.INVALID_COVER, ApiErrorReason.COVER_NOT_READABLE) { books.uploadCover(png, "image/jpeg") }
         assertError(400, ApiErrorCode.INVALID_COVER, ApiErrorReason.COVER_EMPTY) { books.uploadCover(byteArrayOf(), "image/png") }
-        assertError(413, ApiErrorCode.PAYLOAD_TOO_LARGE) {
+        assertError(413, ApiErrorCode.PAYLOAD_TOO_LARGE, ApiErrorReason.COVER_TOO_LARGE, ApiErrorValues(max = 2)) {
             books.uploadCover(png.copyOf(BookLimits.COVER_MAX_BYTES + 1), "image/png")
         }
         books.uploadCover(png.copyOf(BookLimits.COVER_MAX_BYTES), "image/png")

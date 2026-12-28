@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.coversOfTheDay
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
@@ -455,19 +456,19 @@ class CardCatalogViewModelTest {
     @Test
     fun checksThePictureBeforeTheUpload() = runTest {
         val room = room()
-        fun failure() = (room.state.manual?.cover as? CoverState.Failed)?.reason
+        fun failure() = (room.state.manual?.cover as? CoverState.Failed)?.message
         room.model.addCover(ByteArray(0), "image/png")
-        assertEquals(CoverFailure.EMPTY, failure())
+        assertEquals(ClientMessages.catalogCoverEmpty(), failure())
         room.model.addCover(ByteArray(BookLimits.COVER_MAX_BYTES + 1), "image/png")
-        assertEquals(CoverFailure.TOO_LARGE, failure())
+        assertEquals(ClientMessages.catalogCoverTooLarge(max = 2, size = 3), failure())
         room.model.addCover(png, "image/gif")
-        assertEquals(CoverFailure.NOT_AN_IMAGE, failure())
+        assertEquals(ClientMessages.catalogCoverNotAnImage(), failure())
         room.model.retryCover()
         assertEquals(0, api.count("uploadCover"))
         room.model.removeCover()
         assertEquals(CoverState.None, room.state.manual?.cover)
         room.model.addCover(byteArrayOf(1, 2, 3), "image/png")
-        assertEquals(CoverFailure.NOT_AN_IMAGE, failure())
+        assertEquals(ClientMessages.catalogCoverNotReadable(), failure())
     }
 
     @Test
@@ -475,16 +476,17 @@ class CardCatalogViewModelTest {
         val room = room()
         room.model.writeByHand()
         val cases = listOf(
-            apiError(413, ApiErrorCode.PAYLOAD_TOO_LARGE) to (CoverFailure.TOO_LARGE to false),
-            apiError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) to (CoverFailure.NOT_AN_IMAGE to false),
-            apiError(429, ApiErrorCode.TOO_MANY_REQUESTS) to (CoverFailure.SERVER_BUSY to true),
-            noConnection to (CoverFailure.OTHER to true),
+            apiError(413, ApiErrorCode.PAYLOAD_TOO_LARGE) to (ClientMessages.catalogCoverTooLarge(max = 2, size = 1) to false),
+            apiError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) to (ClientMessages.catalogCoverNotAnImage() to false),
+            apiError(429, ApiErrorCode.TOO_MANY_REQUESTS) to (ClientMessages.catalogCoverBusy() to true),
+            noConnection to (ClientMessages.catalogCoverFailed() to true),
+            coversOfTheDay to (ClientMessages.catalogTooManyCovers(500) to true),
         )
         for ((error, expected) in cases) {
             api.reject("uploadCover", error)
             room.model.addCover(png, "image/png")
             val failed = assertIs<CoverState.Failed>(room.state.manual?.cover)
-            assertEquals(expected, failed.reason to failed.canRetry)
+            assertEquals(expected, failed.message to failed.canRetry)
         }
         room.model.retryCover()
         assertIs<CoverState.Ready>(room.state.manual?.cover)

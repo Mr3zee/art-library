@@ -67,7 +67,7 @@ test('a book by hand has its own cover, and the server refuses a file that is no
   const file = catalogCard(page).locator('input[type=file]')
   // It says that it is a picture, so only the server finds out.
   await file.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('<script>alert(1)</script>') })
-  await expect(catalogCard(page)).toContainText('The file isn\'t a picture that works here.')
+  await expect(catalogCard(page)).toContainText('The file is damaged or isn\'t a picture.')
   await file.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: picture(60, 90) })
   await expect(catalogCard(page).getByRole('img', { name: 'The cover on the card' })).toBeVisible()
   await word(page, 'Write it down').click()

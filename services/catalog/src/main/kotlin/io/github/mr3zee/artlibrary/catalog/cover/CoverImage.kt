@@ -31,7 +31,6 @@ private const val JPEG_QUALITY = 0.9f
 /** The longest side of a stored cover in pixels. */
 internal const val MAX_COVER_SIDE = 2_000
 
-private const val MAX_SIDE_RATIO = 20
 
 /** An encoder writes about 10 scans. */
 private const val MAX_JPEG_SCANS = 100
@@ -77,8 +76,9 @@ private fun decode(content: ByteArray, contentType: String): BufferedImage {
             val height = reader.getHeight(0)
             checkSize(width, height)
             if (contentType == "image/jpeg") checkScans(content, width * height)
-            if (maxOf(width, height) > minOf(width, height).toLong() * MAX_SIDE_RATIO) {
-                invalid("One side of the cover is more than $MAX_SIDE_RATIO times as long as the other side.", Refusal(RefusalReason.COVER_TOO_NARROW, max = MAX_SIDE_RATIO))
+            if (maxOf(width, height) > minOf(width, height).toLong() * BookLimits.COVER_MAX_SIDE_RATIO) {
+                val ratio = BookLimits.COVER_MAX_SIDE_RATIO
+                invalid("One side of the cover is more than $ratio times as long as the other side.", Refusal(RefusalReason.COVER_TOO_NARROW, max = ratio))
             }
             // Skips pixels of a large image, so that the decoded image needs less memory.
             val step = maxOf(1, maxOf(width, height) / MAX_COVER_SIDE)
@@ -111,7 +111,7 @@ private fun checkSize(width: Int, height: Int) {
 }
 
 private fun invalidImage(contentType: String): Nothing =
-    invalid("The file isn't a valid image of the type $contentType.")
+    invalid("The file isn't a valid image of the type $contentType.", RefusalReason.COVER_NOT_READABLE)
 
 private fun upright(image: BufferedImage, orientation: Int): BufferedImage {
     val w = image.width.toDouble()

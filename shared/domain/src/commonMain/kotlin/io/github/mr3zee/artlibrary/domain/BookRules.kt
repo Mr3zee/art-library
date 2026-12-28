@@ -11,6 +11,15 @@ object BookLimits {
     /** 2 MiB. */
     const val COVER_MAX_BYTES = 2 * 1024 * 1024
 
+    /** [COVER_MAX_BYTES] for a text. */
+    const val COVER_MAX_MEGABYTES = COVER_MAX_BYTES / (1024 * 1024)
+
+    /** The long side can be so many times longer than the short one. */
+    const val COVER_MAX_SIDE_RATIO = 20
+
+    /** The new covers of an account in 24 hours. The administrator can set another number. */
+    const val MAX_NEW_COVERS_PER_DAY = 500
+
     /** Width times height. Check it with the size in the header of the image, before you decode the image. */
     const val COVER_MAX_PIXELS = 40_000_000
     val COVER_CONTENT_TYPES = setOf("image/jpeg", "image/png", "image/webp")

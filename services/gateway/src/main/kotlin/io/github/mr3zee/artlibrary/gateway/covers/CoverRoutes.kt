@@ -1,6 +1,9 @@
 package io.github.mr3zee.artlibrary.gateway.covers
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -11,6 +14,7 @@ import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
+import io.github.mr3zee.artlibrary.gateway.answerLargeBodyWith
 import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.checkContentType
@@ -50,19 +54,31 @@ private val SIZES = mapOf("small" to CoverSize.SMALL, "medium" to CoverSize.MEDI
 /** The format of a key in `catalog.proto`. It is safe in a header. */
 private val KEY = Regex("[A-Za-z0-9_-]+")
 
+private val coverTooLarge = ApiError(
+    ApiErrorCode.PAYLOAD_TOO_LARGE,
+    "The cover is larger than 2 MiB.",
+    ApiErrorReason.COVER_TOO_LARGE,
+    ApiErrorValues(max = BookLimits.COVER_MAX_MEGABYTES),
+)
+
 /** @param uploads the uploads of each account. A download doesn't count. */
 internal fun Route.coverRoutes(catalog: CatalogService, uploads: AccountRequestLimits) {
     route("/covers") {
-        install(RequestBodyLimit) { bodyLimit { BookLimits.COVER_MAX_BYTES.toLong() } }
+        install(RequestBodyLimit) {
+            bodyLimit { call ->
+                call.answerLargeBodyWith(coverTooLarge)
+                BookLimits.COVER_MAX_BYTES.toLong()
+            }
+        }
 
         post {
             // Before the body, so that a rejected upload uses no memory.
-            uploads.acquire(call.accountId)
+            uploads.acquire(call.accountId, ApiErrorReason.COVERS_TOO_FAST)
             val limits = call.application.timeLimits
             setRequestLimit(limits.upload)
-            val type = call.checkContentType(*uploadTypes)
+            val type = call.checkContentType(*uploadTypes, reason = ApiErrorReason.COVER_WRONG_TYPE)
             val bytes = call.receiveWithin(limits.uploadBody) { call.receive<ByteArray>() }
-            if (call.isBodyIncomplete) badRequest("The upload isn't complete.")
+            if (call.isBodyIncomplete) badRequest("The upload isn't complete.", ApiErrorReason.COVER_INCOMPLETE)
             val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
                 catalog.uploadCover(
                     UploadCoverRequest {

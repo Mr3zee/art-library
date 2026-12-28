@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.coversOfTheDay
 import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.items.FilmFace
 import io.github.mr3zee.artlibrary.client.items.GameFace
@@ -430,6 +431,7 @@ class RecordCatalogViewModelTest {
             apiError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) to ("client.catalog.cover-not-an-image" to false),
             apiError(429, ApiErrorCode.TOO_MANY_REQUESTS) to ("client.catalog.cover-busy" to true),
             noConnection to ("client.catalog.cover-failed" to true),
+            coversOfTheDay to ("client.catalog.too-many-covers" to true),
         )) {
             room.api.reject("uploadCover", error)
             room.model.addCover(png, "image/png")

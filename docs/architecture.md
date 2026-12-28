@@ -645,7 +645,19 @@ All these routes need a session.
 - For `POST /books/batch`, `TOO_MANY_REQUESTS` means that too many jobs run. One wrong ISBN rejects the complete list, and
   the message has the ISBN.
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
-- For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
+- For `POST /covers`, each refusal has an `ApiErrorReason`, and the reader sees a sentence for each one (P-273):
+
+  | HTTP status | `ApiErrorReason` | Rule |
+  |---|---|---|
+  | 400 | `COVER_EMPTY` | The file has at least one byte. |
+  | 400 | `COVER_INCOMPLETE` | The complete file arrives. |
+  | 400 | `COVER_NOT_READABLE` | The file is an image of the type in the request, and it isn't damaged. |
+  | 400 | `COVER_TOO_MANY_PIXELS`, `COVER_TOO_NARROW`, `COVER_TOO_MANY_SCANS`, `COVER_ANIMATED` | The rules of [Cover files](#cover-files) |
+  | 413 | `COVER_TOO_LARGE` | The file has at most 2 MiB. |
+  | 415 | `COVER_WRONG_TYPE` | The type is JPEG, PNG, or WebP. |
+  | 429 | `COVERS_TOO_FAST` | An account sends at most 60 covers at once and 2 in a second. |
+  | 429 | `COVERS_OF_THE_DAY` | An account adds at most 500 covers in 24 hours. The administrator can change the number. |
+  | 429 | `COVERS_IN_WORK` | The catalog converts the image in 8 seconds. |
 - `RecordCover` has one address for each [size](#cover-files): `smallUrl`, `mediumUrl`, and `coverUrl` for `large`. The
   gateway returns the path `/api/v1/covers/{key}`, with the query for a smaller size. A client uses the addresses
   without changes. A client that isn't a page of the gateway adds the origin of the gateway.

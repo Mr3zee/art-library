@@ -128,8 +128,15 @@ internal fun ApplicationCall.loggedRequest(): String {
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =
     respondError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)
 
-private suspend fun ApplicationCall.respondPayloadTooLarge() =
-    respondError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+private val largeBodyKey = AttributeKey<ApiError>("AnswerToALargeBody")
+
+/** A body over the limit of the route gets the answer [error]. Without this call, the answer has only the general code. */
+internal fun ApplicationCall.answerLargeBodyWith(error: ApiError) = attributes.put(largeBodyKey, error)
+
+private suspend fun ApplicationCall.respondPayloadTooLarge() = respond(
+    HttpStatusCode.PayloadTooLarge,
+    attributes.getOrNull(largeBodyKey) ?: ApiError(ApiErrorCode.PAYLOAD_TOO_LARGE, defaultMessage(ApiErrorCode.PAYLOAD_TOO_LARGE)),
+)
 
 private suspend fun ApplicationCall.respondError(status: HttpStatusCode, code: ApiErrorCode) =
     respond(status, ApiError(code, defaultMessage(code)))

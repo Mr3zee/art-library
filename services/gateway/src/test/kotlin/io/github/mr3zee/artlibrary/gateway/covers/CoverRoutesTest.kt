@@ -1,6 +1,9 @@
 package io.github.mr3zee.artlibrary.gateway.covers
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
@@ -253,7 +256,9 @@ class CoverRoutesTest {
         val time = TestTimeSource()
         testGateway(catalog, coverUploads = AccountRequestLimits(burst = 2, perSecond = 1, time = time)) {
             repeat(2) { assertEquals(HttpStatusCode.Created, client.upload(byteArrayOf(1)).status) }
-            client.upload(byteArrayOf(1)).assertError(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS)
+            val refused = client.upload(byteArrayOf(1))
+            refused.assertError(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS)
+            assertEquals(ApiErrorReason.COVERS_TOO_FAST, refused.read<ApiError>().reason)
             assertEquals(2, catalog.uploads.size)
             assertEquals(HttpStatusCode.OK, client.cover("k").status)
             time += 1.seconds
@@ -290,20 +295,22 @@ class CoverRoutesTest {
     @Test
     fun rejectsOtherContentTypes() = testGateway {
         for (type in listOf(ContentType.Image.GIF, ContentType.Image.SVG, ContentType.Application.Json, null)) {
-            client.upload(byteArrayOf(1), type)
-                .assertError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)
+            val refused = client.upload(byteArrayOf(1), type)
+            refused.assertError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)
+            assertEquals(ApiErrorReason.COVER_WRONG_TYPE, refused.read<ApiError>().reason)
         }
     }
 
     @Test
     fun rejectsLargeUploads() = testGateway {
-        client.upload(ByteArray(LIMIT + 1)).assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
-
         val withoutLength = object : OutgoingContent.WriteChannelContent() {
             override val contentType = ContentType.Image.PNG
             override suspend fun writeTo(channel: ByteWriteChannel) = channel.writeFully(ByteArray(LIMIT + 1))
         }
-        client.upload(withoutLength, type = null)
-            .assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+        for (refused in listOf(client.upload(ByteArray(LIMIT + 1)), client.upload(withoutLength, type = null))) {
+            refused.assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+            val error = refused.read<ApiError>()
+            assertEquals(ApiErrorReason.COVER_TOO_LARGE to ApiErrorValues(max = 2), error.reason to error.values)
+        }
     }
 }

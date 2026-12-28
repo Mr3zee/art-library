@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.catalog
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.RecordLimits
 import java.nio.file.Path
 import java.util.Properties
@@ -22,7 +23,7 @@ data class CatalogConfig(
     val userAgent: String = defaultUserAgent,
     val googleBooksApiKey: String? = null,
     val maxNewRecordsPerDay: Int = RecordLimits.MAX_NEW_RECORDS_PER_DAY,
-    val maxNewCoversPerDay: Int = DEFAULT_NEW_COVERS_PER_DAY,
+    val maxNewCoversPerDay: Int = BookLimits.MAX_NEW_COVERS_PER_DAY,
 ) {
     init {
         // The HTTP client rejects such a header with an exception that has the value.
@@ -44,7 +45,7 @@ data class CatalogConfig(
             userAgent = environment.string("CATALOG_USER_AGENT", defaultUserAgent),
             googleBooksApiKey = environment.optional("CATALOG_GOOGLE_BOOKS_API_KEY")?.trim(),
             maxNewRecordsPerDay = environment.newPerDay("CATALOG_MAX_NEW_RECORDS_PER_DAY", RecordLimits.MAX_NEW_RECORDS_PER_DAY),
-            maxNewCoversPerDay = environment.newPerDay("CATALOG_MAX_NEW_COVERS_PER_DAY", DEFAULT_NEW_COVERS_PER_DAY),
+            maxNewCoversPerDay = environment.newPerDay("CATALOG_MAX_NEW_COVERS_PER_DAY", BookLimits.MAX_NEW_COVERS_PER_DAY),
         )
 
         private fun Environment.newPerDay(variable: String, default: Int): Int {
@@ -64,7 +65,6 @@ private fun checkHeader(variable: String, value: String) {
 private const val DEFAULT_COVER_DIR = "./data/covers"
 
 /** As many as new records, so that each new record can have its own picture. */
-private const val DEFAULT_NEW_COVERS_PER_DAY = 500
 
 private val defaultUserAgent: String by lazy {
     val properties = Properties()

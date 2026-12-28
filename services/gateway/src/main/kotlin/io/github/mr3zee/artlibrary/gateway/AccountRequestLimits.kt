@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import kotlin.time.DurationUnit.SECONDS
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -27,9 +28,9 @@ internal class AccountRequestLimits(
         override fun removeEldestEntry(eldest: Map.Entry<String, Bucket>) = size > maxAccounts
     }
 
-    /** Throws the HTTP status 429 when the account has no request left. */
-    fun acquire(accountId: String) {
-        if (!tryAcquire(accountId)) throw tooManyRequests()
+    /** Throws the HTTP status 429 with [reason] when the account has no request left. */
+    fun acquire(accountId: String, reason: ApiErrorReason? = null) {
+        if (!tryAcquire(accountId)) throw tooManyRequests(reason)
     }
 
     @Synchronized

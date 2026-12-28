@@ -128,7 +128,12 @@ internal fun RefusalReason.toApi(): ApiErrorReason = when (this) {
     RefusalReason.OTHER_CREATOR -> ApiErrorReason.OTHER_CREATOR
     RefusalReason.RECORDS_OF_THE_DAY -> ApiErrorReason.RECORDS_OF_THE_DAY
     RefusalReason.COVERS_OF_THE_DAY -> ApiErrorReason.COVERS_OF_THE_DAY
+    RefusalReason.COVERS_TOO_FAST -> ApiErrorReason.COVERS_TOO_FAST
+    RefusalReason.COVERS_IN_WORK -> ApiErrorReason.COVERS_IN_WORK
     RefusalReason.COVER_EMPTY -> ApiErrorReason.COVER_EMPTY
+    RefusalReason.COVER_INCOMPLETE -> ApiErrorReason.COVER_INCOMPLETE
+    RefusalReason.COVER_WRONG_TYPE -> ApiErrorReason.COVER_WRONG_TYPE
+    RefusalReason.COVER_NOT_READABLE -> ApiErrorReason.COVER_NOT_READABLE
     RefusalReason.COVER_TOO_LARGE -> ApiErrorReason.COVER_TOO_LARGE
     RefusalReason.COVER_TOO_NARROW -> ApiErrorReason.COVER_TOO_NARROW
     RefusalReason.COVER_ANIMATED -> ApiErrorReason.COVER_ANIMATED

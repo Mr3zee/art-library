@@ -8,6 +8,8 @@ import io.github.mr3zee.artlibrary.catalog.resource
 import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.catalog.withJpegExif
 import io.github.mr3zee.artlibrary.catalog.withPngExif
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.awt.image.DataBuffer
@@ -133,6 +135,19 @@ class CoverImageTest {
     fun givesTheSameBytesForTheSameImage() {
         val content = redBlue.encode("png")
         assertContentEquals(convertCover(content, "image/png").content, convertCover(content, "image/png").content)
+    }
+
+    /** The reader sees a sentence for each reason, so no refusal goes without one. */
+    @Test
+    fun eachRefusedPictureHasItsReason() {
+        fun refusal(content: ByteArray, type: String = "image/png") = assertFailsWith<CatalogException> { convertCover(content, type) }.refusal
+        assertEquals(Refusal(RefusalReason.COVER_NOT_READABLE), refusal(byteArrayOf(1, 2, 3)))
+        assertEquals(Refusal(RefusalReason.COVER_NOT_READABLE), refusal(redBlue.encode("png"), "image/jpeg"))
+        assertEquals(Refusal(RefusalReason.COVER_TOO_MANY_PIXELS, max = 40), refusal(pngHeader(8_000, 5_001)))
+        assertEquals(Refusal(RefusalReason.COVER_TOO_NARROW, max = 20), refusal(stripes(201, Color.RED to 10).encode("png")))
+        assertEquals(Refusal(RefusalReason.COVER_TOO_MANY_SCANS), refusal(progressiveJpeg(redBlue, scans = 101), "image/jpeg"))
+        val frame = resource("images/red-blue.webp")
+        assertEquals(Refusal(RefusalReason.COVER_ANIMATED), refusal(frame + frame.copyOfRange(12, frame.size), "image/webp"))
     }
 
     private fun assertInvalid(message: String, content: ByteArray, contentType: String) {

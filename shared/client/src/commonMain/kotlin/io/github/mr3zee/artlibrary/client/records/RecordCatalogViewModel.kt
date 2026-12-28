@@ -15,6 +15,8 @@ import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.PictureProblem
+import io.github.mr3zee.artlibrary.client.checkPicture
 import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -32,6 +34,7 @@ import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.trySave
 import io.github.mr3zee.artlibrary.client.library.withTray
+import io.github.mr3zee.artlibrary.client.toPictureProblem
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.GameCase
@@ -450,14 +453,9 @@ class RecordCatalogViewModel(
     fun addCover(content: ByteArray, contentType: String) {
         editableManual() ?: return
         own.picture = null
-        val refusal = when {
-            content.isEmpty() -> ClientMessages.catalogCoverEmpty()
-            contentType !in BookLimits.COVER_CONTENT_TYPES -> ClientMessages.catalogCoverNotAnImage()
-            content.size > BookLimits.COVER_MAX_BYTES -> ClientMessages.catalogCoverTooLarge()
-            else -> null
-        }
+        val refusal = checkPicture(content, contentType)
         if (refusal != null) {
-            own.cover = PosterState.Failed(refusal, canRetry = false)
+            own.cover = refusal.toState()
             return update()
         }
         own.picture = Picture(content, contentType)
@@ -475,7 +473,7 @@ class RecordCatalogViewModel(
             val result = try {
                 PosterState.Ready(books.uploadCover(picture.content, picture.contentType))
             } catch (e: GatewayException) {
-                e.toPosterFailure()
+                e.toPictureProblem(picture.content).toState()
             }
             // The user can remove the picture or add another one while this one is on its way.
             if (own.picture !== picture) return@launch
@@ -630,10 +628,4 @@ private fun GatewayException.toCatalogProblem(): Problem = when (error?.code) {
     else -> toProblem()
 }
 
-private fun GatewayException.toPosterFailure(): PosterState.Failed = when (error?.code) {
-    ApiErrorCode.PAYLOAD_TOO_LARGE -> PosterState.Failed(ClientMessages.catalogCoverTooLarge(), canRetry = false)
-    ApiErrorCode.INVALID_COVER, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE -> PosterState.Failed(ClientMessages.catalogCoverNotAnImage(), canRetry = false)
-    ApiErrorCode.TOO_MANY_REQUESTS -> PosterState.Failed(ClientMessages.catalogCoverBusy(), canRetry = true)
-    // The key of a picture comes from its bytes, so a second upload can't store it twice.
-    else -> PosterState.Failed(ClientMessages.catalogCoverFailed(), canRetry = true)
-}
+private fun PictureProblem.toState() = PosterState.Failed(message, canRetry)

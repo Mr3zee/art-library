@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.client.friends.VisitRefusal
+import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.IsbnError
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
@@ -46,10 +47,19 @@ private fun ApiError.messageOf(reason: ApiErrorReason): Message? = when (reason)
 
     ApiErrorReason.OTHER_CREATOR -> ClientMessages.refusalOtherCreator()
     ApiErrorReason.RECORDS_OF_THE_DAY -> ClientMessages.catalogTooManyCards(max(RecordLimits.MAX_NEW_RECORDS_PER_DAY))
-    ApiErrorReason.COVERS_OF_THE_DAY -> ClientMessages.catalogCoverBusy()
+    ApiErrorReason.COVERS_OF_THE_DAY -> ClientMessages.catalogTooManyCovers(max(BookLimits.MAX_NEW_COVERS_PER_DAY))
+    ApiErrorReason.COVERS_TOO_FAST -> ClientMessages.catalogCoverPause()
+    ApiErrorReason.COVERS_IN_WORK -> ClientMessages.catalogCoverBusy()
     ApiErrorReason.COVER_EMPTY -> ClientMessages.catalogCoverEmpty()
-    ApiErrorReason.COVER_TOO_LARGE -> ClientMessages.catalogCoverTooLarge()
-    ApiErrorReason.COVER_TOO_NARROW, ApiErrorReason.COVER_ANIMATED, ApiErrorReason.COVER_TOO_MANY_PIXELS, ApiErrorReason.COVER_TOO_MANY_SCANS -> null
+    ApiErrorReason.COVER_INCOMPLETE -> ClientMessages.catalogCoverFailed()
+    ApiErrorReason.COVER_WRONG_TYPE -> ClientMessages.catalogCoverNotAnImage()
+    ApiErrorReason.COVER_NOT_READABLE -> ClientMessages.catalogCoverNotReadable()
+    // `toPictureProblem` knows the size of the picture and has a better message.
+    ApiErrorReason.COVER_TOO_LARGE -> ClientMessages.refusalTooLarge()
+    ApiErrorReason.COVER_TOO_NARROW -> ClientMessages.catalogCoverTooNarrow(max(BookLimits.COVER_MAX_SIDE_RATIO))
+    ApiErrorReason.COVER_ANIMATED -> ClientMessages.catalogCoverAnimated()
+    ApiErrorReason.COVER_TOO_MANY_PIXELS -> ClientMessages.catalogCoverTooManyPixels(max(BookLimits.COVER_MAX_PIXELS / 1_000_000))
+    ApiErrorReason.COVER_TOO_MANY_SCANS -> ClientMessages.catalogCoverTooManyScans()
 
     ApiErrorReason.OWN_ADDRESS -> ClientMessages.friendsOwnAddress()
     ApiErrorReason.OWN_DOMAIN -> ClientMessages.friendsOwnDomain()
@@ -86,7 +96,7 @@ private fun ApiError.messageOfCode(): Message = when (code) {
 
     ApiErrorCode.INVALID_ISBN -> ClientMessages.valueIsbnWrong()
     ApiErrorCode.EDITION_NOT_FOUND -> ClientMessages.refusalNoEdition()
-    ApiErrorCode.INVALID_COVER -> ClientMessages.catalogBookCoverNotAnImage()
+    ApiErrorCode.INVALID_COVER -> ClientMessages.catalogCoverNotReadable()
     ApiErrorCode.COVER_NOT_FOUND -> ClientMessages.catalogCoverLost()
     ApiErrorCode.PLATFORM_CODE_USED -> ClientMessages.catalogPlatformCodeUsed()
     ApiErrorCode.SOURCE_NOT_CONFIGURED -> ClientMessages.refusalNoSource()

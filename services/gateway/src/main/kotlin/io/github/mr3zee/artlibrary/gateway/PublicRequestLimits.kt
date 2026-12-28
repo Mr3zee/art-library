@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.ktor.http.HttpStatusCode
 import java.security.MessageDigest
@@ -10,8 +11,8 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** The text of `library` for a limit of attempts. The user can't see which limit is reached. */
-internal fun tooManyRequests() =
-    ApiException(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+internal fun tooManyRequests(reason: ApiErrorReason? = null) =
+    ApiException(HttpStatusCode.TooManyRequests, ApiErrorCode.TOO_MANY_REQUESTS, "Too many attempts. Try again later.", reason = reason)
 
 /**
  * Limits the requests of a source without a valid session.

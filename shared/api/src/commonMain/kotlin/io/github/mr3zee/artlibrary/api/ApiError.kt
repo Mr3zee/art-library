@@ -116,7 +116,24 @@ enum class ApiErrorReason {
     /** `max` has the number of covers that one account can add in 24 hours. */
     COVERS_OF_THE_DAY,
 
+    /** The account sent many covers in a short time. The next one can go after some seconds. */
+    COVERS_TOO_FAST,
+
+    /** The service has too many covers of all accounts to convert. */
+    COVERS_IN_WORK,
+
     COVER_EMPTY,
+
+    /** The connection broke, so only a part of the file arrived. */
+    COVER_INCOMPLETE,
+
+    /** The file has another type than JPEG, PNG, and WebP. */
+    COVER_WRONG_TYPE,
+
+    /** The file is damaged, or it has another type than the request says. */
+    COVER_NOT_READABLE,
+
+    /** `max` has the limit in megabytes of 1,024 x 1,024 bytes. */
     COVER_TOO_LARGE,
 
     /** One side is much longer than the other one. `max` has the largest ratio. */

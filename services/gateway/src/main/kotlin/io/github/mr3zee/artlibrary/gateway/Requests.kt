@@ -30,7 +30,7 @@ internal suspend inline fun <reified T : Any> ApplicationCall.receiveJson(): T {
 }
 
 /** Returns the content type of the body without its parameters. */
-internal fun ApplicationCall.checkContentType(vararg allowed: ContentType): ContentType {
+internal fun ApplicationCall.checkContentType(vararg allowed: ContentType, reason: ApiErrorReason? = null): ContentType {
     val type = try {
         request.contentType().withoutParameters()
     } catch (_: BadContentTypeFormatException) {
@@ -40,6 +40,7 @@ internal fun ApplicationCall.checkContentType(vararg allowed: ContentType): Cont
         HttpStatusCode.UnsupportedMediaType,
         ApiErrorCode.UNSUPPORTED_MEDIA_TYPE,
         defaultMessage(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE),
+        reason = reason,
     )
 }
 

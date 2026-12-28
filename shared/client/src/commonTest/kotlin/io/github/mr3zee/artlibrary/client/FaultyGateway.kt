@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
@@ -53,6 +55,11 @@ internal val noConnection = GatewayException("No connection.")
 internal val unreadable = GatewayException("The answer isn't readable.", status = 200)
 
 internal fun apiError(status: Int, code: ApiErrorCode) = GatewayException(code.name, status, ApiError(code, code.name))
+
+/** The answer to the picture after the last one that the account can add in 24 hours. */
+internal val coversOfTheDay = GatewayException(
+    "Refused", 429, ApiError(ApiErrorCode.TOO_MANY_REQUESTS, "Refused", ApiErrorReason.COVERS_OF_THE_DAY, ApiErrorValues(max = 500)),
+)
 
 /** Records the calls to [api] by the name of the function. A test can stop and break them. */
 internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {

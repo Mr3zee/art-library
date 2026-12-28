@@ -100,10 +100,8 @@ sealed interface CoverState {
     data class Ready(val cover: RecordCover) : CoverState
 
     /** @property canRetry the same picture can work later */
-    data class Failed(val reason: CoverFailure, val message: Message, val canRetry: Boolean) : CoverState
+    data class Failed(val message: Message, val canRetry: Boolean) : CoverState
 }
-
-enum class CoverFailure { EMPTY, TOO_LARGE, NOT_AN_IMAGE, SERVER_BUSY, OTHER }
 
 /**
  * A list of ISBNs. The server looks for all of them, and the books come one at a time.

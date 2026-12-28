@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
@@ -102,14 +103,15 @@ internal class MemoryBooksApi(
     override suspend fun uploadCover(content: ByteArray, contentType: String): RecordCover = call {
         val account = state.session().account.id
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) {
-            fail(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "A cover is a JPEG, PNG, or WebP image.")
+            fail(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "A cover is a JPEG, PNG, or WebP image.", ApiErrorReason.COVER_WRONG_TYPE)
         }
         if (content.size > BookLimits.COVER_MAX_BYTES) {
-            fail(413, ApiErrorCode.PAYLOAD_TOO_LARGE, "The cover is larger than 2 MiB.")
+            val limit = ApiErrorValues(max = BookLimits.COVER_MAX_MEGABYTES)
+            fail(413, ApiErrorCode.PAYLOAD_TOO_LARGE, "The cover is larger than 2 MiB.", ApiErrorReason.COVER_TOO_LARGE, limit)
         }
         if (content.isEmpty()) fail(400, ApiErrorCode.INVALID_COVER, "The cover is empty.", ApiErrorReason.COVER_EMPTY)
         if (!content.isImage(contentType)) {
-            fail(400, ApiErrorCode.INVALID_COVER, "The file isn't a valid image of the type $contentType.")
+            fail(400, ApiErrorCode.INVALID_COVER, "The file isn't a valid image of the type $contentType.", ApiErrorReason.COVER_NOT_READABLE)
         }
         val hash = content.contentHashCode()
         val key = "cover-${hash.toUInt().toString(16)}-${content.size}"

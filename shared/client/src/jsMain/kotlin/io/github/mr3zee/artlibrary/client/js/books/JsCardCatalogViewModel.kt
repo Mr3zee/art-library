@@ -257,7 +257,6 @@ class ManualCardView internal constructor(card: ManualCard) {
 /**
  * @property state `NONE`, `UPLOADING`, `READY`, or `FAILED`
  * @property coverUrl the address of a ready picture, or `null`
- * @property failure `EMPTY`, `TOO_LARGE`, `NOT_AN_IMAGE`, `SERVER_BUSY`, `OTHER`, or `null`
  * @property problem the failure for the user, or `null`
  * @property canRetry `retryCover` can send the same picture again
  */
@@ -270,7 +269,6 @@ class CoverStateView internal constructor(cover: CoverState) {
         is CoverState.Failed -> "FAILED"
     }
     val coverUrl: String? = (cover as? CoverState.Ready)?.cover?.coverUrl
-    val failure: String? = (cover as? CoverState.Failed)?.reason?.name
     val problem: MessageView? = (cover as? CoverState.Failed)?.message?.let(::MessageView)
     val canRetry: Boolean = (cover as? CoverState.Failed)?.canRetry == true
 }
