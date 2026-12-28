@@ -497,34 +497,38 @@ const openLetter = async (page: Page) => {
 const clickWord = (page: Page, name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
 
 /** A light that rests almost at its place changes the whole room a little, and the reader sees a jump. */
-for (const [thing, room, open] of [
-  ['a book', 'books', openFirst],
-  ['a film', 'films', openFirst],
-  ['the address book', 'books', async (page: Page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
-  ['a letter that goes back', 'books', openLetter],
-  ['a letter that tears', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
-  ['a letter that becomes a card', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],
-] as const) {
-  test(`after ${thing}, the lights are exactly at their places again`, async ({ page }) => {
-    // The letters are in the hall of the reader.
-    if (thing.includes('letter')) await openHome(page)
-    else {
-      await page.goto(`/?room=${room}`)
-      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+// The largest step of a light in one frame shows a jump only when each frame has the same time. A slow frame has a large step without a jump.
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  for (const [thing, room, open] of [
+    ['a book', 'books', openFirst],
+    ['a film', 'films', openFirst],
+    ['the address book', 'books', async (page: Page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
+    ['a letter that goes back', 'books', openLetter],
+    ['a letter that tears', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
+    ['a letter that becomes a card', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],
+  ] as const) {
+    test(`after ${thing}, the lights are exactly at their places again`, async ({ page }) => {
+      // The letters are in the hall of the reader.
+      if (thing.includes('letter')) await openHome(page)
+      else {
+        await page.goto(`/?room=${room}`)
+        await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+        await rest(page)
+      }
+      const before = await lightPlaces(page)
+      expect(before).toHaveLength(2)
+      await watchLights(page)
+      await open(page)
+      await page.keyboard.press('Escape')
       await rest(page)
-    }
-    const before = await lightPlaces(page)
-    expect(before).toHaveLength(2)
-    await watchLights(page)
-    await open(page)
-    await page.keyboard.press('Escape')
-    await rest(page)
-    const { most, farthest } = await lightSteps(page)
-    expect(farthest).toBeGreaterThan(0.9)
-    expect(most).toBeLessThan(0.25)
-    expect(await lightPlaces(page)).toEqual(before)
-  })
-}
+      const { most, farthest } = await lightSteps(page)
+      expect(farthest).toBeGreaterThan(0.9)
+      expect(most).toBeLessThan(0.25)
+      expect(await lightPlaces(page)).toEqual(before)
+    })
+  }
+})
 
 /** The most that the red of the lid changes from one row of 4 pixels to the next one, from 0 to 255. */
 const MOST_STEP = 5

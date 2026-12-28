@@ -317,84 +317,96 @@ for (const lamp of ['on', 'off']) test(`nothing goes through another thing on th
   })
 })
 
-test('the key comes on the desk before the card, and it goes out of the view before the next card', async ({ page }) => {
-  const server = await serve(page, 'MEMBER')
-  await callDesk(page)
-  expect(await tracesOf(page)).toMatchObject({ meshes: [], probe: null })
-  // The role comes while the card is up. The key waits for the next card, so it never appears.
-  server.role = 'ADMINISTRATOR'
-  await comeBack(page)
-  await page.waitForFunction(() => window.desk.keeper !== null)
-  await rest(page)
-  expect(await keeperOf(page)).toMatchObject({ way: 0 })
-  expect(await page.evaluate(() => window.desk.parts.cards.reader.isThere)).toBe(true)
-  await watchDesk(page)
-  await press(page, 'desk-drawer')
-  await rest(page)
-  await page.keyboard.press('Escape')
-  await rest(page)
-  await keyButton(page).focus()
-  await press(page, 'desk-call')
-  await rest(page)
-  await callDesk(page)
-  expect(await keeperOf(page)).toMatchObject({ way: 1, x: 139 })
-  server.role = 'MEMBER'
-  await comeBack(page)
-  await expect(keyButton(page)).toHaveCount(0)
-  await page.waitForFunction(() => window.desk.keeper === null)
-  await rest(page)
-  const samples = await stopDesk(page)
-  const onWay = samples.filter(({ keeper }) => keeper && keeper.way > 0 && keeper.way < 1)
-  expect(onWay.length).toBeGreaterThan(5)
-  for (const { reader, blank } of onWay) expect(Math.max(reader, blank)).toBeLessThan(0)
-  await expect(card(page)).toBeInViewport()
-  expect(await tracesOf(page)).toMatchObject({ elements: 0, meshes: [], probe: null, hasPlace: false })
-  // The weight pulled the empty hook back to its wheel, as on each desk.
-  expect(await page.evaluate(() => window.room.engine.objects.desk.rail.probe())).toEqual({ hook: -703.9, tooth: 0 })
-})
-
-for (const { name, change, isForbidden } of [
-  { name: 'the answer 403 to a call of the administration', change: { role: 'MEMBER' }, isForbidden: true },
-  { name: 'a changed role', change: { role: 'MEMBER' }, isForbidden: false },
-  { name: 'the end of the session', change: { hasSession: false }, isForbidden: false },
-]) {
-  test(`${name} at the keeper’s side leads back to the card without the key`, async ({ page }) => {
-    const server = await serve(page)
-    await waitForKey(page)
+// The test compares the key and the card in the frames of the way of the key. A slow computer draws only a few of them.
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  test('the key comes on the desk before the card, and it goes out of the view before the next card', async ({ page }) => {
+    const server = await serve(page, 'MEMBER')
     await callDesk(page)
-    let release = () => {}
-    if (isForbidden) server.admin = new Promise((resolve) => { release = resolve })
-    server.requests.length = 0
-    await goToKeeper(page)
-    // The room asks the administration at the keeper's side.
-    expect(server.requests.filter((path) => path.startsWith('admin/'))).not.toEqual([])
+    expect(await tracesOf(page)).toMatchObject({ meshes: [], probe: null })
+    // The role comes while the card is up. The key waits for the next card, so it never appears.
+    server.role = 'ADMINISTRATOR'
+    await comeBack(page)
+    await page.waitForFunction(() => window.desk.keeper !== null)
+    await rest(page)
+    expect(await keeperOf(page)).toMatchObject({ way: 0 })
+    expect(await page.evaluate(() => window.desk.parts.cards.reader.isThere)).toBe(true)
     await watchDesk(page)
-    Object.assign(server, change)
-    // Without `comeBack`, only the answer 403 can tell the page that the role is gone.
-    if (isForbidden) release()
-    else await comeBack(page)
+    await press(page, 'desk-drawer')
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await keyButton(page).focus()
+    await press(page, 'desk-call')
+    await rest(page)
+    await callDesk(page)
+    expect(await keeperOf(page)).toMatchObject({ way: 1, x: 139 })
+    server.role = 'MEMBER'
+    await comeBack(page)
+    await expect(keyButton(page)).toHaveCount(0)
     await page.waitForFunction(() => window.desk.keeper === null)
     await rest(page)
     const samples = await stopDesk(page)
-    // A card is up only when the desk is back and the key is gone.
-    const withCard = samples.filter(({ reader, blank }) => Math.max(reader, blank) > 0)
-    expect(withCard.length).toBeGreaterThan(0)
-    for (const { walk, keeper } of withCard) {
-      expect(walk).toBe(0)
-      expect(keeper?.way ?? 0).toBe(0)
-    }
-    expect(await tracesOf(page)).toEqual(NOTHING)
+    const onWay = samples.filter(({ keeper }) => keeper && keeper.way > 0 && keeper.way < 1)
+    expect(onWay.length).toBeGreaterThan(5)
+    for (const { reader, blank } of onWay) expect(Math.max(reader, blank)).toBeLessThan(0)
     await expect(card(page)).toBeInViewport()
-    await expectStill(page)
-    // The role comes again, and the reader stays at the card.
-    if (!server.hasSession) return
-    server.role = 'ADMINISTRATOR'
-    await comeBack(page)
-    await rest(page)
-    expect(await walkOf(page)).toBe(0)
-    await expect(group(page)).toHaveCount(0)
+    expect(await tracesOf(page)).toMatchObject({ elements: 0, meshes: [], probe: null, hasPlace: false })
+    // The weight pulled the empty hook back to its wheel, as on each desk.
+    expect(await page.evaluate(() => window.room.engine.objects.desk.rail.probe())).toEqual({ hook: -703.9, tooth: 0 })
   })
-}
+})
+
+// The app gives up a request after 15 seconds of the page. With the real clock, a walk without a graphics card is longer, and the held request ends
+// before its answer 403. With this clock, the walk has the same time on each computer.
+test.describe('with the time of the page', () => {
+  test.use({ clock: 'counted' })
+  for (const { name, change, isForbidden } of [
+    { name: 'the answer 403 to a call of the administration', change: { role: 'MEMBER' }, isForbidden: true },
+    { name: 'a changed role', change: { role: 'MEMBER' }, isForbidden: false },
+    { name: 'the end of the session', change: { hasSession: false }, isForbidden: false },
+  ]) {
+    test(`${name} at the keeper’s side leads back to the card without the key`, async ({ page }) => {
+      const server = await serve(page)
+      await waitForKey(page)
+      await callDesk(page)
+      let release = () => {}
+      const givenUp: string[] = []
+      page.on('requestfailed', (request) => { if (request.url().includes('/admin/')) givenUp.push(request.url()) })
+      if (isForbidden) server.admin = new Promise((resolve) => { release = resolve })
+      server.requests.length = 0
+      await goToKeeper(page)
+      // The room asks the administration at the keeper's side.
+      expect(server.requests.filter((path) => path.startsWith('admin/'))).not.toEqual([])
+      expect(givenUp, 'the app still waits for the held answer').toEqual([])
+      await watchDesk(page)
+      Object.assign(server, change)
+      // Without `comeBack`, only the answer 403 can tell the page that the role is gone.
+      if (isForbidden) release()
+      else await comeBack(page)
+      await page.waitForFunction(() => window.desk.keeper === null)
+      await rest(page)
+      const samples = await stopDesk(page)
+      // A card is up only when the desk is back and the key is gone.
+      const withCard = samples.filter(({ reader, blank }) => Math.max(reader, blank) > 0)
+      expect(withCard.length).toBeGreaterThan(0)
+      for (const { walk, keeper } of withCard) {
+        expect(walk).toBe(0)
+        expect(keeper?.way ?? 0).toBe(0)
+      }
+      expect(await tracesOf(page)).toEqual(NOTHING)
+      await expect(card(page)).toBeInViewport()
+      await expectStill(page)
+      // The role comes again, and the reader stays at the card.
+      if (!server.hasSession) return
+      server.role = 'ADMINISTRATOR'
+      await comeBack(page)
+      await rest(page)
+      expect(await walkOf(page)).toBe(0)
+      await expect(group(page)).toHaveCount(0)
+    })
+  }
+})
 
 test('after a sign-out, the next reader of this computer finds nothing of the keeper’s side', async ({ page }) => {
   const admin: string[] = []

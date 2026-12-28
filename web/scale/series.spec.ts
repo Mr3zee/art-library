@@ -202,42 +202,46 @@ test('the sticker on the front of a case or a can shows the rating, and nothing 
   expect(found.filter(({ onEdge, onFront }) => !(Math.abs(onEdge - onFront) < 0.01))).toEqual([])
 })
 
-test('the print of a case that folds or unfolds keeps its proportions', async ({ page }) => {
-  await openRoom(page)
-  // For each frame: the width of the case, and the width of the print that it shows. The cell of the print has the proportions of the paper.
-  await page.evaluate(() => {
-    const { engine } = window.room
-    const seen: { id: string; thickness: number; printed: number }[] = []
-    Object.assign(window, { seen })
-    const look = () => {
-      const { width, height } = engine.atlas.size
-      for (const { place: { book }, size, printed } of engine.field.visible) {
-        const cell = book.case && engine.atlas.find(printed)
-        if (cell?.isPainted) seen.push({ id: book.itemId, thickness: size[0], printed: (cell.rect[2] * width) / (cell.rect[3] * height) * 156 + 3 })
+// The test compares the print in the frames between the two widths. A slow computer draws only one or two of them.
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  test('the print of a case that folds or unfolds keeps its proportions', async ({ page }) => {
+    await openRoom(page)
+    // For each frame: the width of the case, and the width of the print that it shows. The cell of the print has the proportions of the paper.
+    await page.evaluate(() => {
+      const { engine } = window.room
+      const seen: { id: string; thickness: number; printed: number }[] = []
+      Object.assign(window, { seen })
+      const look = () => {
+        const { width, height } = engine.atlas.size
+        for (const { place: { book }, size, printed } of engine.field.visible) {
+          const cell = book.case && engine.atlas.find(printed)
+          if (cell?.isPainted) seen.push({ id: book.itemId, thickness: size[0], printed: (cell.rect[2] * width) / (cell.rect[3] * height) * 156 + 3 })
+        }
+        requestAnimationFrame(look)
       }
-      requestAnimationFrame(look)
+      look()
+    })
+    const own = await caseWith(page, 10)
+    const widths = async () => {
+      const all = await page.evaluate((id) => {
+        const { seen } = window as unknown as { seen: { id: string; thickness: number; printed: number }[] }
+        return seen.splice(0).filter((each) => each.id === id)
+      }, own.itemId)
+      return all.map(({ thickness, printed }) => ({ thickness: Math.round(thickness), printed: Math.round(printed) }))
     }
-    look()
+    await widths()
+    await mirrored(page, own.itemId).focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Delete')
+    await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('crate')
+    await rest(page)
+    const folding = await widths()
+    const between = folding.filter(({ thickness }) => thickness > 111 && thickness < 204)
+    expect(between.length).toBeGreaterThan(3)
+    expect(new Set(between.map(({ printed }) => printed))).toEqual(new Set([206]))
+    expect(folding.at(-1)).toEqual({ thickness: 109, printed: 109 })
   })
-  const own = await caseWith(page, 10)
-  const widths = async () => {
-    const all = await page.evaluate((id) => {
-      const { seen } = window as unknown as { seen: { id: string; thickness: number; printed: number }[] }
-      return seen.splice(0).filter((each) => each.id === id)
-    }, own.itemId)
-    return all.map(({ thickness, printed }) => ({ thickness: Math.round(thickness), printed: Math.round(printed) }))
-  }
-  await widths()
-  await mirrored(page, own.itemId).focus()
-  await page.keyboard.press('Space')
-  await page.keyboard.press('Delete')
-  await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('crate')
-  await rest(page)
-  const folding = await widths()
-  const between = folding.filter(({ thickness }) => thickness > 111 && thickness < 204)
-  expect(between.length).toBeGreaterThan(3)
-  expect(new Set(between.map(({ printed }) => printed))).toEqual(new Set([206]))
-  expect(folding.at(-1)).toEqual({ thickness: 109, printed: 109 })
 })
 
 const pulled = (page: Page) => page.evaluate(() => ({ away: window.room.engine.pulled.awayId, way: window.room.engine.pulled.progress }))

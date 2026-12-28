@@ -166,23 +166,27 @@ test('the key on the desk is away while the reader is near the ring, and it is a
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.5)
 })
 
-test('the ring just after the desk: the desk goes down first, and then the camera goes near', async ({ page }) => {
-  await open(page, 0)
-  await waitForKey(page)
-  await hangLabel(page, 'Ideas')
-  await press(page, 'desk-call')
-  await rest(page)
-  await watchViews(page)
-  await expectSolid(page, 'from the desk to the ring', async () => {
-    await page.keyboard.press('Escape')
-    await page.locator('[data-object="old-labels"]').press('Enter')
-    await expect(page.locator('.old-labels')).toHaveCount(1)
+// The test counts the frames in which the desk goes down, to see that it goes at all. Their number must not depend on the computer.
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  test('the ring just after the desk: the desk goes down first, and then the camera goes near', async ({ page }) => {
+    await open(page, 0)
+    await waitForKey(page)
+    await hangLabel(page, 'Ideas')
+    await press(page, 'desk-call')
+    await rest(page)
+    await watchViews(page)
+    await expectSolid(page, 'from the desk to the ring', async () => {
+      await page.keyboard.press('Escape')
+      await page.locator('[data-object="old-labels"]').press('Enter')
+      await expect(page.locator('.old-labels')).toHaveCount(1)
+    })
+    const { near, wrong, desk } = await seenViews(page)
+    expect(near).toBeGreaterThan(10)
+    expect(desk).toBeGreaterThan(5)
+    expect(wrong).toBe(0)
+    expect(await page.evaluate(() => window.room.engine.rig.nearShare)).toBeCloseTo(1, 2)
   })
-  const { near, wrong, desk } = await seenViews(page)
-  expect(near).toBeGreaterThan(10)
-  expect(desk).toBeGreaterThan(5)
-  expect(wrong).toBe(0)
-  expect(await page.evaluate(() => window.room.engine.rig.nearShare)).toBeCloseTo(1, 2)
 })
 
 test('a new size of the window near the ring changes nothing of the way back', async ({ page }) => {
