@@ -1,7 +1,7 @@
 import { Vector3, type BufferGeometry } from 'three'
 import { ShapeBuilder } from './canGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
-import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, HINGE, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
+import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, HINGE, LEATHER, PANEL, PLATE_ROUND_MM, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
 
 type Triple = readonly [number, number, number]
 /** A point as a share of the size of the case and a distance in millimeters, for each axis. The third axis goes to the back. */
@@ -19,24 +19,24 @@ class CaseBuilder {
     return this.shape.point(share, [offset[0], offset[1], -offset[2]], [normal[0], normal[1], -normal[2]], part, local)
   }
 
-  /** Two triangles that look to the side of their normals. */
-  quad(points: readonly At[], normals: readonly Triple[], part: number, locals: readonly (readonly [number, number])[] = []) {
-    const [a = 0, b = 0, c = 0, d = 0] = points.map((point, index) => this.corner(point, normals[index] ?? [0, 0, 0], part, locals[index]))
-    this.shape.face(a, b, c, a, c, d)
+  /** A flat form with three or more corners, in triangles that look to the side of their normals. */
+  sheet(points: readonly At[], normals: readonly Triple[], part: number, locals: readonly (readonly [number, number])[] = []) {
+    const [first = 0, ...others] = points.map((point, index) => this.corner(point, normals[index] ?? [0, 0, 0], part, locals[index]))
+    for (const [index, next] of others.slice(1).entries()) this.shape.face(first, others[index] ?? first, next)
   }
 }
 
 const AXES = [0, 1, 2] as const
 const BOTH = [0, 1] as const
 
-/** Four corners around a flat face, in any direction. The face looks to the side of `out`. */
+/** The corners around a flat face without a dent, in any direction. The face looks to the side of `out`. */
 function addFace(builder: CaseBuilder, points: readonly At[], out: Triple, part: number, { normals = points.map(() => out), locals = [] }: { normals?: readonly Triple[]; locals?: readonly (readonly [number, number])[] } = {}) {
   const [a, b, c] = points.map(({ share, offset }) => new Vector3(...share).multiplyScalar(100).add(new Vector3(...offset)))
   if (!a || !b || !c) return
   // The third axis is turned around in the room.
   const isOut = b.sub(a).cross(c.sub(a)).dot(new Vector3(...out)) < 0
   const ordered = <T>(all: readonly T[]) => (isOut ? all : [...all].reverse())
-  builder.quad(ordered(points), ordered(normals), part, ordered(locals))
+  builder.sheet(ordered(points), ordered(normals), part, ordered(locals))
 }
 
 /** A block with straight faces. Only the wanted faces are there. @param low, high share and distance for each axis */
@@ -57,7 +57,7 @@ function addBlock(builder: CaseBuilder, low: At, high: At, part: number, sides: 
     })
     // The depth looks to the back, so the order of the corners is the other way around than in the room.
     const ordered = side === 1 ? [...corners].reverse() : corners
-    builder.quad(ordered.map(({ point }) => point), ordered.map(() => normal), part, ordered.map(({ local }) => local))
+    builder.sheet(ordered.map(({ point }) => point), ordered.map(() => normal), part, ordered.map(({ local }) => local))
   }
 }
 
@@ -113,46 +113,67 @@ function addLeather(builder: CaseBuilder, ends: Ends = WHOLE) {
 }
 
 const STRAP_MIDDLE = (STRAP.from + STRAP.to) / 2
-/** The rim of a plate is a little inside of its end, so the shader draws metal there. */
-const PLATE_RIM = 0.985
+/** The rim of a plate is a little inside of its end, so the shader bends the metal there. */
+const RIM_MM = 0.2
+/** The straight parts of the round corner of a plate. */
+const ROUND_STEPS = 3
+type Point = readonly [number, number]
+
+/** The part of an outline up to a line across one of its axes. */
+function clipOutline(points: readonly Point[], axis: 0 | 1, end: number, isKept: (value: number) => boolean): Point[] {
+  return points.flatMap((point, index) => {
+    const next = points[(index + 1) % points.length] ?? point
+    if (isKept(point[axis]) === isKept(next[axis])) return isKept(point[axis]) ? [point] : []
+    const share = (end - point[axis]) / (next[axis] - point[axis])
+    const cut: Point = [point[0] + (next[0] - point[0]) * share, point[1] + (next[1] - point[1]) * share]
+    return isKept(point[axis]) ? [point, cut] : [cut]
+  })
+}
+
+/** A side of a plate, in millimeters from the edges of the case: a square with one round corner, which looks to the middle of the case. @param from, to the part of the second axis */
+function plateOutline(from = 0, to: number = CORNER_MM): Point[] {
+  const middle = CORNER_MM - PLATE_ROUND_MM
+  const round = Array.from({ length: ROUND_STEPS + 1 }, (_, step): Point => {
+    const angle = (step / ROUND_STEPS) * (Math.PI / 2)
+    return [middle + PLATE_ROUND_MM * Math.cos(angle), middle + PLATE_ROUND_MM * Math.sin(angle)]
+  })
+  const square: Point[] = [[0, 0], [CORNER_MM, 0], ...round, [0, CORNER_MM]]
+  const upper = from > 0 ? clipOutline(square, 1, from, (value) => value >= from) : square
+  return to < CORNER_MM ? clipOutline(upper, 1, to, (value) => value <= to) : upper
+}
 
 /**
- * The plates of metal on four corners. Each plate has a rim that goes down to the leather, so it doesn't stand off from it.
+ * The plates of metal on four corners. A plate has its round form here and not in the shader, so the paper and the leather show beside it. Each plate has a rim
+ * that goes down to the leather, so it doesn't stand off from it.
  *
  * @param side 0 for the corners at the front of the case, and 1 for the ones at its back @param from, depth their place from this end
  */
 function addCorners(builder: CaseBuilder, side: 0 | 1, from = 0, depth: number = CORNER_MM) {
+  const below = [LEATHER.side, LEATHER.end, side === 0 ? LEATHER.front : LEATHER.end] as const
   for (const x of BOTH) for (const y of BOTH) {
-    const [near, far] = side === 0 ? [from, from + depth] : [-depth, 0]
-    const low: At = { share: [x, y, side], offset: [x * -CORNER_MM, y * -CORNER_MM, near] }
-    const high: At = { share: [x, y, side], offset: [(1 - x) * CORNER_MM, (1 - y) * CORNER_MM, far] }
     const part = CASE_PART.corner + (x + 2 * y) / 8
-    addBlock(builder, low, high, part, [[0, x], [1, y], ...(from === 0 ? [[2, side]] as const : [])])
     const sides = [x, y, side] as const
-    const below = [LEATHER.side, LEATHER.end, side === 0 ? LEATHER.front : LEATHER.end] as const
-    const ends = [[0, CORNER_MM], [0, CORNER_MM], [from, from + depth]] as const
-    /** The place on a plate goes from the left lower corner of the case, as in `addBlock`. */
-    const local = (share: number, end: 0 | 1) => (end === 0 ? share : 1 - share)
+    const inward = (axis: 0 | 1 | 2) => (sides[axis] === 0 ? 1 : -1)
     for (const face of AXES) {
       if (face === 2 && from > 0) continue
-      for (const across of AXES) {
-        if (across === face) continue
-        const along = (3 - face - across) as 0 | 1 | 2
-        const rims = across === 2 && from > 0 ? [0, 1] as const : [1] as const
-        for (const rim of rims) {
-          const out = AXES.map((axis) => (axis === across ? (sides[axis] === 0 ? 1 : -1) * (rim === 1 ? 1 : -1) : 0)) as unknown as Triple
-          const at = (down: number, way: number): At => {
-            const distance = AXES.map((axis) => (axis === face ? down : axis === across ? ends[axis][rim] : way))
-            return { share: sides, offset: distance.map((each, axis) => (sides[axis] === 0 ? each : -each)) as unknown as Triple }
-          }
-          const [low, high] = ends[along]
-          const place = (way: number): readonly [number, number] => {
-            const on = AXES.map((axis) => (axis === across ? (ends[axis][rim] / CORNER_MM) * PLATE_RIM : way / CORNER_MM))
-            const [first, second] = [face === 0 ? 2 : 0, face === 1 ? 2 : 1] as const
-            return [local(on[first] ?? 0, x), local(on[second] ?? 0, y)]
-          }
-          addFace(builder, [at(0, low), at(0, high), at(below[face], high), at(below[face], low)], out, part, { locals: [place(low), place(high), place(high), place(low)] })
-        }
+      const first = face === 0 ? 1 : 0
+      const outline = face === 2 ? plateOutline() : plateOutline(from, from + depth)
+      const triple = (onFace: number, [one, other]: Point) => AXES.map((axis) => inward(axis) * (axis === face ? onFace : axis === first ? one : other)) as unknown as Triple
+      const at = (down: number, point: Point): At => ({ share: sides, offset: triple(down, point) })
+      /** The place on a plate goes from the left lower corner of the case. The shader finds the place in the depth itself. */
+      const local = ([one, other]: Point): Point => {
+        const [across, up] = face === 0 ? [other, one] : [one, other]
+        return [x === 0 ? across / CORNER_MM : 1 - across / CORNER_MM, y === 0 ? up / CORNER_MM : 1 - up / CORNER_MM]
+      }
+      addFace(builder, outline.map((point) => at(0, point)), triple(-1, [0, 0]), part, { locals: outline.map(local) })
+      for (const [index, start] of outline.entries()) {
+        const end = outline[(index + 1) % outline.length] ?? start
+        // The next plate begins at the edge of the case.
+        if (BOTH.some((axis) => start[axis] === 0 && end[axis] === 0)) continue
+        const length = Math.hypot(end[0] - start[0], end[1] - start[1])
+        const out: Point = [(end[1] - start[1]) / length, (start[0] - end[0]) / length]
+        const inside = ([one, other]: Point) => local([one - out[0] * RIM_MM, other - out[1] * RIM_MM])
+        addFace(builder, [at(0, start), at(0, end), at(below[face], end), at(below[face], start)], triple(0, out), part, { locals: [inside(start), inside(end), inside(end), inside(start)] })
       }
     }
   }
@@ -250,7 +271,7 @@ function addLining(builder: CaseBuilder, wall: number, open: readonly [number, n
     const [p, q] = [AXES.map((each) => b[each] - a[each]), AXES.map((each) => c[each] - a[each])] as unknown as [Triple, Triple]
     const cross = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
     const isOut = AXES.reduce<number>((sum, each) => sum + (cross[each] ?? 0) * normal[each], 0) < 0
-    builder.quad(isOut ? points : [...points].reverse(), points.map(() => normal), part)
+    builder.sheet(isOut ? points : [...points].reverse(), points.map(() => normal), part)
   }
   for (const axis of BOTH) for (const end of BOTH) {
     const inward: Triple = axis === 0 ? [end === 0 ? 1 : -1, 0, 0] : [0, end === 0 ? 1 : -1, 0]
@@ -261,14 +282,38 @@ function addLining(builder: CaseBuilder, wall: number, open: readonly [number, n
   add([ring(0, 0, wall, floor, 0, wall), ring(0, 0, wall, floor, 1, wall), ring(0, 1, wall, floor, 1, wall), ring(0, 1, wall, floor, 0, wall)], [0, 0, looks], CASE_PART.lining)
 }
 
-/** One item on the board: the leather, eight corners of metal, the strap with its buckles, the panel, and the poster on the side. */
+/**
+ * Plates for the shadow only: each side is one sheet with a straight cut in place of the round corner. It is inside of the real plate. The shadow of a case
+ * on the plate of the next one shows, but not the round corner and the rim.
+ */
+function addPlainPlates(builder: CaseBuilder) {
+  const straight = CORNER_MM - PLATE_ROUND_MM
+  const outline: readonly Point[] = [[0, 0], [CORNER_MM, 0], [CORNER_MM, straight], [straight, CORNER_MM], [0, CORNER_MM]]
+  for (const x of BOTH) for (const y of BOTH) for (const z of BOTH) {
+    const sides = [x, y, z] as const
+    for (const face of AXES) {
+      const first = face === 0 ? 1 : 0
+      const triple = (onFace: number, [one, other]: Point) => AXES.map((axis) => (sides[axis] === 0 ? 1 : -1) * (axis === face ? onFace : axis === first ? one : other)) as unknown as Triple
+      addFace(builder, outline.map((point) => ({ share: sides, offset: triple(0, point) })), triple(-1, [0, 0]), CASE_PART.corner + (x + 2 * y) / 8)
+    }
+  }
+}
+
+/**
+ * The order of the triangles in `createTravelCase`, in corners. The reader sees the ones before `seen`. The ones from `cast` on throw the shadow: all without
+ * the real plates, and the plain plates at the end.
+ */
+export const CASE_ORDER = { cast: 1080, seen: 1452 } as const
+
+/** One item on the board: eight corners of metal, the leather, the strap with its buckles, the panel, and the poster on the side. */
 export function createTravelCase(): BufferGeometry {
   const builder = new CaseBuilder()
-  addLeather(builder)
   for (const side of BOTH) addCorners(builder, side)
+  addLeather(builder)
   addStrap(builder, [...strapTurn(0, 0), ...strapTurn(1, 0).toReversed(), ...strapTurn(1, 1), ...strapTurn(0, 1).toReversed()], true)
   addFront(builder)
   addSidePoster(builder)
+  addPlainPlates(builder)
   return builder.shape.build()
 }
 

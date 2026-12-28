@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferAttribute } from 'three'
 import { wholeWidth } from './seriesPlan.ts'
-import { frontTrait, LEATHER, PANEL, panelSize, PICTURE, pictureOf } from './travelCaseForm.ts'
-import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
+import { CORNER_MM, frontTrait, LEATHER, PANEL, panelSize, PICTURE, pictureOf, PLATE_ROUND_MM } from './travelCaseForm.ts'
+import { CASE_ORDER, createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
 
 /** The sizes of cases with 1, 5, and 20 cans. */
 const SIZES = [[31, 200, 186], [109, 200, 186], [400, 200, 186]] as const
 
 for (const size of SIZES) {
-  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 268], ['an open case', createOpenCase(), 252], ['a front wall', createFrontWall(), 188]] as const) {
+  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 484 + 72], ['an open case', createOpenCase(), 408], ['a front wall', createFrontWall(), 248]] as const) {
     const [anchor, position, normal] = (['anchor', 'position', 'normal'] as const).map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute]
     const index = geometry.getIndex()
     assert.ok(index)
@@ -35,6 +35,38 @@ for (const size of SIZES) {
     })
   }
 }
+
+void test('the plates of a case have no metal and no paint outside of their round corner', () => {
+  for (const geometry of [createTravelCase(), createOpenCase(), createFrontWall()]) {
+    const [anchor, position, part] = (['anchor', 'position', 'part'] as const).map((each) => geometry.getAttribute(each)) as [BufferAttribute, BufferAttribute, BufferAttribute]
+    let seen = 0
+    for (let point = 0; point < position.count; point++) {
+      const value = part.getX(point)
+      if (value < CASE_PART.corner || value >= CASE_PART.strap) continue
+      seen++
+      const [x, y, z] = [position.getX(point), position.getY(point), position.getZ(point)].map(Math.abs) as [number, number, number]
+      assert.ok(anchor.getX(point) % 1 === 0)
+      // Two of the three distances are on the plate, and the third one is the depth of its rim.
+      const [, middle, most] = [x, y, z].sort((one, other) => one - other) as [number, number, number]
+      const straight = CORNER_MM - PLATE_ROUND_MM
+      assert.ok(Math.hypot(Math.max(0, middle - straight), Math.max(0, most - straight)) < PLATE_ROUND_MM + 0.001, `${String(x)}, ${String(y)}, ${String(z)}`)
+    }
+    assert.ok(seen > 0)
+  }
+})
+
+void test('the reader sees the round plates of a case, and its shadow has the plain ones', () => {
+  const geometry = createTravelCase()
+  const part = geometry.getAttribute('part')
+  const index = geometry.getIndex()
+  assert.ok(index)
+  const isPlate = Array.from({ length: index.count }, (_, corner) => part.getX(index.getX(corner))).map((value) => value >= CASE_PART.corner && value < CASE_PART.strap)
+  const { cast, seen } = CASE_ORDER
+  assert.equal(isPlate.indexOf(false), cast)
+  assert.equal(isPlate.lastIndexOf(false), seen - 1)
+  // Eight plates with three sides, and each side has three triangles.
+  assert.equal(index.count - seen, 8 * 3 * 3 * 3)
+})
 
 /** The strap goes around the leather. A plate from one side to the other would go through the cans or the tray. */
 for (const [name, geometry] of [['an open case', createOpenCase()], ['a front wall', createFrontWall()]] as const) {

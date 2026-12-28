@@ -68,6 +68,8 @@ export interface PartOfKind {
    * the shadows, where it is a little away from the cover.
    */
   readonly isShadowDrawn?: true
+  /** The part has plain forms for its shadow. Both numbers are corners of its triangles, see `castFrom`. */
+  readonly shadow?: { readonly cast: number; readonly seen: number }
   /** The part goes around the head of the item while the item turns its front to the reader. @param turned how far it is turned, from 0 to 1 */
   readonly around?: (item: BookView, turned: number) => { x: number; z: number; angle: number; deep: number }
   /** The last two numbers of the attribute `shares` when they change with the turn. */

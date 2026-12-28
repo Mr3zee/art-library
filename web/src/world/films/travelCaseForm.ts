@@ -10,6 +10,8 @@ export const isCaseSize = ({ height }: Pick<ItemSize, 'height'>) => height > 184
 export const LEATHER = { side: 0.9, end: 0.5, front: 1.6, round: 3.2 } as const
 /** The metal on each corner. */
 export const CORNER_MM = 14
+/** The radius of the corner of a plate that looks to the middle of the case. */
+export const PLATE_ROUND_MM = 5
 /** The strap goes around the case below the upper corners. It has the color of the status. */
 export const STRAP = { from: 171, to: 184, front: 1.15, thick: 0.45 } as const
 /** The barrel of the hinge below the opening of the case. The closed front wall hides it. */

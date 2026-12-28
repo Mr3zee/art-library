@@ -5,6 +5,7 @@ import type { Actor } from './Actor.ts'
 import { AREAS } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
+import { castFrom } from '../objects/plainShadow.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
 import { ribbonTraits } from './bookForm.ts'
@@ -91,6 +92,7 @@ export class ItemInstances {
     this.parts = kind.parts.map((rules) => {
       const part = new Part(rules.createGeometry(), rules.materialOf(materials), materials.bookShadow, rules.hasPictures === true || rules.printOf !== undefined, materials.book)
       part.mesh.castShadow = rules.isShadowDrawn !== true
+      if (rules.shadow) castFrom(part.mesh, rules.shadow.cast, rules.shadow.seen)
       this.group.add(part.mesh)
       return { rules, part }
     })

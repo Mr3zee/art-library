@@ -209,10 +209,10 @@ export function addCounter(wood: SolidBuilder, lift: LiftPlace, back: number) {
   for (const [index, y] of [body.y, body.y + body.height - rail].entries()) wood.block({ x: left + stile - 1, y, z: front - 3, width: end - left - stile + 2, height: rail, depth: 3, bevel: 0.8, grain: 'x', seed: 714 + index })
   for (const [index, [from, to]] of ([[left, left + stile], [end, right]] as const).entries()) wood.block({ ...body, x: from, z: front - 3, width: to - from, depth: 3, bevel: 0.8, grain: 'y', seed: 716 + index })
   wood.block({ x: left + stile + 1.6, y: body.y + rail + 1.6, z: front - 3.4, width: end - left - stile - 3.2, height: body.height - 2 * rail - 3.2, depth: 2.6, bevel: 2, grain: 'x', seed: 718, tint: 1.04 })
-  // The plinth.
+  // The plinth. Its front covers the ends of its sides by 0.1 mm, because two faces in one plane flicker.
   wood.block({ x: left - over, y: bottom, z: 0, width: outRight - outLeft, height: PLINTH.high, depth: hole.back - 1, bevel: 0.6, grain: 'x', seed: 720 })
-  for (const [index, [from, to]] of ([[outLeft, hole.left - LINING_MM], [hole.right + LINING_MM, outRight]] as const).entries()) wood.block({ x: from, y: bottom, z: 0, width: to - from, height: PLINTH.high, depth: front + PLINTH.out, bevel: 1.4, grain: 'z', seed: 721 + index })
-  wood.block({ x: outLeft, y: bottom, z: hole.front + LINING_MM, width: outRight - outLeft, height: PLINTH.high, depth: front + PLINTH.out - hole.front - LINING_MM + 0.02, bevel: 1.4, grain: 'x', seed: 723 })
+  for (const [index, [from, to]] of ([[outLeft + 0.1, hole.left - LINING_MM], [hole.right + LINING_MM, outRight - 0.1]] as const).entries()) wood.block({ x: from, y: bottom, z: 0, width: to - from, height: PLINTH.high, depth: front + PLINTH.out, bevel: 1.4, grain: 'z', seed: 721 + index })
+  wood.block({ x: outLeft, y: bottom, z: hole.front + LINING_MM, width: outRight - outLeft, height: PLINTH.high, depth: front + PLINTH.out - hole.front - LINING_MM + 0.1, bevel: 1.4, grain: 'x', seed: 723 })
   addCounterLining(wood, lift)
 }
 

@@ -285,3 +285,49 @@ void test('a label from the ring waits until the labels that make place for it a
   assert.deepEqual(both, [])
   await room.close()
 })
+
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) {
+  void test(`a new label on a hidden board comes at its board, and one in the opening comes from the reader: ${name}`, async () => {
+    const room = await createRoom(200)
+    await room.rest()
+    const { labels } = room.engine.objects
+    // The renderer does it in the app.
+    room.engine.contents.bookcase.updateMatrixWorld(true)
+    type Section = { row: { id: string } }
+    type Place = { shelfId: string; y: { target: number } }
+    const read = (key: string): unknown => Reflect.get(labels, key)
+    const all = read('sections') as readonly Section[]
+    const { opening } = room.engine.room
+    const isHidden = ({ y }: Place) => {
+      const height = y.target + labels.group.matrixWorld.elements[13]
+      return height + labelSize().height / 2 < opening.bottom || height - labelSize().height / 2 > opening.top
+    }
+    /** The shelf comes new, and its labels are watched until they are at rest. */
+    const bring = async (shelfId: string) => {
+      const arrange = (sections: readonly Section[]) => { labels.arrange(sections as never, read('rows') as never, read('density') as number) }
+      arrange(all.filter(({ row }) => row.id !== shelfId))
+      await room.rest()
+      arrange(all)
+      const paper = read('paper') as { matrices: Float32Array; total: number; keys: string[]; count: number; keyAt: (at: number) => string }
+      let [front, drawn, frames] = [0, 0, 0]
+      for (; frames < 600 && room.engine.motor.isMoving; frames++) {
+        room.engine.tick(1 / 60)
+        room.engine.contents.bookcase.updateMatrixWorld(true)
+        for (let index = 0; index < paper.total; index++) if (paper.keys[index]?.startsWith(`${shelfId} `)) front = Math.max(front, paper.matrices[index * 16 + 14] ?? 0)
+        if (Array.from({ length: paper.count }, (_, at) => paper.keyAt(at)).some((key) => key.startsWith(`${shelfId} `))) drawn++
+      }
+      assert.ok(frames > 5, 'The label has a motion.')
+      return { front, drawn }
+    }
+    const places = [...(read('labels') as Map<string, Place>).values()]
+    const shelves = [...new Set(places.map(({ shelfId }) => shelfId))]
+    const hidden = shelves.find((id) => places.filter(({ shelfId }) => shelfId === id).every(isHidden))
+    const shown = shelves.find((id) => places.filter(({ shelfId }) => shelfId === id).every((place) => !isHidden(place)))
+    assert.ok(hidden && shown)
+    const [below, inside] = [await bring(hidden), await bring(shown)]
+    assert.ok(below.front < 1, `the hidden label is ${below.front.toFixed(1)} mm in front of its board`)
+    assert.equal(below.drawn, 0)
+    assert.ok(inside.front > 30 && inside.drawn > 5, `the label in the opening: ${inside.front.toFixed(1)} mm in front, drawn in ${String(inside.drawn)} frames`)
+    await room.close()
+  })
+}

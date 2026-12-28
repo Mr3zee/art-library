@@ -23,7 +23,7 @@ import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
 import { caseBoxes, frontTrait, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
-import { createTravelCase } from './travelCaseGeometry.ts'
+import { CASE_ORDER, createTravelCase } from './travelCaseGeometry.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
   if (!can) throw new Error('This room has no materials for film cans.')
@@ -38,7 +38,8 @@ const onlyCans = (part: PartOfKind): PartOfKind => ({ ...part, of: (item, size) 
 const travelCase: PartOfKind = {
   name: 'travel case',
   createGeometry: createTravelCase,
-  triangles: 268,
+  triangles: 484,
+  shadow: CASE_ORDER,
   materialOf: (materials) => cansOf(materials).case,
   hasPictures: true,
   of: (series, size) => (series.case

@@ -1,6 +1,6 @@
 import { Color } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { BUCKLE, BUCKLE_SHARE, CORNER_MM, FRONT_WALL_MM, HINGE, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
+import { BUCKLE, BUCKLE_SHARE, CORNER_MM, FRONT_WALL_MM, HINGE, PANEL, PICTURE, PLATE_ROUND_MM, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
 
 /** The number of the travel case among the parts of an item, see `bookMaterial.ts`. */
 export const CASE_KIND = 4
@@ -85,7 +85,7 @@ export const casePars = /* glsl */ `
  *   is a thin round wire.
  * - Leather: the seam where the front wall opens, a round waxed thread beside the edges of the front, and worn edges. One of the three distances is the
  *   one to the face itself, and the next one (`toNext`) is to its nearest edge.
- * - Corner: a plate with one round corner to the middle of the case. `inward` is the way from the edges of the case to the middle of the plate. The plate
+ * - Corner: a plate of metal. Its round form is in `addCorners`. `inward` is the way from the edges of the case to the middle of the plate. The plate
  *   bends over these edges, its free rim is round, and the head of the rivet is a dome.
  * - Strap: woven cloth in the color of the status, as the tape of a can (`clothTone` in `canShader.ts`).
  * - Buckle: a wire with round corners and a bar in its middle. The strap goes through it, and the wire throws a soft shadow on it.
@@ -180,21 +180,18 @@ export const caseColor = /* glsl */ `
         inward.y = toFront;
       }
       vec2 mm = from * ${glsl(CORNER_MM)};
-      float bend = length(max(mm - ${glsl(CORNER_MM - 5)}, 0.0)) - 5.0;
-      float soft = max(0.05, fwidth(bend) * 0.75);
-      float isPlate = 1.0 - smoothstep(-soft, soft, bend);
+      vec2 toRim = max(mm - ${glsl(CORNER_MM - PLATE_ROUND_MM)}, 0.001);
+      float inside = ${glsl(PLATE_ROUND_MM)} - length(toRim);
       vec2 toRivet = mm - ${glsl(CORNER_MM * 0.52)};
       float rivet = length(toRivet);
       float edge = max(0.12, fwidth(rivet) * 0.75);
       float isRivet = 1.0 - smoothstep(2.0 - edge, 2.0 + edge, rivet);
-      vec2 toRim = max(mm - ${glsl(CORNER_MM - 5)}, 0.001);
-      vec2 tilt = vec2(-bendAt(mm.x, 2.4), -bendAt(mm.y, 2.4)) + normalize(toRim) * bendAt(-bend, 1.1) * 1.1;
+      vec2 tilt = vec2(-bendAt(mm.x, 2.4), -bendAt(mm.y, 2.4)) + normalize(toRim) * bendAt(max(inside, 0.0), 1.1) * 1.1;
       tilt = mix(tilt, toRivet * 0.42, isRivet);
-      dent = tilt * inward * isPlate;
+      dent = tilt * inward;
       float groove = smoothstep(1.7, 2.1, rivet) * (1.0 - smoothstep(2.1, 3.0, rivet));
-      diffuseColor.rgb = mix(leather * mix(0.35, 1.0, smoothstep(0.0, 1.6, bend)), metal * (1.0 - 0.55 * groove), isPlate);
-      foil = isPlate;
-      bare = isPlate;
+      diffuseColor.rgb = metal * (1.0 - 0.55 * groove);
+      foil = 1.0;
     } else if (vPart < 3.5) {
       float along = abs(vInBook.x) < 1.0 || vInBook.x > vBookSize.x - 1.0 ? vInBook.z : vInBook.x;
       diffuseColor.rgb = vCan.rgb * clothTone(vec2(along, vInBook.y - ${STRAP_MIDDLE}), ${STRAP_HALF}, dent);

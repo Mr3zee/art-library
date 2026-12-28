@@ -11,6 +11,7 @@ import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
+import { castFrom } from '../objects/plainShadow.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { POSTER } from './canForm.ts'
@@ -32,7 +33,7 @@ import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
 import { FRONT_WALL_MM, frontTrait, panelSize, TRAY } from './travelCaseForm.ts'
-import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
+import { CASE_ORDER, createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 import { clearInTurn, READING_Z, TABLE_Z } from '../depths.ts'
 
 /** The depth of the strip and of the cards. */
@@ -217,6 +218,8 @@ export class OpenCase implements OpenItem {
     this.body = createSingle(createOpenCase(), own.caseHand, parts)
     this.front = createSingle(createFrontWall(), own.caseHand, parts)
     this.closed = createSingle(createTravelCase(), own.case, parts)
+    // As on the shelf, see `PartOfKind.shadow`.
+    castFrom(this.closed.mesh, CASE_ORDER.cast, CASE_ORDER.seen)
     this.stickers = [new HandSticker(parts), new HandSticker(parts)]
     this.tags = new CaseTags(own.tag)
     this.beside.add(this.closed.mesh, this.stickers[1].mesh, this.tags.meshes[1])

@@ -45,7 +45,8 @@ export function addFilmCounter(wood: SolidBuilder, brass: SolidBuilder, lift: Li
     wood.block({ ...body, x: from, z: back + 2, width: to - from, depth: front - 4 - back - 2, bevel: 1, grain: 'z', seed: 751 + index })
     wood.block({ x: from + (index === 0 ? FOOT.back - 1 : 0), y: bottom, z: back + 6, width: to - from - FOOT.back + 1, height: FOOT.high + 0.5, depth: hole.front + LINING_MM - back - 6, bevel: 0.6, grain: 'z', seed: 753 + index, tint: 0.5 })
   }
-  wood.block({ x: left + FOOT.back - 1, y: bottom, z: hole.front + LINING_MM - 1.4, width: right - left - 2 * FOOT.back + 2, height: FOOT.high + 0.5, depth: 1.4, bevel: 0.3, grain: 'x', seed: 755, tint: 0.5 })
+  // It stands in front of the lining and inside of the two sides, because two faces in one plane flicker.
+  wood.block({ x: left + FOOT.back - 0.9, y: bottom, z: hole.front + LINING_MM - 0.8, width: right - left - 2 * FOOT.back + 1.8, height: FOOT.high + 0.5, depth: 1.4, bevel: 0.3, grain: 'x', seed: 755, tint: 0.5 })
   // The frame of the front.
   const inside = hole.front + LINING_MM
   const frame = { z: inside, depth: front - inside, bevel: 2.2 }

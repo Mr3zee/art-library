@@ -227,3 +227,51 @@ void test('a thing that wants to cross the counter goes first, but a thing on it
   goOn(run, crossed)
   assert.ok(run.isShut)
 })
+
+/** Two faces nearer than this are in one plane for the graphics card: the picture changes between them from pixel to pixel. */
+const ONE_PLANE = 0.05
+
+/** The places where the reader sees two faces in one plane. @param axis the way of the look @param from 1 for a look from the higher end of the axis */
+function doubledFaces(geometry: BufferGeometry, axis: 0 | 1 | 2, from: 1 | -1): string[] {
+  const [position, index] = [geometry.getAttribute('position'), geometry.getIndex()]
+  const [across, up] = [0, 1, 2].filter((each) => each !== axis) as [0 | 1 | 2, 0 | 1 | 2]
+  const triangles = Array.from({ length: (index?.count ?? position.count) / 3 }, (_, triangle) => [0, 1, 2].map((corner) => {
+    const point = index?.getX(triangle * 3 + corner) ?? triangle * 3 + corner
+    return [position.getX(point), position.getY(point), position.getZ(point)] as const
+  }) as unknown as [Triple, Triple, Triple])
+  const found: string[] = []
+  const ends = (which: 0 | 1 | 2) => [Math.min(...triangles.flat().map((point) => point[which])), Math.max(...triangles.flat().map((point) => point[which]))] as const
+  const [[left, right], [low, high]] = [ends(across), ends(up)]
+  // The steps are odd, so no line of sight goes through an edge.
+  for (let x = left + 0.317; x < right; x += 4.1373) for (let y = low + 0.291; y < high; y += 1.0711) {
+    const depths = triangles.flatMap(([a, b, c]) => {
+      const area = (b[across] - a[across]) * (c[up] - a[up]) - (c[across] - a[across]) * (b[up] - a[up])
+      // The graphics card leaves out a face that looks away.
+      if (Math.abs(area) < 1e-6) return []
+      const v = ((x - a[across]) * (c[up] - a[up]) - (c[across] - a[across]) * (y - a[up])) / area
+      const w = ((b[across] - a[across]) * (y - a[up]) - (x - a[across]) * (b[up] - a[up])) / area
+      if (v < 0 || w < 0 || v + w > 1) return []
+      const faces = area * from * (axis === 1 ? -1 : 1) > 0
+      const [alongB, alongC] = [b[axis] - a[axis], c[axis] - a[axis]]
+      const lean = [((c[up] - a[up]) * alongB - (b[up] - a[up]) * alongC) / area, ((b[across] - a[across]) * alongC - (c[across] - a[across]) * alongB) / area] as const
+      return faces ? [{ depth: (a[axis] + v * alongB + w * alongC) * from, lean }] : []
+    }).sort((one, other) => other.depth - one.depth)
+    const [first, second] = [depths.at(0), depths.at(1)]
+    // Two faces that cross meet in a line, and this is no fault.
+    if (first && second && first.depth - second.depth < ONE_PLANE && Math.hypot(first.lean[0] - second.lean[0], first.lean[1] - second.lean[1]) < 0.02) found.push(`${x.toFixed(0)}, ${y.toFixed(0)}`)
+  }
+  return found
+}
+
+for (const [name, add] of [['books', (wood: SolidBuilder) => { addCounter(wood, bookPlace, -40) }], ['films', (wood: SolidBuilder) => { addFilmCounter(wood, new SolidBuilder(), filmPlace, 1.6) }]] as const) {
+  void test(`no two faces of the counter are in one plane for the reader, in the room of the ${name}`, () => {
+    const wood = new SolidBuilder()
+    add(wood)
+    const geometry = wood.build()
+    const looks = [['from the front', 2, 1], ['from the left', 0, -1], ['from the right', 0, 1], ['from above', 1, 1]] as const
+    assert.deepEqual(looks.flatMap(([look, axis, from]) => {
+      const found = doubledFaces(geometry, axis, from)
+      return found.length > 0 ? [`${look}: ${String(found.length)} places, ${found.slice(0, 6).join('; ')}`] : []
+    }), [])
+  })
+}

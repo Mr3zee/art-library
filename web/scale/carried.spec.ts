@@ -17,10 +17,10 @@ const RING = '[data-object="old-labels"]'
 
 const strip = (page: Page) => page.locator('.crate-strip')
 
-/** The demo with friends has the most furniture. */
-async function openRoom(page: Page, room: RoomName) {
-  await page.goto(`/?room=${room}&friends=1&crate=3`)
-  await page.waitForFunction(() => 'room' in window && window.room.books.some(({ mode }) => mode === 'crate'), null, { timeout: START_LIMIT })
+/** The demo with friends has the most furniture. @param crated the things in the crate */
+async function openRoom(page: Page, room: RoomName, crated = 3) {
+  await page.goto(`/?room=${room}&friends=1&crate=${String(crated)}`)
+  await page.waitForFunction((crated) => 'room' in window && window.room.books.length > 0 && window.room.books.filter(({ mode }) => mode === 'crate').length >= Math.min(1, crated), crated, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
   await restTexts(page)
@@ -274,6 +274,69 @@ for (const room of ROOMS) {
     await expectShown('oldLabels', () => hasOldLabel(page))
     await page.mouse.up()
     await rest(page)
+  })
+}
+
+/** Measures the paper of the label editor in each frame until `stop`. The canvas has its picture only in the task that draws it. */
+const watchPaper = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas')
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!canvas || !context) throw new Error('There is no canvas.')
+  const draw = engine.draw.bind(engine)
+  const seen: { share: number; width: number; z: number }[] = []
+  Object.assign(window, { paperFrames: seen, stopPaper: () => { engine.draw = draw } })
+  engine.draw = () => {
+    draw()
+    const own = engine.papers.all.find(({ element }) => element.classList.contains('label-editor'))
+    // The holder, the paper with the name, and the tag.
+    const paper = own?.group.children.flatMap((each) => (each.type === 'Group' && each.children.length === 1 ? [each] : []))[0]
+    if (!own || !paper) return
+    const size = { x: 60, y: 10 }
+    paper.updateWorldMatrix(true, true)
+    const at = (x: number, y: number) => {
+      const place = paper.localToWorld(paper.position.clone().set(x, y, 0)).project(engine.rig.camera)
+      return { x: ((place.x + 1) / 2) * canvas.width, y: ((1 - place.y) / 2) * canvas.height }
+    }
+    const [low, high] = [at(-size.x / 4, -size.y / 4), at(size.x / 4, size.y / 4)]
+    const [width, height] = [Math.round(high.x - low.x), Math.round(low.y - high.y)]
+    if (width < 2 || height < 2) return
+    const look = () => {
+      Object.assign(context.canvas, { width, height })
+      context.drawImage(canvas, Math.round(low.x), Math.round(high.y), width, height, 0, 0, width, height)
+      return context.getImageData(0, 0, width, height).data
+    }
+    const complete = look()
+    own.group.visible = false
+    draw()
+    const empty = look()
+    own.group.visible = true
+    draw()
+    seen.push({ share: empty.filter((value, index) => value !== complete[index]).length / (width * height * 3), width, z: paper.matrixWorld.elements[14] })
+  }
+})
+
+for (const room of ROOMS) {
+  test(`the reader sees all of the paper of a removed shelf on its whole way to the ring: ${room}`, async ({ page }) => {
+    // In the room of the films, a can that stands out of the crate hides the place of the paper on the ring.
+    await openRoom(page, room, 0)
+    await page.locator(`[data-object="${await labelOf(page, REMOVED[room])}"]`).press('Enter')
+    await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    await rest(page)
+    await watchPaper(page)
+    await page.locator('.targets').getByRole('button').first().press('Enter')
+    await expect(page.locator(RING)).toHaveCount(1)
+    await expect(page.locator('.label-editor')).toHaveCount(0)
+    await rest(page)
+    const frames = await page.evaluate(() => {
+      (Reflect.get(window, 'stopPaper') as () => void)()
+      return Reflect.get(window, 'paperFrames') as { share: number; width: number; z: number }[]
+    })
+    if (process.env['BUDGET_LOG']) console.log('paper', room, frames.map(({ share, width, z }) => `${share.toFixed(2)}/${String(width)}/${z.toFixed(0)}`).join(' '))
+    const widths = frames.map(({ width }) => width)
+    expect(frames.length).toBeGreaterThan(4)
+    expect(Math.max(...widths), 'The paper goes from the reader to the wall.').toBeGreaterThan(Math.min(...widths) * 1.5)
+    expect(frames.filter(({ share }) => share < 0.7)).toEqual([])
   })
 }
 

@@ -45,11 +45,16 @@ function splitShadow(mesh: Mesh, count: number) {
   mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }
 }
 
-/** Only a part of the mesh throws a shadow: the triangles from this corner on. */
-export function castFrom(mesh: Mesh, corner: number) {
+/**
+ * Only a part of the mesh throws a shadow: the triangles from this corner on.
+ *
+ * @param seen the reader sees the triangles before this corner. The ones after it are plain forms for the shadow.
+ */
+export function castFrom(mesh: Mesh, corner: number, seen = Infinity) {
   const { geometry } = mesh
+  geometry.setDrawRange(0, seen)
   mesh.onBeforeShadow = () => { geometry.setDrawRange(corner, Infinity) }
-  mesh.onAfterShadow = () => { geometry.setDrawRange(0, Infinity) }
+  mesh.onAfterShadow = () => { geometry.setDrawRange(0, seen) }
 }
 
 /**
