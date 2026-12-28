@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { createPlayer } from './play.ts'
 import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 
+const { labelSize } = await import('../src/world/objects/labelForm.ts')
+
 for (const wait of [0, 0.02]) {
   void test(`a label from the hand goes in front of the crate and back to its shelf, ${wait === 0 ? 'fast' : 'slowly'}`, async () => {
     const room = await createHeadlessRoom(0)
@@ -65,6 +67,56 @@ for (const wait of [0, 0.02]) {
     const check = room.watch()
     await carryToWheel(room, 'old-labels', wait)
     assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [])
+    await room.close()
+  })
+}
+
+/** A label from a holder, or the one on the ring, in the hand beside the wheel. */
+for (const thing of ['a label', 'an old label'] as const) {
+  void test(`${thing} goes in front of the wheel from each place beside it, also when the hand turns back at once`, async () => {
+    const room = await createHeadlessRoom(0)
+    await room.rest()
+    if (thing === 'an old label') room.removeLastShelf()
+    await room.rest()
+    const { cart, wheel } = room.engine.room
+    assert.ok(wheel)
+    const player = createPlayer(room, 0)
+    const start = await player.object(thing === 'a label' ? `label ${room.model.getSnapshot().shelves[0]?.id ?? ''}` : 'old-labels')
+    assert.ok(start)
+    const at = (x: number) => room.screen(x, wheel.axle.y, 0)
+    const middle = at((cart.left + cart.right) / 2)
+    let here: { x: number; y: number } = start
+    const carry = async (to: { x: number; y: number }, steps: number) => {
+      const from = here
+      for (let step = 1; step <= steps; step++) await player.move({ x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps })
+      here = to
+    }
+    await player.move(start)
+    await player.press()
+    const half = labelSize().width / 2
+    // The depth for the wheel begins beside it. A label can stand on both sides of this place, and exactly at it.
+    for (const [side, away] of [[cart.left - half, -1], [cart.right + half, 1]] as const) for (const beside of [-1, 0, 1, 2, 3, 40]) {
+      const check = room.watch()
+      await carry(at(side + away * beside), 8)
+      await player.wait(1.5)
+      await carry(middle, 8)
+      await player.wait(1.5)
+      // The label is still on its way back to its low depth when the hand turns.
+      await carry(at(side + away * 60), 8)
+      await player.wait(0.3)
+      await carry(middle, 2)
+      await player.wait(1.5)
+      assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [], `${String(beside)} mm beside the ${away < 0 ? 'left' : 'right'} side`)
+    }
+    const back = room.watch()
+    // The label comes down to its low depth in front of the crate.
+    await carry(room.screen(room.engine.room.crate.x, 120, 0), 8)
+    await player.wait(1)
+    await carry(start, 8)
+    await player.wait(1)
+    await player.release()
+    assert.notEqual(await room.rest(), Infinity)
+    assert.deepEqual(back.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [], 'on the way back')
     await room.close()
   })
 }

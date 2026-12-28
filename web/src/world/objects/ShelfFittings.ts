@@ -9,6 +9,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { addKnob, at } from './parts.ts'
 import { addRosette, ROSETTE_MM } from './rosette.ts'
 import { HOLDER_SIDE, labelSize } from './labelForm.ts'
+import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { ShelfInstances } from './ShelfInstances.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
@@ -319,6 +320,8 @@ export class ShelfLabels implements Body {
       label.isFromHand = false
     }
     const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, isHeld && this.isLate)
+    // A label that comes back from the reader stops at its depth. If it swung past it, it would touch the crate.
+    if (label.z.target >= HAND_Z && label.z.value < label.z.target && label.z.velocity < 0) label.z.hold(label.z.target, 0)
     // With reduced motion, each spring is at its target at once, and the next one goes in the next frame.
     return isMoving || (!isHeld && (!isPlaced(label) || label.z.value !== 0 || label.holder.value !== 1))
   }
@@ -326,16 +329,18 @@ export class ShelfLabels implements Body {
   /** The depth of a label in the hand on its way to a place. The trays of a wheel stand far in front of the shelves, so the label comes out to the reader there. */
   private handDepth({ x }: Label, to: number): number {
     const half = labelSize().width / 2
-    return Math.max(HAND_Z, this.clearAt(Math.min(x.value, to) - half, Math.max(x.value, to) + half))
+    return Math.max(HAND_Z, this.clearAt(Math.min(x.value, to) - half - BESIDE_MM, Math.max(x.value, to) + half + BESIDE_MM))
   }
 
   /** A label that isn't in front of the crate and its books yet, or of the wheel, waits beside them. */
   private reachOf(label: Label, x: number): number {
     const half = labelSize().width / 2
     const { crate, cart } = this.room
-    const limits = [[crate.x - tokens['size.crate-width'] / 2 - 2 - half, HAND_Z], [cart.left - 2 - half, this.handDepth(label, x)]] as const
-    const limit = limits.find(([limit, depth]) => x > limit && label.x.value <= limit && label.z.value <= depth - CLEAR_MM)?.[0]
-    if (limit === undefined) return x
+    const beforeCrate = crate.x - tokens['size.crate-width'] / 2 - BESIDE_MM - half
+    const isBehind = (depth: number) => label.z.value <= depth - CLEAR_MM
+    const mustPassCrate = x > beforeCrate && label.x.value <= beforeCrate && isBehind(HAND_Z)
+    const limit = mustPassCrate ? beforeCrate : isBehind(this.handDepth(label, x)) ? stopBeside(cart, half, label.x.value, x) : null
+    if (limit === null) return x
     this.isLate = true
     return limit
   }

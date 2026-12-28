@@ -3,7 +3,9 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solidMarks.ts'
+import type { Room } from '../room.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
+import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
 import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Course, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
@@ -156,7 +158,7 @@ export class LabelRing implements Body {
   /** The label that the hand gave to a shelf. */
   private takenId: string | null = null
   private hand: GrabPoint | null = null
-  private readonly wheelLeft: number
+  private readonly cart: Room['cart']
   private readonly course: Course
   /** The time that the ring is without a label, in seconds. */
   private emptySeconds = 0
@@ -176,7 +178,7 @@ export class LabelRing implements Body {
     this.materials = materials
     this.motor = motor
     this.hook = hookOf(room)
-    this.wheelLeft = room.cart.left
+    this.cart = room.cart
     this.course = courseIn(room)
     const { box: { top }, z: front } = crateFront(room)
     this.free = freeBelow(room, { top, back: CRATE.back, front })
@@ -850,15 +852,17 @@ export class LabelRing implements Body {
     // The trays of a wheel stand far in front of the shelves. The label comes out to the reader beside them before it goes there.
     const half = labelSize().width / 2
     const [from, to] = [place.x + this.x.value, hand && isFree ? hand.x : place.x]
-    const depth = Math.max(HAND_Z, this.clearAt(Math.min(from, to) - half, Math.max(from, to) + half))
-    const limit = this.wheelLeft - 2 - half
-    const mustWait = from <= limit && place.z + this.z.value <= depth - CLEAR_MM
-    this.x.aim((mustWait ? Math.min(to, limit) : to) - place.x)
+    const depth = Math.max(HAND_Z, this.clearAt(Math.min(from, to) - half - BESIDE_MM, Math.max(from, to) + half + BESIDE_MM))
+    const stop = place.z + this.z.value <= depth - CLEAR_MM ? stopBeside(this.cart, half, from, to) : null
+    this.x.aim((stop ?? to) - place.x)
     this.y.aim(hand && isFree ? hand.y - place.y : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
     this.z.aim((hand && isFree) || isAside ? depth - place.z : 0)
     const isInFront = this.z.value > FREE_Z - place.z
-    return [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true) || hand !== null
+    const isMoving = [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true)
+    // The hand is fast, and the label must not swing past the place where it waits.
+    if (stop !== null && (place.x + this.x.value - stop) * (to - stop) > 0) this.x.hold(stop - place.x, 0)
+    return isMoving || hand !== null
   }
 
   /** Where the case and its things go next. Only one case is in front of the other ones, and only one thing moves in it at a time. */

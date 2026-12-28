@@ -17,10 +17,6 @@ const RING = '[data-object="old-labels"]'
 
 /** The contacts that this test found in its first runs. */
 const KNOWN = {
-  besideWheel: [
-    { debt: 'D-COLLISION-2', things: /^(labels|oldLabels) \| wheel$/, mostMm: 55 },
-    { debt: 'D-COLLISION-2', things: /^book .* \| (labels|oldLabels)$/, mostMm: 70 },
-  ],
   overCrate: [
     { debt: 'D-COLLISION-4', things: /^book .* \| oldLabels$/, mostMm: 25 },
     { debt: 'D-COLLISION-4', things: /^book .* \| paper label-editor$/, mostMm: 38 },
@@ -151,7 +147,7 @@ for (const room of ROOMS) {
       await take(page, first)
       await carryPastAll(page, first, () => hasLabel(page))
       await page.mouse.up()
-    }, knownIn(room, 'books', KNOWN.besideWheel))
+    })
     await expectSolid(page, 'a label goes to the ring', async () => {
       await page.locator(`[data-object="${await labelOf(page, REMOVED[room])}"]`).press('Enter')
       await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
@@ -175,7 +171,7 @@ for (const room of ROOMS) {
       await page.mouse.move(goal.x, goal.y, { steps: 8 })
       await page.mouse.up()
       await expect(page.locator(RING)).toHaveCount(0)
-    }, [...KNOWN.fromRing, ...knownIn(room, 'books', KNOWN.besideWheel), ...knownIn(room, 'films', KNOWN.fromRingOfFilms)])
+    }, [...KNOWN.fromRing, ...knownIn(room, 'films', KNOWN.fromRingOfFilms)])
   })
 
   test(`the duster, an index card, and the strip of the crate touch nothing on their whole way: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
