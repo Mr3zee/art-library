@@ -6,6 +6,9 @@ import type { Step } from '../catalog/review.ts'
 import type { Terms } from '../catalog/terms.ts'
 import { test } from './silent.ts'
 
+// The page has no room, so the CI needs no quarter of the pixels here. With it, the full size would be four times as wide as the window.
+test.use({ deviceScaleFactor: 1 })
+
 /** The page of the catalog, opened from the disk as a reader can do it. It has one element, whose motion is a white box that goes to the right. */
 
 const STAMP = 'aaaaaaaa, 2026-12-26 10:00 UTC'
