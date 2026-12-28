@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -24,6 +25,7 @@ import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.CatalogText
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.RecordLimits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -505,6 +507,21 @@ class CardCatalogViewModelTest {
         gate.complete(Unit)
         assertNotNull(room.state.inHand?.edition?.cover)
         assertEquals(1, api.count("createManual"))
+    }
+
+    @Test
+    fun theLimitOfTheDayHasItsOwnSentence() = runTest {
+        val room = room()
+        repeat(RecordLimits.MAX_NEW_RECORDS_PER_DAY) { server.books.createManual(ManualBookRequest("Many")) }
+        room.model.type("One more")
+        room.model.writeByHand()
+        room.model.saveManual()
+        assertEquals(ClientMessages.catalogTooManyCards(), room.state.manual?.problem?.message)
+        assertEquals("One more", room.state.manual?.texts?.get(ManualField.TITLE))
+
+        api.reject("createManual", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
+        room.model.saveManual()
+        assertEquals(ClientMessages.problemPause(), room.state.manual?.problem?.message)
     }
 
     @Test

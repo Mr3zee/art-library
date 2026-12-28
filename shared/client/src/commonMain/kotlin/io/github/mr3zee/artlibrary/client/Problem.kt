@@ -43,7 +43,8 @@ internal fun GatewayException.toProblem(): Problem {
         status == null -> Problem(ProblemKind.NO_CONNECTION, ClientMessages.problemNoConnection())
         status == 401 && error?.code != ApiErrorCode.INVALID_CREDENTIALS -> Problem(ProblemKind.SIGNED_OUT, ClientMessages.problemSignedOut())
         status == 404 -> Problem(ProblemKind.NOT_FOUND, refusal)
-        status == 429 -> Problem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.problemPause())
+        // With a reason, a limit of the account is reached, for example the one for the cards of a day. Without it, the calls came too fast.
+        status == 429 -> Problem(ProblemKind.TOO_MANY_REQUESTS, if (error?.reason == null) ClientMessages.problemPause() else refusal)
         status >= 500 -> Problem(ProblemKind.UNAVAILABLE, ClientMessages.problemUnavailable())
         else -> Problem(ProblemKind.REJECTED, refusal)
     }
