@@ -266,7 +266,7 @@ jobs:
       # The other parts still show their results.
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -316,7 +316,7 @@ jobs:
       - name: Test the room
         id: room
         working-directory: web
-        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/20
+        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/24
 
       # Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
       - name: Upload the traces of the failed tests
