@@ -1,8 +1,15 @@
+import { PlaneGeometry } from 'three'
 import { DRAW_ORDER } from '../../drawOrder.ts'
-import { buildBoards, buildCase, buildFootShades, buildRoom } from '../../objects/furniture.ts'
+import { buildBoards, buildCase, buildRoom, buildShades, SHADE } from '../../objects/furniture.ts'
+import { WALL_Z } from '../../objects/parts.ts'
+import { behind, type Room } from '../../room.ts'
 import type { FurnitureBuilders } from '../RoomDescription.ts'
 
-const FLAT = { castsShadow: false, receivesShadow: false }
+/** The plate of the bell lies on the wallpaper. */
+function bellShade(room: Room) {
+  const { x, y } = behind(room, room.bell.x, room.bell.y, WALL_Z)
+  return new PlaneGeometry(52, 82).translate(x - 2, y + 9, WALL_Z + 0.5)
+}
 
 export const furniture: FurnitureBuilders = {
   walls: (room, { wall, wainscot, floor, wood }) => {
@@ -21,12 +28,5 @@ export const furniture: FurnitureBuilders = {
   // Its base is behind the drawers.
   cabinet: (room, { wood }, tokens) => [{ geometry: buildCase(room, tokens).wood, material: wood, name: 'bookcase', order: DRAW_ORDER.bookcase }],
   boards: (room, rows, tokens) => buildBoards(room, rows, tokens).wood,
-  shades: (room, { shade, footShade }, tokens) => {
-    const { flat, ofReader, ofGuest } = buildFootShades(room, tokens)
-    return [
-      { ...FLAT, geometry: flat, material: shade },
-      { ...FLAT, geometry: ofReader, material: footShade, onlyFor: 'reader' },
-      { ...FLAT, geometry: ofGuest, material: footShade, onlyFor: 'guest' },
-    ]
-  },
+  shades: (room, materials, tokens) => [...buildShades(room, materials, tokens), { ...SHADE, geometry: bellShade(room), material: materials.footShade, of: 'bell' }],
 }

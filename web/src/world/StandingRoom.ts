@@ -7,7 +7,7 @@ import { DRAW_ORDER } from './drawOrder.ts'
 import { createFurnitureMaterials } from './materials/furnitureMaterials.ts'
 import type { Materials, SharedMaterials } from './materials/materials.ts'
 import type { PatientCompiler } from './materials/patience.ts'
-import { joinPieces } from './joinPieces.ts'
+import { drawShades, joinPieces } from './joinPieces.ts'
 import { buildHalfColumn } from './objects/column.ts'
 import type { FriendsForm } from './objects/FriendsForm.ts'
 import { roomObjectsOf } from './objects/index.ts'
@@ -18,7 +18,7 @@ import type { DeskObject } from './objects/DeskObject.ts'
 import { coarsenShadow } from './objects/plainShadow.ts'
 import type { Body, BodyParts } from './objects/RoomObject.ts'
 import { VisibleRows } from './objects/VisibleRows.ts'
-import type { Piece, RoomDescription } from './rooms/RoomDescription.ts'
+import type { Piece, RoomDescription, ShadedThing } from './rooms/RoomDescription.ts'
 import type { Room, Shape } from './room.ts'
 import type { Shelving } from './sections.ts'
 import type { Motor } from './springs.ts'
@@ -156,6 +156,14 @@ export class StandingRoom {
     ])
     const pieces = [...furniture.walls(room, materials), ...joinPieces([...furniture.shades(room, materials, tokens), ...beside])]
     this.surroundings.push(...pieces.map((piece) => this.add(piece)))
+    this.drawShades()
+  }
+
+  /** A painted shade is there exactly when its thing is. */
+  private drawShades() {
+    const { contents, objects, surroundings } = this
+    const isThere = (thing: ShadedThing) => thing === 'cabinet' || (thing === 'cart' ? contents.cart.visible : !!objects[thing]?.group.parent)
+    for (const mesh of surroundings) drawShades(mesh, isThere)
   }
 
   /**
@@ -250,6 +258,7 @@ export class StandingRoom {
     const { contents, objects, cartParts } = this
     if (contents.cart.visible === isThere) return false
     for (const part of [contents.cart, objects.sign.group, ...[objects.cartLever, objects.wheel].flatMap((body) => body?.group ?? []), ...cartParts]) part.visible = isThere
+    this.drawShades()
     return true
   }
 
@@ -264,6 +273,7 @@ export class StandingRoom {
       if (isFriend) group.removeFromParent()
       else this.group.add(group)
     }
+    this.drawShades()
   }
 
   /** Draws the pictures of the materials. The shaders must be ready. */

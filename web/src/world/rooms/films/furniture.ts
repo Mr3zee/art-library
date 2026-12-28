@@ -2,7 +2,7 @@ import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, 
 import type { Tokens } from '../../../design/schema.ts'
 import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
-import { buildFootShades, buildRoom } from '../../objects/furniture.ts'
+import { buildRoom, buildShades, SHADE } from '../../objects/furniture.ts'
 import { at, facing, lying, WALL_Z } from '../../objects/parts.ts'
 import { DRAWER_DEPTH, type CartPlan, type DrawerPlace } from '../../objects/plans.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
@@ -15,7 +15,6 @@ import { BASE, LEG_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 import { trolleyCup } from './trolleyCup.ts'
 
-const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
 /** The petrol paint on the lower part of the wall. */
 const DADO_MM = 270
@@ -318,13 +317,6 @@ export const furniture: FurnitureBuilders = {
   },
   cartBoards: buildTrolleyBoards,
   cartCarrier: buildTrolleyCarrier,
-  shades: (room, { shade, footShade }, tokens) => {
-    const { flat, ofReader, ofGuest } = buildFootShades(room, tokens, [phoneShade(room)])
-    return [
-      { ...FLAT, geometry: flat, material: shade },
-      { ...FLAT, geometry: ofReader, material: footShade, onlyFor: 'reader' },
-      { ...FLAT, geometry: ofGuest, material: footShade, onlyFor: 'guest' },
-    ]
-  },
+  shades: (room, materials, tokens) => [...buildShades(room, materials, tokens), { ...SHADE, geometry: phoneShade(room), material: materials.footShade, of: 'deskBell' }],
 }
 

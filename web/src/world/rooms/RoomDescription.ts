@@ -134,6 +134,9 @@ export interface RoomLook {
   nightLight: number
 }
 
+/** An object of the room, or a part of the furniture: the cabinet, or the trolley or the wheel of the wishlist. */
+export type ShadedThing = Role | 'cabinet' | 'cart'
+
 /** A solid part of the room that no hand moves. */
 export interface Piece {
   geometry: BufferGeometry
@@ -144,6 +147,8 @@ export interface Piece {
   order?: number
   /** The piece is there only in the own room of the reader, or only in the room of a friend. */
   onlyFor?: 'reader' | 'guest'
+  /** The piece is the painted shade of this thing. The room draws it only while the thing stands there. */
+  of?: ShadedThing
   castsShadow?: boolean
   /** The shadow comes from a coarser form of the piece, without the details that are smaller than this, in millimeters. See `coarsenShadow`. */
   shadowCell?: number
@@ -163,7 +168,7 @@ export interface FurnitureBuilders {
   cartBoards?(room: Room, rows: number, tokens: Tokens): BufferGeometry
   /** What the boards of the cart hang on. It moves with them, and it has the same origin. */
   cartCarrier?(room: Room, rows: number, tokens: Tokens): BufferGeometry
-  /** The dark places where the furniture stands on the floor, and where metal lies on the wall. */
+  /** The dark places where the furniture stands on the floor, and where metal lies on the wall. Each one names its thing, see `Piece.of`. */
   shades(room: Room, materials: Materials, tokens: Tokens): Piece[]
 }
 

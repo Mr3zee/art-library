@@ -1,10 +1,11 @@
-import type { BufferGeometry } from 'three'
+import type { BufferGeometry, Mesh } from 'three'
 import { joinGeometries } from './objects/joinGeometries.ts'
-import type { Piece } from './rooms/RoomDescription.ts'
+import type { Piece, ShadedThing } from './rooms/RoomDescription.ts'
 
 /** The points of one piece in the order in which the graphics card draws them, as in `drawRange`. */
 interface PieceRange {
   name: string
+  of: ShadedThing | undefined
   start: number
   count: number
 }
@@ -18,7 +19,7 @@ const isLike = (one: Piece, other: Piece) =>
 
 /**
  * Makes one piece from all pieces that differ only in their geometry, so the graphics card draws them in one call. The new piece has the name of the
- * first one. Use it only for pieces that are always there together.
+ * first one. Use it only for pieces that are always there together, or for shades: `drawShades` leaves out the ones without their thing.
  *
  * The reader and a guest never see the room at the same time. So a piece for both goes into the one of the reader and into the one of the guest.
  */
@@ -38,13 +39,14 @@ export function joinPieces(pieces: readonly Piece[]): Piece[] {
 
 function join(pieces: readonly Piece[]): Piece[] {
   const [first, ...others] = pieces
-  if (!first || others.length === 0) return first ? [first] : []
+  if (!first) return []
+  if (others.length === 0 && !first.of) return [first]
   const geometry = joinGeometries(pieces.map((piece) => piece.geometry))
   let start = 0
-  geometry.userData['pieces'] = pieces.map(({ name = '', geometry: { index, attributes } }): PieceRange => {
+  geometry.userData['pieces'] = pieces.map(({ name = '', of, geometry: { index, attributes } }): PieceRange => {
     const { count } = index ?? attributes['position'] ?? { count: 0 }
     start += count
-    return { name, start: start - count, count }
+    return { name, of, start: start - count, count }
   })
   return [{ ...first, geometry }]
 }
@@ -52,3 +54,22 @@ function join(pieces: readonly Piece[]): Piece[] {
 /** The parts of a joined geometry that come from the pieces with this name. It is empty for a geometry of only one piece. */
 export const rangesOf = ({ userData }: BufferGeometry, name: string): readonly PieceRange[] =>
   ((userData['pieces'] ?? []) as PieceRange[]).filter((piece) => piece.name === name)
+
+/**
+ * Draws only the shades whose thing is there, still in one call. A piece without a thing of its own is always there. It changes nothing in a
+ * geometry without shades.
+ */
+export function drawShades({ geometry }: Mesh, isThere: (thing: ShadedThing) => boolean) {
+  const { index, userData } = geometry
+  const pieces = (userData['pieces'] ?? []) as PieceRange[]
+  if (!index || !pieces.some(({ of }) => of)) return
+  const whole = (userData['wholeIndex'] ??= index.array.slice()) as typeof index.array
+  let end = 0
+  for (const { of, start, count } of pieces) {
+    if (of && !isThere(of)) continue
+    index.array.set(whole.subarray(start, start + count), end)
+    end += count
+  }
+  index.needsUpdate = true
+  geometry.setDrawRange(0, end)
+}

@@ -2,12 +2,12 @@ import {
   BoxGeometry,
   Matrix4,
   PlaneGeometry,
-  type BufferGeometry,
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import type { Materials } from '../materials/materials.ts'
+import type { Piece } from '../rooms/RoomDescription.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { AWAY_SHADE, jointAt, layBoard } from './floorBoard.ts'
-import { joinGeometries } from './joinGeometries.ts'
 import { addCounter, addLiftShaft, shaftBottom, shaftOf } from './liftForm.ts'
 import { FLOOR_MM, JOIST_MM, SHAFT, trapOpening } from './trapdoor.ts'
 import { packNormals, roundedMolding } from './roundedMolding.ts'
@@ -341,36 +341,25 @@ function addShaft(floor: SolidBuilder, room: Room) {
   if (beside.from > wide) floor.block({ x: wide - WALL_MM, y: beside.low - WALL_MM, z: back - WALL_MM, width: beside.from - wide, height: WALL_MM, depth: front - back + 2 * WALL_MM, bevel: 0.2, grain: 'x', seed: 91, tint: 0.02 })
 }
 
-/**
- * The dark places where the furniture stands on the floor, and where metal lies on the wall. A friend's room has fewer things, so there is one
- * geometry for each kind of reader, and each one is one draw call.
- *
- * @param more places of the things that only the own room has
- */
-export function buildFootShades(room: Room, tokens: Tokens, more: readonly BufferGeometry[] = []) {
-  const flat: BufferGeometry[] = []
-  const round: BufferGeometry[] = []
-  const own: BufferGeometry[] = [...more]
-  const depth = tokens['size.board-depth']
-  const lay = (geometry: BufferGeometry, x: number, z: number) => geometry.rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
-  const width = room.bookcase.right - room.bookcase.left
-  flat.push(lay(new PlaneGeometry(width + 150, 130), room.bookcase.left + width / 2, 26))
-  const { lift } = room
-  if (lift) flat.push(lay(new PlaneGeometry(lift.counter.right - lift.counter.left + 70, 130), (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26))
-  const { wheel, cart } = room
-  for (const { x, z } of wheel ? castersOf(room) : wheelsOf(room, tokens)) round.push(lay(new PlaneGeometry(58, 40), x - 3, z + 2))
+/** The dark places of the things that each room has: where they stand on the floor, and where the hook of the duster lies on the wall. */
+export function buildShades(room: Room, { shade, footShade }: Pick<Materials, 'shade' | 'footShade'>, tokens: Tokens): Piece[] {
+  const { bookcase, lift, wheel, cart, crate } = room
+  const lay = (width: number, depth: number, x: number, z: number) => new PlaneGeometry(width, depth).rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
+  const width = bookcase.right - bookcase.left
+  const shades: Piece[] = [{ ...SHADE, geometry: lay(width + 150, 130, bookcase.left + width / 2, 26), material: shade, of: 'cabinet' }]
+  if (lift) shades.push({ ...SHADE, geometry: lay(lift.counter.right - lift.counter.left + 70, 130, (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26), material: shade, of: 'lift' })
+  for (const { x, z } of wheel ? castersOf(room) : wheelsOf(room, tokens)) shades.push({ ...SHADE, geometry: lay(58, 40, x - 3, z + 2), material: footShade, of: 'cart' })
   // The trays of a wheel hang near to the floor, in front of its axle and behind it.
-  round.push(wheel ? lay(new PlaneGeometry(400, 520), cart.left + ACROSS.width / 2 - 14, wheel.axle.z) : lay(new PlaneGeometry(330, 300), (cart.left + cart.right) / 2 - 14, -depth / 2))
-  // The plate of the bell and the rosette of the hook lie on the wallpaper.
-  const bell = behind(room, room.bell.x, room.bell.y, WALL_Z)
-  round.push(new PlaneGeometry(52, 82).translate(bell.x - 2, bell.y + 9, WALL_Z + 0.5))
+  const below = wheel ? lay(400, 520, cart.left + ACROSS.width / 2 - 14, wheel.axle.z) : lay(330, 300, (cart.left + cart.right) / 2 - 14, -tokens['size.board-depth'] / 2)
+  shades.push({ ...SHADE, geometry: below, material: footShade, of: 'cart' })
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
-  own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
-  own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: joinGeometries(flat), ofReader: joinGeometries([...round, ...own]), ofGuest: joinGeometries(round) }
-  for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
-  return merged
+  shades.push({ ...SHADE, geometry: new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5), material: footShade, of: 'duster' })
+  shades.push({ ...SHADE, geometry: lay(tokens['size.crate-width'] * 1.9, 330, crate.x - 6, -14), material: footShade, of: 'crate' })
+  return shades
 }
+
+/** A painted shade throws no shadow and gets none. */
+export const SHADE = { castsShadow: false, receivesShadow: false } as const
 
 const castersOf = ({ cart }: Room) => [ACROSS.leg / 2, ACROSS.rightLeg + ACROSS.leg / 2].flatMap((x) => STAND.casters.map((z) => ({ x: cart.left + x, z })))
 

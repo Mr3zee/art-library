@@ -37,7 +37,7 @@ void test('a piece that only the reader has doesn’t take a piece for both away
 void test('a joined geometry says where each of its pieces is', () => {
   const [whole] = joinPieces([piece('column'), piece('table'), piece('column')])
   assert.ok(whole)
-  assert.deepEqual(rangesOf(whole.geometry, 'table'), [{ name: 'table', start: 36, count: 36 }])
+  assert.deepEqual(rangesOf(whole.geometry, 'table'), [{ name: 'table', of: undefined, start: 36, count: 36 }])
   assert.deepEqual(rangesOf(whole.geometry, 'column').map(({ start }) => start), [0, 72])
   assert.deepEqual(rangesOf(new BoxGeometry(), 'table'), [])
 })
