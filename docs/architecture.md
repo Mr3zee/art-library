@@ -1092,6 +1092,8 @@ right to read the repository, uses no secrets, and publishes nothing.
 - The option `--rooms` adds `--rooms` to the name of the branch, and the workflow looks at this end of the name. A manual start of the workflow has the
   input `rooms`.
 - A job that fails doesn't stop the others. The reports, the logs, and the traces of its failed tests are artifacts of the run for 7 days.
+- `tools/ci-branch.sh` is the only way to push to these branches, and only the coordinator runs it. It builds the target `refs/heads/ci/<name>` itself, prints the refspec, and
+  refuses everything else. `web/ciBranch.test.ts`, a part of `pnpm test`, tries this on a local repository.
 - `--watch` waits for the end and prints the results. `--delete NAME` removes the branch `ci/NAME`.
 - The runners have no graphics card, and their speed differs. So these tests still run on a developer's machine: the tests that measure time, the ones that
   compare pixels, the budgets of a frame in WebKit (`pnpm test:budgets`), `carried.spec.ts`, and the pictures of the catalog of the elements.

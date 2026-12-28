@@ -1,11 +1,17 @@
 #!/bin/sh
 # Runs the slow tests of a commit on GitHub: pushes it to a branch ci/NAME, which starts .github/workflows/branch.yml. See --help.
+#
+# This script is the only guard of the other branches and of the tags: don't count on a limit of the key. So it builds the target
+# itself, and it pushes exactly one refspec, <commit>:refs/heads/ci/<name>. web/ciBranch.test.ts tries all refusals on a local repository.
 set -eu
+# The ranges of letters below mean ASCII only.
+LC_ALL=C
+export LC_ALL
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 # The key is in the main checkout, also when this script runs in a worktree.
 main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
-# A deploy key that can push only to branches ci/*. Git ignores its directory. Never print, copy, or commit it.
+# The deploy key for the branches ci/*. Git ignores its directory. Use it only through this script. Never print, copy, or commit it.
 key=${CI_BRANCH_KEY:-$main/.claude/coordinator/keys/ci_ed25519}
 
 usage() {
@@ -23,6 +29,9 @@ replaced, and its run stops. Only the coordinator uses this script.
                  The same command again continues to wait for the same run.
   --delete NAME  Deletes the branch ci/NAME on GitHub. The run and its reports stay.
   --help         This text.
+
+A name has letters, numbers, ".", "_", and "-", and it isn't "main". The script prints what it pushes: one commit and one branch ci/NAME.
+It never pushes to another branch, and it never pushes a tag.
 
 It needs the deploy key for ci/*, and gh with a login. CI_BRANCH_KEY changes the path of the key.
 TEXT
@@ -51,6 +60,10 @@ elif [ -z "$what" ]; then
   usage >&2
   exit 2
 fi
+# A branch or a commit, and no refspec, option, or full name of a reference.
+case $what in
+  -* | refs/* | *..* | *[!A-Za-z0-9._/-]*) fail "\"$what\" is no name of a branch or a commit." 2 ;;
+esac
 
 cd "$root"
 if [ -n "$delete" ]; then
@@ -68,6 +81,9 @@ fi
 case $name in
   '' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) fail "\"$name\" is no name for a branch below ci/. It has a-z, A-Z, 0-9, \".\", \"_\", and \"-\", and it starts with a letter or a number." 2 ;;
 esac
+case $(echo "${name%--rooms}" | tr A-Z a-z) in
+  main | master | head) fail "\"$name\" is too near to the name of the main branch. Select another one with --name." 2 ;;
+esac
 branch=ci/$name
 ref=refs/heads/$branch
 git check-ref-format "$ref" || fail "Git doesn't allow the name $branch." 2
@@ -83,15 +99,24 @@ case $address in
   *) fail "The address of origin doesn't use SSH, so the deploy key can't work." ;;
 esac
 
-# The only place that pushes. $1 is the commit, or nothing to delete the branch.
+# Without a commit, the refspec deletes the branch.
+commit=${commit:-}
+case $commit in
+  *[!0-9a-f]*) fail "Git gave no commit ID: $commit" ;;
+esac
+if [ -z "$delete" ] && [ ${#commit} -lt 40 ]; then fail "Git gave no complete commit ID: $commit"; fi
+refspec=$commit:$ref
+
+# The only place that pushes. The refspec is explicit, and the options switch off what a Git configuration can add: tags and submodules.
 push() {
   # Only this key: not the agent of the owner, and not the keys or the open connections of the owner's SSH configuration.
   GIT_SSH_COMMAND="ssh -F /dev/null -i '$key' -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes" \
-    git push --porcelain --no-follow-tags --force origin "$1:$ref"
+    git push --porcelain --no-follow-tags --recurse-submodules=no --force origin "$refspec"
 }
 
 if [ -n "$delete" ]; then
-  push '' || fail "GitHub refused to delete $branch. Its reason is above."
+  echo "Refspec: $refspec"
+  push || fail "GitHub refused to delete $branch. Its reason is above."
   echo "Deleted $branch."
   exit 0
 fi
@@ -106,7 +131,8 @@ newest_run() {
 
 # A failure is normal here: before the first run, GitHub doesn't know the workflow.
 before=$(newest_run 2> /dev/null) || before=''
-result=$(push "$commit") || {
+echo "Refspec: $refspec"
+result=$(push) || {
   echo "$result" >&2
   fail "GitHub refused the push to $branch, or it didn't answer. Its reason is above."
 }
