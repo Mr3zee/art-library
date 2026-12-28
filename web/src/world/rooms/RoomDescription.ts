@@ -150,7 +150,7 @@ export interface Piece {
   receivesShadow?: boolean
 }
 
-/** Each builder gives new pieces. The engine puts them into the room and releases them. */
+/** Each builder gives new pieces. The engine puts them into the room and releases them. It calls the builders in any order, so none of them needs another one. */
 export interface FurnitureBuilders {
   /** The wall, its lower part, the rails, and the floor. */
   walls(room: Room, materials: Materials): Piece[]

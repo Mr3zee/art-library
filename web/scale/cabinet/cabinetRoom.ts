@@ -30,10 +30,7 @@ export function createCabinetRoom(first: RoomDescription) {
   const furniture: FurnitureBuilders = {
     ...first.furniture,
     walls: (room, materials) => keep(wallPieces(room, materials)),
-    cabinet: (room, materials) => {
-      place = { left: 0, floor: room.floor, front: CABINET_FRONT_Z }
-      return keep(cabinetPieces(place, materials))
-    },
+    cabinet: (_, materials) => keep(cabinetPieces(place, materials)),
     shades: (_, materials) => keep(cabinetShades(place, materials)),
   }
   const description: RoomDescription = {
@@ -42,6 +39,8 @@ export function createCabinetRoom(first: RoomDescription) {
     library: (view) => withoutItems(first.library(view)),
     layout: (shape, tokens) => {
       const room = first.layout(shape, tokens)
+      // Each builder needs the place, and the room can build the shades before the cabinet.
+      place = { left: 0, floor: room.floor, front: CABINET_FRONT_Z }
       return { ...room, width: FRAME.width, height: FRAME.height, lamp: { x: FRAME.lamp, top: FRAME.height + 150, rim: FRAME.height - 74 } }
     },
     look: {

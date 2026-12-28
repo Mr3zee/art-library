@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
-import { findProblems, lift, NIGHTLY, objectOf, open, openWithoutScene, places, pointOf, rest, test, WINDOWS } from './room.ts'
+import type { Mesh, Object3D } from 'three'
+import { findProblems, lift, NIGHTLY, objectOf, open, openWithoutScene, places, pointOf, rest, START_LIMIT, test, WINDOWS } from './room.ts'
 
 test('the text of the open book is on its pages at each size of the window', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
@@ -154,6 +155,53 @@ test('a book in the hand goes back when the graphics card stops', { tag: NIGHTLY
   await rest(page)
   expect(await places(page)).toEqual(before)
 })
+
+for (const [name, url] of [['books', '/?books=300'], ['films', '/?room=films&books=300']] as const) {
+  test(`the furniture makes the floor dark where it stands, ${name}`, async ({ page }) => {
+    await page.goto(url)
+    await page.waitForFunction(() => 'room' in window, null, { timeout: START_LIMIT })
+    await rest(page)
+    // The edge of the light of the lamp goes over the floor. So each place is compared with itself without the shades, and not with the open floor.
+    const shares = await page.evaluate(() => {
+      const { engine } = window.room
+      const { room: { floor, bookcase, cart }, materials, rig: { camera } } = engine
+      engine.setQuality({ pixelRatio: 1, shadowSize: 2048, shadowEvery: 1, lightEvery: 1 }, 1)
+      const shades: Object3D[] = []
+      engine.root.traverse((object: Object3D & Partial<Pick<Mesh, 'material'>>) => {
+        if (object.visible && (object.material === materials.shade || object.material === materials.footShade)) shades.push(object)
+      })
+      /** The brightness of the floor along a line from the wall to the reader. */
+      const readFloor = (x: number) => {
+        camera.fov = 24
+        camera.position.set(x - 60, floor + 330, 1900)
+        camera.lookAt(x, floor + 60, 0)
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+        const picture = engine.takePicture().read()
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = engine.renderer.getContext()
+        return Array.from({ length: 24 }, (_, step) => {
+          const row = Array.from({ length: 21 }, (_, column) => {
+            const at = camera.position.clone().set(x + (column - 10) * 6, floor, -120 + step * 10).project(camera)
+            const pixel = (Math.floor(((at.y + 1) / 2) * height) * width + Math.floor(((at.x + 1) / 2) * width)) * 4
+            return (picture[pixel] ?? 0) * 0.299 + (picture[pixel + 1] ?? 0) * 0.587 + (picture[pixel + 2] ?? 0) * 0.114
+          })
+          return row.reduce((sum, value) => sum + value, 0) / row.length
+        })
+      }
+      const darkest = (x: number) => {
+        const shaded = readFloor(x)
+        for (const shade of shades) shade.visible = false
+        const plain = readFloor(x)
+        for (const shade of shades) shade.visible = true
+        return Math.min(...shaded.map((value, index) => value / (plain[index] ?? 0)))
+      }
+      return { bookcase: darkest(bookcase.left + (bookcase.right - bookcase.left) * 0.3), cart: darkest((cart.left + cart.right) / 2) }
+    })
+    // The bookcase has 0.69, and the wheel and the trolley have less than 0.6. A floor without the shades has 1.
+    expect(shares.bookcase, 'the bookcase').toBeLessThan(0.8)
+    expect(shares.cart, 'the wheel or the trolley').toBeLessThan(0.7)
+  })
+}
 
 test('the duster is one drawing with few triangles, and its feathers follow its motion', async ({ page }) => {
   await open(page, 0)
