@@ -274,8 +274,8 @@ The wheel, the crank, the pointer, the sign, the long pile, the far jump, the wi
   the edge, and a refused thing.
 - **Collisions:** a full turn with the largest books; a book on its way to a tray; the hand beside the wheel; the crate with books that go out to the front; the duster and the label ring behind it.
 - **Budgets:** `places`, `budgets` with a turn and a far jump, and the lamp.
-- **Catalog:** `books-wheel` in place of `books-cart`, with the states "Empty", "With two books", "Full", and "With the largest books", and the motions "One tray further", "One tray back", "The crank is held", "A far jump",
-  "A book waits at the edge", "A book gets another place", "A book goes to a shelf", and "A new book comes". `books-wheel-crank` in place of `books-cart-lever`. `books-cart-sign` gets its new form, and `books-lamp` new pictures.
+- **Catalog:** the elements of the cart and of its lever left the catalog on 28 December, and the wheel brings its own. `books-wheel` has the states "Empty", "With two books", "Full", and "With the largest books", and the motions "One tray further", "One tray back", "The crank is held", "A far jump",
+  "A book waits at the edge", "A book gets another place", "A book goes to a shelf", and "A new book comes". `books-wheel-crank` is the crank. `books-cart-sign` gets its new form, and `books-lamp` new pictures.
 
 ### Step 3: The wheel of the film room
 

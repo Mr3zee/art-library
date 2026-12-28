@@ -384,7 +384,7 @@ With the first list or import of films, see [question 5](#8-questions-for-the-st
 - **Unit tests:** the plan with ten cans, and with the longest case beside one bundle.
 - **Browser, three engines:** `delivery` in the film room, `filmCatalog`, `films`, `series`.
 - **Budgets:** `filmRoom` with the card, and the frame of the lamp with the trolley.
-- **Catalog:** `films-trolley`, `films-trolley-strap`.
+- **Catalog:** `films-delivery-trolley`, `films-delivery-trolley-strap`. `films-trolley` was the trolley of the wishlist, which left the catalog on 28 December, and a new element needs a new ID.
 
 Each step also updates the texts, the documents, the site, and `docs/visual-audit.md`.
 

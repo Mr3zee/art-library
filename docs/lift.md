@@ -246,8 +246,8 @@ sizes from the room.
 - **Collisions:** `collisions` with the lift, and new cases: a book in the hand over the counter; a sixth drawer that opens beside it; a door of a bay during a rise.
 - **Budgets:** `places` (below 150 at rest) and `budgets` with the motions "a new book" and "the lamp".
 - **Catalog:** an element `books-lift` with the states "Shut", "Open and empty", "With the largest book", and "With the thinnest book", and the motions "A new book comes up", "Three
-  books come up", and "It shuts". All start with the pointer. `books-drawers` and `books-cart` have a motion with a drawer that changes: "A new book comes from the
-  drawer".
+  books come up", and "It shuts". All start with the pointer. The way to the cart is a part of the first
+  two motions. The cart's own element left the catalog on 28 December, and the reading wheel brings its own.
 
 ### Step 2: The lift of the film room
 
