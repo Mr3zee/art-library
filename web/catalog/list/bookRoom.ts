@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, setRow, stopsOnLift, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
+import { chooseShelf, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, setRow, stopsOnLift, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, Step, WorldElement } from '../types.ts'
@@ -109,7 +109,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels'], play: async (page, step) => {
       const [from, to] = [await objectOf(page, await label(page, 'Classics')), await objectOf(page, await label(page, 'Other worlds'))]
       await drag(page, step, from, to)
-    } }],
+    } }, { name: 'Goes in front of the counter', how: 'Drag the label over the counter of the lift, down in front of it, and back.', parts: ['objects.labels', ...LIFT], play: pastCounter((page) => label(page, 'Classics')) }],
   },
   {
     ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'wall',
@@ -135,6 +135,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
     motions: [
       { name: 'A new book comes up', how: 'Find a book with a card of a drawer, and press "On the wishlist wheel".', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], atNight: true, before: found(TALLEST_BOOK), play: word(ON_CART, '.catalog-card') },
+      { name: 'A book from another device comes up', how: 'Put a book on the wishlist on another device, and come back to this page.', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], play: fromElsewhere(NEW_BOOK) },
       { name: 'Three books come up', how: 'Add three books, one after the other, before the first one is on the wheel.', parts: [...LIFT, ...WHEEL], fit: ['objects.lift', 'objects.wheel'], itemsOf: ['cart'], play: async (page, step) => {
         for (const isbn of [NEW_BOOK, TALLEST_BOOK, THINNEST_BOOK]) {
           const field = page.locator('.catalog-card').getByRole('textbox', { name: 'ISBN, title, or author' }).first()

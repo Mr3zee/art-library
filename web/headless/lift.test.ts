@@ -75,6 +75,10 @@ const shelfOf = (room: HeadlessRoom, name: string) => {
 for (const [name, create, add] of [
   ['book', (change: ChangeRoom) => createHeadlessRoom(0, 0, change), (room: HeadlessRoom) => room.addBook('9780142410370', null)],
   ['film', (change: ChangeRoom) => createFilmRoom(0, 0, change), (room: HeadlessRoom) => room.addFilm('Fog over the Long Pier', 0, null)],
+  ['book from another device', (change: ChangeRoom) => createHeadlessRoom(0, 0, change), async (room: HeadlessRoom) => {
+    await room.addElsewhere(['9780142410370'], null)
+    return true
+  }],
 ] as const) void test(`the first ${name} of an empty library comes up with the lift too`, async () => {
   let old: Set<string> | null = null
   // The library shows only the things that aren't in it at the start.
@@ -337,6 +341,86 @@ for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', creat
   assert.deepEqual(check.stop().collisions, [])
   await room.close()
 })
+
+void test('one thing or a few from another device come up with the lift, and many come from the front', async () => {
+  const room = await createHeadlessRoom(300)
+  await room.rest()
+  const shelf = shelfOf(room, 'Shelf 3')
+  let first = 0
+  for (const [count, lifted] of [[1, 1], [3, 3], [4, 0]] as const) {
+    const check = room.watch()
+    const before = room.engine.field.places.length
+    await room.addElsewhere(Array.from({ length: count }, () => isbnOf(400 + first++)), shelf)
+    const ride = await follow(room)
+    assert.equal(room.engine.field.places.length, before + count)
+    assert.deepEqual([ride.lifted, ride.loads.size, ride.wasOpen], [lifted, lifted, lifted > 0], `${String(count)} books`)
+    assert.ok(liftOf(room).run.isShut)
+    assert.deepEqual(check.stop().collisions, [], `${String(count)} books`)
+  }
+  await room.close()
+})
+
+void test('a thing from another device waits for the open book and for the card', async () => {
+  const room = await createHeadlessRoom(300)
+  await room.rest()
+  const shelf = shelfOf(room, 'Shelf 3')
+  const player = createPlayer(room, 300)
+  const point = await player.book(0.4)
+  assert.ok(point)
+  await player.move(point)
+  await player.press()
+  await player.release()
+  await room.rest()
+  assert.ok(room.isReading)
+  const check = room.watch()
+  await room.addElsewhere([isbnOf(420)], shelf)
+  await room.run(8)
+  assert.ok(liftOf(room).run.isShut, 'The lift stays shut while a book is open.')
+  assert.equal(newBooks(room).length, 0)
+  assert.ok(!room.engine.motor.isMoving, 'The room rests while the thing waits.')
+  await player.escape()
+  assert.equal((await follow(room)).lifted, 1)
+  await room.addList([], shelf)
+  await room.addElsewhere([isbnOf(421)], null)
+  await room.run(8)
+  assert.ok(liftOf(room).run.isShut, 'The lift stays shut while a card is out.')
+  await player.escape()
+  assert.equal((await follow(room)).lifted, 1)
+  assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})
+
+// The counter is under the last bay, and a label from the hand comes to its board in front of it.
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) {
+  void test(`a label and an old label arrive on every board above the counter, in the room of the ${name}`, async () => {
+    const room = await createRoom(0)
+    await room.rest()
+    const player = createPlayer(room, 0)
+    const { bays, opening, row, visibleRows } = room.engine.room
+    const bay = bays.at(-1)
+    assert.ok(bay)
+    for (let board = 0; board < visibleRows; board++) for (const isOld of [false, true]) {
+      const title = `${isOld ? 'an old label' : 'a label'} on board ${String(board)}`
+      if (isOld) {
+        room.removeLastShelf()
+        assert.notEqual(await room.rest(), Infinity, 'the label goes to the ring')
+      }
+      const count = room.model.getSnapshot().shelves.length
+      const start = await player.object(isOld ? 'old-labels' : `label ${room.model.getSnapshot().shelves[0]?.id ?? ''}`)
+      assert.ok(start, title)
+      const goal = room.screen((bay.left + bay.right) / 2, opening.top - (board + 0.5) * row, 0)
+      await player.move(start)
+      await player.press()
+      for (let step = 1; step <= 8; step++) await player.move({ x: start.x + ((goal.x - start.x) * step) / 8, y: start.y + ((goal.y - start.y) * step) / 8 })
+      // The old label leaves its case first.
+      await player.wait(isOld ? 2.6 : 0.6)
+      await player.release()
+      assert.notEqual(await room.rest(), Infinity, title)
+      assert.equal(room.model.getSnapshot().shelves.length, count + Number(isOld), title)
+    }
+    await room.close()
+  })
+}
 
 void test('a thing in the first lane passes in front of the counter and its crank, in both rooms', async () => {
   for (const createRoom of [createHeadlessRoom, createFilmRoom]) {

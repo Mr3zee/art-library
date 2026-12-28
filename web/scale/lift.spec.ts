@@ -256,6 +256,29 @@ test('a book from the lift can go into the crate', async ({ page }) => {
   expect(ride.carried).toEqual(['Matilda'])
 })
 
+for (const [room, title, thing] of [['books', 'Matilda', MATILDA], ['films', 'Tin Harbor', 'Tin Harbor']] as const) {
+  test(`a new thing from another device comes up with the lift in the room of the ${room}, and it waits while another thing is open`, async ({ page }) => {
+    await page.goto(`/?room=${room}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    const isShut = () => page.evaluate(() => window.room.engine.objects.lift.run.isShut)
+    const awayId = () => page.evaluate(() => window.room.engine.pulled.awayId)
+    const there = await watch(page)
+    await page.locator('.mirror [data-item]').first().press('Enter')
+    await expect.poll(awayId).not.toBeNull()
+    await rest(page)
+    await page.evaluate((thing) => window.room.addElsewhere(thing), thing)
+    await expect(item(page, title)).toBeAttached()
+    // A thing that waits counts as a motion for "rest", but the room draws no frames for it.
+    await expect.poll(() => page.evaluate(() => window.room.engine.motor.isMoving)).toBe(false)
+    expect(await isShut(), 'the lift waits while a thing is open').toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(isShut).toBe(false)
+    await rest(page)
+    expect(await there()).toMatchObject({ contacts: [], carried: [title], sizes: [1, 1], isShut: true })
+  })
+}
+
 test('with calm motion, the new book is at its place and the lift stays shut', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, 0)

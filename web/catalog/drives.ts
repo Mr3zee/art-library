@@ -174,6 +174,40 @@ export async function pull(page: Page, step: Step, name: string, way: Point, fra
   await drag(page, step, from, { x: from.x + way.x, y: from.y + way.y }, frames)
 }
 
+/** Another device puts a thing on the wishlist, and the page asks for the library again. The timers of the page move only with the steps. */
+export const fromElsewhere = (thing: string) => async (page: Page, step: Step) => {
+  const progress = { isAdded: false }
+  const added = page.evaluate((thing) => window.room.addElsewhere(thing), thing).then(() => { progress.isAdded = true })
+  for (let waits = 0; waits < 60 && !progress.isAdded; waits++) await step(5)
+  await added
+  for (let waits = 0; waits < 60 && !(await page.evaluate(() => window.room.isMoving)); waits++) await step(5)
+}
+
+/** Carries a label over the counter of the lift, down in front of it, and back to its place. */
+export const pastCounter = (name: string | ((page: Page) => Promise<string>)) => async (page: Page, step: Step) => {
+  const start = await objectOf(page, typeof name === 'string' ? name : await name(page))
+  const [above, low] = await page.evaluate(() => {
+    const { engine } = window.room
+    const { left, right, top, front } = engine.room.lift.counter
+    return [top + 90, top / 2].map((y) => {
+      const { x, y: down } = engine.project((left + right) / 2, y, front)
+      return { x, y: down }
+    })
+  })
+  if (!above || !low) throw new Error('The room has no counter.')
+  await page.mouse.move(start.x, start.y)
+  await step(4)
+  await page.mouse.down()
+  await glide(page, step, start, above)
+  // An old label leaves its case first, which takes 2 s.
+  await step(150)
+  await glide(page, step, above, low, 10)
+  await step(40)
+  await glide(page, step, low, start)
+  await step(10)
+  await page.mouse.up()
+}
+
 export const overCrate = (page: Page) => page.evaluate(() => {
   const { engine } = window.room
   const { x, y } = engine.project(engine.room.crate.x, engine.room.floor + 150, 0)

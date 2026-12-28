@@ -15,6 +15,8 @@ import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
@@ -144,6 +146,20 @@ fun failNextEntry(gateway: JsGateway, status: Int?, code: String?) {
 @JsExport
 fun endSession(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.endSession()
+}
+
+/**
+ * The user puts a new thing on the wishlist of the room of [gateway] on another device. The app finds it with its next request. Only a gateway of
+ * [createInMemoryGateway] can do it.
+ *
+ * @param name the ISBN of a book, or the title of a film
+ */
+@OptIn(DelicateCoroutinesApi::class)
+@JsExport
+fun addElsewhere(gateway: JsGateway, name: String): Promise<Unit> = GlobalScope.promise {
+    val memory = checkNotNull(gateway.api as? InMemoryGateway) { "Only the demo has another device." }
+    val recordId = if (gateway.wing == Wing.BOOKS) memory.books.lookup(name).id else memory.records.createManual(ManualRecordRequest(name, details = RecordDetails.Film())).id
+    memory.library(gateway.wing).addItem(recordId, ItemTarget(ItemPlace.Cart, 0))
 }
 
 /** The next lookup or search fails as if the book sources didn't answer. Only a gateway of [createInMemoryGateway] can do it. */

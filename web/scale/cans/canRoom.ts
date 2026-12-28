@@ -92,7 +92,11 @@ export function createCanRoom(first: RoomDescription) {
   const ownsCans = first.items.opensAs === 'film'
   const items: ItemKind = ownsCans
     ? { ...first.items, create: (parts) => { const all = first.items.create(parts); prepare(all.field); return all } }
-    : createCans(prepare)
+    : createCans((field) => {
+      prepare(field)
+      // A can that has space again is new for the field, and the platform of the books has no groove for it. So it comes from the front.
+      field.useLift = () => undefined
+    })
 
   let room: Room
   const { furniture } = first

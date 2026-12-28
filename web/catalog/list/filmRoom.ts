@@ -1,4 +1,4 @@
-import { clicked, drag, failing, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
+import { clicked, drag, failing, fromElsewhere, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pastCounter, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -91,6 +91,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ],
     motions: [
       { name: 'A new can comes up', how: 'Write the card of a film at the orange drawer, and press "On the wishlist trolley".', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: written(), play: toTrolley },
+      { name: 'A can from another device comes up', how: 'Put a film on the wishlist on another device, and come back to this page.', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], play: fromElsewhere(NEW_FILM) },
       { name: 'The longest case goes to a shelf', how: 'Write the card of a series with 20 seasons, and choose a shelf.', parts: [...LIFT, 'piece:bookcase boards'], itemsOf: ['bookcase'], before: inTurn(written(20), word('On a shelf, not watched', NEW_CARD), (page) => page.locator(FIRST_SHELF).first().waitFor()), play: (page) => page.locator(FIRST_SHELF).first().click() },
     ],
   },
@@ -130,7 +131,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-old-labels', name: 'Ring with old tapes', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts', 'world/objects/ringPlan.ts', 'world/objects/caseForm.ts', 'world/objects/caseMoves.ts', 'world/objects/tagRing.ts'], url: ROOM, parts: ['objects.oldLabels'], ground: 'wall',
-    states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
+    states: [{ name: 'With one old label', go: removeShelf('Long evenings') }],
+    motions: [{ name: 'An old label goes in front of the counter', how: 'Drag the old label over the counter of the lift, down in front of it, and back.', parts: ['objects.oldLabels', ...LIFT], before: removeShelf('Long evenings'), play: pastCounter('old-labels') }],
   },
   {
     ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], fit: ['objects.waySign.signs.0.face'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],

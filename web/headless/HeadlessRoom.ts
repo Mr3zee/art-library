@@ -116,6 +116,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   const none = () => undefined
   /** The reader is at the front desk. */
   let isAtDesk = false
+  /** Another device changes the library, and this room doesn't know it yet. */
+  let isElsewhere = false
   /** The reader signed out. */
   let isOut = false
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
@@ -165,7 +167,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   }
   const render = () => {
     // Nothing of the library changes for a reader who is away.
-    if (isOut) return
+    if (isOut || isElsewhere) return
     const view = model.getSnapshot()
     state = {
       engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
@@ -281,6 +283,15 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       if (rowId === null) catalogModel.placeOnCart()
       else catalogModel.placeOnShelf(rowId)
       return true
+    },
+    /** Another device puts new books into the library, and this room gets them in one change. @param rowId a shelf, or `null` for the cart */
+    addElsewhere: async (isbns: readonly string[], rowId: string | null) => {
+      const other = createCardCatalogViewModel(library, 'DAY_FIRST')
+      other.addList(isbns.join('\n'), rowId ?? model.getSnapshot().cart.id)
+      isElsewhere = true
+      while (other.getSnapshot().list?.isRunning) await advance(20)
+      isElsewhere = false
+      hasNews = true
     },
     /** Puts a new film, or a series with this number of seasons, into the hand of the reader of a card by hand. @param rowId a shelf, or `null` for the trolley */
     addFilm: async (title: string, seasons: number, rowId: string | null) => {

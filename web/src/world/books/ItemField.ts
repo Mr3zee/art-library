@@ -107,6 +107,8 @@ export interface BookOnTrap {
 export interface Lift {
   readonly run: LiftRun
   readonly place: LiftPlace
+  /** Where a new thing comes up. */
+  readonly space: DrawerSpace
   /** The part of the front that the open flaps need. */
   readonly region: Region
   /** Something changed that the lift waits for. */
@@ -121,6 +123,8 @@ interface NewBook {
   since: number
 }
 
+/** So many new things of another device come up with the lift. More of them come from the front together. */
+const MOST_WITH_LIFT = 3
 /** The air between the counter and a thing that goes over it to the reader. */
 const OVER_COUNTER_MM = 3
 /** While nobody sees the room, the texts take their part of a motion of this length, and then the page has a pause. */
@@ -303,7 +307,7 @@ export class ItemField {
     this.dustedAt = dustedAt
     this.kept = kept
     // The first thing of an empty library comes from the catalog as each later one. A library that the room didn't show yet has only old things.
-    const isFirst = !this.hasBooks && !(this.hasLibrary && (this.expected || this.listDrawer))
+    const isFirst = !this.hasBooks && !(this.hasLibrary && (this.expected || this.listDrawer || this.isFew(boards)))
     this.hasLibrary = true
     const before = this.boards.set(boards, racks)
     this.hasBooks ||= this.boards.size > 0
@@ -692,11 +696,11 @@ export class ItemField {
       }
     }
     for (const row of rows.values()) isGroup ||= stayers(row.sort((a, b) => a.to - b.to).map(({ from }) => from)).size < row.length
+    for (const [place, source] of this.sourcesOf(places.values(), (itemId) => this.boards.of(itemId) !== undefined)) if (!source && this.boards.isInView(place)) isGroup = hasArrivals = true
     for (const [itemId, place] of places) {
       if (this.queue.has(itemId)) continue
       const old = this.actors.has(itemId) ? undefined : this.boards.of(itemId)
       if (old && !isSamePlace(old, place) && this.boards.isInView(place)) isGroup = true
-      if (!old && !this.actors.has(itemId) && !this.drawerOf(place.book) && this.boards.isInView(place)) isGroup = hasArrivals = true
     }
     // The hand takes a book only in the view, and a book from the hand lands only there. So these places are the first ones.
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
@@ -904,31 +908,39 @@ export class ItemField {
     return wanted
   }
 
-  /** The drawer that a new book comes from, or `null` when it comes from the front. */
-  private drawerOf(book: BookView): { drawer: DrawerSpace; isSingle: boolean } | null {
-    const { expected, listDrawer } = this
-    // The book in the drawer has no ID of an item yet, but each edition has its own look.
-    if (expected?.book.title === book.title && expected.book.variation === book.variation) return { drawer: expected.drawer, isSingle: true }
-    return listDrawer && { drawer: listDrawer, isSingle: false }
+  /** The book from the index card. It has no ID of an item yet, but each edition has its own look. */
+  private isExpected(book: BookView): boolean {
+    return this.expected?.book.title === book.title && this.expected.book.variation === book.variation
+  }
+
+  /** The whole library has so few things that they come up with the lift. */
+  private isFew(boards: Arrangement['boards']): boolean {
+    const owners = new Set(AREAS.flatMap((area) => boards[area].flat().map(({ book }) => book.ownerId)))
+    return !this.isGrowing && owners.size > 0 && owners.size <= MOST_WITH_LIFT
+  }
+
+  /** @returns the things that weren't in the library before, with the drawer or the lift that they come from. The ones without one come from the front */
+  private sourcesOf(places: Iterable<Place>, wasThere: (itemId: string) => boolean): Map<Place, { drawer: DrawerSpace; isMany: boolean } | null> {
+    const { expected, listDrawer, counterLift } = this
+    const added = [...places].filter(({ book: { itemId } }) => !wasThere(itemId) && !this.actors.has(itemId) && !this.queue.has(itemId))
+    // The cases of one series are one thing.
+    const others = new Set(added.filter(({ book }) => !this.isExpected(book)).map(({ book }) => book.ownerId))
+    // The library of a friend comes in parts, and its last part can be small.
+    const lift = counterLift && this.hasBooks && !this.isGrowing && others.size <= MOST_WITH_LIFT ? { drawer: counterLift.space, isMany: false } : null
+    const list = listDrawer && { drawer: listDrawer, isMany: true }
+    return new Map(added.map((place) => [place, expected && this.isExpected(place.book) ? { drawer: expected.drawer, isMany: false } : list ?? lift]))
   }
 
   private takeOut(before: ReadonlyMap<string, Place>) {
-    const { expected, listDrawer } = this
-    if (!expected && !listDrawer) return
-    let hasExpected = false
-    for (const place of this.boards.all) {
-      const { itemId } = place.book
-      if (before.has(itemId) || this.actors.has(itemId) || this.queue.has(itemId)) continue
-      const source = this.drawerOf(place.book)
+    const sources = this.sourcesOf(this.boards.all, (itemId) => before.has(itemId))
+    // A long series has two cases, and both come up.
+    if ([...sources.keys()].some(({ book }) => this.isExpected(book))) this.expected = null
+    for (const [place, source] of sources) {
       if (!source) continue
-      const { drawer, isSingle } = source
-      hasExpected ||= isSingle
-      this.queue.set(itemId, { place, drawer, isMany: !isSingle, since: performance.now() })
-      if (!drawer.platform) this.materials.book.uDrawer.value = drawer.bottom
+      this.queue.set(place.book.itemId, { place, ...source, since: performance.now() })
+      if (!source.drawer.platform) this.materials.book.uDrawer.value = source.drawer.bottom
       this.covers.request(place.book, true)
     }
-    // A long series has two cases, and both come up.
-    if (hasExpected) this.expected = null
     if (this.queue.size === 0) return
     this.hadBooksInDrawer = true
     this.motor.start(this.step)

@@ -1,6 +1,6 @@
 # The lift for new things
 
-Status: steps 1 and 2, the lifts of the book room and of the film room, are built. Step 3 is a plan. It follows P-221 and P-228: a new book, can, or case comes into the room at its full size, through a lift in a low
+Status: all three steps are built. The plan follows P-221 and P-228: a new book, can, or case comes into the room at its full size, through a lift in a low
 counter of the card catalog.
 
 - Sections 1 and 2 are for the stakeholder, with the [questions](#7-questions-for-the-stakeholder).
@@ -265,9 +265,17 @@ The counter with the slats, the flaps, cans, cases, and folded cases, and the wa
 - **Budgets:** `filmRoom` (at most 160 at rest) and the frames of the lamp.
 - **Catalog:** an element `films-lift` with a can, a case of one season, the longest case, and a folded case. New pictures of `films-cabinet`.
 
-### Step 3: Things that another device or a friend's room added
+### Step 3: Things that another device added
 
-Only with option A of [question 5](#7-questions-for-the-stakeholder). These things come through the lift in both rooms, and the first load of the library stays as it is.
+These things come through the lift in both rooms (option A of [question 5](#7-questions-for-the-stakeholder)).
+
+| What the room finds in its library | How it comes |
+|---|---|
+| Up to 3 new things in one change (`MOST_WITH_LIFT` in `ItemField.ts`) | With the lift, one after the other. The shelves go to the place of each one. |
+| More than 3 new things in one change | From the front into their places, all together |
+| The first load of a library, and the room of a friend | They stand at their places |
+
+The lift waits while a thing is open, while a card is out, and while something moves in front of the shelves. The room learns of the change as before, see "The room and the gateway" in `docs/architecture.md`.
 
 - **Tests:** a thing from another device while the reader does nothing, while a book is open, and while a card is out.
 - **Catalog:** one more motion of each lift.
