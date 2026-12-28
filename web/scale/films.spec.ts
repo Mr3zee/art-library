@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView } from 'art-library-client'
 import { BAND, LIP_MM } from '../src/world/films/canForm.ts'
+import { FILM_WHEEL, trayAt } from '../src/world/objects/wheelPlan.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
@@ -131,16 +132,20 @@ test('the cans stand in the groove of their boards, and their thickness fills th
     const { field } = window.room.engine
     return field.visible.filter(({ mode }) => mode === 'shelf').map(({ place, pose }) => {
       const { thickness, height, depth } = field.kind.sizeOf(place.book)
-      return { isCan: !place.book.case, row: `${place.area} ${String(place.board)}`, minutes: place.book.runtimeMinutes, x: place.x, thickness, height, middle: pose.z - depth / 2, foot: pose.y - field.floorOf(place), lean: pose.lean }
+      return { isCan: !place.book.case, isOnWheel: place.area === 'cart', row: `${place.area} ${String(place.board)}`, minutes: place.book.runtimeMinutes, x: place.x, thickness, height, middle: pose.z - depth / 2, foot: pose.y - field.floorOf(place), lean: pose.lean }
     })
   })
   const cans = items.filter(({ isCan }) => isCan)
   expect(cans.length).toBeGreaterThan(40)
-  for (const { minutes, thickness, height, middle, foot, lean } of cans) {
+  expect(cans.some(({ isOnWheel }) => isOnWheel)).toBe(true)
+  // At rest, the two trays in front have the same distance to the shelves.
+  const tray = trayAt(FILM_WHEEL, 0, 0).z
+  for (const { minutes, thickness, height, middle, foot, lean, isOnWheel } of cans) {
     expect(thickness).toBe(minutes === null || minutes === undefined ? 33 : minutes < 90 ? 30 : minutes <= 135 ? 33 : 40)
     expect(height).toBe(184)
     expect(foot).toBeCloseTo(-3, 1)
-    expect(Math.abs(middle + 98)).toBeLessThan(0.7)
+    // The groove is 98 mm behind the front edge of the board.
+    expect(Math.abs(middle + 98 - (isOnWheel ? tray : 0))).toBeLessThan(0.7)
     expect(lean).toBe(0)
   }
   expect(new Set(cans.map(({ thickness }) => thickness)).size).toBe(3)
