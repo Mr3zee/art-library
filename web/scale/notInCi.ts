@@ -64,6 +64,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
       'a small motion draws only a small part of the picture', 'the pen draws no frame of the room', 'the kept picture notices the pictures that go directly to the graphics card',
       'the feathers look as if each pixel had its own light', 'the light of the lamp and the size of the window draw a new picture',
       'no book shows above the bookcase while the shelves move', 'the frames of the way are complete', 'the way starts with the picture', 'a hidden book has no sign on its', 'the open private note covers the bookplate', 'the open book with its bookplate draws no frame', 'a hidden film has no sign on its tape', 'the open private note covers the label of a film', 'the open can with its label draws no frame',
+      'the holes on the card of a season look the same on the moving card',
     ],
   },
   {
