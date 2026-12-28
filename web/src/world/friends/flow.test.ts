@@ -2,13 +2,20 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AT_HOME, cardArrived, close, closeFor, comeHome, open, settle, type Flow, type FlowFacts } from './flow.ts'
 
-const FACTS: FlowFacts = { isAway: false, isRead: true, isScriptLost: false }
+const FACTS: FlowFacts = { isAway: false, isItemOut: false, isRead: true, isScriptLost: false }
 const opened = (at?: Parameters<typeof open>[1]): Flow => settle(open(AT_HOME, at), FACTS)
 
 void test('the object waits for the friends before it opens', () => {
   const waiting = settle(open(AT_HOME), { ...FACTS, isRead: false })
   assert.equal(waiting.phase, 'none')
   assert.equal(settle(waiting, FACTS).phase, 'open')
+})
+
+void test('the object doesn\'t come over an open item, also when the reader wanted it before the item', () => {
+  const waiting = settle(open(AT_HOME, { arriving: 'ada' }), { ...FACTS, isRead: false })
+  const covered = settle(waiting, { ...FACTS, isItemOut: true })
+  assert.deepEqual(covered, AT_HOME)
+  assert.equal(settle(covered, FACTS).phase, 'none')
 })
 
 void test('an open object stays open while the friends load again', () => {

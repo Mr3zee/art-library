@@ -18,6 +18,7 @@ interface FriendsParts {
   hasScene: boolean
   /** The session ended, or a visit goes on. */
   isAway: boolean
+  isItemOut: boolean
   /** The open book, the cards, and the labels go back first. */
   clearRoom: () => void
   /** Gives the focus to the object in the render that closes it. */
@@ -26,13 +27,13 @@ interface FriendsParts {
 }
 
 /** The friends of the reader, and the object of the room that has them: where it is, and what comes after it. It doesn't know what the object looks like. */
-export function useFriends({ papers, hasScene, isAway, clearRoom, giveBack, visit }: FriendsParts): FriendsState {
+export function useFriends({ papers, hasScene, isAway, isItemOut, clearRoom, giveBack, visit }: FriendsParts): FriendsState {
   const [friends, friendsModel] = useViewModel(createFriends)
   const [invites, invitesModel] = useViewModel(createInvites)
   const [sharing, sharingModel] = useViewModel(createSharing)
   const [before, setFlow] = useState<Flow>(AT_HOME)
   const isScriptLost = useLateScript(papers).phase === 'failed'
-  const flow = settle(before, { isAway, isRead: friends.isLoaded && (sharing.isLoaded || !!sharing.failure), isScriptLost })
+  const flow = settle(before, { isAway, isItemOut, isRead: friends.isLoaded && (sharing.isLoaded || !!sharing.failure), isScriptLost })
   if (flow !== before) setFlow(flow)
   const { isWanted, phase, arriving, isAtSharing } = flow
   const isClasped = !friends.isLoaded && !!friends.failure
@@ -50,6 +51,7 @@ export function useFriends({ papers, hasScene, isAway, clearRoom, giveBack, visi
     if (isLeavingAtOnce) onHome()
   }, [isLeavingAtOnce, onHome])
   const openAt = (at: Parameters<typeof open>[1]) => {
+    if (isItemOut) return
     clearRoom()
     setFlow(open(flow, at))
     papers.load()

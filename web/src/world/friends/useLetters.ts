@@ -39,6 +39,8 @@ interface LetterParts {
   book: FriendsState
   /** The session ended, or a visit goes on. */
   isAway: boolean
+  /** An item is open, on its way to the reader, or on its way back. */
+  isItemOut: boolean
   /** The open book, the cards, and the labels go back first. */
   clearRoom: () => void
   /** The room has the role `letters`. In another room, the letters wait and nothing says that they came. */
@@ -49,7 +51,7 @@ interface LetterParts {
 }
 
 /** The letters of the room: their order in the rack, and the one in the hand. */
-export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack, announce }: LetterParts) {
+export function useLetters({ engine, hasRack, book, isAway, isItemOut, clearRoom, giveBack, announce }: LetterParts) {
   const [view, model] = useViewModel(createLetters)
   const [order, setOrder] = useState<readonly string[]>([])
   const [held, setHeld] = useState<HeldLetter | null>(null)
@@ -153,7 +155,7 @@ export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack,
     },
     open: () => {
       const letter = view.letters.find(({ id }) => id === order[0])
-      if (held || !letter || isAway || !hasRack) return
+      if (held || !letter || isAway || isItemOut || !hasRack) return
       clearRoom()
       setIsLost(false)
       bookScript.load()

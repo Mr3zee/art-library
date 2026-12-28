@@ -25,6 +25,8 @@ export const AT_HOME: Flow = { isWanted: false, phase: 'none', arriving: null, i
 export interface FlowFacts {
   /** The session ended, or a visit goes on. */
   isAway: boolean
+  /** An item is open, on its way to the reader, or on its way back. The object doesn't come over it, also when the reader wanted the object before. */
+  isItemOut: boolean
   /** The first load can still be on its way. The object opens when the friends are there, and when it knows if the reader must see "What friends see" first. */
   isRead: boolean
   /** The papers of the object didn't load. */
@@ -32,9 +34,9 @@ export interface FlowFacts {
 }
 
 /** Brings the flow in line with the facts. @returns the same flow when nothing changes */
-export function settle(flow: Flow, { isAway, isRead, isScriptLost }: FlowFacts): Flow {
-  const isWanted = flow.isWanted && !isAway
-  const arriving = isAway ? null : flow.arriving
+export function settle(flow: Flow, { isAway, isItemOut, isRead, isScriptLost }: FlowFacts): Flow {
+  const isWanted = flow.isWanted && !isAway && !(isItemOut && flow.phase === 'none')
+  const arriving = isAway || (isItemOut && flow.phase === 'none') ? null : flow.arriving
   const isKept = isWanted && !isScriptLost
   const phase = isKept && isRead ? 'open' : !isKept && flow.phase === 'open' ? 'leaving' : flow.phase
   return isWanted === flow.isWanted && arriving === flow.arriving && phase === flow.phase ? flow : { ...flow, isWanted, arriving, phase }

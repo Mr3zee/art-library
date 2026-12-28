@@ -334,6 +334,68 @@ test('without the friends, a slip says that they don\'t come, and a second try o
   await rest(page)
 })
 
+const firstCan = (page: Page) => page.evaluate(() => {
+  const can = window.room.books.find(({ area, itemId }) => area === 'bookcase' && !window.room.engine.field.bookOf(itemId)?.case)
+  if (!can) throw new Error('There is no can.')
+  return can.itemId
+})
+/** Presses one thing after the other, with no frame between them. */
+const pressTogether = (page: Page, selectors: readonly string[]) => page.evaluate((selectors) => {
+  for (const selector of selectors) document.querySelector<HTMLElement>(selector)?.click()
+}, selectors)
+const itemOf = (id: string) => `[data-item="${id}"]`
+const SET = '[data-object="friends"]'
+
+test('the set doesn\'t open while a can opens, is open, or goes back', async ({ page }) => {
+  await openHome(page, 'room=films')
+  const id = await firstCan(page)
+  await pressTogether(page, [itemOf(id), SET])
+  await expect(page.locator('.film-page')).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await pressTogether(page, [SET])
+  await rest(page)
+  await expect(page.locator('.film-page')).toHaveCount(1)
+  await expect(set(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await pressTogether(page, [SET])
+  await rest(page)
+  await expect(page.locator('.film-page')).toHaveCount(0)
+  await expect(set(page)).toHaveCount(0)
+})
+
+test('a can doesn\'t open while the set opens or is open', async ({ page }) => {
+  await openHome(page, 'room=films')
+  const id = await firstCan(page)
+  await pressTogether(page, [SET])
+  // The set is on its way now.
+  await expect(set(page)).toHaveCount(1)
+  await pressTogether(page, [itemOf(id)])
+  await expect(set(page)).toHaveAttribute('data-open', 'true')
+  await rest(page)
+  await pressTogether(page, [itemOf(id)])
+  await rest(page)
+  await expect(set(page)).toHaveCount(1)
+  expect(await page.evaluate(() => window.room.engine.pulled.awayId)).toBeNull()
+})
+
+test('friends that come late don\'t open the set over a can', async ({ page }) => {
+  await openHome(page, 'room=films&friendsFail=1')
+  await press(page, 'friends')
+  await expect(page.locator('.clasp-slip')).toBeVisible()
+  await pressTogether(page, [itemOf(await firstCan(page))])
+  await expect(page.locator('.film-page')).toHaveAttribute('data-ready', 'true')
+  await expect(page.locator('.clasp-slip')).toHaveCount(0)
+  await page.evaluate(() => {
+    window.room.failFriends(false)
+    window.room.askForLetters()
+  })
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect.poll(async () => (await stateOf(page)).order).toBeGreaterThan(0)
+  await expect(set(page)).toHaveCount(0)
+})
+
 test('late friends come into the rack one after the other', async ({ page }) => {
   await openHome(page, 'room=films&friendsFail=1')
   expect((await stateOf(page)).order).toBe(0)

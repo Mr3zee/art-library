@@ -196,7 +196,10 @@ export default function World() {
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
   const { Papers: FriendsPapers, papers: friendsScript } = hasScene ? description.friends : plainFriends
+  // The model has the item before the item moves, and until it is back at its place.
+  const isItemOut = shown !== null || !openBook.isClosing
   const friends = useFriends({
+    isItemOut,
     papers: friendsScript,
     hasScene,
     isAway: isSignedOut || (visit.isActive && !visit.sign),
@@ -213,6 +216,7 @@ export default function World() {
   const friendsPapers = useRef<FriendsHandle>(null)
   const letterPaper = useRef<LetterHandle>(null)
   const letters = useLetters({
+    isItemOut,
     engine: hasScene ? engine : null,
     hasRack: description.friends.objects.letters !== undefined,
     book: friends,
