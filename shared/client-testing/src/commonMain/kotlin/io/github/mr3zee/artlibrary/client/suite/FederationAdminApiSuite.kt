@@ -58,7 +58,7 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
             { federation.confirmKeyBackup(before.key?.id.orEmpty()) },
             { federation.runSelfTest() },
         )
-        for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call)
+        for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call = call)
         gateway.auth.login(LoginRequest("ann", "correct horse"))
         assertEquals(before, federation.getSettings())
         assertTrue(federation.getAccounts().all { it.enabled })

@@ -3,6 +3,7 @@
 package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.library.NotesDraft
 import io.github.mr3zee.artlibrary.client.library.ReadDraft
 import io.github.mr3zee.artlibrary.client.library.StatusDraft
@@ -17,9 +18,9 @@ class EntryView internal constructor(draft: ReadDraft) {
     val rating: RatingView? = draft.rating?.let(::RatingView)
     val review: String = draft.review
     val understoodDate: String? = draft.understoodDate
-    val dateProblem: String? = draft.dateProblem
+    val dateProblem: MessageView? = draft.dateProblem?.let(::MessageView)
     val reviewRemaining: Int? = draft.reviewRemaining
-    val reviewProblem: String? = draft.reviewProblem
+    val reviewProblem: MessageView? = draft.reviewProblem?.let(::MessageView)
     val isSaving: Boolean = draft.isSaving
 }
 
@@ -28,20 +29,22 @@ class EntryView internal constructor(draft: ReadDraft) {
 class NotesDraftView internal constructor(draft: NotesDraft) {
     val text: String = draft.text
     val remaining: Int? = draft.remaining
-    val problem: String? = draft.problem
+    val problem: MessageView? = draft.problem?.let(::MessageView)
     val isSaving: Boolean = draft.isSaving
 }
 
 /**
  * @property status the name of a built-in status for `setStatus`, or `null`
  * @property statusId the ID of a status of the user for `setCustomStatus`, or `null`
+ * @property name the name of a built-in status, or `null` for a status of the user, which has [ownName]
  * @property color `#rrggbb`, or `null` for a built-in status
  */
 @JsExport
 class StatusOptionView internal constructor(option: StatusOption) {
     val status: String? = (option.status as? StatusRef.BuiltIn)?.status?.name
     val statusId: String? = (option.status as? StatusRef.Custom)?.statusId
-    val name: String = option.name
+    val name: MessageView? = option.name?.let(::MessageView)
+    val ownName: String? = option.ownName
     val color: String? = option.color?.toString()
     val isSelected: Boolean = option.isSelected
     val bookCount: Int = option.bookCount
@@ -53,7 +56,7 @@ class StatusDraftView internal constructor(draft: StatusDraft) {
     val statusId: String? = draft.statusId
     val name: String = draft.name
     val color: String = draft.color
-    val nameProblem: String? = draft.nameProblem
-    val colorProblem: String? = draft.colorProblem
+    val nameProblem: MessageView? = draft.nameProblem?.let(::MessageView)
+    val colorProblem: MessageView? = draft.colorProblem?.let(::MessageView)
     val isSaving: Boolean = draft.isSaving
 }

@@ -5,7 +5,8 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.domain.CatalogText
@@ -40,7 +41,7 @@ data class CardCatalogState(
 data class ResultCard(val candidate: BookCandidate, val owned: OwnedBook?)
 
 /** @property text the place in words */
-data class OwnedBook(val itemId: String, val place: ItemPlace, val text: String)
+data class OwnedBook(val itemId: String, val place: ItemPlace, val message: Message)
 
 /**
  * @property face the book. Its `itemId` is the ID of the edition, because the book isn't an item yet.
@@ -77,7 +78,7 @@ data class ManualCard(
     val texts: Map<ManualField, String>,
     val understoodAuthors: List<String>,
     val understoodDate: String?,
-    val problems: Map<ManualField, String>,
+    val problems: Map<ManualField, Message>,
     val cover: CoverState,
     val isSaving: Boolean,
     val problem: Problem?,
@@ -99,7 +100,7 @@ sealed interface CoverState {
     data class Ready(val cover: RecordCover) : CoverState
 
     /** @property canRetry the same picture can work later */
-    data class Failed(val reason: CoverFailure, val text: String, val canRetry: Boolean) : CoverState
+    data class Failed(val reason: CoverFailure, val message: Message, val canRetry: Boolean) : CoverState
 }
 
 enum class CoverFailure { EMPTY, TOO_LARGE, NOT_AN_IMAGE, SERVER_BUSY, OTHER }
@@ -117,14 +118,16 @@ data class IsbnList(
 )
 
 /**
- * @property note the title of the book, or the reason why the line has no new book
+ * @property title the title of the new book, or `null`
+ * @property note the reason why the line has no new book, or `null`
  * @property itemId the new book of an added line
  * @property correction what the user wrote over a failed line, or `null`
  */
 data class ListLine(
     val text: String,
     val state: LineState = LineState.WAITING,
-    val note: String? = null,
+    val title: String? = null,
+    val note: Message? = null,
     val itemId: String? = null,
     val correction: String? = null,
 )
@@ -139,10 +142,10 @@ internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {
 
 internal fun Library.owned(isEdition: (String) -> Boolean): OwnedBook? {
     val item = (items + crate.map { it.item }).find { isEdition(it.recordId) } ?: return null
-    val text = when (val place = item.place) {
-        ItemPlace.Crate -> Messages.IN_CRATE
-        ItemPlace.Cart -> Messages.ON_CART
-        is ItemPlace.OnShelf -> Messages.onShelf(shelves.find { it.id == place.shelfId }?.name.orEmpty())
+    val message = when (val place = item.place) {
+        ItemPlace.Crate -> ClientMessages.catalogInCrateBook()
+        ItemPlace.Cart -> ClientMessages.catalogOnCartBook()
+        is ItemPlace.OnShelf -> ClientMessages.catalogOnShelfBook(shelves.find { it.id == place.shelfId }?.name.orEmpty())
     }
-    return OwnedBook(item.id, item.place, text)
+    return OwnedBook(item.id, item.place, message)
 }

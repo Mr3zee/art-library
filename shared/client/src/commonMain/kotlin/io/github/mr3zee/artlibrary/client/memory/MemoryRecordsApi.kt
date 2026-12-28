@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
@@ -75,7 +77,7 @@ internal class MemoryRecordsApi(
         val account = state.session().account.id
         val data = check(request)
         val old = find(recordId)
-        if (old.createdBy != account) fail(403, ApiErrorCode.FORBIDDEN, "Only the account that created the record can change it.")
+        if (old.createdBy != account) fail(403, ApiErrorCode.FORBIDDEN, "Only the account that created the record can change it.", ApiErrorReason.OTHER_CREATOR)
         if (old.kind != data.details.kind) badRequest("The kind of a record can't change.")
         requireFreeCodes(account, data, changed = recordId)
         store(StoredRecord(recordId, data, cover(request.coverKey), account, old.createdAt))

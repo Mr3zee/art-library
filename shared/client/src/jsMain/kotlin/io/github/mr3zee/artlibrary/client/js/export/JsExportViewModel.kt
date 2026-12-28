@@ -8,7 +8,7 @@ import io.github.mr3zee.artlibrary.client.export.ExportViewModel
 import io.github.mr3zee.artlibrary.client.export.StoredExport
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
-import io.github.mr3zee.artlibrary.client.js.MessageProblemView
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 
 @JsExport
@@ -48,7 +48,7 @@ class ExportView internal constructor(state: ExportState) {
     val isRunning: Boolean = state.export is StoredExport.Running
     val megabytes: Int = (state.export as? StoredExport.Running)?.megabytes ?: 0
     val file: ExportFileView? = (state.export as? StoredExport.Ready)?.let(::ExportFileView)
-    val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
 }
 
 /**

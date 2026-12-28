@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
@@ -127,11 +128,11 @@ abstract class BooksApiSuite : GatewaySuite() {
     fun onlyCreatorUpdatesManualEdition() = test {
         val edition = books.createManual(ManualBookRequest("T"))
         val imported = books.lookup("9780140328721")
-        assertError(403, ApiErrorCode.FORBIDDEN) { books.updateManual(imported.id, ManualBookRequest("T")) }
+        assertError(403, ApiErrorCode.FORBIDDEN, ApiErrorReason.OTHER_CREATOR) { books.updateManual(imported.id, ManualBookRequest("T")) }
         assertError(404, ApiErrorCode.EDITION_NOT_FOUND) { books.updateManual("x", ManualBookRequest("T")) }
 
         gateway.registerReader("ann")
-        assertError(403, ApiErrorCode.FORBIDDEN) { books.updateManual(edition.id, ManualBookRequest("T")) }
+        assertError(403, ApiErrorCode.FORBIDDEN, ApiErrorReason.OTHER_CREATOR) { books.updateManual(edition.id, ManualBookRequest("T")) }
     }
 
     @Test
@@ -139,7 +140,7 @@ abstract class BooksApiSuite : GatewaySuite() {
         assertEquals(books.uploadCover(png, "image/png"), books.uploadCover(png.copyOf(), "image/png"))
         assertError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) { books.uploadCover(png, "image/gif") }
         assertError(400, ApiErrorCode.INVALID_COVER) { books.uploadCover(png, "image/jpeg") }
-        assertError(400, ApiErrorCode.INVALID_COVER) { books.uploadCover(byteArrayOf(), "image/png") }
+        assertError(400, ApiErrorCode.INVALID_COVER, ApiErrorReason.COVER_EMPTY) { books.uploadCover(byteArrayOf(), "image/png") }
         assertError(413, ApiErrorCode.PAYLOAD_TOO_LARGE) {
             books.uploadCover(png.copyOf(BookLimits.COVER_MAX_BYTES + 1), "image/png")
         }

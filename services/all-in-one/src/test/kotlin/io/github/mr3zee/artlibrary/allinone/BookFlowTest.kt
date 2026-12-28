@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
@@ -19,6 +21,7 @@ import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
@@ -93,7 +96,8 @@ class BookFlowTest {
         val second = ann.library.createShelf("Second", 1)
         library = library.after(second.change)
         library = library.after(ann.library.moveItem(fox, ItemTarget(ItemPlace.OnShelf(second.shelfId), 0)))
-        assertError(409, ApiErrorCode.ITEM_HAS_READS) { ann.library.moveItem(fox, ItemTarget(ItemPlace.Cart, 0)) }
+        val ofBook = ApiErrorValues(itemKind = ItemKind.BOOK)
+        assertError(409, ApiErrorCode.ITEM_HAS_READS, ApiErrorReason.ITEM_HAS_LINES, ofBook) { ann.library.moveItem(fox, ItemTarget(ItemPlace.Cart, 0)) }
         library = library.after(ann.library.crossOutRead(read.readId))
         library = library.after(ann.library.moveItem(fox, ItemTarget(ItemPlace.Cart, 0)))
         assertNull(library.items.single { it.id == fox }.status)

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CardInHand, type CardHandle } from './CardInHand.tsx'
@@ -63,7 +63,8 @@ function Front({ book, draft, onPutBack, announce }: SideProps) {
   const isAlone = !friends.otherInstancesAllowed
   const noteId = useId()
   const line = useRef<HTMLInputElement>(null)
-  const { text, problem } = draft
+  const { text } = draft
+  const problem = say(draft.problem)
   // A link has a secret, and React copies a `value` into the markup of the page.
   useLayoutEffect(() => {
     if (line.current && line.current.value !== text) line.current.value = text
@@ -112,7 +113,7 @@ function Front({ book, draft, onPutBack, announce }: SideProps) {
 function Back({ book, draft, onSend, onPutBack, announce }: SideProps & { onSend: () => void }) {
   const { friends, friendsModel, sharing, sharingModel } = book
   const { recipient, foreignOrigin } = draft
-  const problem = friends.problem?.text ?? null
+  const problem = say(friends.problem?.message)
   useEffect(() => {
     if (problem !== null) announce(problem)
     // eslint-disable-next-line react-hooks/exhaustive-deps

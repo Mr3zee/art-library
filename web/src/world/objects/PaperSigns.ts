@@ -10,6 +10,7 @@ import { createPaper, PAPER_MM } from './paperSheet.ts'
 import { slab } from './shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
+import { say } from '../../texts/texts.ts'
 import { createTagCard } from './tagCard.ts'
 import { turned } from './turned.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
@@ -332,7 +333,7 @@ export const note = defineObject({
   create: (parts) => new PinnedNote(parts),
   update: (body, state) => {
     const { failure, isLoaded } = state.view
-    if (failure) body.show(isLoaded ? OLD_SHELVES : NOT_OPEN, failure)
+    if (failure) body.show(isLoaded ? OLD_SHELVES : NOT_OPEN, say(failure))
     else body.show(newsOf(state)?.text ?? null)
   },
   describe: (body, state) => {
@@ -352,6 +353,6 @@ export const note = defineObject({
 
 /** What went wrong with the shelves or the crate, or `null`. The sign of the cart says the messages of the cart. */
 function newsOf({ view: { notice }, model, crate }: RoomState): { text: string; takeAway: () => void } | null {
-  if (notice && !notice.isFromCart) return { text: notice.text, takeAway: () => { model.dismissNotice() } }
+  if (notice && !notice.isFromCart) return { text: say(notice.message), takeAway: () => { model.dismissNotice() } }
   return crate.problem
 }

@@ -8,10 +8,11 @@ import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.WatchedGateway
 import io.github.mr3zee.artlibrary.client.admin.AdministrationStore
 import io.github.mr3zee.artlibrary.client.export.ExportStore
@@ -252,14 +253,14 @@ class SessionStore(
         val before = number
         val phase = state.value.phase
         val current = gateway.auth.me().also { prepare(it) }
-        if (number != before) throw rejection(401, ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
+        if (number != before) throw rejection(401, ApiErrorCode.UNAUTHENTICATED, ClientMessages.problemSignedOut())
         if (current.id == account.id) {
             // Another device or an administrator can change the account. A change of this app during the call is newer.
             if (current != account && state.value.phase === phase) setPhase(SessionPhase.SignedIn(current))
             return
         }
         enter(current)
-        throw rejection(409, ApiErrorCode.CONFLICT, Messages.OTHER_READER)
+        throw rejection(409, ApiErrorCode.CONFLICT, ClientMessages.cardOtherReader())
     }
 
     private fun storeInstance(instance: InstanceInfo) {
@@ -275,8 +276,8 @@ class SessionStore(
         }
     }
 
-    private fun rejection(status: Int, code: ApiErrorCode, text: String) =
-        GatewayException(text, status, ApiError(code, text))
+    private fun rejection(status: Int, code: ApiErrorCode, reason: Message) =
+        GatewayException("The session belongs to another account.", status, ApiError(code, "other session"), reason = reason)
 
     private fun expire() {
         val phase = state.value.phase

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.items.card
@@ -18,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Nobody sees this text. The state gets [CrateNotice.ChangedElsewhere] for it. */
-private const val LEFT_THE_CRATE = "LEFT_THE_CRATE"
 
 /**
  * The crate. A book goes in with [put] and comes back with [takeBack].
@@ -85,7 +85,7 @@ class CrateViewModel(
             isSaved = { it.item(itemId) != null },
         ) { current ->
             // Another device took the book back or let it fall. A move now would only change its new place.
-            val book = current.cratedBook(itemId) ?: throw GatewayException(LEFT_THE_CRATE, isSent = false)
+            val book = current.cratedBook(itemId) ?: throw GatewayException("The item left the crate.", isSent = false, reason = ClientMessages.crateChanged())
             moveItem(itemId, book.from ?: target)
         }
         store.markPlaced(itemId)
@@ -152,7 +152,7 @@ class CrateViewModel(
     }
 
     private fun ChangeResult.toNotice(): CrateNotice? =
-        if (this is ChangeResult.Rejected && (code == ApiErrorCode.CRATE_CHANGED || message == LEFT_THE_CRATE)) CrateNotice.ChangedElsewhere
+        if (this is ChangeResult.Rejected && (code == ApiErrorCode.CRATE_CHANGED || message == ClientMessages.crateChanged())) CrateNotice.ChangedElsewhere
         else toProblem()?.let(CrateNotice::NotSaved)
 
     private fun Library.hasNone(ids: List<String>) = ids.all { item(it) == null && cratedBook(it) == null }

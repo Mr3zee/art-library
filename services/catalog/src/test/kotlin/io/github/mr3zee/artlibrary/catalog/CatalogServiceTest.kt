@@ -174,7 +174,7 @@ class CatalogServiceTest {
 
     @Test
     fun lookupRejectsWrongIsbn() = withCatalog { catalog ->
-        assertFails(GrpcStatusCode.INVALID_ARGUMENT, "An ISBN has 10 or 13 characters.") { catalog.lookup("123") }
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT, "ISBN \"123\": WRONG_LENGTH") { catalog.lookup("123") }
         assertEquals(0, web.requests.size)
     }
 
@@ -792,7 +792,7 @@ class CatalogServiceTest {
     fun batchHasErrorsOfContract() = withCatalog { catalog ->
         assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.startBatch("ann") }
         assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.startBatch("", FOX_ISBN) }
-        val message = "\"123\": An ISBN has 10 or 13 characters."
+        val message = "ISBN \"123\": WRONG_LENGTH"
         assertFails(GrpcStatusCode.INVALID_ARGUMENT, message) { catalog.startBatch("ann", FOX_ISBN, "123") }
         web.on("$OPEN_LIBRARY*") { awaitCancellation() }
         val batch = catalog.startBatch("ann", FOX_ISBN)

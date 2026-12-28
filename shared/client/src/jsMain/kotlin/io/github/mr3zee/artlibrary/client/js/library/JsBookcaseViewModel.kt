@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.BookLocation
@@ -139,7 +140,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
 class BookcaseView internal constructor(state: BookcaseState, val shelves: Array<RowView>, val cart: RowView) {
     val isLoaded: Boolean = state.shelves.isNotEmpty()
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val shape: ShapeView = ShapeView(state.shape)
     val hasCart: Boolean = state.hasCart
     val heldItemId: String? = state.held?.face?.itemId
@@ -257,11 +258,11 @@ class TidyUpView internal constructor(tidyUp: TidyUp) {
     val isByHand: Boolean = tidyUp.sort == null
 }
 
-/** @property isFromCart the cart shows the text. The other texts are about the whole library. */
+/** @property isFromCart the cart shows the message. The other ones are about the whole library. */
 @JsExport
 class NoticeView internal constructor(notice: Notice) {
     val isFromCart: Boolean = notice is Notice.CartRefused
-    val text: String = notice.text
+    val message: MessageView = MessageView(notice.message)
 }
 
 private const val CART_ROW_ID = "cart"

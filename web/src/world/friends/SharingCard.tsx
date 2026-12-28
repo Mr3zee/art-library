@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import { alwaysSeen, datesOf, progressOf, roomWord } from './roomWords.ts'
 import { useInk } from './inkRubber.ts'
 import { tickOf } from './tick.ts'
@@ -100,7 +100,7 @@ export function SharingCard({ sharing, model, part, hasFriends, announce }: Shar
       )}
       {!isLoaded && hasFacts && (
         <p className="book-pencil">
-          {failure ?? t('friends.sharing.loading')}{' '}
+          {say(failure) ?? t('friends.sharing.loading')}{' '}
           {failure && <button type="button" className="paper-word" onClick={() => { model.refresh() }}>{t('friends.sharing.again')}</button>}
         </p>
       )}

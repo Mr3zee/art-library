@@ -19,7 +19,7 @@ class PasswordLink(val code: String) {
         fun parse(text: String): Validation<PasswordLink> {
             val codes = text.trim().substringAfter('#', "").split('&').filter { it.startsWith("code=") }
             val code = codes.singleOrNull()?.removePrefix("code=")?.takeIf(BASE64_URL_256_BITS::matches)
-                ?: return Validation.Invalid(ValidationError.WRONG_FORMAT, "This isn't a complete password link. Copy the link again.")
+                ?: return Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.PASSWORD_LINK)
             return Validation.Valid(PasswordLink(code))
         }
     }

@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.friends.SharingState
 import io.github.mr3zee.artlibrary.client.friends.SharingViewModel
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -56,13 +57,13 @@ class JsInvitesViewModel internal constructor(private val model: InvitesViewMode
 @JsExport
 class InvitesView internal constructor(state: InvitesState) {
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val links: Array<InviteLinkView> = state.links.map(::InviteLinkView).toTypedArray()
     val newLink: String? = state.newLink?.link
     val newLinkId: String? = state.newLink?.id
     val newLinkExpiresAtMillis: Double? = state.newLink?.expiresAt?.toMillis()
     val isCreating: Boolean = state.isCreating
-    val limitReason: String? = state.limitReason
+    val limitReason: MessageView? = state.limitReason?.let(::MessageView)
     val problem: ProblemView? = state.problem?.let(::ProblemView)
 }
 
@@ -142,7 +143,7 @@ class JsSharingViewModel internal constructor(private val model: SharingViewMode
 class SharingView internal constructor(state: SharingState) {
     val isLoaded: Boolean = state.switches != null
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val showRatings: Boolean = state.switches?.showRatings == true
     val showDates: Boolean = state.switches?.showDates == true
     val showReviews: Boolean = state.switches?.showReviews == true
@@ -174,7 +175,7 @@ class WingSharingView internal constructor(sharing: WingSharing) {
 class HiddenRoomView internal constructor(room: HiddenRoom) {
     val wing: String = room.wing.name
     val items: Array<HiddenItemView>? = room.items?.map(::HiddenItemView)?.toTypedArray()
-    val failure: String? = room.failure
+    val failure: MessageView? = room.failure?.let(::MessageView)
 }
 
 /**

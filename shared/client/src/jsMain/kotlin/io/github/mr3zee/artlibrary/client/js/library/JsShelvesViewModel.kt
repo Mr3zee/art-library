@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
@@ -74,7 +75,7 @@ class ShelfLabelView internal constructor(label: ShelfLabel) {
     val bookCount: Int = label.bookCount
     val needsTarget: Boolean = label.needsTarget
     val needsRingSpace: Boolean = label.needsRingSpace
-    val keepReason: String? = label.keepReason
+    val keepReason: MessageView? = label.keepReason?.let(::MessageView)
 }
 
 /** See `LabelDraft` in `shared/client`. */
@@ -83,6 +84,6 @@ class LabelDraftView internal constructor(draft: LabelDraft) {
     val shelfId: String? = draft.shelfId
     val index: Int = draft.index
     val text: String = draft.text
-    val problem: String? = draft.problem
+    val problem: MessageView? = draft.problem?.let(::MessageView)
     val isSaving: Boolean = draft.isSaving
 }

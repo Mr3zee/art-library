@@ -8,14 +8,12 @@ import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.RequestException
 import kotlin.time.Instant
 import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 
-/** Runs one call. A [RequestException] becomes its gRPC status, with its reason. */
+/** Runs one call. A [RequestException] becomes its gRPC status, with its refusal. */
 internal suspend fun <T> answer(call: suspend () -> T): T = try {
     call()
 } catch (e: RequestException) {
-    val code = e.kind.toStatusCode()
-    throw e.reason?.let { code.asRefusal(e.message, it) } ?: code.asException(e.message)
+    throw e.kind.toStatusCode().asRefusal(e.message, e.refusal)
 }
 
 private fun ErrorKind.toStatusCode(): GrpcStatusCode = when (this) {

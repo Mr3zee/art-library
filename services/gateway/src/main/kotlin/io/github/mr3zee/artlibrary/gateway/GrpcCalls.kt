@@ -2,8 +2,10 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
+import io.github.mr3zee.artlibrary.common.Refusal
 import io.github.mr3zee.artlibrary.common.RefusalReason
-import io.github.mr3zee.artlibrary.common.refusalReason
+import io.github.mr3zee.artlibrary.common.refusal
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -22,8 +24,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Calls a backend and turns a gRPC error into the [ApiException] for the browser.
  *
- * The default mapping is in `docs/architecture.md`. For a client error, the user sees the description
- * from the backend. A reason of the backend goes on as [ApiErrorReason].
+ * The default mapping is in `docs/architecture.md`. The [Refusal] of the backend goes on to the
+ * app. For a client error, the description of the backend goes on too, but only `curl` shows it.
  *
  * @param codes replaces the default [ApiErrorCode] of a gRPC status. The HTTP status stays the same.
  * @param timeout the limit when the request has more time left. Without time left, the call doesn't start.
@@ -92,10 +94,13 @@ private fun GrpcStatusException.toApiException(codes: Map<GrpcStatusCode, ApiErr
     val code = codes[status.statusCode] ?: defaultCode
     // The description comes from the gRPC library and can have network addresses.
     val description = status.description.takeUnless { http == HttpStatusCode.ServiceUnavailable }
-    return ApiException(http, code, description ?: defaultMessage(code), cause = this, reason = refusalReason?.toApi())
+    return ApiException(http, code, description ?: defaultMessage(code), cause = this, reason = refusal.reason?.toApi(), values = refusal.toApiValues())
 }
 
-private fun RefusalReason.toApi(): ApiErrorReason = when (this) {
+internal fun Refusal.toApiValues(): ApiErrorValues? =
+    ApiErrorValues(value, min, max, itemKind).takeIf { it != ApiErrorValues() }
+
+internal fun RefusalReason.toApi(): ApiErrorReason = when (this) {
     RefusalReason.NO_DOMAIN -> ApiErrorReason.NO_DOMAIN
     RefusalReason.MODE_OFF -> ApiErrorReason.MODE_OFF
     RefusalReason.KEY_CHANGED -> ApiErrorReason.KEY_CHANGED
@@ -103,6 +108,42 @@ private fun RefusalReason.toApi(): ApiErrorReason = when (this) {
     RefusalReason.DOCUMENT_HAS_OTHER_KEY -> ApiErrorReason.DOCUMENT_HAS_OTHER_KEY
     RefusalReason.KEY_FILE_WRONG -> ApiErrorReason.KEY_FILE_WRONG
     RefusalReason.NO_ROTATION -> ApiErrorReason.NO_ROTATION
+    RefusalReason.TOO_SHORT -> ApiErrorReason.TOO_SHORT
+    RefusalReason.TOO_LONG -> ApiErrorReason.TOO_LONG
+    RefusalReason.WRONG_CHARACTER -> ApiErrorReason.WRONG_CHARACTER
+    RefusalReason.WRONG_FORMAT -> ApiErrorReason.WRONG_FORMAT
+    RefusalReason.OUT_OF_RANGE -> ApiErrorReason.OUT_OF_RANGE
+    RefusalReason.DUPLICATE -> ApiErrorReason.DUPLICATE
+    RefusalReason.OTHER_INSTANCE -> ApiErrorReason.OTHER_INSTANCE
+    RefusalReason.ITEM_IN_CRATE -> ApiErrorReason.ITEM_IN_CRATE
+    RefusalReason.WRONG_KIND -> ApiErrorReason.WRONG_KIND
+    RefusalReason.ITEM_HAS_LINES -> ApiErrorReason.ITEM_HAS_LINES
+    RefusalReason.ITEM_HAS_EPISODES -> ApiErrorReason.ITEM_HAS_EPISODES
+    RefusalReason.ITEM_HAS_PLAY_TIME -> ApiErrorReason.ITEM_HAS_PLAY_TIME
+    RefusalReason.LAST_SHELF -> ApiErrorReason.LAST_SHELF
+    RefusalReason.SHELF_HAS_ITEMS -> ApiErrorReason.SHELF_HAS_ITEMS
+    RefusalReason.STATUS_NOT_IN_WING -> ApiErrorReason.STATUS_NOT_IN_WING
+    RefusalReason.OTHER_CREATOR -> ApiErrorReason.OTHER_CREATOR
+    RefusalReason.RECORDS_OF_THE_DAY -> ApiErrorReason.RECORDS_OF_THE_DAY
+    RefusalReason.COVERS_OF_THE_DAY -> ApiErrorReason.COVERS_OF_THE_DAY
+    RefusalReason.COVER_EMPTY -> ApiErrorReason.COVER_EMPTY
+    RefusalReason.COVER_TOO_LARGE -> ApiErrorReason.COVER_TOO_LARGE
+    RefusalReason.COVER_TOO_NARROW -> ApiErrorReason.COVER_TOO_NARROW
+    RefusalReason.COVER_ANIMATED -> ApiErrorReason.COVER_ANIMATED
+    RefusalReason.COVER_TOO_MANY_PIXELS -> ApiErrorReason.COVER_TOO_MANY_PIXELS
+    RefusalReason.COVER_TOO_MANY_SCANS -> ApiErrorReason.COVER_TOO_MANY_SCANS
+    RefusalReason.OWN_ADDRESS -> ApiErrorReason.OWN_ADDRESS
+    RefusalReason.OWN_DOMAIN -> ApiErrorReason.OWN_DOMAIN
+    RefusalReason.LETTER_IS_NO_REQUEST -> ApiErrorReason.LETTER_IS_NO_REQUEST
+    RefusalReason.REQUESTS_OF_THE_DAY -> ApiErrorReason.REQUESTS_OF_THE_DAY
+    RefusalReason.FRIENDS_FULL -> ApiErrorReason.FRIENDS_FULL
+    RefusalReason.INVITES_FULL -> ApiErrorReason.INVITES_FULL
+    RefusalReason.BLOCKS_FULL -> ApiErrorReason.BLOCKS_FULL
+    RefusalReason.RULES_FULL -> ApiErrorReason.RULES_FULL
+    RefusalReason.SELF_TEST_RUNS -> ApiErrorReason.SELF_TEST_RUNS
+    RefusalReason.OWN_ACCOUNT -> ApiErrorReason.OWN_ACCOUNT
+    RefusalReason.ACCOUNT_IS_OFF -> ApiErrorReason.ACCOUNT_IS_OFF
+    RefusalReason.ACCOUNT_IS_ACTIVE -> ApiErrorReason.ACCOUNT_IS_ACTIVE
 }
 
 private fun timeoutException(cause: Throwable? = null) = ApiException(

@@ -33,7 +33,7 @@ suspend fun GatewayApi.confirmWhatFriendsSee() = sharing.setSwitches(SharingSwit
 
 fun Library.after(change: LibraryChange): Library = assertIs<ApplyResult.Applied>(with(change)).library
 
-suspend fun assertUnavailable(call: suspend () -> Unit) = assertError(503, ApiErrorCode.SERVICE_UNAVAILABLE, call)
+suspend fun assertUnavailable(call: suspend () -> Unit) = assertError(503, ApiErrorCode.SERVICE_UNAVAILABLE, call = call)
 
 /** Tries again until [isDone]. The limit is only for a broken build: it is much longer than each wait needs. */
 suspend fun waitUntil(isDone: suspend () -> Boolean) = withTimeout(60.seconds) {

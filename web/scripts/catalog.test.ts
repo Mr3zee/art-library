@@ -15,9 +15,24 @@ void test('the catalog of the repository is correct', () => {
   assert.ok(loadCatalog().length > 50)
 })
 
+/**
+ * The view models had these sentences before they came into the catalog, and their papers have space for them in English. The list only gets
+ * shorter: another language needs a shorter text or more space on the paper (D-REASONCODES-2).
+ */
+const LONG: Record<string, string[]> = {
+  problem: ['changed-elsewhere', 'unconfirmed', 'not-sent'],
+  book: ['line-removed', 'has-lines'],
+  catalog: ['book.isbn-not-found', 'book.sources-skipped', 'book.finish-card-first', 'book.cover-not-an-image'],
+  friends: ['no-address-book', 'lock-changed', 'friend-limit', 'unconfirmed', 'invite-used', 'wrong-domain', 'wrong-user-name'],
+  visit: ['changing', 'incompatible'],
+  refusal: ['has-lines', 'has-episodes', 'not-new', 'crate-full', 'ring-changed', 'card-full'],
+  value: ['author.wrong-character', 'height.range', 'width.range', 'thickness.range', 'isbn.wrong-character', 'isbn.wrong-check-digit', 'password-link.used'],
+}
+
 void test('a note of the reader\'s card has space on two lines, also when a translation is longer', () => {
   const texts = JSON.parse(readFileSync(new URL('../../shared/messages/en-US.json', import.meta.url), 'utf8')) as Record<string, string>
-  for (const [name, text] of Object.entries(texts)) if (name.startsWith('client.')) assert.ok(text.replace(/, number}/, '}').length <= 60, `${name}: ${text}`)
+  const long = Object.entries(texts).filter(([name, text]) => name.startsWith('client.') && text.replace(/, number}/, '}').length > 60).map(([name]) => name)
+  assert.deepEqual(long.sort(), Object.entries(LONG).flatMap(([group, names]) => names.map((name) => `client.${group}.${name}`)).sort())
 })
 
 void test('the app uses each message', () => {

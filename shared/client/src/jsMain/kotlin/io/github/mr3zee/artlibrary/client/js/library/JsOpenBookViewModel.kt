@@ -199,9 +199,9 @@ class OpenBookView internal constructor(state: OpenBookState, val book: BookView
     val rubbingId: String? = state.rubbingId
     val notesDraft: NotesDraftView? = state.notesDraft?.let(::NotesDraftView)
     val statuses: Array<StatusOptionView> = state.statuses.options.map(::StatusOptionView).toTypedArray()
-    val statusLimitReason: String? = state.statuses.limitReason
+    val statusLimitReason: MessageView? = state.statuses.limitReason?.let(::MessageView)
     val statusDraft: StatusDraftView? = state.statuses.draft?.let(::StatusDraftView)
-    val shelfOnlyReason: String? = state.shelfOnlyReason
+    val shelfOnlyReason: MessageView? = state.shelfOnlyReason?.let(::MessageView)
     val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
     val whyClosed: MessageView? = state.whyClosed?.let(::MessageView)

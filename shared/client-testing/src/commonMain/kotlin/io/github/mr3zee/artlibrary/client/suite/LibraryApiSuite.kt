@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
@@ -29,6 +31,7 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.ValueName
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import kotlin.random.Random
@@ -81,6 +84,13 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     private fun item(id: String): LibraryItem = client.items.single { it.id == id }
     private fun itemsOf(shelfId: String) = client.shelves.single { it.id == shelfId }.itemIds
 
+    /** The kind of each item that [newRecord] makes. */
+    private val kindOfWing = when (wing) {
+        Wing.BOOKS -> ItemKind.BOOK
+        Wing.VIDEO -> ItemKind.SERIES
+        Wing.GAMES -> ItemKind.GAME
+    }
+
     /** Writes a record by hand that this wing can have, and returns its ID. */
     private suspend fun newRecord(title: String = "T"): String = when (wing) {
         Wing.BOOKS -> gateway.books.createManual(ManualBookRequest(title)).id
@@ -105,7 +115,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     /** Only a book has a format. */
     private suspend fun setFormat(itemId: String, format: BookFormat?) {
         if (wing == Wing.BOOKS) library.setFormat(itemId, format).applied()
-        else assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library.setFormat(itemId, format) }
+        else assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY, ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = kindOfWing)) { library.setFormat(itemId, format) }
     }
 
     /** The IDs of the editions or of the other records. */
@@ -231,7 +241,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     fun rejectsMoveToCartWithReads() = test {
         val item = add()
         val readId = addRead(item, "2020")
-        assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(item, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ITEM_HAS_READS, ApiErrorReason.ITEM_HAS_LINES, ApiErrorValues(itemKind = kindOfWing)) { library.moveItem(item, ItemTarget(cart, 0)) }
         library.crossOutRead(readId).applied()
         move(item, cart, index = 0)
         assertEquals(listOf(item), client.cart)
@@ -257,9 +267,10 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val onShelf = add()
         val crated = add(cart).also { put(it) }
         val before = client
-        for (item in listOf(withLine, withNotes, withRead, withOpinion, onShelf, crated)) {
+        for (item in listOf(withLine, withNotes, withRead, withOpinion, onShelf)) {
             assertError(409, ApiErrorCode.ITEM_NOT_NEW) { library.removeItem(item) }
         }
+        assertError(409, ApiErrorCode.ITEM_NOT_NEW, ApiErrorReason.ITEM_IN_CRATE) { library.removeItem(crated) }
         assertSameLibrary(library.getLibrary(), before)
     }
 
@@ -416,7 +427,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         }
         move(item, shelf(), index = 0)
         library.setOpinion(item, OpinionRequest(16)).applied()
-        assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(item, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ITEM_HAS_READS, ApiErrorReason.ITEM_HAS_LINES, ApiErrorValues(itemKind = kindOfWing)) { library.moveItem(item, ItemTarget(cart, 0)) }
         library.setOpinion(item, OpinionRequest()).applied()
         move(item, cart, index = 0)
         assertEquals(listOf(item), client.cart)
@@ -523,7 +534,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         library.renameShelf(firstShelf(), " Poetry ").applied()
         assertEquals("Poetry", client.shelves.single().name)
         assertEquals(listOf(item), client.shelves.single().itemIds)
-        assertError(400, ApiErrorCode.BAD_REQUEST) { library.renameShelf(firstShelf(), " ") }
+        assertError(400, ApiErrorCode.BAD_REQUEST, ApiErrorReason.TOO_SHORT, ApiErrorValues(ValueName.SHELF_NAME, min = 1)) { library.renameShelf(firstShelf(), " ") }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.renameShelf("x", "Poetry") }
     }
 
@@ -545,7 +556,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val onB = add(shelf(b))
         val (first, second) = List(2) { add(shelf(a)) }
 
-        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(a) }
+        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE, ApiErrorReason.SHELF_HAS_ITEMS) { library.deleteShelf(a) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.deleteShelf(a, moveItemsToShelfId = a) }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteShelf(a, moveItemsToShelfId = "x") }
         library.deleteShelf(a, moveItemsToShelfId = b).applied()
@@ -558,7 +569,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     fun blankShelfForItemsMeansNotSet() = test {
         addShelf()
         add()
-        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(firstShelf(), " ") }
+        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE, ApiErrorReason.SHELF_HAS_ITEMS) { library.deleteShelf(firstShelf(), " ") }
     }
 
     @Test
@@ -566,7 +577,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val b = addShelf()
         library.deleteShelf(b).applied()
         assertEquals(1, client.shelves.size)
-        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(firstShelf()) }
+        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE, ApiErrorReason.LAST_SHELF) { library.deleteShelf(firstShelf()) }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteShelf(b) }
     }
 
@@ -604,7 +615,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     fun limitsCustomStatuses() = test {
         val request = CustomStatusRequest("A", "#aabbcc")
         repeat(LibraryLimits.MAX_CUSTOM_STATUSES) { library.createCustomStatus(request).change.applied() }
-        assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.createCustomStatus(request) }
+        assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_CUSTOM_STATUSES)) { library.createCustomStatus(request) }
     }
 
     // The crossed-out lines.
@@ -716,10 +727,10 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         repeat(LibraryLimits.MAX_CROSSED_OUT_LINES) { library.setPrivateNotes(item, PrivateNotesRequest("Text $it")).applied() }
         library.setPrivateNotes(item, PrivateNotesRequest("Last")).applied()
         for (text in listOf(null, "Next")) {
-            assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT) { library.setPrivateNotes(item, PrivateNotesRequest(text)) }
+            assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_CROSSED_OUT_LINES)) { library.setPrivateNotes(item, PrivateNotesRequest(text)) }
         }
         val read = addRead(item, "2020")
-        assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT) { library.crossOutRead(read) }
+        assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_CROSSED_OUT_LINES)) { library.crossOutRead(read) }
         // An exchange needs no space.
         library.restoreLine(item(item).crossedOut.last().id).applied()
         assertEquals("Text 0", item(item).privateNotes)
@@ -852,15 +863,15 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
             { library.restoreLine(line) },
             { library.rubOutLine(line) },
         )
-        for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { call() }
+        for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY, ApiErrorReason.ITEM_IN_CRATE) { call() }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(book, StatusRef.Custom("x")) }
-        assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(book, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ITEM_HAS_READS, ApiErrorReason.ITEM_HAS_LINES, ApiErrorValues(itemKind = kindOfWing)) { library.moveItem(book, ItemTarget(cart, 0)) }
         val record = client.recordIds().single()
         for (id in listOf(record, "x")) {
             assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(id, ItemTarget(ItemPlace.Crate, 0)) }
         }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(book, ItemTarget(ItemPlace.Crate, 0)) }
-        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(record, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorReason.ITEM_IN_CRATE) { library.addItem(record, ItemTarget(cart, 0)) }
     }
 
     @Test
@@ -967,7 +978,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         }
         val next = addShelf()
         val book = add(shelf(next))
-        assertError(429, ApiErrorCode.OLD_SHELF_LIMIT) { library.deleteShelf(next, end, ring()) }
+        assertError(429, ApiErrorCode.OLD_SHELF_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_OLD_SHELVES)) { library.deleteShelf(next, end, ring()) }
         // An empty shelf leaves no label.
         assertNull(library.deleteShelf(addShelf()).applied().oldShelves)
 
@@ -1019,11 +1030,11 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
     fun theCutStatusesHaveALimit() = test {
         repeat(LibraryLimits.MAX_CUT_STATUSES) { library.deleteCustomStatus(createStatus("S$it"), BuiltInStatus.FINISHED, cut()).applied() }
         val next = createStatus("Next")
-        assertError(429, ApiErrorCode.CUT_STATUS_LIMIT) { library.deleteCustomStatus(next, BuiltInStatus.FINISHED, cut()) }
+        assertError(429, ApiErrorCode.CUT_STATUS_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_CUT_STATUSES)) { library.deleteCustomStatus(next, BuiltInStatus.FINISHED, cut()) }
         assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCustomStatus(next, BuiltInStatus.FINISHED, emptyList()) }
         // A cut status doesn't count for the limit of the statuses, but it needs space to come back.
         repeat(LibraryLimits.MAX_CUSTOM_STATUSES - 1) { createStatus("T$it") }
-        assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.restoreCustomStatus(cut()[0], cut()) }
+        assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT, values = ApiErrorValues(max = LibraryLimits.MAX_CUSTOM_STATUSES)) { library.restoreCustomStatus(cut()[0], cut()) }
         assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCutStatus(cut()[0], cut().drop(1)) }
         val change = library.deleteCutStatus(cut()[0], cut()).applied()
         assertEquals(LibraryChange(wing, revision = change.revision, cutStatuses = change.cutStatuses), change)

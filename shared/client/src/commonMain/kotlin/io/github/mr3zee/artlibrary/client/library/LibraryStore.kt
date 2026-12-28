@@ -8,8 +8,9 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -70,7 +71,7 @@ sealed interface Loading {
     data object Done : Loading
 
     /** The library in the store can be out of date. The next change loads it again first. */
-    data class Failed(val message: String) : Loading
+    data class Failed(val message: Message) : Loading
 }
 
 sealed interface ChangeResult {
@@ -78,10 +79,10 @@ sealed interface ChangeResult {
     data class Saved(val change: LibraryChange) : ChangeResult
 
     /** The server or the store rejected the change, and nothing changed. */
-    data class Rejected(val code: ApiErrorCode?, val message: String) : ChangeResult
+    data class Rejected(val code: ApiErrorCode?, val message: Message) : ChangeResult
 
     /** The server can have saved the change. The store loaded the library again, or it tried to. */
-    data class Unknown(val message: String) : ChangeResult
+    data object Unknown : ChangeResult
 }
 
 /**
@@ -245,20 +246,20 @@ class LibraryStore(
         return if (session != this.session || current == null) signedOut() else sendNext(current, send)
     }
 
-    private fun signedOut() = ChangeResult.Rejected(ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
+    private fun signedOut() = ChangeResult.Rejected(ApiErrorCode.UNAUTHENTICATED, ClientMessages.problemSignedOut())
 
     private suspend fun sendNext(current: Library, send: suspend LibraryApi.(Library) -> LibraryChange): ChangeResult {
         val session = session
         val change = try {
             api.send(current)
         } catch (e: GatewayException) {
-            if (!e.isSent) return ChangeResult.Rejected(code = null, e.message)
+            if (!e.isSent) return ChangeResult.Rejected(code = null, e.refusal)
             // The store checks a change against its library first. So a conflict comes from another device.
             if (e.isResultUnknown || e.status == 404 || e.status == 409) {
                 isOutdated = true
                 reload()
             }
-            return if (e.isResultUnknown) ChangeResult.Unknown(e.message) else ChangeResult.Rejected(e.error?.code, e.message)
+            return if (e.isResultUnknown) ChangeResult.Unknown else ChangeResult.Rejected(e.error?.code, e.refusal)
         }
         if (session != this.session) return ChangeResult.Saved(change)
         when (val result = current.with(change)) {
@@ -272,17 +273,17 @@ class LibraryStore(
     }
 
     /**
-     * Returns the error message, or `null` after a successful load. The caller publishes the library, because
+     * Returns the reason of the failure, or `null` after a successful load. The caller publishes the library, because
      * a change publishes it together with the end of its preview.
      */
-    private suspend fun reload(): String? {
+    private suspend fun reload(): Message? {
         val session = session
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
             if (!fetch()) {
                 // Without this wing, there is nothing to wait for.
                 if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
-                return Messages.SIGNED_OUT
+                return ClientMessages.problemSignedOut()
             }
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null

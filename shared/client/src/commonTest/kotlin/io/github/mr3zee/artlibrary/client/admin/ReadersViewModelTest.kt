@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.admin
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -105,7 +106,7 @@ class ReadersViewModelTest {
         room.server.accounts.setState(bob, AccountState.ACTIVE)
         model.act(bob, ReaderAction.DELETE)
         model.confirm()
-        assertEquals(AdministrationProblem(ProblemKind.REJECTED, ApiErrorCode.CONFLICT), model.state.value.step.problem)
+        assertEquals(AdministrationProblem(ProblemKind.REJECTED, ApiErrorCode.CONFLICT, ApiErrorReason.ACCOUNT_IS_ACTIVE), model.state.value.step.problem)
         assertEquals(AccountState.ACTIVE, model.strip("bob").state)
     }
 

@@ -10,12 +10,14 @@ import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.NewLock
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
 import io.github.mr3zee.artlibrary.api.friends.SentRequestState
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
@@ -99,7 +101,7 @@ data class RequestDraft(
     val text: String = "",
     val phase: DraftPhase = DraftPhase.WRITING,
     val recipient: Recipient? = null,
-    val problem: String? = null,
+    val problem: Message? = null,
 ) {
     override fun toString(): String = "RequestDraft(phase=$phase)"
 }
@@ -155,17 +157,17 @@ class FriendsViewModel(
     fun checkRecipient() {
         val draft = state.value.draft
         if (draft.phase != DraftPhase.WRITING) return
-        val own = store.state.value.friends?.ownAddress ?: return show(problem = Problem(ProblemKind.UNAVAILABLE, Messages.NO_ADDRESS_BOOK))
+        val own = store.state.value.friends?.ownAddress ?: return show(problem = Problem(ProblemKind.UNAVAILABLE, ClientMessages.friendsNoAddressBook()))
         val ownDomain = own.substringAfter('@', "").ifEmpty { null }
         val recipient = when (val result = readRecipient(draft.text, ownDomain)) {
-            is Validation.Invalid -> return show(draft.copy(problem = result.message), problem = null)
+            is Validation.Invalid -> return show(draft.copy(problem = result.toMessage()), problem = null)
             is Validation.Valid -> result.value
         }
-        if (recipient.address == own) return show(draft.copy(problem = Messages.OWN_ADDRESS), problem = null)
+        if (recipient.address == own) return show(draft.copy(problem = ClientMessages.friendsOwnAddress()), problem = null)
         val isHere = recipient.address.substringAfter('@', "").ifEmpty { null } == ownDomain
         if (!isHere && !state.value.otherInstancesAllowed) {
             ticket = null
-            return show(draft.copy(problem = Messages.NO_CONTACT), problem = null)
+            return show(draft.copy(problem = ClientMessages.friendsNoContact()), problem = null)
         }
         show(draft.copy(phase = DraftPhase.CHECKING, recipient = recipient, problem = null), problem = null)
     }
@@ -231,10 +233,10 @@ class FriendsViewModel(
         return friends.friends.any { it.address == address } || friends.sentRequests.any { it.address == address }
     }
 
-    private fun tooManyRequests(): String {
-        val friends = store.state.value.friends ?: return Messages.TOO_MANY_REQUESTS
+    private fun tooManyRequests(): Message {
+        val friends = store.state.value.friends ?: return ClientMessages.problemPause()
         val isFull = friends.friends.size + friends.sentRequests.size >= FriendLimits.MAX_FRIENDS
-        return if (isFull) Messages.FRIEND_LIMIT else Messages.REQUEST_LIMIT
+        return if (isFull) ClientMessages.friendsFriendLimit(FriendLimits.MAX_FRIENDS) else ClientMessages.friendsRequestLimit(FriendLimits.MAX_REQUESTS_PER_DAY)
     }
 
     /** Takes a sent request back. When the other user accepted it before, the card becomes a friend. */

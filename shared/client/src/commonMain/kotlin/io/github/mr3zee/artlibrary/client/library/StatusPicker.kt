@@ -6,7 +6,10 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Attempt
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.client.toMessage
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.RgbColor
@@ -25,17 +28,19 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  */
 data class StatusPicker(
     val options: List<StatusOption> = emptyList(),
-    val limitReason: String? = null,
+    val limitReason: Message? = null,
     val draft: StatusDraft? = null,
 )
 
 /**
+ * @property name `null` for a status of the user, which has [ownName]
  * @property color `null` for a built-in status: the design has its color
  * @property bookCount the number of books with this status. When it is more than 0, a removal needs a replacement.
  */
 data class StatusOption(
     val status: StatusRef,
-    val name: String,
+    val name: Message?,
+    val ownName: String?,
     val color: RgbColor?,
     val isSelected: Boolean,
     val bookCount: Int,
@@ -50,8 +55,8 @@ data class StatusDraft(
     val statusId: String?,
     val name: String,
     val color: String,
-    val nameProblem: String? = null,
-    val colorProblem: String? = null,
+    val nameProblem: Message? = null,
+    val colorProblem: Message? = null,
     val isSaving: Boolean = false,
 )
 
@@ -80,9 +85,9 @@ internal data class StatusInput(
             statusId = statusId,
             name = name,
             color = color,
-            nameProblem = (validateCustomStatusName(name) as? Validation.Invalid)?.message
+            nameProblem = (validateCustomStatusName(name) as? Validation.Invalid)?.toMessage()
                 ?.takeIf { showsProblems || isTooLong },
-            colorProblem = (RgbColor.parse(color) as? Validation.Invalid)?.message?.takeIf { showsProblems },
+            colorProblem = (RgbColor.parse(color) as? Validation.Invalid)?.toMessage()?.takeIf { showsProblems },
             isSaving = isSaving,
         )
     }
@@ -92,14 +97,24 @@ internal fun CustomStatus.matches(request: CustomStatusRequest) = name == reques
 
 internal fun Library.statusPicker(item: LibraryItem?, input: StatusInput?): StatusPicker {
     val counts = items.groupingBy { it.status }.eachCount()
-    fun option(status: StatusRef, name: String, color: RgbColor?) =
-        StatusOption(status, name, color, isSelected = item?.status == status, bookCount = counts[status] ?: 0)
+    fun option(status: StatusRef, name: Message?, ownName: String?, color: RgbColor?) =
+        StatusOption(status, name, ownName, color, isSelected = item?.status == status, bookCount = counts[status] ?: 0)
     return StatusPicker(
-        options = builtInStatusesOf(ItemKind.BOOK).map { option(StatusRef.BuiltIn(it), Messages.nameOf(it), color = null) } +
-            customStatuses.map { option(StatusRef.Custom(it.id), it.name, RgbColor.parse(it.color).valueOrNull()) },
-        limitReason = if (hasStatusLimit()) Messages.STATUS_LIMIT else null,
+        options = builtInStatusesOf(ItemKind.BOOK).map { option(StatusRef.BuiltIn(it), bookStatusName(it), ownName = null, color = null) } +
+            customStatuses.map { option(StatusRef.Custom(it.id), name = null, it.name, RgbColor.parse(it.color).valueOrNull()) },
+        limitReason = if (hasStatusLimit()) ClientMessages.bookStatusLimit(LibraryLimits.MAX_CUSTOM_STATUSES) else null,
         draft = input?.toDraft(),
     )
+}
+
+/** For a book. The other kinds have their own words, see the table of the statuses in `docs/media-model.md`. */
+internal fun bookStatusName(status: BuiltInStatus): Message = when (status) {
+    BuiltInStatus.NOT_STARTED -> ClientMessages.bookStatusNotStarted()
+    BuiltInStatus.IN_PROGRESS -> ClientMessages.bookStatusInProgress()
+    BuiltInStatus.FINISHED -> ClientMessages.bookStatusFinished()
+    BuiltInStatus.POSTPONED -> ClientMessages.itemStatusPostponed()
+    BuiltInStatus.DROPPED -> ClientMessages.itemStatusDropped()
+    BuiltInStatus.WAITING, BuiltInStatus.ENDLESS -> error("No book has the status $status.")
 }
 
 internal fun Library.hasStatusLimit() = customStatuses.size >= LibraryLimits.MAX_CUSTOM_STATUSES

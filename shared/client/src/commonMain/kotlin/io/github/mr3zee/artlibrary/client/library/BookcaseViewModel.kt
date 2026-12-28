@@ -6,8 +6,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.domain.ShelfSort
@@ -338,21 +338,21 @@ class BookcaseViewModel(
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ) {
         scope.launch {
-            val text = when (val result = store.change(preview, send)) {
+            val message = when (val result = store.change(preview, send)) {
                 is ChangeResult.Saved -> {
                     onSaved()
                     return@launch
                 }
 
-                is ChangeResult.Unknown -> Messages.UNCONFIRMED
+                ChangeResult.Unknown -> ClientMessages.problemUnconfirmed()
                 is ChangeResult.Rejected -> when (result.code) {
                     ApiErrorCode.ITEM_HAS_READS, ApiErrorCode.SHELF_CHANGED, ApiErrorCode.NOT_FOUND ->
-                        Messages.CHANGED_ELSEWHERE
+                        ClientMessages.problemChangedElsewhere()
 
                     else -> result.message
                 }
             }
-            update { it.copy(notice = Notice.NotSaved(text)) }
+            update { it.copy(notice = Notice.NotSaved(message)) }
         }
     }
 

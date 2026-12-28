@@ -2,12 +2,16 @@ package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.records.writeNames
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.Isbn13
+import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.ValidationError
+import io.github.mr3zee.artlibrary.domain.ValueName
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
@@ -23,7 +27,7 @@ internal data class ManualInput(
     val checked: Set<ManualField> = emptySet(),
     val editionId: String? = null,
 ) {
-    fun problems(): Map<ManualField, String> =
+    fun problems(): Map<ManualField, Message> =
         ManualField.entries.mapNotNull { field -> problemOf(field)?.let { field to it } }.toMap()
 
     /** Returns `null` when a field has a problem. */
@@ -53,10 +57,12 @@ internal data class ManualInput(
     }
 
     /** Checks one field with the rules for the whole edition. */
-    private fun problemOf(field: ManualField): String? {
+    private fun problemOf(field: ManualField): Message? {
+        // The rules for the whole edition don't say what is wrong with an ISBN.
+        if (field == ManualField.ISBN) return optionalText(texts[field])?.let { (Isbn13.parse(it) as? IsbnParseResult.Invalid)?.error?.toMessage() }
         val edition = ManualEdition(title = "Title").with(field, texts[field].orEmpty(), dateOrder)
         val result = if (edition is Validation.Valid) validateManualEdition(edition.value) else edition
-        return (result as? Validation.Invalid)?.message
+        return (result as? Validation.Invalid)?.toMessage()
     }
 }
 
@@ -80,10 +86,10 @@ internal fun BookEdition.toInput(dateOrder: DateOrder) = ManualInput(
 
 private fun ManualEdition.with(field: ManualField, text: String, dateOrder: DateOrder): Validation<ManualEdition> {
     val value = optionalText(text)
-    fun number(set: (Int) -> ManualEdition): Validation<ManualEdition> = when {
+    fun number(name: ValueName, set: (Int) -> ManualEdition): Validation<ManualEdition> = when {
         value == null -> Validation.Valid(this)
         else -> value.toIntOrNull()?.let { Validation.Valid(set(it)) }
-            ?: Validation.Invalid(ValidationError.WRONG_FORMAT, Messages.NOT_A_NUMBER)
+            ?: Validation.Invalid(ValidationError.WRONG_FORMAT, name)
     }
     return when (field) {
         ManualField.TITLE -> Validation.Valid(copy(title = text))
@@ -96,11 +102,11 @@ private fun ManualEdition.with(field: ManualField, text: String, dateOrder: Date
             is Validation.Invalid -> date
         }
 
-        ManualField.PAGE_COUNT -> number { copy(pageCount = it) }
+        ManualField.PAGE_COUNT -> number(ValueName.PAGE_COUNT) { copy(pageCount = it) }
         ManualField.LANGUAGE -> Validation.Valid(copy(language = value?.lowercase()))
         ManualField.ISBN -> Validation.Valid(copy(isbn13 = value))
-        ManualField.HEIGHT -> number { copy(heightMm = it) }
-        ManualField.WIDTH -> number { copy(widthMm = it) }
-        ManualField.THICKNESS -> number { copy(thicknessMm = it) }
+        ManualField.HEIGHT -> number(ValueName.HEIGHT) { copy(heightMm = it) }
+        ManualField.WIDTH -> number(ValueName.WIDTH) { copy(widthMm = it) }
+        ManualField.THICKNESS -> number(ValueName.THICKNESS) { copy(thicknessMm = it) }
     }
 }

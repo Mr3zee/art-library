@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
@@ -206,7 +208,13 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
         val times = editions.values.filter { it.createdBy == account }.mapNotNull { it.createdAt } +
             records.values.filter { it.createdBy == account }.map { it.createdAt }
         if (times.count { it > dayAgo } >= RecordLimits.MAX_NEW_RECORDS_PER_DAY) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You wrote too many records today.")
+            fail(
+                429,
+                ApiErrorCode.TOO_MANY_REQUESTS,
+                "The account wrote too many records today.",
+                ApiErrorReason.RECORDS_OF_THE_DAY,
+                ApiErrorValues(max = RecordLimits.MAX_NEW_RECORDS_PER_DAY),
+            )
         }
     }
 

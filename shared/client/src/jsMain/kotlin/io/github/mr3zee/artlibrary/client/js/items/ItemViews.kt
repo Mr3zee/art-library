@@ -19,7 +19,7 @@ import io.github.mr3zee.artlibrary.client.items.NoteDraft
 import io.github.mr3zee.artlibrary.client.items.OpenItem
 import io.github.mr3zee.artlibrary.client.items.OpenItemState
 import io.github.mr3zee.artlibrary.client.items.code
-import io.github.mr3zee.artlibrary.client.js.MessageProblemView
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.OpinionView
@@ -41,7 +41,7 @@ abstract class OpenItemView internal constructor(state: OpenItemState<*>) {
     val statuses: Array<ItemStatusOptionView> = state.statuses.options.map(::ItemStatusOptionView).toTypedArray()
     val statusLimitReason: MessageView? = state.statuses.limitReason?.let(::MessageView)
     val statusDraft: ItemStatusDraftView? = state.statuses.draft?.let(::ItemStatusDraftView)
-    val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
     val whyClosed: MessageView? = state.whyClosed?.let(::MessageView)
 }

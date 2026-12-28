@@ -8,9 +8,10 @@ import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
@@ -20,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.save
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
@@ -157,11 +159,11 @@ class CardCatalogViewModel(
 
     private suspend fun find(meaning: CatalogText) {
         when (meaning) {
-            is CatalogText.Isbn -> fetch(Messages.NO_BOOK_WITH_ISBN) { takeOut(books.lookup(meaning.isbn.value)) }
-            is CatalogText.Search -> fetch(Messages.NO_BOOK_WITH_TEXT) {
+            is CatalogText.Isbn -> fetch(ClientMessages.catalogBookIsbnNotFound()) { takeOut(books.lookup(meaning.isbn.value)) }
+            is CatalogText.Search -> fetch(ClientMessages.catalogNothingFoundBook()) {
                 val cards = books.search(meaning.query).map { ResultCard(it, owned = null) }
                 currentCoroutineContext().ensureActive()
-                if (cards.isEmpty()) fail(Problem(ProblemKind.NOT_FOUND, Messages.NO_BOOK_WITH_TEXT))
+                if (cards.isEmpty()) fail(Problem(ProblemKind.NOT_FOUND, ClientMessages.catalogNothingFoundBook()))
                 else update { it.copy(cards = cards) }
             }
 
@@ -171,7 +173,7 @@ class CardCatalogViewModel(
     }
 
     /** @param notFound the text for the user when the sources don't have the book */
-    private suspend fun fetch(notFound: String, call: suspend () -> Unit) {
+    private suspend fun fetch(notFound: Message, call: suspend () -> Unit) {
         update { it.copy(isBusy = true, problem = null, offersManual = false) }
         try {
             call()
@@ -197,10 +199,10 @@ class CardCatalogViewModel(
     fun choose(index: Int) {
         if (isPlacing()) return
         val candidate = state.value.cards.getOrNull(index)?.candidate
-            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.NO_CARD)) }
+            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, ClientMessages.catalogNoCard())) }
         work?.cancel()
         work = readerScope.launch {
-            fetch(Messages.NO_BOOK_WITH_TEXT) {
+            fetch(ClientMessages.catalogNothingFoundBook()) {
                 takeOut(books.importBook(ImportBookRequest(candidate.source, candidate.sourceKey)))
             }
         }
@@ -223,7 +225,7 @@ class CardCatalogViewModel(
     private fun place(target: ItemTarget) {
         // Only the state knows whether the library has the book.
         val book = state.value.inHand
-            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.NO_BOOK_IN_HAND)) }
+            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, ClientMessages.catalogBookNothingInHand())) }
         // The state has the reason in both cases.
         if (book.isPlacing || book.owned != null) return
         drafts.inHand = book.copy(isPlacing = true, problem = null)
@@ -261,7 +263,7 @@ class CardCatalogViewModel(
         val place = target.place
         val isShelfGone = place is ItemPlace.OnShelf &&
             store.state.value.library?.shelves?.none { it.id == place.shelfId } == true
-        return if (problem?.kind == ProblemKind.NOT_FOUND && isShelfGone) problem.copy(text = Messages.SHELF_IS_GONE)
+        return if (problem?.kind == ProblemKind.NOT_FOUND && isShelfGone) problem.copy(message = ClientMessages.catalogShelfIsGone())
         else problem
     }
 
@@ -298,7 +300,7 @@ class CardCatalogViewModel(
         if (!hasOther) drafts.manual = card
         writeByHand()
         if (hasOther && !isSame) {
-            drafts.manualProblem = Problem(ProblemKind.REJECTED, Messages.FINISH_CARD_FIRST)
+            drafts.manualProblem = Problem(ProblemKind.REJECTED, ClientMessages.catalogBookFinishCardFirst())
             update { it }
         }
     }
@@ -322,7 +324,7 @@ class CardCatalogViewModel(
         }
         writeByHand()
         if (hasOther) {
-            drafts.manualProblem = Problem(ProblemKind.REJECTED, Messages.FINISH_CARD_FIRST)
+            drafts.manualProblem = Problem(ProblemKind.REJECTED, ClientMessages.catalogBookFinishCardFirst())
             update { it }
         }
     }
@@ -371,12 +373,12 @@ class CardCatalogViewModel(
         if (editableManual() == null) return
         forgetPicture()
         val refusal = when {
-            content.isEmpty() -> CoverState.Failed(CoverFailure.EMPTY, Messages.COVER_EMPTY, canRetry = false)
+            content.isEmpty() -> CoverState.Failed(CoverFailure.EMPTY, ClientMessages.catalogCoverEmpty(), canRetry = false)
             contentType !in BookLimits.COVER_CONTENT_TYPES ->
-                CoverState.Failed(CoverFailure.NOT_AN_IMAGE, Messages.COVER_NOT_AN_IMAGE, canRetry = false)
+                CoverState.Failed(CoverFailure.NOT_AN_IMAGE, ClientMessages.catalogBookCoverNotAnImage(), canRetry = false)
 
             content.size > BookLimits.COVER_MAX_BYTES ->
-                CoverState.Failed(CoverFailure.TOO_LARGE, Messages.COVER_TOO_LARGE, canRetry = false)
+                CoverState.Failed(CoverFailure.TOO_LARGE, ClientMessages.catalogCoverTooLarge(), canRetry = false)
 
             else -> null
         }
@@ -451,14 +453,14 @@ class CardCatalogViewModel(
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
             if (e.error?.code == ApiErrorCode.COVER_NOT_FOUND) {
-                drafts.cover = CoverState.Failed(CoverFailure.OTHER, Messages.COVER_LOST, canRetry = drafts.picture != null)
+                drafts.cover = CoverState.Failed(CoverFailure.OTHER, ClientMessages.catalogCoverLost(), canRetry = drafts.picture != null)
             } else drafts.manualProblem = e.toProblem()
         }
     }
 
     /** The state shows a card that is saved now. Without a card, the function shows the reason. */
     private fun editableManual(): ManualInput? {
-        if (drafts.manual == null) update { it.copy(problem = Problem(ProblemKind.REJECTED, Messages.NO_MANUAL_CARD)) }
+        if (drafts.manual == null) update { it.copy(problem = Problem(ProblemKind.REJECTED, ClientMessages.catalogNoManual())) }
         return drafts.manual?.takeUnless { drafts.isManualSaving }
     }
 
@@ -533,10 +535,10 @@ class CardCatalogViewModel(
         if (line.state != LineState.WAITING) return@changeLines line
         when (val meaning = readCatalogText(line.text)) {
             is CatalogText.Isbn -> store.state.value.library?.ownedBook { it.isbn13 == meaning.isbn.value }
-                ?.let { line.copy(state = LineState.OWNED, note = it.text) } ?: line
+                ?.let { line.copy(state = LineState.OWNED, note = it.message) } ?: line
 
-            is CatalogText.WrongIsbn -> line.copy(state = LineState.FAILED, note = meaning.error.message)
-            else -> line.copy(state = LineState.FAILED, note = Messages.ONLY_ISBN_IN_LIST)
+            is CatalogText.WrongIsbn -> line.copy(state = LineState.FAILED, note = meaning.error.toMessage())
+            else -> line.copy(state = LineState.FAILED, note = ClientMessages.catalogBookOnlyIsbn())
         }
     }
 
@@ -562,7 +564,7 @@ class CardCatalogViewModel(
                 if (isListStopping.value) break
                 if (!current.isRunning) {
                     // A newer server can have results that this client doesn't know.
-                    changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.FAILED, note = Messages.SOURCES_SKIPPED) else it }
+                    changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.FAILED, note = ClientMessages.catalogBookSourcesSkipped()) else it }
                     job = null
                     if (!current.coversSettled) readerScope.launch { followCovers(current) }
                     break
@@ -573,7 +575,7 @@ class CardCatalogViewModel(
             return null
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
-            val problem = e.toSourceProblem(Messages.NO_BOOK_WITH_ISBN)
+            val problem = e.toSourceProblem(ClientMessages.catalogBookIsbnNotFound())
             // The server forgets a job after a day. A new one finds the rest.
             if (problem.kind != ProblemKind.NOT_FOUND || current.id == null) return problem
             job = null
@@ -606,8 +608,8 @@ class CardCatalogViewModel(
                 result.state == BookBatchResultState.FOUND && edition != null ->
                     addEdition(index, edition, place)?.let { return it }
 
-                result.state == BookBatchResultState.NOT_FOUND -> finishLine(index, LineState.FAILED, Messages.NO_BOOK_WITH_ISBN)
-                result.state == BookBatchResultState.UNAVAILABLE -> finishLine(index, LineState.FAILED, Messages.SOURCES_SKIPPED)
+                result.state == BookBatchResultState.NOT_FOUND -> finishLine(index, LineState.FAILED, ClientMessages.catalogBookIsbnNotFound())
+                result.state == BookBatchResultState.UNAVAILABLE -> finishLine(index, LineState.FAILED, ClientMessages.catalogBookSourcesSkipped())
             }
         }
         return null
@@ -618,23 +620,23 @@ class CardCatalogViewModel(
         fun owned(): OwnedBook? = store.state.value.library?.owned { it == edition.id }
         owned()?.let { book ->
             val isTwice = state.value.list?.lines.orEmpty().any { it.itemId == book.itemId }
-            if (isTwice) finishLine(index, LineState.TWICE, Messages.TWICE_ON_LIST) else finishLine(index, LineState.OWNED, book.text)
+            if (isTwice) finishLine(index, LineState.TWICE, ClientMessages.catalogBookTwice()) else finishLine(index, LineState.OWNED, book.message)
             return null
         }
         if (isListStopping.value) return null
         val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
         if (problem == null) {
-            finishLine(index, LineState.ADDED, edition.title, owned()?.itemId)
+            finishLine(index, LineState.ADDED, note = null, edition.title, owned()?.itemId)
             return null
         }
         // Another device can have added the book since the last load.
         owned()?.let {
-            finishLine(index, LineState.OWNED, it.text)
+            finishLine(index, LineState.OWNED, it.message)
             return null
         }
         // A problem with the services stops the list, and the line waits. Another problem ends only the line.
-        if (problem.kind in STOPS_LIST || problem.text == Messages.SHELF_IS_GONE) return problem
-        finishLine(index, LineState.FAILED, problem.text)
+        if (problem.kind in STOPS_LIST || problem.message == ClientMessages.catalogShelfIsGone()) return problem
+        finishLine(index, LineState.FAILED, problem.message)
         return null
     }
 
@@ -656,9 +658,9 @@ class CardCatalogViewModel(
         }
     }
 
-    private fun finishLine(index: Int, state: LineState, note: String, itemId: String? = null) = changeList { list ->
+    private fun finishLine(index: Int, state: LineState, note: Message?, title: String? = null, itemId: String? = null) = changeList { list ->
         list.copy(lines = list.lines.mapIndexed { i, line ->
-            if (i == index) line.copy(state = state, note = note, itemId = itemId) else line
+            if (i == index) line.copy(state = state, note = note, title = title, itemId = itemId) else line
         })
     }
 
@@ -669,7 +671,7 @@ class CardCatalogViewModel(
         return copy(lines = lines.map { line ->
             val isbn = line.takeIf { it.state == LineState.FAILED }?.isbn()?.takeIf { it in known }
             val owned = isbn?.let { library.ownedBook { edition -> edition.isbn13 == it } }
-            if (owned == null) line else line.copy(state = LineState.OWNED, note = owned.text)
+            if (owned == null) line else line.copy(state = LineState.OWNED, note = owned.message)
         })
     }
 
@@ -743,22 +745,22 @@ class CardCatalogViewModel(
     }
 }
 
-private fun GatewayException.toSourceProblem(notFound: String): Problem {
+private fun GatewayException.toSourceProblem(notFound: Message): Problem {
     val problem = toProblem()
     return when (problem.kind) {
-        ProblemKind.NOT_FOUND -> problem.copy(text = notFound)
-        ProblemKind.UNAVAILABLE -> problem.copy(text = Messages.SOURCES_UNAVAILABLE)
-        ProblemKind.TOO_MANY_REQUESTS -> problem.copy(text = Messages.TOO_MANY_LOOKUPS)
+        ProblemKind.NOT_FOUND -> problem.copy(message = notFound)
+        ProblemKind.UNAVAILABLE -> problem.copy(message = ClientMessages.catalogBookSourcesUnavailable())
+        ProblemKind.TOO_MANY_REQUESTS -> problem.copy(message = ClientMessages.catalogBookPause())
         else -> problem
     }
 }
 
 private fun GatewayException.toCoverFailure(): CoverState.Failed = when (error?.code) {
-    ApiErrorCode.PAYLOAD_TOO_LARGE -> CoverState.Failed(CoverFailure.TOO_LARGE, Messages.COVER_TOO_LARGE, canRetry = false)
+    ApiErrorCode.PAYLOAD_TOO_LARGE -> CoverState.Failed(CoverFailure.TOO_LARGE, ClientMessages.catalogCoverTooLarge(), canRetry = false)
     ApiErrorCode.INVALID_COVER, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE ->
-        CoverState.Failed(CoverFailure.NOT_AN_IMAGE, Messages.COVER_NOT_AN_IMAGE, canRetry = false)
+        CoverState.Failed(CoverFailure.NOT_AN_IMAGE, ClientMessages.catalogBookCoverNotAnImage(), canRetry = false)
 
-    ApiErrorCode.TOO_MANY_REQUESTS -> CoverState.Failed(CoverFailure.SERVER_BUSY, Messages.COVER_BUSY, canRetry = true)
+    ApiErrorCode.TOO_MANY_REQUESTS -> CoverState.Failed(CoverFailure.SERVER_BUSY, ClientMessages.catalogCoverBusy(), canRetry = true)
     // The key of a cover comes from its bytes, so a second upload can't store the cover twice.
-    else -> CoverState.Failed(CoverFailure.OTHER, toProblem().text, canRetry = true)
+    else -> CoverState.Failed(CoverFailure.OTHER, toProblem().message, canRetry = true)
 }

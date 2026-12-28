@@ -4,7 +4,8 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.OwnInvite
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -28,7 +29,7 @@ data class InvitesState(
     val links: List<OwnInvite> = emptyList(),
     val newLink: FriendInvite? = null,
     val isCreating: Boolean = false,
-    val limitReason: String? = null,
+    val limitReason: Message? = null,
     val problem: Problem? = null,
 )
 
@@ -63,7 +64,7 @@ class InvitesViewModel(
             }
             if (owner != store.state.value.owner) return@launch
             // The link exists also when the new list didn't load.
-            show(newLink = link, isCreating = false, problem = if (link == null) error?.toFriendProblem(Messages.INVITE_LIMIT) else null)
+            show(newLink = link, isCreating = false, problem = if (link == null) error?.toFriendProblem(ClientMessages.friendsInviteLimit(FriendLimits.MAX_OPEN_INVITES)) else null)
         }
     }
 
@@ -107,7 +108,7 @@ class InvitesViewModel(
             links = links,
             newLink = newLink?.takeIf { it.expiresAt > now },
             isCreating = isCreating,
-            limitReason = if (open >= FriendLimits.MAX_OPEN_INVITES) Messages.INVITE_LIMIT else null,
+            limitReason = if (open >= FriendLimits.MAX_OPEN_INVITES) ClientMessages.friendsInviteLimit(FriendLimits.MAX_OPEN_INVITES) else null,
             problem = problem,
         )
         val next = (links.map { it.expiresAt } + listOfNotNull(state.value.newLink?.expiresAt)).minOrNull() ?: return

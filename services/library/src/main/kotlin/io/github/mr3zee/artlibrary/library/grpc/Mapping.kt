@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library.grpc
 
 import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
+import io.github.mr3zee.artlibrary.common.asRefusal
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.Copies
@@ -90,13 +91,12 @@ import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 
-/** Runs one call. A [RequestException] becomes its gRPC status. */
+/** Runs one call. A [RequestException] becomes its gRPC status, with its refusal. */
 internal suspend fun <T> answer(call: suspend () -> T): T = try {
     call()
 } catch (e: RequestException) {
-    throw e.kind.toStatusCode().asException(e.message)
+    throw e.kind.toStatusCode().asRefusal(e.message, e.refusal)
 }
 
 private fun ErrorKind.toStatusCode(): GrpcStatusCode = when (this) {

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
@@ -102,9 +103,9 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
             { accounts.createPasswordLink(cat) },
             { accounts.cancelPasswordLink(cat) },
         )
-        for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call)
+        for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call = call)
         auth.logout()
-        for (call in calls) assertError(401, ApiErrorCode.UNAUTHENTICATED, call)
+        for (call in calls) assertError(401, ApiErrorCode.UNAUTHENTICATED, call = call)
         signIn("ann")
         assertEquals(before, accounts.getAccounts())
     }
@@ -121,7 +122,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
             { accounts.cancelPasswordLink(it) },
         )
         for (call in calls) {
-            assertError(409, ApiErrorCode.CONFLICT) { call(own) }
+            assertError(409, ApiErrorCode.CONFLICT, ApiErrorReason.OWN_ACCOUNT) { call(own) }
             assertError(404, ApiErrorCode.NOT_FOUND) { call("wrong") }
         }
         assertError(400, ApiErrorCode.BAD_REQUEST) { accounts.setState(id("bob"), AccountState.UNKNOWN) }
@@ -189,10 +190,10 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     fun deletesOnlyAnAccountThatIsOff() = test {
         val before = accounts.getAccounts()
         val bob = id("bob")
-        assertError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
+        assertError(409, ApiErrorCode.CONFLICT, ApiErrorReason.ACCOUNT_IS_ACTIVE) { accounts.delete(bob) }
         accounts.setState(bob, AccountState.OFF)
         accounts.setState(bob, AccountState.ACTIVE)
-        assertError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
+        assertError(409, ApiErrorCode.CONFLICT, ApiErrorReason.ACCOUNT_IS_ACTIVE) { accounts.delete(bob) }
         assertEquals(before, accounts.getAccounts())
         assertEquals("bob", signIn("bob").userName)
     }
@@ -313,7 +314,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         val codeOfCat = newCode("cat")
         accounts.setState(id("bob"), AccountState.OFF)
         assertBadLink(code)
-        assertError(409, ApiErrorCode.CONFLICT) { accounts.createPasswordLink(id("bob")) }
+        assertError(409, ApiErrorCode.CONFLICT, ApiErrorReason.ACCOUNT_IS_OFF) { accounts.createPasswordLink(id("bob")) }
         // "Off" cancels it, also for the time after "on".
         assertEquals(null, account("bob").passwordLinkExpiresAt)
         accounts.setState(id("bob"), AccountState.ACTIVE)

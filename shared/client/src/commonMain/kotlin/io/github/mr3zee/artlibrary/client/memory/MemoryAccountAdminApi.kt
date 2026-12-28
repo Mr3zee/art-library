@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
@@ -27,7 +28,7 @@ internal class MemoryAccountAdminApi(
 
     private suspend fun <T> change(accountId: String, action: (MemoryAccount) -> T): T = administrator { own ->
         if (own.account.id == accountId) {
-            conflict(ApiErrorCode.CONFLICT, "This is your own account. Another administrator can change it.")
+            conflict(ApiErrorCode.CONFLICT, "This is your own account. Another administrator can change it.", ApiErrorReason.OWN_ACCOUNT)
         }
         action(state.accounts.values.find { it.account.id == accountId } ?: notFound("This account doesn't exist."))
     }
@@ -44,7 +45,7 @@ internal class MemoryAccountAdminApi(
     }
 
     override suspend fun delete(accountId: String): ManagedAccountList = change(accountId) { account ->
-        if (!account.isOff) conflict(ApiErrorCode.CONFLICT, "This account isn't off. Turn it off first.")
+        if (!account.isOff) conflict(ApiErrorCode.CONFLICT, "This account isn't off. Turn it off first.", ApiErrorReason.ACCOUNT_IS_ACTIVE)
         friends.deleteAccount(account)
         state.accounts.remove(account.account.userName)
         state.reservedNames += account.account.userName
@@ -55,7 +56,7 @@ internal class MemoryAccountAdminApi(
     }
 
     override suspend fun createPasswordLink(accountId: String): NewPasswordLink = change(accountId) { account ->
-        if (account.isOff) conflict(ApiErrorCode.CONFLICT, "This account is off. Turn it on first.")
+        if (account.isOff) conflict(ApiErrorCode.CONFLICT, "This account is off. Turn it on first.", ApiErrorReason.ACCOUNT_IS_OFF)
         val code = CharArray(43) { CODE_CHARS[Random.nextInt(CODE_CHARS.length)] }.concatToString()
         val expiresAt = state.clock.now().withoutNanos() + 1.hours
         account.passwordLink = code to expiresAt

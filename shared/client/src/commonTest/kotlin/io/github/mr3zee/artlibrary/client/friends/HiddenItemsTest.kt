@@ -5,7 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.api.records.Season
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -143,7 +143,7 @@ class HiddenItemsTest {
         val model = room.sharing()
         model.refresh()
         assertEquals(2, model.hiddenIds(Wing.BOOKS)?.size)
-        assertEquals(HiddenRoom(Wing.VIDEO, items = null, Messages.NO_ANSWER), model.state.value.hidden.last())
+        assertEquals(HiddenRoom(Wing.VIDEO, items = null, ClientMessages.problemNoAnswer()), model.state.value.hidden.last())
         // The slip is for a refused change.
         assertNull(model.state.value.problem)
         room.server.failingRooms.clear()

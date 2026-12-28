@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -334,7 +336,8 @@ abstract class FriendsApiSuite : FriendsSuite() {
     @Test
     fun limitsRequestsOfOneDay() = test {
         for (number in 1..FriendLimits.MAX_REQUESTS_PER_DAY) send("ann", "user$number")
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { send("ann", "bob") }
+        val limit = ApiErrorValues(max = FriendLimits.MAX_REQUESTS_PER_DAY)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.REQUESTS_OF_THE_DAY, limit) { send("ann", "bob") }
         // The acceptance of a request isn't a new request.
         send("cat", "ann")
         send("ann", "cat")
@@ -416,7 +419,7 @@ abstract class FriendsApiSuite : FriendsSuite() {
 
         val letter = letter("ann")
         assertEquals(LetterKind.INVITE_USED to "bob", letter.kind to letter.address)
-        assertError(409, ApiErrorCode.CONFLICT) { person("ann") { friends.acceptLetter(letter.id) } }
+        assertError(409, ApiErrorCode.CONFLICT, ApiErrorReason.LETTER_IS_NO_REQUEST) { person("ann") { friends.acceptLetter(letter.id) } }
         assertEquals(emptyList(), person("ann") { friends.declineLetter(letter.id) }.letters)
         assertFriends("ann", "bob")
     }
@@ -458,7 +461,7 @@ abstract class FriendsApiSuite : FriendsSuite() {
         assertEquals(LetterKind.FRIEND_REQUEST, letter("bob").kind)
         // The wrong use doesn't use the code.
         assertEquals(1, send("bob", "ann", invite).friends.size)
-        assertError(400, ApiErrorCode.INVALID_ADDRESS) { send("ann", "ann", invite("ann")) }
+        assertError(400, ApiErrorCode.INVALID_ADDRESS, ApiErrorReason.OWN_ADDRESS) { send("ann", "ann", invite("ann")) }
     }
 
     @Test
@@ -498,7 +501,8 @@ abstract class FriendsApiSuite : FriendsSuite() {
         assertEquals(1, send("bob", "ann", invite).sentRequests.size)
         val letter = letter("ann")
         assertEquals(LetterKind.FRIEND_REQUEST, letter.kind)
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { person("ann") { friends.acceptLetter(letter.id) } }
+        val limit = ApiErrorValues(max = FriendLimits.MAX_FRIENDS)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.FRIENDS_FULL, limit) { person("ann") { friends.acceptLetter(letter.id) } }
 
         // The code is still open.
         val first = friendsOf("ann").sentRequests.first().id
@@ -518,7 +522,8 @@ abstract class FriendsApiSuite : FriendsSuite() {
     @Test
     fun limitsOpenInvites() = test {
         repeat(FriendLimits.MAX_OPEN_INVITES) { invite("ann") }
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { person("ann") { friends.createInvite() } }
+        val limit = ApiErrorValues(max = FriendLimits.MAX_OPEN_INVITES)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.INVITES_FULL, limit) { person("ann") { friends.createInvite() } }
         person("bob") { friends.createInvite() }
         clock.advance(7.days)
         person("ann") { friends.createInvite() }
@@ -570,7 +575,8 @@ abstract class FriendsApiSuite : FriendsSuite() {
         repeat(FriendLimits.MAX_OPEN_INVITES) { invite("ann") }
         person("ann") { friends.revokeInvite(friends.getFriends().invites.first().id) }
         invite("ann")
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { person("ann") { friends.createInvite() } }
+        val limit = ApiErrorValues(max = FriendLimits.MAX_OPEN_INVITES)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.INVITES_FULL, limit) { person("ann") { friends.createInvite() } }
     }
 
     /** The key in a link has no meaning on one instance. The code decides. */

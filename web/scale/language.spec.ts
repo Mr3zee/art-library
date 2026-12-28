@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import type { Formats } from '../src/texts/Formats.ts'
 import { open, openBook, press, rest, test } from './room.ts'
+import { goTo, openHome, refused } from './visits.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
 declare global {
@@ -104,6 +105,52 @@ test.describe('in the test language', () => {
       expect(printSizes.slide).toBeGreaterThanOrEqual(LEAST_SIZE)
     })
   }
+})
+
+/** Each text of the catalog is in brackets in the test language, and a sentence of a server is not. */
+const OF_THE_CATALOG = /^\[.*\]$/s
+
+test('no paper shows a sentence of the server', async ({ page }) => {
+  await openHome(page, 'language=test')
+  // The catalog knows no book with this number.
+  await press(page, 'drawer-2')
+  const note = page.locator('#catalog-note')
+  await expect(note).toBeVisible()
+  await page.keyboard.type('9780306406157')
+  await expect(note).toHaveAttribute('data-problem', 'true')
+  await expect(note).toHaveText(OF_THE_CATALOG)
+  await press(page, 'drawer-2')
+  await expect(note).toHaveCount(0)
+  await rest(page)
+
+  // The reader blocks this address, so their own library refuses the card.
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  const empty = page.locator('.address-book .book-side:not([inert]) [data-card="empty"]')
+  for (let count = 0; count < 4 && (await empty.count()) === 0; count++) {
+    await page.keyboard.press('ArrowRight')
+    await rest(page)
+  }
+  await empty.click()
+  await rest(page)
+  const friend = page.locator('.friend-card:not([inert])')
+  await friend.getByRole('textbox').fill('rude@b.example')
+  await page.keyboard.press('Enter')
+  await expect(friend.getByRole('textbox')).toHaveCount(0)
+  await rest(page)
+  await friend.locator('.friend-ways .paper-word').first().click()
+  await expect(friend.locator('.friend-note[data-problem]')).toHaveText(OF_THE_CATALOG)
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.address-book')).toHaveCount(0)
+  await rest(page)
+
+  // The library of this friend doesn't answer.
+  await goTo(page, 'lee')
+  expect(await refused(page)).toMatch(OF_THE_CATALOG)
 })
 
 test('the words below a crossed-out line stay on the card in the test language', async ({ page }) => {

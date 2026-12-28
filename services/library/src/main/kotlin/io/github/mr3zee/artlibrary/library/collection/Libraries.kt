@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.library.collection
 
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -113,8 +115,7 @@ class Libraries(
         return Created(itemId, change(accountId, inWing(wingOf(kind))) {
             val place = place(target.place)
             itemWithRecord(kind, record)?.let { own ->
-                val text = if (own.place == Place.Crate) "You have this book already. It is in the crate." else "You have this book already."
-                fail(ErrorKind.ALREADY_EXISTS, text)
+                fail(ErrorKind.ALREADY_EXISTS, "You have this book already.", Refusal(RefusalReason.ITEM_IN_CRATE.takeIf { own.place == Place.Crate }))
             }
             val status = statusAt(place, before = null)
             val order = itemIds(place).inserted(itemId, target.index)
@@ -200,7 +201,7 @@ class Libraries(
         val crate = itemIds(Place.Crate)
         if (item.place == Place.Crate || crate.toSet() != expectedCrateIds.map(::parseId).toSet()) crateChanged()
         if (crate.size >= maxCrateItems) {
-            fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has $maxCrateItems books. Empty it, or take a book out.")
+            fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has $maxCrateItems books. Empty it, or take a book out.", Refusal(max = maxCrateItems))
         }
         val oldIndex = itemIds(item.place).indexOf(item.id)
         forgetOldShelvesOf(item.id)
@@ -250,7 +251,7 @@ class Libraries(
         }
         item.checkOnShelf()
         if (newStatus is ItemStatus.BuiltIn && newStatus.status !in builtInStatusesOf(item.kind)) {
-            fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have this status.")
+            fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have this status.", wrongKind(item.kind))
         }
         forgetCutStatusOf(item.id)
         updateItem(item.id) { it.setStatus(newStatus) }
@@ -260,7 +261,7 @@ class Libraries(
     suspend fun setFormat(accountId: String, itemId: String, format: BookFormat?): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         item.checkNotInCrate()
-        if (item.kind != ItemKind.BOOK) fail(ErrorKind.WRONG_STATE, "Only a book has a format.")
+        if (item.kind != ItemKind.BOOK) fail(ErrorKind.WRONG_STATE, "Only a book has a format.", wrongKind(item.kind))
         updateItem(item.id) { it[ItemTable.format] = format }
         changeOf(items = listOf(item.copy(format = format)))
     }
@@ -332,7 +333,7 @@ class Libraries(
         return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkNotInCrate()
-            if (!checked.suit(item.kind)) fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have such a copy.")
+            if (!checked.suit(item.kind)) fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have such a copy.", wrongKind(item.kind))
             checkSeen(Copies(item.edition, item.holdings), checked, shown)
             setCopies(item, checked)
             changeOf(items = listOf(item.copy(edition = checked.edition, holdings = checked.holdings)))
@@ -466,7 +467,7 @@ class Libraries(
      */
     private fun crossOut(item: Item, season: Int?, insert: () -> Unit) {
         if (item.crossedOut.count { it.season == season } >= maxCrossedOutLines) {
-            fail(ErrorKind.LIMIT_REACHED, "This card has $maxCrossedOutLines crossed-out lines. Rub one of them out first.")
+            fail(ErrorKind.LIMIT_REACHED, "This card has $maxCrossedOutLines crossed-out lines. Rub one of them out first.", Refusal(max = maxCrossedOutLines))
         }
         insert()
     }
@@ -542,17 +543,17 @@ class Libraries(
             val target = targetId?.let { Place.OnShelf(shelf(it)) }
             val before = shelfIds()
             val order = before - shelf
-            if (order.isEmpty()) fail(ErrorKind.WRONG_STATE, "The bookcase needs at least one shelf.")
+            if (order.isEmpty()) fail(ErrorKind.WRONG_STATE, "The bookcase needs at least one shelf.", RefusalReason.LAST_SHELF)
             val moved = itemIds(Place.OnShelf(shelf))
             if (moved.isNotEmpty() && target == null) {
-                fail(ErrorKind.WRONG_STATE, "The shelf has books. Select another shelf for them.")
+                fail(ErrorKind.WRONG_STATE, "The shelf has books. Select another shelf for them.", RefusalReason.SHELF_HAS_ITEMS)
             }
 
             val cratedItems = crate().filter { it.cratedFrom?.place == Place.OnShelf(shelf) }
             val change = if (target == null || moved.isEmpty()) changeOf() else {
                 checkOldShelves(expectedOldShelfIds)
                 if (oldShelves().size >= LibraryLimits.MAX_OLD_SHELVES) {
-                    fail(ErrorKind.LIMIT_REACHED, "The ring has ${LibraryLimits.MAX_OLD_SHELVES} old labels. Throw one away first.")
+                    fail(ErrorKind.LIMIT_REACHED, "The ring has ${LibraryLimits.MAX_OLD_SHELVES} old labels. Throw one away first.", Refusal(max = LibraryLimits.MAX_OLD_SHELVES))
                 }
                 val books = moved.withIndex().associate { (index, item) -> item to index } +
                     cratedItems.associate { it.id to checkNotNull(it.cratedFrom).index }
@@ -652,9 +653,9 @@ class Libraries(
     ): LibraryChange =
         change(accountId, ofStatus(statusId)) {
             val status = customStatus(statusId)
-            if (replacement !in builtInStatusesOf(wing)) fail(ErrorKind.WRONG_STATE, "Not each item of this room can have the new status.")
+            if (replacement !in builtInStatusesOf(wing)) fail(ErrorKind.WRONG_STATE, "Not each item of this room can have the new status.", RefusalReason.STATUS_NOT_IN_WING)
             if (checkCutStatuses(expectedCutStatusIds).size >= LibraryLimits.MAX_CUT_STATUSES) {
-                fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
+                fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.", Refusal(max = LibraryLimits.MAX_CUT_STATUSES))
             }
             val itemIds = itemsWithStatus(status)
             insertCutStatus(status, itemIds)
@@ -781,12 +782,12 @@ private fun <T> List<T>.withId(text: String, id: (T) -> Uuid): T? = parseId(text
 
 private fun AccountLibrary.checkStatusLimit() {
     if (customStatuses().size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
-        fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.")
+        fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.", Refusal(max = LibraryLimits.MAX_CUSTOM_STATUSES))
     }
 }
 
 private fun Item.checkNotInCrate() {
-    if (place == Place.Crate) fail(ErrorKind.WRONG_STATE, "This book is in the crate. Take it back first.")
+    if (place == Place.Crate) fail(ErrorKind.WRONG_STATE, "This book is in the crate. Take it back first.", RefusalReason.ITEM_IN_CRATE)
 }
 
 /** The item is on the cart, and the user wrote nothing about it. */
@@ -805,16 +806,17 @@ private fun Item.checkOnShelf() {
 
 private val ItemKind.word: String get() = name.lowercase()
 
+private fun wrongKind(kind: ItemKind) = Refusal(RefusalReason.WRONG_KIND, itemKind = kind)
+
 /** Everything that the user did with an item keeps it off the wishlist. Copies, private notes, and crossed-out lines can go along. */
 private fun Item.checkCanBeWish() {
     val reason = when {
-        experiences.isNotEmpty() || opinion != null || seasons.any { it.opinion != null } ->
-            if (kind == ItemKind.BOOK) "a read, a rating, or a review" else "a line, a rating, or a review on its card"
-        seasons.any { it.episodes > 0 } -> "episodes that you saw"
-        totalMinutes != null -> "a play time"
+        experiences.isNotEmpty() || opinion != null || seasons.any { it.opinion != null } -> RefusalReason.ITEM_HAS_LINES
+        seasons.any { it.episodes > 0 } -> RefusalReason.ITEM_HAS_EPISODES
+        totalMinutes != null -> RefusalReason.ITEM_HAS_PLAY_TIME
         else -> return
     }
-    fail(ErrorKind.WRONG_STATE, "This ${kind.word} has $reason, so it can't move to the cart.")
+    fail(ErrorKind.WRONG_STATE, "This ${kind.word} can't move to the cart: $reason.", Refusal(reason, itemKind = kind))
 }
 
 private fun checkSeason(season: Int?) {
@@ -831,7 +833,7 @@ private fun Item.checkHas(values: ExperienceValues) {
 
 /** The database has the same rule. This check gives the call its error. */
 private fun Item.checkHas(fact: ItemFact, value: Any?) {
-    if (value != null && !fact.isOf(kind)) fail(ErrorKind.WRONG_STATE, "A ${kind.word} doesn't have this value: ${fact.name}.")
+    if (value != null && !fact.isOf(kind)) fail(ErrorKind.WRONG_STATE, "A ${kind.word} doesn't have this value: ${fact.name}.", wrongKind(kind))
 }
 
 /**

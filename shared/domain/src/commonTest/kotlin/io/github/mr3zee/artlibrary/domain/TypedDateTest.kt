@@ -55,7 +55,7 @@ class TypedDateTest {
         assertEquals("2015-12-12", read("12/12/2015"))
         assertEquals("2015-12-11", parseTypedDate("11/12/2015", DateOrder.DAY_FIRST).valueOrNull()?.toString())
         assertEquals("2015-11-12", parseTypedDate("11/12/2015", DateOrder.MONTH_FIRST).valueOrNull()?.toString())
-        for (text in listOf("0/5/2015", "5/0/2015", "0-5-2015", "13/13/2015", "3/4/0000")) assertEquals("This date doesn't exist.", problem(text).message)
+        for (text in listOf("0/5/2015", "5/0/2015", "0-5-2015", "13/13/2015", "3/4/0000")) assertEquals(ValidationError.OUT_OF_RANGE, problem(text).error, text)
     }
 
     @Test
@@ -80,7 +80,7 @@ class TypedDateTest {
 
     @Test
     fun rejectsOtherTexts() {
-        assertEquals("Write a date.", problem(" ").message)
+        assertEquals(ValidationError.TOO_SHORT, problem(" ").error)
         val texts = listOf(
             "15", "03/15", "3/4/15", "14.03.15", "March", "March 15", "ma 2015", "summer 2015", "March April 2015",
             "14 15 March 2015", "2015 2016 March", "14x March 2015", "yesterday", "2015-03/14", "14.03-2015",

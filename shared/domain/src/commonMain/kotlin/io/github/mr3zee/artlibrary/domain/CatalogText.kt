@@ -14,7 +14,7 @@ sealed interface CatalogText {
     data class Search(val query: String) : CatalogText
 
     /** The text can't be a search. */
-    data class WrongSearch(val message: String) : CatalogText
+    data class WrongSearch(val problem: Validation.Invalid) : CatalogText
 }
 
 private val ISBN_WORD = Regex("^isbn(?:[-\\s]?1[03](?=[:\\s]))?[:\\s]*", RegexOption.IGNORE_CASE)
@@ -32,7 +32,7 @@ fun readCatalogText(text: String): CatalogText {
     if (hasIsbnWord || number.looksLikeIsbn()) return readIsbn(number)
     return when (val query = validateSearchQuery(trimmed)) {
         is Validation.Valid -> CatalogText.Search(query.value)
-        is Validation.Invalid -> CatalogText.WrongSearch(query.message)
+        is Validation.Invalid -> CatalogText.WrongSearch(query)
     }
 }
 

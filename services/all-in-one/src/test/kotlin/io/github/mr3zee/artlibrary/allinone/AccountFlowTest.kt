@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
@@ -176,7 +177,7 @@ class AccountFlowTest {
         val annLibrary = ann.library.getLibrary()
 
         assertError(404, ApiErrorCode.NOT_FOUND) { bob.library.removeItem(item) }
-        assertError(403, ApiErrorCode.FORBIDDEN) { bob.books.updateManual(edition.id, ManualBookRequest("Stolen")) }
+        assertError(403, ApiErrorCode.FORBIDDEN, ApiErrorReason.OTHER_CREATOR) { bob.books.updateManual(edition.id, ManualBookRequest("Stolen")) }
         assertEquals(0, bob.library.getLibrary().items.size)
         assertNotEquals(item, bob.library.addItem(edition.id, cart).itemId)
         bob.library.createShelf("Bob's shelf", 0)

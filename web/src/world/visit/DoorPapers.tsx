@@ -5,6 +5,7 @@ import { useNight } from '../useNight.ts'
 import { CARD, NOTE, planDoor } from './doorPlan.ts'
 import { nameOf } from './friendRoom.ts'
 import type { DoorPaper, SlidingDoor } from './SlidingDoor.ts'
+import { say } from '../../texts/texts.ts'
 import type { Visit } from './useVisit.ts'
 import '../papers/papers.css'
 import './door.css'
@@ -56,7 +57,7 @@ export function DoorPapers({ engine, door, visit, framing }: { engine: Engine | 
       {reason && (
         <DoorSheet engine={engine} door={door} paper="note" size={NOTE} unit={cardUnit} className="door-note" isInert={!isRefused} role="group" label="Note on the door">
           <div ref={note}>
-            <p role={isRefused ? 'alert' : undefined}>{reason.text}</p>
+            <p role={isRefused ? 'alert' : undefined}>{say(reason.message)}</p>
             <p className="door-ways">
               {reason.canTryAgain && (
                 <button

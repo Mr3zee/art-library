@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -28,13 +29,18 @@ import java.io.IOException
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.ApiErrors")
 
-/** Ends the request with an error response. */
+/**
+ * Ends the request with an error response.
+ *
+ * @param message for `curl` and for the log. The app makes its sentence from the other values.
+ */
 internal class ApiException(
     val status: HttpStatusCode,
     val code: ApiErrorCode,
     message: String,
     cause: Throwable? = null,
     val reason: ApiErrorReason? = null,
+    val values: ApiErrorValues? = null,
 ) : Exception(message, cause) {
     override val message: String = message
 }
@@ -58,7 +64,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
                 log.warn("{} failed: {}", call.loggedRequest(), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
-            call.respond(e.status, ApiError(e.code, e.message, e.reason))
+            call.respond(e.status, ApiError(e.code, e.message, e.reason, e.values))
         }
         exception<BadRequestException> { call, e ->
             // The JSON reader wraps the exception of a body that is too large.
@@ -128,7 +134,7 @@ private suspend fun ApplicationCall.respondPayloadTooLarge() =
 private suspend fun ApplicationCall.respondError(status: HttpStatusCode, code: ApiErrorCode) =
     respond(status, ApiError(code, defaultMessage(code)))
 
-/** The text for the user when the code that reports the error has no better text. */
+/** The text for `curl` and for the log when the code that reports the error has no better text. */
 internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.BAD_REQUEST -> "The request isn't valid."
     ApiErrorCode.UNAUTHENTICATED -> "Sign in first."

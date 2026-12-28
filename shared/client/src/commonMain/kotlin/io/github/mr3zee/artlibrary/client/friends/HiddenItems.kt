@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.items.SPECIALS
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -15,7 +16,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
  * @property items in the order of the library. `null`: the library of the room isn't there yet, or its load failed.
  * @property failure why the load failed, or `null`
  */
-data class HiddenRoom(val wing: Wing, val items: List<HiddenItem>?, val failure: String? = null)
+data class HiddenRoom(val wing: Wing, val items: List<HiddenItem>?, val failure: Message? = null)
 
 /**
  * An own item that no friend sees, with the facts that name it on a list.

@@ -22,9 +22,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.Isbn13
-import io.github.mr3zee.artlibrary.domain.IsbnError
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
-import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.describe
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateBatchKey
 import io.github.mr3zee.artlibrary.domain.validateBatchSize
@@ -113,7 +112,7 @@ internal fun Route.booksRoutes(catalog: CatalogService, limits: AccountRequestLi
             val request = call.receiveJson<StartBookBatchRequest>()
             validateBatchSize(request.isbns.size).orBadRequest()
             val clientKey = optionalText(request.key)?.let { validateBatchKey(it).orBadRequest() }
-            val parsed = request.isbns.map { text -> parseIsbn(text) { it.messageFor(text) }.value }
+            val parsed = request.isbns.map { text -> parseIsbn(text).value }
             val response = grpcCall {
                 catalog.startIsbnBatch(
                     StartIsbnBatchRequest {
@@ -154,11 +153,11 @@ internal fun Route.booksRoutes(catalog: CatalogService, limits: AccountRequestLi
     }
 }
 
-private fun parseIsbn(text: String, message: (IsbnError) -> String = { it.message }): Isbn13 =
+private fun parseIsbn(text: String): Isbn13 =
     when (val result = Isbn13.parse(text)) {
         is IsbnParseResult.Valid -> result.isbn
         is IsbnParseResult.Invalid ->
-            throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, message(result.error))
+            throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, result.error.describe(text))
     }
 
 private fun searchRequest(parameters: Parameters): SearchEditionsRequest {

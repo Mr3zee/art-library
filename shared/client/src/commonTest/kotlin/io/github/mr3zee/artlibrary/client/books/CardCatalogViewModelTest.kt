@@ -7,10 +7,10 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayApi
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library
@@ -190,7 +190,7 @@ class CardCatalogViewModelTest {
     fun showsWhereTheBookIs() = runTest {
         val room = room()
         room.find(DUNE)
-        assertEquals("This book is on the shelf Other worlds.", room.state.inHand?.owned?.text)
+        assertEquals(ClientMessages.catalogOnShelfBook("Other worlds"), room.state.inHand?.owned?.message)
         room.model.placeOnCart()
         assertEquals(0, api.count("addItem"))
         room.find("dune")
@@ -198,18 +198,18 @@ class CardCatalogViewModelTest {
         assertEquals(ItemPlace.OnShelf(shelfId()), dune.owned?.place)
         val onCart = library().let { library -> library.editions.first { e -> library.items.any { it.recordId == e.id && it.place == ItemPlace.Cart } } }
         room.find(onCart.isbn13!!)
-        assertEquals(Messages.ON_CART, room.state.inHand?.owned?.text)
+        assertEquals(ClientMessages.catalogOnCartBook(), room.state.inHand?.owned?.message)
 
         // A book in the crate isn't in the library, but the user can take it back with its card.
         val id = dune.owned!!.itemId
         server.library.putInCrate(id, emptyList())
         room.store.refresh()
         room.find(DUNE)
-        assertEquals(OwnedBook(id, ItemPlace.Crate, Messages.IN_CRATE), room.state.inHand?.owned)
+        assertEquals(OwnedBook(id, ItemPlace.Crate, ClientMessages.catalogInCrateBook()), room.state.inHand?.owned)
         room.model.placeOnCart()
         assertEquals(0, api.count("addItem"))
         room.model.addList(DUNE, ItemPlace.Cart)
-        assertEquals(LineState.OWNED to Messages.IN_CRATE, room.state.list!!.lines.single().let { it.state to it.note })
+        assertEquals(LineState.OWNED to ClientMessages.catalogInCrateBook(), room.state.list!!.lines.single().let { it.state to it.note })
     }
 
     /** Another device added the book and put it into the crate, so it isn't at the place that the user chose. */
@@ -221,7 +221,7 @@ class CardCatalogViewModelTest {
         server.library.putInCrate(added, emptyList())
         api.reject("addItem", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
         room.model.placeOnShelf(shelfId())
-        assertEquals(OwnedBook(added, ItemPlace.Crate, Messages.IN_CRATE), room.state.inHand?.owned)
+        assertEquals(OwnedBook(added, ItemPlace.Crate, ClientMessages.catalogInCrateBook()), room.state.inHand?.owned)
         assertNull(room.store.state.value.lastPlaced)
     }
 
@@ -274,10 +274,10 @@ class CardCatalogViewModelTest {
     fun showsTheReasonForNoResult() = runTest {
         val room = room()
         room.find("no such book")
-        assertEquals(Messages.NO_BOOK_WITH_TEXT, room.state.problem?.text)
+        assertEquals(ClientMessages.catalogNothingFoundBook(), room.state.problem?.message)
         assertTrue(room.state.offersManual)
         room.find(UNKNOWN)
-        assertEquals(ProblemKind.NOT_FOUND to Messages.NO_BOOK_WITH_ISBN, room.state.problem?.let { it.kind to it.text })
+        assertEquals(ProblemKind.NOT_FOUND to ClientMessages.catalogBookIsbnNotFound(), room.state.problem?.let { it.kind to it.message })
         assertTrue(room.state.offersManual)
 
         val cases = listOf(
@@ -317,7 +317,7 @@ class CardCatalogViewModelTest {
         room.store.refresh()
         server.library.deleteShelf(empty)
         room.model.placeOnShelf(empty)
-        assertEquals(Messages.SHELF_IS_GONE, room.state.inHand?.problem?.text)
+        assertEquals(ClientMessages.catalogShelfIsGone(), room.state.inHand?.problem?.message)
         room.model.placeOnShelf(shelfId())
         assertNull(room.state.inHand)
     }
@@ -328,7 +328,7 @@ class CardCatalogViewModelTest {
         room.find(MATILDA)
         server.library.addItem(room.state.inHand!!.edition.id, ItemTarget(ItemPlace.Cart, 0))
         room.model.placeOnShelf(shelfId())
-        assertEquals(Messages.ON_CART, room.state.inHand?.owned?.text)
+        assertEquals(ClientMessages.catalogOnCartBook(), room.state.inHand?.owned?.message)
         assertEquals(1, library().items.count { it.recordId == room.state.inHand?.edition?.id })
     }
 
@@ -411,7 +411,7 @@ class CardCatalogViewModelTest {
         room.model.type("Half a card")
         room.model.writeByHand()
         room.model.correctManual(itemId)
-        assertEquals(Messages.FINISH_CARD_FIRST to null, room.state.manual?.problem?.text to room.state.manual?.editionId)
+        assertEquals(ClientMessages.catalogBookFinishCardFirst() to null, room.state.manual?.problem?.message to room.state.manual?.editionId)
         room.model.cancelManual()
         // Nobody corrects an edition from a source.
         val found = library().run { items.first { item -> editions.any { it.id == item.recordId && it.source != BookSource.MANUAL } } }
@@ -528,7 +528,7 @@ class CardCatalogViewModelTest {
         }
         api.reject("createManual", apiError(409, ApiErrorCode.COVER_NOT_FOUND))
         room.model.saveManual()
-        assertEquals(Messages.COVER_LOST, (room.state.manual?.cover as? CoverState.Failed)?.text)
+        assertEquals(ClientMessages.catalogCoverLost(), (room.state.manual?.cover as? CoverState.Failed)?.message)
         assertNull(room.state.manual?.problem)
         room.model.retryCover()
         room.model.saveManual()
@@ -572,10 +572,10 @@ class CardCatalogViewModelTest {
             listOf(LineState.ADDED, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.FAILED, LineState.ADDED, LineState.TWICE),
             list.lines.map { it.state },
         )
-        assertEquals("Matilda", list.lines[0].note)
-        assertEquals("This book is on the shelf Other worlds.", list.lines[1].note)
-        assertEquals(Messages.ONLY_ISBN_IN_LIST, list.lines[2].note)
-        assertEquals(Messages.NO_BOOK_WITH_ISBN, list.lines[4].note)
+        assertEquals("Matilda" to null, list.lines[0].title to list.lines[0].note)
+        assertEquals(null to ClientMessages.catalogOnShelfBook("Other worlds"), list.lines[1].title to list.lines[1].note)
+        assertEquals(ClientMessages.catalogBookOnlyIsbn(), list.lines[2].note)
+        assertEquals(ClientMessages.catalogBookIsbnNotFound(), list.lines[4].note)
         assertEquals(1, api.mostRunning)
         assertEquals(0, api.count("lookup"))
         assertEquals(1, api.count("startBatch"))
@@ -726,7 +726,7 @@ class CardCatalogViewModelTest {
         // The card of another line doesn't write over it.
         room.model.writeLineByHand(1)
         assertEquals("Found it", room.state.manual?.texts?.get(ManualField.TITLE))
-        assertEquals(Messages.FINISH_CARD_FIRST, room.state.manual?.problem?.text)
+        assertEquals(ClientMessages.catalogBookFinishCardFirst(), room.state.manual?.problem?.message)
         room.model.saveManual()
         room.model.placeOnCart()
         pass(1)
@@ -783,7 +783,7 @@ class CardCatalogViewModelTest {
         assertNotNull(room.state.problem)
         room.model.type("y")
         room.model.typeManual(ManualField.TITLE, "x")
-        assertEquals(Messages.NO_MANUAL_CARD, room.state.problem?.text)
+        assertEquals(ClientMessages.catalogNoManual(), room.state.problem?.message)
     }
 
     @Test

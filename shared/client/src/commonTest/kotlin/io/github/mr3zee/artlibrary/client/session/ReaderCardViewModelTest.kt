@@ -11,7 +11,6 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
@@ -722,7 +721,7 @@ class ReaderCardViewModelTest {
             shelves.typeLabel("New")
             desk.api.reject("me", error)
             shelves.commitLabel()
-            assertEquals(ProblemKind.UNAVAILABLE to Messages.NOT_SENT, shelves.state.value.problem?.let { it.kind to it.text })
+            assertEquals(ProblemKind.UNAVAILABLE to ClientMessages.problemNotSent(), shelves.state.value.problem?.let { it.kind to it.message })
             assertEquals("New", shelves.state.value.draft?.text)
             assertNull(session.drafts.ofRoom(session.library).labelAttempt)
             assertEquals(0, desk.api.count("createShelf"))
@@ -732,7 +731,7 @@ class ReaderCardViewModelTest {
             desk.fill(ReaderField.CURRENT_PASSWORD to PASSWORD, ReaderField.NEW_PASSWORD to "a new password")
             desk.api.reject("me", error)
             desk.model.submit()
-            assertEquals(Message.ofText(Messages.NOT_SENT), desk.form?.problem?.message)
+            assertEquals(ClientMessages.problemNotSent(), desk.form?.problem?.message)
             assertEquals(0, desk.api.count("changePassword"))
             desk.model.submit()
             assertEquals(ClientMessages.cardPasswordChanged(), desk.state.note)

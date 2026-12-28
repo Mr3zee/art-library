@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.instance
 
+import io.github.mr3zee.artlibrary.common.Refusal
 import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
@@ -102,7 +103,7 @@ internal class Instance private constructor(
         val pattern = DomainPattern.parse(patternText).orInvalid()
         // The parser trims, and the contract accepts no other form.
         if (pattern.toString() != patternText) invalid("The entry has spaces.")
-        if (domain != null && pattern.matches(domain)) invalid("The entry has the domain of this instance.")
+        if (domain != null && pattern.matches(domain)) invalid("The entry has the domain of this instance.", Refusal(RefusalReason.OWN_DOMAIN))
         return change {
             // One change of the lists at a time, because of the limit.
             InstanceTable.selectAll().forUpdate().forEach { _ -> }
@@ -110,7 +111,7 @@ internal class Instance private constructor(
                 .where { (PeerRuleTable.list eq list) and (PeerRuleTable.pattern eq patternText) }.count() > 0
             if (!isPresent) {
                 if (PeerRuleTable.selectAll().count() >= MAX_RULES) {
-                    fail(ErrorKind.LIMIT_REACHED, "The two lists have $MAX_RULES entries.")
+                    fail(ErrorKind.LIMIT_REACHED, "The two lists have $MAX_RULES entries.", Refusal(RefusalReason.RULES_FULL, max = MAX_RULES))
                 }
                 PeerRuleTable.insert {
                     it[id] = Uuid.random()

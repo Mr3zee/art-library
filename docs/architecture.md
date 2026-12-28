@@ -796,7 +796,15 @@ each body. The types are in `api.federation`.
 
 #### Reasons of a refusal
 
-`ApiError.reason` tells the causes of one code apart. The app makes the sentence from it, and never shows `message`.
+`ApiError(code, message, reason, values)` says why the server refused a request. The app makes the sentence from `code`,
+`reason`, and `values`. It never shows `message`, which is English text for `curl` and for the logs.
+
+- `reason` tells the causes of one code apart. It is absent when the code says enough.
+- `values` has the numbers and the names for the sentence: `value` (the name of the wrong value, `ValueName`), `min`, `max`, and
+  `itemKind`. It has no free text. A limit such as `CRATE_FULL` has `max` without a reason.
+- A reason tells no more than the user can already know. These answers have no reason: a login, an invite code, a password link,
+  a wing that the account doesn't have, a visit, and the library of another user.
+- An app that doesn't know the reason uses the text of the code.
 
 | `ApiErrorReason` | Cause |
 |---|---|
@@ -807,8 +815,31 @@ each body. The types are in `api.federation`.
 | `DOCUMENT_HAS_OTHER_KEY` | The published document doesn't have the current key |
 | `KEY_FILE_WRONG` | The key file doesn't have the current key |
 | `NO_ROTATION` | No rotation waits |
+| `TOO_SHORT`, `TOO_LONG` | `value` has fewer characters than `min`, or more than `max` |
+| `OUT_OF_RANGE` | The number or the date in `value` isn't between `min` and `max` |
+| `WRONG_CHARACTER`, `WRONG_FORMAT` | `value` has a character that it can't have, or isn't written as such a value |
+| `DUPLICATE` | A list has the same `value` two times |
+| `OTHER_INSTANCE` | The invite link works only on the library that made it |
+| `ITEM_IN_CRATE` | The item is in the crate |
+| `WRONG_KIND` | An item of the kind `itemKind` can't have this value |
+| `ITEM_HAS_LINES`, `ITEM_HAS_EPISODES`, `ITEM_HAS_PLAY_TIME` | The user did something with the item, so it can't move to the cart |
+| `LAST_SHELF`, `SHELF_HAS_ITEMS` | The shelf can't go away |
+| `STATUS_NOT_IN_WING` | Not each item of this wing can have the status |
+| `OTHER_CREATOR` | Another account wrote the edition or the record |
+| `RECORDS_OF_THE_DAY` | The account wrote `max` records in 24 hours |
+| `COVERS_OF_THE_DAY` | The account added `max` covers in 24 hours |
+| `COVER_EMPTY`, `COVER_TOO_LARGE`, `COVER_TOO_NARROW`, `COVER_ANIMATED`, `COVER_TOO_MANY_PIXELS`, `COVER_TOO_MANY_SCANS` | The picture can't be a cover |
+| `OWN_ADDRESS`, `OWN_DOMAIN` | The address is the one of the user, or the domain is the one of this instance |
+| `LETTER_IS_NO_REQUEST` | The letter has nothing to accept |
+| `REQUESTS_OF_THE_DAY`, `FRIENDS_FULL`, `INVITES_FULL`, `BLOCKS_FULL`, `RULES_FULL` | The user or the instance has `max` of them |
+| `SELF_TEST_RUNS` | Another self-test runs |
+| `OWN_ACCOUNT`, `ACCOUNT_IS_OFF`, `ACCOUNT_IS_ACTIVE` | The administrator can't do this with the account |
 
-A service sends the reason in the gRPC trailer `art-library-refusal`. `RefusalReason` has the fixed list. The gateway ignores an unknown value.
+A service sends the reason in the gRPC trailer `art-library-refusal`, and the values in `art-library-refusal-value`, `-min`, `-max`, and
+`-item-kind`. `Refusal` has them. `RefusalReason` has the same names as `ApiErrorReason`. The gateway ignores an unknown value.
+
+Another instance never sends such a reason to the app. Its calls have their own closed list in the trailer `art-library-reason`
+([federation.md](federation.md#rules-for-the-contract)), and `federation` turns each answer into a `RoomClosedReason` of this instance.
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 

@@ -2,8 +2,9 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.RoomSource
 import io.github.mr3zee.artlibrary.client.library.StoredLibrary
@@ -81,22 +82,22 @@ data class VisitProgress(val start: Int, val pages: Int, val books: Int, val boo
 }
 
 /**
- * @property text for the user
+ * @property message for the user
  * @property canTryAgain a new try can have a success without a change by a person
  */
-enum class VisitRefusal(val text: String, val canTryAgain: Boolean) {
-    OFFLINE(Messages.VISIT_OFFLINE, true),
-    TOO_LARGE(Messages.VISIT_TOO_LARGE, false),
-    CHANGING(Messages.VISIT_CHANGING, true),
-    LOCK_CHECK(Messages.VISIT_LOCK_CHECK, true),
-    PAUSED(Messages.VISIT_PAUSED, false),
+enum class VisitRefusal(val message: Message, val canTryAgain: Boolean) {
+    OFFLINE(ClientMessages.visitOffline(), true),
+    TOO_LARGE(ClientMessages.visitTooLarge(), false),
+    CHANGING(ClientMessages.visitChanging(), true),
+    LOCK_CHECK(ClientMessages.visitLockCheck(), true),
+    PAUSED(ClientMessages.visitPaused(), false),
 
     /** The same for a removal, a block, and a deleted account. */
-    NOT_FRIENDS(Messages.VISIT_NOT_FRIENDS, false),
-    INCOMPATIBLE(Messages.VISIT_INCOMPATIBLE, false),
+    NOT_FRIENDS(ClientMessages.visitNotFriends(), false),
+    INCOMPATIBLE(ClientMessages.visitIncompatible(), false),
 
     /** The own instance or the network doesn't work. */
-    UNAVAILABLE(Messages.VISIT_UNAVAILABLE, true),
+    UNAVAILABLE(ClientMessages.visitUnavailable(), true),
 }
 
 private fun GatewayException.toRefusal(): VisitRefusal = when (error?.code) {

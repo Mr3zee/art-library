@@ -1,26 +1,48 @@
 package io.github.mr3zee.artlibrary.api
 
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.ValueName
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
- * The body of every response with a 4xx or 5xx status.
+ * The body of every response with a 4xx or 5xx status. The app makes its own sentence from [code], [reason], and [values].
  *
- * @property message an English text for `curl`. With a [reason], the app shows its own text.
+ * @property message an English text for `curl` and for the log. The app never shows it.
  * @property reason more exact than [code], for the errors that need different actions of the user. The JSON has it only then. Also `null` for a
  * reason that a newer server added.
+ * @property values the values for the sentence. The JSON has them only when there is one.
  */
 @Serializable
 data class ApiError(
     val code: ApiErrorCode = ApiErrorCode.UNKNOWN,
     val message: String,
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val reason: ApiErrorReason? = null,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val values: ApiErrorValues? = null,
 )
 
-/** Why the server refused a change of the instance key, with [ApiErrorCode.CONFLICT]. Nothing changed. */
+/**
+ * The values of a refusal. None of them is a text, so the app can't show a text of a server.
+ *
+ * @property value the name of the value that breaks a rule
+ * @property min the lowest valid number, or the smallest length
+ * @property max the highest valid number, the largest length, or the limit of a list
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ApiErrorValues(
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val value: ValueName? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val min: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val max: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val itemKind: ItemKind? = null,
+)
+
+/** The rule that refused the request. Nothing changed. A name is stable, and it says the rule. */
 @Serializable
 enum class ApiErrorReason {
+    // The key of the instance.
+
     /** The instance has no domain, so it has no key. The self-test and the change of the mode fail with it too. */
     NO_DOMAIN,
 
@@ -41,6 +63,92 @@ enum class ApiErrorReason {
 
     /** No new key waits, so there is no rotation to finish. */
     NO_ROTATION,
+
+    // A value breaks a rule. `value` has its name, and `min` and `max` have the limit.
+
+    TOO_SHORT,
+    TOO_LONG,
+    WRONG_CHARACTER,
+    WRONG_FORMAT,
+    OUT_OF_RANGE,
+    DUPLICATE,
+    OTHER_INSTANCE,
+
+    // The library.
+
+    /** The item is in the crate. Without this reason, it is on the cart or in the bookcase. */
+    ITEM_IN_CRATE,
+
+    /** An item of this kind can't have the value. `itemKind` has the kind. */
+    WRONG_KIND,
+
+    /** The item has a line, a rating, or a review. `itemKind` has the kind. */
+    ITEM_HAS_LINES,
+
+    /** The user saw episodes of the series. */
+    ITEM_HAS_EPISODES,
+
+    /** The game has a play time. */
+    ITEM_HAS_PLAY_TIME,
+
+    LAST_SHELF,
+
+    /** The shelf has items, and the request has no other shelf for them. */
+    SHELF_HAS_ITEMS,
+
+    /** Not each kind of item in this wing can have the status. */
+    STATUS_NOT_IN_WING,
+
+    // The records and their covers.
+
+    /** Another account of this instance made the edition or the record. */
+    OTHER_CREATOR,
+
+    /** `max` has the number of records that one account can write in 24 hours. */
+    RECORDS_OF_THE_DAY,
+
+    /** `max` has the number of covers that one account can add in 24 hours. */
+    COVERS_OF_THE_DAY,
+
+    COVER_EMPTY,
+    COVER_TOO_LARGE,
+
+    /** One side is much longer than the other one. `max` has the largest ratio. */
+    COVER_TOO_NARROW,
+    COVER_ANIMATED,
+
+    /** `max` has the limit in megapixels. */
+    COVER_TOO_MANY_PIXELS,
+
+    /** The JPEG file has so many scans that the conversion takes too long. */
+    COVER_TOO_MANY_SCANS,
+
+    // The friends. Each one is a rule of the own side and says nothing about the other person.
+
+    OWN_ADDRESS,
+    OWN_DOMAIN,
+
+    /** The letter only tells something, so the user can't accept it. */
+    LETTER_IS_NO_REQUEST,
+
+    /** `max` has the number of requests that one account can send in 24 hours. */
+    REQUESTS_OF_THE_DAY,
+
+    /** `max` has the limit for friends and sent requests together. */
+    FRIENDS_FULL,
+    INVITES_FULL,
+    BLOCKS_FULL,
+
+    // The administration.
+
+    /** `max` has the limit for the two lists together. */
+    RULES_FULL,
+    SELF_TEST_RUNS,
+
+    /** An administrator can't change the own account. */
+    OWN_ACCOUNT,
+    ACCOUNT_IS_OFF,
+    ACCOUNT_IS_ACTIVE,
 }
 
 @Serializable
@@ -76,7 +184,7 @@ enum class ApiErrorCode {
     INVALID_COVER,
     /** A manual edition or a record by hand has the key of a cover that doesn't exist. */
     COVER_NOT_FOUND,
-    /** Another own platform of the user has the code of the platform. The message has its name. */
+    /** Another own platform of the user has the code of the platform. */
     PLATFORM_CODE_USED,
     /** The own instance doesn't use the source of the book. A retry doesn't help. */
     SOURCE_NOT_CONFIGURED,

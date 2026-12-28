@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
@@ -30,11 +32,11 @@ internal data class NotesInput(
  * that is too long has a negative number.
  * @property isSaving the text is on its way to the server, and the book already shows it
  */
-data class NotesDraft(val text: String, val remaining: Int?, val problem: String?, val isSaving: Boolean)
+data class NotesDraft(val text: String, val remaining: Int?, val problem: Message?, val isSaving: Boolean)
 
 internal fun NotesInput.toDraft(isSaving: Boolean) = NotesDraft(
     text = text,
     remaining = (LibraryLimits.PRIVATE_NOTES_MAX_LENGTH - text.trim().length).takeIf { it <= ReadDraft.REMAINING_FROM },
-    problem = (validatePrivateNotes(text) as? Validation.Invalid)?.message,
+    problem = (validatePrivateNotes(text) as? Validation.Invalid)?.toMessage(),
     isSaving = isSaving,
 )

@@ -1,6 +1,13 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
+import io.github.mr3zee.artlibrary.common.asRefusal
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.ValueName
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -61,6 +68,23 @@ class GrpcCallsTest {
             defaultMessage(ApiErrorCode.SERVICE_UNAVAILABLE),
             failure(GrpcStatusCode.UNAVAILABLE, "Connection refused: /10.0.0.1:8481").message,
         )
+    }
+
+    @Test
+    fun sendsTheReasonAndTheValuesOn() {
+        fun failure(refusal: Refusal) = assertFailsWith<ApiException> {
+            runBlocking { grpcCall<Unit> { throw GrpcStatusCode.INVALID_ARGUMENT.asRefusal("text", refusal) } }
+        }
+        val exception = failure(Refusal(RefusalReason.OUT_OF_RANGE, ValueName.PAGE_COUNT, min = 1, max = 20_000, ItemKind.BOOK))
+        assertEquals(ApiErrorReason.OUT_OF_RANGE to ApiErrorValues(ValueName.PAGE_COUNT, 1, 20_000, ItemKind.BOOK), exception.reason to exception.values)
+        assertEquals(null to null, failure(Refusal()).let { it.reason to it.values })
+    }
+
+    /** The in-memory gateway and the tests go from one to the other by the name. */
+    @Test
+    fun eachReasonHasTheSameNameInTheHttpApi() {
+        assertEquals(RefusalReason.entries.map { it.name }, ApiErrorReason.entries.map { it.name })
+        for (reason in RefusalReason.entries) assertEquals(reason.name, reason.toApi().name)
     }
 
     @Test

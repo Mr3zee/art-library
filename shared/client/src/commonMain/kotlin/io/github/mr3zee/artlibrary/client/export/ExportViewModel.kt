@@ -4,16 +4,16 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ViewModel
-import io.github.mr3zee.artlibrary.client.toMessageProblem
+import io.github.mr3zee.artlibrary.client.toProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** @property withPrivateNotes the tick on the label (P-147). It doesn't change a copy that runs or is ready. */
 data class ExportState(val withPrivateNotes: Boolean = true, val export: StoredExport = StoredExport.None) {
-    val problem: MessageProblem? get() = (export as? StoredExport.Failed)?.error?.toExportProblem()
+    val problem: Problem? get() = (export as? StoredExport.Failed)?.error?.toExportProblem()
 }
 
 /** "A copy of your library": the user starts it, waits, and takes the file. */
@@ -36,8 +36,8 @@ class ExportViewModel(
     fun putAway() = store.clear()
 }
 
-private fun GatewayException.toExportProblem(): MessageProblem {
-    val problem = toMessageProblem()
+private fun GatewayException.toExportProblem(): Problem {
+    val problem = toProblem()
     return when (error?.code) {
         ApiErrorCode.TOO_MANY_REQUESTS -> problem.copy(message = ClientMessages.exportPause())
         ApiErrorCode.EXPORT_TOO_LARGE -> problem.copy(message = ClientMessages.exportTooLarge())

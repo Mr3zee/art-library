@@ -134,7 +134,5 @@ class VisitStep internal constructor(
     fun part(): VisitPart? = visit.part()
 }
 
-private fun tooLarge(): Nothing {
-    val message = "This library is too large for a visit."
-    throw GatewayException(message, 409, ApiError(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, message))
-}
+private fun tooLarge(): Nothing =
+    throw GatewayException("The visit has too many items.", 409, ApiError(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "too many items"))

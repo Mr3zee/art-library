@@ -8,7 +8,7 @@ import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
-import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.describe
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateBatchKey
 import io.github.mr3zee.artlibrary.domain.validateBatchSize
@@ -51,7 +51,7 @@ internal class MemoryBatches(private val state: MemoryState, private val delayPe
         val normalized = isbns.map { text ->
             when (val result = Isbn13.parse(text)) {
                 is IsbnParseResult.Valid -> result.isbn.value
-                is IsbnParseResult.Invalid -> fail(400, ApiErrorCode.INVALID_ISBN, result.error.messageFor(text))
+                is IsbnParseResult.Invalid -> fail(400, ApiErrorCode.INVALID_ISBN, result.error.describe(text))
             }
         }.distinct()
         val clientKey = optionalText(key)?.let { validateBatchKey(it).orBadRequest() }

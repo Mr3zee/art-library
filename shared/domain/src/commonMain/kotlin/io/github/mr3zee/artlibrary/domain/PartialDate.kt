@@ -33,15 +33,12 @@ class PartialDate private constructor(val year: Int, val month: Int?, val day: I
                 (month == null || month in 1..12) &&
                 (day == null || month != null && day in 1..daysInMonth(year, month))
             return if (valid) Validation.Valid(PartialDate(year, month, day))
-            else Validation.Invalid(ValidationError.OUT_OF_RANGE, "This date doesn't exist.")
+            else Validation.Invalid(ValidationError.OUT_OF_RANGE, ValueName.DATE)
         }
 
         /** Reads the text form of [toString]. Doesn't trim the text. */
         fun parse(text: String): Validation<PartialDate> {
-            val match = FORMAT.matchEntire(text) ?: return Validation.Invalid(
-                ValidationError.WRONG_FORMAT,
-                "A date has the form 2015, 2015-03, or 2015-03-14.",
-            )
+            val match = FORMAT.matchEntire(text) ?: return Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.DATE)
             val (year, month, day) = match.destructured
             return of(year.toInt(), month.toIntOrNull(), day.toIntOrNull())
         }

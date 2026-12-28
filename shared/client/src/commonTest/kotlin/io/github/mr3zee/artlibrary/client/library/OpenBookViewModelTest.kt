@@ -12,10 +12,10 @@ import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.deleteItem
@@ -107,7 +107,7 @@ class OpenBookViewModelTest {
         room.model.editEntry(UNSAVED_READ_ID)
         room.model.crossOut(UNSAVED_READ_ID)
         assertEquals("march 2015", room.entry?.date)
-        assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+        assertEquals(ClientMessages.itemStillSaving(), room.state.problem?.message)
 
         gate.complete(Unit)
         assertNull(room.entry)
@@ -531,7 +531,7 @@ class OpenBookViewModelTest {
         server.library.crossOutRead(read.id)
         room.store.refresh()
         assertEquals("Changed line", room.entry?.review)
-        assertEquals(Messages.READ_REMOVED_ELSEWHERE, room.state.problem?.text)
+        assertEquals(ClientMessages.bookLineRemoved(), room.state.problem?.message)
         room.model.saveEntry()
         assertNull(room.entry)
         room.model.writeEntry()
@@ -625,7 +625,7 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         assertNull(room.entry?.readId)
         assertEquals("My long text", room.entry?.review)
-        assertEquals(Messages.READ_REMOVED_ELSEWHERE, room.state.problem?.text)
+        assertEquals(ClientMessages.bookLineRemoved(), room.state.problem?.message)
         room.model.saveEntry()
         assertEquals("My long text", saved(id).reads[0].review)
     }
@@ -765,7 +765,7 @@ class OpenBookViewModelTest {
         for (action in listOf(room.model::writeAgain, room.model::rubOut)) {
             room.model.dismissProblem()
             action(line)
-            assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+            assertEquals(ClientMessages.itemStillSaving(), room.state.problem?.message)
         }
         assertNull(room.state.rubbingId)
         gate.complete(Unit)
@@ -809,7 +809,7 @@ class OpenBookViewModelTest {
         server.library.moveItem(id, ItemTarget(ItemPlace.Cart, 0))
         room.store.refresh()
         room.model.writeAgain(room.lines.single().id)
-        assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.problem?.text)
+        assertEquals(ClientMessages.bookShelfFirst(), room.state.problem?.message)
         assertEquals(0, api.count("restoreLine"))
         repeat(2) { room.model.rubOut(room.lines.single().id) }
         assertEquals(emptyList(), room.lines)
@@ -945,7 +945,7 @@ class OpenBookViewModelTest {
         assertTrue(room.entry!!.isSaving)
         room.model.writeOpinion()
         room.model.crossOutOpinion()
-        assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+        assertEquals(ClientMessages.itemStillSaving(), room.state.problem?.message)
         gate.complete(Unit)
         assertNull(room.entry)
         assertFalse(room.state.offersOpinion)
@@ -1085,7 +1085,7 @@ class OpenBookViewModelTest {
         assertFalse(room.state.offersOpinion)
         room.model.writeOpinion()
         assertNull(room.entry)
-        assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.problem?.text)
+        assertEquals(ClientMessages.bookShelfFirst(), room.state.problem?.message)
         assertEquals(listOf("getLibrary"), api.calls)
     }
 
@@ -1112,7 +1112,7 @@ class OpenBookViewModelTest {
             for (action in listOf(room.model::openNotes, room.model::saveNotes, room.model::cancelNotes, room.model::crossOutNotes)) {
                 room.model.dismissProblem()
                 action()
-                assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+                assertEquals(ClientMessages.itemStillSaving(), room.state.problem?.message)
             }
             gate.complete(Unit)
             assertNull(room.state.notesDraft)
@@ -1191,7 +1191,7 @@ class OpenBookViewModelTest {
         room.model.pullOut(other)
         assertNull(room.state.notesDraft)
         room.model.typeNotes("Other")
-        assertEquals(Messages.NO_OPEN_NOTES, room.state.problem?.text)
+        assertEquals(ClientMessages.itemNoNotes(), room.state.problem?.message)
         room.model.pullOut(id)
         assertEquals("Text" to "2020", room.state.notesDraft?.text to room.entry?.date)
         room.model.openNotes()
@@ -1208,7 +1208,7 @@ class OpenBookViewModelTest {
         assertNull(room.state.notesDraft)
         room.model.putBack()
         room.model.openNotes()
-        assertEquals(Messages.NO_OPEN_BOOK, room.state.problem?.text)
+        assertEquals(ClientMessages.bookNotOpen(), room.state.problem?.message)
     }
 
     @Test
@@ -1308,7 +1308,7 @@ class OpenBookViewModelTest {
     fun aBookOnTheCartHasOnlyAFormat() = runTest {
         val id = server.library.getLibrary().cart[0]
         val room = open(id)
-        assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.shelfOnlyReason)
+        assertEquals(ClientMessages.bookShelfFirst(), room.state.shelfOnlyReason)
         room.model.writeEntry()
         room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.FINISHED))
         assertNull(room.entry)
@@ -1322,8 +1322,9 @@ class OpenBookViewModelTest {
         val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         assertNull(room.state.shelfOnlyReason)
-        assertEquals(listOf("Unread", "Reading", "Read", "Postponed", "Dropped", "Lent out"), room.state.statuses.options.map { it.name })
-        assertEquals("Unread", room.state.statuses.options.single { it.isSelected }.name)
+        val names = listOf("not-started", "in-progress", "finished").map { "client.book.status.$it" } + listOf("postponed", "dropped").map { "client.item.status.$it" }
+        assertEquals(names + "Lent out", room.state.statuses.options.map { it.name?.id ?: it.ownName })
+        assertEquals(ClientMessages.bookStatusNotStarted(), room.state.statuses.options.single { it.isSelected }.name)
         assertEquals(2, room.state.statuses.options.last().bookCount)
         val gate = api.stop("setStatus")
         room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.DROPPED))
@@ -1526,7 +1527,7 @@ class OpenBookViewModelTest {
         room.model.saveStatus()
         gate.complete(Unit)
         assertNull(room.state.statuses.draft)
-        assertEquals("Borrowed", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("Borrowed", room.state.statuses.options.single { it.isSelected }.ownName)
         assertEquals(StatusRef.Custom(server.library.getLibrary().customStatuses.last().id), saved(id).status)
         assertEquals(1, api.count("createCustomStatus"))
         room.model.writeStatus()
@@ -1546,7 +1547,7 @@ class OpenBookViewModelTest {
         api.lose("createCustomStatus")
         room.model.saveStatus()
         assertNull(room.state.statuses.draft)
-        assertEquals("Borrowed", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("Borrowed", room.state.statuses.options.single { it.isSelected }.ownName)
         assertEquals(2, server.library.getLibrary().customStatuses.size)
     }
 
@@ -1568,18 +1569,18 @@ class OpenBookViewModelTest {
         assertEquals(1, api.count("createCustomStatus"))
         room.model.saveStatus()
         assertNull(room.state.statuses.draft)
-        assertEquals("One", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("One", room.state.statuses.options.single { it.isSelected }.ownName)
 
         lose("Two")
         room.store.refresh()
         assertNull(room.state.statuses.draft)
         assertNull(room.state.problem)
-        assertEquals("Two", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("Two", room.state.statuses.options.single { it.isSelected }.ownName)
 
         lose("Three")
         room.model.typeStatusName("Four")
         room.model.saveStatus()
-        assertEquals("Four", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("Four", room.state.statuses.options.single { it.isSelected }.ownName)
         assertEquals(listOf("Lent out", "One", "Two", "Four"), server.library.getLibrary().customStatuses.map { it.name })
         assertEquals(3, api.count("createCustomStatus"))
     }
@@ -1597,14 +1598,14 @@ class OpenBookViewModelTest {
         val next = Room(this, room.store)
         next.model.pullOut(id)
         assertNull(next.state.statuses.draft)
-        assertEquals("Borrowed", next.state.statuses.options.single { it.isSelected }.name)
+        assertEquals("Borrowed", next.state.statuses.options.single { it.isSelected }.ownName)
     }
 
     @Test
     fun limitsTheNumberOfStatuses() = runTest {
         repeat(LibraryLimits.MAX_CUSTOM_STATUSES - 1) { server.library.createCustomStatus(CustomStatusRequest("S$it", "#112233")) }
         val room = open(itemWith(BuiltInStatus.NOT_STARTED))
-        assertEquals(Messages.STATUS_LIMIT, room.state.statuses.limitReason)
+        assertEquals(ClientMessages.bookStatusLimit(LibraryLimits.MAX_CUSTOM_STATUSES), room.state.statuses.limitReason)
         room.model.writeStatus()
         assertNull(room.state.statuses.draft)
         room.model.editStatus("status-lent")
@@ -1645,14 +1646,14 @@ class OpenBookViewModelTest {
         room.model.finishDate()
         assertNull(room.state.problem)
         room.model.typeDate("2016")
-        assertEquals(Messages.NO_OPEN_LINE, room.state.problem?.text)
+        assertEquals(ClientMessages.itemNoLine(), room.state.problem?.message)
         room.model.typeStatusName("x")
-        assertEquals(Messages.NO_OPEN_STATUS, room.state.problem?.text)
+        assertEquals(ClientMessages.itemNoStatus(), room.state.problem?.message)
         room.model.putBack()
         room.model.finishDate()
         assertNull(room.state.problem)
         room.model.typeDate("2016")
-        assertEquals(Messages.NO_OPEN_BOOK, room.state.problem?.text)
+        assertEquals(ClientMessages.bookNotOpen(), room.state.problem?.message)
     }
 
     @Test

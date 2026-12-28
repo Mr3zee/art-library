@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.catalog.core.invalid
 import io.github.mr3zee.artlibrary.catalog.core.notFound
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import org.slf4j.LoggerFactory
 import java.nio.channels.FileChannel
@@ -29,8 +30,8 @@ internal class CoverService(
     suspend fun upload(accountId: String, content: ByteArray, contentType: String): Cover {
         checkAccount(accountId)
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) invalid("A cover is a JPEG, PNG, or WebP image.")
-        if (content.isEmpty()) invalid("The cover is empty.")
-        if (content.size > BookLimits.COVER_MAX_BYTES) invalid("The cover is larger than 2 MiB.")
+        if (content.isEmpty()) invalid("The cover is empty.", RefusalReason.COVER_EMPTY)
+        if (content.size > BookLimits.COVER_MAX_BYTES) invalid("The cover is larger than 2 MiB.", RefusalReason.COVER_TOO_LARGE)
         val image = converter.convert(content, contentType, UPLOAD_TIME)
             ?: throw CatalogException(Kind.BUSY, "The service has too many covers to convert. Try again in a minute.")
         return store(image, accountId)

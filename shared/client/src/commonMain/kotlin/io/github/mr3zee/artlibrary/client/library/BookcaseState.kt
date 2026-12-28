@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 
@@ -126,14 +128,14 @@ data class TidyUp(val shelfId: String, val sort: ShelfSort?, val number: Int, va
 
 /** A message that stays in the room until [BookcaseViewModel.dismissNotice] or the next action. */
 sealed interface Notice {
-    val text: String
+    val message: Message
 
     /** The cart didn't take a book that has reads or an opinion. */
     data class CartRefused(val title: String) : Notice {
-        override val text: String get() = "This book has a line on its card, so it stays in the library."
+        override val message: Message get() = ClientMessages.bookHasLines()
     }
 
-    data class NotSaved(override val text: String) : Notice
+    data class NotSaved(override val message: Message) : Notice
 }
 
 enum class CarryDirection { LEFT, RIGHT, UP, DOWN }

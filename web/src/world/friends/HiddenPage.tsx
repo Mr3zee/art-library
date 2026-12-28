@@ -1,4 +1,4 @@
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import type { HiddenLine, HiddenPart } from './addressPages.ts'
 import { kindName, roomWord, untitled } from './roomWords.ts'
 import type { AddressBookState } from './useAddressBook.ts'
@@ -42,7 +42,7 @@ export function HiddenPage({ parts, sharing, model }: HiddenPageProps) {
   const contentOf = ({ wing, items }: HiddenPart) => {
     if (items?.length === 0) return <p>{t('friends.hidden.none')}</p>
     if (items) return <ul>{items.map(lineOf)}</ul>
-    const failure = failures.get(wing)
+    const failure = say(failures.get(wing))
     return (
       <p className="book-pencil">
         {failure ?? t('friends.hidden.loading')}{' '}

@@ -1,5 +1,5 @@
 import type { KeptThingsView } from 'art-library-client'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import { noticeText } from './noticeText.ts'
 
 /** The words on the card with the statuses. A book has ribbons, and a film has a strip of film. */
@@ -50,7 +50,7 @@ export const FILM_STATUS_WORDS: StatusWords = {
   thrown: (name) => t('film.statuses.cut.throw.done', { name }),
   notice: (notice) => {
     if (!notice) return null
-    if (notice.problem) return notice.problem.text
+    if (notice.problem) return say(notice.problem.message)
     return notice.kind === 'NO_SPACE_FOR_RETURN' ? t('film.statuses.cut.no-space') : t('film.statuses.cut.changed')
   },
   hasNeedle: false,

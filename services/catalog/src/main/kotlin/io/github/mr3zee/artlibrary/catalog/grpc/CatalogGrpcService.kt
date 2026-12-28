@@ -41,13 +41,13 @@ import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadedCover
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.common.asRefusal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
@@ -185,5 +185,5 @@ internal inline fun <T> withStatus(block: () -> T): T = try {
         Kind.BUSY -> GrpcStatusCode.RESOURCE_EXHAUSTED
         Kind.UNAVAILABLE -> GrpcStatusCode.UNAVAILABLE
     }
-    throw code.asException(e.message)
+    throw code.asRefusal(e.message, e.refusal)
 }

@@ -1,7 +1,7 @@
 import type { ManualCardView } from 'art-library-client'
 import { useState, type KeyboardEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import { CardHead, type SideProps } from './FindSide.tsx'
 import { HandActions } from './HandActions.tsx'
 import { HandLines, Picture, type LineForm } from './HandParts.tsx'
@@ -29,7 +29,7 @@ export function HandSide({ catalog, model, letters, card, isBack }: SideProps & 
   const shown = ORDER.filter((field) => !!FIELDS[field]?.isBack === isBack).flatMap((name) => fields.find(({ field }) => field === name) ?? [])
   const focused = fields.find(({ field }) => field === active)
   const wrong = focused?.problem ? focused : (shown.find(({ problem }) => !!problem) ?? fields.find(({ problem }) => !!problem))
-  const problem = wrong?.problem ?? card.problem?.text ?? cover.problem ?? null
+  const problem = say(wrong?.problem ?? card.problem?.message ?? cover.problem)
   const save = () => {
     playSound('pen')
     model.saveManual()
@@ -47,7 +47,7 @@ export function HandSide({ catalog, model, letters, card, isBack }: SideProps & 
       <CardHead letters={letters}>{card.editionId ? t(isBack ? 'catalog.correct.back' : 'catalog.correct.title') : isBack ? 'By hand, other side' : 'New book by hand'}</CardHead>
       <div className="catalog-fields" onKeyDown={onKeyDown}>
         <HandLines
-          lines={shown.map(({ field, text, problem: own }) => ({ field, text, problem: own, ...(FIELDS[field] ?? { name: field, columns: 'auto' }) }))}
+          lines={shown.map(({ field, text, problem: own }) => ({ field, text, problem: say(own), ...(FIELDS[field] ?? { name: field, columns: 'auto' }) }))}
           isSaving={isSaving}
           noteId="hand-note"
           onType={(field, text) => { model.typeManual(field, text) }}

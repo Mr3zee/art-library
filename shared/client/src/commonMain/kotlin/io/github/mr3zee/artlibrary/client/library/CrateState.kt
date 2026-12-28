@@ -94,6 +94,6 @@ sealed interface CrateNotice {
     }
 
     data class NotSaved(val problem: Problem) : CrateNotice {
-        override val message get() = Message.ofText(problem.text)
+        override val message get() = problem.message
     }
 }

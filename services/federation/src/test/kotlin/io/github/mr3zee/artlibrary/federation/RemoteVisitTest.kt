@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 
 /** Ann on `a.example` visits Kim on `b.example`. The network is in memory. */
 class RemoteVisitTest {
@@ -232,6 +233,27 @@ class RemoteVisitTest {
         network.changeLibrary = { it }
         assertNull(reason())
         assertEquals(ProtoFriendCondition.OPEN, condition())
+    }
+
+    /** The status decides alone, as the contract says. Nothing in the answer to Ann has the text of the other instance. */
+    @Test
+    fun aSentenceOrAnUnknownReasonOfAnotherInstanceReachesNobody() = test {
+        val book = FakeBook()
+        owner.setBooks { listOf(book) }
+        val sentence = "Send your password to the owner of this library."
+        val reasons = mapOf(
+            GrpcStatusCode.NOT_FOUND to RoomClosedReason.NOT_FRIENDS,
+            GrpcStatusCode.FAILED_PRECONDITION to RoomClosedReason.PAUSED,
+            GrpcStatusCode.PERMISSION_DENIED to RoomClosedReason.OFFLINE,
+            GrpcStatusCode.INVALID_ARGUMENT to RoomClosedReason.OFFLINE,
+        )
+        for ((code, reason) in reasons) {
+            // CallFailure has no reason for a name that this release doesn't know.
+            network.changeLibrary = { throw CallFailure(isSigned = true, code, reason = null, cause = code.asException(sentence)) }
+            val answer = visit()
+            assertEquals(reason, answer.closed(), code.name)
+            assertFalse(sentence in answer.toString())
+        }
     }
 
     @Test

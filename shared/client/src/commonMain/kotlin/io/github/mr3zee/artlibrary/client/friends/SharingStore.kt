@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,7 +116,7 @@ class SharingStore(private val api: SharingApi) {
             if (owner == state.value.owner) mutableState.value = state.value.copy(settings = settings)
             loading = Loading.Done
         } catch (e: GatewayException) {
-            loading = Loading.Failed(e.message)
+            loading = Loading.Failed(e.toProblem().message)
         } finally {
             if (owner == state.value.owner) mutableState.value = state.value.copy(loading = loading)
         }

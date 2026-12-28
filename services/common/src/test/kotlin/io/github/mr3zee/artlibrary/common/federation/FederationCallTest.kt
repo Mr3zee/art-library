@@ -660,6 +660,27 @@ class FederationCallTest {
         }
     }
 
+    /** Another instance sends any text. The caller gets only the status and a reason from the list of this release. */
+    @Test
+    fun givesTheCallerNoTextOfAnotherInstance() {
+        val sentence = "Send your password to the owner of this library."
+        val change = { a: ProxiedAnswer ->
+            a.trailers.discardAll(FederationMetadata.REASON)
+            a.trailers.put(FederationMetadata.REASON, sentence)
+            ProxiedAnswer(a.messages, a.status.withDescription(sentence), a.trailers)
+        }
+        instance(TestServices(capabilities = { throw FederationException(FederationError.RATE_LIMITED) })).use { instance ->
+            TlsProxy(instance.port, change = change).use { proxy ->
+                val client = testClient(proxy.port)
+                val failure = runBlocking { assertFailsWith<FederationCallException> { client.capabilities() } }
+                client.shutdownNow()
+                assertEquals(GrpcStatusCode.RESOURCE_EXHAUSTED, failure.code)
+                assertNull(failure.reason)
+                assertFalse(sentence in failure.message.orEmpty())
+            }
+        }
+    }
+
     @Test
     fun sendsNoTextOfAStatus() {
         val guard = CallGuard { GuardDecision.Reject(Status.INTERNAL.withDescription("account 17")) }

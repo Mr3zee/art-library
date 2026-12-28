@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client
 import io.github.mr3zee.artlibrary.api.export.statusWord
 import io.github.mr3zee.artlibrary.client.items.nameOf
 import io.github.mr3zee.artlibrary.client.items.wordsOf
+import io.github.mr3zee.artlibrary.client.library.bookStatusName
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
@@ -44,7 +45,7 @@ class ItemWordsTest {
     @Test
     fun aStatusAndAnUnfinishedLineHaveTheWordsOfTheBookRoom() {
         for (kind in ItemKind.entries - ItemKind.BOOK) {
-            for (status in listOf(BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) assertEquals(Messages.nameOf(status), texts[nameOf(kind, status).id])
+            for (status in listOf(BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) assertEquals(texts[bookStatusName(status).id], texts[nameOf(kind, status).id])
             assertEquals("Not finished", texts[wordsOf(kind).notFinished.id])
         }
         assertEquals("Finished", texts[nameOf(ItemKind.GAME, BuiltInStatus.FINISHED).id])
@@ -55,7 +56,7 @@ class ItemWordsTest {
     @Test
     fun anExportHasTheSameStatusWords() {
         for (kind in ItemKind.entries) for (status in builtInStatusesOf(kind)) {
-            val shown = if (kind == ItemKind.BOOK) Messages.nameOf(status) else texts[nameOf(kind, status).id]
+            val shown = texts[(if (kind == ItemKind.BOOK) bookStatusName(status) else nameOf(kind, status)).id]
             assertEquals(shown, statusWord(kind, status), "$kind $status")
         }
     }

@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -48,7 +48,7 @@ class LettersViewModelTest {
         assertTrue(room.saved().blocks.any { it.target == BlockTarget.Domain("cross.example") })
         val gus = model.find<MailLetter.Request>("gus")
         model.accept(gus.id, "a key that the user saw before")
-        assertEquals(Messages.LOCK_CHANGED, model.state.value.problem?.text)
+        assertEquals(ClientMessages.friendsLockChanged(), model.state.value.problem?.message)
         model.accept(gus.id, gus.newLock?.offeredKeyId)
         val lock = model.find<MailLetter.NewLock>("noor")
         model.putAway(lock.id)

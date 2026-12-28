@@ -11,7 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.NotesInput
@@ -62,7 +62,7 @@ data class OpenItemState<out Parts : Any>(
     val card: ItemCard? = null,
     val statuses: ItemStatuses = ItemStatuses(),
     val parts: Parts? = null,
-    val problem: MessageProblem? = null,
+    val problem: Problem? = null,
     val canTryAgain: Boolean = false,
     val whyClosed: Message? = null,
 )

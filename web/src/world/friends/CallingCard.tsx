@@ -1,7 +1,7 @@
 import type { InviteLinkView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CardInHand } from './CardInHand.tsx'
@@ -57,7 +57,7 @@ function Blank({ book, onPutBack, announce }: Pick<CallingCardProps, 'book' | 'o
   const { friends, invites, invitesModel, sharing, sharingModel } = book
   const { newLink, newLinkExpiresAtMillis, isCreating, problem } = invites
   const [mustReview] = useState(sharing.mustReview)
-  const says = problem?.text ?? null
+  const says = say(problem?.message)
   useEffect(() => {
     if (says !== null) announce(says)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CratedBook
@@ -147,7 +149,7 @@ internal class MemoryLibraryApi(
             conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already.")
         }
         if (library.crate.any { it.item.recordId == recordId }) {
-            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already. It is in the crate.")
+            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already.", ApiErrorReason.ITEM_IN_CRATE)
         }
 
         val item = LibraryItem(
@@ -210,7 +212,7 @@ internal class MemoryLibraryApi(
         if (itemId in crate || crate.toSet() != expectedCrateIds.toSet()) crateChanged()
         if (crate.size >= LibraryLimits.MAX_CRATE_ITEMS) {
             val text = "The crate is full: it has ${LibraryLimits.MAX_CRATE_ITEMS} books. Empty it, or take a book out."
-            fail(429, ApiErrorCode.CRATE_FULL, text)
+            fail(429, ApiErrorCode.CRATE_FULL, text, values = ApiErrorValues(max = LibraryLimits.MAX_CRATE_ITEMS))
         }
         val source = library.idsAt(item.place)
         val crated = CratedBook(item.copy(place = ItemPlace.Crate), ItemTarget(item.place, source.indexOf(itemId)))
@@ -251,7 +253,7 @@ internal class MemoryLibraryApi(
         val session = wingOfItem(itemId)
         val item = session.library.item(itemId)
         item.checkNotInCrate()
-        if (item.kind != ItemKind.BOOK) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "Only a book has a format.")
+        if (item.kind != ItemKind.BOOK) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "Only a book has a format.", ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = item.kind))
         session.apply(MemoryChange(items = listOf(item.copy(format = format))))
     }
 
@@ -412,7 +414,7 @@ internal class MemoryLibraryApi(
     private fun MemoryWing.crossOut(item: LibraryItem, season: Int?, old: Any?): LibraryItem {
         if (item.crossedOut.count { it.season == season } >= LibraryLimits.MAX_CROSSED_OUT_LINES) {
             val text = "This card has ${LibraryLimits.MAX_CROSSED_OUT_LINES} crossed-out lines. Rub one of them out first."
-            fail(429, ApiErrorCode.CROSSED_OUT_LIMIT, text)
+            fail(429, ApiErrorCode.CROSSED_OUT_LIMIT, text, values = ApiErrorValues(max = LibraryLimits.MAX_CROSSED_OUT_LINES))
         }
         val id = state.nextId("line")
         val line = when (old) {
@@ -483,10 +485,10 @@ internal class MemoryLibraryApi(
         val shelf = library.shelf(shelfId)
         val target = targetId?.let(library::shelf)
         if (library.shelves.size == 1) {
-            conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The bookcase needs at least one shelf.")
+            conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The bookcase needs at least one shelf.", ApiErrorReason.LAST_SHELF)
         }
         if (shelf.itemIds.isNotEmpty() && target == null) {
-            conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The shelf has books. Select another shelf for them.")
+            conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The shelf has books. Select another shelf for them.", ApiErrorReason.SHELF_HAS_ITEMS)
         }
 
         val before = library.shelves.map { it.id }
@@ -496,7 +498,7 @@ internal class MemoryLibraryApi(
         library.checkOldShelves(expectedOldShelfIds)
         if (library.oldShelves.size >= LibraryLimits.MAX_OLD_SHELVES) {
             val text = "The ring has ${LibraryLimits.MAX_OLD_SHELVES} old labels. Throw one away first."
-            fail(429, ApiErrorCode.OLD_SHELF_LIMIT, text)
+            fail(429, ApiErrorCode.OLD_SHELF_LIMIT, text, values = ApiErrorValues(max = LibraryLimits.MAX_OLD_SHELVES))
         }
         val cratedBooks = library.crate.filter { it.from?.place == ItemPlace.OnShelf(shelfId) }
             .associate { it.item.id to checkNotNull(it.from).index }
@@ -566,10 +568,15 @@ internal class MemoryLibraryApi(
         val session = wingOfStatus(statusId)
         val library = session.library
         val status = library.customStatus(statusId)
-        if (replacement !in builtInStatusesOf(library.wing)) conflict(ApiErrorCode.CONFLICT, "Not each item of this room can have the new status.")
+        if (replacement !in builtInStatusesOf(library.wing)) conflict(ApiErrorCode.CONFLICT, "Not each item of this room can have the new status.", ApiErrorReason.STATUS_NOT_IN_WING)
         library.checkCutStatuses(expectedCutStatusIds)
         if (library.cutStatuses.size >= LibraryLimits.MAX_CUT_STATUSES) {
-            fail(429, ApiErrorCode.CUT_STATUS_LIMIT, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
+            fail(
+                429,
+                ApiErrorCode.CUT_STATUS_LIMIT,
+                "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.",
+                values = ApiErrorValues(max = LibraryLimits.MAX_CUT_STATUSES),
+            )
         }
         fun LibraryItem.hasStatus() = this.status == StatusRef.Custom(statusId)
         fun LibraryItem.replaced() = copy(status = StatusRef.BuiltIn(replacement))
@@ -659,6 +666,7 @@ private fun Library.checkStatusLimit() {
             429,
             ApiErrorCode.CUSTOM_STATUS_LIMIT,
             "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
+            values = ApiErrorValues(max = LibraryLimits.MAX_CUSTOM_STATUSES),
         )
     }
 }
@@ -667,11 +675,12 @@ private fun Library.checkStatusLimit() {
 private fun Library.crateAfterDelete(shelfId: String, targetId: String?): List<CratedBook>? =
     crate.map { it.afterDeleteOf(shelfId, targetId) }.takeIf { it != crate }
 
-internal fun LibraryItem.checkNotInCrate() {
-    if (place == ItemPlace.Crate) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "This book is in the crate. Take it back first.")
+internal fun LibraryItem.checkNotInCrate(code: ApiErrorCode = ApiErrorCode.ITEM_NOT_IN_LIBRARY) {
+    if (place == ItemPlace.Crate) conflict(code, "This book is in the crate. Take it back first.", ApiErrorReason.ITEM_IN_CRATE)
 }
 
 private fun LibraryItem.checkUntouched() {
+    checkNotInCrate(ApiErrorCode.ITEM_NOT_NEW)
     val isWritten = reads.isNotEmpty() || opinion != null || privateNotes != null || crossedOut.isNotEmpty() || seasons.isNotEmpty() || ownTotalMinutes != null
     if (place != ItemPlace.Cart || isWritten) {
         conflict(ApiErrorCode.ITEM_NOT_NEW, "Only a new item on the cart can go away at once. Put this one into the crate.")

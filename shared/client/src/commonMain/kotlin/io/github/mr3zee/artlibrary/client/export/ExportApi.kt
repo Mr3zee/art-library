@@ -2,9 +2,9 @@ package io.github.mr3zee.artlibrary.client.export
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.GatewayHttp
-import io.github.mr3zee.artlibrary.client.Messages
 
 /** The copy of everything that the user has. `docs/media-model.md` describes the file. */
 interface ExportApi {
@@ -26,7 +26,7 @@ internal class HttpExportApi(private val http: GatewayHttp) : ExportApi {
             receive(part)
         }
         // A proxy can hide that the connection broke.
-        if (!end.isThere) throw GatewayException(Messages.NO_CONNECTION)
+        if (!end.isThere) throw GatewayException("The file has no end.")
         return name ?: "art-library.zip"
     }
 }

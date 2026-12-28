@@ -25,7 +25,7 @@ data class Copies(val edition: GameCopy? = null, val holdings: List<Holding> = e
 
 /** Trims the texts of an own platform. The same copy twice is a problem, because one stamp says it already. */
 fun validateCopies(copies: Copies): Validation<Copies> = checked {
-    count("Copies", copies.holdings, ExperienceLimits.MAX_HOLDINGS)
+    count(ValueName.COPIES, copies.holdings, ExperienceLimits.MAX_HOLDINGS)
     val edition = copies.edition?.let { copy(it) }
     val holdings = copies.holdings.map { holding ->
         when (holding) {
@@ -33,7 +33,7 @@ fun validateCopies(copies: Copies): Validation<Copies> = checked {
             is Holding.Game -> Holding.Game(copy(holding.copy))
         }
     }
-    noDuplicate("Copies", holdings + listOfNotNull(edition?.let(Holding::Game))) { it.key() }
+    noDuplicate(ValueName.COPIES, holdings + listOfNotNull(edition?.let(Holding::Game))) { it.key() }
     Copies(edition, holdings)
 }
 
@@ -48,7 +48,7 @@ fun Copies.suit(kind: ItemKind): Boolean = (edition == null || ItemFact.EDITION.
 }
 
 private fun RecordCheck.copy(copy: GameCopy): GameCopy {
-    if (copy.store != null && copy.edition.platform != GamePlatform.PC) stop(ValidationError.WRONG_FORMAT, "Store")
+    if (copy.store != null && copy.edition.platform != GamePlatform.PC) stop(ValidationError.WRONG_FORMAT, ValueName.STORE)
     return copy.copy(edition = copy.edition.copy(ownPlatform = ownPlatform(copy.edition)))
 }
 

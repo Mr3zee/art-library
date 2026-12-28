@@ -7,9 +7,10 @@ import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.library
@@ -65,17 +66,17 @@ data class CopyOutcome(
     val problem: Problem? = null,
 )
 
-/** @property text for the user */
-enum class CopyKind(val text: String) {
-    ADDED(Messages.COPY_ADDED),
-    ADDED_WITHOUT_COVER(Messages.COPY_WITHOUT_COVER),
-    ALREADY_IN_LIBRARY(Messages.COPY_ALREADY_THERE),
-    IN_CRATE(Messages.COPY_IN_CRATE),
-    SOURCE_NOT_AVAILABLE(Messages.COPY_LATER),
+/** @property message for the user */
+enum class CopyKind(val message: Message) {
+    ADDED(ClientMessages.copyAdded()),
+    ADDED_WITHOUT_COVER(ClientMessages.copyWithoutCover()),
+    ALREADY_IN_LIBRARY(ClientMessages.copyAlreadyThere()),
+    IN_CRATE(ClientMessages.copyInCrate()),
+    SOURCE_NOT_AVAILABLE(ClientMessages.copyLater()),
 
     /** The next [CopyStore.copy] of this book does only the last step again. */
-    NOT_PLACED(Messages.COPY_AGAIN),
-    FAILED(Messages.COPY_AGAIN),
+    NOT_PLACED(ClientMessages.copyAgain()),
+    FAILED(ClientMessages.copyAgain()),
 }
 
 /**
@@ -133,8 +134,8 @@ class CopyStore(
         library.load()
         val stored = library.state.value
         val own = stored.current ?: run {
-            val text = (stored.loading as? Loading.Failed)?.message ?: Messages.UNAVAILABLE
-            return outcome(CopyKind.FAILED, problem = Problem(ProblemKind.UNAVAILABLE, text))
+            val message = (stored.loading as? Loading.Failed)?.message ?: ClientMessages.problemUnavailable()
+            return outcome(CopyKind.FAILED, problem = Problem(ProblemKind.UNAVAILABLE, message))
         }
         val edition = unplaced[item.id]
         val result = try {
@@ -224,6 +225,6 @@ private class StoredLibraryApi(private val api: LibraryApi, private val store: L
         }
         response?.let { return it }
         // Without a call to the server, the store had no current library.
-        throw failure ?: GatewayException((result as? ChangeResult.Rejected)?.message ?: Messages.UNAVAILABLE, isSent = false)
+        throw failure ?: GatewayException("The own library isn't loaded.", isSent = false, reason = (result as? ChangeResult.Rejected)?.message ?: ClientMessages.problemUnavailable())
     }
 }

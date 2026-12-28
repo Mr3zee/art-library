@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library.account
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.library.AccountDeletionTable
 import io.github.mr3zee.artlibrary.library.AccountTable
@@ -107,7 +108,7 @@ class Administration(
      */
     suspend fun delete(administratorId: String, accountId: String) {
         val name = change(administratorId, accountId) { account ->
-            if (!account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account isn't off. Turn it off first.")
+            if (!account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account isn't off. Turn it off first.", RefusalReason.ACCOUNT_IS_ACTIVE)
             val id = account[AccountTable.id]
             AccountDeletionTable.insert {
                 it[AccountDeletionTable.accountId] = id
@@ -126,7 +127,7 @@ class Administration(
     suspend fun createPasswordLink(administratorId: String, accountId: String): PasswordLink {
         val link = PasswordLink(Secrets.newToken(), clock.nowInMicros() + PASSWORD_LINK_LIFETIME)
         change(administratorId, accountId) { account ->
-            if (account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account is off. Turn it on first.")
+            if (account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account is off. Turn it on first.", RefusalReason.ACCOUNT_IS_OFF)
             val id = account[AccountTable.id]
             PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq id }
             PasswordLinkTable.insert {
@@ -157,7 +158,7 @@ class Administration(
         administer(administratorId) { administrator ->
             val id = parseId(accountId)
             if (id == administrator[AccountTable.id]) {
-                fail(ErrorKind.WRONG_STATE, "This is your own account. Another administrator can change it.")
+                fail(ErrorKind.WRONG_STATE, "This is your own account. Another administrator can change it.", RefusalReason.OWN_ACCOUNT)
             }
             action(lockAccount(id))
         }

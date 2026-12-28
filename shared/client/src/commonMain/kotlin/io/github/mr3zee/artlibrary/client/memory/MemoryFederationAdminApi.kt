@@ -54,7 +54,7 @@ internal class MemoryFederationAdminApi(
     override suspend fun addRule(list: RuleList, pattern: String): FederationSettings = administrator {
         if (list == RuleList.UNKNOWN) badRequest("The list is unknown.")
         val clean = DomainPattern.parse(pattern).orBadRequest()
-        if (friends.ownDomain?.let(clean::matches) == true) badRequest("The entry has the domain of this instance.")
+        if (friends.ownDomain?.let(clean::matches) == true) fail(400, ApiErrorCode.BAD_REQUEST, "The entry has the domain of this instance.", ApiErrorReason.OWN_DOMAIN)
         if (friends.rules.none { it.list == list && it.pattern == clean.toString() }) {
             friends.rules += InstanceRule(state.nextId("rule"), list, clean.toString())
         }

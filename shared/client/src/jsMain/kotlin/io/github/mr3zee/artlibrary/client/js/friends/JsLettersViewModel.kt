@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.friends.LettersViewModel
 import io.github.mr3zee.artlibrary.client.friends.MailLetter
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -67,7 +68,7 @@ class JsLettersViewModel internal constructor(private val model: LettersViewMode
 @JsExport
 class LettersView internal constructor(state: LettersState) {
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val letters: Array<LetterView> =
         state.letters.map { LetterView(it, it.id in state.readIds, it.id in state.busyIds) }.toTypedArray()
     val isComplete: Boolean = state.isComplete

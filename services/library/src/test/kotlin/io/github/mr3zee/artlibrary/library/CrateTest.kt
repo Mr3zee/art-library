@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
@@ -296,11 +297,9 @@ class CrateTest {
     fun anEditionInTheCrateIsNotAddedAgain() = test {
         val item = add()
         val edition = client.items.getValue(item).recordId
-        val inLibrary = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { calls.addItem(CART, 0, edition) }
+        assertRefusal(GrpcStatusCode.ALREADY_EXISTS, reason = null) { calls.addItem(CART, 0, edition) }
         put(item)
-        val inCrate = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { calls.addItem(CART, 0, edition) }
-        assertNotEquals(inLibrary, inCrate)
-        assertContains(inCrate.orEmpty(), "in the crate")
+        assertRefusal(GrpcStatusCode.ALREADY_EXISTS, RefusalReason.ITEM_IN_CRATE) { calls.addItem(CART, 0, edition) }
         calls.emptyCrate(listOf(item)).applied()
         calls.addItem(CART, 0, edition).change.applied()
         assertEquals(0, client.items.values.single().experiences.size)

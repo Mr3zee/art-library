@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsViewModel
 import io.github.mr3zee.artlibrary.client.friends.RequestDraft
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -100,7 +101,7 @@ class JsFriendsViewModel internal constructor(private val model: FriendsViewMode
 class FriendsView internal constructor(state: FriendsState) {
     val isLoaded: Boolean = state.ownAddress != null
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val ownAddress: String? = state.ownAddress
     val otherInstancesAllowed: Boolean = state.otherInstancesAllowed
     val cards: Array<AddressCardView> = state.cards.map(::AddressCardView).toTypedArray()
@@ -159,7 +160,7 @@ class RequestDraftView internal constructor(draft: RequestDraft) {
     val recipient: String? = draft.recipient?.address
     val isInvite: Boolean = draft.recipient?.isInvite == true
     val foreignOrigin: String? = draft.recipient?.foreignOrigin
-    val problem: String? = draft.problem
+    val problem: MessageView? = draft.problem?.let(::MessageView)
 }
 
 internal fun Instant.toMillis(): Double = toEpochMilliseconds().toDouble()

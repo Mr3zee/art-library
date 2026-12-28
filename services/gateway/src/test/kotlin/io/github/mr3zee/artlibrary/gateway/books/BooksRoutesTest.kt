@@ -254,7 +254,7 @@ class BooksRoutesTest {
         assertEquals(listOf<Any>(request(manualEdition), onlyTitle, onlyTitle), catalog.requests)
 
         client.send("POST", "/manual", """{"title":" "}""")
-            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, "The title is empty.")
+            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, "TITLE: TOO_SHORT, at least 1")
         val errors = mapOf(GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.COVER_NOT_FOUND))
         assertErrors(errors, { catalog.failure = it }) { client.send("POST", "/manual", MANUAL) }
     }
@@ -326,7 +326,7 @@ class BooksRoutesTest {
     @Test
     fun rejectsWrongBatch() = testGateway(catalog) {
         client.send("POST", "/batch", """{"isbns":["9780140328721","123"]}""")
-            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, "\"123\": An ISBN has 10 or 13 characters.")
+            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, "ISBN \"123\": WRONG_LENGTH")
         for (isbns in listOf("", List(501) { "\"9780140328721\"" }.joinToString(","))) {
             client.send("POST", "/batch", """{"isbns":[$isbns]}""").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         }

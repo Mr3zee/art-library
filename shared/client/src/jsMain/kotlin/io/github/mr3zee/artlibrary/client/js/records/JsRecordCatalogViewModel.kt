@@ -5,7 +5,7 @@ package io.github.mr3zee.artlibrary.client.js.records
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
-import io.github.mr3zee.artlibrary.client.js.MessageProblemView
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.books.NewItemView
 import io.github.mr3zee.artlibrary.client.js.items.GameCopyView
@@ -230,7 +230,7 @@ class RecordCatalogView internal constructor(state: RecordCatalogState) {
     val manual: RecordCardView? = state.manual?.let(::RecordCardView)
     val inHand: RecordInHandView? = state.inHand?.let(::RecordInHandView)
     val lastPlaced: NewItemView? = state.lastPlaced?.let(::NewItemView)
-    val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
 }
 
@@ -262,7 +262,7 @@ class RecordInHandView internal constructor(hand: RecordInHand) {
     val editions: Array<GameCopyView> = hand.editions.map { GameCopyView(GameCopy(it)) }.toTypedArray()
     val copy: GameCopyView? = hand.copy?.let(::GameCopyView)
     val isPlacing: Boolean = hand.isPlacing
-    val problem: MessageProblemView? = hand.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = hand.problem?.let(::ProblemView)
 }
 
 /**
@@ -294,7 +294,7 @@ class RecordCardView internal constructor(card: RecordCard) {
     val coverProblem: MessageView? = (card.cover as? PosterState.Failed)?.problem?.let(::MessageView)
     val canRetryCover: Boolean = (card.cover as? PosterState.Failed)?.canRetry == true
     val isSaving: Boolean = card.isSaving
-    val problem: MessageProblemView? = card.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = card.problem?.let(::ProblemView)
 }
 
 /** @property problem `null` until the user leaves the field or tries to save */

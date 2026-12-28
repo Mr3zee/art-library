@@ -13,7 +13,7 @@ import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
-import io.github.mr3zee.artlibrary.common.refusalReason
+import io.github.mr3zee.artlibrary.common.refusal
 import io.github.mr3zee.artlibrary.federation.grpc.withReads
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.remote.INBOX_PLACES_OF_OWNER
@@ -359,7 +359,7 @@ suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String
 /** Checks the reason too, because the app makes its text from it. */
 suspend fun assertRefused(code: GrpcStatusCode, reason: RefusalReason, call: suspend () -> Unit): String? {
     val exception = assertFailsWith<GrpcStatusException> { call() }
-    assertEquals(code to reason, exception.status.statusCode to exception.refusalReason, exception.status.description)
+    assertEquals(code to reason, exception.status.statusCode to exception.refusal.reason, exception.status.description)
     return exception.status.description
 }
 

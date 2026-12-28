@@ -2,7 +2,7 @@ import type { AddressCardView, InviteLinkView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { tokens } from '../../design/design.ts'
-import { formats, t } from '../../texts/texts.ts'
+import { formats, say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import { PAGE_Z } from '../papers/StampTool.ts'
 import { cutOut } from '../papers/cutOut.ts'
@@ -705,7 +705,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
       )}
       {problem && isOpen && loose === null && !isSending && (
         <p className="book-problem paper" data-layer data-plain role="alert" style={{ left: plan.hasTwoPages ? plan.fold - width : plan.fold, width, top: plan.top + height - 62 }}>
-          {problem.text} <button type="button" className="paper-word" onClick={() => { friendsModel.dismissProblem(); invitesModel.dismissProblem() }}>{t('friends.note.leave')}</button>
+          {say(problem.message)} <button type="button" className="paper-word" onClick={() => { friendsModel.dismissProblem(); invitesModel.dismissProblem() }}>{t('friends.note.leave')}</button>
         </p>
       )}
       {taken && (

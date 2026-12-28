@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
@@ -332,7 +333,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         crate(items[1], wishes[0])
         val withCrate = visit()
         assertNotEquals(before.version, withCrate.version)
-        for (hidden in listOf(true, false)) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { hide(items[1], hidden) }
+        for (hidden in listOf(true, false)) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY, ApiErrorReason.ITEM_IN_CRATE) { hide(items[1], hidden) }
         val room = assertNotNull(withCrate.library)
         assertEquals(listOf(items[0], items[2], items[3]), room.shelves.single().itemIds)
         assertEquals(listOf(wishes[1]), room.cart)

@@ -4,6 +4,8 @@ import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
@@ -109,9 +111,9 @@ data class ReadDraft(
     val rating: Rating?,
     val review: String,
     val understoodDate: String?,
-    val dateProblem: String?,
+    val dateProblem: Message?,
     val reviewRemaining: Int?,
-    val reviewProblem: String?,
+    val reviewProblem: Message?,
     val isSaving: Boolean,
 ) {
     companion object {
@@ -129,9 +131,9 @@ internal fun ReadInput.toDraft(key: ReadKey, isSaving: Boolean, order: DateOrder
         rating = rating,
         review = review,
         understoodDate = parsedDate?.valueOrNull()?.let(write),
-        dateProblem = (parsedDate as? Validation.Invalid)?.message?.takeIf { showsDateProblem },
+        dateProblem = (parsedDate as? Validation.Invalid)?.toMessage()?.takeIf { showsDateProblem },
         reviewRemaining = remaining.takeIf { it <= ReadDraft.REMAINING_FROM },
-        reviewProblem = (validateReview(review) as? Validation.Invalid)?.message,
+        reviewProblem = (validateReview(review) as? Validation.Invalid)?.toMessage(),
         isSaving = isSaving,
     )
 }

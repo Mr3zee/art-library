@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -46,7 +47,7 @@ class WingsView internal constructor(state: WingsState) {
     val opened: Array<String>? = state.opened?.map { it.name }?.toTypedArray()
     val openable: Array<String>? = state.openable?.map { it.name }?.toTypedArray()
     val isLoading: Boolean = state.loading == Loading.Running
-    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val isBusy: Boolean = state.isBusy
     val problem: ProblemView? = state.problem?.let(::ProblemView)
 }

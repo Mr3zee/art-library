@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.InstanceRule
 import io.github.mr3zee.artlibrary.api.federation.RuleList
@@ -216,7 +218,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         if (invite != null && !(isInviteCode(invite.code) && invite.keyId?.let(::isInviteCode) != false)) {
             badRequest("The invite link isn't complete. Copy it again.")
         }
-        if (address == account(accountId).localAddress()) invalidAddress("This is your own address.")
+        if (address == account(accountId).localAddress()) invalidAddress("This is your own address.", ApiErrorReason.OWN_ADDRESS)
 
         var record = record(accountId, address)
         if (record?.isFriend == true) {
@@ -244,7 +246,13 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val now = state.clock.now()
         val today = sentTimes[accountId].orEmpty().filter { it > now - 24.hours }
         if (today.size >= FriendLimits.MAX_REQUESTS_PER_DAY) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You sent ${today.size} requests today. Try again tomorrow.")
+            fail(
+                429,
+                ApiErrorCode.TOO_MANY_REQUESTS,
+                "You sent ${today.size} requests today. Try again tomorrow.",
+                ApiErrorReason.REQUESTS_OF_THE_DAY,
+                ApiErrorValues(max = FriendLimits.MAX_REQUESTS_PER_DAY),
+            )
         }
 
         sentTimes[accountId] = today + now
@@ -321,7 +329,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val record = ownRecord(accountId, letterId)?.takeIf { it.state == FriendshipState.RECEIVED }
         val letter = letters.find { it.accountId == accountId && it.id == letterId }
         val address = record?.address ?: letter?.address ?: notFound("This letter doesn't exist.")
-        if (letter?.kind == LetterKind.INVITE_USED) conflict(ApiErrorCode.CONFLICT, "This letter isn't a request.")
+        if (letter?.kind == LetterKind.INVITE_USED) conflict(ApiErrorCode.CONFLICT, "This letter isn't a request.", ApiErrorReason.LETTER_IS_NO_REQUEST)
         val lock = if (record != null) record.newLock() else record(accountId, address)?.newLock()
         if (lock?.offeredKeyId != confirmedKeyId) lockChanged()
         checkContact(accountId, address)
@@ -363,7 +371,13 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     fun createInvite(accountId: String): FriendInvite {
         update()
         if (invites.count { it.accountId == accountId && !it.isUsed } >= FriendLimits.MAX_OPEN_INVITES) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.")
+            fail(
+                429,
+                ApiErrorCode.TOO_MANY_REQUESTS,
+                "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.",
+                ApiErrorReason.INVITES_FULL,
+                ApiErrorValues(max = FriendLimits.MAX_OPEN_INVITES),
+            )
         }
         val code = newCode()
         val now = state.clock.now()
@@ -385,23 +399,26 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val clean = when (target) {
             is BlockTarget.Address -> {
                 val address = readAddress(target.address)
-                if (address == account(accountId).localAddress()) invalidAddress("This is your own address.")
+                if (address == account(accountId).localAddress()) invalidAddress("This is your own address.", ApiErrorReason.OWN_ADDRESS)
                 BlockTarget.Address(address.complete())
             }
 
             is BlockTarget.Domain -> {
-                val domain = when (val result = validateInstanceDomain(target.domain)) {
-                    is Validation.Valid -> result.value
-                    is Validation.Invalid -> invalidAddress(result.message)
-                }
-                if (domain == ownDomain) invalidAddress("This is the domain of your own instance.")
+                val domain = validateInstanceDomain(target.domain).orBadRequest(ApiErrorCode.INVALID_ADDRESS)
+                if (domain == ownDomain) invalidAddress("This is the domain of your own instance.", ApiErrorReason.OWN_DOMAIN)
                 BlockTarget.Domain(domain)
             }
         }
         val own = blocks.filter { it.accountId == accountId }
         if (own.any { it.block.target == clean }) return
         if (own.size >= FriendLimits.MAX_BLOCKS) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You have ${FriendLimits.MAX_BLOCKS} blocks.")
+            fail(
+                429,
+                ApiErrorCode.TOO_MANY_REQUESTS,
+                "You have ${FriendLimits.MAX_BLOCKS} blocks.",
+                ApiErrorReason.BLOCKS_FULL,
+                ApiErrorValues(max = FriendLimits.MAX_BLOCKS),
+            )
         }
 
         blocks += MemoryBlock(accountId, FriendBlock(state.nextId("block"), clean))
@@ -550,7 +567,13 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     private fun checkFriendLimit(accountId: String) {
         if (countFriends(accountId) >= FriendLimits.MAX_FRIENDS) {
-            fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You have ${FriendLimits.MAX_FRIENDS} friends and sent requests.")
+            fail(
+                429,
+                ApiErrorCode.TOO_MANY_REQUESTS,
+                "You have ${FriendLimits.MAX_FRIENDS} friends and sent requests.",
+                ApiErrorReason.FRIENDS_FULL,
+                ApiErrorValues(max = FriendLimits.MAX_FRIENDS),
+            )
         }
     }
 
@@ -561,10 +584,8 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     }
 
     /** The result has no domain for a user of this instance. */
-    private fun readAddress(text: String): FriendAddress = when (val result = FriendAddress.parse(text)) {
-        is Validation.Valid -> result.value.let { if (it.domain == ownDomain) it.copy(domain = null) else it }
-        is Validation.Invalid -> invalidAddress(result.message)
-    }
+    private fun readAddress(text: String): FriendAddress =
+        FriendAddress.parse(text).orBadRequest(ApiErrorCode.INVALID_ADDRESS).let { if (it.domain == ownDomain) it.copy(domain = null) else it }
 
     private fun FriendAddress.complete(): String = copy(domain = domain ?: ownDomain).toString()
 
@@ -616,7 +637,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     )
 }
 
-private fun invalidAddress(message: String): Nothing = fail(400, ApiErrorCode.INVALID_ADDRESS, message)
+private fun invalidAddress(message: String, reason: ApiErrorReason): Nothing = fail(400, ApiErrorCode.INVALID_ADDRESS, message, reason)
 
 private fun lockChanged(): Nothing =
     conflict(ApiErrorCode.LOCK_CHANGED, "The lock changed again. Compare the new key before you continue.")

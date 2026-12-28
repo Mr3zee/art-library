@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.common.toRefusal
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.ktor.http.BadContentTypeFormatException
 import io.ktor.http.ContentType
@@ -47,8 +48,15 @@ internal fun badRequest(message: String): Nothing =
 internal fun notFound(): Nothing =
     throw ApiException(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND, defaultMessage(ApiErrorCode.NOT_FOUND))
 
-/** Returns the normalized value. */
-internal fun <T : Any> Validation<T>.orBadRequest(): T = when (this) {
+/**
+ * Returns the normalized value.
+ *
+ * @param code for the error of a wrong value
+ */
+internal fun <T : Any> Validation<T>.orBadRequest(code: ApiErrorCode = ApiErrorCode.BAD_REQUEST): T = when (this) {
     is Validation.Valid -> value
-    is Validation.Invalid -> badRequest(message)
+    is Validation.Invalid -> {
+        val refusal = toRefusal()
+        throw ApiException(HttpStatusCode.BadRequest, code, toString(), reason = refusal.reason?.toApi(), values = refusal.toApiValues())
+    }
 }

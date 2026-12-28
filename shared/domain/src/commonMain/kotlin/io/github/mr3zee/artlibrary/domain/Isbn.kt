@@ -59,16 +59,22 @@ sealed interface IsbnParseResult {
     data class Invalid(val error: IsbnError) : IsbnParseResult
 }
 
-enum class IsbnError(val message: String) {
-    EMPTY("Enter an ISBN."),
-    WRONG_LENGTH("An ISBN has 10 or 13 characters."),
-    WRONG_CHARACTER("An ISBN has only digits. The last character of an ISBN-10 can be X."),
-    WRONG_PREFIX("An ISBN-13 starts with 978 or 979."),
-    WRONG_CHECK_DIGIT("The check digit doesn't match. Check the number for a typing error."),
+enum class IsbnError {
+    EMPTY,
+
+    /** An ISBN has 10 or 13 characters. */
+    WRONG_LENGTH,
+
+    /** An ISBN has only digits. The last character of an ISBN-10 can be X. */
+    WRONG_CHARACTER,
+
+    /** An ISBN-13 starts with 978 or 979. */
+    WRONG_PREFIX,
+    WRONG_CHECK_DIGIT,
 }
 
-/** The message for a list of ISBNs: it also names the wrong [text]. */
-fun IsbnError.messageFor(text: String): String = "\"${text.trim().take(40)}\": $message"
+/** For the log and for `curl`: the wrong [text] of a list of ISBNs, and its error. */
+fun IsbnError.describe(text: String): String = "ISBN \"${text.trim().take(40)}\": $this"
 
 // Text from web pages often has typographic dashes (U+2010 to U+2015) in place of hyphens.
 private fun Char.isIsbnSeparator(): Boolean = this == '-' || this in '\u2010'..'\u2015' || isWhitespace()

@@ -45,12 +45,9 @@ private val DOMAIN_LABEL = Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 fun validateInstanceDomain(text: String): Validation<String> {
     val labels = text.split('.')
     return when {
-        text.length > DOMAIN_MAX_LENGTH -> tooLong("The domain", DOMAIN_MAX_LENGTH)
+        text.length > DOMAIN_MAX_LENGTH -> tooLong(ValueName.DOMAIN, DOMAIN_MAX_LENGTH)
         labels.size < 2 || !labels.all(DOMAIN_LABEL::matches) || labels.last().all { it in '0'..'9' } ->
-            Validation.Invalid(
-                ValidationError.WRONG_FORMAT,
-                "A domain has only lowercase letters from a to z, digits, hyphens, and dots, for example books.example.",
-            )
+            Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.DOMAIN)
 
         else -> Validation.Valid(text)
     }

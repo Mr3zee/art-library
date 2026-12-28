@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.client.items
 
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
@@ -29,7 +29,7 @@ internal class CardDrafts {
 
     /** The season whose last episode the user punched, until they write its line. */
     var lastPunched: CardKey? = null
-    var problem: MessageProblem? = null
+    var problem: Problem? = null
         set(value) {
             if (value != field) retry = null
             field = value

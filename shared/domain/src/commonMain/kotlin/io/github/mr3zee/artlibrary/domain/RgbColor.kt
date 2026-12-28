@@ -44,9 +44,10 @@ value class RgbColor private constructor(val rgb: Int) {
         private const val MIN_CHROMA = 24
         private val FORMAT = Regex("#[0-9a-fA-F]{6}")
 
+        /** Reads `#a1b2c3`. */
         fun parse(text: String): Validation<RgbColor> =
             if (FORMAT.matches(text)) Validation.Valid(RgbColor(text.drop(1).toInt(16)))
-            else Validation.Invalid(ValidationError.WRONG_FORMAT, "A color has the form #a1b2c3.")
+            else Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.COLOR)
 
         private fun linear(channel: Int): Double {
             val value = channel / 255.0

@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.catalog.cover
 
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException
 import io.github.mr3zee.artlibrary.catalog.core.invalid
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import java.awt.Color
 import java.awt.RenderingHints
@@ -76,7 +78,7 @@ private fun decode(content: ByteArray, contentType: String): BufferedImage {
             checkSize(width, height)
             if (contentType == "image/jpeg") checkScans(content, width * height)
             if (maxOf(width, height) > minOf(width, height).toLong() * MAX_SIDE_RATIO) {
-                invalid("One side of the cover is more than $MAX_SIDE_RATIO times as long as the other side.")
+                invalid("One side of the cover is more than $MAX_SIDE_RATIO times as long as the other side.", Refusal(RefusalReason.COVER_TOO_NARROW, max = MAX_SIDE_RATIO))
             }
             // Skips pixels of a large image, so that the decoded image needs less memory.
             val step = maxOf(1, maxOf(width, height) / MAX_COVER_SIDE)
@@ -90,20 +92,21 @@ private fun decode(content: ByteArray, contentType: String): BufferedImage {
 private fun checkScans(content: ByteArray, pixels: Int) {
     val scans = countJpegScans(content)
     if (scans > MAX_JPEG_SCANS || scans.toLong() * pixels > MAX_SCANNED_PIXELS) {
-        invalid("The cover has too many JPEG scans. Save the image again with another program.")
+        invalid("The cover has too many JPEG scans. Save the image again with another program.", RefusalReason.COVER_TOO_MANY_SCANS)
     }
 }
 
 private fun checkWebpFrames(content: ByteArray) {
     val frames = webpFrameSizes(content)
-    if (frames.size > 1) invalid("The cover is an animation. Use an image without animation.")
+    if (frames.size > 1) invalid("The cover is an animation. Use an image without animation.", RefusalReason.COVER_ANIMATED)
     // A damaged file can have a small canvas with a very large frame.
     for ((width, height) in frames) checkSize(width, height)
 }
 
 private fun checkSize(width: Int, height: Int) {
     if (width.toLong() * height > BookLimits.COVER_MAX_PIXELS) {
-        invalid("The cover has more than ${BookLimits.COVER_MAX_PIXELS / 1_000_000} megapixels.")
+        val megapixels = BookLimits.COVER_MAX_PIXELS / 1_000_000
+        invalid("The cover has more than $megapixels megapixels.", Refusal(RefusalReason.COVER_TOO_MANY_PIXELS, max = megapixels))
     }
 }
 

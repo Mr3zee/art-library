@@ -26,9 +26,8 @@ import io.github.mr3zee.artlibrary.friends.v1.BlockTarget
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
-import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.badRequest
-import io.ktor.http.HttpStatusCode
+import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget as ApiBlockTarget
 import io.github.mr3zee.artlibrary.friends.v1.Friend as ProtoFriend
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
@@ -158,7 +157,4 @@ internal fun ApiBlockTarget.toProto(): BlockTarget {
     return BlockTarget { kind = protoKind }
 }
 
-private fun <T : Any> Validation<T>.orInvalidAddress(): T = when (this) {
-    is Validation.Valid -> value
-    is Validation.Invalid -> throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ADDRESS, message)
-}
+private fun <T : Any> Validation<T>.orInvalidAddress(): T = orBadRequest(ApiErrorCode.INVALID_ADDRESS)

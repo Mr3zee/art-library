@@ -4,6 +4,8 @@ import io.github.mr3zee.artlibrary.catalog.core.CatalogException
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.core.Cover
 import io.github.mr3zee.artlibrary.catalog.core.noCover
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -62,7 +64,11 @@ internal class CoverRepository(private val database: ServiceDatabase, private va
         val dayAgo = (Clock.System.now() - 1.days).toSql()
         val uploaded = CoverUploads.selectAll().where { ofAccount and (CoverUploads.uploadedAt greater dayAgo) }.count()
         if (uploaded >= maxNewPerDay) {
-            throw CatalogException(Kind.BUSY, "You added $uploaded pictures in the last 24 hours. Try again tomorrow.")
+            throw CatalogException(
+                Kind.BUSY,
+                "The account added $uploaded covers in the last 24 hours.",
+                Refusal(RefusalReason.COVERS_OF_THE_DAY, max = maxNewPerDay),
+            )
         }
     }
 

@@ -69,7 +69,7 @@ class FriendRulesTest {
         val link = InviteLink(FriendAddress("kim", null), code, keyId = null, origin = "http://192.168.1.5:8480")
         assertValid(link, InviteLink.parse(text, ownDomain = null))
         // On an instance with a domain, `kim` is another person.
-        assertInvalid(ValidationError.WRONG_FORMAT, InviteLink.parse(text, ownDomain = "a.example"))
+        assertInvalid(ValidationError.OTHER_INSTANCE, InviteLink.parse(text, ownDomain = "a.example"))
     }
 
     @Test

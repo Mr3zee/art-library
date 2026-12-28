@@ -47,13 +47,11 @@ data class InviteLink(val address: FriendAddress, val code: String, val keyId: S
             val domain = address?.domain
             val isValid = address != null && code != null && (key == null || isInviteCode(key)) &&
                 if (domain == null) LINK_START.matches(start) else start == "https://$domain/invite" && key != null
-            if (!isValid) return wrongLink("This isn't a complete invite link. Copy the link again.")
-            if (domain == null && ownDomain != null) return wrongLink("This invite link works only in the library that made it.")
+            if (!isValid) return Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.INVITE_LINK)
+            if (domain == null && ownDomain != null) return Validation.Invalid(ValidationError.OTHER_INSTANCE, ValueName.INVITE_LINK)
             val origin = if (domain == null) start.removeSuffix("/invite") else null
             return Validation.Valid(InviteLink(address, code, key, origin))
         }
-
-        private fun wrongLink(message: String) = Validation.Invalid(ValidationError.WRONG_FORMAT, message)
 
         /** Returns `null` also when the link has the part two times. */
         private fun List<Pair<String, String>>.valueOf(name: String): String? = filter { it.first == name }.singleOrNull()?.second

@@ -58,7 +58,7 @@ export function useOpenItem(engine: Engine | null, wing: string, opensAs: ItemKi
     if (isLost) model.putBack()
   }, [isLost, model])
   const { whyClosed, canTryAgain } = isFilm ? itemView : bookView
-  const problem = isFilm ? itemView.problem && say(itemView.problem.message) : bookView.problem?.text
+  const problem = say((isFilm ? itemView : bookView).problem?.message)
   // The item is gone, so nothing can work again.
   const text = whyClosed ? say(whyClosed) : problem
   return {

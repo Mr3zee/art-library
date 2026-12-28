@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.federation.friends
 
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.domain.DomainPattern
@@ -71,7 +73,7 @@ internal class Friends(
         // Without the key ID, a false certificate at the first contact could confirm the friendship.
         if (invite != null && invite.keyId == null && address.domain != null) incompleteLink()
         val me = account(accountId)
-        if (address == me.address) invalid("This is your own address.")
+        if (address == me.address) invalid("This is your own address.", Refusal(RefusalReason.OWN_ADDRESS))
         if (address.domain != null) return sendToOtherInstance(me, address, invite)
 
         val first = database.query { nextStep(me, address, invite, clock.nowInMicros()) }
@@ -164,7 +166,11 @@ internal class Friends(
         }
         val today = FriendStore.countRequestsAfter(me.id, now - 24.hours)
         if (today >= FriendLimits.MAX_REQUESTS_PER_DAY) {
-            fail(ErrorKind.LIMIT_REACHED, "You sent $today requests in the last 24 hours. Try again tomorrow.")
+            fail(
+                ErrorKind.LIMIT_REACHED,
+                "You sent $today requests in the last 24 hours. Try again tomorrow.",
+                Refusal(RefusalReason.REQUESTS_OF_THE_DAY, max = FriendLimits.MAX_REQUESTS_PER_DAY),
+            )
         }
         return NextStep.Send(own)
     }
@@ -255,7 +261,7 @@ internal class Friends(
         val records = record?.let { FriendStore.records(me.id, it.friend, now) }
         val request = listOfNotNull(records?.main, records?.waiting).find { it.id == id && it.state == FriendshipState.RECEIVED }
         if (records == null || request == null) {
-            if (FriendStore.hasLetter(me.id, id)) fail(ErrorKind.WRONG_STATE, "This letter isn't a request.")
+            if (FriendStore.hasLetter(me.id, id)) fail(ErrorKind.WRONG_STATE, "This letter isn't a request.", RefusalReason.LETTER_IS_NO_REQUEST)
             letterNotFound()
         }
         if (newLock(records, request, keysOf(request.friend))?.offered != confirmedKeyId) lockChanged()
@@ -292,7 +298,7 @@ internal class Friends(
             requireNotDeleted(me)
             val now = clock.nowInMicros()
             if (FriendStore.invites(me.id, now).count { !it.isUsed } >= FriendLimits.MAX_OPEN_INVITES) {
-                fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.")
+                fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.", Refusal(RefusalReason.INVITES_FULL, max = FriendLimits.MAX_OPEN_INVITES))
             }
             val invite = Invite(Uuid.random(), now, now + FriendLimits.INVITE_LIFETIME, InviteCodes.hint(code), isUsed = false)
             FriendStore.addInvite(me.id, invite, InviteCodes.key(fullAddress(me.address), code))
@@ -319,7 +325,7 @@ internal class Friends(
     suspend fun blockAddress(accountId: String, target: FriendAddress): FriendsView {
         val address = localForm(target)
         val me = account(accountId)
-        if (address == me.address) invalid("This is your own address.")
+        if (address == me.address) invalid("This is your own address.", Refusal(RefusalReason.OWN_ADDRESS))
         // The block also cancels a sent request, so it has the time of [cancelRequest].
         return inEqualTime {
             change(me, address) { now ->
@@ -333,7 +339,7 @@ internal class Friends(
 
     suspend fun blockDomain(accountId: String, target: String): FriendsView {
         val domain = validateInstanceDomain(target).orInvalid()
-        if (domain == instance.domain) invalid("This is the domain of your own instance.")
+        if (domain == instance.domain) invalid("This is the domain of your own instance.", Refusal(RefusalReason.OWN_DOMAIN))
         val me = account(accountId)
         val pattern = DomainPattern(domain, withSubdomains = true)
         fun matching(now: Instant) =
@@ -356,7 +362,7 @@ internal class Friends(
         val blocks = FriendStore.blocks(me.id)
         if (blocks.any { it.target == target }) return false
         if (blocks.size >= FriendLimits.MAX_BLOCKS) {
-            fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_BLOCKS} blocks.")
+            fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_BLOCKS} blocks.", Refusal(RefusalReason.BLOCKS_FULL, max = FriendLimits.MAX_BLOCKS))
         }
         FriendStore.addBlock(me.id, target)
         return true
@@ -564,7 +570,7 @@ internal class Friends(
 
     private fun checkFriendLimit(me: LocalAccount, now: Instant) {
         if (FriendStore.countFriends(me.id, now) >= FriendLimits.MAX_FRIENDS) {
-            fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_FRIENDS} friends and sent requests.")
+            fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_FRIENDS} friends and sent requests.", Refusal(RefusalReason.FRIENDS_FULL, max = FriendLimits.MAX_FRIENDS))
         }
     }
 

@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.GameCopy
@@ -33,25 +35,24 @@ internal fun LibraryItem.checkHas(request: ReadRequest) {
 }
 
 internal fun LibraryItem.checkHas(fact: ItemFact, value: Any?) {
-    if (value != null && !fact.isOf(kind)) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have this value: ${fact.name}.")
+    if (value != null && !fact.isOf(kind)) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have this value: ${fact.name}.", ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = kind))
 }
 
 internal fun LibraryItem.checkHas(status: StatusRef) {
     if (status is StatusRef.BuiltIn && status.status !in builtInStatusesOf(kind)) {
-        conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have this status.")
+        conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have this status.", ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = kind))
     }
 }
 
 /** Everything that the user did with an item keeps it off the wishlist. Copies, private notes, and crossed-out lines can go along. */
 internal fun LibraryItem.checkCanBeWish() {
     val reason = when {
-        reads.isNotEmpty() || opinion != null || seasons.any { it.opinion != null } ->
-            if (kind == ItemKind.BOOK) "a read, a rating, or a review" else "a line, a rating, or a review on its card"
-        seasons.any { it.episodes > 0 } -> "episodes that you saw"
-        ownTotalMinutes != null -> "a play time"
+        reads.isNotEmpty() || opinion != null || seasons.any { it.opinion != null } -> ApiErrorReason.ITEM_HAS_LINES
+        seasons.any { it.episodes > 0 } -> ApiErrorReason.ITEM_HAS_EPISODES
+        ownTotalMinutes != null -> ApiErrorReason.ITEM_HAS_PLAY_TIME
         else -> return
     }
-    conflict(ApiErrorCode.ITEM_HAS_READS, "This ${kind.word} has $reason, so it can't move to the cart.")
+    conflict(ApiErrorCode.ITEM_HAS_READS, "This ${kind.word} can't move to the cart: $reason.", reason, ApiErrorValues(itemKind = kind))
 }
 
 /** For the values without a crossed-out line: a value that another device wrote stops the call. */
@@ -64,7 +65,7 @@ internal fun Copies.checked(): Copies = validateCopies(toDomain()).orBadRequest(
 internal fun GameCopy.checked(): GameCopy = validateGameCopy(toDomain()).orBadRequest().toApi()
 
 internal fun LibraryItem.checkHas(copies: Copies) {
-    if (!copies.toDomain().suit(kind)) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have such a copy.")
+    if (!copies.toDomain().suit(kind)) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have such a copy.", ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = kind))
 }
 
 internal fun CoverCrop.checked(): CoverCrop = validateCoverCrop(toDomain()).orBadRequest().toApi()

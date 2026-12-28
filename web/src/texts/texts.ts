@@ -27,10 +27,7 @@ export function say(message: ClientMessage): string
 export function say(message: ClientMessage | null | undefined): string | null
 export function say(message: ClientMessage | null | undefined): string | null {
   if (!message) return null
-  const values = message.args as Values
-  // A text that isn't in the catalog yet has no name (D-I18N-1).
-  if (message.id === '') return String(values['text'])
-  return formatPattern(patterns[message.id as MessageName], values, current)
+  return formatPattern(patterns[message.id as MessageName], message.args as Values, current)
 }
 
 /** The forms of the current region. */

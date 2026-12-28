@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.client.books.ResultCard
 import io.github.mr3zee.artlibrary.client.js.FieldView
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.BookViewCache
@@ -24,6 +25,7 @@ import io.github.mr3zee.artlibrary.client.js.library.getCartRowId
 import io.github.mr3zee.artlibrary.client.js.library.rowId
 import io.github.mr3zee.artlibrary.client.js.library.writerOf
 import io.github.mr3zee.artlibrary.client.js.toViewSource
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.CatalogText
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import org.khronos.webgl.ArrayBuffer
@@ -171,9 +173,9 @@ class CardCatalogView internal constructor(state: CardCatalogState, bookInHand: 
     }
     val isbn13: String? = (state.meaning as? CatalogText.Isbn)?.isbn?.value
     val isConverted: Boolean = (state.meaning as? CatalogText.Isbn)?.isConverted == true
-    val textProblem: String? = when (val meaning = state.meaning) {
-        is CatalogText.WrongIsbn -> meaning.error.message
-        is CatalogText.WrongSearch -> meaning.message
+    val textProblem: MessageView? = when (val meaning = state.meaning) {
+        is CatalogText.WrongIsbn -> MessageView(meaning.error.toMessage())
+        is CatalogText.WrongSearch -> MessageView(meaning.problem.toMessage())
         else -> null
     }
     val isBusy: Boolean = state.isBusy
@@ -200,13 +202,13 @@ class ResultCardView internal constructor(card: ResultCard) {
 
 /**
  * @property rowId the ID of the shelf, or [getCartRowId], or `getCrateRowId`
- * @property text the place in words
+ * @property message the place in words
  */
 @JsExport
 class OwnedBookView internal constructor(owned: OwnedBook) {
     val itemId: String = owned.itemId
     val rowId: String = owned.place.rowId
-    val text: String = owned.text
+    val message: MessageView = MessageView(owned.message)
 }
 
 /** @property book its `itemId` is the ID of the edition. The object stays the same while the book is in the hand. */
@@ -242,7 +244,7 @@ class NewItemView internal constructor(item: NewItem) {
 @JsExport
 class ManualCardView internal constructor(card: ManualCard) {
     val fields: Array<FieldView> =
-        ManualField.entries.map { FieldView(it.name, card.texts[it].orEmpty(), card.problems[it]) }.toTypedArray()
+        ManualField.entries.map { FieldView(it.name, card.texts[it].orEmpty(), card.problems[it]?.let(::MessageView)) }.toTypedArray()
     val understoodAuthors: Array<String> = card.understoodAuthors.toTypedArray()
     val understoodDate: String? = card.understoodDate
     val cover: CoverStateView = CoverStateView(card.cover)
@@ -256,7 +258,7 @@ class ManualCardView internal constructor(card: ManualCard) {
  * @property state `NONE`, `UPLOADING`, `READY`, or `FAILED`
  * @property coverUrl the address of a ready picture, or `null`
  * @property failure `EMPTY`, `TOO_LARGE`, `NOT_AN_IMAGE`, `SERVER_BUSY`, `OTHER`, or `null`
- * @property problem the failure as a text for the user, or `null`
+ * @property problem the failure for the user, or `null`
  * @property canRetry `retryCover` can send the same picture again
  */
 @JsExport
@@ -269,7 +271,7 @@ class CoverStateView internal constructor(cover: CoverState) {
     }
     val coverUrl: String? = (cover as? CoverState.Ready)?.cover?.coverUrl
     val failure: String? = (cover as? CoverState.Failed)?.reason?.name
-    val problem: String? = (cover as? CoverState.Failed)?.text
+    val problem: MessageView? = (cover as? CoverState.Failed)?.message?.let(::MessageView)
     val canRetry: Boolean = (cover as? CoverState.Failed)?.canRetry == true
 }
 
@@ -286,13 +288,15 @@ class IsbnListView internal constructor(list: IsbnList) {
 
 /**
  * @property state `WAITING`, `RUNNING`, `ADDED`, `OWNED`, `TWICE`, or `FAILED`
- * @property note the title of the book, or the reason why the line has no new book
+ * @property title the title of the new book, or `null`
+ * @property note the reason why the line has no new book, or `null`
  */
 @JsExport
 class ListLineView internal constructor(line: ListLine) {
     val text: String = line.text
     val state: String = line.state.name
-    val note: String? = line.note
+    val title: String? = line.title
+    val note: MessageView? = line.note?.let(::MessageView)
     val itemId: String? = line.itemId
     val correction: String? = line.correction
 }

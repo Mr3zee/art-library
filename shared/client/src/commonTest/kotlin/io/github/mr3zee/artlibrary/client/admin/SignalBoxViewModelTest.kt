@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.admin
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.federation.SelfTestCheck
@@ -87,7 +88,7 @@ class SignalBoxViewModelTest {
         assertEquals(emptyList(), model.state.value.blocked)
 
         model.addRule(RuleList.BLOCK, "no domain")
-        val bad = AdministrationProblem(ProblemKind.REJECTED, ApiErrorCode.BAD_REQUEST)
+        val bad = AdministrationProblem(ProblemKind.REJECTED, ApiErrorCode.BAD_REQUEST, ApiErrorReason.WRONG_FORMAT)
         assertEquals(StepState(failed = ListChange.Add(RuleList.BLOCK, "no domain"), problem = bad), model.state.value.lists)
         model.putListProblemAway()
         assertEquals(StepState(), model.state.value.lists)

@@ -1,6 +1,6 @@
-import type { BookcaseView, PlacedBookView } from 'art-library-client'
+import type { BookcaseView, MessageView, PlacedBookView } from 'art-library-client'
 import { useState } from 'react'
-import { t } from '../texts/texts.ts'
+import { say, t } from '../texts/texts.ts'
 import { placedPosition } from './books/positions.ts'
 import { findBook, findMoved, itemsOf, rowName } from './library.ts'
 
@@ -52,15 +52,16 @@ export function useAnnouncements(view: BookcaseView, library: string) {
   return { announcement, announce, explainReturn: setReason }
 }
 
-const describeFailure = (failure: string) => `${failure} Pull the lamp cord to try again.`
+const describeFailure = (failure: MessageView) => `${say(failure)} Pull the lamp cord to try again.`
 
 function describeChange(before: BookcaseView, view: BookcaseView, origin: string | null): string | null {
-  if (view.failure && view.failure !== before.failure) return describeFailure(view.failure)
-  if (view.notice && view.notice.text !== before.notice?.text) {
-    if (view.notice.isFromCart) return `${view.notice.text} ${resultOf(view, before.heldItemId, origin)}`
+  if (view.failure && say(view.failure) !== say(before.failure)) return describeFailure(view.failure)
+  const news = say(view.notice?.message)
+  if (view.notice && news !== null && news !== say(before.notice?.message)) {
+    if (view.notice.isFromCart) return `${news} ${resultOf(view, before.heldItemId, origin)}`
     // A rejected move brings the book back.
     const returned = findMoved(before, view)
-    const text = [view.failure, view.notice.text].filter(Boolean).join(' ')
+    const text = [say(view.failure), news].filter(Boolean).join(' ')
     return returned ? `${text} ${resultOf(view, returned, null, true)}` : text
   }
   const tidyUp = view.lastTidyUp

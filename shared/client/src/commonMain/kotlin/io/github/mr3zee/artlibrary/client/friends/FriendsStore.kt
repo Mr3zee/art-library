@@ -3,9 +3,10 @@ package io.github.mr3zee.artlibrary.client.friends
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.toProblem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -98,7 +99,7 @@ class FriendsStore(private val api: FriendsApi) {
             val friends = api.getFriends()
             if (owner == state.value.owner) mutableState.value = StoredFriends(friends, Loading.Done, owner)
         } catch (e: GatewayException) {
-            if (owner == state.value.owner) mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
+            if (owner == state.value.owner) mutableState.value = state.value.copy(loading = Loading.Failed(e.toProblem().message))
         } catch (e: CancellationException) {
             // A view model can close during the load.
             if (owner == state.value.owner) mutableState.value = state.value.copy(loading = Loading.NotStarted)
@@ -107,7 +108,7 @@ class FriendsStore(private val api: FriendsApi) {
     }
 
     private fun signedOut() =
-        GatewayException(Messages.SIGNED_OUT, 401, ApiError(ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT), isSent = false)
+        GatewayException("Nobody is signed in.", 401, isSent = false, reason = ClientMessages.problemSignedOut())
 }
 
 /** Runs [block], and returns or fails after at least [time]. */

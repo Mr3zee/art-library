@@ -17,15 +17,16 @@ import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -59,7 +60,7 @@ data class OpenBookState(
     val rubbingId: String? = null,
     val notesDraft: NotesDraft? = null,
     val statuses: StatusPicker = StatusPicker(),
-    val shelfOnlyReason: String? = null,
+    val shelfOnlyReason: Message? = null,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
     val whyClosed: Message? = null,
@@ -144,14 +145,14 @@ class OpenBookViewModel(
      */
     fun writeEntry(date: String = "") {
         val item = itemOfAction() ?: return refuse()
-        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        if (item.place == ItemPlace.Cart) return refuse(ClientMessages.bookShelfFirst())
         openEntry(ReadKey(item.id, readId = null)) { ReadInput(date = date, startDate = date.takeIf { it.isNotBlank() }) }
     }
 
     /** Starts to change a line of the library card, or continues the unfinished change. */
     fun editEntry(readId: String) {
         val item = itemOfAction() ?: return refuse()
-        if (isUnsaved(readId)) return refuse(Messages.STILL_SAVING)
+        if (isUnsaved(readId)) return refuse(ClientMessages.itemStillSaving())
         val read = item.reads.find { it.id == readId } ?: return refuse()
         openEntry(ReadKey(item.id, readId)) { ReadInput(read, writeDate) }
     }
@@ -162,13 +163,13 @@ class OpenBookViewModel(
      */
     fun writeOpinion() {
         val item = itemOfAction() ?: return refuse()
-        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        if (item.place == ItemPlace.Cart) return refuse(ClientMessages.bookShelfFirst())
         openEntry(opinionKey(item.id)) { item.opinion?.let(::ReadInput) ?: ReadInput(startDate = "") }
     }
 
     private fun openEntry(key: ReadKey, create: () -> ReadInput) {
         val open = drafts.openReads[key.itemId]
-        if (open != null && open in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (open != null && open in drafts.savingReads) return refuse(ClientMessages.itemStillSaving())
         if (drafts.reads[key]?.isUntouched != false) drafts.reads[key] = create()
         drafts.openReads[key.itemId] = key
         show(problem = null)
@@ -192,7 +193,7 @@ class OpenBookViewModel(
         when (val rating = quarters?.let(Rating::ofQuarters)) {
             null -> changeEntry { it.copy(rating = null) }
             is Validation.Valid -> changeEntry { it.copy(rating = rating.value) }
-            is Validation.Invalid -> refuse(rating.message)
+            is Validation.Invalid -> refuse(rating.toMessage())
         }
     }
 
@@ -263,7 +264,7 @@ class OpenBookViewModel(
             store.load()
             // Another reader can have signed in, and this work belongs to the last one.
             currentCoroutineContext().ensureActive()
-            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, ClientMessages.problemUnconfirmed())
             val savedId = library.findRead(key.itemId, input.attempt)
             if (savedId != null) {
                 if (input.attempt.request == request) {
@@ -343,7 +344,7 @@ class OpenBookViewModel(
     fun crossOut(readId: String) {
         val item = itemOfAction() ?: return refuse()
         val key = ReadKey(item.id, readId)
-        if (isUnsaved(readId) || key in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (isUnsaved(readId) || key in drafts.savingReads) return refuse(ClientMessages.itemStillSaving())
         if (item.reads.none { it.id == readId }) return refuse()
         forget(key)
         show(problem = null)
@@ -354,7 +355,7 @@ class OpenBookViewModel(
     fun crossOutOpinion() {
         val item = itemOfAction() ?: return refuse()
         val key = opinionKey(item.id)
-        if (key in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (key in drafts.savingReads) return refuse(ClientMessages.itemStillSaving())
         if (item.opinion == null) return refuse()
         forget(key)
         show(problem = null)
@@ -364,7 +365,7 @@ class OpenBookViewModel(
     /** Crosses out the private notes. An open note stays open, and the user can write the next text. See [crossOut]. */
     fun crossOutNotes() {
         val item = itemOfAction() ?: return refuse()
-        if (item.id in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        if (item.id in drafts.savingNotes) return refuse(ClientMessages.itemStillSaving())
         if (item.privateNotes == null) return refuse()
         if (item.id in drafts.notes) drafts.notes[item.id] = NotesInput("")
         eraseNotes(item.id)
@@ -385,10 +386,10 @@ class OpenBookViewModel(
         val item = itemOfAction() ?: return refuse()
         val line = lineOf(item, lineId) ?: return
         if (line.kind == CrossedOutKind.NOTES) return writeNotesAgain(item.id, line)
-        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        if (item.place == ItemPlace.Cart) return refuse(ClientMessages.bookShelfFirst())
         if (line.kind == CrossedOutKind.OPINION) {
             val key = opinionKey(item.id)
-            if (key in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+            if (key in drafts.savingReads) return refuse(ClientMessages.itemStillSaving())
             // Its form would show another text than the card.
             if (drafts.reads[key]?.isUnchanged == true) forget(key)
         }
@@ -397,7 +398,7 @@ class OpenBookViewModel(
     }
 
     private fun writeNotesAgain(itemId: String, line: CrossedOutLine) {
-        if (itemId in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        if (itemId in drafts.savingNotes) return refuse(ClientMessages.itemStillSaving())
         val open = drafts.notes[itemId]
         // The open note already shows the problem of a text that isn't valid.
         val written = if (open == null || open.isUntouched) null else open.validText ?: return
@@ -440,14 +441,14 @@ class OpenBookViewModel(
     /** Returns the crossed-out line, or shows the reason why the user can't use it. */
     private fun lineOf(item: LibraryItem, lineId: String): CrossedOutLine? {
         val line = item.crossedOut.find { it.id == lineId }
-        if (line == null) refuse() else if (isUnsaved(lineId)) refuse(Messages.STILL_SAVING) else return line
+        if (line == null) refuse() else if (isUnsaved(lineId)) refuse(ClientMessages.itemStillSaving()) else return line
         return null
     }
 
     /** Starts to change the private notes of the book, or continues the unfinished change. */
     fun openNotes() {
         val item = itemOfAction() ?: return refuse()
-        if (item.id in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        if (item.id in drafts.savingNotes) return refuse(ClientMessages.itemStillSaving())
         if (drafts.notes[item.id]?.isUntouched != false) drafts.notes[item.id] = NotesInput(item.privateNotes.orEmpty())
         show(problem = null)
     }
@@ -514,7 +515,7 @@ class OpenBookViewModel(
 
     fun setStatus(status: StatusRef) {
         val item = itemOfAction() ?: return refuse()
-        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        if (item.place == ItemPlace.Cart) return refuse(ClientMessages.bookShelfFirst())
         if (item.status == status) return
         if (status is StatusRef.Custom && library()?.customStatuses?.none { it.id == status.statusId } != false) return refuse()
         show(problem = null)
@@ -547,8 +548,8 @@ class OpenBookViewModel(
     fun writeStatus() {
         val library = library() ?: return refuse()
         val item = itemOfAction() ?: return refuse()
-        if (library.hasStatusLimit()) return refuse(Messages.STATUS_LIMIT)
-        if (drafts.status?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        if (library.hasStatusLimit()) return refuse(ClientMessages.bookStatusLimit(LibraryLimits.MAX_CUSTOM_STATUSES))
+        if (drafts.status?.isSaving == true) return refuse(ClientMessages.itemStillSaving())
         drafts.status = StatusInput(item.id, statusId = null, name = "", color = library.freeStatusColor())
         show(problem = null)
     }
@@ -557,7 +558,7 @@ class OpenBookViewModel(
     fun editStatus(statusId: String) {
         val item = itemOfAction() ?: return refuse()
         val status = library()?.customStatuses?.find { it.id == statusId } ?: return refuse()
-        if (drafts.status?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        if (drafts.status?.isSaving == true) return refuse(ClientMessages.itemStillSaving())
         drafts.status = StatusInput(item.id, status.id, status.name, status.color)
         show(problem = null)
     }
@@ -609,7 +610,7 @@ class OpenBookViewModel(
             val library = store.state.value.current
             if (library == null) {
                 drafts.status = input
-                return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+                return Problem(ProblemKind.UNCONFIRMED, ClientMessages.problemUnconfirmed())
             }
             val savedId = library.findStatus(input.attempt)
             if (savedId != null) {
@@ -661,7 +662,7 @@ class OpenBookViewModel(
         if (library()?.customStatuses?.any { it.id == statusId } != true) return refuse()
         val input = drafts.status
         if (input?.statusId == statusId) {
-            if (input.isSaving) return refuse(Messages.STILL_SAVING)
+            if (input.isSaving) return refuse(ClientMessages.itemStillSaving())
             drafts.status = null
         }
         show(problem = null)
@@ -684,13 +685,13 @@ class OpenBookViewModel(
 
     /** Shows the reason why an action isn't possible. */
     private fun refuse(
-        reason: String = when {
-            library() == null -> Messages.SIGNED_OUT
-            openItem() == null -> Messages.NO_OPEN_BOOK
-            else -> Messages.CHANGED_ELSEWHERE
+        reason: Message = when {
+            library() == null -> ClientMessages.problemSignedOut()
+            openItem() == null -> ClientMessages.bookNotOpen()
+            else -> ClientMessages.problemChangedElsewhere()
         },
     ) {
-        val kind = if (reason == Messages.CHANGED_ELSEWHERE) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
+        val kind = if (reason == ClientMessages.problemChangedElsewhere()) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
         show(Problem(kind, reason))
     }
 
@@ -699,8 +700,8 @@ class OpenBookViewModel(
         val item = itemOfAction()
         val key = item?.let { drafts.openReads[it.id] }
         when (key) {
-            null -> if (item == null) refuse() else refuse(Messages.NO_OPEN_LINE)
-            in drafts.savingReads -> refuse(Messages.STILL_SAVING)
+            null -> if (item == null) refuse() else refuse(ClientMessages.itemNoLine())
+            in drafts.savingReads -> refuse(ClientMessages.itemStillSaving())
             else -> return key
         }
         return null
@@ -711,8 +712,8 @@ class OpenBookViewModel(
         val item = itemOfAction()
         when {
             item == null -> refuse()
-            item.id !in drafts.notes -> refuse(Messages.NO_OPEN_NOTES)
-            item.id in drafts.savingNotes -> refuse(Messages.STILL_SAVING)
+            item.id !in drafts.notes -> refuse(ClientMessages.itemNoNotes())
+            item.id in drafts.savingNotes -> refuse(ClientMessages.itemStillSaving())
             else -> return item.id
         }
         return null
@@ -722,8 +723,8 @@ class OpenBookViewModel(
         val input = drafts.status
         val item = itemOfAction()
         when {
-            input == null -> if (item == null) refuse() else refuse(Messages.NO_OPEN_STATUS)
-            input.isSaving -> refuse(Messages.STILL_SAVING)
+            input == null -> if (item == null) refuse() else refuse(ClientMessages.itemNoStatus())
+            input.isSaving -> refuse(ClientMessages.itemStillSaving())
             else -> return input
         }
         return null
@@ -793,7 +794,7 @@ class OpenBookViewModel(
             rubbingId = rubbingId,
             notesDraft = item?.let { drafts.notes[it.id]?.toDraft(isSaving = it.id in drafts.savingNotes) },
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
-            shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
+            shelfOnlyReason = if (item?.place == ItemPlace.Cart) ClientMessages.bookShelfFirst() else null,
             problem = own.bookProblem,
             canTryAgain = own.bookRetry != null,
             whyClosed = own.whyClosed,
@@ -855,7 +856,7 @@ class OpenBookViewModel(
         drafts.reads[newLine] = drafts.reads.getValue(key)
         forget(key)
         drafts.openReads[item.id] = newLine
-        own.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
+        own.bookProblem = Problem(ProblemKind.NOT_FOUND, ClientMessages.bookLineRemoved())
     }
 }
 

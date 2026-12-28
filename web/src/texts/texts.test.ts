@@ -29,7 +29,6 @@ void test('the test language writes the same dates, and changes the messages of 
   assert.equal(writeDate('2026-12-24'), 'December 24, 2026')
   assert.equal(t('desk.motion.calm'), '[Çåłm ~]')
   assert.match(say({ id: 'client.card.password.too-short', args: { min: 10 } }), /^\[.* 10 .*~\]$/)
-  assert.equal(say({ id: '', args: { text: 'Not in the catalog' } }), 'Not in the catalog')
   assert.equal(say(null), null)
 })
 

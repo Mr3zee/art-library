@@ -28,8 +28,11 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.common.refusal
 import io.github.mr3zee.artlibrary.common.tablesWith
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +143,11 @@ class RecordServiceTest {
 
     private suspend fun assertFails(code: GrpcStatusCode, call: suspend () -> Unit) {
         assertEquals(code, assertFailsWith<GrpcStatusException> { call() }.status.statusCode)
+    }
+
+    private suspend fun assertLimit(refusal: Refusal, call: suspend () -> Unit) {
+        val exception = assertFailsWith<GrpcStatusException> { call() }
+        assertEquals(GrpcStatusCode.RESOURCE_EXHAUSTED to refusal, exception.status.statusCode to exception.refusal)
     }
 
     private fun execute(sql: String) = DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use { connection ->
@@ -338,8 +346,8 @@ class RecordServiceTest {
             List(8) { async { runCatching { if (it % 2 == 0) createBook("ann") else create("ann", values("$it")) } } }.awaitAll()
         }
         assertEquals(2, results.count { it.isSuccess })
-        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { createBook("ann") }
-        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { create("ann", values("Late")) }
+        assertLimit(Refusal(RefusalReason.RECORDS_OF_THE_DAY, max = 3)) { createBook("ann") }
+        assertLimit(Refusal(RefusalReason.RECORDS_OF_THE_DAY, max = 3)) { create("ann", values("Late")) }
         createBook("bob")
         execute("UPDATE edition SET created_at = now() - interval '25 hours' WHERE id = '${book.id}'")
         createBook("ann")

@@ -3,6 +3,8 @@ package io.github.mr3zee.artlibrary.catalog.core
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
 import io.github.mr3zee.artlibrary.catalog.storage.RecordRepository
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ManualRecord
@@ -27,7 +29,9 @@ internal class RecordService(private val records: RecordRepository, private val 
         val data = validateManualRecord(values.cleaned()).orInvalid()
         val uuid = parseUuid(id)
         val owner = uuid?.let { records.findOwner(it) } ?: notFound("This record doesn't exist.")
-        if (owner.accountId != accountId) throw CatalogException(Kind.FORBIDDEN, "Only the account that created the record can change it.")
+        if (owner.accountId != accountId) {
+            throw CatalogException(Kind.FORBIDDEN, "Only the account that created the record can change it.", Refusal(RefusalReason.OTHER_CREATOR))
+        }
         if (owner.kind != data.details.kind) invalid("The kind of a record can't change.")
         return records.updateManual(uuid, accountId, data, findCover(coverKey))
     }

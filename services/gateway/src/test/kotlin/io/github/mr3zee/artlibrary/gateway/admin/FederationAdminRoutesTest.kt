@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReason
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.api.federation.SelfTestResult
+import io.github.mr3zee.artlibrary.common.Refusal
 import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.asRefusal
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
@@ -69,7 +70,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
 import io.github.mr3zee.artlibrary.friends.v1.InstanceError as ProtoInstanceError
 import io.github.mr3zee.artlibrary.friends.v1.InstanceErrorKind as ProtoInstanceErrorKind
@@ -105,7 +105,7 @@ class FederationAdminRoutesTest {
         private suspend fun answer(message: Any): InstanceSettings {
             received += message
             delay(time)
-            failure?.let { code -> throw reason?.let { code.asRefusal("text", it) } ?: code.asException("text") }
+            failure?.let { code -> throw code.asRefusal("text", Refusal(reason)) }
             return InstanceSettings {
                 domain = "a.example"
                 mode = ProtoFederationMode.ALLOWLIST

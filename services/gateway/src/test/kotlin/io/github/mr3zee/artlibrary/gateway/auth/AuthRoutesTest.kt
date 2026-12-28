@@ -276,7 +276,7 @@ class AuthRoutesTest {
         client.put("/api/v1/auth/profile") {
             signedIn()
             json("""{"displayName":""}""")
-        }.assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, "The display name is empty.")
+        }.assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, "DISPLAY_NAME: TOO_SHORT, at least 1")
     }
 
     @Test

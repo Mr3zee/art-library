@@ -25,9 +25,12 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.common.refusal
 import io.github.mr3zee.artlibrary.common.tablesWith
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
@@ -148,6 +151,11 @@ class AccountDataTest {
         assertEquals(code, assertFailsWith<GrpcStatusException> { call() }.status.statusCode)
     }
 
+    private suspend fun assertLimit(refusal: Refusal, call: suspend () -> Unit) {
+        val exception = assertFailsWith<GrpcStatusException> { call() }
+        assertEquals(GrpcStatusCode.RESOURCE_EXHAUSTED to refusal, exception.status.statusCode to exception.refusal)
+    }
+
     @Test
     fun accountHasALimitOfNewCoversPerDay() = withCatalog(maxCovers = 3) { catalog ->
         val first = catalog.upload("ann", image(Color.RED))
@@ -155,14 +163,14 @@ class AccountDataTest {
         val colors = listOf(Color.BLUE, Color.CYAN, Color.PINK, Color.BLACK, Color.ORANGE)
         val results = withContext(Dispatchers.IO) { colors.map { async { runCatching { catalog.upload("ann", image(it)) } } }.awaitAll() }
         assertEquals(2, results.count { it.isSuccess })
-        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { catalog.upload("ann", image(Color.GREEN)) }
+        assertLimit(Refusal(RefusalReason.COVERS_OF_THE_DAY, max = 3)) { catalog.upload("ann", image(Color.GREEN)) }
         assertEquals(3, files().size, "A rejected cover leaves no file.")
 
         assertEquals(first, catalog.upload("ann", image(Color.RED)), "The same cover again needs no place.")
         catalog.upload("bob", image(Color.GREEN))
         execute("UPDATE cover_upload SET uploaded_at = now() - interval '25 hours' WHERE cover_key = '$first'")
         catalog.upload("ann", image(Color.GREEN))
-        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { catalog.upload("ann", image(Color.MAGENTA)) }
+        assertLimit(Refusal(RefusalReason.COVERS_OF_THE_DAY, max = 3)) { catalog.upload("ann", image(Color.MAGENTA)) }
     }
 
     @Test

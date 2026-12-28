@@ -123,7 +123,7 @@ class GatewayHttpTest {
         // The JavaScript engine throws an Error, not an Exception.
         val exception = lookupFailure(MockEngine { throw Error("Fail to fetch") })
         assertNull(exception.status)
-        assertEquals("The library doesn't answer. Check the connection.", exception.message)
+        assertEquals("The client got no answer.", exception.message)
     }
 
     @Test

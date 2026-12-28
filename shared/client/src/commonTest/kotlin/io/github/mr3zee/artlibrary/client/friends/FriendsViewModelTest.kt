@@ -4,13 +4,14 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.domain.FriendLimits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -132,7 +133,7 @@ class FriendsViewModelTest {
         assertEquals(DraftPhase.WRITING, model.state.value.draft.phase)
         assertNotNull(model.state.value.draft.problem)
         model.write("$ME@a.example")
-        assertEquals(Messages.OWN_ADDRESS, model.state.value.draft.problem)
+        assertEquals(ClientMessages.friendsOwnAddress(), model.state.value.draft.problem)
         model.write("kim")
         // The name of a user here gets the complete address.
         assertEquals(Recipient("kim@a.example"), model.state.value.draft.recipient)
@@ -150,7 +151,7 @@ class FriendsViewModelTest {
         val calls = room.api.calls.size
         for (text in listOf(KIM, room.others.run { addUser(KIM, "Kim"); createInvite(KIM) })) {
             model.write(text)
-            assertEquals(DraftPhase.WRITING to Messages.NO_CONTACT, model.state.value.draft.run { phase to problem })
+            assertEquals(DraftPhase.WRITING to ClientMessages.friendsNoContact(), model.state.value.draft.run { phase to problem })
         }
         assertEquals(calls, room.api.calls.size)
         model.write("other@a.example")
@@ -165,7 +166,7 @@ class FriendsViewModelTest {
         room.api.reject("sendRequest", apiError(409, ApiErrorCode.ADDRESS_BLOCKED))
         send(model, KIM)
         model.refresh()
-        assertEquals(Messages.ADDRESS_BLOCKED, model.state.value.problem?.text)
+        assertEquals(ClientMessages.friendsBlocked(), model.state.value.problem?.message)
         model.clearDraft()
         assertNull(model.state.value.problem)
     }
@@ -186,7 +187,7 @@ class FriendsViewModelTest {
         assertEquals("", model.state.value.draft.text)
         // The friend is there already, and this comes from the own side.
         send(model, KIM)
-        assertEquals(Messages.ALREADY_FRIENDS, model.state.value.problem?.text)
+        assertEquals(ClientMessages.friendsAlready(), model.state.value.problem?.message)
         assertEquals(DraftPhase.CHECKING, model.state.value.draft.phase)
     }
 
@@ -195,13 +196,13 @@ class FriendsViewModelTest {
         val room = FriendsRoom(this)
         val model = room.friends()
         val texts = mapOf(
-            ApiErrorCode.INVALID_ADDRESS to Messages.WRONG_ADDRESS, ApiErrorCode.ADDRESS_BLOCKED to Messages.ADDRESS_BLOCKED,
-            ApiErrorCode.FEDERATION_NOT_ALLOWED to Messages.NO_CONTACT, ApiErrorCode.TOO_MANY_REQUESTS to Messages.REQUEST_LIMIT,
+            ApiErrorCode.INVALID_ADDRESS to ClientMessages.friendsWrongAddress(), ApiErrorCode.ADDRESS_BLOCKED to ClientMessages.friendsBlocked(),
+            ApiErrorCode.FEDERATION_NOT_ALLOWED to ClientMessages.friendsNoContact(), ApiErrorCode.TOO_MANY_REQUESTS to ClientMessages.friendsRequestLimit(FriendLimits.MAX_REQUESTS_PER_DAY),
         )
         for ((code, text) in texts) {
             room.api.reject("sendRequest", apiError(409, code))
             assertEquals(listOf(0L to DraftPhase.SENDING, 1000L to DraftPhase.CHECKING), send(model, KIM))
-            assertEquals(text, model.state.value.problem?.text)
+            assertEquals(text, model.state.value.problem?.message)
         }
     }
 
@@ -227,7 +228,7 @@ class FriendsViewModelTest {
         // A new lock needs the key that the user saw.
         val gus = letter("gus@newkey.example")
         model.accept(gus.id)
-        assertEquals(Messages.LOCK_CHANGED, model.state.value.problem?.text)
+        assertEquals(ClientMessages.friendsLockChanged(), model.state.value.problem?.message)
         model.accept(gus.id, gus.newLock?.offeredKeyId)
         assertIs<AddressCard.OfFriend>(model.card("gus@newkey.example"))
         assertNull(model.state.value.problem)

@@ -326,7 +326,7 @@ export default function World() {
   useLayoutEffect(() => {
     engine?.look(desk.view)
   }, [engine, desk.view])
-  useSession({ card, cardModel, failure: ownView.failure ?? null, announce, onSignedIn: focus.focusRoom })
+  useSession({ card, cardModel, failure: say(ownView.failure), announce, onSignedIn: focus.focusRoom })
   const { setIsReading } = openBook
   const isClosing = openBook.shown ? openBook.isClosing : cratedBook.isClosing
   /** The element that had the focus when the book started to return. */

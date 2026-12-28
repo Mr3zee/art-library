@@ -13,7 +13,7 @@ import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
 import io.github.mr3zee.artlibrary.common.logText
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
-import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.describe
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateBatchKey
 import io.github.mr3zee.artlibrary.domain.validateBatchSize
@@ -58,7 +58,7 @@ internal class IsbnBatchService(
         val isbns = texts.map { text ->
             when (val result = Isbn13.parse(text)) {
                 is IsbnParseResult.Valid -> result.isbn.value
-                is IsbnParseResult.Invalid -> invalid(result.error.messageFor(text))
+                is IsbnParseResult.Invalid -> invalid(result.error.describe(text))
             }
         }.distinct()
 

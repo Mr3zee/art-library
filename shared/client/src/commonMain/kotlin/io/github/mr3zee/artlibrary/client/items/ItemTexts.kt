@@ -3,7 +3,7 @@ package io.github.mr3zee.artlibrary.client.items
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.library.ChangeResult
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -106,20 +106,20 @@ internal const val SPECIALS = 0
 internal fun textProblem(error: ValidationError): Message =
     if (error == ValidationError.TOO_LONG) ClientMessages.itemTextTooLong(LibraryLimits.REVIEW_MAX_LENGTH) else ClientMessages.itemTextWrongCharacter()
 
-internal fun ChangeResult.toItemProblem(): MessageProblem = when (this) {
+internal fun ChangeResult.toItemProblem(): Problem = when (this) {
     is ChangeResult.Saved -> error("A saved change has no problem.")
-    is ChangeResult.Unknown -> MessageProblem(ProblemKind.UNCONFIRMED, ClientMessages.itemUnconfirmed())
+    is ChangeResult.Unknown -> Problem(ProblemKind.UNCONFIRMED, ClientMessages.itemUnconfirmed())
     is ChangeResult.Rejected -> when (code) {
         // The library didn't load, so the store didn't send the change.
-        null, ApiErrorCode.SERVICE_UNAVAILABLE, ApiErrorCode.INTERNAL -> MessageProblem(ProblemKind.UNAVAILABLE, ClientMessages.problemUnavailable())
-        ApiErrorCode.UNAUTHENTICATED -> MessageProblem(ProblemKind.SIGNED_OUT, ClientMessages.problemSignedOut())
-        ApiErrorCode.TOO_MANY_REQUESTS -> MessageProblem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.problemPause())
-        ApiErrorCode.CROSSED_OUT_LIMIT -> MessageProblem(ProblemKind.REJECTED, ClientMessages.itemCardFull())
-        ApiErrorCode.CUT_STATUS_LIMIT -> MessageProblem(ProblemKind.REJECTED, ClientMessages.itemRibbonsFull())
-        ApiErrorCode.CUSTOM_STATUS_LIMIT -> MessageProblem(ProblemKind.REJECTED, ClientMessages.itemStatusLimit(LibraryLimits.MAX_CUSTOM_STATUSES))
+        null, ApiErrorCode.SERVICE_UNAVAILABLE, ApiErrorCode.INTERNAL -> Problem(ProblemKind.UNAVAILABLE, ClientMessages.problemUnavailable())
+        ApiErrorCode.UNAUTHENTICATED -> Problem(ProblemKind.SIGNED_OUT, ClientMessages.problemSignedOut())
+        ApiErrorCode.TOO_MANY_REQUESTS -> Problem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.problemPause())
+        ApiErrorCode.CROSSED_OUT_LIMIT -> Problem(ProblemKind.REJECTED, ClientMessages.itemCardFull())
+        ApiErrorCode.CUT_STATUS_LIMIT -> Problem(ProblemKind.REJECTED, ClientMessages.itemRibbonsFull())
+        ApiErrorCode.CUSTOM_STATUS_LIMIT -> Problem(ProblemKind.REJECTED, ClientMessages.itemStatusLimit(LibraryLimits.MAX_CUSTOM_STATUSES))
         ApiErrorCode.NOT_FOUND, ApiErrorCode.ITEM_NOT_IN_LIBRARY, ApiErrorCode.ITEM_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED,
-        -> MessageProblem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged())
+        -> Problem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged())
 
-        else -> MessageProblem(ProblemKind.REJECTED, ClientMessages.itemRefused())
+        else -> Problem(ProblemKind.REJECTED, ClientMessages.itemRefused())
     }
 }

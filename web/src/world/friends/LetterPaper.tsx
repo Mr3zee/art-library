@@ -2,7 +2,7 @@ import type { LetterView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -114,7 +114,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   const [isTearing, setIsTearing] = useState(false)
   const paper = useRef<Paper | null>(null)
   const text = useRef<HTMLDivElement>(null)
-  const problem = view.problem?.text ?? null
+  const problem = say(view.problem?.message)
   // The server refused the answer, so the reader can give another one.
   if (answer !== null && isListed && !letter.isBusy && problem !== null) {
     setAnswer(null)

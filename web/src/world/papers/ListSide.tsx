@@ -1,6 +1,7 @@
 import { getCartRowId, type IsbnListView } from 'art-library-client'
 import { useState } from 'react'
 import { playSound } from '../../sound/player.ts'
+import { say } from '../../texts/texts.ts'
 import { CardHead, Tick, type SideProps } from './FindSide.tsx'
 import { countLines } from './pile.ts'
 
@@ -60,7 +61,7 @@ function RunningList({ model, letters, list }: SideProps & { list: IsbnListView 
         <p>
           <b>{added}</b> of {list.lines.length} books are in
         </p>
-        <p className="card-line" dir="auto">{latest?.note}</p>
+        <p className="card-line" dir="auto">{latest?.title}</p>
         <p className="card-note" data-lines="1">{failed === 0 ? '' : failed === 1 ? '1 line waits for you.' : `${String(failed)} lines wait for you.`}</p>
       </div>
       <p className="card-note" data-lines="1">Looking in the catalogs…</p>
@@ -95,7 +96,7 @@ function EndedList({ catalog, model, letters, list }: SideProps & { list: IsbnLi
     <>
       <CardHead letters={letters}>A list of new books</CardHead>
       <p className="card-note" data-lines={failed.length > 0 ? 1 : 3} data-problem={!!list.problem} aria-live="polite">
-        {list.problem ? list.problem.text : news}
+        {list.problem ? say(list.problem.message) : news}
       </p>
       {failed.length > 0 && (
         <ol className="catalog-failed" aria-label="Lines without a book" key={page}>
@@ -121,7 +122,7 @@ function EndedList({ catalog, model, letters, list }: SideProps & { list: IsbnLi
               <button type="button" className="paper-word" aria-label={`Write the card by hand for line ${String(index + 1)}`} onClick={() => { model.writeLineByHand(index); catalog.turnTo('hand') }}>
                 By hand
               </button>
-              <span id={`failed-${String(index)}`}>{line.note?.split('. ')[0]?.replace(/\.?$/, '.')}</span>
+              <span id={`failed-${String(index)}`}>{say(line.note)?.split('. ')[0]?.replace(/\.?$/, '.')}</span>
             </li>
           ))}
         </ol>

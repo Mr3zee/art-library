@@ -1,5 +1,6 @@
 import type { BookcaseView, createBookcaseViewModel, KeptThingsView, KeptThingsViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
+import { say } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { noticeText } from './papers/noticeText.ts'
 
@@ -33,11 +34,11 @@ export function useProblem({ item, catalog, shelves, shelvesModel, sharing, shar
   const ringText = noticeText(ringNotice, 'ring')
   let problem: SlipProblem | null = null
   // The address book or a letter is in front of all other things.
-  if (sharing.problem) problem = { text: sharing.problem.text, canTryAgain: sharing.canTryAgain, isForLetters: true }
+  if (sharing.problem) problem = { text: say(sharing.problem.message), canTryAgain: sharing.canTryAgain, isForLetters: true }
   else if (item) problem = { text: item.text, canTryAgain: item.canTryAgain, isForLetters: false }
   else if (catalog) problem = { text: catalog.text, canTryAgain: catalog.canTryAgain, isForLetters: false }
-  else if (shelfProblem) problem = { text: shelfProblem.text, canTryAgain: shelves.canTryAgain, isForLetters: false }
-  else if (bookcase.problem) problem = { text: bookcase.problem.text, canTryAgain: bookcase.canTryAgain, isForLetters: false }
+  else if (shelfProblem) problem = { text: say(shelfProblem.message), canTryAgain: shelves.canTryAgain, isForLetters: false }
+  else if (bookcase.problem) problem = { text: say(bookcase.problem.message), canTryAgain: bookcase.canTryAgain, isForLetters: false }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true, isForLetters: false }
 
   const latest = useLatest({

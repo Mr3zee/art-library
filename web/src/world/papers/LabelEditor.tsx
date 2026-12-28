@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { CylinderGeometry, Group, MathUtils, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { ShelfWords } from '../objects/shelfWords.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -234,8 +234,8 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   useArrivedFonts()
   const size = fitLabel(draft.text, paper.width, look?.letters ?? paper.height / 2)
   const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
-  const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
-  const note = draft.problem ?? (showsReason ? reason : null)
+  const reason = say(label?.keepReason) ?? (label?.needsRingSpace ? t('ring.full') : null)
+  const note = say(draft.problem) ?? (showsReason ? reason : null)
   return (
     <PaperLayer engine={engine} className="label-editor" isOpen={isHere} rect={rect} unit={unit} z={LABEL_Z} home={home} build={build} onGone={onGone} onStill={(isStill) => { if (isStill) setHasCome(true) }}>
       <div

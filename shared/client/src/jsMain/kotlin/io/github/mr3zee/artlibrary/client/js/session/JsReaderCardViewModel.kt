@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
-import io.github.mr3zee.artlibrary.client.js.MessageProblemView
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.session.ReaderCardState
@@ -95,7 +95,7 @@ class ReaderCardView internal constructor(state: ReaderCardState) {
     val canInvite: Boolean = state.canInvite
     val invite: InviteView? = state.invite?.let(::InviteView)
     val note: MessageView? = state.note?.let(::MessageView)
-    val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
 }
 
 /** @property role `MEMBER` or `ADMINISTRATOR` */
@@ -124,7 +124,7 @@ class ReaderFormView internal constructor(form: ReaderForm) {
     val fields: Array<ReaderFieldView> =
         form.fields.map { ReaderFieldView(it.name, form.texts[it].orEmpty(), form.problems[it]?.let(::MessageView)) }.toTypedArray()
     val isSending: Boolean = form.isSending
-    val problem: MessageProblemView? = form.problem?.let(::MessageProblemView)
+    val problem: ProblemView? = form.problem?.let(::ProblemView)
 }
 
 /** One line of the card. [problem] is `null` while the text is valid. */

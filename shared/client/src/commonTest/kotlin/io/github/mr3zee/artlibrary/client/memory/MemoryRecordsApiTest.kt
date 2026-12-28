@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
@@ -52,7 +54,7 @@ class MemoryRecordsApiTest : RecordsApiSuite() {
         val found = gateway.records.search(ItemKind.FILM, "angstrom").records.single()
         assertFalse(found.manual)
         assertEquals(found, gateway.records.get(found.id))
-        assertError(403, ApiErrorCode.FORBIDDEN) { gateway.records.updateManual(found.id, ManualRecordRequest("Mine", details = film)) }
+        assertError(403, ApiErrorCode.FORBIDDEN, ApiErrorReason.OTHER_CREATOR) { gateway.records.updateManual(found.id, ManualRecordRequest("Mine", details = film)) }
     }
 
     @Test
@@ -73,8 +75,9 @@ class MemoryRecordsApiTest : RecordsApiSuite() {
         val gateway = InMemoryGateway(clock = clock, openWings = allWings)
         val request = ManualRecordRequest("Film", details = film)
         repeat(RecordLimits.MAX_NEW_RECORDS_PER_DAY) { gateway.records.createManual(request) }
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { gateway.records.createManual(request) }
-        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { gateway.books.createManual(ManualBookRequest("Book")) }
+        val limit = ApiErrorValues(max = RecordLimits.MAX_NEW_RECORDS_PER_DAY)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.RECORDS_OF_THE_DAY, limit) { gateway.records.createManual(request) }
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS, ApiErrorReason.RECORDS_OF_THE_DAY, limit) { gateway.books.createManual(ManualBookRequest("Book")) }
         clock.advance(1.days)
         assertIs<RecordDetails.Film>(gateway.records.createManual(request).details)
     }

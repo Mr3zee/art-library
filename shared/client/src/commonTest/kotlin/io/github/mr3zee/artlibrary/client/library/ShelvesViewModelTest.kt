@@ -3,9 +3,9 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library
@@ -200,7 +200,7 @@ class ShelvesViewModelTest {
         server.library.deleteShelf(room.id(0), room.id(1))
         room.model.commitLabel()
         assertNull(room.state.draft)
-        assertEquals(Messages.CHANGED_ELSEWHERE, room.state.problem?.text)
+        assertEquals(ClientMessages.problemChangedElsewhere(), room.state.problem?.message)
         assertEquals(listOf("Classics", "Ideas"), room.names)
         room.model.dismissProblem()
         assertNull(room.state.problem)
@@ -276,7 +276,7 @@ class ShelvesViewModelTest {
     fun onlyAProblemThatCanPassHasASecondTry() = runTest {
         val room = room()
         room.model.removeShelf(room.id(0))
-        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        assertEquals(ClientMessages.shelfChooseOther(), room.state.problem?.message)
         assertFalse(room.state.canTryAgain)
 
         api.reject("moveShelf", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
@@ -292,9 +292,9 @@ class ShelvesViewModelTest {
         val room = room()
         val (first, second) = shelves()
         room.model.removeShelf(first.id)
-        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        assertEquals(ClientMessages.shelfChooseOther(), room.state.problem?.message)
         room.model.removeShelf(first.id, first.id)
-        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        assertEquals(ClientMessages.shelfChooseOther(), room.state.problem?.message)
         room.model.removeShelf(first.id, second.id)
         assertNull(room.state.problem)
         assertEquals(listOf("Classics", "Ideas"), room.names)
@@ -312,9 +312,9 @@ class ShelvesViewModelTest {
         room.model.removeShelf(room.id(3))
         room.model.removeShelf(room.id(2), room.id(0))
         room.model.removeShelf(room.id(1), room.id(0))
-        assertEquals(Messages.LAST_SHELF, room.state.labels.single().keepReason)
+        assertEquals(ClientMessages.shelfLast(), room.state.labels.single().keepReason)
         room.model.removeShelf(room.id(0))
-        assertEquals(Messages.LAST_SHELF, room.state.problem?.text)
+        assertEquals(ClientMessages.shelfLast(), room.state.problem?.message)
         assertEquals(3, api.count("deleteShelf"))
         assertEquals(34, shelves().single().itemIds.size)
     }

@@ -27,10 +27,7 @@ value class Rating private constructor(val quarters: Int) : Comparable<Rating> {
 
         fun ofQuarters(quarters: Int): Validation<Rating> =
             if (quarters in MIN_QUARTERS..MAX_QUARTERS) Validation.Valid(Rating(quarters))
-            else Validation.Invalid(
-                ValidationError.OUT_OF_RANGE,
-                "The rating must be from 1 to 10 in steps of 0.25, which is $MIN_QUARTERS to $MAX_QUARTERS quarters.",
-            )
+            else Validation.Invalid(ValidationError.OUT_OF_RANGE, ValueName.RATING, MIN_QUARTERS, MAX_QUARTERS)
     }
 }
 

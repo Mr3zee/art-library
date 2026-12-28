@@ -33,12 +33,12 @@ enum class ItemFact(private vararg val kinds: ItemKind) {
 }
 
 /** Checks the minutes of one play, or the total of a game. */
-fun validatePlayMinutes(minutes: Int): Validation<Int> = validateNumber("Minutes", minutes, ExperienceLimits.MINUTES)
+fun validatePlayMinutes(minutes: Int): Validation<Int> = validateNumber(ValueName.PLAY_TIME, minutes, ExperienceLimits.MINUTES)
 
-fun validateSeasonNumber(season: Int): Validation<Int> = validateNumber("Season", season, RecordLimits.SEASON_NUMBER)
+fun validateSeasonNumber(season: Int): Validation<Int> = validateNumber(ValueName.SEASON_NUMBER, season, RecordLimits.SEASON_NUMBER)
 
 /** Checks the number of episodes that the user saw. The server doesn't know how many the season has. */
-fun validateEpisodesSeen(episodes: Int): Validation<Int> = validateNumber("Episodes", episodes, RecordLimits.EPISODES)
+fun validateEpisodesSeen(episodes: Int): Validation<Int> = validateNumber(ValueName.EPISODES, episodes, RecordLimits.EPISODES)
 
 /**
  * The total time of a game on its card: the number that the user wrote, or else the sum of the plays (P-162). A service that knows only a total also
@@ -58,8 +58,8 @@ data class CoverCrop(val left: Int, val top: Int, val height: Int)
 const val COVER_CROP_UNITS = 10_000
 
 fun validateCoverCrop(crop: CoverCrop): Validation<CoverCrop> = checked {
-    number("Left", crop.left, 0..COVER_CROP_UNITS)
-    number("Top", crop.top, 0..COVER_CROP_UNITS)
-    number("Height", crop.height, 1..COVER_CROP_UNITS - crop.top)
+    number(ValueName.CROP, crop.left, 0..COVER_CROP_UNITS)
+    number(ValueName.CROP, crop.top, 0..COVER_CROP_UNITS)
+    number(ValueName.CROP, crop.height, 1..COVER_CROP_UNITS - crop.top)
     crop
 }

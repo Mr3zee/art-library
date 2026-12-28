@@ -4,12 +4,14 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.canPass
+import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.validateShelfName
@@ -43,7 +45,7 @@ data class ShelfLabel(
     val bookCount: Int,
     val needsTarget: Boolean,
     val needsRingSpace: Boolean,
-    val keepReason: String?,
+    val keepReason: Message?,
 )
 
 /**
@@ -55,7 +57,7 @@ data class LabelDraft(
     val shelfId: String?,
     val index: Int,
     val text: String,
-    val problem: String? = null,
+    val problem: Message? = null,
     val isSaving: Boolean = false,
 )
 
@@ -84,7 +86,7 @@ class ShelvesViewModel(
         val shelfId = own.label?.shelfId
         if (library != null && shelfId != null && library.indexOfShelf(shelfId) < 0) {
             own.label = null
-            own.shelvesProblem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE)
+            own.shelvesProblem = Problem(ProblemKind.NOT_FOUND, ClientMessages.problemChangedElsewhere())
         }
         mutableState.value = ShelvesState(
             labels = library?.shelves.orEmpty().map { shelf ->
@@ -94,7 +96,7 @@ class ShelvesViewModel(
                     bookCount = shelf.itemIds.size,
                     needsTarget = shelf.itemIds.isNotEmpty(),
                     needsRingSpace = library?.needsRingSpace(shelf) == true,
-                    keepReason = if (library?.shelves?.size == 1) Messages.LAST_SHELF else null,
+                    keepReason = if (library?.shelves?.size == 1) ClientMessages.shelfLast() else null,
                 )
             },
             draft = own.label,
@@ -117,9 +119,9 @@ class ShelvesViewModel(
 
     /** Starts to type on the label of a shelf. */
     fun editLabel(shelfId: String) {
-        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        val library = library() ?: return refuse(ClientMessages.problemSignedOut())
         val index = library.indexOfShelf(shelfId)
-        if (index < 0) return refuse(Messages.CHANGED_ELSEWHERE)
+        if (index < 0) return refuse(ClientMessages.problemChangedElsewhere())
         startLabel(LabelDraft(shelfId, index, library.shelves[index].name))
     }
 
@@ -129,22 +131,22 @@ class ShelvesViewModel(
      * @param index the position in the bookcase, from 0. A position after the end means the end.
      */
     fun addShelf(index: Int = Int.MAX_VALUE) {
-        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        val library = library() ?: return refuse(ClientMessages.problemSignedOut())
         startLabel(LabelDraft(shelfId = null, index.coerceIn(0, library.shelves.size), text = ""))
     }
 
     private fun startLabel(draft: LabelDraft) {
-        if (own.label?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        if (own.label?.isSaving == true) return refuse(ClientMessages.itemStillSaving())
         own.label = draft
         own.labelAttempt = null
         show(problem = null)
     }
 
     fun typeLabel(text: String) {
-        val draft = own.label ?: return refuse(Messages.NO_OPEN_LABEL)
-        if (draft.isSaving) return refuse(Messages.STILL_SAVING)
+        val draft = own.label ?: return refuse(ClientMessages.shelfNoLabel())
+        if (draft.isSaving) return refuse(ClientMessages.itemStillSaving())
         val isTooLong = text.trim().length > LibraryLimits.SHELF_NAME_MAX_LENGTH
-        val problem = if (isTooLong) (validateShelfName(text) as? Validation.Invalid)?.message else null
+        val problem = if (isTooLong) (validateShelfName(text) as? Validation.Invalid)?.toMessage() else null
         own.label = draft.copy(text = text, problem = problem)
         show()
     }
@@ -158,12 +160,12 @@ class ShelvesViewModel(
         val name = when (val result = validateShelfName(draft.text)) {
             is Validation.Valid -> result.value
             is Validation.Invalid -> {
-                own.label = draft.copy(problem = result.message)
+                own.label = draft.copy(problem = result.toMessage())
                 show()
                 return
             }
         }
-        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        val library = library() ?: return refuse(ClientMessages.problemSignedOut())
         if (draft.shelfId != null && library.shelves.any { it.id == draft.shelfId && it.name == name }) {
             cancelLabel()
             return
@@ -175,7 +177,7 @@ class ShelvesViewModel(
             if (problem == null) {
                 own.label = null
                 own.labelAttempt = null
-            } else own.label = own.label?.copy(problem = problem.text, isSaving = false)
+            } else own.label = own.label?.copy(problem = problem.message, isSaving = false)
             show(problem)
             drafts.touch()
         }
@@ -187,7 +189,7 @@ class ShelvesViewModel(
             store.load()
             // Another reader can have signed in, and this work belongs to the last one.
             currentCoroutineContext().ensureActive()
-            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, ClientMessages.problemUnconfirmed())
             val savedId = library.findShelf(oldAttempt)
             own.labelAttempt = null
             if (savedId != null) return if (oldAttempt.request == name) null else rename(savedId, name)
@@ -220,7 +222,7 @@ class ShelvesViewModel(
     /** Forgets the text that the user typed, for example on Escape. */
     fun cancelLabel() {
         val draft = own.label ?: return
-        if (draft.isSaving) return refuse(Messages.STILL_SAVING)
+        if (draft.isSaving) return refuse(ClientMessages.itemStillSaving())
         own.label = null
         own.labelAttempt = null
         show()
@@ -228,9 +230,9 @@ class ShelvesViewModel(
 
     /** @param index the position in the bookcase without the moved shelf, from 0. A position after the end means the end. */
     fun moveShelf(shelfId: String, index: Int) {
-        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        val library = library() ?: return refuse(ClientMessages.problemSignedOut())
         val from = library.indexOfShelf(shelfId)
-        if (from < 0) return refuse(Messages.CHANGED_ELSEWHERE)
+        if (from < 0) return refuse(ClientMessages.problemChangedElsewhere())
         val target = index.coerceIn(0, library.shelves.size - 1)
         if (from == target) return
         show(problem = null)
@@ -247,15 +249,15 @@ class ShelvesViewModel(
      * @param moveBooksTo the shelf that gets the books, required when [ShelfLabel.needsTarget] is true
      */
     fun removeShelf(shelfId: String, moveBooksTo: String? = null) {
-        val library = library() ?: return refuse(Messages.SIGNED_OUT)
-        val shelf = library.shelves.find { it.id == shelfId } ?: return refuse(Messages.CHANGED_ELSEWHERE)
+        val library = library() ?: return refuse(ClientMessages.problemSignedOut())
+        val shelf = library.shelves.find { it.id == shelfId } ?: return refuse(ClientMessages.problemChangedElsewhere())
         val target = library.shelves.find { it.id == moveBooksTo && it.id != shelfId }?.id
-        if (library.shelves.size == 1) return refuse(Messages.LAST_SHELF)
-        if (shelf.itemIds.isNotEmpty() && target == null) return refuse(Messages.CHOOSE_SHELF_FOR_BOOKS)
+        if (library.shelves.size == 1) return refuse(ClientMessages.shelfLast())
+        if (shelf.itemIds.isNotEmpty() && target == null) return refuse(ClientMessages.shelfChooseOther())
         if (library.needsRingSpace(shelf)) return
         val draft = own.label
         if (draft?.shelfId == shelfId) {
-            if (draft.isSaving) return refuse(Messages.STILL_SAVING)
+            if (draft.isSaving) return refuse(ClientMessages.itemStillSaving())
             own.label = null
         }
         show(problem = null)
@@ -296,8 +298,8 @@ class ShelvesViewModel(
     private fun library(): Library? = store.state.value.library
 
     /** Shows the reason why an action isn't possible. */
-    private fun refuse(reason: String) {
-        val kind = if (reason == Messages.CHANGED_ELSEWHERE) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
+    private fun refuse(reason: Message) {
+        val kind = if (reason == ClientMessages.problemChangedElsewhere()) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
         show(Problem(kind, reason))
     }
 }

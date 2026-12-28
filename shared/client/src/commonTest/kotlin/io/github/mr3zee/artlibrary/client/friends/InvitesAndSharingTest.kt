@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.WingSharing
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
@@ -71,7 +71,7 @@ class InvitesViewModelTest {
         val room = FriendsRoom(this)
         val model = room.invites()
         repeat(FriendLimits.MAX_OPEN_INVITES) { model.create() }
-        assertEquals(Messages.INVITE_LIMIT, model.state.value.limitReason)
+        assertEquals(ClientMessages.friendsInviteLimit(FriendLimits.MAX_OPEN_INVITES), model.state.value.limitReason)
         model.create()
         assertEquals(FriendLimits.MAX_OPEN_INVITES, room.api.count("createFriendInvite"))
     }

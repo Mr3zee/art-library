@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.GamePart
@@ -131,7 +132,7 @@ abstract class RecordsApiSuite : GatewaySuite() {
         val created = records.createManual(ManualRecordRequest("Harbor", details = film))
         gateway.registerReader("ann")
         assertEquals(emptyList(), titles("harbor"))
-        assertError(403, ApiErrorCode.FORBIDDEN) { records.updateManual(created.id, ManualRecordRequest("Mine", details = film)) }
+        assertError(403, ApiErrorCode.FORBIDDEN, ApiErrorReason.OTHER_CREATOR) { records.updateManual(created.id, ManualRecordRequest("Mine", details = film)) }
         val second = records.createManual(ManualRecordRequest("Harbor", details = film))
         assertNotEquals(created.id, second.id)
         assertEquals(listOf("Harbor"), titles("harbor"))

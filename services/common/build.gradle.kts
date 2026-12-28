@@ -8,6 +8,7 @@ plugins {
 
 dependencies {
     api(projects.proto)
+    api(projects.shared.domain)
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.rpc.grpc.client)
     api(libs.kotlinx.rpc.grpc.server)

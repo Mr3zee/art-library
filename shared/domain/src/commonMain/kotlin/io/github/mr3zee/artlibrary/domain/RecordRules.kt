@@ -87,20 +87,18 @@ data class GamePart(val name: String, val kind: GamePartKind)
 enum class GamePartKind { DLC, EXPANSION }
 
 /** Checks a year in a search. */
-fun validateRecordYear(year: Int): Validation<Int> = validateNumber("Year", year, RecordLimits.YEAR)
+fun validateRecordYear(year: Int): Validation<Int> = validateNumber(ValueName.YEAR, year, RecordLimits.YEAR)
 
 /**
  * Checks each value and trims each text. A blank optional text becomes `null`, a blank name disappears, a code gets capital letters, and the
  * seasons get the order of their numbers. When several values are wrong, the result has the first problem.
- *
- * The message of a problem is for the developer of a client. A view model writes its own text from the error.
  */
 fun validateManualRecord(record: ManualRecord): Validation<ManualRecord> = checked {
     record.copy(
-        title = line("Title", record.title, RecordLimits.TITLE_MAX_LENGTH),
-        originalTitle = optionalLine("Title", record.originalTitle, RecordLimits.TITLE_MAX_LENGTH),
+        title = line(ValueName.TITLE, record.title, RecordLimits.TITLE_MAX_LENGTH),
+        originalTitle = optionalLine(ValueName.ORIGINAL_TITLE, record.originalTitle, RecordLimits.TITLE_MAX_LENGTH),
         originalLanguage = optionalText(record.originalLanguage)?.let { validateLanguage(it).orStop() },
-        year = record.year?.let { number("Year", it, RecordLimits.YEAR) },
+        year = record.year?.let { number(ValueName.YEAR, it, RecordLimits.YEAR) },
         details = when (val details = record.details) {
             is RecordDetails.Film -> film(details)
             is RecordDetails.Series -> series(details)
@@ -110,49 +108,49 @@ fun validateManualRecord(record: ManualRecord): Validation<ManualRecord> = check
 }
 
 private fun RecordCheck.film(film: RecordDetails.Film) = RecordDetails.Film(
-    directors = names("Directors", film.directors),
-    runtimeMinutes = film.runtimeMinutes?.let { number("Minutes", it, RecordLimits.RUNTIME_MINUTES) },
+    directors = names(ValueName.DIRECTORS, film.directors),
+    runtimeMinutes = film.runtimeMinutes?.let { number(ValueName.RUNTIME, it, RecordLimits.RUNTIME_MINUTES) },
 )
 
 private fun RecordCheck.series(series: RecordDetails.Series): RecordDetails.Series {
-    count("Seasons", series.seasons, RecordLimits.MAX_SEASONS)
+    count(ValueName.SEASONS, series.seasons, RecordLimits.MAX_SEASONS)
     val seasons = series.seasons.map { season ->
         Season(
-            number = number("Season", season.number, RecordLimits.SEASON_NUMBER),
-            name = optionalLine("Season", season.name, RecordLimits.SEASON_NAME_MAX_LENGTH),
-            episodes = season.episodes?.let { number("Episodes", it, RecordLimits.EPISODES) },
-            year = season.year?.let { number("Year", it, RecordLimits.YEAR) },
+            number = number(ValueName.SEASON_NUMBER, season.number, RecordLimits.SEASON_NUMBER),
+            name = optionalLine(ValueName.SEASON_NAME, season.name, RecordLimits.SEASON_NAME_MAX_LENGTH),
+            episodes = season.episodes?.let { number(ValueName.EPISODES, it, RecordLimits.EPISODES) },
+            year = season.year?.let { number(ValueName.YEAR, it, RecordLimits.YEAR) },
         )
     }
-    noDuplicate("Seasons", seasons) { it.number }
-    return RecordDetails.Series(names("Creators", series.creators), seasons.sortedBy { it.number })
+    noDuplicate(ValueName.SEASONS, seasons) { it.number }
+    return RecordDetails.Series(names(ValueName.CREATORS, series.creators), seasons.sortedBy { it.number })
 }
 
 private fun RecordCheck.game(game: RecordDetails.Game): RecordDetails.Game {
-    count("Editions", game.editions, RecordLimits.MAX_GAME_EDITIONS)
-    count("Parts", game.parts, RecordLimits.MAX_GAME_PARTS)
+    count(ValueName.EDITIONS, game.editions, RecordLimits.MAX_GAME_EDITIONS)
+    count(ValueName.PARTS, game.parts, RecordLimits.MAX_GAME_PARTS)
     val editions = game.editions.map { it.copy(ownPlatform = ownPlatform(it)) }
-    noDuplicate("Editions", editions) { Triple(it.platform, it.case, it.ownPlatform?.code) }
+    noDuplicate(ValueName.EDITIONS, editions) { Triple(it.platform, it.case, it.ownPlatform?.code) }
     // One code is one platform, also inside of one game.
-    noDuplicate("Codes", editions.mapNotNull { it.ownPlatform }.distinctBy { it.code to searchText(it.name) }) { it.code }
+    noDuplicate(ValueName.PLATFORM_CODE, editions.mapNotNull { it.ownPlatform }.distinctBy { it.code to searchText(it.name) }) { it.code }
     return RecordDetails.Game(
-        developers = names("Developers", game.developers),
-        publishers = names("Publishers", game.publishers),
+        developers = names(ValueName.DEVELOPERS, game.developers),
+        publishers = names(ValueName.PUBLISHERS, game.publishers),
         editions = editions,
-        parts = game.parts.map { it.copy(name = line("Part", it.name, RecordLimits.TITLE_MAX_LENGTH)) },
+        parts = game.parts.map { it.copy(name = line(ValueName.PART_NAME, it.name, RecordLimits.TITLE_MAX_LENGTH)) },
     )
 }
 
 internal fun RecordCheck.ownPlatform(edition: GameEdition): OwnPlatform? {
     val platform = edition.ownPlatform ?: return null
-    if (edition.platform != GamePlatform.OTHER) stop(ValidationError.WRONG_FORMAT, "Platform")
+    if (edition.platform != GamePlatform.OTHER) stop(ValidationError.WRONG_FORMAT, ValueName.PLATFORM_NAME)
     val code = platform.code.trim().uppercase()
     return when {
-        code.length < RecordLimits.OWN_CODE_LENGTH.first -> stop(ValidationError.TOO_SHORT, "Code")
-        code.length > RecordLimits.OWN_CODE_LENGTH.last -> stop(ValidationError.TOO_LONG, "Code")
-        code.any { !it.isLetterOrDigit() } -> stop(ValidationError.WRONG_CHARACTER, "Code")
-        code in BUILT_IN_CODES -> stop(ValidationError.DUPLICATE, "Code")
-        else -> OwnPlatform(line("Platform", platform.name, RecordLimits.PLATFORM_NAME_MAX_LENGTH), code)
+        code.length < RecordLimits.OWN_CODE_LENGTH.first -> stop(ValidationError.TOO_SHORT, ValueName.PLATFORM_CODE, min = RecordLimits.OWN_CODE_LENGTH.first)
+        code.length > RecordLimits.OWN_CODE_LENGTH.last -> stop(ValidationError.TOO_LONG, ValueName.PLATFORM_CODE, max = RecordLimits.OWN_CODE_LENGTH.last)
+        code.any { !it.isLetterOrDigit() } -> stop(ValidationError.WRONG_CHARACTER, ValueName.PLATFORM_CODE)
+        code in BUILT_IN_CODES -> stop(ValidationError.DUPLICATE, ValueName.PLATFORM_CODE)
+        else -> OwnPlatform(line(ValueName.PLATFORM_NAME, platform.name, RecordLimits.PLATFORM_NAME_MAX_LENGTH), code)
     }
 }
 
@@ -160,31 +158,32 @@ internal fun RecordCheck.ownPlatform(edition: GameEdition): OwnPlatform? {
 internal class RecordCheck {
     class Stop(val problem: Validation.Invalid) : Exception()
 
-    fun stop(error: ValidationError, name: String): Nothing = throw Stop(Validation.Invalid(error, "$name: $error"))
+    fun stop(error: ValidationError, value: ValueName, min: Int? = null, max: Int? = null): Nothing =
+        throw Stop(Validation.Invalid(error, value, min, max))
 
     fun <T : Any> Validation<T>.orStop(): T = when (this) {
         is Validation.Valid -> value
         is Validation.Invalid -> throw Stop(this)
     }
 
-    fun line(name: String, text: String, maxLength: Int): String = validateLine(name, text, maxLength).orStop()
+    fun line(value: ValueName, text: String, maxLength: Int): String = validateLine(value, text, maxLength).orStop()
 
-    fun optionalLine(name: String, text: String?, maxLength: Int): String? = optionalText(text)?.let { line(name, it, maxLength) }
+    fun optionalLine(value: ValueName, text: String?, maxLength: Int): String? = optionalText(text)?.let { line(value, it, maxLength) }
 
-    fun number(name: String, value: Int, range: IntRange): Int = validateNumber(name, value, range).orStop()
+    fun number(value: ValueName, number: Int, range: IntRange): Int = validateNumber(value, number, range).orStop()
 
-    fun count(name: String, values: List<*>, max: Int) {
-        if (values.size > max) stop(ValidationError.TOO_LONG, name)
+    fun count(value: ValueName, values: List<*>, max: Int) {
+        if (values.size > max) stop(ValidationError.TOO_LONG, value, max = max)
     }
 
-    fun names(role: String, names: List<String>): List<String> {
+    fun names(role: ValueName, names: List<String>): List<String> {
         val written = names.filter { it.isNotBlank() }
         count(role, written, RecordLimits.MAX_NAMES)
         return written.map { line(role, it, RecordLimits.NAME_MAX_LENGTH) }
     }
 
-    fun <T> noDuplicate(name: String, values: List<T>, key: (T) -> Any) {
-        if (values.distinctBy(key).size < values.size) stop(ValidationError.DUPLICATE, name)
+    fun <T> noDuplicate(value: ValueName, values: List<T>, key: (T) -> Any) {
+        if (values.distinctBy(key).size < values.size) stop(ValidationError.DUPLICATE, value)
     }
 }
 

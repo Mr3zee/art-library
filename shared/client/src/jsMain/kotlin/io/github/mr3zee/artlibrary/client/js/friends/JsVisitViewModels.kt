@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitState
 import io.github.mr3zee.artlibrary.client.friends.VisitViewModel
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.BookViewCache
@@ -115,12 +116,11 @@ class VisitProgressView internal constructor(progress: VisitProgress) {
 
 /**
  * @property kind `OFFLINE`, `TOO_LARGE`, `CHANGING`, `LOCK_CHECK`, `PAUSED`, `NOT_FRIENDS`, `INCOMPATIBLE`, or `UNAVAILABLE`
- * @property text for the user
  */
 @JsExport
 class VisitRefusalView internal constructor(phase: VisitPhase.Refused) {
     val kind: String = phase.refusal.name
-    val text: String = phase.refusal.text
+    val message: MessageView = MessageView(phase.refusal.message)
     val canTryAgain: Boolean = phase.refusal.canTryAgain
 }
 
@@ -223,7 +223,6 @@ class OwnCopyView internal constructor(copy: OwnCopy) {
 
 /**
  * @property kind `ADDED`, `ADDED_WITHOUT_COVER`, `ALREADY_IN_LIBRARY`, `SOURCE_NOT_AVAILABLE`, `NOT_PLACED`, or `FAILED`
- * @property text for the user
  * @property itemId the copy in the own library, or `null`
  * @property number is different for each result
  */
@@ -231,7 +230,7 @@ class OwnCopyView internal constructor(copy: OwnCopy) {
 class CopyOutcomeView internal constructor(outcome: CopyOutcome) {
     val visitedItemId: String = outcome.visitedItemId
     val kind: String = outcome.kind.name
-    val text: String = outcome.kind.text
+    val message: MessageView = MessageView(outcome.kind.message)
     val itemId: String? = outcome.itemId
     val number: Int = outcome.number
     val problem: ProblemView? = outcome.problem?.let(::ProblemView)

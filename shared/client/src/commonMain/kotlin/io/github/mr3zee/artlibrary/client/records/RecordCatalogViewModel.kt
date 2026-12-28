@@ -16,7 +16,7 @@ import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -31,7 +31,7 @@ import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.trySave
-import io.github.mr3zee.artlibrary.client.toMessageProblem
+import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePartKind
@@ -151,10 +151,10 @@ class RecordCatalogViewModel(
                 currentCoroutineContext().ensureActive()
                 val note = if (found.hasSource) null else byHandOnly(kind)
                 update { it.copy(cards = found.records.map { record -> RecordResult(record, record.people, owned = null) }, sourceNote = note) }
-                if (found.records.isEmpty()) fail(MessageProblem(ProblemKind.NOT_FOUND, nothingFound(kind)))
+                if (found.records.isEmpty()) fail(Problem(ProblemKind.NOT_FOUND, nothingFound(kind)))
             } catch (e: GatewayException) {
                 currentCoroutineContext().ensureActive()
-                fail(e.toMessageProblem())
+                fail(e.toProblem())
             }
             update { it.copy(isBusy = false) }
         }
@@ -162,7 +162,7 @@ class RecordCatalogViewModel(
 
     private fun RecordCatalogState.cleared() = copy(isBusy = false, cards = emptyList(), offersManual = false, problem = null, textProblem = null)
 
-    private fun fail(problem: MessageProblem) = update { it.copy(problem = problem, offersManual = problem.kind in MANUAL_HELPS) }
+    private fun fail(problem: Problem) = update { it.copy(problem = problem, offersManual = problem.kind in MANUAL_HELPS) }
 
     // The hand.
 
@@ -170,7 +170,7 @@ class RecordCatalogViewModel(
     fun choose(index: Int) {
         if (isPlacing()) return
         val card = state.value.cards.getOrNull(index)
-            ?: return fail(MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogNoCard()))
+            ?: return fail(Problem(ProblemKind.REJECTED, ClientMessages.catalogNoCard()))
         work?.cancel()
         takeOut(card.record)
         update { it.cleared() }
@@ -197,7 +197,7 @@ class RecordCatalogViewModel(
             when (val checked = validateGameCopy(it.toDomain())) {
                 is Validation.Valid -> checked.value.toApi()
                 is Validation.Invalid -> {
-                    own.inHand = hand.copy(problem = MessageProblem(ProblemKind.REJECTED, ClientMessages.gameCopyWrong()))
+                    own.inHand = hand.copy(problem = Problem(ProblemKind.REJECTED, ClientMessages.gameCopyWrong()))
                     return update()
                 }
             }
@@ -231,7 +231,7 @@ class RecordCatalogViewModel(
     }
 
     /** Returns `null` when the room has the item. */
-    private suspend fun add(hand: RecordInHand, target: ItemTarget): MessageProblem? {
+    private suspend fun add(hand: RecordInHand, target: ItemTarget): Problem? {
         val result = store.trySave(
             // The item has no ID until the server answers, so the user can't move it before.
             preview = { it },
@@ -251,7 +251,7 @@ class RecordCatalogViewModel(
         return NewItem(item.id, item.place, index, store.markPlaced(item.id).number)
     }
 
-    private fun refuseHand() = fail(MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogNothingInHand()))
+    private fun refuseHand() = fail(Problem(ProblemKind.REJECTED, ClientMessages.catalogNothingInHand()))
 
     private fun isPlacing(): Boolean = own.inHand?.isPlacing == true
 
@@ -318,11 +318,11 @@ class RecordCatalogViewModel(
         val library = store.state.value.library
         val item = library?.item(itemId)
         val record = library?.records?.find { it.id == item?.recordId }
-        if (item == null || record == null) return fail(MessageProblem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged()))
+        if (item == null || record == null) return fail(Problem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged()))
         val open = own.manual
         if (open != null && !open.isReadOnly && !open.isBlank && open.recordId != record.id && !open.isUnchanged()) {
             showManual()
-            own.manualProblem = MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogFinishCardFirst())
+            own.manualProblem = Problem(ProblemKind.REJECTED, ClientMessages.catalogFinishCardFirst())
             return update()
         }
         if (open == null || open.recordId != record.id || open.isReadOnly) {
@@ -561,10 +561,10 @@ class RecordCatalogViewModel(
         return null
     }
 
-    private fun refuseCard(reason: Message) = update { it.copy(problem = MessageProblem(ProblemKind.REJECTED, reason)) }
+    private fun refuseCard(reason: Message) = update { it.copy(problem = Problem(ProblemKind.REJECTED, reason)) }
 
     private fun refuseManual(reason: Message) {
-        own.manualProblem = MessageProblem(ProblemKind.REJECTED, reason)
+        own.manualProblem = Problem(ProblemKind.REJECTED, reason)
         update()
     }
 
@@ -620,13 +620,13 @@ private fun MediaRecord.newFace(copy: GameCopy?) =
     faceOf(LibraryItem(id, kind, recordId = id, place = ItemPlace.Cart, addedAt = Instant.DISTANT_PAST, edition = copy), this, cloth = null)
 
 /** For the card by hand. */
-private fun GatewayException.toCatalogProblem(): MessageProblem = when (error?.code) {
-    ApiErrorCode.TOO_MANY_REQUESTS -> MessageProblem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.catalogTooManyCards())
-    ApiErrorCode.PLATFORM_CODE_USED -> MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogPlatformCodeUsed())
-    ApiErrorCode.FORBIDDEN -> MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogReadOnly())
-    ApiErrorCode.NOT_FOUND -> MessageProblem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged())
-    ApiErrorCode.BAD_REQUEST, ApiErrorCode.CONFLICT, ApiErrorCode.PAYLOAD_TOO_LARGE -> MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogRefused())
-    else -> toMessageProblem()
+private fun GatewayException.toCatalogProblem(): Problem = when (error?.code) {
+    ApiErrorCode.TOO_MANY_REQUESTS -> Problem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.catalogTooManyCards())
+    ApiErrorCode.PLATFORM_CODE_USED -> Problem(ProblemKind.REJECTED, ClientMessages.catalogPlatformCodeUsed())
+    ApiErrorCode.FORBIDDEN -> Problem(ProblemKind.REJECTED, ClientMessages.catalogReadOnly())
+    ApiErrorCode.NOT_FOUND -> Problem(ProblemKind.NOT_FOUND, ClientMessages.itemChanged())
+    ApiErrorCode.BAD_REQUEST, ApiErrorCode.CONFLICT, ApiErrorCode.PAYLOAD_TOO_LARGE -> Problem(ProblemKind.REJECTED, ClientMessages.catalogRefused())
+    else -> toProblem()
 }
 
 private fun GatewayException.toPosterFailure(): PosterState.Failed = when (error?.code) {

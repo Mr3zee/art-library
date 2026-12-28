@@ -9,7 +9,7 @@ import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
-import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.items.ItemFace
@@ -45,7 +45,7 @@ data class RecordCatalogState(
     val manual: RecordCard? = null,
     val inHand: RecordInHand? = null,
     val lastPlaced: NewItem? = null,
-    val problem: MessageProblem? = null,
+    val problem: Problem? = null,
     val canTryAgain: Boolean = false,
 )
 
@@ -86,7 +86,7 @@ data class RecordInHand(
     val editions: List<GameEdition> = emptyList(),
     val copy: GameCopy? = null,
     val isPlacing: Boolean = false,
-    val problem: MessageProblem? = null,
+    val problem: Problem? = null,
 )
 
 /**
@@ -112,7 +112,7 @@ data class RecordCard(
     val additions: List<AdditionEntry>,
     val cover: PosterState,
     val isSaving: Boolean,
-    val problem: MessageProblem?,
+    val problem: Problem?,
 )
 
 /** @property problem `null` until the user leaves the field or tries to save */
@@ -145,7 +145,7 @@ internal class RecordDrafts {
 
     /** The last try to save a new card had an unknown result. */
     var isUnconfirmed = false
-    var manualProblem: MessageProblem? = null
+    var manualProblem: Problem? = null
     var picture: Picture? = null
     var cover: PosterState = PosterState.None
     var inHand: RecordInHand? = null

@@ -13,8 +13,7 @@ private val WORD_SEPARATOR = Regex("[\\s,./-]+")
 private val YEAR_WORD = Regex("[0-9]{4}")
 private val DAY_WORD = Regex("([0-9]{1,2})(?:st|nd|rd|th)?")
 
-private val WRONG_FORMAT =
-    Validation.Invalid(ValidationError.WRONG_FORMAT, "Write a date like 2015, March 2015, or 14 March 2015.")
+private val WRONG_FORMAT = Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.DATE)
 
 /** The order of the day and the month in a date such as `3/4/2015`. The UI gets it from the locale of the user. */
 enum class DateOrder { DAY_FIRST, MONTH_FIRST }
@@ -31,7 +30,7 @@ enum class DateOrder { DAY_FIRST, MONTH_FIRST }
  */
 fun parseTypedDate(text: String, order: DateOrder): Validation<PartialDate> {
     val clean = text.withPlainSpaces().trim().lowercase().replace('\u2013', '-').replace(SPACE_AROUND_SEPARATOR, "$1")
-    if (clean.isEmpty()) return Validation.Invalid(ValidationError.TOO_SHORT, "Write a date.")
+    if (clean.isEmpty()) return Validation.Invalid(ValidationError.TOO_SHORT, ValueName.DATE)
 
     YEAR_FIRST.matchEntire(clean)?.let { match ->
         val (year, _, month, day) = match.destructured

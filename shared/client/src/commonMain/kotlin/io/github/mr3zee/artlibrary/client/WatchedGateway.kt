@@ -93,7 +93,7 @@ internal class WatchedGateway(
         try {
             verify()
         } catch (e: GatewayException) {
-            throw if (e.isResultUnknown) GatewayException(Messages.NOT_SENT, e.status, e.error, e, isSent = false) else e
+            throw if (e.isResultUnknown) GatewayException("The check of the account failed: ${e.message}", e.status, e.error, e, isSent = false, reason = ClientMessages.problemNotSent()) else e
         }
         call()
     }

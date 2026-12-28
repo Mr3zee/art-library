@@ -1,7 +1,7 @@
 import type { CardCatalogView, CardCatalogViewModel } from 'art-library-client'
 import { useState, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
-import { t } from '../../texts/texts.ts'
+import { say, t } from '../../texts/texts.ts'
 import type { Catalog } from '../useCatalog.ts'
 import type { CatalogHand } from './catalogKind.ts'
 import { CoverPrint, type PrintLook } from './CoverPrint.tsx'
@@ -110,9 +110,10 @@ interface FindSideProps extends SideProps {
 export function FindSide({ catalog, model, letters, view, page, onPage }: FindSideProps) {
   /** The pen left the line. Before that, a wrong text can be only unfinished. */
   const [isDone, setIsDone] = useState(false)
-  const { textProblem, problem, isBusy, cards } = view
+  const { isBusy, cards } = view
+  const [textProblem, problem] = [say(view.textProblem), say(view.problem?.message)]
   const isRefused = !!problem || (isDone && !!textProblem)
-  const note = problem?.text ?? (isBusy ? 'Looking in the catalogs…' : (textProblem ?? (cards.length > 0 ? `${String(cards.length)} ${cards.length === 1 ? 'card fits' : 'cards fit'}. Take one.` : 'The number is on the back of the book.')))
+  const note = problem ?? (isBusy ? 'Looking in the catalogs…' : (textProblem ?? (cards.length > 0 ? `${String(cards.length)} ${cards.length === 1 ? 'card fits' : 'cards fit'}. Take one.` : 'The number is on the back of the book.')))
   const more = pageText(page)
   return (
     <>
@@ -126,7 +127,7 @@ export function FindSide({ catalog, model, letters, view, page, onPage }: FindSi
           {more}
         </button>
       )}
-      {problem && (!view.offersManual || problem.kind === 'UNAVAILABLE') && (
+      {problem && (!view.offersManual || view.problem?.kind === 'UNAVAILABLE') && (
         <button type="button" className="paper-word" onClick={() => { model.submit() }}>
           Look again
         </button>

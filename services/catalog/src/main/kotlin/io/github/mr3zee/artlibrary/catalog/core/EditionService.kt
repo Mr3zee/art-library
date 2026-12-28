@@ -6,10 +6,13 @@ import io.github.mr3zee.artlibrary.catalog.source.SourceException
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
+import io.github.mr3zee.artlibrary.common.Refusal
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
+import io.github.mr3zee.artlibrary.domain.describe
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
@@ -38,7 +41,7 @@ internal class EditionService(
     suspend fun lookupByIsbn(text: String): Edition {
         val isbn = when (val result = Isbn13.parse(text)) {
             is IsbnParseResult.Valid -> result.isbn
-            is IsbnParseResult.Invalid -> invalid(result.error.message)
+            is IsbnParseResult.Invalid -> invalid(result.error.describe(text))
         }
         return flights.run(isbn) {
             val budget = SourceBudget(sourceTimeLimit, timeSource)
@@ -101,7 +104,7 @@ internal class EditionService(
         val uuid = parseUuid(id)
         val creator = uuid?.let { editions.findCreator(it) } ?: notFound("This edition doesn't exist.")
         if (creator.accountId != accountId) {
-            throw CatalogException(Kind.FORBIDDEN, "Only the account that created the edition can change it.")
+            throw CatalogException(Kind.FORBIDDEN, "Only the account that created the edition can change it.", Refusal(RefusalReason.OTHER_CREATOR))
         }
         return editions.updateManual(uuid, accountId, data, findCover(coverKey))
     }

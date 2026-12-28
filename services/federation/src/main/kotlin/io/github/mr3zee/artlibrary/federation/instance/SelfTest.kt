@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.instance
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.federation.AddressState
 import io.github.mr3zee.artlibrary.common.federation.CaaState
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
@@ -63,7 +64,7 @@ internal class SelfTest(
 
     /** @throws io.github.mr3zee.artlibrary.federation.RequestException when another one runs, or after too many of them */
     suspend fun run(): Map<Check, CheckResult> {
-        if (!running.tryLock()) fail(ErrorKind.LIMIT_REACHED, "Another self-test runs. Wait for its end.")
+        if (!running.tryLock()) fail(ErrorKind.LIMIT_REACHED, "Another self-test runs. Wait for its end.", RefusalReason.SELF_TEST_RUNS)
         try {
             val now = clock.now()
             // A start in the future is from the time before a change of the clock.

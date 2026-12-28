@@ -1,13 +1,17 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
+import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.library
+import io.github.mr3zee.artlibrary.domain.AccountLimits
 import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
+import io.github.mr3zee.artlibrary.domain.ValueName
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,7 +61,8 @@ abstract class AuthApiSuite : GatewaySuite() {
     fun rejectsWrongValues() = run {
         val auth = newGateway(RegistrationMode.OPEN).auth
         assertError(400, ApiErrorCode.BAD_REQUEST) { auth.register(request("Ann")) }
-        assertError(400, ApiErrorCode.BAD_REQUEST) { auth.register(request("ann").copy(password = "short")) }
+        val length = ApiErrorValues(ValueName.PASSWORD, min = AccountLimits.PASSWORD_MIN_LENGTH)
+        assertError(400, ApiErrorCode.BAD_REQUEST, ApiErrorReason.TOO_SHORT, length) { auth.register(request("ann").copy(password = "short")) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { auth.register(request("ann").copy(displayName = " ")) }
         assertFalse(auth.instance().hasAccounts)
     }

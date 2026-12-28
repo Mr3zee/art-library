@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
@@ -15,6 +16,7 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.clothPalette
+import io.github.mr3zee.artlibrary.domain.describe
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
@@ -42,7 +44,7 @@ internal class MemoryBooksApi(
         askSources()
         val isbn13 = when (val result = Isbn13.parse(isbn)) {
             is IsbnParseResult.Valid -> result.isbn.value
-            is IsbnParseResult.Invalid -> fail(400, ApiErrorCode.INVALID_ISBN, result.error.message)
+            is IsbnParseResult.Invalid -> fail(400, ApiErrorCode.INVALID_ISBN, result.error.describe(isbn))
         }
         val edition = state.sourceEditions.find { it.isbn13 == isbn13 }
             ?: fail(404, ApiErrorCode.EDITION_NOT_FOUND, "No edition has the ISBN $isbn13.")
@@ -90,7 +92,7 @@ internal class MemoryBooksApi(
         val stored = state.editions[editionId]
             ?: fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
         if (stored.createdBy != session.account.id) {
-            fail(403, ApiErrorCode.FORBIDDEN, "Only the account that created the edition can change it.")
+            fail(403, ApiErrorCode.FORBIDDEN, "Only the account that created the edition can change it.", ApiErrorReason.OTHER_CREATOR)
         }
         val edition = values.toEdition(editionId, cover(request.coverKey))
         state.editions[editionId] = StoredEdition(edition, stored.createdBy, stored.createdAt)
@@ -105,6 +107,7 @@ internal class MemoryBooksApi(
         if (content.size > BookLimits.COVER_MAX_BYTES) {
             fail(413, ApiErrorCode.PAYLOAD_TOO_LARGE, "The cover is larger than 2 MiB.")
         }
+        if (content.isEmpty()) fail(400, ApiErrorCode.INVALID_COVER, "The cover is empty.", ApiErrorReason.COVER_EMPTY)
         if (!content.isImage(contentType)) {
             fail(400, ApiErrorCode.INVALID_COVER, "The file isn't a valid image of the type $contentType.")
         }

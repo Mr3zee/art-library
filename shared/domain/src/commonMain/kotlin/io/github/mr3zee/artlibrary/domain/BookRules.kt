@@ -45,32 +45,33 @@ data class ManualEdition(
 
 /** Trims the query. */
 fun validateSearchQuery(text: String): Validation<String> =
-    validateLine("The search text", text, BookLimits.SEARCH_QUERY_MAX_LENGTH)
+    validateLine(ValueName.SEARCH_TEXT, text, BookLimits.SEARCH_QUERY_MAX_LENGTH)
 
 fun validateSearchLimit(limit: Int): Validation<Int> =
-    validateNumber("The number of results", limit, 1..BookLimits.SEARCH_MAX_RESULTS)
+    validateNumber(ValueName.RESULT_COUNT, limit, 1..BookLimits.SEARCH_MAX_RESULTS)
 
 /** Checks the number of ISBNs for a batch, with duplicates. */
-fun validateBatchSize(size: Int): Validation<Int> = validateNumber("The number of ISBNs", size, 1..BookLimits.BATCH_MAX_ISBNS)
+fun validateBatchSize(size: Int): Validation<Int> =
+    validateNumber(ValueName.ISBN_COUNT, size, 1..BookLimits.BATCH_MAX_ISBNS)
 
-/** Checks the key that a client chooses for a batch. */
+/** Checks the key that a client chooses for a batch: 1 to 64 letters, digits, underscores, and hyphens. */
 fun validateBatchKey(key: String): Validation<String> =
-    validateKey(key, BATCH_KEY, "The key of a list has 1 to 64 letters, digits, underscores, and hyphens.")
+    validateKey(ValueName.BATCH_KEY, key, BATCH_KEY)
 
 /** Checks the key of an edition in Open Library, for example `OL7353617M`. */
 fun validateOpenLibraryKey(key: String): Validation<String> =
-    validateKey(key, OPEN_LIBRARY_KEY, "An Open Library key has the form OL7353617M.")
+    validateKey(ValueName.SOURCE_KEY, key, OPEN_LIBRARY_KEY)
 
-/** Checks the ID of a volume in Google Books. */
+/** Checks the ID of a volume in Google Books: 1 to 40 letters, digits, underscores, and hyphens. */
 fun validateGoogleBooksKey(key: String): Validation<String> =
-    validateKey(key, GOOGLE_BOOKS_KEY, "A Google Books ID has 1 to 40 letters, digits, underscores, and hyphens.")
+    validateKey(ValueName.SOURCE_KEY, key, GOOGLE_BOOKS_KEY)
 
 private val BATCH_KEY = Regex("[A-Za-z0-9_-]{1,64}")
 private val OPEN_LIBRARY_KEY = Regex("OL[1-9][0-9]{0,11}M")
 private val GOOGLE_BOOKS_KEY = Regex("[A-Za-z0-9_-]{1,40}")
 
-private fun validateKey(key: String, format: Regex, message: String): Validation<String> =
-    if (format.matches(key)) Validation.Valid(key) else Validation.Invalid(ValidationError.WRONG_FORMAT, message)
+private fun validateKey(value: ValueName, key: String, format: Regex): Validation<String> =
+    if (format.matches(key)) Validation.Valid(key) else Validation.Invalid(ValidationError.WRONG_FORMAT, value)
 
 /**
  * Checks each value and trims each text. A blank optional text becomes `null`. The result doesn't have
@@ -83,29 +84,28 @@ fun validateManualEdition(edition: ManualEdition): Validation<ManualEdition> {
     val publishDate = optionalText(edition.publishDate)
     val language = optionalText(edition.language)
     val isbn = optionalText(edition.isbn13)?.let(Isbn13::parse)
-    val title = validateLine("The title", edition.title, ManualEditionLimits.TITLE_MAX_LENGTH)
+    val title = validateLine(ValueName.TITLE, edition.title, ManualEditionLimits.TITLE_MAX_LENGTH)
 
     val checks = sequence {
         yield(title)
-        subtitle?.let { yield(validateLine("The subtitle", it, ManualEditionLimits.TITLE_MAX_LENGTH)) }
+        subtitle?.let { yield(validateLine(ValueName.SUBTITLE, it, ManualEditionLimits.TITLE_MAX_LENGTH)) }
         if (authors.size > ManualEditionLimits.MAX_AUTHORS) {
-            val message = "The book has more than ${ManualEditionLimits.MAX_AUTHORS} authors."
-            yield(Validation.Invalid(ValidationError.TOO_LONG, message))
+            yield(Validation.Invalid(ValidationError.TOO_LONG, ValueName.AUTHORS, max = ManualEditionLimits.MAX_AUTHORS))
         }
         for (author in authors) {
-            yield(validateLine("The name of an author", author, ManualEditionLimits.AUTHOR_MAX_LENGTH))
+            yield(validateLine(ValueName.AUTHOR, author, ManualEditionLimits.AUTHOR_MAX_LENGTH))
         }
-        publisher?.let { yield(validateLine("The publisher", it, ManualEditionLimits.PUBLISHER_MAX_LENGTH)) }
+        publisher?.let { yield(validateLine(ValueName.PUBLISHER, it, ManualEditionLimits.PUBLISHER_MAX_LENGTH)) }
         publishDate?.let { yield(PartialDate.parse(it)) }
-        edition.pageCount?.let { yield(validateNumber("The number of pages", it, ManualEditionLimits.PAGE_COUNT)) }
+        edition.pageCount?.let { yield(validateNumber(ValueName.PAGE_COUNT, it, ManualEditionLimits.PAGE_COUNT)) }
         language?.let { yield(validateLanguage(it)) }
-        edition.heightMm?.let { yield(validateNumber("The height in millimeters", it, ManualEditionLimits.SIZE_MM)) }
-        edition.widthMm?.let { yield(validateNumber("The width in millimeters", it, ManualEditionLimits.SIZE_MM)) }
+        edition.heightMm?.let { yield(validateNumber(ValueName.HEIGHT, it, ManualEditionLimits.SIZE_MM)) }
+        edition.widthMm?.let { yield(validateNumber(ValueName.WIDTH, it, ManualEditionLimits.SIZE_MM)) }
         edition.thicknessMm?.let {
-            yield(validateNumber("The thickness in millimeters", it, ManualEditionLimits.SIZE_MM))
+            yield(validateNumber(ValueName.THICKNESS, it, ManualEditionLimits.SIZE_MM))
         }
         if (isbn is IsbnParseResult.Invalid) {
-            yield(Validation.Invalid(ValidationError.WRONG_FORMAT, isbn.error.message))
+            yield(Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.ISBN))
         }
     }
     checks.filterIsInstance<Validation.Invalid>().firstOrNull()?.let { return it }
@@ -124,4 +124,4 @@ fun validateManualEdition(edition: ManualEdition): Validation<ManualEdition> {
 
 internal fun validateLanguage(code: String): Validation<String> =
     if (code.length in 2..3 && code.all { it in 'a'..'z' }) Validation.Valid(code)
-    else Validation.Invalid(ValidationError.WRONG_FORMAT, "A language is an ISO 639 code, for example en.")
+    else Validation.Invalid(ValidationError.WRONG_FORMAT, ValueName.LANGUAGE)

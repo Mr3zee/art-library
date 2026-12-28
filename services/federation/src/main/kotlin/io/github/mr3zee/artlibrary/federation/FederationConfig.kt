@@ -89,7 +89,7 @@ data class FederationConfig(
             is Validation.Valid -> FederationDomain.parse(result.value)?.toString()
                 ?: throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\". Its last part must start with a letter.")
 
-            is Validation.Invalid -> throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\". ${result.message}")
+            is Validation.Invalid -> throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\". A domain has only lowercase letters from a to z, digits, hyphens, and dots, for example books.example.")
         }
 
         private fun parseEndpoint(text: String): PublicEndpoint {

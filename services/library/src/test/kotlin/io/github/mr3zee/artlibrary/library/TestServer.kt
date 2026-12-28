@@ -3,8 +3,10 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.common.refusal
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
@@ -170,6 +172,12 @@ suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String
     val status = assertFailsWith<GrpcStatusException> { call() }.status
     assertEquals(code, status.statusCode, status.getDescription())
     return status.getDescription()
+}
+
+/** The call fails with this code and exactly this [reason]. */
+suspend fun assertRefusal(code: GrpcStatusCode, reason: RefusalReason?, call: suspend () -> Unit) {
+    val exception = assertFailsWith<GrpcStatusException> { call() }
+    assertEquals(code to reason, exception.status.statusCode to exception.refusal.reason, exception.status.getDescription())
 }
 
 class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")) : Clock {

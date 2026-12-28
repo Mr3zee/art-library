@@ -52,8 +52,7 @@ export interface StatusDraft {
 }
 
 /**
- * The state of the papers of an open item. The view models of the kinds differ in their names, and a book has texts where the other kinds have
- * messages of the catalog. The papers read only this form.
+ * The state of the papers of an open item. The view models of the kinds differ in their names. The papers read only this form.
  */
 export interface CardState {
   item: BookView
@@ -104,11 +103,11 @@ export function cardOfBook(view: OpenBookView): CardState | null {
           lineId: entry.readId ?? null,
           date: entry.date,
           understoodDate: entry.understoodDate ?? null,
-          dateProblem: entry.dateProblem ?? null,
+          dateProblem: say(entry.dateProblem),
           rating: entry.rating ?? null,
           review: entry.review,
           reviewRemaining: entry.reviewRemaining ?? null,
-          reviewProblem: entry.reviewProblem ?? null,
+          reviewProblem: say(entry.reviewProblem),
           isSaving: entry.isSaving,
         }
       : null,
@@ -116,14 +115,14 @@ export function cardOfBook(view: OpenBookView): CardState | null {
     privateNotes: view.privateNotes ?? null,
     crossedOutNotes: view.crossedOutNotes,
     rubbingId: view.rubbingId ?? null,
-    notesDraft: notesDraft ? { text: notesDraft.text, isSaving: notesDraft.isSaving, problem: notesDraft.problem ?? null, remaining: notesDraft.remaining ?? null } : null,
-    shelfOnlyReason: view.shelfOnlyReason ?? null,
-    statuses: view.statuses.map(({ status, statusId, name, color, isSelected, bookCount }) => ({
-      status: status ?? null, statusId: statusId ?? null, name, color: color ?? null, isSelected, count: bookCount,
+    notesDraft: notesDraft ? { text: notesDraft.text, isSaving: notesDraft.isSaving, problem: say(notesDraft.problem), remaining: notesDraft.remaining ?? null } : null,
+    shelfOnlyReason: say(view.shelfOnlyReason),
+    statuses: view.statuses.map(({ status, statusId, name, ownName, color, isSelected, bookCount }) => ({
+      status: status ?? null, statusId: statusId ?? null, name: ownName ?? say(name) ?? '', color: color ?? null, isSelected, count: bookCount,
     })),
-    statusLimitReason: view.statusLimitReason ?? null,
+    statusLimitReason: say(view.statusLimitReason),
     statusDraft: statusDraft
-      ? { ...draftOf(statusDraft), nameProblem: statusDraft.nameProblem ?? null, colorProblem: statusDraft.colorProblem ?? null }
+      ? { ...draftOf(statusDraft), nameProblem: say(statusDraft.nameProblem), colorProblem: say(statusDraft.colorProblem) }
       : null,
     hasProblem: !!view.problem,
   }
@@ -144,11 +143,11 @@ export function cardOfItem(view: OpenItemView): CardState | null {
           lineId: entry.lineId ?? null,
           date: entry.date,
           understoodDate: entry.understoodDate ?? null,
-          dateProblem: textOf(entry.dateProblem),
+          dateProblem: say(entry.dateProblem),
           rating: entry.rating ?? null,
           review: entry.review,
           reviewRemaining: entry.reviewRemaining ?? null,
-          reviewProblem: textOf(entry.reviewProblem),
+          reviewProblem: say(entry.reviewProblem),
           venue: entry.venue ?? null,
           isSaving: entry.isSaving,
         }
@@ -157,14 +156,14 @@ export function cardOfItem(view: OpenItemView): CardState | null {
     privateNotes: card.privateNotes ?? null,
     crossedOutNotes: card.crossedOutNotes.map(crossedLine),
     rubbingId: card.rubbingId ?? null,
-    notesDraft: notesDraft ? { text: notesDraft.text, isSaving: notesDraft.isSaving, problem: textOf(notesDraft.problem), remaining: notesDraft.remaining ?? null } : null,
-    shelfOnlyReason: textOf(item.shelfOnlyReason),
+    notesDraft: notesDraft ? { text: notesDraft.text, isSaving: notesDraft.isSaving, problem: say(notesDraft.problem), remaining: notesDraft.remaining ?? null } : null,
+    shelfOnlyReason: say(item.shelfOnlyReason),
     statuses: view.statuses.map(({ status, statusId, name, ownName, color, isSelected, itemCount }) => ({
-      status: status ?? null, statusId: statusId ?? null, name: ownName ?? textOf(name) ?? '', color: color ?? null, isSelected, count: itemCount,
+      status: status ?? null, statusId: statusId ?? null, name: ownName ?? say(name) ?? '', color: color ?? null, isSelected, count: itemCount,
     })),
-    statusLimitReason: textOf(view.statusLimitReason),
+    statusLimitReason: say(view.statusLimitReason),
     statusDraft: statusDraft
-      ? { ...draftOf(statusDraft), nameProblem: textOf(statusDraft.nameProblem), colorProblem: textOf(statusDraft.colorProblem) }
+      ? { ...draftOf(statusDraft), nameProblem: say(statusDraft.nameProblem), colorProblem: say(statusDraft.colorProblem) }
       : null,
     hasProblem: !!view.problem,
   }
@@ -215,8 +214,6 @@ export function modelOfItem(model: OpenItemViewModel<OpenItemView>): CardModel {
     removeStatus: (statusId, replacement) => { model.removeStatus(statusId, replacement) },
   }
 }
-
-const textOf = (message: Parameters<typeof say>[0] | null | undefined): string | null => (message ? say(message) : null)
 
 const draftOf = ({ statusId, name, color, isSaving }: { statusId?: string | null | undefined; name: string; color: string; isSaving: boolean }) =>
   ({ statusId: statusId ?? null, name, color, isSaving })

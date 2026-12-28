@@ -32,8 +32,7 @@ export interface CatalogProblem {
 }
 
 /**
- * The state of the card catalog of a room. The view models of the books and of the other kinds differ in their names, and a book has texts where the
- * other kinds have messages of the catalog. The drawers, the cards that stand in them, and the way of a new item read only this form.
+ * The state of the card catalog of a room. The view models of the books and of the other kinds differ in their names. The drawers, the cards that stand in them, and the way of a new item read only this form.
  */
 export interface CatalogState {
   text: string
@@ -71,14 +70,14 @@ export function catalogOfBooks({ text, isBusy, cards, manual, inHand, lastPlaced
   return {
     text,
     isBusy,
-    cards: cards.map((each) => ({ title: each.title, facts: factsOf([each.authors.join(', '), each.publishYear, each.owned?.text], ' · '), id: each.isbn13 ?? '' })),
+    cards: cards.map((each) => ({ title: each.title, facts: factsOf([each.authors.join(', '), each.publishYear, say(each.owned?.message)], ' · '), id: each.isbn13 ?? '' })),
     hasManual: !!manual,
     correctedId: manual?.itemId ?? null,
     hand: inHand ? {
       book: inHand.book,
-      owned: inHand.owned ?? null,
+      owned: inHand.owned ? { itemId: inHand.owned.itemId, text: say(inHand.owned.message) } : null,
       isPlacing: inHand.isPlacing,
-      problem: inHand.problem?.text ?? null,
+      problem: say(inHand.problem?.message),
       facts: factsOf([inHand.book.publisher, inHand.book.publishDate?.slice(0, 4), inHand.book.pageCount ? t('book.pages', { count: inHand.book.pageCount }) : null], ', '),
       canCorrect: false,
     } : null,

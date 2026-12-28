@@ -32,27 +32,27 @@ fun firstShelfName(wing: Wing): String = when (wing) {
 
 /** Trims the name. */
 fun validateShelfName(text: String): Validation<String> =
-    validateLine("The shelf name", text, LibraryLimits.SHELF_NAME_MAX_LENGTH)
+    validateLine(ValueName.SHELF_NAME, text, LibraryLimits.SHELF_NAME_MAX_LENGTH)
 
 /** Trims the name. */
 fun validateCustomStatusName(text: String): Validation<String> =
-    validateLine("The status name", text, LibraryLimits.CUSTOM_STATUS_NAME_MAX_LENGTH)
+    validateLine(ValueName.STATUS_NAME, text, LibraryLimits.CUSTOM_STATUS_NAME_MAX_LENGTH)
 
 /** Trims the review and keeps its line breaks. The result is empty for a blank review, which means "not set". */
 fun validateReview(text: String?): Validation<String> =
-    validateLongText("The review", text, LibraryLimits.REVIEW_MAX_LENGTH)
+    validateLongText(ValueName.REVIEW, text, LibraryLimits.REVIEW_MAX_LENGTH)
 
 /** Trims the notes and keeps their line breaks. The result is empty for blank notes, which means "not set". */
 fun validatePrivateNotes(text: String?): Validation<String> =
-    validateLongText("The private note", text, LibraryLimits.PRIVATE_NOTES_MAX_LENGTH)
+    validateLongText(ValueName.PRIVATE_NOTES, text, LibraryLimits.PRIVATE_NOTES_MAX_LENGTH)
 
-private fun validateLongText(name: String, text: String?, maxLength: Int): Validation<String> {
+private fun validateLongText(value: ValueName, text: String?, maxLength: Int): Validation<String> {
     val trimmed = optionalText(text).orEmpty()
     return when {
-        trimmed.length > maxLength -> tooLong(name, maxLength)
+        trimmed.length > maxLength -> tooLong(value, maxLength)
         // Postgres doesn't store the character U+0000.
         trimmed.any { it.isISOControl() && it !in "\n\r\t" } ->
-            Validation.Invalid(ValidationError.WRONG_CHARACTER, "$name has a control character.")
+            Validation.Invalid(ValidationError.WRONG_CHARACTER, value)
 
         else -> Validation.Valid(trimmed)
     }
@@ -63,5 +63,5 @@ private fun validateLongText(name: String, text: String?, maxLength: Int): Valid
  * doesn't have the moved entity. An [index] after the end of the list means the end of the list.
  */
 fun validateIndex(index: Int, size: Int): Validation<Int> =
-    if (index < 0) Validation.Invalid(ValidationError.OUT_OF_RANGE, "The position is negative.")
+    if (index < 0) Validation.Invalid(ValidationError.OUT_OF_RANGE, ValueName.POSITION, min = 0)
     else Validation.Valid(index.coerceAtMost(size))
