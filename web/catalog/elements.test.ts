@@ -8,7 +8,7 @@ import { ROOMS } from './types.ts'
 const SOURCES = new URL('../src/', import.meta.url)
 const WORLD = new URL('world/', SOURCES)
 /** The folders with the things, the items, and the papers of the world. */
-const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'keeper', 'rooms/books', 'rooms/films', 'rooms/films/set', 'rooms/games']
+const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'keeper', 'figures', 'rooms/books', 'rooms/films', 'rooms/films/set', 'rooms/games']
 
 /** These have a class or words, but the reader never sees them as a thing of their own. */
 const NO_ELEMENT: Readonly<Record<string, string>> = {
@@ -24,6 +24,7 @@ const NO_ELEMENT: Readonly<Record<string, string>> = {
   'world/rooms/films/PartsMesh.ts': 'It keeps many small things in one drawing. The cartridges are such things.',
   'world/papers/Papers.ts': 'It moves the papers. Each paper is an element.',
   'world/papers/PaperLayer.tsx': 'It is the empty sheet of each paper.',
+  'world/figures/PaintedBuilder.ts': 'It collects the painted parts of a figure.',
 }
 
 /** A module that adds something to the world: an object of a room, the furniture of a room, a 3D class, or a component with words on a paper. */

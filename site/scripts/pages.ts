@@ -23,7 +23,7 @@ export const PARTS: Part[] = [
   {
     id: 'use',
     name: 'Use your library',
-    pages: ['index', 'first-visit', 'room', 'add-books', 'library-card', 'shelves', 'friends', 'keyboard', 'privacy', 'questions'],
+    pages: ['index', 'first-visit', 'room', 'add-books', 'films', 'library-card', 'shelves', 'friends', 'keyboard', 'privacy', 'questions'],
   },
   {
     id: 'run',

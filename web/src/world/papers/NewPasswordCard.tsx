@@ -27,7 +27,7 @@ export function NewPasswordCard({ isRoomOpen, engine, plan, card, library, desk,
   const { step, password } = view
   const isRefused = step === 'REFUSED'
   const isActive = isRoomOpen && desk.isCardUp && !isLeaving
-  const onPointerDown = useHand(engine, plan.unit, isActive, { push: desk.handIn, pull: null })
+  const onPointerDown = useHand(engine, plan.unit, isActive, { press: desk.handIn, push: desk.handIn, pull: null })
   const line = useRef<HTMLInputElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const noteId = useId()

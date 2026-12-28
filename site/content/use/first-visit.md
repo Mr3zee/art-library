@@ -19,12 +19,23 @@ You register one time, with the blank card "New reader". It stands behind the re
 5. Write the **invite** code, if the card has a line for it.
 6. Push the card down into the slot, or press Enter.
 
-Your room opens. It has one empty shelf, "My books". [Add your first books](add-books.md) now.
+In most libraries, the desk now asks for [your first room](#choose-your-first-room). A library with only one room opens it at once.
 
 If the blank card isn't there, this library takes no new readers.
 
 > [!NOTE]
 > Are you the very first reader of a new library? Then the desk shows one card with the words "The first card of this library. Its reader keeps the keys." You need no invite, and you become the administrator.
+
+## Choose your first room
+
+Two small figures come along the desk: a bookcase for the books, and a projector for the films and series. A strip of paper asks which room you want to open first.
+
+1. Press one of the figures. A shutter comes down while the room gets ready.
+2. The desk goes away, and you stand in your new room. It has one empty shelf.
+
+You can [open the other room later](films.md#open-a-second-room), at the same desk. Now [add your first books](add-books.md), or [your first films](films.md#add-a-film-or-a-series).
+
+Not now? Pull up the edge of your card with the words "Sign out", or press it. The question comes again when you sign in the next time.
 
 ## Sign in
 

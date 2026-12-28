@@ -45,6 +45,14 @@ class MemoryWingsApiTest : WingsApiSuite() {
             assertEquals(library.items.map { it.recordId }.toSet(), library.records.map { it.id }.toSet())
         }
     }
+
+    @Test
+    fun demoReaderWithOneRoomCanOpenTheOtherOne() = runTest {
+        val demo = InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO))
+        demo.keepOpened(setOf(Wing.BOOKS))
+        assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO)), demo.wings.getWings())
+        assertEquals(Wings(listOf(Wing.BOOKS, Wing.VIDEO), emptyList()), demo.wings.openWing(Wing.VIDEO))
+    }
 }
 
 /** The second wing. */
@@ -70,6 +78,22 @@ class MemoryLibraryApiTest : LibraryApiSuite() {
         assertEquals(before, gateway.library.getLibrary())
         gateway.library.createShelf("Poetry", 0)
         assertEquals(4, gateway.library.getLibrary().shelves.size)
+    }
+
+    @Test
+    fun aRefusedRoomStaysClosedAndARefusedSignOutKeepsTheSession() = runTest {
+        val gateway = InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO)).apply { keepOpened(setOf(Wing.BOOKS)) }
+        val before = gateway.wings.getWings()
+        val closed = before.openable.first()
+        gateway.failNextChange()
+        assertEquals(503, assertFailsWith<GatewayException> { gateway.wings.openWing(closed) }.status)
+        assertEquals(before, gateway.wings.getWings())
+        gateway.failNextChange()
+        assertEquals(503, assertFailsWith<GatewayException> { gateway.auth.logout() }.status)
+        assertEquals(before, gateway.wings.getWings())
+        assertEquals(before.opened + closed, gateway.wings.openWing(closed).opened)
+        gateway.auth.logout()
+        assertEquals(401, assertFailsWith<GatewayException> { gateway.wings.getWings() }.status)
     }
 
     /** The server has the same limit. The room refuses a book much earlier. */

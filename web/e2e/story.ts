@@ -104,6 +104,15 @@ export async function press(target: Locator, key = 'Enter') {
 /** The note on the wall. */
 export const wallNote = (page: Page) => page.locator('[data-object="note"]')
 
+const QUESTION = 'Books or films: which room do you want to open first? You can open the other room later, here at the front desk.'
+
+/** The desk asks a reader without a room which one to open first. */
+export async function expectQuestion(page: Page) {
+  await expect(announced(page)).toHaveText(QUESTION)
+  await expect(object(page, 'rooms-books')).toBeAttached()
+  await expect(object(page, 'rooms-films')).toBeAttached()
+}
+
 // The front desk.
 export const card = (page: Page) => page.locator('.reader-card:not(.card-behind)')
 export const line = (page: Page, name: string) => card(page).getByLabel(name, { exact: true })

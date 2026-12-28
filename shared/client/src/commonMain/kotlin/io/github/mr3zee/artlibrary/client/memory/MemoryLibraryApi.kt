@@ -82,6 +82,7 @@ internal class MemoryWingsApi(private val state: MemoryState, private val call: 
     override suspend fun openWing(wing: Wing): Wings = call {
         val account = state.session()
         if (wing !in openWings) account.wing(wing)
+        account.failIfAsked()
         state.openWing(account, wing)
         wings(account)
     }

@@ -343,6 +343,18 @@ export const press = async (page: Page, name: string) => {
   const { x, y } = await objectOf(page, name)
   await page.mouse.click(x, y)
 }
+/** The desk asks a new reader for the first room. The figures come along the desk, and then they take a press. */
+export async function waitForQuestion(page: Page) {
+  await page.locator('[data-object="rooms-books"]').waitFor({ state: 'attached' })
+  await rest(page)
+}
+/** A new reader opens the room of the books, and stands in it. */
+export async function chooseBooks(page: Page) {
+  await waitForQuestion(page)
+  await press(page, 'rooms-books')
+  await page.locator('[data-object="desk-call"]').waitFor({ state: 'attached' })
+  await rest(page)
+}
 /** The frame around the thing with the focus, on the canvas or on a paper. A line that the reader writes on has its caret and its own line. */
 export const focusFrame = (page: Page) => page.evaluate(() => {
   const active = document.activeElement

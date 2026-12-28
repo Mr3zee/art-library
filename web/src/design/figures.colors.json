@@ -1,0 +1,10 @@
+{
+  "lampShade": "#1f5a42",
+  "walnut": "#9c5c3e",
+  "inside": "#1a100b",
+  "drawer": "#eddfbf",
+  "reel": "#b9b8b0",
+  "gold": "#d9b45f",
+  "cloth": ["#8c2f22", "#24506b", "#2f6044", "#e0cfa2", "#6a2438", "#b9772c", "#3a3d6b", "#c9553a", "#51672f", "#d8c48e", "#1f3d3a", "#7a4a2a"],
+  "tins": ["#efe6cf", "#a8382a", "#2a5560", "#d9b45f", "#efe6cf", "#33332f", "#6b8a63", "#d8cba8", "#7a2c3c", "#3f5f86"]
+}

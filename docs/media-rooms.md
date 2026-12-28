@@ -933,7 +933,7 @@ picture is the same as before F8, pixel by pixel. The demo has both rooms. `?win
 
 What the next steps need:
 
-- **F10:** the choice of the first room deletes `FIRST_WING_UNTIL_THE_READER_CHOOSES`. After `wings.open`, the new room is in the row at once, because `useRooms` follows
+- **F10:** the choice of the first room is built, see [first-room.md](first-room.md). After `wings.open`, the new room is in the row at once, because `useRooms` follows
   `session.wings`. A model on the desk can call the same `go` as a sign, but only for a neighbor: `Engine.goTo` knows one step. For a room two steps away, use `enterRoom` behind
   a cover, or two moves.
 - **G2:** an entry in `rooms.ts` and in `first/looks.ts`, a name for the signs (`NAMES` in `WaySigns.ts` and `way.sign.…`), and a thing for `extensions`. The film room then has a neighbor at each side, and

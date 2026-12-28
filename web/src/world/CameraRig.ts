@@ -65,6 +65,8 @@ export class CameraRig {
   private nearHeight = 0
   /** The reader wants to look at the desk, and the camera first ends its way back from the wall. */
   private next: DeskLook | null = null
+  /** The reader wants to look at the desk again, and it first goes completely out of the view. */
+  private nextAfterDesk: { look: DeskLook; isGone: () => boolean } | null = null
   /** The reader wants to go near to a thing on the wall, and the desk first goes down. */
   private nextNear: NearLook | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -76,6 +78,8 @@ export class CameraRig {
   private fingerAt = 0
   /** The reader walked along the desk, so the camera stands this far beside its stop, in millimeters. */
   private aside = 0
+  /** The depth of the farthest thing that the reader sees, or `null` for the whole room. */
+  private farthest: number | null = null
   /** Where the wall ends at the left. */
   private leftEnd = -Infinity
   onMove: () => void = () => undefined
@@ -175,6 +179,7 @@ export class CameraRig {
    */
   look(look: DeskLook, isInstant: boolean) {
     const { isDesk, rise, lift, shift, back } = look
+    this.nextAfterDesk = null
     if (!this.isAtUsualPlace) {
       this.next = isDesk ? look : null
       if (isDesk) this.goNear(null)
@@ -189,6 +194,18 @@ export class CameraRig {
       else spring.aim(value)
     }
     if (isInstant) this.apply()
+    this.motor.start(this.step)
+  }
+
+  /** The desk is on its way down, or it goes down first and comes up again after that. */
+  get isLeavingDesk(): boolean {
+    return this.atDesk.target === 0
+  }
+
+  /** Looks at the desk after it went out of the view. @param isGone nothing of the desk is in the view */
+  lookAfterDesk(look: DeskLook, isGone: () => boolean) {
+    this.nextAfterDesk = { look, isGone }
+    this.isHeld = true
     this.motor.start(this.step)
   }
 
@@ -284,6 +301,19 @@ export class CameraRig {
     return false
   }
 
+  /** The graphics card doesn't draw what is behind this depth. Its shadows are still there. @param farthest `null`: the reader sees the whole room */
+  seeTo(farthest: number | null) {
+    if (this.farthest === farthest) return
+    this.farthest = farthest
+    this.apply()
+  }
+
+  /** The camera is at its stop at once. */
+  endPan() {
+    this.x.jump(this.x.target)
+    this.apply()
+  }
+
   panBy(distance: number) {
     this.kept = null
     if (!this.framing || !this.canPan) return
@@ -353,6 +383,10 @@ export class CameraRig {
     // The way back is over.
     if (!isMoving && !this.near) this.nearHeight = 0
     this.apply()
+    if (this.nextAfterDesk?.isGone()) {
+      this.look(this.nextAfterDesk.look, false)
+      return true
+    }
     if (isMoving) return true
     const { next, nextNear } = this
     this.next = null
@@ -369,7 +403,7 @@ export class CameraRig {
     const { x, y, distance } = this.view
     // The open drawer of the desk is the nearest thing.
     this.camera.near = distance * 0.12
-    this.camera.far = distance + 900
+    this.camera.far = this.farthest === null ? distance + 900 : distance - this.farthest
     this.camera.position.set(x, y + this.rise.value, distance)
     this.camera.updateProjectionMatrix()
     if (this.shift.value !== 0) {

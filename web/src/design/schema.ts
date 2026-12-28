@@ -116,6 +116,7 @@ export const tokenSchema = {
   'light.reading-dim': number('ratio', 0.3, 0.95),
   /** How much darker the room behind the front desk is by day, from 0 to 1. The desk has its own lamp. */
   'light.desk-dim': number('ratio', 0, 0.8),
+  'light.no-room': number('ratio', 0.5, 0.9),
   'light.bounce': number('ratio', 0, 0.6),
   'light.sway': number('mm', 0, 80),
 
@@ -345,6 +346,7 @@ export const tokenSchema = {
   /** The shutter of the first picture rolls up. After a fast load, the same motion is shorter. */
   'motion.shutter': number('ms', 500, 1500),
   'motion.shutter-fast': number('ms', 250, 350),
+  'motion.figures': number('ms', 1500, 2600),
   'motion.weight': number('ratio', 0, 1.5),
   'motion.sign': number('ms', 2000, 12000),
   'motion.tip': number('deg', 2, 20),

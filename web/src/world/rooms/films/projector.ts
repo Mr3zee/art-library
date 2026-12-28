@@ -13,11 +13,11 @@ import { paintOf } from './paints.ts'
 /** The table: the height of its upper side, its size, and the places of its legs. */
 const TABLE = { height: 262, width: 330, depth: 200, back: -236, legs: [[-138, -56], [138, -56], [-138, -214], [138, -214]] } as const
 /** The front of the body of the projector. */
-const FRONT = -66
+export const FRONT = -66
 /** The front of a reel. The film between its two discs is in line with the wheels. */
 const REEL_Z = FRONT + 19.4
 /** The arms of the reels start here. */
-const ARMS = [[-46, 218], [40, 218]] as const
+export const ARMS = [[-46, 218], [40, 218]] as const
 const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
 const turnZ = (angle: number) => new Matrix4().makeRotationZ(angle)
 const turnY = (angle: number) => new Matrix4().makeRotationY(angle)
@@ -27,7 +27,8 @@ const toLeft = (x: number, y: number, z: number) => at(x, y, z).multiply(turnZ(M
 /** A plate whose front is at z = 0. */
 const front = (form: SoftPlateForm) => softPlate(form).translate(0, 0, -form.depth)
 
-class Parts {
+/** The pieces of the projector, one builder for each paint. */
+export class Parts {
   readonly wood = new SolidBuilder()
   readonly brass = new SolidBuilder()
   readonly sage = new SolidBuilder()
@@ -104,7 +105,7 @@ const cap = (radius: number, high: number) => farTurned([[radius, 0], [radius, h
 const axleCap = (radius: number, high: number) => farTurned([[radius, 0], [radius, high * 0.55], [radius * 0.92, high * 0.85], [radius * 0.8, high], [radius * 0.72, high * 0.95], [radius * 0.66, high * 0.7], [radius * 0.36, high * 0.74], [radius * 0.32, high * 1.1], [radius * 0.24, high * 1.24], [0, high * 1.3]])
 
 /** The body with its film side to the reader, the lamp house with its slots, and the lens. */
-function addBody(parts: Parts, place: Matrix4) {
+export function addBody(parts: Parts, place: Matrix4) {
   const { sage, graphite, dark, steel, ivory, orange, glass } = parts
   const add = (to: SolidBuilder, geometry: BufferGeometry, step: Matrix4, tint = 1) => { to.add(geometry, chain(place, step), tint) }
   for (const x of [-98, 88]) for (const z of [FRONT - 12, FRONT - 106]) add(dark, farTurned([[0, 0], [9, 0], [10, 3], [8, 8], [0, 8]]), at(x, 0, z))

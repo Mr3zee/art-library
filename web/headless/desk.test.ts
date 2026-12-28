@@ -1,7 +1,7 @@
 import './fakeBrowser.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Raycaster, Vector3, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
 const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
@@ -255,7 +255,7 @@ void test('the button of the bell goes down under a finger and with a press, and
 void test('a thing of the desk that nobody sees joins the room without a frame', async () => {
   const { engine, run } = await createHeadlessRoom(40)
   await run(2)
-  const { desk, motor } = engine as unknown as { desk: { setGuest: (guest: unknown) => void; wakeGuest: () => void }; motor: { isMoving: boolean; redraw: () => void } }
+  const { desk, motor } = engine as unknown as { desk: { addGuest: (guest: unknown) => void; wakeGuests: () => void }; motor: { isMoving: boolean; redraw: () => void } }
   let redraws = 0
   const redraw = motor.redraw.bind(motor)
   motor.redraw = () => { redraws++; redraw() }
@@ -263,8 +263,8 @@ void test('a thing of the desk that nobody sees joins the room without a frame',
   const group = new Group()
   group.visible = false
   engine.addExtra('guest', { group, kind: 'thing', dispose: () => undefined } as never)
-  desk.setGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => steps.push('step'), show: () => steps.push('show') })
-  desk.wakeGuest()
+  desk.addGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => steps.push('step'), show: () => steps.push('show') })
+  desk.wakeGuests()
   assert.deepEqual(steps, ['step', 'show'])
   assert.equal(redraws, 0)
   assert.equal(motor.isMoving, false)
@@ -273,11 +273,11 @@ void test('a thing of the desk that nobody sees joins the room without a frame',
 void test('a hidden thing of the desk gets a frame when it comes into the view', async () => {
   const { engine, run } = await createHeadlessRoom(40)
   await run(2)
-  const { desk, motor } = engine as unknown as { desk: { edge: number | null; setGuest: (guest: unknown) => void }; motor: { redraw: () => void } }
+  const { desk, motor } = engine as unknown as { desk: { edge: number | null; addGuest: (guest: unknown) => void }; motor: { redraw: () => void } }
   const group = new Group()
   group.visible = false
   engine.addExtra('guest', { group, kind: 'thing', place: () => { group.visible = desk.edge !== null }, dispose: () => undefined } as never)
-  desk.setGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => undefined, show: () => undefined })
+  desk.addGuest({ holdsCards: false, canWalk: false, isMoving: false, step: () => undefined, show: () => undefined })
   let visibleFrames = 0
   const draw = motor.redraw.bind(motor)
   motor.redraw = () => { if (group.visible) visibleFrames++; draw() }
@@ -287,4 +287,96 @@ void test('a hidden thing of the desk gets a frame when it comes into the view',
   await run(2)
   assert.equal(group.visible, true)
   assert.ok(visibleFrames > 0, 'The thing is in the view, and the room draws no frame.')
+})
+
+/** A guest of the desk that does nothing. */
+const still = () => ({ holdsCards: false, canWalk: true, isMoving: false, step: () => undefined, show: () => undefined })
+
+void test('each guest of the desk can stop the walk and the cards, and the other guests stay when one leaves', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(1)
+  engine.look('desk', false)
+  await run(3)
+  const { desk } = engine.objects
+  const [one, other] = [still(), still()]
+  const leave = desk.addGuest(one)
+  desk.addGuest(other)
+  for (const guest of [one, other]) {
+    guest.canWalk = false
+    desk.walkTo(760)
+    await run(1)
+    assert.equal(desk.walk.x, 0, 'The desk goes along, and a guest is in the way.')
+    desk.walkTo(0)
+    guest.canWalk = true
+    guest.holdsCards = true
+    desk.start()
+    await run(0.1)
+    assert.equal(desk.cards.isSlotTaken, true)
+    guest.holdsCards = false
+    desk.start()
+    await run(0.1)
+    assert.equal(desk.cards.isSlotTaken, false)
+  }
+  leave()
+  other.canWalk = false
+  desk.walkTo(760)
+  await run(1)
+  assert.equal(desk.walk.x, 0, 'The guest that stays has no effect any more.')
+  other.canWalk = true
+  desk.start()
+  await run(6)
+  assert.equal(desk.walk.x, 760)
+})
+
+void test('on the walk to the figures, the catch of the rail doesn\'t move', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(1)
+  engine.look('desk', false)
+  await run(3)
+  const { desk } = engine.objects
+  // The key board of the keeper stands beside the card.
+  desk.rail.carry({ left: 91, right: 187 })
+  const before = desk.rail.probe()
+  for (const x of [760, 0]) {
+    desk.walkTo(x)
+    for (let frame = 0; frame < 360; frame++) {
+      await run(1 / 60)
+      assert.deepEqual(desk.rail.probe(), before)
+    }
+    assert.equal(desk.walk.x, x)
+  }
+})
+
+void test('the lamp of the desk comes near on the walk to the figures without a jump, and it stays as it is at the card and at the keeper\'s side', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(1)
+  engine.look('desk', false)
+  await run(3)
+  const { desk } = engine.objects
+  const light = desk.group.children.find((child): child is PointLight => child instanceof PointLight)
+  assert.ok(light)
+  /** What the lamp gives to the desk top below the middle of the view, without the angle. */
+  const look = () => {
+    const [x, { y, z }] = [light.position.x - desk.walk.x, light.position]
+    return { x, y, z, strength: light.intensity / (x ** 2 + y ** 2 + z ** 2) }
+  }
+  const atCard = look()
+  desk.walkTo(760)
+  let last = atCard
+  for (let frame = 0; frame < 360; frame++) {
+    await run(1 / 60)
+    const now = look()
+    for (const part of ['x', 'y', 'z'] as const) assert.ok(Math.abs(now[part] - last[part]) < 8, `The lamp jumps from ${String(last[part])} to ${String(now[part])}.`)
+    assert.ok(now.strength >= last.strength - 1e-9 && now.strength - last.strength < 0.03)
+    last = now
+  }
+  assert.equal(desk.walk.x, 760)
+  assert.ok(last.z < atCard.z - 200 && last.strength > atCard.strength, 'The lamp isn\'t nearer to the figures.')
+  for (const x of [0, -900]) {
+    desk.walkTo(x)
+    await run(8)
+    assert.equal(desk.walk.x, x)
+    const now = look()
+    for (const part of ['x', 'y', 'z', 'strength'] as const) assert.ok(Math.abs(now[part] - atCard[part]) < 1e-6)
+  }
 })

@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
-import { expectInBudget } from './knownExcess.ts'
+import { expectInBudget, type KnownExcess } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, FRAME_BUDGETS, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
@@ -71,12 +71,18 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
   }
 })
 
+interface MotionLimits {
+  /** The motion ends at the front desk. The budget of the textures is for the room at rest, and the desk has a few pictures of its own. */
+  isAtDesk?: boolean
+  known?: Partial<Record<Budget, KnownExcess>>
+}
+
 /**
  * Records a motion, and compares each frame and the room after it with the budgets.
  *
  * @returns the commits of React in the motion
  */
-async function expectInBudgets(page: Page, name: string, start: () => Promise<void>): Promise<number> {
+async function expectInBudgets(page: Page, name: string, start: () => Promise<void>, { isAtDesk = false, known = {} }: MotionLimits = {}): Promise<number> {
   const { frames } = await record(page, start, rest)
   if (await expectNoFrames(page, name, frames)) return 0
   const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
@@ -85,8 +91,12 @@ async function expectInBudgets(page: Page, name: string, start: () => Promise<vo
   if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits, drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
   // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
   const moving = frames.filter(({ interval }) => interval !== null)
-  for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
-  for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
+  for (const key of KEYS) {
+    const most = Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key]))
+    if (known[key]) expectInBudget(key, new Map([[name, most]]), budgets[key], known[key])
+    else expect.soft(most, `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
+  }
+  for (const key of isAtDesk ? (['lights', 'textBytes'] as const) : (['lights', 'textures', 'textBytes'] as const)) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   return commits
 }
 
@@ -102,6 +112,56 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
     { name: 'home from the shut door', start: () => goHome(page) },
   ]
   for (const { name, start } of motions) await expectInBudgets(page, name, start)
+})
+
+test('the figures of the rooms keep the budgets of a frame', async ({ page }) => {
+  await page.addInitScript(countCommits)
+  await page.goto('/?books=2000&opened=')
+  await page.locator('[data-object="desk-leave"]').waitFor({ state: 'attached', timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await installRecorder(page)
+  const motions: (MotionLimits & { name: string; start: () => Promise<void> })[] = [
+    { name: 'the first room opens', start: async () => { await press(page, 'rooms-books'); await page.locator('[data-object="desk-call"]').waitFor({ state: 'attached' }) } },
+    { name: 'the desk with the sign', isAtDesk: true, start: () => press(page, 'desk-call') },
+    { name: 'to the figures', isAtDesk: true, start: () => press(page, 'rooms-sign') },
+    { name: 'the second room opens', isAtDesk: true, known: { bufferBytes: { debt: 'D-FIRSTROOM-1', most: 2_570_000 } }, start: async () => { await press(page, 'rooms-films'); await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null) } },
+    // The desk keeps its pictures after it went down, so the test below compares the textures.
+    { name: 'the desk goes away', isAtDesk: true, start: () => page.keyboard.press('Escape') },
+  ]
+  for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, limits)
+})
+
+test('the figures of the rooms leave no picture behind for an open can', async ({ page }) => {
+  await page.goto('/?books=200&room=films')
+  await page.waitForFunction(() => 'room' in window && window.room.engine.description.id === 'films' && window.room.engine.extras.has('rooms'), null, { timeout: START_LIMIT })
+  await rest(page)
+  const goAway = async () => { await page.keyboard.press('Escape'); await rest(page) }
+  /** The textures while a can is open, after the desk went down. */
+  const withOpenCan = async () => {
+    expect(await page.evaluate(() => window.room.engine.objects.desk.edge), 'The desk is still in the view.').toBeNull()
+    const can = await page.evaluate(() => window.room.books.find((each) => each.area === 'bookcase' && each.mode === 'shelf' && !window.room.engine.field.bookOf(each.itemId)?.case && each.top > 0 && each.bottom < innerHeight && each.left > 0 && each.right < innerWidth))
+    if (!can) throw new Error('There is no can.')
+    await page.mouse.click((can.left + can.right) / 2, (can.top + can.bottom) / 2)
+    await page.locator('.film-page[data-ready="true"]').waitFor()
+    await rest(page)
+    const { textures } = await page.evaluate(() => window.room.stats)
+    await goAway()
+    return textures
+  }
+  await press(page, 'desk-call')
+  await rest(page)
+  await goAway()
+  const afterDesk = await withOpenCan()
+  await press(page, 'desk-call')
+  await rest(page)
+  await press(page, 'rooms-sign')
+  await rest(page)
+  await goAway()
+  if (await page.evaluate(() => window.room.engine.objects.desk.edge !== null)) await goAway()
+  const afterFigures = await withOpenCan()
+  if (process.env['BUDGET_LOG']) console.log('textures with an open can', { afterDesk, afterFigures })
+  expect(afterFigures).toBeLessThanOrEqual(afterDesk)
 })
 
 test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {

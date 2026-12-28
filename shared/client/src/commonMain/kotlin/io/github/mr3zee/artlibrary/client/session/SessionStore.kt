@@ -36,10 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
-/**
- * The app opens this wing for a new account. The reader gets the choice (P-163) with step F10, which deletes this constant.
- */
-internal val FIRST_WING_UNTIL_THE_READER_CHOOSES = Wing.BOOKS
+/** The wings that have a room in the app. The games have none yet (P-231). */
+private val WINGS_WITH_A_ROOM = setOf(Wing.BOOKS, Wing.VIDEO)
 
 /** @property instance `null` until the gateway answers */
 data class SessionState(val phase: SessionPhase = SessionPhase.Unknown, val instance: InstanceInfo? = null)
@@ -126,12 +124,16 @@ class SessionStore(
         expectedWing = wing
     }
 
-    /** A new account has no wing. This code opens the first one during the first load, so the room never shows an error for a new account. */
+    /**
+     * A new account has no wing, and the reader chooses the first one (P-163). With only one room, there is no choice, so this code opens it during the
+     * first load.
+     */
     private suspend fun accessTo(wing: Wing): WingAccess {
-        val opened = wings.loaded()?.opened ?: return WingAccess.CLOSED
-        if (opened.isEmpty() && wing == FIRST_WING_UNTIL_THE_READER_CHOOSES) {
-            wings.open(wing)?.let { throw it }
-            return WingAccess.OPENED_NOW
+        val (opened, openable) = wings.loaded() ?: return WingAccess.CLOSED
+        val only = openable.filter { it in WINGS_WITH_A_ROOM }.singleOrNull()
+        if (opened.isEmpty() && only != null) {
+            wings.open(only)?.let { throw it }
+            return if (wing == only) WingAccess.OPENED_NOW else WingAccess.CLOSED
         }
         return if (wing in opened) WingAccess.OPEN else WingAccess.CLOSED
     }

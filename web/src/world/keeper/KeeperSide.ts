@@ -84,9 +84,10 @@ export class KeeperSide implements RoomExtra, DeskGuest {
    */
   join(onGone: () => void): () => void {
     this.onGone = onGone
-    this.desk.setGuest(this)
+    const leave = this.desk.addGuest(this)
     return () => {
-      this.desk.setGuest(null)
+      leave()
+      this.desk.releaseRail()
       this.desk.walkTo(0)
     }
   }
@@ -108,7 +109,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.state = state
     this.key.tag.setTag(state.tag)
     if (before.isAtKeeper !== state.isAtKeeper) this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
-    if (before.isKeeper !== state.isKeeper) this.desk.wakeGuest()
+    if (before.isKeeper !== state.isKeeper) this.desk.wakeGuests()
   }
 
   private walk(x: number) {
@@ -251,12 +252,12 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   /** The hand takes the ledger from its stand, or puts it back. */
   setLedgerInHand(isInHand: boolean) {
     this.ledger.setInHand(isInHand)
-    this.desk.wakeGuest()
+    this.desk.wakeGuests()
   }
 
   /** The ledger has other pages, so the room draws a new picture. */
   ledgerChanged() {
-    this.desk.wakeGuest()
+    this.desk.wakeGuests()
   }
 
   /** The closed ledger with its stand. */
@@ -273,7 +274,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   /** @param offered the mode of the first motion, or `null` */
   showMode(mode: Mode | null, offered: Mode | null) {
-    if (this.sign.show(mode, offered)) this.desk.wakeGuest()
+    if (this.sign.show(mode, offered)) this.desk.wakeGuests()
   }
 
   /** One half of the sign "New readers". A press turns the side beside it to the front. */
@@ -291,13 +292,13 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   /** @param facts what is on the card of the library, or `null` before the first answer of the server */
   writeCard(facts: LibraryCardView | null) {
     this.card.write(facts ? linesOf(facts, VERSION) : [])
-    this.desk.wakeGuest()
+    this.desk.wakeGuests()
   }
 
   /** While the card is in the hand, its block on the desk is empty. */
   setCardInHand(isInHand: boolean) {
     this.card.mesh.visible = !isInHand
-    this.desk.wakeGuest()
+    this.desk.wakeGuests()
   }
 
   get cardSpot(): Hotspot {

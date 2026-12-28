@@ -5,11 +5,13 @@ description: What people are working on, and what the library can't do yet.
 
 This page has no dates, because nobody can promise them. Nothing here works for a reader today, except where the text says so.
 
-## Films and series
+## A room for games
 
-Films and series get a room of their own beside the room for books. The app already has a large part of it: cans for films, travel cases for series, and their cards. But no reader can open this room yet, because the library has no object that opens it. The room for games comes after it.
+The [room for films and series](use/films.md) is open. A room for games comes later. You will write the card of a game by hand.
 
-You will write the card of a film, a series, or a game by hand.
+## The order of the rooms
+
+You will drag the small figures on the front desk to change the order of your rooms.
 
 ## A book from a friend
 

@@ -443,7 +443,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
   at its start and then every minute.
 - `library` answers each call for a wing that the instance doesn't have as for a wing that the account didn't open, and `OpenWing` too. `gateway` has the same
   answer for a name that doesn't exist.
-- A new account has no wing (P-163). The web app opens the books: `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore`. Step F10 replaces it.
+- A new account has no wing (P-163). The reader chooses the first one at the front desk. With only one room on the instance, the web app opens it at the first sign-in.
 - `federation` announces the feature of a wing only when the instance has the wing.
 
 ## 7. The client

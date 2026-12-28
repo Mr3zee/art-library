@@ -211,9 +211,13 @@ class HiddenItemsTest {
         assertEquals(4, hidden.size)
         room.expire()
         assertEquals(emptyList(), model.state.value.hidden)
-        // The rooms of the new reader are there before their libraries.
+        // The new reader hasn't chosen a room yet.
+        room.registerOther()
+        model.refresh()
+        assertEquals(emptyList(), model.state.value.hidden)
+        // The room of the new reader is there before its library.
         val gate = room.api.stop("getLibrary")
-        val arrival = launch { room.registerOther() }
+        val arrival = launch { room.session.wings.open(Wing.BOOKS) }
         runCurrent()
         model.refresh()
         assertEquals(listOf(HiddenRoom(Wing.BOOKS, items = null)), model.state.value.hidden)

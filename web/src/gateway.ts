@@ -1,4 +1,4 @@
-import { addInvites, addLongNames, createInMemoryGateway, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { addInvites, addLongNames, createInMemoryGateway, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { bringLetters, watchWriting } from './design/letters.ts'
 import { takeLinkFromAddress } from './passwordLink.ts'
@@ -38,6 +38,7 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?selfTest=FAILED` gives this outcome to each check of the self-test: `OK`, `WARNING`, `FAILED`, `NOT_CHECKED`, `PRIVATE_ADDRESS`, or `UNKNOWN`.
  * - `?room=films` starts in the room of the films. Without it, the page starts in the last room of this browser.
  * - `?wings=BOOKS` has only the room of the books, as an instance without other open wings, and `?wings=VIDEO` only the one of the films.
+ * - `?opened=BOOKS` has a reader who opened only the room of the books and can open the other ones of `wings`. `?opened=` has a reader without a room.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */
@@ -68,6 +69,8 @@ function createDemoGateway(): Gateway {
     Number.isInteger(readers) && readers > 0 ? Math.min(readers, 1000) : 0,
     SELF_TEST_OUTCOMES.includes(selfTest) ? selfTest : null,
   )
+  const opened = address.get('opened')
+  if (opened !== null) keepOpened(demo, opened.split(',').filter((wing) => wing !== ''))
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('turned')) turnSomeItems(demo)
   if (address.has('hidden')) hideSomeItems(demo, Number(address.get('hidden')) || 0)

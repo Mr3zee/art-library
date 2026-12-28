@@ -21,7 +21,12 @@ const loseRole: Drive = (page) => page.evaluate(() => {
   keeper.update({ isKeeper: false, isAtKeeper: false, tag: 'NOTHING' })
 })
 /** `loseRole` keeps the hidden board as the guest of the desk. In the product it leaves then, and the weight draws the empty hook to its wheel. */
-const letBoardLeave: Drive = (page) => page.evaluate(() => { window.room.engine.objects.desk.setGuest(null) })
+const letBoardLeave: Drive = (page) => page.evaluate(() => {
+  const { desk } = window.room.engine.objects
+  ;(desk as unknown as { guests: Set<unknown> }).guests.clear()
+  desk.releaseRail()
+  desk.start()
+})
 /** The demo has no refused key and no wrong proxy, so the tag gets these words directly. The product prints them. */
 const withTag = (tag: 'KEY_REFUSED' | 'PROXY_PROBLEM'): Drive => inTurn(atDesk, (page: Page) => page.evaluate((tag) => {
   ;(window.room.engine.extras.get('keeper') as unknown as { key: { tag: { setTag: (tag: string) => void } } }).key.tag.setTag(tag)

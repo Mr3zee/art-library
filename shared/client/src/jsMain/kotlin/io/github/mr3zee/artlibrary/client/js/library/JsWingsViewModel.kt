@@ -34,6 +34,15 @@ class JsWingsViewModel internal constructor(private val model: WingsViewModel) :
     fun reorder(wings: Array<String>) {
         model.reorder(wings.map(Wing::valueOf))
     }
+
+    /** Does the failed change again. Without [WingsView.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
 }
 
 /**
@@ -41,6 +50,7 @@ class JsWingsViewModel internal constructor(private val model: WingsViewModel) :
  * @property order `opened` in the order that the reader made last, also before the server has it. After a refusal, it is `opened` again.
  * @property openable the wings that the reader can open. `null` until the server answers.
  * @property failure why the last load failed, or `null`
+ * @property canTryAgain `tryAgain` can do the failed change again
  * @property isBusy a change runs. Until its end, `open` does nothing, and only the last new order waits.
  */
 @JsExport
@@ -52,4 +62,5 @@ class WingsView internal constructor(state: WingsState) {
     val failure: MessageView? = (state.loading as? Loading.Failed)?.message?.let(::MessageView)
     val isBusy: Boolean = state.isBusy
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
 }

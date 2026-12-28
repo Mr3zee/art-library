@@ -54,6 +54,9 @@ import { useArrivedFonts } from './useArrivedFonts.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
+import { roomName } from './objects/WaySigns.ts'
+import { figuresScript } from './figures/figuresScript.ts'
+import { useFigures } from './figures/useFigures.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
 import { useLabels } from './useLabels.ts'
@@ -64,7 +67,8 @@ import { useOldLabels } from './useOldLabels.ts'
 import { useOpenItem } from './useOpenItem.ts'
 import { usePointer } from './usePointer.ts'
 import { modelsOf } from './roomModels.ts'
-import { loadLibrary, useRooms } from './useRooms.ts'
+import { useFirstArrival, useFirstRoom } from './useFirstRoom.ts'
+import { loadLibrary, useOwnRooms, useRooms } from './useRooms.ts'
 import { withWays } from './ways.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
@@ -147,6 +151,8 @@ export default function World() {
   /** Nothing is in front of the own room, so a visit can begin. */
   const [isRoomFree, setIsRoomFree] = useState(true)
   const [isSignedOut, setIsSignedOut] = useState(false)
+  /** The card of a password link is on the desk. */
+  const [hasPasswordLink, setHasPasswordLink] = useState(false)
   const visit = useVisit({ engine, hasScene, isOwnRoomFree: isRoomFree, isOut: isSignedOut })
   const { isFriendRoom, isActive: isVisiting, isBlocked } = visit
   /** The library in the room: the own one, or the one of a friend. */
@@ -229,7 +235,14 @@ export default function World() {
     announce,
   })
   const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || friends.isThere || letters.isThere
+  const ownRooms = useOwnRooms()
+  // The card of a password link comes first, and then the question.
+  const first = useFirstRoom(ownRooms, isVisiting || hasPasswordLink)
+  const isFirst = first.phase !== null
   const { card, cardModel, desk, newPassword } = useDesk({
+    isFirst,
+    isAsking: first.isAsking,
+    areRoomsKnown: ownRooms.opened !== null || ownView.failure !== null,
     isRoomBusy: isRoomBusy || isVisiting,
     isThingLeaving: friends.isThere || letters.isThere || oldLabels.isInFront,
     onPush: () => {
@@ -279,7 +292,16 @@ export default function World() {
     else catalog.correct(itemId)
   }
 
-  const { way, isGoing, isMisplaced, neighbors } = useRooms({
+  if (hasPasswordLink !== newPassword.isHere) setHasPasswordLink(newPassword.isHere)
+  useFirstArrival({
+    first, room: ownRooms.opened?.[0] ?? null, engine: canDraw ? engine : null, hasScene, description, setDescription, isLampOn: settings.isLampOn,
+    onArrived: () => {
+      announce(t('way.arrived.spoken', { room: roomName(ownRooms.opened?.[0] ?? '') }))
+      focus.focusRoom()
+    },
+  })
+  const { way, wallWays, isGoing, isMisplaced, neighbors } = useRooms({
+    answer: ownRooms.row, isFirst,
     engine, description, hasScene: canDraw, setDescription, isSignedOut: isOut, announce, giveBack: focus.giveBack,
     stayReason: () => {
       if (isVisiting) return 'guest'
@@ -290,9 +312,15 @@ export default function World() {
     remember: (id) => { settingsModel.setRoom(id) },
   })
   /** The room with the columns of the rooms beside it. */
-  const roomInRow = useMemo(() => withWays(room, way.ways), [room, way.ways])
+  const roomInRow = useMemo(() => withWays(room, wallWays), [room, wallWays])
   const { isKeeper } = desk
-  const late = useMemo(() => [friendsScript, ...(isKeeper ? [keeperScript] : []), ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [friendsScript, neighbors, isFilm, isKeeper])
+  /** The figures of the rooms are in front of the reader, so a slip of paper about them comes there. */
+  const isAtRooms = desk.isAtRooms || first.phase === 'asks'
+  const hasRoomChoice = ownRooms.order.length > 1
+  /** The edge of the card has no place for the reason why a sign-out failed. */
+  const failedLeave = first.phase === 'asks' && !ownRooms.problem && card.problem ? { text: say(card.problem.message), canTryAgain: true } : null
+  const roomsProblem = isAtRooms ? (ownRooms.problem ?? failedLeave) : null
+  const late = useMemo(() => [friendsScript, ...(isKeeper ? [keeperScript] : []), ...(hasRoomChoice ? [figuresScript] : []), ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [friendsScript, neighbors, isFilm, isKeeper, hasRoomChoice])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
@@ -303,10 +331,10 @@ export default function World() {
   }, [])
   const [isShown, setIsShown] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded
+  const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded && first.hasRoom
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
-    isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: ownView.isLoaded && !isMisplaced, isWithoutBooks: isOut || (!!ownView.failure && !isMisplaced),
+    isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: ownView.isLoaded && !isMisplaced, isWithoutBooks: isOut || isFirst || (!!ownView.failure && !isMisplaced),
   })
 
   const crated = crateView.books
@@ -331,7 +359,7 @@ export default function World() {
   useLayoutEffect(() => {
     engine?.look(desk.view)
   }, [engine, desk.view])
-  useSession({ card, cardModel, failure: say(ownView.failure), announce, onSignedIn: focus.focusRoom })
+  useSession({ card, cardModel, failure: say(ownView.failure), announce, onSignedIn: focus.focusRoom, isArriving: desk.isArriving, isFirst })
   const { setIsReading } = openBook
   const isClosing = openBook.shown ? openBook.isClosing : cratedBook.isClosing
   /** The element that had the focus when the book started to return. */
@@ -462,10 +490,14 @@ export default function World() {
   const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
   const keeper = useKeeper({ engine: hasScene ? engine : null, desk, framing, screen, giveBack: focus.giveBack, announce })
+  const figures = useFigures({
+    engine, hasScene, desk, framing, rooms: ownRooms, first,
+    onAsk: () => { announce(`${t('rooms.first.question')} ${t('rooms.first.later')}`) },
+  })
   const items = [
-    ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
+    ...describeItems(description, state).filter((item) => !isBlocked && !isFirst && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
     ...describeDoor(door, visit),
-    ...(isBlocked || isFriendRoom ? [] : keeper.items),
+    ...(isBlocked || isFriendRoom ? [] : [...keeper.items, ...figures.items]),
   ]
   const mirrorItems = items.filter((item) => !('isPointerOnly' in item && item.isPointerOnly))
   useLayoutEffect(() => {
@@ -689,6 +721,7 @@ export default function World() {
     }
     if (key === 'Escape') return escape()
     if (desk.isAtKeeper) return keeper.press(key)
+    if (desk.isAtRooms || isFirst) return figures.press(key)
     // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing, also in front of the shut door.
     if (key === 'Backspace' && isVisiting) return true
     if (letters.isThere) return false
@@ -775,7 +808,7 @@ export default function World() {
         isInert={visit.book !== null || keeper.isReading || friends.isOpen || letters.isOpen || (shown !== null && (isRoomInert || !hasScene))}
         isVisible={!hasScene}
         isAtDesk={isAtDesk || isBlocked}
-        isClosed={(isOut || isSwitching) && !isFriendRoom}
+        isClosed={(isOut || isSwitching || !first.hasRoom) && !isFriendRoom}
         awayId={(visit.book ?? shown)?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)
@@ -932,10 +965,10 @@ export default function World() {
       <ProblemSlip
         engine={hasScene ? engine : null}
         // At the desk and with the letters, the slip waits below the window. A letter itself can only fail with its boxes.
-        problem={isAtDesk || isOut || isVisiting || (friends.isThere && engine?.objects.friendsSet !== undefined) || (letters.isThere && !problem?.isForLetters) ? null : problem}
+        problem={roomsProblem ? { ...roomsProblem, isForLetters: false, isAtDesk: true } : isAtDesk || isOut || isVisiting || (friends.isThere && engine?.objects.friendsSet !== undefined) || (letters.isThere && !problem?.isForLetters) ? null : problem}
         rect={slipArea ? slipRect(slipArea.width, slipArea.height, { bookRight: null, crate: null, canPan: false }) : slipRect(screen.width, screen.height, slipPlace)}
-        onAgain={answers.tryAgain}
-        onLeave={answers.leave}
+        onAgain={failedLeave ? desk.takeCard : isAtRooms ? ownRooms.tryAgain : answers.tryAgain}
+        onLeave={failedLeave ? () => { cardModel.dismissProblem() } : isAtRooms ? ownRooms.dismissProblem : answers.leave}
       />
     </main>
   )

@@ -1,7 +1,7 @@
 import { BufferAttribute, ExtrudeGeometry, Group, Mesh, PlaneGeometry, Shape, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
-import { DESK, NAME_LINE_MM, type DeskPlan } from '../deskPlan.ts'
+import { DESK, EDGE_MM, NAME_LINE_MM, type DeskPlan } from '../deskPlan.ts'
 import { SoftSpring, Spring } from '../springs.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { fades } from './deskForm.ts'
@@ -35,8 +35,8 @@ const HOLD_SECONDS = tokens['motion.fade'] / 1000
 
 /** What the desk does with the cards. */
 export interface CardsState {
-  /** Up, half in the slot while the server reads the card, only the line with the name, or completely in the desk. */
-  state: 'up' | 'sending' | 'tip' | 'gone'
+  /** Up, half in the slot while the server reads the card, only the line with the name, only the upper edge, or completely in the desk. */
+  state: 'up' | 'sending' | 'tip' | 'edge' | 'gone'
   front: CardName
   /** Another card stands behind the one in front. */
   hasOther: boolean
@@ -45,7 +45,7 @@ export interface CardsState {
 }
 
 /** The part of the way of the front card for each state. The way goes from `TIP` to `FRONT`. */
-const LEVEL = { up: 1, sending: 0.6, tip: 0, gone: (GONE - TIP) / (FRONT - TIP) }
+const LEVEL = { up: 1, sending: 0.6, tip: 0, edge: (EDGE_MM - CARD.height - TIP) / (FRONT - TIP), gone: (GONE - TIP) / (FRONT - TIP) }
 
 /** The cards in the slot of the desk. Each one moves only along its own plane, except above the slot. */
 export class DeskCards {
@@ -70,7 +70,7 @@ export class DeskCards {
   private held = 0
   private isDragged = false
   private exit = 400
-  /** The slot is for another thing, or it isn't in front of the reader. No card comes up then. */
+  /** The slot is for another thing, or it isn't in front of the reader. No card comes up then, except its edge, which is lower than all things there. */
   isSlotTaken = false
 
   constructor(materials: SharedMaterials) {
@@ -161,6 +161,11 @@ export class DeskCards {
     return this.level.value <= LEVEL.gone + 0.004 && this.other.value <= 0.004
   }
 
+  /** Nothing of the cards is higher than the edge that stays there while the reader goes along the desk. */
+  get isLow(): boolean {
+    return this.isAllGone || (this.wanted.state === 'edge' && !this.wanted.isTaken && this.out.value === 0 && this.hand.value === 0 && this.level.value <= LEVEL.edge + 0.02)
+  }
+
   step(seconds: number) {
     const { level, other, order, out, hand } = this
     const isLeaving = this.wanted.isTaken || out.value > 0
@@ -181,7 +186,7 @@ export class DeskCards {
     out.aim(wanted.isTaken || (renewal && out.value > 0) ? 1 : 0)
     if (out.value === 0 && !wanted.isTaken) {
       const isUp = wanted.state === 'up' || wanted.state === 'sending'
-      const mustSink = this.isSlotTaken || !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
+      const mustSink = (this.isSlotTaken && wanted.state !== 'edge') || !!renewal || (order.target !== wantedOrder && !(wanted.state === 'up' && wanted.hasOther))
       // The slot holds a card that the server reads, so the card never comes up a little before it goes down.
       const place = wanted.state === 'sending' ? Math.min(LEVEL.sending, level.value) : LEVEL[wanted.state]
       level.aim(mustSink ? LEVEL.gone : place)

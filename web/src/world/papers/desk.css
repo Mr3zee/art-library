@@ -90,6 +90,18 @@
   cursor: pointer;
 }
 
+/* The only words on the edge that stands out of the slot during the first choice. */
+.card-leave {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-around;
+  margin: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  user-select: none;
+}
+
 /* The part of the card behind that stands above the front one. Its title is ink on the card. */
 .card-tab {
   position: absolute;

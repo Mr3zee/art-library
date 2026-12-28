@@ -12,7 +12,7 @@ export const SLIP_Z = LANES_END_MM + 30
  * A paper that the librarian puts in front of the reader comes from below the window, in its real size. It lies a little askew in the hand,
  * and it gets straight when the hand lays it down.
  */
-export const fromHand = (rect: Rect) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: SLIP_Z })
+export const fromHand = (rect: Rect, depth = () => SLIP_Z) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: depth() })
 
 export interface SlipPlace {
   /** The right edge of the open book, or `null`. */

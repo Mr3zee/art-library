@@ -10,6 +10,8 @@ export interface SlipProblem {
   canTryAgain: boolean
   /** A letter has the boxes of the card "What friends see", so the slip comes in front of it too. */
   isForLetters: boolean
+  /** The desk is in the view, so the slip comes in front of it. */
+  isAtDesk?: boolean
 }
 
 interface Sources {

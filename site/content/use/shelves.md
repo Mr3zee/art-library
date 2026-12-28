@@ -69,6 +69,7 @@ The first turn lays it down. The second one shows its cover, and the third one l
 - You can also drag a book onto a stack.
 - A lying book and a front cover need more space than a spine. When the board is full, its last books go to the next board. The order stays the same.
 - To take a turn back, turn the book again.
+- In the room for films, the case of a series with many seasons is too deep for the board. It can't show its front, and the label of the shelf says so.
 
 The library remembers how each book is, also when you sort the shelf. Your friends see it too. On the wishlist wheel and in the crate, all books stand.
 

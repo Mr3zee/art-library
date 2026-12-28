@@ -1,3 +1,4 @@
+import { BEFORE_DESK } from '../deskPlan.ts'
 import { STAND } from './ledgerForm.ts'
 import { LEDGER, type LedgerPlan } from './ledgerPlan.ts'
 
@@ -22,8 +23,6 @@ export interface LedgerPose {
 
 /** The part of the way in which the hand lifts the ledger straight out of its stand. */
 const LIFT = { until: 0.3, by: 42 } as const
-/** The back of the ledger in the hand is at least so far in front of the middle of the desk. So the stand and the key board are always behind it. */
-export const BEFORE_DESK = 222
 
 const smooth = (from: number, to: number, value: number) => {
   const share = Math.min(1, Math.max(0, (value - from) / (to - from)))

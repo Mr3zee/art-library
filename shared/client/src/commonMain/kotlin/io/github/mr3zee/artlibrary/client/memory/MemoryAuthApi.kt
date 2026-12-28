@@ -54,7 +54,10 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
         account.account
     }
 
-    override suspend fun logout() = call { state.signedIn = null }
+    override suspend fun logout() = call {
+        state.signedIn?.failIfAsked()
+        state.signedIn = null
+    }
 
     override suspend fun me(): Account = call { state.session().account }
 

@@ -68,15 +68,20 @@ export class Picture {
     this.watch.forget()
   }
 
-  /** Gives everything in the view of the camera to the graphics card before a motion shows it. The canvas keeps its picture. */
-  warm(scene: Scene, camera: Camera) {
-    if (this.size.x === 0) return
+  /**
+   * Gives everything in the view of the camera to the graphics card before a motion shows it. The canvas keeps its picture.
+   *
+   * @returns `false` before the first picture
+   */
+  warm(scene: Scene, camera: Camera): boolean {
+    if (this.size.x === 0) return false
     camera.updateMatrixWorld()
     scene.updateMatrixWorld()
     this.watch.areas.start(this.size.x, this.size.y)
     this.watch.areas.addAll()
     this.work(scene, camera, false)
     this.watch.forget()
+    return true
   }
 
   /**

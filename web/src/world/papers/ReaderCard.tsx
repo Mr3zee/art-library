@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttr
 import { isDemo } from '../../gateway.ts'
 import { playSound } from '../../sound/player.ts'
 import { say, t, writeDay } from '../../texts/texts.ts'
-import { DESK, type DeskPlan } from '../deskPlan.ts'
+import { DESK, EDGE_MM, type DeskPlan } from '../deskPlan.ts'
+import { FIGURES, figureStops } from '../figures/figurePlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { DeskControls } from '../useDesk.ts'
 import { localDay } from '../dates.ts'
@@ -41,7 +42,7 @@ const DEMO = isDemo ? { userName: getDemoUserName(), password: getDemoPassword()
 
 /** The card of the reader in the slot of the front desk, and the blank card of a new reader behind it. */
 export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
-  const { isCardUp, isOut, cards } = desk
+  const { isCardUp, isCardEdge, isOut, cards } = desk
   const isKnown = card.phase !== 'UNKNOWN'
   /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, the end of a session, and a press on a line of the own card. */
   const [shown, setShown] = useState(card)
@@ -75,8 +76,12 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
   const written = shown.form?.fields.find(({ field }) => field === 'USER_NAME')?.text ?? ''
   if (shown.form && written !== userName) setUserName(written)
 
-  const isActive = isRoomOpen && isCardUp && isSame && !cards.isTaken
-  const onPointerDown = useHand(engine, plan.unit, isActive, { push: desk.handIn, pull: isOut ? null : desk.takeCard })
+  /** The card keeps the words of its edge until it is in the desk. */
+  const [isEdge, setIsEdge] = useState(false)
+  if (isEdge ? isCardUp && isSame : isCardEdge) setIsEdge(!isEdge)
+
+  const isActive = isRoomOpen && (isCardUp || isCardEdge) && isSame && !cards.isTaken
+  const onPointerDown = useHand(engine, plan.unit, isActive, isCardEdge ? { press: desk.takeCard, push: () => undefined, pull: desk.takeCard } : { press: desk.handIn, push: desk.handIn, pull: isOut ? null : desk.takeCard })
   if (!isKnown || (!engine && !isCardUp)) return null
   const library = shown.instance?.name ?? null
   const isNewFront = cards.front === 'new'
@@ -105,12 +110,29 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
   const isShownOut = shown.account === null
   const hasOther = shown.phase === 'SIGNED_OUT' && !shown.registerRefusal
   const newLines = [t('desk.card.field.display-name'), t('desk.card.field.password'), ...(shown.needsInvite ? [t('desk.card.field.invite')] : [])]
-  const own = form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />
+  const own = isEdge ? <Edge name={shown.account?.displayName ?? ''} userName={shown.account?.userName ?? ''} plan={plan} /> : form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />
   return (
     <>
       {isShownOut && (isNewFront && form ? front('new', own) : hasOther && behind('new', t('desk.card.title.new'), newLines))}
       {isShownOut && isNewFront ? hasOther && behind('reader', t('desk.card.title'), [t('desk.card.field.password')]) : front('reader', own)}
     </>
+  )
+}
+
+/** The card during the first choice (P-293): the words on its edge, and the name of the reader for the way out of the slot. The button for the keyboard is at the figures. */
+function Edge({ name, userName, plan }: { name: string; userName: string; plan: DeskPlan }) {
+  // A narrow window shows only a half of the card at each figure.
+  const isNarrow = figureStops({ width: window.innerWidth, plan }, FIGURES.length, 0).length > 1
+  return (
+    <div className="card-side" aria-hidden>
+      <p className="card-leave" style={{ height: `calc(var(--u) * ${String(EDGE_MM)})` }}>
+        {(isNarrow ? ['left', 'right'] : ['middle']).map((place) => <span key={place}>{t('rooms.first.leave')}</span>)}
+      </p>
+      <div className="card-lines">
+        <Written label={t('desk.card.field.display-name')} text={name} />
+        <Written label={t('desk.card.field.user-name')} text={userName} />
+      </div>
+    </div>
   )
 }
 

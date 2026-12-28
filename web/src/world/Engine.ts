@@ -40,14 +40,30 @@ import type { Room, Shape } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
 import { StandingRoom } from './StandingRoom.ts'
-import { SIDES, stepTo, waysOf, type Side, type Ways } from './ways.ts'
+import { hasSameWays, SIDES, stepTo, waysOf, type Side, type Ways } from './ways.ts'
 import { Travel } from './Travel.ts'
 import { VEIL_Z } from './depths.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
 
+/** The room is still for this number of frames before its shutter goes up. */
+const STILL_FRAMES = 3
+/** The shutter behind the desk waits for the covers as the one of the start does, see `useShutter`. */
+const LONGEST_COVERS_MS = 2000
 /** The room is dark already at night, so the air behind an open book needs less of the veil. */
 const DIM_LESS_AT_NIGHT = 0.35
+
+/** The shutter behind the desk, see `RoomShutter`. */
+export interface RoomCover {
+  /** It is completely down, so nobody sees the room. */
+  readonly isShut: boolean
+  /**
+   * @param change runs while the room is hidden. The shutter stays down until its end.
+   * @param onUp runs when the reader sees the room again
+   * @param look the ID of the room that has this shutter, and the light of the room when the shutter goes up: from 0 for the lamp to 1 for the night
+   */
+  hide: (change: () => void | Promise<void>, onUp: () => void, look: { room: string; night: number }) => void
+}
 
 /** A 3D thing of a feature that isn't in the room from the start. */
 export interface RoomExtra {
@@ -56,6 +72,8 @@ export interface RoomExtra {
   readonly kind: 'mover' | 'thing'
   /** The camera moved. */
   place?: () => void
+  /** It comes to the desk only while nobody sees the desk. A desk on its way down then goes down completely before it comes up again. */
+  readonly isWaitingForDesk?: boolean
   /** Draws the texts again. @param density pixels for one millimeter */
   print?: (density: number) => void
   /** The measured values for the tests. */
@@ -139,6 +157,9 @@ export class Engine {
   readonly wordStamp: StampTool
   readonly rubber: RubberTool
   readonly extras = new Map<string, RoomExtra>()
+  /** Hides the room behind the desk while its walls change. Without a choice of rooms, nothing changes them there. */
+  cover: RoomCover | null = null
+  private onWalls: () => void = () => undefined
   /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
   private guest = { isFriend: false, number: 0 }
   /** Where the reader was in the own room before the visit. */
@@ -160,6 +181,8 @@ export class Engine {
   private deskPlan: DeskPlan | null = null
   private framing: Framing | null = null
   private deskView: DeskView = 'library'
+  /** From 0 to 1 when the reader has no room. */
+  private readonly noRoom = new Spring(0, 0.001, tokens['motion.camera'])
   private readonly focusLine: Mesh
   private readonly veil: Mesh
   private readonly raycaster = new Raycaster()
@@ -613,14 +636,30 @@ export class Engine {
     this.objects.lamp.comeNear(nearness)
     const { night } = this.objects.lamp
     const behindThing = nearness ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * night)
-    // At night, the room is dark enough for the desk. When the lamp of the room changes, the veil goes or comes with its light.
-    const behindDesk = this.rig.deskShare * tokens['light.desk-dim'] * (1 - night)
-    // One veil for both, so a thing that opens at the desk doesn't make the room dark twice.
-    const dim = Math.max(behindThing, behindDesk)
+    // One veil for all, so a thing that opens at the desk doesn't make the room dark twice.
+    const dim = Math.max(behindThing, this.deskDimAt(night), this.noRoom.value * tokens['light.no-room'])
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
   }
+
+  /**
+   * How much darker the room is behind the desk. At night, the room is dark enough for the desk. When the lamp of the room changes, the veil goes or comes
+   * with its light.
+   */
+  deskDimAt(night: number): number {
+    return this.rig.deskShare * tokens['light.desk-dim'] * (1 - night)
+  }
+
+  /** While the reader has no room, it is dark behind the desk (P-256). The light comes back at once behind the shutter. */
+  setNoRoom(isNoRoom: boolean) {
+    if (this.noRoom.target === Number(isNoRoom)) return
+    this.noRoom.aim(Number(isNoRoom))
+    if (this.cover?.isShut || this.isBeforeFirstPicture) this.noRoom.jump(this.noRoom.target)
+    this.motor.start(this.stepNoRoom)
+  }
+
+  private readonly stepNoRoom = (seconds: number): boolean => this.noRoom.step(seconds)
 
   /** The first frames give the graphics card much work. The shutter waits for it, and the page stays alive. */
   private showWhenCalm() {
@@ -739,6 +778,8 @@ export class Engine {
     this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing, this.room.ends.left)
     this.field.look(this.rig.targetX)
     this.look(this.deskView, true)
+    // Behind the shutter, nobody sees that the camera takes another place.
+    if (this.cover?.isShut) this.rig.endPan()
   }
 
   /** The reader hasn't seen the room yet, so a thing can be at its place at once. */
@@ -806,7 +847,11 @@ export class Engine {
     // Above the desk, the camera is where the plan wants it. A part of the way is a motion of the desk itself.
     const rise = view === 'library' ? 0 : view === 'desk' ? -sitDown : above.drawer - above.library
     const lift = above.library + rise - above[view]
-    this.rig.look({ isDesk: view !== 'library', rise, lift, shift: isDrawer ? shift : 0, back: isDrawer ? back : 0 }, isInstant)
+    const { rig, objects: { desk } } = this
+    const look = { isDesk: view !== 'library', rise, lift, shift: isDrawer ? shift : 0, back: isDrawer ? back : 0 }
+    const mustGoDown = look.isDesk && !isInstant && desk.edge !== null && rig.isLeavingDesk && [...this.extras.values()].some((extra) => extra.isWaitingForDesk)
+    if (mustGoDown) rig.lookAfterDesk(look, () => desk.edge === null)
+    else rig.look(look, isInstant)
   }
 
   /**
@@ -913,6 +958,20 @@ export class Engine {
     if (!isHidden) this.field.reveal()
   }
 
+  /** Behind the shutter, the room comes to rest, and the covers in the view get their pictures. */
+  async settleHidden(): Promise<void> {
+    this.setHidden(true)
+    let end = Infinity
+    // React gives the library in one of the next frames.
+    for (let still = 0; still < STILL_FRAMES && !this.isDisposed;) {
+      await nextFrame()
+      still = this.isSettled ? still + 1 : 0
+      if (still > 0 && end === Infinity) end = performance.now() + LONGEST_COVERS_MS
+      if (this.field.isWaitingForCovers && performance.now() < end) still = 0
+    }
+    this.setHidden(false)
+  }
+
   /** A reader is here, but the shelves of the last one are still in the case. Nobody can use the room then. */
   get isSwitching(): boolean {
     return this.isReturnWaiting
@@ -1016,7 +1075,16 @@ export class Engine {
 
   /** Nothing is in front of the room, no change waits, and the floor below the crate is shut, so another room can come. */
   get canLeaveRoom(): boolean {
-    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
+    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && (this.areShelvesHome || this.areShelvesAway)
+  }
+
+  private get areShelvesHome(): boolean {
+    return this.absence.value === 0 && this.absence.target === 0
+  }
+
+  /** The shelves of the last reader left the case with their books, and the next ones didn't come. */
+  private get areShelvesAway(): boolean {
+    return this.absence.value === 1 && this.absence.target === 1 && !this.isStale
   }
 
   /** @returns `false` when the engine stopped before the room was free, see `canLeaveRoom` */
@@ -1061,11 +1129,35 @@ export class Engine {
    * The signs of the new ways come down from above the view, and the other ones go up. Before the first picture, they hang at their places.
    *
    * @param row the IDs of the rooms of the reader, from the left to the right
+   * @param onChange runs when the walls have the new ways
    */
-  setRow(row: readonly string[]) {
+  setRow(row: readonly string[], onChange: () => void = () => undefined) {
     this.row = row
+    this.onWalls = onChange
     if (this.ahead && !row.includes(this.ahead.id)) this.forgetAhead()
-    if (!this.standing.setWays(waysOf(row, this.description.id), this.density > 0 ? this.viewTop : null)) return
+    if (hasSameWays(this.standing.ways, waysOf(row, this.description.id))) {
+      onChange()
+      return
+    }
+    // A reader at the desk sees the wall behind it, so the shutter comes down first.
+    if (!this.cover || !this.coversRoom) {
+      this.changeWalls()
+      return
+    }
+    const { waySign } = this.objects
+    waySign.setWaiting(true)
+    this.cover.hide(this.changeWalls, () => { waySign.setWaiting(false) }, { room: this.description.id, night: this.objects.lamp.night })
+  }
+
+  /** The shutter comes down before the walls change. */
+  get coversRoom(): boolean {
+    return this.cover !== null && this.desk.edge !== null && this.density > 0
+  }
+
+  /** Builds the walls for the newest row. */
+  private readonly changeWalls = () => {
+    this.onWalls()
+    if (!this.standing.setWays(waysOf(this.row, this.description.id), this.density > 0 ? this.viewTop : null)) return
     // The signs are new.
     if (this.density > 0) this.objects.waySign.print(this.density)
     this.changeShadows()
@@ -1209,7 +1301,7 @@ export class Engine {
   }
 
   private get canGo(): boolean {
-    return this.absence.value === 0 && this.absence.target === 0 && this.stayReason === null
+    return this.areShelvesHome && this.stayReason === null
   }
 
   private putBeside(old: StandingRoom, x: number) {
@@ -1241,6 +1333,25 @@ export class Engine {
     if (stage) for (const time of [0.5, 1]) rig.lookAhead(time, () => { picture.warm(stage, rig.camera) })
     this.renderNow()
     await graphicsDone(this.renderer)
+  }
+
+  /**
+   * Gives a thing that is out of the view to the graphics card, so the motion that shows it sends nothing. The canvas keeps its picture.
+   *
+   * @returns `false` before the first picture of the room
+   */
+  loadAhead(thing: Object3D): boolean {
+    const { stage, picture, rig } = this
+    if (!stage) return false
+    const { visible } = thing
+    const culled: Object3D[] = []
+    thing.traverse((part) => { if (part.frustumCulled) culled.push(part) })
+    thing.visible = true
+    for (const part of culled) part.frustumCulled = false
+    const isLoaded = picture.warm(stage, rig.camera)
+    for (const part of culled) part.frustumCulled = true
+    thing.visible = visible
+    return isLoaded
   }
 
   /** The new room takes the place of the old one. The caller releases the old one. */

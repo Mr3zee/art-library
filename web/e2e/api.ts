@@ -73,7 +73,7 @@ export class Api {
     return this.send('POST', 'auth/login', { userName, password })
   }
 
-  /** Registers and opens the room of the books, as the app does for a new reader. */
+  /** Registers and opens the room of the books, so the story starts without the question for the first room. */
   async register(reader: Reader, inviteCode?: string) {
     await this.send('POST', 'auth/register', { ...reader, inviteCode })
     await this.send('PUT', 'library/wings/BOOKS')

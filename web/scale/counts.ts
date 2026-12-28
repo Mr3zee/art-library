@@ -15,4 +15,6 @@ export const COUNTS = [
   'the open can keeps the budgets of its room',
   'the open case keeps the budgets of its room',
   'the lamp that changes while',
+  'the figures of the rooms keep the budgets of a frame',
+  'the figures of the rooms leave no picture behind',
 ] as const

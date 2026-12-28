@@ -1,7 +1,7 @@
 # The first room, and the order of the rooms
 
-Status: a plan. The model of [section 2](#2-what-is-there-and-what-is-missing), the way signs, and the dark room behind the desk are built. It follows P-143, P-151, and P-163: the library asks
-which room to create first, a small figure stands for each room, and the figures on the front desk have the order of the rooms. P-254, P-256, P-257, and P-274 to P-280 decide how it looks.
+Status: steps 1 to 3 of [section 4](#4-steps) are built. The drag that changes the order of the rooms is a plan. It follows P-143, P-151, and P-163: the library asks
+which room to create first, a small figure stands for each room, and the figures on the front desk have the order of the rooms. P-254, P-256, P-257, P-274 to P-280, P-285, P-287, P-292, and P-293 decide how it looks and what it does.
 
 - Section 1 is for the stakeholder.
 - Sections 2 to 4 are for the builders.
@@ -22,6 +22,19 @@ All sizes are millimeters of the front desk. X = 0 is the card slot, and a large
 | P-278 | At night, the room behind the desk doesn't get darker. The darker room of P-275 is for the day. |
 | P-279 | The question of the first choice stands on a strip of paper that leans at the two bases. It comes and goes with the figures. |
 | P-280 | A phone shows one large figure at a time. A swipe or the arrow keys go to the next one, also for the first choice. |
+| P-285 | A second room or a new order changes the wall behind the desk. The shutter of the room comes down behind the desk and the figures, the wall changes behind it, and the shutter goes up. Then the way sign comes down. |
+| P-287 | A press on the figure of an own room brings it to the middle of the view, and nothing more. A drag on a figure changes the order of the rooms. |
+| P-292 | After the first choice, the figures go home, the desk goes down, and the reader stands in the chosen room. |
+| P-293 | During the question, the reader can choose a room or sign out with the card. All other things of the desk stay shut. The question comes again at the next sign-in. |
+
+### The way out during the question (P-293)
+
+- **In the room:** only the upper edge of the reader's card stands out of the slot, below the question, with the words "Sign out". The reader pulls the card out or presses its edge. The figures then go out of
+  the view, and the card for the next sign-in comes up.
+- **With the keyboard, with a screen reader, and without WebGL:** a button "Sign out" after the buttons of the two rooms. It comes from the same list as the buttons of the rooms, `describeRooms`, so
+  the three ways can't have different rules.
+- **When the server refuses:** the card goes back into the slot, and a slip of paper at the desk says why.
+- **Rejected:** a whole card in the slot. The card is 200 wide and stands in front of the strip, so it would hide the question and a half of each figure.
 
 ### One figure at a time on a phone (P-280)
 
@@ -35,15 +48,15 @@ All sizes are millimeters of the front desk. X = 0 is the card slot, and a large
 | Case | What the reader sees |
 |---|---|
 | The reader has only one room | Its figure, and the figure of the other room with a paper tag "Not open yet". No way sign on the wall, no column, and no other room. |
-| The instance has only the books | No question, no figure, and no sign "Rooms". The books open at once, as today. |
+| The instance has only one room | No question, no figure, and no sign "Rooms". The app opens this room at the first sign-in. |
 | Both rooms are open | Two figures without a tag |
 | The games | Nothing shows them (P-231), also when the instance has them. |
 | The server doesn't answer | The figure goes back to its place, and a slip of paper says why. |
-| The reader leaves before the choice | The question comes again at the next sign-in. |
+| The reader leaves or signs out before the choice | No room opens. The question comes again at the next sign-in. |
 | Another device opened a room | The tag is gone the next time that the reader comes to the figures. |
 | Friends | A friend sees a new room at once, but nothing before the reader confirmed the card "What friends see" (P-163, P-170). This is so on the server today. |
 | Without WebGL, and with the keyboard | The same question as a list with one button for each room, and two buttons to move a room to the left or to the right |
-| Calm motion | The figures are at their new places at once |
+| Calm motion | The figures and the shutter go the same way in 0.9 and 0.3 seconds. Each motion plays completely (P-103). |
 
 An opened room stays open. The server has no call that removes a room.
 
@@ -52,8 +65,8 @@ An opened room stays open. The server has no call that removes a room.
 | Part | There | Missing |
 |---|---|---|
 | Server | The list of rooms of each account and their order, the calls that open a room and set the order, only for the reader of the session. Friends get the shared rooms in the owner's order. | Nothing. `LIBRARY_OPEN_WINGS` is `books,video` by default, so an account can open the room of the films. |
-| Model | `WingsViewModel` opens and orders rooms. New: `order` shows a new order at once, and a room that the reader opens loads its library. | `FIRST_WING_UNTIL_THE_READER_CHOOSES` goes away with the step that shows the choice. Before it, a new reader would have no room. |
-| Web app | `useRooms` follows the rooms of the account, and signs hang only where a neighbor is | The figures, their lamp, the sign on the desk, the question, the drag, the change behind the shutter |
+| Model | `WingsViewModel` opens and orders rooms. New: `order` shows a new order at once, and a room that the reader opens loads its library. | Nothing. `SessionStore.accessTo` opens a room without a question only when it is the only one of the instance that has a room in the app. |
+| Web app | `useRooms` follows the rooms of the account, and signs hang only where a neighbor is | The drag |
 
 **Done:** a way sign hangs on two brass wires, which go up out of the view. When the rooms change while the reader is there, `Engine.setRow` lets the new sign come down on them, and the old one goes up first. At the start and in a prepared room, the signs hang at their places at once. Rejected: the picture rail holds the sign (the film room has none there), hooks on the wall (a reader with one room would see them empty), and a bracket from behind the column (it is outside most windows).
 
@@ -68,14 +81,15 @@ An opened room stays open. The server has no call that removes a room.
   - Don't make the room dark a second time in a view at the desk.
 - **Places:** the figures' place is X = 760, and the keeper's side is X = -900. The card slot is between them, so the way from one end to the other goes past the card. The
   desk is long enough: its rail ends at 1,400, and a window of 3440 × 1440 shows up to 1,291 there.
-- **The way of the figures** is from Z = -96 to -12, behind the slot, the ink, the pen, and the rail. Each base is 152 wide, 80 deep, and 26 high, and the middles are 160 apart. No card is
-  up while the figures stand in the middle, or it would hide them.
+- **The way of the figures** is from Z = -95 to -15, behind the slot, the ink, the pen, and the rail. Each base is 152 wide, 80 deep, and 35 high, and the middles are 160 apart. No card is
+  up while the figures stand in the middle, or it would hide them. Only the edge of the card stands 11 out of the slot, and the strip has no words below 13.4.
 - **The lamp near the figures** is the light of the desk. It goes there with the walk, so the room keeps its number of lights.
 - **The key board of the keeper** (Z = 118) would hide a part of the figures. For the first choice, it comes only when the figures are gone.
 - **The sign "Rooms"** stands at the back of the desk, behind the way of the figures. It lies flat until the figures have their place, and then it stands up.
 - **Height:** the highest thing beside the card is the sign. `DESK.standing` must include it, so the library view hides it below the window. The figures are outside of each view at the card.
 - **Order of the rooms:** the engine gets the new row when the server has it (`opened`), and the figures follow `order`.
-- **The sketch code** is `web/sketches/desk7.js`. No file of the product imports it, and step 2 deletes it.
+- **The shutter (`RoomShutter`, `ShutterRun`) is one thing for the first choice, a second room, and a new order.** It hangs in front of the furthest thing in the plan of the room, and in front of the
+  shade of the desk, or the shade would make it dark a second time. The wall changes only while it is completely down. The view ends behind a closed shutter, so the hidden room costs no draw call.
 
 ### 3.1 Draw calls
 
@@ -87,28 +101,32 @@ Measured in the app of today with 2,000 books, at 1150 × 650 and at 1920 × 108
 | The walk to the figures' place | 187 | 194 |
 | The walk to the keeper's side | 185 | 194 |
 
-The shade is not in these values. It adds 1 draw call while the reader is at the desk, and none in the library. The other new things aren't built, so their costs are estimates:
+The shade is not in these values. It adds 1 draw call while the reader is at the desk, and none in the library.
 
-- The figures: 5 draw calls. These are one for each figure, the two bases together, the printed papers, and the soft shadows.
+Measured in the app with the figures, the shutter, and the sign, with 240 books. The windows are 1150 × 650, 390 × 844, and 5120 × 1440:
+
+| Motion | Most draw calls | Most triangles |
+|---|---|---|
+| The shutter for a second room | 170 | 594,000 |
+| The first choice, from the question to the library | 187 | 487,830 |
+| A sign-out during the question, and the next sign-in | 147 | – |
+
+- The figures: 4 draw calls for both together. These are the wood, the brass, the paint with all words, and the soft shadows. The strip with the question is 1 more, only during the first choice.
 - The sign on the desk: 2 draw calls.
-- So the walk to the figures needs about 195 in the book room and 202 in the film room, and the desk with the sign about 193 and 202.
-- No figure throws a real shadow or needs a new shader. Each figure is one mesh with one picture for all its colors.
+- No figure throws a real shadow or needs a new shader. The parts of all figures with the same material are one mesh, because metal, the grain of wood, and a picture are values of a complete material. While the reader drags a figure to another place, it is drawn apart, which needs about 4 draw calls more.
 
 ## 4. Steps
 
 | Step | Content | Needs |
 |---|---|---|
 | 1. **Done** | The model: the order at once, and the library of a new room. The default of `LIBRARY_OPEN_WINGS`. | – |
-| 2 | The figures, their lamp, the sign, and the walk to them as things of the desk, with their entries in the catalog of elements | – |
-| 3 | The first choice, the second room, the page without WebGL, the shutter. In the same step: the end of the constant and the pages of the site about films. **Not done without the two conditions below.** | Step 2 |
-| 4 | The order of the rooms with the drag and the keyboard | Steps 2 and 3, with the two conditions below |
+| 2. **Done** | The figures, their lamp, the sign, and the walk to them as things of the desk, with their entries in the catalog of elements | – |
+| 3. **Done** | The first choice, the second room, the page without WebGL, the shutter, and the pages of the site about films | Step 2 |
+| 4 | The order of the rooms with the drag and the keyboard | Steps 2 and 3 |
 
-### Conditions of step 3
+### Two rules for each change of the wall
 
-No reader can reach these two gaps today, because nothing in the app opens a second room or changes the order. The first step that makes it possible must
-close both, with a browser test for each. When another step comes first, the conditions belong to that step.
-
-1. **The press area goes with the sign.** While a way sign comes down (about two seconds), the area that reacts to a press is already at its place on the wall.
-   So a press on the empty wall leads to the other room. The place is `hotspot` in `WaySigns.hang`.
-2. **Nothing beside the room changes at once.** `StandingRoom.setWays` builds the shorter wall, the column, and the things in front of the longer wall in one
-   frame. A very wide window shows this place, so the reader would see a pop, and P-038 doesn't allow one. The way to do it is open, and it needs a sketch.
+1. **The press area goes with the sign.** While a way sign comes down, a press on the empty wall does nothing. `WaySigns.hotspotOf` gives the place of the sign as it is now, and nothing before the
+   sign hangs.
+2. **Nothing beside the room changes at once.** `StandingRoom.setWays` builds the shorter wall, the column, and the things in front of the longer wall in one frame. A very wide window shows this
+   place, so the shutter of the room is completely down then (P-285).

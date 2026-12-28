@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, KEEPER, keeper, newReader, noteSecret } from './api.ts'
-import { card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, ringBell, test } from './story.ts'
+import { card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectQuestion, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, ringBell, test } from './story.ts'
 
 test('the keeper writes an invite, and a new reader hands in a blank card with it', { tag: ENGINE }, async ({ page, browser, troubles, extraHTTPHeaders }) => {
   troubles.allowed = FAILED_REQUESTS
@@ -28,7 +28,7 @@ test('the keeper writes an invite, and a new reader hands in a blank card with i
   await expect(cardNote(other)).toHaveText('The invite code isn\'t valid. Ask for a new one.')
   await line(other, 'Invite').fill(code)
   await other.keyboard.press('Enter')
-  await expectWelcome(other, reader)
+  await expectQuestion(other)
   expect(await (await Api.signedIn(reader)).send('GET', 'auth/me')).toMatchObject({ role: 'MEMBER', displayName: reader.displayName })
   await other.context().close()
 })
@@ -48,9 +48,17 @@ async function linkFromLedger(page: Page, userName: string): Promise<string> {
   for (const name of ['keeper-key', 'keeper-ledger']) await object(page, name).press('Enter')
   const strips = page.locator('.ledger[data-open="true"]')
   await expect(strips).toBeVisible()
-  // The newest reader is the last one.
+  // The newest readers are at the end. The readers and the open invites of the stories that run at the same time can come after this one.
+  const strip = strips.locator(`[aria-label^="${userName}, "]`)
+  const turning = strips.locator('.ledger-side[inert]')
   await page.keyboard.press('End')
-  await strips.locator(`[aria-label^="${userName}, "]`).click()
+  await expect(turning).toHaveCount(0)
+  while (await strip.count() === 0) {
+    expect(await strips.getByRole('button', { name: 'Page before', exact: true }).count(), `The ledger has no strip of ${userName}`).toBe(1)
+    await page.keyboard.press('PageUp')
+    await expect(turning).toHaveCount(0)
+  }
+  await strip.click()
   await page.getByRole('button', { name: 'New password', exact: true }).click()
   await page.getByRole('button', { name: 'Write the link' }).click()
   await page.getByRole('button', { name: 'Copy', exact: true }).click()

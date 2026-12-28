@@ -6,8 +6,8 @@ const PUSH_MM = 14
 const PULL_MM = 26
 const STILL_PX = 5
 
-/** The hand pushes the card into the slot, or pulls it out. A press on the upper edge pushes it too. */
-export function useHand(engine: Engine | null, unit: number, isActive: boolean, { push, pull }: { push: () => void; pull: (() => void) | null }) {
+/** The hand pushes the card into the slot, or pulls it out. `press` is a press on the upper edge. */
+export function useHand(engine: Engine | null, unit: number, isActive: boolean, { press, push, pull }: { press: () => void; push: () => void; pull: (() => void) | null }) {
   return (event: PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement
     if (event.button !== 0 || !isActive || !engine || target.closest('input, button, .card-code')) return
@@ -33,7 +33,8 @@ export function useHand(engine: Engine | null, unit: number, isActive: boolean, 
       const isPushed = isDone && distance < -PUSH_MM
       desk.dropCard(isPushed)
       const isStill = Math.hypot(up.clientX - startX, up.clientY - startY) < STILL_PX
-      if (isPushed || (isDone && isStill && isEdge)) push()
+      if (isPushed) push()
+      else if (isDone && isStill && isEdge) press()
       else if (isDone && distance > PULL_MM) pull?.()
     }
     paper.addEventListener('pointermove', onMove)

@@ -1,4 +1,5 @@
 import type { Tokens } from '../design/schema.ts'
+import { thingsAtCard } from './figures/figurePlan.ts'
 import type { Framing } from './framing.ts'
 
 /** The sizes of the front desk in millimeters. The origin is the card slot in the desk top. Y goes up, Z comes to the reader. */
@@ -16,7 +17,7 @@ export const DESK = {
   drawer: { width: 330, top: -12.8, bottom: -53, travel: 162, back: 30 },
   /** The small printed card that leans at the back of the drawer. */
   list: { x: 88, width: 112, height: 27, z: 46, bottom: -43.4 },
-  /** The highest thing on the desk top is the key board: its upper edge above the desk top, and its place on Z. */
+  /** The highest thing in front of the card slot is the key board: its upper edge above the desk top, and its place on Z. */
   standing: { height: 90, z: 118 },
   /** The brass slide with the engraved words of the motion. */
   slide: { left: -22, right: 134, z: 92, front: 107, text: 9.6 },
@@ -51,6 +52,8 @@ export interface DeskPlan {
   shift: number
   /** In a narrow window, the reader leans back from the open drawer until everything in it is in the view. */
   back: number
+  /** The high things on the desk that this window shows with the card: their upper edges above the desk top, and their places on Z. */
+  standing: readonly { height: number; z: number }[]
   /** The camera goes down by this part of the way to the desk, in millimeters. The desk comes up for the rest. */
   sitDown: number
 }
@@ -66,6 +69,8 @@ const BELOW_PX = 8
 export const BELL_SPACE_MM = 54
 /** The line with the name of the reader, on a card that is down while the drawer is open. */
 export const NAME_LINE_MM = 24
+/** The edge of the card that stands out of the slot while the figures ask for the first room (P-293). The reader pulls it to sign out. */
+export const EDGE_MM = 11
 /** The camera is so far above an open drawer, in parts of the distance. */
 export const LOOK_DOWN = 0.43
 const DRAWER_BOTTOM_PX = 26
@@ -80,9 +85,9 @@ export function planDesk({ width, height }: Framing, tokens: Tokens): DeskPlan {
   const unit = card / DESK.card.width
   const distance = focal / unit
   // The back edge of the desk is below the window, and also each thing that stands on the desk. So nothing appears at once when the desk comes.
-  const { standing } = DESK
+  const standing = [DESK.standing, ...thingsAtCard({ width, plan: { distance, unit } })]
   const below = (half + BELOW_PX) / focal
-  const library = Math.max(below * (distance - DESK.back), standing.height + below * (distance - standing.z))
+  const library = Math.max(below * (distance - DESK.back), ...standing.map((thing) => thing.height + below * (distance - thing.z)))
   // The front of the desk with its drawer is at the lower edge of the window.
   const desk = ((half - MARGIN_PX) * (distance - DESK.front)) / focal + DESK.drawer.bottom
   const side = width / 2 - DRAWER_MARGIN_PX
@@ -106,6 +111,10 @@ export function planDesk({ width, height }: Framing, tokens: Tokens): DeskPlan {
     above: { library, desk, drawer },
     back,
     shift: (2 * axis) / height - 1,
+    standing,
     sitDown: Math.min(library - desk, tokens['size.wall-above'] - BELL_SPACE_MM),
   }
 }
+
+/** A slip and the ledger in the hand are at least so far in front of the middle of the desk, so all things on the desk are behind them. In millimeters. */
+export const BEFORE_DESK = 222

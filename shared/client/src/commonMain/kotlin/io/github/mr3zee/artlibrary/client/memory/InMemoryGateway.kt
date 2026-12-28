@@ -95,7 +95,7 @@ class InMemoryGateway(
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
-    /** The next change of the library, of a film, a series, or a game by hand, or of what friends see, of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
+    /** The next change of the library, of a film, a series, or a game by hand, or of what friends see, the next opening of a room, or the next sign-out of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
     fun failNextChange() {
         state.session().failsNextChange = true
     }
@@ -166,6 +166,12 @@ class InMemoryGateway(
             val number = state.nextNumber()
             state.invites["INVITE$number"] = StoredInvite("invite-$number", session, state.clock.now() + 6.days + it.hours)
         }
+    }
+
+    /** The reader of this session, or the one of the demo before the sign-in, opened only [opened]. The instance keeps its other wings, so the reader can open them. For the demo and for tests of the UI. */
+    fun keepOpened(opened: Set<Wing>) {
+        val account = state.signedIn ?: state.accounts.getValue(DEMO_USER_NAME)
+        account.wings.map { it.wing }.filter { it !in opened }.forEach(account::leaveOut)
     }
 
     /** Somebody uses each open invite. This session doesn't know it yet. For tests of the UI. */

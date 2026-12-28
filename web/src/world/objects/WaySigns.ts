@@ -152,6 +152,8 @@ export class WaySigns implements Body {
   private leaving: Sign[] = []
   private columnSigns: Group[] = []
   private viewTop: () => number = () => 0
+  /** The shutter hides the wall, so a new sign waits above the view until the reader sees the wall again. */
+  private isWaiting = false
   private room: Room
   private sheet: TextSheet | null = null
   private readonly papers = new Group()
@@ -180,13 +182,20 @@ export class WaySigns implements Body {
     const gone = before.filter((sign) => !this.signs.includes(sign))
     for (const sign of gone) sign.near.aim(0)
     this.leaving.push(...gone)
-    if (!viewTop) for (const sign of this.leaving.splice(0)) this.takeAway(sign)
+    // Nobody sees a sign that goes away behind the shutter.
+    if (!viewTop || this.isWaiting) for (const sign of this.leaving.splice(0)) this.takeAway(sign)
     for (const sign of this.columnSigns.splice(0)) this.remove(sign)
     this.columnSigns = this.signs.map(({ side }) => this.buildColumnSign(side))
     if (this.columnSigns.length > 0) this.group.add(...this.columnSigns)
     for (const { side, light } of this.signs) this.materials.wayLamp[side].emissiveIntensity = MathUtils.lerp(LOW, LIT, light)
     if (viewTop) this.motor.start(this.step)
     this.onMove()
+  }
+
+  /** @param isWaiting the shutter comes down in front of the wall. `false`: it is up again, and the new signs come down. */
+  setWaiting(isWaiting: boolean) {
+    this.isWaiting = isWaiting
+    if (!isWaiting && this.signs.length > 0) this.motor.start(this.step)
   }
 
   private remove(part: Group | Mesh) {
@@ -252,6 +261,7 @@ export class WaySigns implements Body {
         return false
       }
     } else {
+      if (lift.value === 1 && this.isWaiting) return false
       if (lift.value === 1 && this.leaving.some((other) => other.side === side)) return true
       lift.aim(0)
     }
@@ -357,9 +367,14 @@ export class WaySigns implements Body {
     this.sheet = null
   }
 
-  /** `null` when no way leads to this side. */
+  /** `null` when no way leads to this side, and while its sign is on the way down: a press works only where the reader sees the sign. */
   hotspotOf(side: Side): Hotspot | null {
-    return this.signs.find((sign) => sign.side === side)?.hotspot ?? null
+    return this.signs.find((sign) => sign.side === side && sign.lift.isAtRest && sign.lift.value === 0)?.hotspot ?? null
+  }
+
+  /** For the tests: how far the sign is above its place, from 0 at the place to 1 above the view. `null` without a sign. */
+  liftOf(side: Side): number | null {
+    return this.signs.find((sign) => sign.side === side)?.lift.value ?? null
   }
 
   /** The next room is ready, so the lamp of its sign is on. */

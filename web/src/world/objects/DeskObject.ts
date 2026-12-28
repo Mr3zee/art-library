@@ -3,7 +3,8 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
-import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
+import { DESK, EDGE_MM, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
+import { FIGURE_PLACE } from '../figures/figurePlan.ts'
 import { SOLID } from '../solidMarks.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
@@ -47,6 +48,8 @@ const LABEL_WIDEST = 200
 const OUT = 0.9
 /** The light of the desk comes from a lamp behind the reader. */
 const LIGHT = { x: -210, y: 430, z: 560, power: 4.4, reach: 1300 }
+/** The same lamp at the figures of the rooms: it is nearer to them, so they stand out from the room behind them. */
+const NEAR_LIGHT = { x: -90, y: 300, z: 300, power: 5.2 }
 /** The desk top keeps the light off the back of an open drawer. The shadow ends at its round front edge, and its own edge is soft. */
 const ROOF = { edge: DESK.front - 2, slope: LIGHT.y / (LIGHT.z - DESK.front + 2), soft: 7, dark: 0.6 }
 /** The outline of the knob of the slide as [distance to its axis, y]. */
@@ -70,7 +73,7 @@ export interface PaperPlace {
 export type PaperName = CardName | 'list'
 type Project = (x: number, y: number, z: number) => { x: number; y: number; scale: number }
 
-/** A thing on the desk top that comes and goes. The desk doesn't know what it is. */
+/** Something on the desk top that comes and goes, or that the reader walks to. The desk doesn't know what it is. */
 export interface DeskGuest {
   /** It comes or goes, or it waits to do that. No card comes up then. */
   readonly holdsCards: boolean
@@ -100,7 +103,9 @@ export class DeskObject implements Body {
   readonly rail: RailRun
   /** The engine sets it. The camera goes a small part of the walk. */
   onWalk: (x: number) => void = () => undefined
-  private guest: DeskGuest | null = null
+  private readonly guests = new Set<DeskGuest>()
+  private nearLamp = 0
+  private standing: DeskPlan['standing'] = [DESK.standing]
   /** The back edge of the desk on the window, or `null` while the desk is below it. */
   edge: number | null = null
   /** Everything except the light: a scene with another number of lights would compile its materials again. */
@@ -305,6 +310,7 @@ export class DeskObject implements Body {
   }
 
   setPlan(plan: DeskPlan) {
+    this.standing = plan.standing
     this.cards.setPlan(plan, window.innerHeight)
     this.apply()
   }
@@ -319,33 +325,55 @@ export class DeskObject implements Body {
     this.group.updateMatrixWorld()
     const edge = this.project(x, y, z + DESK.back).y
     // The things on the desk top come into the view before its back edge.
-    const { height, z: front } = DESK.standing
-    const isInView = !isAway && Math.min(edge, this.project(x, y + height, z + front).y) < window.innerHeight
+    const isInView = !isAway && Math.min(edge, ...this.standing.map((thing) => this.project(x, y + thing.height, z + thing.z).y)) < window.innerHeight
     this.edge = isInView ? edge : null
     // In the library view, nothing of the desk costs a draw call.
     this.furniture.visible = isInView
     // The light of the desk reaches only the desk. It is on before the first part of the desk comes into the view, so nothing on the desk starts gray.
-    this.light.intensity = isInView ? LIGHT.power * (LIGHT.x ** 2 + LIGHT.y ** 2 + LIGHT.z ** 2) : 0
+    this.lightUp()
     this.report()
   }
 
-  setGuest(guest: DeskGuest | null) {
-    this.guest = guest
-    if (guest === null) {
-      this.rail.release(this.edge !== null)
-      this.rail.apply()
-    }
-    if (this.edge !== null) this.start()
+  private lightUp() {
+    const { x, y, z, power } = lampAt(this.lampShare)
+    this.light.position.set(this.walk.x + x, y, z)
+    this.light.intensity = this.edge === null ? 0 : power * (x ** 2 + y ** 2 + z ** 2)
   }
 
-  /** The guest has something to do. Nobody sees the desk below the window, so there it is done at once, and the room draws no frame for it. */
-  wakeGuest() {
+  /** The lamp comes nearer on the way to the figures, and also when the figures come to the card slot. */
+  private get lampShare(): number {
+    return Math.max(this.nearLamp, Math.min(1, Math.max(0, this.walk.x / FIGURE_PLACE.x)))
+  }
+
+  /** @param share from 0 to 1: the figures are in front of the reader */
+  bringLamp(share: number) {
+    this.nearLamp = share
+  }
+
+  /** The desk calls the guest from now on. Returns the function that ends it. */
+  addGuest(guest: DeskGuest): () => void {
+    this.guests.add(guest)
+    if (this.edge !== null) this.start()
+    return () => {
+      this.guests.delete(guest)
+      if (this.edge !== null) this.start()
+    }
+  }
+
+  /** A guest has something to do. Nobody sees the desk below the window, so there it is done at once, and the room draws no frame for it. */
+  wakeGuests() {
     if (this.edge !== null) this.start()
     else {
-      this.guest?.step(0)
-      this.guest?.show()
+      for (const guest of this.guests) guest.step(0)
+      for (const guest of this.guests) guest.show()
       if (this.isMoving) this.start()
     }
+  }
+
+  /** The thing on the rail is gone, see `RailRun.release`. */
+  releaseRail() {
+    this.rail.release(this.edge !== null)
+    this.rail.apply()
   }
 
   /** Goes along the desk to a place of the board. @param isInstant the window has a new size */
@@ -408,14 +436,14 @@ export class DeskObject implements Body {
   }
 
   private readonly step = (seconds: number): boolean => {
-    const { cards, guest, walk } = this
-    guest?.step(seconds)
+    const { cards, guests, walk } = this
+    for (const guest of guests) guest.step(seconds)
     const { isFree } = this
-    // The catch lets go first, and then the weight pulls.
-    const isLetGo = this.rail.step(seconds, isFree && walk.wanted !== 0)
+    // The catch lets go first, and then the weight pulls. On a walk to the right, the thing on the rail stays beside the card.
+    const isLetGo = this.rail.step(seconds, isFree && walk.wanted < 0)
     if (walk.step(seconds, isFree && (isLetGo || walk.x !== 0))) this.onWalk(walk.x)
     // The slot must be in front of the reader before a card comes up.
-    cards.isSlotTaken = !walk.isHome || (guest?.holdsCards ?? false)
+    cards.isSlotTaken = !walk.isHome || [...guests].some((guest) => guest.holdsCards)
     cards.step(seconds)
     for (const spring of this.free()) spring.step(seconds)
     this.apply()
@@ -439,7 +467,7 @@ export class DeskObject implements Body {
 
   private apply() {
     this.cards.apply()
-    this.guest?.show()
+    for (const guest of this.guests) guest.show()
     this.rail.apply()
     const slide = this.slide.value
     this.drawer.position.z = slide * DRAWER.travel
@@ -461,7 +489,7 @@ export class DeskObject implements Body {
     this.capFoot.scale.setScalar(Math.max(0.01, 1 - smooth(3, 12, pose.y)))
     this.knob.position.x = this.notch.value
     // The lamp is behind the reader, so it goes along the desk too.
-    this.light.position.x = LIGHT.x + this.walk.x
+    this.lightUp()
   }
 
   /** Moves the edge of the shadow of the desk top over the printed card. */
@@ -559,6 +587,11 @@ export class DeskObject implements Body {
     return { order, box: new Box3(low, low.clone().add(new Vector3(width, height, depth))) }
   }
 
+  /** The edge of the card, while the rest of it is in the slot. */
+  get edgeSpot(): Hotspot {
+    return this.spot(-CARD.width / 2, 0, -4, CARD.width, EDGE_MM, 8, 27)
+  }
+
   /** The brass around the slot takes the card. */
   get slotSpot(): Hotspot {
     return this.spot(-SLOT.width - SLOT.rim, -4, -SLOT.depth - SLOT.rim, 2 * (SLOT.width + SLOT.rim), 7, 2 * (SLOT.depth + SLOT.rim), 22)
@@ -593,14 +626,19 @@ export class DeskObject implements Body {
     return distances.indexOf(Math.min(...distances))
   }
 
+  /** No card is up, and the drawer is shut. */
+  get isTopFree(): boolean {
+    return this.cards.isAllGone && this.slide.value === 0
+  }
+
   /** Nothing on the desk top or in front of it is in the way of the walk. */
   private get isFree(): boolean {
-    return this.cards.isAllGone && this.slide.value === 0 && (this.guest?.canWalk ?? true)
+    return this.cards.isLow && this.slide.value === 0 && [...this.guests].every((guest) => guest.canWalk)
   }
 
   /** A walk that waits is no motion. What is in its way starts the desk again when it goes. */
   get isMoving(): boolean {
-    return this.cards.isMoving || (this.walk.isMoving && this.isFree) || this.rail.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return this.cards.isMoving || (this.walk.isMoving && this.isFree) || this.rail.isMoving || [...this.guests].some((guest) => guest.isMoving) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
   /** For the tests: the solid parts that move. */
@@ -618,6 +656,12 @@ export class DeskObject implements Body {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
   }
+}
+
+/** Its place counts from the middle of the view. @param share from 0 for the usual lamp of the desk to 1 for the nearer one at the figures */
+export function lampAt(share: number): Omit<typeof LIGHT, 'reach'> {
+  const at = (part: keyof typeof NEAR_LIGHT) => LIGHT[part] + (NEAR_LIGHT[part] - LIGHT[part]) * share
+  return { x: at('x'), y: at('y'), z: at('z'), power: at('power') }
 }
 
 /** A soft shadow on a level place. @param turn the angle around the vertical axis, in radians */
@@ -678,15 +722,15 @@ export const desk = defineObject({
   create: (parts) => new DeskObject(parts),
   update: (body, { desk, settings }) => {
     const { cards, isDrawerOpen } = desk
-    const state = isDrawerOpen ? 'tip' : !desk.isCardUp ? 'gone' : desk.isSending ? 'sending' : 'up'
+    const state = isDrawerOpen ? 'tip' : desk.isCardEdge ? 'edge' : !desk.isCardUp ? 'gone' : desk.isSending ? 'sending' : 'up'
     body.setCards({ state, ...cards })
     body.setDrawer(isDrawerOpen)
     body.setSwitches(!settings.isSoundOn, notchOf(settings.motion))
   },
   describe: (body, { desk, settings, settingsModel, announce }): RoomItem[] => {
-    const { view, isDrawerOpen, isCardUp, isAtKeeper, hasForm } = desk
-    // In the library, the bell on the bookcase stands for the desk. The slot and the drawer aren't at the keeper's side.
-    if (view === 'library' || isAtKeeper) return []
+    const { view, isDrawerOpen, isCardUp, isAtKeeper, isAtRooms, hasForm } = desk
+    // In the library, the bell on the bookcase stands for the desk. The slot and the drawer aren't at the keeper's side and at the figures.
+    if (view === 'library' || isAtKeeper || isAtRooms) return []
     const spot = (find: (body: DeskObject) => Hotspot) => () => (body ? find(body) : null)
     const items: RoomItem[] = []
     if (isCardUp) {

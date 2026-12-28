@@ -27,4 +27,4 @@ The room for books works:
 - Ratings, reviews, and private notes
 - Friends: an address book, letters, and a door to the room of a friend
 
-Films, series, and games have no room that you can open yet. [What comes next](next.md) has the list.
+[Films and series](use/films.md) have a room of their own. You write their cards by hand. Games have no room yet. [What comes next](next.md) has the list.

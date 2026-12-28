@@ -1175,7 +1175,7 @@ Rules for the modules:
 - `WingsStore` has the wings of the account in the order of the rooms. It loads at the same time as the library of the last room of the device
   (`SessionStore.expect`). Without a last room, the library waits for the wings: a new account has none, and the server answers 404 for a wing that isn't open. When the account doesn't have the wing of
   this library, the store stays empty, and this isn't a failure. The server doesn't know the last room of a device (P-164): `SettingsStore` has it.
-- The app has no choice of the first room yet. `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore` opens the books for an account without a wing.
+- An account without a wing loads nothing until the reader chooses the first room at the desk. When the instance has only one wing with a room in the app, `SessionStore` opens it at once.
 - `WingsViewModel` shows a new order of the rooms at once (`order`), and `opened` is what the server has. Only the last order waits for the server. When
   the reader gets one more room, `SessionStore` loads its library if the app already asked for it. The plan is in [The first room](first-room.md).
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.

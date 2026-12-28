@@ -12,9 +12,9 @@ type Limits = Record<string, [raw: number, gzip: number]>
 const FIRST: Limits = {
   /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
   index: [9.4, 4.5],
-  design: [22.9, 7.4],
+  design: [23.9, 7.9],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [423, 149.8],
+  World: [431.5, 152.6],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [226.2, 87],
   /** The objects that more than one room has. */
@@ -25,8 +25,10 @@ const FIRST: Limits = {
   three: [954.9, 249.1],
   react: [222.2, 68.5],
   'rolldown-runtime': [2, 1],
+  /** The measures of the desk and of the figures on it. The engine, the keeper's side, and the figures of the rooms share them. */
+  withoutBack: [3.3, 1.8],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [85.8, 20.3],
+  texts: [87.8, 20.8],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -44,15 +46,17 @@ const LATE: Limits = {
   /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
   Envelope3D: [10.1, 4.6],
   /** Only a reader with films loads it. */
-  filmRoom: [185.3, 69.3],
-  /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
-  filmParts: [44.3, 18.2],
+  filmRoom: [170.3, 63.4],
+  /** What the film room shares with its papers and with its small figure on the desk, for example the forms of the projector, see `scripts/sharedParts.ts`. */
+  filmParts: [59.5, 24.3],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [41, 13.3],
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
   LightTable: [6.3, 2.8],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [92.6, 34],
+  /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
+  figuresRoom: [30, 11.8],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

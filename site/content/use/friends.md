@@ -123,6 +123,10 @@ With the keyboard, go to the plate with Tab, and press Enter or Space.
 - The spine of a hidden book looks like each other spine. Only the open book shows it.
 - In the crate, the plate can't turn. Friends never see a book in the crate.
 
+### Hide one film or series {objects: Label on the print inspection card of the open can}
+
+The card in an open can has a label with the words "Friends see this film". Press it. It turns over and says "Only for me". Press it one more time to show the film again. In the crate, the label can't turn.
+
 ### See everything that you hide
 
 The address book has the page "Only for you" after the card "What friends see". It is there when you hide something.

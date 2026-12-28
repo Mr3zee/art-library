@@ -63,22 +63,65 @@ class WingsStoreTest {
         assertEquals(0, api.count("openWing"))
     }
 
-    /** `FIRST_WING_UNTIL_THE_READER_CHOOSES`: the app has no choice of the first room yet. */
+    /** The reader chooses the first room (P-163). Until then, there is nothing to load, and this isn't a failure. */
     @Test
-    fun aNewAccountGetsTheBooks() = runTest {
+    fun aNewAccountHasNoRoomBeforeTheChoice() = runTest {
         val api = FaultyGateway(newAccount())
+        val session = SessionStore(api, dispatcher())
+        session.library.load()
+        assertEquals(listOf("getWings"), api.withoutChecks())
+        assertEquals(StoredLibrary(), session.library.state.value)
+        session.wings.open(Wing.VIDEO)
+        assertEquals(listOf(Wing.VIDEO), session.wings.state.value.wings?.opened)
+        assertEquals(StoredLibrary(), session.library.state.value)
+    }
+
+    /** The reader can sign out during the question (P-293). */
+    @Test
+    fun aSignOutBeforeTheChoiceOpensNoRoomAndTheQuestionComesAgain() = runTest {
+        val api = newAccount(setOf(Wing.BOOKS, Wing.VIDEO))
+        val session = SessionStore(api, dispatcher())
+        repeat(2) {
+            session.library.load()
+            session.library(Wing.VIDEO).load()
+            val wings = session.wings.state.value.wings
+            assertEquals(emptyList(), wings?.opened)
+            assertEquals(setOf(Wing.BOOKS, Wing.VIDEO), wings?.openable?.toSet())
+            session.signOut()
+            assertNull(session.wings.state.value.wings)
+            session.signIn(LoginRequest("ann", "long password"))
+        }
+        assertEquals(emptyList(), api.wings.getWings().opened)
+    }
+
+    /** The games have no room in the app yet, so they are no choice. */
+    @Test
+    fun theOnlyRoomOfTheInstanceOpensAtOnce() = runTest {
+        for (only in listOf(Wing.BOOKS, Wing.VIDEO)) for (others in listOf(emptySet(), setOf(Wing.GAMES))) {
+            val session = SessionStore(newAccount(others + only), dispatcher())
+            // The app asks for the books before it knows the rooms.
+            session.library.load()
+            session.library(only).load()
+            assertEquals(listOf(only), session.wings.state.value.wings?.opened)
+            assertEquals(only, session.library(only).state.value.library?.wing)
+        }
+    }
+
+    @Test
+    fun aNewAccountWithOnlyTheBooksLoadsThemAtOnce() = runTest {
+        val api = FaultyGateway(newAccount(setOf(Wing.BOOKS)))
         val session = SessionStore(api, dispatcher())
         session.library.load()
         // The server answers 404 for a wing that isn't open.
         assertEquals(listOf("getWings", "openWing", "getLibrary"), api.withoutChecks())
-        assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO, Wing.GAMES)), session.wings.state.value.wings)
+        assertEquals(Wings(listOf(Wing.BOOKS), emptyList()), session.wings.state.value.wings)
         assertEquals(1, session.library.state.value.library?.shelves?.size)
     }
 
     /** The device showed the books of another account last. */
     @Test
     fun theNextAccountDoesNotGetTheLastRoomOfTheDevice() = runTest {
-        val api = FaultyGateway(newAccount())
+        val api = FaultyGateway(newAccount(setOf(Wing.BOOKS)))
         val session = SessionStore(api, dispatcher())
         session.expect(Wing.BOOKS)
         session.check()
@@ -128,7 +171,7 @@ class WingsStoreTest {
 
     @Test
     fun aFailedCallForTheWingsIsAFailedLoad() = runTest {
-        val api = FaultyGateway(newAccount())
+        val api = FaultyGateway(newAccount(setOf(Wing.BOOKS)))
         api.reject("openWing", noConnection)
         val session = SessionStore(api, dispatcher())
         session.library.load()
@@ -284,6 +327,47 @@ class WingsStoreTest {
         model.reorder(listOf(Wing.VIDEO, Wing.BOOKS))
         assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), model.state.value.order)
         assertNotNull(model.state.value.problem)
+    }
+
+    /** The reader answers the slip of paper: a second try, or nothing. */
+    @Test
+    fun aRoomThatDidNotOpenCanOpenWithTheSecondTry() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server)
+        val state = { model.state.value }
+        api.reject("openWing", noConnection)
+        model.open(Wing.VIDEO)
+        assertEquals(emptyList(), state().opened)
+        assertNotNull(state().problem)
+        assertEquals(true, state().canTryAgain)
+        model.tryAgain()
+        assertEquals(listOf(Wing.VIDEO), state().opened)
+        assertNull(state().problem)
+        assertEquals(false, state().canTryAgain)
+        // There is nothing to do again.
+        model.tryAgain()
+        assertEquals(2, api.count("openWing"))
+
+        // A second try can't help when the instance doesn't have the room.
+        api.reject("openWing", apiError(404, ApiErrorCode.NOT_FOUND))
+        model.open(Wing.BOOKS)
+        assertNotNull(state().problem)
+        assertEquals(false, state().canTryAgain)
+        model.dismissProblem()
+        assertNull(state().problem)
+    }
+
+    /** The connection ended before the answer, and the server has the room. So there is no failure to show. */
+    @Test
+    fun aRoomThatOpenedWithoutAnAnswerIsNoFailure() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = modelOf(api, server)
+        api.lose("openWing")
+        model.open(Wing.VIDEO)
+        assertEquals(listOf(Wing.VIDEO), model.state.value.opened)
+        assertNull(model.state.value.problem)
     }
 
     /** The order of the reader doesn't know the room that another device opened. */

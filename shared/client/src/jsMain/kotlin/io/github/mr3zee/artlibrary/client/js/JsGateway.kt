@@ -273,6 +273,15 @@ fun addInvites(gateway: JsGateway, count: Int) {
     (gateway.api as? InMemoryGateway)?.addInvites(count)
 }
 
+/**
+ * The reader opened only these wings, for example `BOOKS`, and can open the other ones of the instance. Only a gateway of [createInMemoryGateway] with a
+ * session can do it.
+ */
+@JsExport
+fun keepOpened(gateway: JsGateway, opened: Array<String>) {
+    (gateway.api as? InMemoryGateway)?.keepOpened(opened.map(Wing::valueOf).toSet())
+}
+
 /** The secret part of a password link for a reader of the demo. Only a gateway of [createInMemoryGateway] can make one. */
 @JsExport
 fun makePasswordLink(gateway: JsGateway, userName: String): String = (gateway.api as? InMemoryGateway)?.makePasswordLink(userName).orEmpty()

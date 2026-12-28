@@ -18,6 +18,7 @@ A line of light shows where you are. On the pages of a book and on the papers, i
 | Up, Down | To the nearest book on the next board |
 | Home, End | To the first or the last book of the shelf |
 | Page Up, Page Down | Move the shelves of the bookcase, wherever you are |
+| Shift+Left, Shift+Right | Go to the room beside this one |
 | Enter | Open the book, or use the object |
 | R | [Turn the book](shelves.md#turn-a-book): it stands, lies, or shows its front cover |
 | Escape | One step back: close the book, put the card away, send the desk away |

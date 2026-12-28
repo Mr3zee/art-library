@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
+import { BEFORE_DESK } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { SlipProblem } from '../useProblem.ts'
@@ -31,12 +32,13 @@ export function ProblemSlip({ engine, problem, rect, onAgain, onLeave }: Problem
     setBuilt({ engine, width, height })
     setBuild(() => builder(engine, width, height))
   }
+  const beforeDesk = kept?.isAtDesk ? () => (engine ? engine.objects.desk.group.position.z + BEFORE_DESK : SLIP_Z) : undefined
   const text = problem?.text
   useEffect(() => {
     if (text !== undefined) playSound('paper')
   }, [text])
   return (
-    <PaperLayer engine={engine} className="slip" isOpen={problem !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={fromHand(rect)} build={build}>
+    <PaperLayer engine={engine} className="slip" isOpen={problem !== null} rect={rect} unit={UNIT} z={SLIP_Z} depth={beforeDesk} home={fromHand(rect, beforeDesk)} build={build}>
       {kept && (
         <div role="group" aria-label={t('problem.slip.spoken')} className="slip-text" key={kept.text}>
           <p dir="auto" data-problem>{kept.text}</p>

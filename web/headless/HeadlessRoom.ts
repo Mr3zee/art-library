@@ -174,8 +174,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
       catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
       desk: {
-        view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, hasForm: false, hasLostName: false, isPasswordSet: false,
-        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, toggleSound: none,
+        view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isCardEdge: false, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, isAtRooms: false, hasForm: false, hasLostName: false, isPasswordSet: false, isArriving: false,
+        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, setAtRooms: none, toggleSound: none,
       },
       isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, friends: NO_FRIENDS,
       lastFocusedId: () => null,
