@@ -19,6 +19,7 @@ internal class MemoryAccountAdminApi(
     private val state: MemoryState,
     private val friends: MemoryFriends,
     private val call: MemoryCalls,
+    private val isFailing: () -> Boolean,
 ) : AccountAdminApi {
     private suspend fun <T> administrator(action: (own: MemoryAccount) -> T): T = call {
         val own = state.session()
@@ -33,13 +34,15 @@ internal class MemoryAccountAdminApi(
         action(state.accounts.values.find { it.account.id == accountId } ?: notFound("This account doesn't exist."))
     }
 
-    override suspend fun getAccounts(): ManagedAccountList = administrator { list() }
+    override suspend fun getAccounts(): ManagedAccountList = administrator {
+        if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The accounts don't answer.")
+        list()
+    }
 
     override suspend fun setState(accountId: String, state: AccountState): ManagedAccountList {
         if (state == AccountState.UNKNOWN) return administrator { badRequest("The state is unknown.") }
         return change(accountId) {
-            it.isOff = state == AccountState.OFF
-            if (it.isOff) it.passwordLink = null
+            switch(it, isOff = state == AccountState.OFF)
             list()
         }
     }
@@ -48,11 +51,27 @@ internal class MemoryAccountAdminApi(
         if (!account.isOff) conflict(ApiErrorCode.CONFLICT, "This account isn't off. Turn it off first.", ApiErrorReason.ACCOUNT_IS_ACTIVE)
         friends.deleteAccount(account)
         state.accounts.remove(account.account.userName)
+        remove(account)
+        list()
+    }
+
+    private fun switch(account: MemoryAccount, isOff: Boolean) {
+        account.isOff = isOff
+        if (isOff) account.passwordLink = null
+    }
+
+    private fun remove(account: MemoryAccount) {
+        val accountId = account.account.id
         state.reservedNames += account.account.userName
         state.invites.values.removeAll { it.createdBy == account }
         val used = state.accounts.values.flatMap { it.wings }.flatMap { it.library.items }.map { it.recordId }.toSet()
         state.editions.values.removeAll { it.createdBy == accountId && it.edition.id !in used }
-        list()
+    }
+
+    /** Another administrator changes an account, or deletes it with `null`. This session doesn't know it yet. For tests of the UI. */
+    fun changeElsewhere(userName: String, to: AccountState?) {
+        val account = state.accounts[userName] ?: error("No account has the name $userName.")
+        if (to == null) remove(account) else switch(account, isOff = to == AccountState.OFF)
     }
 
     override suspend fun createPasswordLink(accountId: String): NewPasswordLink = change(accountId) { account ->

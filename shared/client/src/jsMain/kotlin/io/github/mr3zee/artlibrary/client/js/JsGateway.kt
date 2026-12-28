@@ -2,6 +2,7 @@
 
 package io.github.mr3zee.artlibrary.client.js
 
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
@@ -235,6 +236,22 @@ fun turnSomeItems(gateway: JsGateway) {
 @JsExport
 fun failFriends(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isFriendsFailing = isFailing
+}
+
+/** The list of all readers for the administrator doesn't load, or it loads again. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failReaders(gateway: JsGateway, isFailing: Boolean) {
+    (gateway.api as? InMemoryGateway)?.isReadersFailing = isFailing
+}
+
+/**
+ * Another administrator changes an account, and this page doesn't know it yet. Only a gateway of [createInMemoryGateway] can do it.
+ *
+ * @param state `ACTIVE`, `OFF`, or `null` for a deletion
+ */
+@JsExport
+fun changeAccountElsewhere(gateway: JsGateway, userName: String, state: String?) {
+    (gateway.api as? InMemoryGateway)?.changeAccountElsewhere(userName, state?.let(AccountState::valueOf))
 }
 
 /** The own library of the room of [gateway] as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */

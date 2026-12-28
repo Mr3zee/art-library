@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.memory
 
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
@@ -84,7 +85,8 @@ class InMemoryGateway(
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val export: ExportApi = MemoryExportApi(state, calls, sharing, ::library)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome)
-    override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
+    private val memoryAccounts = MemoryAccountAdminApi(state, memoryFriends, calls) { isReadersFailing }
+    override val accounts: AccountAdminApi = memoryAccounts
 
     override fun library(wing: Wing): LibraryApi = MemoryLibraryApi(state, calls, wing) { wing in failingRooms }
 
@@ -151,6 +153,12 @@ class InMemoryGateway(
 
     /** The calls of [friends] fail with the HTTP status 503. For tests of the UI. */
     var isFriendsFailing: Boolean = false
+
+    /** The list of all readers for the administrator fails with the HTTP status 503. For tests of the UI. */
+    var isReadersFailing: Boolean = false
+
+    /** Another administrator changes an account, or deletes it with `null`. For tests of the UI. */
+    fun changeAccountElsewhere(userName: String, to: AccountState?) = memoryAccounts.changeElsewhere(userName, to)
 
     /** A room of this session as each friend sees it. For tests of the UI. */
     fun seeAsFriend(wing: Wing = Wing.BOOKS): VisitedLibrary? = state.signedIn?.let { state.roomsForFriends(state.session(), memoryFriends).room(wing) }
