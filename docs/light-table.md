@@ -183,24 +183,24 @@ Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and t
 
 | State | Draw calls (215) | Triangles (800,000) | Textures (48) |
 |---|---|---|---|
-| A can opens | 172 | 759,087 | 49, later 50 |
-| A line is written on the card | 186 | 786,289 | 50 |
-| The can of a season opens over its case | 183 | 671,625 | 50 |
-| Both cases of a long series | 192 | 631,183 | 49 |
+| A can opens | 172 | 759,087 | 47, or 48 after a line was written |
+| A line is written on the card | 186 | 786,289 | 48 |
+| The can of a season opens over its case | 183 | 670,773 | 48 |
+| Both cases of a long series | 192 | 630,331 | 47 |
 
-- The television brought two of these textures (D-LIGHTTABLE-2). Its repair must be on main before step 4.
+- The room at rest has 42 textures, and 43 after a line was written.
+- After the first use of the telephone, the card of the desk keeps 4 more textures. Then a can opens with 51. The tests of the budgets don't have this state yet.
 - With the lift, the television, and the wheel, the room has 153 draw calls at rest, and 205 with 792,094 triangles when the lamp changes.
 
 What the table costs is an estimate:
 
 | | Draw calls | Textures, film | Textures, series |
 |---|---|---|---|
-| Can opens, with the television of today | 172 | 50 | 50 |
+| The most with an open can or series | 172 when a can opens | 48 | 48 |
 | The can and the card leave | About −12 | −4: the leader, and the words of the card, of the note, and of the label | −4: the strip and the same words |
 | The lift is open | Up to +12 | 0 | 0 |
 | The table: 7 parts and 1 shadow | +8 | +1 for its words | Up to +3: its words, and up to 2 for the case |
-| **With the table** | **About 180** | **47** | **Up to 49** |
-| **After the repair of the television** | **About 180** | **45** | **Up to 47** |
+| **With the table** | **About 180** | **45** | **Up to 47** |
 
 - **Triangles:** less than 5,000 for the table, so about 765,000 without the wheel.
 - **Shaders:** 0. The glass is a bright material that the room has.
@@ -253,8 +253,8 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
    - The word "Move the picture" is on the page of a film and on the card of a series. Without a picture, the word is "Add a picture".
    - Nothing changes in the library before "Keep it". A new picture that the reader doesn't keep has no owner, and the server deletes it after a day.
    Tests: keyboard, screen reader texts, a phone, a file that isn't a picture, a server that fails.
-4. **The table and its way in and out.** Start when these things are on main: the repair of the television's textures, the guard between the television and an item that
-   opens, step 3 of the lift, and the reading wheel of the film room. Then measure the states of section 6 again.
+4. **The table and its way in and out.** Start when the reading wheel of the film room is on main. The television's repair, its guard, and step 3 of the lift are there.
+   Then measure the states of section 6 again.
    - The table with its feet and its folded handle, the way of the can out of the window, the veil, and the lift with one user at a time.
    - Pictures of the real table go to the stakeholder before step 5.
    Tests: `collisions` at many places along the way, the budgets with the table on its way and at rest, a new thing that waits for the table, `headless/stress.test.ts`, and the
@@ -283,7 +283,7 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 |---|---|
 | The sketches are drawings, not the room. They show a flat table, no real light, and no television on the cabinet. The frames with the lift leave out the open can. | Pictures of the real table go to the stakeholder before step 5 |
 | The costs of the table are estimates, and the numbers of the open can are without the wheel | Measure at the start of step 4. When a limit is too near, the table gets simpler, and the limit stays. |
-| The film room had 50 of 48 textures with an open can, because of the television (D-LIGHTTABLE-2) | The repair comes first. The can and its papers leave before the table comes, and the glass and the lid share [one texture](#the-shared-texture). |
+| The film room has 48 of 48 textures in some states of the open can and of the open series (D-F7-1) | The can and its papers leave before the table comes, and the glass and the lid share [one texture](#the-shared-texture). |
 | The large image is drawn one time when the table comes | Measure the bytes. The opening of a can already sends 2.6 MB of textures in one frame. |
 | The poster on a board comes from the shared picture of all covers, which has the middle part of 2:3 | Step 2 draws the stored part into it. A can on a board changes only when nobody looks at it or when the reader puts it back (P-119). |
 | HEIC photos | Not tested. The file chooser asks only for JPEG, PNG, and WebP. Test on a real phone in step 3. |

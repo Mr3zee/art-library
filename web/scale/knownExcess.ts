@@ -17,6 +17,3 @@ export function expectInBudget(what: string, found: ReadonlyMap<string, number>,
   for (const [name, value] of found) expect.soft(value, `${name}: ${what}${known ? `, also over the known excess of ${known.debt}` : ''}`).toBeLessThanOrEqual(known?.most ?? budget)
   if (known) expect.soft(Math.max(...found.values()), `The budget "${what}" is kept again. Take the mark ${known.debt} out of this test, and close its row in docs/tech-debt.md.`).toBeGreaterThan(budget)
 }
-
-/** The pictures of the television set are there also while a can or a series is open. */
-export const TEXTURES_OF_OPEN_THINGS: KnownExcess = { debt: 'D-LIGHTTABLE-2', most: 50 }
