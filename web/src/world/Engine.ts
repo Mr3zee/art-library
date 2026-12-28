@@ -463,6 +463,7 @@ export class Engine {
       isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
     })
     this.objects.deskBell.neighbor = this.friends.neighbor
+    this.objects.deskBell.host = this.friends.host
     for (const body of this.standing.bodies) body.onMove = this.changeShadows
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)

@@ -23,6 +23,8 @@ export interface FriendsForm {
   readonly isHome: boolean
   /** Its small text is in the picture of the bell's card, so the room needs no picture more. */
   readonly neighbor: DeskBell['neighbor']
+  /** Its picture has space for the words of the bell. */
+  readonly host: DeskBell['host']
   connect: (links: FriendsLinks) => void
   /** The camera moved. */
   place: () => void

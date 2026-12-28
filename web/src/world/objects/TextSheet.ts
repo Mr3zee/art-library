@@ -47,11 +47,12 @@ const MAX_SIDE = 4096
 /** The texts of paper objects in one picture: the shelf labels, the tags of the duster, and the signs. */
 export class TextSheet {
   readonly texture: Texture
+  readonly canvas: HTMLCanvasElement
   private readonly rects: (readonly [number, number, number, number])[] = []
 
   /** @param density pixels for one millimeter */
   constructor(texts: readonly PaperText[], density: number) {
-    const canvas = document.createElement('canvas')
+    const canvas = this.canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
     // The papers stand in columns, because most of them have the same size.
     const width = Math.max(1, ...texts.map((text) => Math.ceil(text.width * density) + GAP))
@@ -80,6 +81,11 @@ export class TextSheet {
     this.texture = new CanvasTexture(canvas)
     this.texture.colorSpace = SRGBColorSpace
     this.texture.anisotropy = 4
+  }
+
+  /** How many papers it has. */
+  get count(): number {
+    return this.rects.length
   }
 
   /** The left lower corner and the size of a paper in the picture, from 0 to 1. */

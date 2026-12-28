@@ -168,6 +168,8 @@ export function buildMetal(): { fixed: BufferGeometry; wheel: BufferGeometry } {
 
 /** The side of the corner in the picture of the tube that has the color of the lamp. The round corner of the frame covers it. */
 export const LAMP_CORNER = 2.4
+/** Its middle, as the texture coordinates of the lens have it. */
+export const LAMP_POINT = { x: Math.fround(LAMP_CORNER / 2 / GLASS.width), y: Math.fround(1 - LAMP_CORNER / 2 / GLASS.height) } as const
 
 /** The bulged glass in front of the tube. Its picture goes from edge to edge. */
 export function buildGlass(): BufferGeometry {
@@ -178,7 +180,7 @@ export function buildGlass(): BufferGeometry {
   // The lens of the lamp shines with the light of the tube. Its color is in the corner of the picture that the frame hides.
   const lens = turned([[LAMP.radius, 0], [LAMP.radius * 0.86, 0.8], [LAMP.radius * 0.5, 1.4], [0, 1.6]], 24, 1).applyMatrix4(facing(LAMP.x, LAMP.y, PANEL_FRONT))
   const place = lens.getAttribute('uv')
-  for (let index = 0; index < place.count; index++) place.setXY(index, LAMP_CORNER / 2 / GLASS.width, 1 - LAMP_CORNER / 2 / GLASS.height)
+  for (let index = 0; index < place.count; index++) place.setXY(index, LAMP_POINT.x, LAMP_POINT.y)
   return joinGeometries([glass, lens])
 }
 

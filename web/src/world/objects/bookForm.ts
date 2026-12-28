@@ -10,6 +10,7 @@ export function bookForm(friendsRack: Public<FriendsRack>, addressBook: Public<A
   return {
     get nearness() { return Math.max(addressBook.progress, letters?.nearness ?? 0) },
     get isHome() { return addressBook.isHome },
+    host: null,
     neighbor: {
       text: () => ({ ...addressBook.labelText, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
       onPrint: (rect) => { addressBook.setLabel(rect) },

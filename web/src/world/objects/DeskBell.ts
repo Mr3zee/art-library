@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, Vector3, type Material, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, Vector3, type Material, type MeshStandardMaterial, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -40,6 +40,13 @@ export function tiltAfter(seconds: number): number {
   return way < 0 || way >= 1 ? 0 : HIT.tilt * (1 - way) ** 2 * Math.sin(way * HIT.swings * Math.PI * 2)
 }
 
+export type PictureRect = readonly [left: number, bottom: number, width: number, height: number]
+
+export interface WordHost {
+  /** @param onPlace runs each time that the words have another place: at once, or when the host makes its picture */
+  hostWords: (sheet: TextSheet, onPlace: (picture: Texture, rects: readonly PictureRect[]) => void) => void
+}
+
 /** The brass bell of a reception with a small card "Front desk". It calls the front desk with the reader's card. */
 export class DeskBell implements Body {
   readonly group = new Group()
@@ -57,6 +64,8 @@ export class DeskBell implements Body {
   private readonly tent = new Group()
   private readonly paper: Mesh
   private sheet: TextSheet | null = null
+  /** Another thing whose picture has space for the words of the bell. This bell doesn't need it. */
+  host: WordHost | null = null
   /** Another small text on the top of the bookcase is in the same picture, so the room needs no picture more. */
   neighbor: { text: () => PaperText; onPrint: (rect: readonly [number, number, number, number]) => void } | null = null
   onMove: () => void = () => undefined

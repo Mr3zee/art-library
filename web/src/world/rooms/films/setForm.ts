@@ -9,6 +9,7 @@ export function setForm(set: Public<FriendsSet>): FriendsForm {
     nearness: 0,
     get isHome() { return set.isHome && nearShare() === 0 },
     neighbor: null,
+    host: set,
     connect: (links) => { ({ nearShare } = links) },
     place: () => { set.place(nearShare()) },
     setSlip: () => undefined,

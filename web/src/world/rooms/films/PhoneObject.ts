@@ -1,8 +1,8 @@
-import { Box3, CatmullRomCurve3, Group, Mesh, TubeGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, CatmullRomCurve3, Group, Mesh, TubeGeometry, Vector3, type MeshStandardMaterial, type Texture } from 'three'
 import { tokens } from '../../../design/design.ts'
 import { t } from '../../../texts/texts.ts'
 import { prefersReducedMotion } from '../../../design/reducedMotion.ts'
-import { deskBell, type DeskBell } from '../../objects/DeskBell.ts'
+import { deskBell, type DeskBell, type PictureRect } from '../../objects/DeskBell.ts'
 import { addScrew, at, facing, WALL_Z } from '../../objects/parts.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { createPaper } from '../../objects/paperSheet.ts'
@@ -45,6 +45,7 @@ const CORD = [[-45, 34, 43], [-45, 22, 43], [-47.5, 2, 41], [-53, -20, 35], [-56
 /** The part of the cord in each plug and right after it, where it has no coils. */
 const STRAIGHT = 0.085
 const TURNS = 32
+const NOWHERE: PictureRect = [0, 0, 0, 0]
 const CORD_END = CORD[CORD.length - 1] ?? [0, 0, 0]
 const CORD_LENGTH = CORD[0][1] - CORD_END[1]
 
@@ -53,6 +54,7 @@ class PhoneObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   neighbor: DeskBell['neighbor'] = null
+  host: DeskBell['host'] = null
   onMove: () => void = () => undefined
   private readonly receiver = new Group()
   private readonly cord: Mesh
@@ -61,7 +63,6 @@ class PhoneObject implements Body {
   private sinceRing: number | null = null
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
-  private sheet: TextSheet | null = null
   private label: Mesh | null = null
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -137,21 +138,27 @@ class PhoneObject implements Body {
   }
 
   print(density: number) {
-    this.sheet?.texture.dispose()
+    const digits = DIGITS.map((text) => ({ width: DIGIT.side, height: DIGIT.side, text, size: DIGIT.size, font: 'font.label', tape: TAPE, lines: 1 }) as const)
+    const others = this.neighbor ? [this.neighbor.text()] : []
+    // The words are small, and the reader comes near to them.
+    const sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density * 2)
+    if (!this.host) throw new Error('The words of the telephone are in the picture of the television set.')
+    this.host.hostWords(sheet, (picture, rects) => { this.lay(picture, rects, others.length) })
+  }
+
+  /** The words are at another place of the picture. */
+  private lay(picture: Texture, rects: readonly PictureRect[], others: number) {
     if (this.label) {
       this.group.remove(this.label)
       this.label.geometry.dispose()
     }
-    const digits = DIGITS.map((text) => ({ width: DIGIT.side, height: DIGIT.side, text, size: DIGIT.size, font: 'font.label', tape: TAPE, lines: 1 }) as const)
-    const others = this.neighbor ? [this.neighbor.text()] : []
-    // The words are small, and the reader comes near to them.
-    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), font: 'font.label', tape: TAPE, lines: 1 }, ...others, ...digits], density * 2)
-    this.material.map = this.sheet.texture
-    this.material.needsUpdate = true
-    const papers = [createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)).translate(0, PLATE.low + (PLATE.height + LABEL.height) / 2, 3.3)]
+    const rectOf = (index: number) => rects[index] ?? NOWHERE
+    if (!this.material.map) this.material.needsUpdate = true
+    this.material.map = picture
+    const papers = [createPaper(LABEL.width, LABEL.height, rectOf(0)).translate(0, PLATE.low + (PLATE.height + LABEL.height) / 2, 3.3)]
     for (const hole of DIGITS.keys()) {
       const [x, y] = placeOfHole(hole)
-      papers.push(createPaper(DIGIT.side, DIGIT.side, this.sheet.rectOf(1 + others.length + hole)).translate(x, DIAL.y + y + DIGIT.side / 2, FACE_Z + DIGITS_MM))
+      papers.push(createPaper(DIGIT.side, DIGIT.side, rectOf(1 + others + hole)).translate(x, DIAL.y + y + DIGIT.side / 2, FACE_Z + DIGITS_MM))
     }
     this.label = new Mesh(joinGeometries(papers), this.material)
     // The box of the geometry has the dial in it. This is the place of the words alone.
@@ -160,7 +167,7 @@ class PhoneObject implements Body {
     // The post of the trolley would put its shadow across the words, and only a part of them would be easy to read.
     this.label.receiveShadow = false
     this.group.add(this.label)
-    this.neighbor?.onPrint(this.sheet.rectOf(1))
+    this.neighbor?.onPrint(rectOf(1))
   }
 
   private readonly answer = (isHovered: boolean) => {
@@ -204,7 +211,6 @@ class PhoneObject implements Body {
 
   dispose() {
     this.motor.stop(this.step)
-    this.sheet?.texture.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })

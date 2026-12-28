@@ -4,6 +4,8 @@ import { tokens } from '../../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../../design/fonts.ts'
 import { directionOf } from '../../books/textFit.ts'
 import { fitName, NAME, placeLines } from './nameFit.ts'
+import type { TextSheet } from '../../objects/TextSheet.ts'
+import { placeGuests, type GuestPlace } from './guestPlaces.ts'
 import type { PictureRect } from './PartsMesh.ts'
 import { TAPE } from './paints.ts'
 
@@ -11,7 +13,7 @@ const { cartridge } = colors
 /** The plain colors of the picture. A piece without words shows the middle of one of them. */
 export const SWATCHES = {
   ...cartridge.cases, you: cartridge.pale, new: cartridge.pale, sent: cartridge.pale, mailer: cartridge.mailer, paper: cartridge.label, grayPaper: cartridge.grayLabel, band: cartridge.band, noBand: cartridge.noBand,
-  ring: cartridge.ring, hand: colors.hand, dark: colors.black, lampOff: cartridge.lampOff, lampOn: cartridge.lampOn,
+  glass: colors.tube.glass, ring: cartridge.ring, hand: colors.hand, dark: colors.black, lampOff: cartridge.lampOff, lampOn: cartridge.lampOn,
 } as const
 export type Swatch = keyof typeof SWATCHES
 const SWATCH_NAMES = Object.keys(SWATCHES) as Swatch[]
@@ -21,7 +23,7 @@ const GAP = 1
 const COLUMNS = 3
 const SWATCH_MM = 5
 /** The parts of the picture that get the light of paper by night: the labels, and the small lamp when it is on. */
-const LIT: ReadonlySet<Swatch> = new Set(['paper', 'grayPaper', 'lampOn'])
+const LIT: ReadonlySet<Swatch> = new Set(['paper', 'grayPaper', 'lampOn', 'glass', 'lampOff'])
 /** All other parts are paint, tape, and film. The shader knows them by this opacity, see `isPaperOpaque`. */
 const PAINT_ALPHA = 0.8
 /** The two tapes have the same size, see `friendsSetForms.ts`. */
@@ -44,15 +46,25 @@ export class SetPicture {
   private readonly context: CanvasRenderingContext2D | null
   private readonly size: { width: number; height: number }
   private readonly names: number
+  /** The places of the guest's papers, in their order. */
+  readonly guestRects: readonly PictureRect[]
 
-  /** @param density pixels for one millimeter */
-  constructor(names: number, density: number) {
+  /**
+   * @param density pixels for one millimeter
+   * @param guest the words of another thing. They keep their pixels
+   */
+  constructor(names: number, density: number, guest: TextSheet | null) {
     this.names = names
     this.size = { width: COLUMNS * (NAME.width + GAP), height: Math.ceil(names / COLUMNS) * (NAME.height + GAP) + PLATE.friends.height + GAP + REEL_MM + GAP + 2 * (SWATCH_MM + GAP) }
     const canvas = document.createElement('canvas')
     canvas.width = Math.ceil(this.size.width * density)
-    canvas.height = Math.ceil(this.size.height * density)
+    const ownHeight = Math.ceil(this.size.height * density)
+    const { places, width, height } = placeGuests(guest, canvas.width)
+    canvas.width = width
+    canvas.height = ownHeight + height
+    this.size = { width: canvas.width / density, height: canvas.height / density }
     this.context = canvas.getContext('2d')
+    this.guestRects = this.paintGuest(guest, places, ownHeight)
     this.context?.scale(density, density)
     this.texture = new CanvasTexture(canvas)
     this.texture.colorSpace = SRGBColorSpace
@@ -60,6 +72,17 @@ export class SetPicture {
     this.paintSwatches()
     this.paintReel()
     this.paintFilm()
+  }
+
+  /** @returns the places of the papers in this picture */
+  private paintGuest(guest: TextSheet | null, places: readonly GuestPlace[], top: number): PictureRect[] {
+    const { context } = this
+    if (!guest || !context) return []
+    const { width, height } = context.canvas
+    return places.map(({ from, to, paper }) => {
+      context.drawImage(guest.canvas, from.x, from.y, from.width, from.height, to.x, top + to.y, from.width, from.height)
+      return [(to.x + paper.x) / width, 1 - (top + to.y + paper.y + paper.height) / height, paper.width / width, paper.height / height]
+    })
   }
 
   private rectOf(x: number, y: number, width: number, height: number): PictureRect {

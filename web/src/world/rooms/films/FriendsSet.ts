@@ -4,6 +4,7 @@ import { prefersReducedMotion } from '../../../design/reducedMotion.ts'
 import { playSound } from '../../../sound/player.ts'
 import { createSolidMaterial } from '../../materials/solidMaterial.ts'
 import { withPlainShadow } from '../../objects/plainShadow.ts'
+import type { WordHost } from '../../objects/DeskBell.ts'
 import type { Body, BodyParts, Hotspot } from '../../objects/RoomObject.ts'
 import type { Point } from '../../papers/cutOut.ts'
 import { SOLID } from '../../solidMarks.ts'
@@ -11,7 +12,7 @@ import { SoftSpring, Spring, type Motor } from '../../springs.ts'
 import { startFor } from '../../friends/rackPlan.ts'
 import { CARTRIDGE, FRONT_Z, LANE_Z, PLACES, placeX, RACK, SET, SLOT } from './friendsSetPlan.ts'
 import { buildDrawnFilm, FILM_LENGTH, FilmWay, firstPull } from './drawnFilm.ts'
-import { buildCartridge, buildGlass, buildKnob, buildLeafletTip, buildMetal, buildPrinted, buildReel, buildWood, KNOB, LEAFLET_TIP, MOUTH_Y, REEL, WHEEL } from './friendsSetForms.ts'
+import { buildCartridge, buildGlass, buildKnob, buildLeafletTip, buildMetal, buildPrinted, buildReel, buildWood, KNOB, LAMP_POINT, LEAFLET_TIP, MOUTH_Y, REEL, WHEEL } from './friendsSetForms.ts'
 import { planBlankWay, planHandWay, planPushWay, sideCorners, type HandPoint, type TurningWay } from './handWay.ts'
 import { nearOf, paintOf } from './paints.ts'
 import { PartsMesh } from './PartsMesh.ts'
@@ -96,7 +97,7 @@ interface Out {
 }
 
 /** The television set for friends and the rack with a cartridge for each of them. */
-export class FriendsSet implements Body {
+export class FriendsSet implements Body, WordHost {
   readonly group = new Group()
   readonly hotspot: Hotspot
   onMove: () => void = () => undefined
@@ -115,6 +116,8 @@ export class FriendsSet implements Body {
   private readonly peeks = Array.from({ length: BODIES }, () => new Spring(0, 0.01, tokens['motion.follow']))
   private picture: SetPicture | null = null
   private density = 0
+  /** The words of the telephone are in the print of the set. */
+  private guest: Parameters<WordHost['hostWords']> | null = null
   private readonly row = new FriendsRow(this.loop)
   /** The reader wants a cartridge while the row still moves. */
   private later: { id: string; run: () => void } | null = null
@@ -149,9 +152,12 @@ export class FriendsSet implements Body {
   private readonly spring = new Spring(0, 0.01, tokens['motion.catch'])
   private readonly turn = new Spring(0, 0.002, tokens['motion.settle'])
   private reel = { angle: 0, speed: 0, isOn: false }
-  private readonly tube = new TubePicture()
+  /** The picture of the tube is there only while the tube shows something. The dark glass has two colors of the print. */
+  private tube: TubePicture | null = null
+  private readonly glassForm = buildGlass()
+  private readonly litGlass = Array.from(this.glassForm.getAttribute('uv').array)
   private readonly tubeLight = { uNight: { value: 0 }, uNightPage: { value: new Color(TUBE_LIGHT, TUBE_LIGHT, TUBE_LIGHT) }, uDayPage: { value: 0 }, uOwnLight: { value: 0 } }
-  private readonly glass = createSolidMaterial({ color: 'white', map: this.tube.texture, roughness: 0.14, metalness: 0.1 }, { isMetal: true, isTinted: false, night: this.tubeLight })
+  private readonly glass = createSolidMaterial({ color: 'white', map: new Texture(), roughness: 0.14, metalness: 0.1 }, { isMetal: true, isTinted: false, night: this.tubeLight })
   private tubeShow: { show: TubeShow; seconds: number; words: string; before: 'line' | 'room' | 'snow'; onEnd: (() => void) | null } = { show: 'dark', seconds: 0, words: '', before: 'line', onEnd: null }
   private readonly listeners = new Set<SetListener>()
   /** The row got a list already, so the reader can have seen it without friends. */
@@ -176,7 +182,7 @@ export class FriendsSet implements Body {
     this.knob = new Mesh(buildKnob(), paintOf(materials, 'orange'))
     this.knob.position.set(KNOB.x, KNOB.y, KNOB.z)
     const cases = new Mesh(this.printed.geometry, this.print3D)
-    this.group.add(wood, new Mesh(this.metal.geometry, materials.brass), new Mesh(buildGlass(), this.glass), cases, this.knob)
+    this.group.add(wood, new Mesh(this.metal.geometry, materials.brass), new Mesh(this.glassForm, this.glass), cases, this.knob)
     this.group.traverse((object) => {
       object.receiveShadow = true
       object.userData[SOLID] = true
@@ -572,7 +578,8 @@ export class FriendsSet implements Body {
     const isMoving = now.seconds < end
     now.seconds = prefersReducedMotion() ? end : Math.min(end, now.seconds + seconds)
     const frame = planTube(now.show, now.seconds, now.before)
-    this.tube.paint(frame, now.words)
+    this.lightGlass(frame.picture !== 'none')
+    this.tube?.paint(frame, now.words)
     this.tubeLight.uNight.value = this.tubeLight.uOwnLight.value = frame.light
     if (now.seconds >= end && now.onEnd) {
       const { onEnd } = now
@@ -582,20 +589,54 @@ export class FriendsSet implements Body {
     return isMoving && now.seconds < end
   }
 
+  private lightGlass(isLit: boolean) {
+    if (isLit === (this.tube !== null)) return
+    this.tube?.dispose()
+    this.tube = isLit ? new TubePicture() : null
+    if (this.tube) {
+      this.glass.map = this.tube.texture
+      this.glassForm.getAttribute('uv').array.set(this.litGlass)
+      this.glassForm.getAttribute('uv').needsUpdate = true
+    } else this.darkenGlass()
+  }
+
+  private darkenGlass() {
+    const { picture, litGlass, glassForm } = this
+    if (!picture) return
+    this.glass.map = picture.texture
+    const uv = glassForm.getAttribute('uv')
+    const [glass, lamp] = [picture.swatchRect('glass'), picture.swatchRect('lampOff')]
+    for (let at = 0; at < uv.count; at++) {
+      const [left, bottom] = litGlass[at * 2] === LAMP_POINT.x && litGlass[at * 2 + 1] === LAMP_POINT.y ? lamp : glass
+      uv.setXY(at, left, bottom)
+    }
+    uv.needsUpdate = true
+  }
+
   private bodyAt(place: number): number {
     if (place === 0) return YOU
     if (place === PLACES - 1) return NEW
     return this.loop.bodies().findIndex(({ friend, isAway }) => !isAway && friend === this.loop.start + place - 1) + 1
   }
 
+  readonly hostWords: WordHost['hostWords'] = (...guest) => {
+    this.guest = guest
+    if (this.density > 0) this.paintPrint()
+  }
+
   print(density: number) {
     if (this.density === density && this.picture) return
     this.density = density
+    this.paintPrint()
+  }
+
+  private paintPrint() {
     this.picture?.dispose()
-    this.picture = new SetPicture(BODIES, density * SHARPNESS)
+    this.picture = new SetPicture(BODIES, this.density * SHARPNESS, this.guest?.[0] ?? null)
     this.written.fill('')
     this.dressed.fill('')
     this.print3D.map = this.picture.texture
+    if (!this.tube) this.darkenGlass()
     const { picture, printed } = this
     printed.dress(FILM_PART, 'drawn', picture.filmRect)
     printed.dress(TIP_PART, 'leaflet', picture.swatchRect('paper'))
@@ -605,6 +646,7 @@ export class FriendsSet implements Body {
     printed.dress(REEL_PART, 'reel', picture.reelRect)
     this.writePlates()
     this.show()
+    this.guest?.[1](picture.texture, picture.guestRects)
   }
 
   private writePlates() {
@@ -797,7 +839,7 @@ export class FriendsSet implements Body {
   dispose() {
     this.motor.stop(this.step)
     this.picture?.dispose()
-    this.tube.dispose()
+    this.tube?.dispose()
     this.glass.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
