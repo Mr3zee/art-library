@@ -13,6 +13,7 @@ import { keeperStops, keyAway } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
 import type { KeyTag } from './keyTag.ts'
 import type { LedgerHandle } from './papers/LedgerPages.tsx'
+import { useSignalBox } from './box/useSignalBox.ts'
 import { useLedger } from './useLedger.ts'
 import { useLibraryCard } from './useLibraryCard.ts'
 import { useNewReaders } from './useNewReaders.ts'
@@ -22,7 +23,7 @@ export interface KeeperControls {
   items: RoomItem[]
   /** A key of the keyboard at the keeper's side. Returns `true` when the key did something */
   press: (key: string) => boolean
-  /** The ledger is in front of the reader. */
+  /** The ledger or the signal box is in front of the reader. */
   isReading: boolean
   /** The words of the open ledger, and the slip when it doesn't open. */
   pages: ReactNode
@@ -78,6 +79,7 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
 
   const card = useLibraryCard({ isAtKeeper, giveBack })
   const facts = sign.view.card ?? null
+  const box = useSignalBox({ isAtKeeper, giveBack })
 
   const { width, height } = framing
   useLayoutEffect(() => {
@@ -96,25 +98,36 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
   useLayoutEffect(() => {
     side?.writeCard(facts)
   }, [side, facts])
+  useLayoutEffect(() => {
+    if (module && (box.view.isLoaded || box.isCovered)) side?.showBox(module.lookOfBox(box))
+  }, [module, side, box])
+  /** The signal box is at its place in front of the reader. */
+  const [isBoxStill, setIsBoxStill] = useState(false)
+  if (isBoxStill && !box.isNear) setIsBoxStill(false)
+  useLayoutEffect(() => {
+    side?.setNear(box.isNear, () => { setIsBoxStill(true) })
+  }, [side, box.isNear])
   // The script didn't load. The next look at the desk tries it again.
   useEffect(() => {
     if (isKeeper && view === 'desk' && keeperScript.read().phase === 'failed') keeperScript.load()
   }, [isKeeper, view])
 
   return {
-    items: module?.describeKeeper(side, desk, tag, ledger, sign, card) ?? [],
-    isReading: ledger.isOpen,
+    items: module?.describeKeeper(side, desk, tag, ledger, sign, card, box) ?? [],
+    isReading: ledger.isOpen || box.isNear,
     pages: module && isInRoom ? (
       <>
         {ledger.isThere && <module.LedgerPages ref={pages} engine={engine} side={side} ledger={ledger} screen={screen} announce={announce} />}
         <module.LedgerSlip engine={engine} side={side} isOpen={ledger.hasSlip} screen={screen} onAgain={ledger.open} onLeave={ledger.close} />
+        <module.SignalBoxFace engine={engine} side={side} box={box} isStill={isBoxStill} screen={screen} announce={announce} />
         <module.NewReadersSlip engine={engine} side={side} sign={sign} screen={screen} />
         {facts && card.isThere && <module.LibraryCardInHand engine={engine} side={side} state={card} card={facts} screen={screen} announce={announce} />}
       </>
     ) : null,
-    close: () => (pages.current?.putBack() ?? false) || ledger.close() || card.close() || sign.goBack(),
+    close: () => (pages.current?.putBack() ?? false) || ledger.close() || box.close() || card.close() || sign.goBack(),
     press: (key) => {
       if (ledger.isThere) return pages.current?.press(key) ?? false
+      if (box.isNear) return false
       if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false
       return side?.goBy(key === 'ArrowRight' ? 1 : -1) ?? false
     },

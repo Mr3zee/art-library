@@ -1,4 +1,4 @@
-import { addInvites, addLongNames, createInMemoryGateway, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { addInvites, addLongNames, createInMemoryGateway, failContact, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { bringLetters, watchWriting } from './design/letters.ts'
 import { takeLinkFromAddress } from './passwordLink.ts'
@@ -83,6 +83,7 @@ function createDemoGateway(): Gateway {
   const forWhom = address.get('newPassword')
   if (forWhom !== null) takeLinkFromAddress({ pathname: '/password', search: '', hash: makePasswordLink(demo, forWhom) }, { replaceState: () => undefined })
   if (address.has('readersFail')) failReaders(demo, true)
+  if (address.has('contactFails')) failContact(demo, true)
   return demo
 }
 

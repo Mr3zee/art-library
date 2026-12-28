@@ -19,9 +19,9 @@ You can visit a friend and read the cards of their books. You can't take a copy 
 
 ## Care for the library, in the room
 
-The administrator has the [brass key](run/accounts.md#the-keepers-side-of-the-desk) and the way to the keeper's side of the desk. The [ledger](run/accounts.md#the-ledger-with-all-readers) there shows all readers, and you turn accounts off, delete them, or make a link for a new password there. The sign "New readers" [decides who can register](run/accounts.md#change-who-can-register). These tasks get their objects too:
+The administrator has the [brass key](run/accounts.md#the-keepers-side-of-the-desk) and the way to the keeper's side of the desk. The [ledger](run/accounts.md#the-ledger-with-all-readers) there shows all readers, and you turn accounts off, delete them, or make a link for a new password there. The sign "New readers" [decides who can register](run/accounts.md#change-who-can-register), and the [signal box](run/accounts.md#the-signal-box) decides which other libraries reach yours. These tasks get their objects too:
 
-- The contact with other libraries, and its test
+- The list of the libraries that you allow or block
 - The key of the library
 
 Until then, these tasks need [a terminal](run/accounts.md#accounts-in-the-terminal).

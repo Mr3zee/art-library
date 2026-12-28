@@ -77,6 +77,8 @@ type Project = (x: number, y: number, z: number) => { x: number; y: number; scal
 export interface DeskGuest {
   /** It comes or goes, or it waits to do that. No card comes up then. */
   readonly holdsCards: boolean
+  /** The reader leans over the desk to a thing on it, so the desk isn't at its usual place. @param usual the place of the desk top without that */
+  lean?: (usual: Readonly<Vector3>) => Vector3 | null
   /** It is ready for a walk along the desk. */
   readonly canWalk: boolean
   readonly isMoving: boolean
@@ -106,6 +108,8 @@ export class DeskObject implements Body {
   private readonly guests = new Set<DeskGuest>()
   private nearLamp = 0
   private standing: DeskPlan['standing'] = [DESK.standing]
+  /** Where the engine puts the desk top. */
+  private readonly base = new Vector3()
   /** The back edge of the desk on the window, or `null` while the desk is below it. */
   edge: number | null = null
   /** Everything except the light: a scene with another number of lights would compile its materials again. */
@@ -321,8 +325,8 @@ export class DeskObject implements Body {
    * @param isAway the camera isn't at a usual place, so the desk isn't in front of it
    */
   place(x: number, y: number, z: number, isAway: boolean) {
-    this.group.position.set(x - this.walk.x, y, z)
-    this.group.updateMatrixWorld()
+    this.base.set(x, y, z)
+    this.seat()
     const edge = this.project(x, y, z + DESK.back).y
     // The things on the desk top come into the view before its back edge.
     const isInView = !isAway && Math.min(edge, ...this.standing.map((thing) => this.project(x, y + thing.height, z + thing.z).y)) < window.innerHeight
@@ -332,6 +336,17 @@ export class DeskObject implements Body {
     // The light of the desk reaches only the desk. It is on before the first part of the desk comes into the view, so nothing on the desk starts gray.
     this.lightUp()
     this.report()
+  }
+
+  private seat() {
+    const { x, y, z } = this.base
+    const { position } = this.group
+    position.set(x - this.walk.x, y, z)
+    for (const guest of this.guests) {
+      const place = guest.lean?.(position)
+      if (place) position.copy(place)
+    }
+    this.group.updateMatrixWorld()
   }
 
   private lightUp() {
@@ -466,6 +481,7 @@ export class DeskObject implements Body {
   }
 
   private apply() {
+    this.seat()
     this.cards.apply()
     for (const guest of this.guests) guest.show()
     this.rail.apply()

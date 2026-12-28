@@ -28,6 +28,7 @@ internal class MemoryFederationAdminApi(
     private val friends: MemoryFriends,
     private val call: MemoryCalls,
     private val selfTestOutcome: SelfTestOutcome? = null,
+    private val isFailing: () -> Boolean = { false },
 ) : FederationAdminApi {
     private var savedKeyId: String? = null
 
@@ -38,6 +39,7 @@ internal class MemoryFederationAdminApi(
         if (state.session().account.role != AccountRole.ADMINISTRATOR) {
             fail(403, ApiErrorCode.FORBIDDEN, "Only an administrator can change the contact with other instances.")
         }
+        if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The contact service doesn't answer.")
         friends.update()
         action()
     }

@@ -35,7 +35,7 @@ A brass key hangs beside your reader's card, on a small board with a paper tag. 
 
 In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
 
-The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). Behind it at the left hangs the sign "New readers", see [Change who can register](#change-who-can-register). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
+The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). Behind it at the left hangs the sign "New readers", see [Change who can register](#change-who-can-register). Behind the ledger stands the [signal box](#the-signal-box). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
 
 | Tag | What to do |
 |---|---|
@@ -53,6 +53,25 @@ A printed card stands behind the sign "New readers". It shows the name of your l
 - a problem with your [reverse proxy](proxies.md), if there is one
 
 **Copy** copies the end of the address. **Put back** and Escape put the card back.
+
+### The signal box
+
+The box "Other libraries" behind the ledger decides which other libraries can reach yours, and it tests the connection. Press it to come near.
+
+| Position of the lever | Who can send friend requests |
+|---|---|
+| None | No other library. Your readers can still be friends with each other. |
+| Listed | Only the libraries on your list |
+| All | The readers of each other library, except for the ones on your block list |
+
+1. Press a position. The guard opens, and a slip says what the position means.
+2. Press **Move the lever**. "Leave it" and Escape take the lever back.
+
+The crank tests the connection. This can take 30 seconds. Ten lamps show the results: green is good, yellow is worth a look, and red is a fault. A dark lamp with the word "Not seen" had no test. Then the box prints a strip. Press its end to read what to do. The strip also has a command for a computer in another network.
+
+- The box forgets the results when you close the page or move the lever.
+- Without a domain, a pin locks the lever. The tag says "No address yet". See [Your own server](server.md).
+- A cloth over the box means that the contact service doesn't answer. Look at the [log](troubleshooting.md).
 
 ### The ledger with all readers
 

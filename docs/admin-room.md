@@ -292,6 +292,12 @@ strip. It says "Open invite", its last day, and who made it. It never has the co
 A wooden box with a front of brass, as in a railway station. From the left: the lever, ten lamps in two rows, and the crank. At its lower edge is a slot for a
 paper strip.
 
+- The closed ledger lies in front of the box and hides everything below 87 mm. So the box stands on a base of oak, and its brass face is above the ledger. The box
+  is 256 mm wide, 214 mm high, and 84 mm deep (`boxPlan.ts`).
+- The words on the face are too small to read from the desk. A press on the box brings the desk to the reader until the box fills the window. The words have at least
+  12 pixels then, also in a window of 667×375. Escape and a press into the room beside the box bring the desk back.
+- The box is four draw calls: the face, the brass that moves, the lenses, and the papers. Its wood and its brass that never move are in the meshes of the ledger's stand.
+
 **The lever** has three positions, engraved on the brass:
 
 | Position | Mode | Words after the first motion |
@@ -300,7 +306,7 @@ paper strip.
 | "Listed" | `ALLOWLIST` | "Only the libraries on your list reach this one. Friendships with all others pause." With an empty list: "Your list is empty, so no library reaches this one." |
 | "All" | `OPEN` | "The readers of each other library can send friend requests. The libraries on your block list can't." |
 
-1. First motion: a press on a position, or a pull at the lever, opens the brass guard over the lever. A paper tag slides down with the words. The lever stands between two positions.
+1. First motion: a press on a position, or a pull at the lever, opens the brass guard over the lever. A paper slip beside the lever has the words: a tag on the box has no space for them. The lever stands between two positions.
 2. Second motion: the lever goes to its new position with a clack, and the guard closes. The call is `setMode`. The lever moves after the answer.
 3. Escape: the lever goes back, and the guard closes.
 
@@ -319,6 +325,8 @@ paper strip.
 | "CAA record" | `CAA_RECORD` |
 | "Web app" | `WEB_APP_PRIVATE` |
 
+A flap is a small paper in a window below its lamp. It falls down with the result.
+
 | Outcome | Lens | Second sign, for people who don't see the color |
 |---|---|---|
 | No test since the page opened | Dark | The empty holder |
@@ -327,18 +335,19 @@ paper strip.
 | `FAILED` | Red light | A square flap: "Fault" |
 | `NOT_CHECKED` | Dark | A paper flap: "Not seen" |
 | `PRIVATE_ADDRESS` | Dark | A paper flap: "Only inside" |
-| `UNKNOWN`, or a check that the app doesn't know | Dark | A paper flap: "Update the app". An unknown check has only a line on the strip. |
+| `UNKNOWN`, or a check that the app doesn't know | Dark | A paper flap: "Update". An unknown check has only a line on the strip. |
 
 **The test:**
 
 1. The reader turns the crank. The flaps fall back, and all lamps go dark.
-2. A small brass wheel turns while the server works. It is the only thing that moves. After 10 seconds, the slot shows "The box asks from the outside. This can take 30 seconds."
-3. With the answer, the lamps light up from the left to the right, 120 ms apart. This order is a motion and not a progress, so nothing says "step 3 of 10".
+2. A small brass wheel turns while the server works. It is the only thing that moves. After 10 seconds, a strip comes out of the slot:
+   "Up to 30 seconds".
+3. With the answer, and after the crank stops, the lamps light up from the left to the right, 120 ms apart. This order is a motion and not a progress, so nothing says "step 3 of 10".
 4. The box prints a strip. It has the mode in its first line, and one entry for each lamp that isn't green: the name, what it means, and what to do. The last
    entry has `outsideCommand` with "Copy". The strip comes in front of the reader with a press.
 
 - One test is one motion. It destroys nothing.
-- `TOO_MANY_REQUESTS`: the crank doesn't turn. "The box needs a rest. Try again in 10 minutes."
+- `TOO_MANY_REQUESTS`: the slip says "The box needs a rest. Try again in 10 minutes." The crank turns first, because only the server knows the limit.
 - The results stay until the page closes. The server doesn't keep them. After a change of the mode, all lamps go dark, because the old results aren't true any more.
 - In the mode `OFF`, the lamp "Document" shows "Not seen" (`MODE_OFF`). The strip says: "Move the lever, then test again."
 - In the mode `OFF`, "Signed call" can be green. So the strip always starts with the mode: "The lever is at None. No library reaches this one, also with green lamps."
@@ -356,7 +365,8 @@ paper strip.
 - A new block says before the push: "Friendships with this library pause, and none ends." It is reversible, so it takes one motion.
 - The column "allowed" has the note "Only with the lever at Listed".
 
-**No domain.** The lever is locked with a pin and a tag: "This library has no address of its own. Set FEDERATION_DOMAIN on the server. The guide is Run an instance." The crank
+**No domain.** A pin locks the guard of the lever, and a small tag on its ring says "No address yet". A press on the lever or on the crank brings the slip with all words:
+"This library has no address of its own, so no other library can reach it. To change that, set FEDERATION_DOMAIN on the server. The guide is Run an instance." The crank
 doesn't turn. This is the state of each instance today that stays at home (P-120), so it must look calm and not broken.
 
 **The order for a new domain.** A card hangs on the box until all four lines have their tick:
@@ -430,7 +440,7 @@ behind the sign, and then over the ledger. It has two words, "Copy" for the addr
 | Case | What the reader sees |
 |---|---|
 | `getAccounts` of the accounts fails | The ledger stays closed. A paper on it: "The ledger doesn't open at the moment. Try again later." |
-| `federation` isn't available (503) | The signal box and the cabinet are covered with a cloth: "The contact service doesn't answer." The ledger works, without the tick boxes. |
+| `federation` isn't available (503) | The signal box and the cabinet are covered with a cloth. A paper is pinned on it: "The contact service doesn't answer." From near, a slip has "Try again", and the cloth goes up with the first answer. The ledger works, without the tick boxes. |
 | 403 `FORBIDDEN` for any call | The role changed. The keeper's side drops its data, and the desk slides back. The key is gone. |
 | 401, the end of the session | The same way back, then the front desk for the sign-in, as today |
 | A sign-out | The key and the keeper's side are gone before the blank card comes. The next reader of this computer sees an empty desk. |
@@ -448,7 +458,8 @@ contrast of at least 4.5. The engraved words on the brass use the ink of the pla
 | Strip | Enter for each word. The name of the button starts with the word: "Delete: all books of ann are gone for good". | A group with the buttons. After the first motion, the text is announced, and the focus goes to the second button. |
 | Lever | A slider with three values. An arrow key moves it to "between", and Enter confirms. | `role="slider"`, "None", then "Listed, not confirmed yet. Enter confirms." |
 | Crank | Enter | Button "Test the connection", and a status: "9 good, 1 to look at" |
-| Lamps | Not in the tab order | A list: "Certificate: good" |
+| Signal box | Enter comes near, and Escape goes back. | Button "Signal box “Other libraries”", then a group "Other libraries" |
+| Lamps | Not in the tab order | A list: "Certificate: Good" |
 | Key cabinet | Enter on each hook | Buttons with the state and the key ID |
 | Card of the library | Enter takes it, and Escape puts it back. | Button "Take the card of the library “Home”", then a group with the lines and two buttons |
 | Sign | Enter on one half, then Enter on "Turn the sign". Escape turns it back. | Two buttons: "New readers: with an invite. Turn the sign to “New readers: nobody now”". The slip is a group with its words and two buttons. |

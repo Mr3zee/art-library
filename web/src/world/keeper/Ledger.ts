@@ -25,6 +25,8 @@ import { poseInHand, poseOnStand, poseOnWay, type RoomView } from './ledgerWay.t
 import { buildBlanks, buildRack, buildRackShade, buildStampFoot, buildWaxStick, RACK } from './rackForm.ts'
 import { buildCardBlock, LIBRARY_CARD } from './libraryCardForm.ts'
 import { buildSignArm, buildSignShade, SIGN } from './signForm.ts'
+import { buildBoxBrass, buildBoxShade, buildBoxWood } from './box/boxForm.ts'
+import { BOX } from './box/boxPlan.ts'
 import { buildLedgerFace, buildLedgerWax, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
 import { Letters } from './papers/Letters.ts'
 import { ledgerTitle } from './words.ts'
@@ -133,11 +135,11 @@ export class Ledger {
     this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper, wax: this.waxInHand })
     this.title = new Mesh(new BufferGeometry(), this.paper)
     this.bound.cover.add(this.title)
-    const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack(), undefined, buildCardBlock()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot(), buildSignArm()), deskBrass)]
+    const [stand, holder] = [new Mesh(together({ 'ledger stand': buildStand(), 'envelope rack': buildRack(), 'card block': buildCardBlock(), 'signal box': buildBoxWood() }), deskWood), new Mesh(together({ 'ledger stand': buildHolder().applyMatrix4(HOLDER), 'envelope rack': buildStampFoot(), 'sign arm': buildSignArm(), 'signal box': buildBoxBrass() }), deskBrass)]
     const stick = new Mesh(buildWaxStick().applyMatrix4(BESIDE), this.wax)
     const solids = [stand, holder, this.cover, this.together, this.apart.book, this.apart.slip, stick]
     for (const mesh of solids) mesh.userData[SOLID] = true
-    this.meshes = [...solids, new Mesh(withRack(buildStandShade(), buildRackShade(), buildSignShade()), footShade)]
+    this.meshes = [...solids, new Mesh(together({ 'ledger stand': buildStandShade(), 'envelope rack': buildRackShade(), 'sign arm': buildSignShade(), 'signal box': buildBoxShade() }), footShade)]
     this.book.add(this.cover, this.apart.book, this.bound.group)
     this.group.add(...this.meshes.filter((mesh) => mesh.parent === null), this.book)
     this.group.position.set(STAND.x, 0, STAND.front)
@@ -338,7 +340,7 @@ export class Ledger {
     const ofBook = joinGeometries([this.block, onBook])
     onBook.dispose()
     const ofStand = withPicture(paperInFrame(slip.width, slip.height), this.sheet.rectOf(1)).applyMatrix4(HOLDER).translate(0, 0, 0.8)
-    const onDesk = withRack(ofStand, buildBlanks())
+    const onDesk = together({ 'ledger stand': ofStand, 'envelope rack': buildBlanks() })
     for (const part of parts) part.dispose()
     const onStand = ofBook.clone().applyMatrix4(inBook(0, 0, 0))
     for (const [mesh, geometry] of [[this.together, joinGeometries([onStand, onDesk])], [this.apart.book, ofBook], [this.apart.slip, onDesk], [this.title, title]] as const) {
@@ -370,16 +372,21 @@ const HOLDER = at(0, LIP.middle, LIP.face)
 /** The place of the rack with the blank envelopes, as the stand sees it. */
 const BESIDE = at(RACK.x - STAND.x, 0, RACK.front - STAND.front)
 
-/** The place of the sign "New readers", as the stand sees it. */
-const BEHIND = at(SIGN.x - STAND.x, 0, SIGN.z - STAND.front)
+/** The places of the things that share the meshes of the stand, as the stand sees them. */
+const PLACES = {
+  'ledger stand': at(0, 0, 0),
+  'envelope rack': BESIDE,
+  'sign arm': at(SIGN.x - STAND.x, 0, SIGN.z - STAND.front),
+  'card block': at(LIBRARY_CARD.x - STAND.x, 0, LIBRARY_CARD.z - STAND.front),
+  'signal box': at(BOX.x - STAND.x, 0, BOX.z - STAND.front),
+} as const
+type Fixed = keyof typeof PLACES
 
-/** The place of the card of the library, as the stand sees it. */
-const AT_CARD = at(LIBRARY_CARD.x - STAND.x, 0, LIBRARY_CARD.z - STAND.front)
-
-/** The rack with its things, the arm of the sign, and the block of the card share the meshes of the stand, so they need no drawings of their own. This disposes all parts. */
-function withRack(ofStand: BufferGeometry, ofRack: BufferGeometry, ofSign?: BufferGeometry, ofCard?: BufferGeometry): BufferGeometry {
-  const whole = joinNamed([{ name: 'ledger stand', geometry: ofStand }, { name: 'envelope rack', geometry: ofRack.applyMatrix4(BESIDE) }, ...(ofSign ? [{ name: 'sign arm', geometry: ofSign.applyMatrix4(BEHIND) }] : []), ...(ofCard ? [{ name: 'card block', geometry: ofCard.applyMatrix4(AT_CARD) }] : [])])
-  for (const part of [ofStand, ofRack, ofSign, ofCard]) part?.dispose()
+/** The things of one material that never move are one mesh, so they need no drawings of their own. This moves all parts to their places and disposes them. */
+function together(things: Partial<Record<Fixed, BufferGeometry>>): BufferGeometry {
+  const parts = (Object.entries(things) as [Fixed, BufferGeometry][]).map(([name, geometry]) => ({ name, geometry: geometry.applyMatrix4(PLACES[name]) }))
+  const whole = joinNamed(parts)
+  for (const { geometry } of parts) geometry.dispose()
   return whole
 }
 

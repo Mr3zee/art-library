@@ -104,7 +104,9 @@ The start with a domain made the key of your instance. Without this key, each fr
 
 ## 6. Test the connection
 
-The web app has no page for this yet. [Sign in with the terminal](accounts.md#accounts-in-the-terminal) first, and then run:
+Use the [signal box](accounts.md#the-signal-box) in the room: turn its crank, and read its strip.
+
+The terminal can do the same. [Sign in there](accounts.md#accounts-in-the-terminal) first, and then run:
 
 ```sh
 curl --silent --cookie "$cookies" --request POST $api/admin/federation/self-test | jq
@@ -116,7 +118,7 @@ A test from inside can't prove that the internet reaches you. The answer has a c
 
 ## 7. Turn on the contact
 
-Until now, no other instance gets an answer. First confirm that you have the backup of the key. Then select a [mode](modes.md#internet):
+Until now, no other instance gets an answer. First confirm that you have the backup of the key. Then select a [mode](modes.md#internet). The lever of the signal box selects the mode too.
 
 ```sh
 key=$(curl --silent --cookie "$cookies" $api/admin/federation | jq --raw-output .key.id)

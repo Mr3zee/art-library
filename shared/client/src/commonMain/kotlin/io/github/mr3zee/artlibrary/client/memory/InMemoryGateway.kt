@@ -86,7 +86,7 @@ class InMemoryGateway(
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls, openWings)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val export: ExportApi = MemoryExportApi(state, calls, sharing, ::library)
-    override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome)
+    override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome) { isContactFailing }
     private val memoryAccounts = MemoryAccountAdminApi(state, memoryFriends, calls) { isReadersFailing }
     override val accounts: AccountAdminApi = memoryAccounts
 
@@ -158,6 +158,9 @@ class InMemoryGateway(
 
     /** The list of all readers for the administrator fails with the HTTP status 503. For tests of the UI. */
     var isReadersFailing: Boolean = false
+
+    /** The contact service doesn't answer the administrator: the calls of [federation] fail with the HTTP status 503. For tests of the UI. */
+    var isContactFailing: Boolean = false
 
     /** Open invites of this session. Each one ends an hour after the one before. For the demo and for tests of the UI. */
     fun addInvites(count: Int) {

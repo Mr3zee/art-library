@@ -1,4 +1,4 @@
-import { addElsewhere, changeAccountElsewhere, changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failReaders, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, useInvitesElsewhere, type BookView, type RatingView } from 'art-library-client'
+import { addElsewhere, changeAccountElsewhere, changeLibraryElsewhere, createFriendsViewModel, failContact, failFriends, failNextChange, failNextLookup, failReaders, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, useInvitesElsewhere, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -501,6 +501,10 @@ function createProbe(engine: Engine) {
     /** The list of all readers doesn't load for the administrator, or it loads again. */
     failReaders(isFailing: boolean) {
       failReaders(gateway, isFailing)
+    },
+    /** The contact service doesn't answer the administrator, or it answers again. */
+    failContact(isFailing: boolean) {
+      failContact(gateway, isFailing)
     },
     /** Somebody uses each open invite. The page doesn't know it yet. */
     useInvitesElsewhere() {

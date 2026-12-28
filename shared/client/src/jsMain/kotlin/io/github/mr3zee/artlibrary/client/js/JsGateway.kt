@@ -261,6 +261,12 @@ fun failReaders(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isReadersFailing = isFailing
 }
 
+/** The contact service doesn't answer the administrator, or it answers again. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failContact(gateway: JsGateway, isFailing: Boolean) {
+    (gateway.api as? InMemoryGateway)?.isContactFailing = isFailing
+}
+
 /** Adds two readers with the longest names. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun addLongNames(gateway: JsGateway) {

@@ -4,6 +4,7 @@ import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { drawFibers } from './fibers.ts'
+import { placeInRows } from './placeInRows.ts'
 
 export interface PaperText {
   text: string
@@ -54,16 +55,12 @@ export class TextSheet {
   constructor(texts: readonly PaperText[], density: number) {
     const canvas = this.canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
-    // The papers stand in columns, because most of them have the same size.
-    const width = Math.max(1, ...texts.map((text) => Math.ceil(text.width * density) + GAP))
-    const height = Math.max(1, ...texts.map((text) => Math.ceil(text.height * density) + GAP))
-    const columns = Math.max(1, Math.min(texts.length, Math.floor(MAX_SIDE / width)))
-    const rows = Math.max(1, Math.ceil(texts.length / columns))
-    canvas.width = columns * width
-    canvas.height = Math.min(MAX_SIDE, rows * height)
+    const { places, width: across, height: down } = placeInRows(texts.map(({ width, height }) => ({ width: Math.ceil(width * density) + GAP, height: Math.ceil(height * density) + GAP })), MAX_SIDE)
+    canvas.width = Math.max(1, across)
+    canvas.height = Math.min(MAX_SIDE, Math.max(1, down))
     texts.forEach((text, index) => {
-      const x = (index % columns) * width + GAP / 2
-      const y = Math.floor(index / columns) * height + GAP / 2
+      const { left, top, width, height } = places[index] ?? { left: 0, top: 0, width: 0, height: 0 }
+      const [x, y] = [left + GAP / 2, top + GAP / 2]
       if (context) {
         context.save()
         context.translate(x, y)

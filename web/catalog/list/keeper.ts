@@ -37,6 +37,16 @@ const atSign = inTurn(atKeeper, (page) => page.waitForSelector('[data-object="ke
 /** Presses a word on the slip at the sign. */
 const onSlip = (word: string): Drive => (page) => page.click(`.sign-slip button:text-is("${word}")`)
 
+/** Near the signal box. The lever is there after the first answer of the server. */
+const nearBox = inTurn(atKeeper, pressed('keeper-signal-box'), (page) => page.waitForSelector('.signal-box[data-still="true"]'))
+/** The middle of the lever's place is "Listed". */
+const moveLever: Drive = (page) => page.click('.signal-box-lever')
+const turnCrank: Drive = (page) => page.click('.signal-box-crank')
+/** After the test, the box prints the strip. */
+const tested = inTurn(nearBox, turnCrank, (page) => page.waitForSelector('.signal-box-strip'))
+const readStrip: Drive = (page) => page.click('.signal-box-strip')
+const onBoxSlip = (word: string): Drive => (page) => page.click(`.box-slip button:text-is("${word}")`)
+
 const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
 /** A word at the foot of the pages. */
 const inFoot = (word: string): Drive => (page) => page.click(`.ledger-side:not([inert]) .ledger-foot button:text-is("${word}")`)
@@ -153,6 +163,40 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'Before "nobody now"', go: inTurn(atSign, pressed('keeper-sign-left')) },
     ],
     motions: [],
+  },
+  {
+    ...DESK, id: 'desk-signal-box', isWide: true, name: 'Signal box "Other libraries"', files: ['world/keeper/box/SignalBox.ts', 'world/keeper/box/boxForm.ts', 'world/keeper/box/boxPlan.ts', 'world/keeper/box/MovingParts.ts', 'world/keeper/box/facePicture.ts', 'world/keeper/box/lensPicture.ts', 'world/keeper/box/tongueForm.ts', 'world/keeper/box/clothForm.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.box'], fit: ['extras.keeper.box'], turn: [24, 18],
+    context: 'The desk that it stands on, with the closed ledger in front of it. Only an administrator has the box.',
+    states: [
+      { name: 'At "All", before a test', go: nearBox },
+      { name: 'Halfway to "Listed", with the open guard', go: inTurn(nearBox, moveLever) },
+      { name: 'After a test', go: tested },
+      { name: 'After a test with only faults', url: '/?domain=1&selfTest=FAILED', go: tested },
+      { name: 'Without an address: a pin locks the guard', url: '/', go: nearBox },
+      { name: "Covered, because the contact service doesn't answer", url: '/?domain=1&contactFails=1', go: atKeeper },
+    ],
+    motions: [
+      { name: 'The guard opens, and the lever goes halfway', how: 'Press "Listed" beside the lever.', before: nearBox, play: moveLever, atNight: true },
+      { name: 'The lever goes to its new position, and the guard closes', how: 'Press "Move the lever".', before: inTurn(nearBox, moveLever), play: onBoxSlip('Move the lever') },
+      { name: 'The crank turns, the lamps light up, and the strip comes out', how: 'Press the crank.', before: nearBox, play: turnCrank, atNight: true },
+      { name: 'The desk comes to the reader', how: 'Press the signal box.', before: atKeeper, play: (page) => press(page, 'keeper-signal-box'), ...ON_DESK },
+      { name: 'The desk goes back', how: 'Press the room beside the box.', before: nearBox, play: (page) => page.mouse.click(8, 8), ...ON_DESK },
+      { name: 'The cloth goes up', how: 'Press "Try again" when the service answers.', url: '/?domain=1&contactFails=1', before: inTurn(atKeeper, pressed('keeper-signal-box'), (page) => page.evaluate(() => { window.room.failContact(false) })), play: onBoxSlip('Try again') },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-signal-box-papers', isWide: true, name: 'Slip and printed strip of the signal box', files: ['world/keeper/box/BoxSlip.tsx', 'world/keeper/box/BoxStrip.tsx', 'world/keeper/box/boxPapersPlace.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.box', 'paper:.box-slip', 'paper:.box-strip'], fit: ['paper:.box-slip', 'paper:.box-strip'], papers: ['.box-slip', '.box-strip'],
+    context: 'The signal box behind them.',
+    states: [
+      { name: 'Slip before "Listed"', go: inTurn(nearBox, moveLever) },
+      { name: 'Slip without an address', url: '/', go: inTurn(nearBox, turnCrank) },
+      { name: 'Strip in the hand', go: inTurn(tested, readStrip) },
+      { name: 'Strip with ten faults', url: '/?domain=1&selfTest=FAILED', go: inTurn(tested, readStrip) },
+    ],
+    motions: [
+      { name: 'The strip comes to the reader', how: 'Press the end of the strip.', before: tested, play: readStrip, atNight: true },
+      { name: 'The strip goes back', how: 'Press "Put back".', before: inTurn(tested, readStrip), play: (page) => page.click('.box-strip button:text-is("Put back")') },
+    ],
   },
   {
     ...DESK, id: 'desk-ledger-pages', isWide: true, name: 'Pages of the open ledger with the paper strips', files: ['world/keeper/papers/LedgerPages.tsx', 'world/keeper/papers/ledgerFaces.ts'], url: '/?readers=34', ...IN_HAND,

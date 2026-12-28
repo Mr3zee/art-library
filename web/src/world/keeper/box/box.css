@@ -1,0 +1,126 @@
+/* The areas over the parts of the signal box. The 3D scene has the box. `SignalBoxFace.tsx` gives the size of a millimeter. */
+.signal-box {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.signal-box > :is(.signal-box-lever, button) {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--mm) * 2);
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* On the way to the box, its parts aren't at their places yet. */
+.signal-box[data-plain='false'][data-still='false'] > :is(.signal-box-lever, button) {
+  outline: none;
+  pointer-events: none;
+}
+
+:where(:root[data-keys]) .signal-box[data-still='true'] > :is(.signal-box-lever, button):focus {
+  outline: calc(var(--mm) * 0.6) solid var(--color-focus);
+  outline-offset: calc(var(--mm) * -0.6);
+}
+
+/* Without the 3D scene, the box is a plain sheet. */
+.signal-box[data-plain='true'] {
+  display: flex;
+  overflow: auto;
+  flex-direction: column;
+  gap: 0.6em;
+  max-width: 30em;
+  height: fit-content;
+  max-height: 100%;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 1.4em;
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: max(var(--least), 1em);
+  pointer-events: auto;
+}
+
+.signal-box[data-plain='true'] h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+}
+
+.signal-box[data-plain='true'] > :is(.signal-box-lever, button) {
+  position: static;
+  align-self: start;
+  padding: 0.3em 0.5em;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.signal-box[data-plain='true'] .signal-box-lever {
+  display: flex;
+  gap: 1em;
+}
+
+.signal-box [data-chosen='true'] {
+  font-weight: 700;
+}
+
+.box-strip-words {
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 1.1em 1.2em 0.7em;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  line-height: 1.32;
+}
+
+.box-strip-list {
+  overflow: hidden auto;
+  flex: 1;
+  min-height: 0;
+  user-select: text;
+}
+
+.box-strip-list p {
+  margin: 0 0 0.5em;
+}
+
+.box-strip-list dl {
+  margin: 0;
+}
+
+.box-strip-list dl > div {
+  margin-bottom: 0.8em;
+}
+
+.box-strip-list dt {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: calc(var(--least) / 12) solid var(--color-paper-rule);
+}
+
+.box-strip-list dd {
+  margin: 0.2em 0 0;
+}
+
+.box-strip-list code {
+  display: block;
+  color: var(--color-ink-pen);
+  font-family: var(--font-typewriter);
+  overflow-wrap: anywhere;
+}
+
+.box-strip-words .slip-actions {
+  flex: none;
+  padding-top: 0.6em;
+}

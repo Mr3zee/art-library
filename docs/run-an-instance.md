@@ -128,7 +128,10 @@ The start with a domain created the key of your instance. Without this key, each
 
 ## 6. Test the connection
 
-The web app has no page for the contact with other instances yet, so use the API. Sign in one time, and use the same file with cookies for all
+The room of the administrator has an object for this step: the signal box "Other libraries" at the keeper's side of the front desk. Press the brass key beside your
+card, press the box, and turn its crank. Its ten lamps are the checks of the table below, and its printed strip says what each lamp means that isn't green.
+
+Step 7 also needs the API, and the API can test the connection too. Sign in one time, and use the same file with cookies for all
 later commands. Everybody with this file is the administrator, so only you can read it, and step 7 deletes it. First enter the password again:
 
 ```sh
@@ -170,7 +173,7 @@ must be `OK`, except for `CAA_RECORD`. This table has the most common problems:
 
 ## 7. Turn on the contact with other instances
 
-Until now, no other instance gets an answer. First confirm the backup of the key, and then select a mode:
+Until now, no other instance gets an answer. First confirm the backup of the key, and then select a mode. The lever of the signal box selects the mode too:
 
 ```sh
 key=$(curl --cookie "$cookies" $api/admin/federation | jq --raw-output .key.id)

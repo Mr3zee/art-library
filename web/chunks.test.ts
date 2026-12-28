@@ -28,7 +28,7 @@ const FIRST: Limits = {
   /** The measures of the desk and of the figures on it. The engine, the keeper's side, and the figures of the rooms share them. */
   withoutBack: [3.3, 1.8],
   /** All texts of the app, also the ones of the film room and of the keeper's side, see D-TXT-1. */
-  texts: [87.8, 20.8],
+  texts: [94.2, 22.8],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -54,7 +54,7 @@ const LATE: Limits = {
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
   LightTable: [6.3, 2.8],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [92.6, 34],
+  keeperRoom: [131.5, 47.4],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
   figuresRoom: [30, 11.8],
 }
