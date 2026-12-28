@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -102,7 +103,7 @@ private suspend fun GatewayApi.fillBooks(png: ByteArray, withNotes: Boolean) {
     api.setOpinion(below, OpinionRequest(22, "An old opinion"))
     api.setOpinion(below, OpinionRequest(null, null, shown = api.getLibrary().items.single { it.id == below }.opinion))
     api.setOpinion(below, OpinionRequest(9, "Not for me"))
-    api.setCoverCrops(book, SetCoverCropsRequest(CoverCrop(1001, 1002, 7003), CoverCrop(1004, 1005, 2006)))
+    api.setCoverCrops(book, SetCoverCropsRequest(CoverCrops(cover, CoverCrop(1001, 1002, 7003), CoverCrop(1004, 1005, 2006))))
     sharing.setHidden(book, true)
     if (withNotes) {
         api.setPrivateNotes(book, PrivateNotesRequest("$SECRET of the book"))
@@ -133,6 +134,7 @@ private suspend fun GatewayApi.fillVideo(png: ByteArray, withNotes: Boolean) {
     api.setStatus(film, StatusRef.BuiltIn(BuiltInStatus.FINISHED))
     val copies = Copies(holdings = listOf(Holding.Video(VideoMedium.BLU_RAY), Holding.Video(VideoMedium.VHS)))
     api.setCopies(film, SetCopiesRequest(copies, shown = Copies()))
+    api.setCoverCrops(film, SetCoverCropsRequest(CoverCrops(cover, poster = CoverCrop(1007, 1008, 5009))))
 
     val seasons = listOf(Season(1, "The beginning", 12, 2002), Season(2, episodes = 14, year = 2003))
     val seriesRecord = records.createManual(ManualRecordRequest("A Series", year = 2001, details = RecordDetails.Series(listOf("A Creator"), seasons)))

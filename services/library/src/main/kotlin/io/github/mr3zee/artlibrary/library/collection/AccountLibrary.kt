@@ -25,7 +25,7 @@ import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.parseId
-import io.github.mr3zee.artlibrary.library.toCrop
+import io.github.mr3zee.artlibrary.library.toCoverCrops
 import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.uuid.Uuid
@@ -606,8 +606,7 @@ private fun ResultRow.toItem(experiences: List<Experience>, privateNotes: String
     faceOut = this[ItemTable.faceOut],
     edition = ItemTable.edition.copyOf(this),
     totalMinutes = getOrNull(ItemTable.totalMinutes),
-    standingCrop = this[ItemTable.standingCrop]?.toCrop(),
-    lyingCrop = this[ItemTable.lyingCrop]?.toCrop(),
+    coverCrops = toCoverCrops(),
     tray = this[ItemTable.tray],
 )
 

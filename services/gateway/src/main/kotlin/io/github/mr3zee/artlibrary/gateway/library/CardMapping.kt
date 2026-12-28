@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.library
 
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
@@ -20,7 +21,7 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.validateCopies
-import io.github.mr3zee.artlibrary.domain.validateCoverCrop
+import io.github.mr3zee.artlibrary.domain.validateCoverCrops
 import io.github.mr3zee.artlibrary.domain.validateGameCopy
 import io.github.mr3zee.artlibrary.domain.validatePlayMinutes
 import io.github.mr3zee.artlibrary.domain.validateReview
@@ -30,6 +31,7 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.Copies as ProtoCopies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop as ProtoCoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops as ProtoCoverCrops
 import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
 import io.github.mr3zee.artlibrary.library.v1.GameCopy as ProtoGameCopy
 import io.github.mr3zee.artlibrary.library.v1.Holding as ProtoHolding
@@ -74,7 +76,14 @@ internal fun ProtoGameCopy.toApi() = GameCopy(
     if (presence.hasStore) GameStore.valueOf(store) else null,
 )
 
-internal fun ProtoCoverCrop.toApi() = CoverCrop(left, top, height)
+internal fun ProtoCoverCrops.toApi() = CoverCrops(
+    coverKey,
+    standing = if (presence.hasStanding) standing.toApi() else null,
+    lying = if (presence.hasLying) lying.toApi() else null,
+    poster = if (presence.hasPoster) poster.toApi() else null,
+)
+
+private fun ProtoCoverCrop.toApi() = CoverCrop(left, top, height)
 
 internal fun ProtoVenue.toApi(): Venue = when (this) {
     ProtoVenue.CINEMA -> Venue.CINEMA
@@ -136,14 +145,21 @@ internal fun Copies.toUncheckedProto(): ProtoCopies {
 /** Checks and normalizes the copy. */
 internal fun GameCopy.toProto(): ProtoGameCopy = validateGameCopy(toDomain()).orBadRequest().toApi().toUncheckedProto()
 
-/** Checks the crop. */
-internal fun CoverCrop.toProto(): ProtoCoverCrop {
-    val crop = validateCoverCrop(toDomain()).orBadRequest()
-    return ProtoCoverCrop {
-        left = crop.left
-        top = crop.top
-        height = crop.height
+/** Checks the parts. */
+internal fun CoverCrops.toProto(): ProtoCoverCrops {
+    val crops = validateCoverCrops(toDomain()).orBadRequest().toApi()
+    return ProtoCoverCrops {
+        coverKey = crops.coverKey
+        crops.standing?.let { standing = it.toUncheckedProto() }
+        crops.lying?.let { lying = it.toUncheckedProto() }
+        crops.poster?.let { poster = it.toUncheckedProto() }
     }
+}
+
+private fun CoverCrop.toUncheckedProto() = ProtoCoverCrop {
+    left = this@toUncheckedProto.left
+    top = this@toUncheckedProto.top
+    height = this@toUncheckedProto.height
 }
 
 private fun Holding.toProto() = ProtoHolding {

@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.Copies
 import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.GameEdition
@@ -53,6 +54,7 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatu
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Copies as ProtoCopies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop as ProtoCoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops as ProtoCoverCrops
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
@@ -232,7 +234,14 @@ internal fun ProtoGameCopy.toCore() = GameCopy(
 
 private fun <T : Enum<T>> List<T>.named(name: String): T? = find { it.name == name }
 
-internal fun ProtoCoverCrop.toCore() = CoverCrop(left = left, top = top, height = height)
+internal fun ProtoCoverCrops.toCore() = CoverCrops(
+    coverKey,
+    standing = if (presence.hasStanding) standing.toCore() else null,
+    lying = if (presence.hasLying) lying.toCore() else null,
+    poster = if (presence.hasPoster) poster.toCore() else null,
+)
+
+private fun ProtoCoverCrop.toCore() = CoverCrop(left = left, top = top, height = height)
 
 internal fun ProtoOpinion.toCore() = OpinionValues(
     ratingQuarters = if (presence.hasRatingQuarters) ratingQuarters else null,
@@ -324,8 +333,7 @@ internal fun Item.toProto() = ProtoItem {
     holdings = item.holdings.map { it.toProto() }
     seasons = item.seasons.map { it.toProto() }
     item.totalMinutes?.let { totalMinutes = it }
-    item.standingCrop?.let { standingCrop = it.toProto() }
-    item.lyingCrop?.let { lyingCrop = it.toProto() }
+    item.coverCrops?.let { coverCrops = it.toProto() }
 }
 
 private fun SeasonProgress.toProto() = ProtoSeasonProgress {
@@ -364,7 +372,15 @@ internal fun GameCopy.toProto() = ProtoGameCopy {
     }
 }
 
-internal fun CoverCrop.toProto() = ProtoCoverCrop {
+internal fun CoverCrops.toProto() = ProtoCoverCrops {
+    val crops = this@toProto
+    coverKey = crops.coverKey
+    crops.standing?.let { standing = it.toProto() }
+    crops.lying?.let { lying = it.toProto() }
+    crops.poster?.let { poster = it.toProto() }
+}
+
+private fun CoverCrop.toProto() = ProtoCoverCrop {
     left = this@toProto.left
     top = this@toProto.top
     height = this@toProto.height

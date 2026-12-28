@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
@@ -688,8 +689,6 @@ abstract class VisitApiSuite : FriendsSuite() {
             library.moveItem(top, ItemTarget(shelf, 2, ItemPose.StackOf(middle)))
             library.moveItem(beside, ItemTarget(shelf, 3, ItemPose.NewStack))
             library.moveItem(front, ItemTarget(shelf, 4, ItemPose.FaceOut))
-            library.setCoverCrops(front, SetCoverCropsRequest(standing = CoverCrop(10, 20, 30), lying = null))
-            library.setCoverCrops(top, SetCoverCropsRequest(standing = null, lying = CoverCrop(1, 2, 3)))
         }
         suspend fun poses() = room().items.associate { it.record.title to it.pose }
         val all = mapOf(
@@ -697,10 +696,6 @@ abstract class VisitApiSuite : FriendsSuite() {
             "Beside" to VisitedPose.LYING, "Front" to VisitedPose.FACE_OUT, "Spine" to VisitedPose.STANDING,
         )
         assertEquals(all, poses())
-        val crops = room().items.associate { it.record.title to (it.standingCrop to it.lyingCrop) }
-        assertEquals(CoverCrop(10, 20, 30) to null, crops["Front"])
-        assertEquals(null to CoverCrop(1, 2, 3), crops["Top"])
-        assertEquals(null to null, crops["Bottom"])
 
         hide(middle)
         assertEquals(all - "Middle", poses())
@@ -821,6 +816,26 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertIs<CopyResult.Added>(copy(visited))
         assertEquals(edition, person("bob") { library.getLibrary() }.editions.single())
         assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
+    }
+
+    /** The owner can choose the parts and change the picture later. The friend never gets a part of a picture that isn't there any more. */
+    @Test
+    fun showsThePartsOnlyOfTheCurrentCover() = test {
+        val (standing, lying) = CoverCrop(10, 20, 30) to CoverCrop(1, 2, 3)
+        val title = "Family recipes"
+        val (book, cover) = person("ann") {
+            val cover = books.uploadCover(Base64.decode(PNG), "image/png").key
+            val edition = books.createManual(ManualBookRequest(title, coverKey = cover)).id
+            val item = library.addItem(edition, ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.first().id), 0)).itemId
+            library.setCoverCrops(item, SetCoverCropsRequest(CoverCrops(cover, standing, lying)))
+            edition to cover
+        }
+        suspend fun parts() = room().items.single().let { it.standingCrop to it.lyingCrop }
+        assertEquals(standing to lying, parts())
+        person("ann") { books.updateManual(book, ManualBookRequest(title)) }
+        assertEquals(null to null, parts())
+        person("ann") { books.updateManual(book, ManualBookRequest(title, coverKey = cover)) }
+        assertEquals(standing to lying, parts())
     }
 
     /** The copy has an own picture. It stays when the friend removes the book. */

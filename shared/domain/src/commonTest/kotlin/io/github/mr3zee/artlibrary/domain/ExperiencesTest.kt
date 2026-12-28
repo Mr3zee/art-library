@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.domain
 
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -46,6 +47,52 @@ class ExperiencesTest {
         for (crop in listOf(CoverCrop(0, 0, 10_000), CoverCrop(10_000, 9_999, 1))) assertTrue(isValid(validateCoverCrop(crop)), "$crop")
         for (crop in listOf(CoverCrop(-1, 0, 1), CoverCrop(10_001, 0, 1), CoverCrop(0, -1, 1), CoverCrop(0, 0, 0), CoverCrop(0, 1, 10_000))) {
             assertTrue(!isValid(validateCoverCrop(crop)), "$crop")
+        }
+    }
+
+    @Test
+    fun thePartsOfACoverNeedTheKeyOfTheirPicture() {
+        val part = CoverCrop(0, 0, 10_000)
+        for (key in listOf("a", "0f".repeat(32), "cover-1", "x".repeat(100))) assertTrue(isValid(validateCoverCrops(CoverCrops(key, poster = part))), key)
+        for (key in listOf("", " ", "../a", "ключ", "x".repeat(101))) assertTrue(!isValid(validateCoverCrops(CoverCrops(key, poster = part))), key)
+    }
+
+    @Test
+    fun checksEachPartOfACover() {
+        val (good, wrong) = CoverCrop(0, 0, 10_000) to CoverCrop(0, 1, 10_000)
+        assertTrue(isValid(validateCoverCrops(CoverCrops("a", good, good, good))))
+        for (crops in listOf(CoverCrops("a", standing = wrong), CoverCrops("a", good, lying = wrong), CoverCrops("a", good, good, wrong), CoverCrops("a"))) {
+            assertTrue(!isValid(validateCoverCrops(crops)), "$crops")
+        }
+    }
+
+    private fun assertPart(left: Double, top: Double, width: Double, height: Double, part: CoverPart) {
+        val pairs = listOf(left to part.left, top to part.top, width to part.width, height to part.height)
+        assertTrue(pairs.all { (expected, actual) -> abs(expected - actual) < 1e-9 }, "$part")
+    }
+
+    /** A poster of 2:3 and a label of 2:3: each part has the proportions of the complete picture. */
+    @Test
+    fun thePartHasTheProportionsOfItsPlace() {
+        val poster = 2.0 / 3
+        assertPart(0.0, 0.0, 1.0, 1.0, CoverCrop(0, 0, 10_000).partFor(poster, poster))
+        assertPart(0.25, 0.1, 0.5, 0.5, CoverCrop(2_500, 1_000, 5_000).partFor(poster, poster))
+        // A photo that is wider than the label.
+        assertPart(0.2, 0.0, 0.5, 1.0, CoverCrop(2_000, 0, 10_000).partFor(4.0 / 3, poster))
+    }
+
+    @Test
+    fun aPartThatIsTooWideGetsLowerAroundItsMiddle() = assertPart(0.0, 0.25, 1.0, 0.5, CoverCrop(0, 0, 10_000).partFor(1.0, 2.0))
+
+    @Test
+    fun aPartNeverLeavesThePicture() {
+        for (left in listOf(0, 3_333, 10_000)) for ((top, height) in listOf(0 to 10_000, 0 to 1, 9_999 to 1, 3_333 to 6_667)) {
+            for (coverRatio in listOf(0.3, 2.0 / 3, 1.0, 3.0)) for (shapeRatio in listOf(0.1, 2.0 / 3, 1.0, 9.0)) {
+                val part = CoverCrop(left, top, height).partFor(coverRatio, shapeRatio)
+                val isInside = part.left >= 0 && part.top >= 0 && part.left + part.width <= 1 + 1e-9 && part.top + part.height <= 1 + 1e-9
+                assertTrue(isInside && part.width > 0 && part.height > 0, "$left $top $height $coverRatio $shapeRatio $part")
+                assertTrue(abs(part.width * coverRatio / part.height - shapeRatio) < 1e-9, "$part")
+            }
         }
     }
 

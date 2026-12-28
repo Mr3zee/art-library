@@ -12,7 +12,6 @@ import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.Wing
-import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.rpc.grpc.GrpcStatusCode
@@ -34,18 +33,19 @@ internal class CatalogRecords(private val books: CatalogService, private val oth
      *
      * @param ids at most 500
      */
-    suspend fun find(wing: Wing, ids: List<String>): Map<String, SharedItem.Record> {
-        if (wing == Wing.BOOKS) return editions(ids).associate { it.id to it.toShared() }
+    suspend fun find(wing: Wing, ids: List<String>): Map<String, RecordForFriend> {
+        if (wing == Wing.BOOKS) return editions(ids).associate { it.id to RecordForFriend(it.toShared(), it.coverKey) }
         return ids.chunked(RECORDS_PER_CALL).flatMap { records(it) }
-            .mapNotNull { record -> record.toShared()?.let { record.id to it } }.toMap()
+            .mapNotNull { record -> record.toShared()?.let { record.id to RecordForFriend(it, record.coverKey) } }.toMap()
     }
 
     /** Returns `null` for an unknown record, and for one without a cover. */
-    suspend fun coverKey(wing: Wing, id: String): String? {
-        val cover = if (wing == Wing.BOOKS) editions(listOf(id)).singleOrNull()?.takeIf { it.presence.hasCover }?.cover
-        else records(listOf(id)).singleOrNull()?.takeIf { it.presence.hasCover }?.cover
-        return cover?.key
-    }
+    suspend fun coverKey(wing: Wing, id: String): String? =
+        if (wing == Wing.BOOKS) editions(listOf(id)).singleOrNull()?.coverKey else records(listOf(id)).singleOrNull()?.coverKey
+
+    private val Edition.coverKey: String? get() = if (presence.hasCover) cover.key else null
+
+    private val Record.coverKey: String? get() = if (presence.hasCover) cover.key else null
 
     private suspend fun editions(ids: List<String>): List<Edition> = callBackend { books.getEditions(GetEditionsRequest { this.ids = ids }) }.editions
 

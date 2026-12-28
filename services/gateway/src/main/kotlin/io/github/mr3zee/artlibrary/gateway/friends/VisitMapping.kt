@@ -89,6 +89,7 @@ internal fun SharedItem.toApi(friendId: String) = VisitedItem(
     pose = pose.toApi(),
     standingCrop = if (presence.hasStandingCrop) standingCrop.toApi() else null,
     lyingCrop = if (presence.hasLyingCrop) lyingCrop.toApi() else null,
+    posterCrop = if (presence.hasPosterCrop) posterCrop.toApi() else null,
     tray = if (presence.hasTray) tray else null,
     copies = Copies(if (presence.hasMainCopy) mainCopy.toApi() else null, copies.map { it.toApi() }),
     seasons = seasons.map { VisitedSeason(it.season, it.episodes, if (it.presence.hasOpinion) it.opinion.toApi() else null) },

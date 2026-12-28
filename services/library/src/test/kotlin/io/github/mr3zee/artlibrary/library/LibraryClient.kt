@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Copies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
@@ -130,6 +131,13 @@ fun crop(left: Int, top: Int, height: Int) = CoverCrop {
     this.left = left
     this.top = top
     this.height = height
+}
+
+fun crops(standing: CoverCrop? = null, lying: CoverCrop? = null, poster: CoverCrop? = null, key: String = "cover-1") = CoverCrops {
+    coverKey = key
+    standing?.let { this.standing = it }
+    lying?.let { this.lying = it }
+    poster?.let { this.poster = it }
 }
 
 fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {
@@ -330,11 +338,10 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         shown = seen
     }).change
 
-    suspend fun setCrops(item: String, standingCrop: CoverCrop?, lyingCrop: CoverCrop?): LibraryChange = service.setCoverCrops(SetCoverCropsRequest {
+    suspend fun setCrops(item: String, value: CoverCrops?): LibraryChange = service.setCoverCrops(SetCoverCropsRequest {
         accountId = account
         itemId = item
-        standingCrop?.let { standing = it }
-        lyingCrop?.let { lying = it }
+        value?.let { crops = it }
     }).change
 
     suspend fun updateRead(read: String, value: ExperienceContent): LibraryChange {

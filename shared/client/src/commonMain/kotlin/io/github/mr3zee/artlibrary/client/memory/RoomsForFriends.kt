@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.SeasonProgress
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.cropsOf
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.library.trays
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -47,12 +48,16 @@ internal fun MemoryState.roomsForFriends(owner: MemoryAccount, friends: MemoryFr
     return RoomsForFriends(owner.account.displayName, shown.map { it.library.visible(owner.account.displayName, switches, ::visitedRecord) })
 }
 
+/** @property cover the friend never gets its key */
+internal class RecordForFriend(val shown: VisitedRecord, val cover: RecordCover?)
+
 /** Returns `null` for an item without a record in the catalog. */
-internal fun MemoryState.visitedRecord(item: LibraryItem): VisitedRecord? =
-    if (item.kind == ItemKind.BOOK) editions[item.recordId]?.edition?.toVisited() else records[item.recordId]?.toVisited()
+internal fun MemoryState.visitedRecord(item: LibraryItem): RecordForFriend? =
+    if (item.kind == ItemKind.BOOK) editions[item.recordId]?.edition?.let { RecordForFriend(it.toVisited(), it.cover) }
+    else records[item.recordId]?.let { RecordForFriend(it.toVisited(), it.cover) }
 
 /** An item without a record in the catalog is absent everywhere, as a hidden item. */
-internal fun Library.visible(ownerName: String, switches: SharingSwitches, record: (LibraryItem) -> VisitedRecord?): VisitedLibrary {
+internal fun Library.visible(ownerName: String, switches: SharingSwitches, record: (LibraryItem) -> RecordForFriend?): VisitedLibrary {
     val trays = trays.orEmpty()
     val visibleItems = items.filter { !it.hidden }.mapNotNull { item -> record(item)?.let { item.id to item.toVisited(it, switches).copy(tray = trays[item.id]) } }.toMap()
     val visibleShelves = shelves.map { shelf -> shelf.copy(itemIds = shelf.itemIds.filter(visibleItems::containsKey)) }
@@ -77,15 +82,16 @@ private fun List<LibraryItem>.poses(): List<VisitedPose> = mapIndexed { index, i
 }
 
 /** The switch of each fact is the one of `VisibleFacts` in the `library` service. */
-private fun LibraryItem.toVisited(record: VisitedRecord, switches: SharingSwitches) = VisitedItem(
+private fun LibraryItem.toVisited(record: RecordForFriend, switches: SharingSwitches) = VisitedItem(
     id = id,
-    record = record,
+    record = record.shown,
     status = status,
     format = format,
     reads = reads.map { it.toVisited(switches) },
     opinion = opinion?.toVisited(switches),
-    standingCrop = standingCrop,
-    lyingCrop = lyingCrop,
+    standingCrop = cropsOf(record.cover)?.standing,
+    lyingCrop = cropsOf(record.cover)?.lying,
+    posterCrop = cropsOf(record.cover)?.poster,
     copies = Copies(edition, holdings),
     seasons = if (switches.showProgress) seasons.mapNotNull { it.toVisited(switches) } else emptyList(),
     ownTotalMinutes = ownTotalMinutes.takeIf { switches.showProgress },

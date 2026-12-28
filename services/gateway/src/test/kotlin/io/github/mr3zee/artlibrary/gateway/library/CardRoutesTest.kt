@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.CoverCrop as ApiCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops as ApiCrops
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine as ApiCrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience as ApiExperience
@@ -30,6 +31,7 @@ import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.Copies
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.Experience
@@ -266,18 +268,19 @@ class CardRoutesTest {
         ),
         CardChange(
             "PUT /cover-crops",
-            """{"standing":{"left":1,"top":2,"height":3},"lying":null}""",
+            """{"crops":{"coverKey":"c","standing":{"left":1,"top":2,"height":3},"poster":{"left":4,"top":5,"height":6}}}""",
             SetCoverCropsRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
-                standing = CoverCrop {
-                    left = 1
-                    top = 2
-                    height = 3
+                crops = CoverCrops {
+                    coverKey = "c"
+                    standing = CoverCrop { left = 1; top = 2; height = 3 }
+                    poster = CoverCrop { left = 4; top = 5; height = 6 }
                 }
             },
             usual,
         ),
+        CardChange("PUT /cover-crops", """{"crops":null}""", SetCoverCropsRequest { accountId = ACCOUNT_ID; itemId = "i" }, usual),
     ) + listOf(
         """{"type":"STANDING"}""" to Pose.Kind.Standing(Standing {}),
         """{"type":"NEW_STACK"}""" to Pose.Kind.NewStack(NewStack {}),
@@ -335,8 +338,11 @@ class CardRoutesTest {
             "PUT /copies" to """{"copies":{}}""",
             "PUT /copies" to """{"copies":{"holdings":[$twoTimes,$twoTimes]},"shown":{}}""",
             "PUT /copies" to """{"copies":{"edition":{"edition":{"platform":"SWITCH","case":"CARD_CASE"},"store":"GOG"}},"shown":{}}""",
-            "PUT /cover-crops" to """{"standing":null}""",
-            "PUT /cover-crops" to """{"standing":{"left":0,"top":1,"height":10000},"lying":null}""",
+            "PUT /cover-crops" to "{}",
+            "PUT /cover-crops" to """{"crops":{"coverKey":"c"}}""",
+            "PUT /cover-crops" to """{"crops":{"poster":{"left":0,"top":0,"height":1}}}""",
+            "PUT /cover-crops" to """{"crops":{"coverKey":"../c","poster":{"left":0,"top":0,"height":1}}}""",
+            "PUT /cover-crops" to """{"crops":{"coverKey":"c","poster":{"left":0,"top":1,"height":10000}}}""",
             "PUT /place" to """{"target":{"place":{"type":"CART"},"index":0,"pose":{"type":"FACE_OUT"}}}""",
         )
         for ((request, body) in requests) {
@@ -365,8 +371,7 @@ class CardRoutesTest {
             faceOut = true
             edition = own
             totalMinutes = 0
-            standingCrop = CoverCrop { height = 1 }
-            lyingCrop = CoverCrop { height = 2 }
+            coverCrops = CoverCrops { coverKey = "c"; standing = CoverCrop { height = 1 }; lying = CoverCrop { height = 2 }; poster = CoverCrop { height = 3 } }
             holdings = listOf(Holding { kind = Holding.Kind.Video(VideoMedium.VHS) }, Holding { kind = Holding.Kind.Game(pcCopy) })
             seasons = listOf(
                 SeasonProgress {
@@ -406,7 +411,7 @@ class CardRoutesTest {
                 item.holdings,
             )
             assertEquals(Triple("t", true, 0), Triple(item.stackId, item.faceOut, item.ownTotalMinutes))
-            assertEquals(ApiCrop(0, 0, 1) to ApiCrop(0, 0, 2), item.standingCrop to item.lyingCrop)
+            assertEquals(ApiCrops("c", ApiCrop(0, 0, 1), ApiCrop(0, 0, 2), ApiCrop(0, 0, 3)), item.coverCrops)
             assertEquals(listOf(ApiSeasonProgress(0, 3, ApiOpinion(8), "Mine")), item.seasons)
             assertEquals(listOf(ApiExperience("x", season = 0, venue = ApiVenue.HOME, extent = ApiExtent.EVERYTHING, minutes = 0)), item.reads)
             assertEquals(

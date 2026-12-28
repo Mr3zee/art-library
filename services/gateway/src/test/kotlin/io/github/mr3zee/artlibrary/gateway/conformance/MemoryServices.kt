@@ -894,8 +894,7 @@ private fun LibraryItem.toProto(): Item {
         api.ownTotalMinutes?.let { totalMinutes = it }
         api.stackId?.let { stackId = it }
         faceOut = api.faceOut
-        api.standingCrop?.let { standingCrop = it.toProto() }
-        api.lyingCrop?.let { lyingCrop = it.toProto() }
+        api.coverCrops?.let { coverCrops = it.toProto() }
     }
 }
 

@@ -136,10 +136,8 @@ data class LibraryItem(
     val seasons: List<SeasonProgress> = emptyList(),
     /** Only for a game: the total that the user wrote. [shownMinutes] is the time on the card. */
     val ownTotalMinutes: Int? = null,
-    /** The part of the cover on a standing item. `null`: the user chose none. */
-    val standingCrop: CoverCrop? = null,
-    /** The same for a lying item. */
-    val lyingCrop: CoverCrop? = null,
+    /** Maybe for a picture that the record doesn't have any more, see [cropsOf]. */
+    val coverCrops: CoverCrops? = null,
 ) {
     /** The first read of the complete work. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
     val latestRead: Experience? get() = reads.firstOrNull { it.season == null }

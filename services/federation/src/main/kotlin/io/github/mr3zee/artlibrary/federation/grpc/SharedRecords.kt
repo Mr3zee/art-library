@@ -56,10 +56,22 @@ private fun SharedWork.texts(): List<String> = people + cover.dominantColors + t
 
 private val itemMarshaller = grpcMarshallerOf<SharedItem>()
 
-/** The record is a part of a message, because its type alone isn't one. */
-internal fun SharedItem.Record.hash(): ByteArray {
-    val bytes = itemMarshaller.encode(SharedItem { record = this@hash }).readByteArray()
-    return MessageDigest.getInstance("SHA-256").digest(bytes)
+/**
+ * A record of the catalog for an answer to a friend.
+ *
+ * @property shown what the friend gets
+ * @property coverKey stays on this instance: it is a hash of the picture. `null` for a record without a cover.
+ */
+internal class RecordForFriend(val shown: SharedItem.Record, val coverKey: String?) {
+    /** The key is in it, because a new picture can change which parts of the cover the friend gets. */
+    fun hash(): ByteArray {
+        // The record is a part of a message, because its type alone isn't one.
+        val bytes = itemMarshaller.encode(SharedItem { record = shown }).readByteArray()
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(bytes)
+        coverKey?.let { digest.update(it.encodeToByteArray()) }
+        return digest.digest()
+    }
 }
 
 // Books.

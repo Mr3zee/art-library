@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedMedia
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedPose
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -100,13 +101,16 @@ private fun VisitedItem.toItem(place: ItemPlace, stackId: String?) = LibraryItem
     opinion = opinion?.toOwn(),
     stackId = stackId,
     faceOut = pose == VisitedPose.FACE_OUT,
-    standingCrop = standingCrop,
-    lyingCrop = lyingCrop,
+    coverCrops = toCoverCrops(),
     edition = copies.edition,
     holdings = copies.holdings,
     seasons = seasons.map { SeasonProgress(it.season, it.episodes, it.opinion?.toOwn()) },
     ownTotalMinutes = ownTotalMinutes,
 )
+
+/** The instance of the friend sends only the parts of the picture that it shows, so the key of each visited picture is enough. */
+private fun VisitedItem.toCoverCrops(): CoverCrops? =
+    CoverCrops(VISITED_COVER_KEY, standingCrop, lyingCrop, posterCrop).takeIf { it != CoverCrops(VISITED_COVER_KEY) }
 
 private fun VisitedOpinion.toOwn() = Opinion(ratingQuarters, review)
 
@@ -131,4 +135,7 @@ private fun VisitedEdition.toEdition(id: String) = BookEdition(
 )
 
 /** The cover of a friend has no key in the own catalog. */
-private fun VisitedCover.toOwn() = RecordCover(key = "", largeUrl, width, height, dominantColors, smallUrl, mediumUrl)
+/** A visitor doesn't get the key of a picture. */
+private const val VISITED_COVER_KEY = ""
+
+private fun VisitedCover.toOwn() = RecordCover(key = VISITED_COVER_KEY, largeUrl, width, height, dominantColors, smallUrl, mediumUrl)

@@ -250,6 +250,8 @@ message SharedItem {
   // A number that no item has is a gap: a tray that shows nothing. The sender adds nothing about it. So the receiver can't tell whether the owner took the
   // last item away, or hides it. Absent: the sender has an older release.
   optional int32 tray = 17;
+  // Only for a film and a series: the part of the cover on the lid of the can. Absent: the room chooses it.
+  optional SharedCoverCrop poster_crop = 18;
 }
 
 // How an item stands or lies among the items of its list that this message format shows. It is never the ID of a stack: with it, a friend can learn that a

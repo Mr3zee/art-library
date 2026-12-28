@@ -275,6 +275,8 @@ changes many files and nothing else.
 | `total_minutes` | Game | The total that the user wrote. Empty: the total is the sum of the plays. Never on the cart. |
 | `tray` | All | The tray of the reading wheel, from 0 (P-235). Each item on the wishlist has one, and no other item. |
 | `standing_crop`, `lying_crop` | All | The part of the cover (P-141): left edge, upper edge, and height, in units of 1/10,000 of the cover |
+| `poster_crop` | Film, series | The same for the lid of a can |
+| `crops_cover_key` | All | The key of the picture that the parts are for. It is there only together with a part. A new picture has another key, so it shows no old part. |
 | `built_in_status` | All | The seven names. `WAITING` only for a series, `ENDLESS` only for a game. |
 
 The side tables:
@@ -396,7 +398,7 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 |---|---|
 | `GetLibraryRequest` | M2: `wing` |
 | `GetLibraryResponse`, `LibraryChange` | M2: `wing`. The revision is the revision of the wing. |
-| `Item` | M2: `kind`, `record_id`, `stack_id`. M4: `face_out`, `edition`, `holdings`, `seasons`, `total_minutes`, `standing_crop`, `lying_crop` |
+| `Item` | M2: `kind`, `record_id`, `stack_id`. M4: `face_out`, `edition`, `holdings`, `seasons`, `total_minutes`, `cover_crops` |
 | `Experience`, before M4 `Read` | M4: `season`. `ExperienceContent` has `venue`, `extent`, and `minutes`. |
 | `CrossedOutLine` | M4: `season`, `venue`, `extent`, `minutes` |
 | `AddExperience`, `UpdateExperience`, `CrossOutExperience` | M4: the new names of the calls for a read |
@@ -583,7 +585,7 @@ The download has the name `art-library-<date>.zip`. No file name has a text of t
 | `copyOnShelf`, `copies` | `medium`, or `platform`, `case`, `store`, `ownPlatform` |
 | `seasons` | Series only: `season`, `episodes`, `notFinished`, `privateNotes` |
 | `totalMinutes` | Games only: the total that the reader wrote |
-| `standingCrop`, `lyingCrop` | The part of the cover: `left`, `top`, `height`, in 1/10,000 |
+| `coverCrops` | The parts of the picture with the key `cover`: `standing`, `lying`, and `poster`, each with `left`, `top`, `height`, in 1/10,000 |
 
 | Field of a record | Content |
 |---|---|

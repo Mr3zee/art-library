@@ -95,15 +95,23 @@ For A, check in the lift's code before the build:
 
 ## 4. The part as numbers
 
-`item` has two parts already, `standing_crop` and `lying_crop`, with `left`, `top`, and `height` in 1/10,000 of the picture. They go through the library, the gateway, the
-friends' contract, and the export. **No client reads or writes them,** and P-186 took away what they were for.
+**Built:** the storage, the way to the friends, the export, and the function for the rectangle. Nothing shows a part yet.
 
-| Change | Why |
+An item has up to three parts of its picture: `standing_crop` and `lying_crop` for the spine, and `poster_crop` for the lid of a can. Each one has `left`, `top`, and `height` in
+1/10,000 of the picture.
+
+| Rule | Why |
 |---|---|
-| `standing_crop` becomes `poster_crop`, and `lying_crop` becomes `front_crop` | The names say what shows. The product isn't shipped, so nothing of the old names stays (T-148). |
-| `front_crop` only for a series | A can has only its label. This depends on [question 2](#8-questions-for-the-stakeholder). |
-| Each part has the key of its picture | The picture is in the catalog service, and the part is in the library service. Two calls can't be one step. With the key, an old part never applies to a new picture. |
-| The part can't be smaller than a third of the picture's height | Below that, the lid shows the pixels. Depends on [question 3](#8-questions-for-the-stakeholder). |
+| The parts have the key of their picture (`crops_cover_key`) | The picture is in the catalog service, and the parts are in the library service. Two calls can't be one step. With the key, an old part never applies to a new picture. |
+| Friends get a part only while the record has the picture with this key. They never get the key. | The key is a hash of the picture, so it stays on the instance |
+| `poster_crop` is only for a film and a series | Only they have a lid. A book can get it later, see [question 5](#8-questions-for-the-stakeholder). |
+| `standing_crop` and `lying_crop` stay | The spine of a game shows a part of its cover (P-141). P-186 removed the strip only from the band of a film can. |
+
+Two points wait for an answer:
+
+- **A part for the front of a case** is one more column, only for a series. It depends on [question 2](#8-questions-for-the-stakeholder).
+  Its shape changes with the case, and the stored `left` fits only one shape. So the rectangle must also keep its middle from left to right when the shape changes.
+- **The least size of a part,** a third of the picture's height, depends on [question 3](#8-questions-for-the-stakeholder). Today each height from 1/10,000 is valid.
 
 The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it changes when a season comes or when the case folds:
 
@@ -114,8 +122,8 @@ The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it
 | 75 to 170 wide | The width × 60 |
 | Wider | 44% of the width × 156 |
 
-So the stored part keeps its middle and its height, and the shape of today decides the width. If the width doesn't fit, the part gets lower around the same middle. One function in
-`shared/domain` calculates this for the room, the page without WebGL, and the tests.
+A stored part has no width: the shape of the place decides it. If the part is wider than the picture, it gets lower around the same middle. `CoverCrop.partFor` in `shared/domain`
+calculates this for the room, the page without WebGL, and the tests.
 
 Without a stored part, everything looks as today: the middle of the picture on a lid, and the part from 30% on the front of a case.
 
@@ -183,9 +191,9 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
 
 1. **The upload.** The limits for each account, and the smaller picture in the browser.
    Tests: the module tests of `gateway` and `catalog`, `:services:common:test`, and the client suites.
-2. **The part.** The new names, the key of the picture, and the function for the shapes. The lid, the side and the front of a case, the cans of the seasons, and the page without WebGL show the
-   stored part.
-   Tests: the migration, the friends' contract, the export, unit tests of the function, `filmCard`, `series`, and `objects` in three engines.
+2. **The part.** Built: the storage with the key of the picture, the friends' contract, the export, and the function for the rectangle. Open: the lid, the side and the front of a case, the cans
+   of the seasons, and the page without WebGL show the stored part.
+   Tests of the open part: `filmCard`, `series`, and `objects` in three engines.
 3. **The table without WebGL.** The page with the picture, the window, the words, and the keys. It has the complete function, so it isn't an interim state.
    Tests: keyboard, screen reader texts, a phone, a file that isn't a picture, a server that fails.
 4. **The table and its way in and out.** With A, after the lift of the film room is on main.
@@ -193,7 +201,7 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
 5. **The picture and the window.** The slot, the window, its size, and the lid that follows.
    Tests: pointer, finger, and keys in three engines, a phone, and night.
 
-Documents that change: `docs/media-rooms.md` (the light table), `docs/media-model.md` (the two parts), `docs/media-facts.md` (MF11 and MF27), `docs/architecture.md`, and a page of the site.
+Documents that change: `docs/media-rooms.md` (the light table), `docs/media-model.md` (the parts), `docs/media-facts.md` (MF11 and MF27), `docs/architecture.md`, and a page of the site.
 
 ## 8. Questions for the stakeholder
 

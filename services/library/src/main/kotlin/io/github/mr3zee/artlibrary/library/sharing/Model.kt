@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.library.sharing
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
-import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -80,8 +80,7 @@ data class SharedItem(
     val copies: List<Holding>,
     val seasons: List<SharedSeason>,
     val totalMinutes: Int?,
-    val standingCrop: CoverCrop?,
-    val lyingCrop: CoverCrop?,
+    val coverCrops: CoverCrops?,
     val tray: Int?,
 )
 

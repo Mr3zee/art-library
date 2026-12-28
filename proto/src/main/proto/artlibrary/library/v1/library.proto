@@ -338,14 +338,14 @@ service LibraryService {
   // - ABORTED: the stored copies are not `shown` and not `copies`.
   rpc SetHoldings(SetHoldingsRequest) returns (SetHoldingsResponse);
 
-  // Sets or deletes the part of the cover that a standing and a lying item shows. An item on the cart can have one.
+  // Sets or deletes the parts of the cover that an item shows. The call replaces all of them. An item on the cart can have them too.
   //
   // Changes: the item.
   //
   // Errors:
-  // - INVALID_ARGUMENT: a number is not valid.
+  // - INVALID_ARGUMENT: a number or the key is not valid, or `crops` has no part.
   // - NOT_FOUND: no item of the account has the ID.
-  // - FAILED_PRECONDITION: the item is in the crate.
+  // - FAILED_PRECONDITION: the kind of the item doesn't have such a part, or the item is in the crate.
   rpc SetCoverCrops(SetCoverCropsRequest) returns (SetCoverCropsResponse);
 
   // Writes a crossed-out line again. The status of the item stays. An experience gets a new ID and its old place on the card. An opinion or private notes
@@ -562,9 +562,8 @@ message Item {
   // Only for a game: the total time that the user wrote. Absent: the total is the sum of the minutes of the plays. `totalMinutes` in `shared/domain` is
   // the rule. The two never mix: with an own number, the plays don't count.
   optional int32 total_minutes = 18;
-  // Absent: the client chooses the part of the cover.
-  optional CoverCrop standing_crop = 19;
-  optional CoverCrop lying_crop = 20;
+  // Absent: the user chose no part of the cover.
+  optional CoverCrops cover_crops = 19;
 }
 
 message SeasonProgress {
@@ -621,6 +620,18 @@ message CoverCrop {
   int32 top = 2;
   // At least 1, and `top` + `height` is at most 10,000.
   int32 height = 3;
+}
+
+// The parts of one picture. The catalog has the picture of an item, so this service can't know when it changes. A client shows the parts only while the
+// picture of the record has this key. At least one part is present.
+message CoverCrops {
+  // `Cover.key` of the catalog: 1 to 100 letters, digits, and hyphens.
+  string cover_key = 1;
+  // On the spine of a standing and of a lying item. Absent: the client chooses the part.
+  optional CoverCrop standing = 2;
+  optional CoverCrop lying = 3;
+  // Only for a film and a series: on the label of the lid, 2:3. Absent: the client chooses the part.
+  optional CoverCrop poster = 4;
 }
 
 enum CrossedOutKind {
@@ -1129,10 +1140,8 @@ message SetHoldingsResponse {
 message SetCoverCropsRequest {
   string account_id = 1;
   string item_id = 2;
-  // Absent: deletes the crop.
-  optional CoverCrop standing = 3;
-  // Absent: deletes the crop.
-  optional CoverCrop lying = 4;
+  // Absent: deletes all parts.
+  optional CoverCrops crops = 3;
 }
 
 message SetCoverCropsResponse {

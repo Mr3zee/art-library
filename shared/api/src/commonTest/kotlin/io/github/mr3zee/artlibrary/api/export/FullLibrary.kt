@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
@@ -77,8 +78,7 @@ internal object FullLibrary {
                     CrossedOutLine("line-3", CrossedOutKind.NOTES, text = "secret that is crossed out"),
                 ),
                 faceOut = true,
-                standingCrop = CoverCrop(1001, 1002, 1003),
-                lyingCrop = CoverCrop(1004, 1005, 1006),
+                coverCrops = CoverCrops("cover-1", CoverCrop(1001, 1002, 1003), CoverCrop(1004, 1005, 1006), CoverCrop(1007, 1008, 1009)),
             ),
             LibraryItem(
                 id = "book-2",

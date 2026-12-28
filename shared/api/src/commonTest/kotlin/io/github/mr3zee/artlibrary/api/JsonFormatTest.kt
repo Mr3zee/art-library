@@ -36,6 +36,8 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Copies
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
@@ -61,6 +63,7 @@ import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.api.library.cropsOf
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -247,6 +250,14 @@ class JsonFormatTest {
         )
     }
 
+    @Test
+    fun thePartsOfAnOldPictureAreNotForTheNewOne() {
+        val crops = CoverCrops("old", poster = CoverCrop(0, 0, 5_000))
+        val item = LibraryItem("i", ItemKind.FILM, "f", ItemPlace.Cart, addedAt = Instant.DISTANT_PAST, coverCrops = crops)
+        fun picture(key: String) = RecordCover(key, "/$key", 400, 600, listOf("#112233"))
+        assertEquals(listOf(crops, null, null), listOf(picture("old"), picture("new"), null).map(item::cropsOf))
+    }
+
     /** A new field here can show hidden data. "Hidden data" in `docs/federation.md` has the rules. */
     @Test
     fun visitHasOnlyTheKnownFields() {
@@ -259,7 +270,8 @@ class JsonFormatTest {
         // `pose` is never the ID of a stack, because the ID can show a hidden item.
         assertEquals(
             setOf(
-                "id", "record", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop", "copies", "seasons", "ownTotalMinutes", "tray",
+                "id", "record", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop", "posterCrop", "copies", "seasons",
+                "ownTotalMinutes", "tray",
             ),
             names(VisitedItem.serializer()),
         )

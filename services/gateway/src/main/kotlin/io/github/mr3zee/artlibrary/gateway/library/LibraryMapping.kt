@@ -137,8 +137,7 @@ internal fun Item.toApi() = LibraryItem(
     holdings = holdings.map { it.toApi() },
     seasons = seasons.map { it.toApi() },
     ownTotalMinutes = totalMinutes.takeIf { presence.hasTotalMinutes },
-    standingCrop = if (presence.hasStandingCrop) standingCrop.toApi() else null,
-    lyingCrop = if (presence.hasLyingCrop) lyingCrop.toApi() else null,
+    coverCrops = if (presence.hasCoverCrops) coverCrops.toApi() else null,
 )
 
 private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(

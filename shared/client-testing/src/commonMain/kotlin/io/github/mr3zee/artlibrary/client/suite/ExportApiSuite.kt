@@ -100,7 +100,8 @@ abstract class ExportApiSuite : GatewaySuite() {
         assertEquals("=SUM(1), a \"good\"\nbook" to 33, book.history.single().let { it.review to it.ratingQuarters })
         assertEquals("An old review" to ArchiveLineKind.HISTORY, book.crossedOut.single().let { it.text to it.kind })
         assertTrue(book.hiddenFromFriends && book.faceOut)
-        assertEquals(listOf(1001, 1004), listOf(book.standingCrop?.left, book.lyingCrop?.left))
+        val crops = assertNotNull(book.coverCrops)
+        assertEquals(listOf(1001, 1004), listOf(crops.standing?.left, crops.lying?.left))
         assertEquals("secret of the book", book.privateNotes)
         assertEquals(setOf("An old opinion", "secret that is crossed out"), below.crossedOut.map { it.text }.toSet())
         assertEquals("Not for me", below.notFinished?.review)
@@ -116,6 +117,8 @@ abstract class ExportApiSuite : GatewaySuite() {
         val record = room.records.single { it.id == book.record }
         assertTrue(record.typedByHand)
         assertEquals(listOf(321, 211, 131, 29), record.book?.run { listOf(pages, heightMm, widthMm, thicknessMm) })
+        // The parts say which picture they are for.
+        assertEquals(crops.cover, assertNotNull(record.cover).file.removePrefix("covers/").substringBefore('.'))
         val picture = files.getValue(assertNotNull(record.cover).file)
         assertTrue(picture.isNotEmpty())
         assertEquals(1, files.keys.count { it.startsWith("covers/") })
@@ -123,6 +126,7 @@ abstract class ExportApiSuite : GatewaySuite() {
 
     private fun checkVideo(room: ArchiveRoom) {
         assertEquals(2, room.item("A Film").copies.size)
+        assertEquals(1007, room.item("A Film").coverCrops?.poster?.left)
         val series = room.item("A Series")
         assertEquals(listOf(8 to "secret of season 1", 0 to "secret of season 2"), series.seasons.map { it.episodes to it.privateNotes })
         assertEquals(listOf(12, 14), room.records.single { it.title == "A Series" }.series?.seasons?.map { it.episodes })

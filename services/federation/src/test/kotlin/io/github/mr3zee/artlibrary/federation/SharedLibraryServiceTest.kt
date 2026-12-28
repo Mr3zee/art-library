@@ -52,6 +52,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
 import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.SharedWork
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.catalog.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
@@ -59,6 +60,7 @@ import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops
 import io.github.mr3zee.artlibrary.library.v1.GameCopy
 import io.github.mr3zee.artlibrary.library.v1.Holding
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
@@ -354,8 +356,12 @@ class SharedLibraryServiceTest {
     private fun Visit.add(sample: Sample): FakeBook {
         val item = FakeBook(facts = {
             sample.facts(this)
-            standingCrop = CoverCrop { left = 1; top = 2; height = 3 }
-            lyingCrop = CoverCrop { left = 4; top = 5; height = 6 }
+            coverCrops = CoverCrops {
+                coverKey = FakeRecords.PRIVATE
+                standing = CoverCrop { left = 1; top = 2; height = 3 }
+                lying = CoverCrop { left = 4; top = 5; height = 6 }
+                if (sample.wing == Wing.VIDEO) poster = CoverCrop { left = 7; top = 8; height = 9 }
+            }
         })
         app.records.records[item.editionId] = FakeRecords.record(item.editionId, sample.record, "Title")
         owner.setBooks { listOf(item) }
@@ -375,11 +381,39 @@ class SharedLibraryServiceTest {
                 sample.shown(this)
                 standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
                 lyingCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
+                if (sample.wing == Wing.VIDEO) posterCrop = SharedCoverCrop { left = 7; top = 8; height = 9 }
             }
             assertEquals(expected, sentItems(sample.wing).single())
             // The other side keeps all of them.
             assertEquals(expected, shownItems(sample.wing).single())
         }
+    }
+
+    /** The key of a picture is a hash of the picture. */
+    @Test
+    fun aFriendNeverGetsTheKeyOfAPicture() = test {
+        owner.share(LibraryWing.VIDEO)
+        val added = add(film)
+        assertEquals(FakeRecords.PRIVATE, app.records.records.getValue(added.editionId).cover.key)
+        assertTrue(sentItems(Wing.VIDEO).single().presence.hasPosterCrop)
+        assertFalse(FakeRecords.PRIVATE in page(wing = Wing.VIDEO, features = allFeatures).toString())
+    }
+
+    /** The owner gave the film a new picture, and the parts are still the ones of the old picture. */
+    @Test
+    fun aFriendGetsNoPartOfAnOldCover() = test {
+        owner.share(LibraryWing.VIDEO)
+        val added = add(film)
+        val withParts = sentItems(Wing.VIDEO).single()
+        val record = app.records.records.getValue(added.editionId)
+        val before = page(wing = Wing.VIDEO, features = allFeatures).toString()
+        app.records.records[added.editionId] = record.copy { cover = record.cover.copy { key = "another" } }
+        val withoutParts = sentItems(Wing.VIDEO).single()
+        assertTrue(withParts.presence.run { hasStandingCrop && hasLyingCrop && hasPosterCrop })
+        assertFalse(withoutParts.presence.run { hasStandingCrop || hasLyingCrop || hasPosterCrop })
+        assertEquals(withParts.record, withoutParts.record)
+        // The version of the room changes too, so the friend's instance doesn't keep the old parts.
+        assertTrue(before != page(wing = Wing.VIDEO, features = allFeatures).toString())
     }
 
     /** The record of the catalog has more: "a user typed it", outside keys, the original title, publishers, parts, and the hash of the cover. */

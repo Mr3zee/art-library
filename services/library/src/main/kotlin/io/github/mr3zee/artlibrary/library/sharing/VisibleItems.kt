@@ -13,7 +13,7 @@ import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
 import io.github.mr3zee.artlibrary.library.collection.WingState
-import io.github.mr3zee.artlibrary.library.toCrop
+import io.github.mr3zee.artlibrary.library.toCoverCrops
 import java.io.ByteArrayOutputStream
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.Column
@@ -370,8 +370,7 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
                 copies = copies[row.id].orEmpty(),
                 seasons = seasons[row.id].orEmpty(),
                 totalMinutes = item.getOrNull(ItemTable.totalMinutes),
-                standingCrop = item[ItemTable.standingCrop]?.toCrop(),
-                lyingCrop = item[ItemTable.lyingCrop]?.toCrop(),
+                coverCrops = item.toCoverCrops(),
                 tray = item.getOrNull(ItemTable.tray),
             )
         }

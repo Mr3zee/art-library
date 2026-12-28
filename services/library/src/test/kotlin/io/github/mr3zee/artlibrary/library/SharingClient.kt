@@ -255,8 +255,7 @@ private fun Item.shared(switches: SharingSwitches, before: Item?, ownTray: Int?)
         if (item.presence.hasFormat) format = item.format
         if (item.presence.hasEdition) edition = item.edition
         copies = item.holdings
-        if (item.presence.hasStandingCrop) standingCrop = item.standingCrop
-        if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop
+        if (item.presence.hasCoverCrops) coverCrops = item.coverCrops
         ownTray?.let { tray = it }
         reads = item.experiences.map { read ->
             val content = read.content

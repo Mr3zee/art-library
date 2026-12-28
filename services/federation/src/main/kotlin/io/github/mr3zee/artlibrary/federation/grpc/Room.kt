@@ -312,10 +312,10 @@ private fun <T : Any> GrpcMarshaller<T>.toBytes(value: T): ByteArray = encode(va
 private val posesByNumber = LibraryPose.entries.associateBy { it.number }
 
 /** @param pose from [VisibleStacks] */
-internal fun LibraryItem.toShared(record: SharedItem.Record, pose: SharedPose) = SharedItem {
+internal fun LibraryItem.toShared(record: RecordForFriend, pose: SharedPose) = SharedItem {
     val item = this@toShared
     id = item.id
-    this.record = record
+    this.record = record.shown
     this.pose = pose
     if (item.presence.hasStatus) item.status.toShared()?.let { status = it }
     if (item.presence.hasFormat) format = when (item.format) {
@@ -330,8 +330,13 @@ internal fun LibraryItem.toShared(record: SharedItem.Record, pose: SharedPose) =
     copies = item.copies.map { it.toShared() }
     seasons = item.seasons.map { it.toShared() }
     if (item.presence.hasTotalMinutes) totalMinutes = item.totalMinutes
-    if (item.presence.hasStandingCrop) standingCrop = item.standingCrop.toShared()
-    if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop.toShared()
+    // The parts of an old picture are wrong for the picture that the friend gets.
+    if (item.presence.hasCoverCrops && item.coverCrops.coverKey == record.coverKey) {
+        val crops = item.coverCrops
+        if (crops.presence.hasStanding) standingCrop = crops.standing.toShared()
+        if (crops.presence.hasLying) lyingCrop = crops.lying.toShared()
+        if (crops.presence.hasPoster) posterCrop = crops.poster.toShared()
+    }
     if (item.presence.hasTray) tray = item.tray
 }
 

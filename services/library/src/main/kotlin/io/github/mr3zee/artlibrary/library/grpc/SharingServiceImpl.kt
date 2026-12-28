@@ -187,8 +187,7 @@ private fun SharedItem.toProto() = ProtoSharedItem {
     copies = item.copies.map { it.toProto() }
     seasons = item.seasons.map { it.toProto() }
     item.totalMinutes?.let { totalMinutes = it }
-    item.standingCrop?.let { standingCrop = it.toProto() }
-    item.lyingCrop?.let { lyingCrop = it.toProto() }
+    item.coverCrops?.let { coverCrops = it.toProto() }
     item.tray?.let { tray = it }
 }
 

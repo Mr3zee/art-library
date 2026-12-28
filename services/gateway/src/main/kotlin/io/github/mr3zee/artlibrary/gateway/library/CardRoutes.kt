@@ -165,14 +165,13 @@ private fun Route.factRoutes(library: LibraryService) {
     }
     put("/cover-crops") {
         val request = call.receiveJson<SetCoverCropsRequest>()
-        val (validStanding, validLying) = request.standing?.toProto() to request.lying?.toProto()
+        val validCrops = request.crops?.toProto()
         respondChange(notInLibrary) {
             library.setCoverCrops(
                 ProtoSetCoverCropsRequest {
                     accountId = call.accountId
                     itemId = id("itemId")
-                    validStanding?.let { standing = it }
-                    validLying?.let { lying = it }
+                    validCrops?.let { crops = it }
                 },
             ).change
         }

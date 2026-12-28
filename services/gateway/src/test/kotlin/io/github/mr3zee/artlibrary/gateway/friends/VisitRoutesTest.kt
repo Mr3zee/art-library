@@ -308,6 +308,7 @@ class VisitRoutesTest {
             record = SharedItem.Record.Film(SharedFilm { work = shownWork; runtimeMinutes = 116 })
             pose = SharedPose.LYING
             standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
+            posterCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
             copies = listOf(SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.DVD) })
             reads = listOf(SharedRead { venue = SharedVenue.CINEMA })
         }
@@ -337,7 +338,7 @@ class VisitRoutesTest {
         val expected = listOf(
             VisitedItem(
                 "i1", media(RecordDetails.Film(people, 116)), pose = VisitedPose.LYING, standingCrop = CoverCrop(1, 2, 3),
-                copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD))), reads = listOf(VisitedRead(venue = Venue.CINEMA)),
+                posterCrop = CoverCrop(4, 5, 6), copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD))), reads = listOf(VisitedRead(venue = Venue.CINEMA)),
             ),
             VisitedItem(
                 "i1", media(RecordDetails.Series(people, listOf(Season(0), Season(1, "First", 8, 1985)))), status = StatusRef.BuiltIn(BuiltInStatus.WAITING),

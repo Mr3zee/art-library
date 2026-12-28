@@ -145,8 +145,7 @@ data class ArchiveItem(
     val seasons: List<ArchiveSeasonProgress>,
     /** Only for a game: the total that the owner wrote. Without it, the total is the sum of the plays. */
     val totalMinutes: Int? = null,
-    val standingCrop: ArchiveCrop? = null,
-    val lyingCrop: ArchiveCrop? = null,
+    val coverCrops: ArchiveCrops? = null,
 )
 
 /**
@@ -211,7 +210,23 @@ data class ArchiveSeasonProgress(
     val privateNotes: String? = null,
 )
 
-/** The part of the cover that the item shows, in units of 1/10,000 of the cover. */
+/**
+ * The parts of a picture that the item shows.
+ *
+ * @property cover the key of the picture. A file in `covers/` has it as its name. The record can have another picture now: then the parts don't show.
+ * @property standing on the spine of a standing item
+ * @property lying on the spine of a lying item
+ * @property poster only for a film and a series: on the lid of the can
+ */
+@Serializable
+data class ArchiveCrops(
+    val cover: String,
+    val standing: ArchiveCrop? = null,
+    val lying: ArchiveCrop? = null,
+    val poster: ArchiveCrop? = null,
+)
+
+/** One part, in units of 1/10,000 of the cover. */
 @Serializable
 data class ArchiveCrop(val left: Int, val top: Int, val height: Int)
 

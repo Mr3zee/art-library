@@ -108,15 +108,18 @@ class VisibleFactsTest {
 
     @Test
     fun theCropsAreAlwaysVisible() = runBlocking {
-        val crops = listOf(null, crop(1, 2, 5_000), crop(1, 3, 5_000))
-        room(ItemKind.FILM).check { calls.setCrops(item, crops[it], null) }
-        room(ItemKind.BOOK).check { calls.setCrops(item, null, crops[it]) }
-        // The two crops aren't the same fact.
-        val room = room(ItemKind.GAME)
-        room.calls.setCrops(room.item, crops[1], null)
-        val standing = room.sharing.visit().version
-        room.calls.setCrops(room.item, null, crops[1])
-        assertTrue(standing != room.sharing.visit().version)
+        val parts = listOf(null, crop(1, 2, 5_000), crop(1, 3, 5_000))
+        room(ItemKind.FILM).check { number -> calls.setCrops(item, parts[number]?.let { crops(it) }) }
+        room(ItemKind.BOOK).check { number -> calls.setCrops(item, parts[number]?.let { crops(lying = it) }) }
+        room(ItemKind.SERIES).check { number -> calls.setCrops(item, parts[number]?.let { crops(poster = it) }) }
+        // The same numbers for another place or for another picture are another fact.
+        val room = room(ItemKind.FILM)
+        val part = crop(1, 2, 5_000)
+        val versions = listOf(crops(part), crops(lying = part), crops(poster = part), crops(poster = part, key = "cover-2")).map {
+            room.calls.setCrops(room.item, it)
+            room.sharing.visit().version
+        }
+        assertEquals(versions.size, versions.distinct().size)
     }
 
     @Test

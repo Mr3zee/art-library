@@ -295,7 +295,7 @@ class RemoteRoomTest {
 
     /** An item as a later release can send it: a record with a field number that this release doesn't have. The bytes are written by hand. */
     @OptIn(ExperimentalRpcApi::class)
-    private fun itemOfUnknownKind(id: String, number: Int = 17, reads: Int = 0, pose: SharedPose = SharedPose.STANDING): SharedItem {
+    private fun itemOfUnknownKind(id: String, number: Int = 19, reads: Int = 0, pose: SharedPose = SharedPose.STANDING): SharedItem {
         val marshaller = grpcMarshallerOf<SharedItem>()
         val rest = marshaller.encode(SharedItem { this.id = id; this.pose = pose; this.reads = List(reads) { SharedRead { review = "Later" } } }).readByteArray()
         val title = "Later".encodeToByteArray()
@@ -308,7 +308,7 @@ class RemoteRoomTest {
 
     @Test
     fun dropsAnItemOfAnUnknownKindAndCountsItsPlace() {
-        for (number in listOf(17, 18, 200)) {
+        for (number in listOf(19, 20, 200)) {
             val room = open(
                 first(4, listOf(shelf("s", 3)), 1),
                 batch(item("1"), itemOfUnknownKind("2", number, reads = 3), item("3"), itemOfUnknownKind("4", number)),
@@ -452,6 +452,14 @@ class RemoteRoomTest {
         }
         assertEquals(listOf(0, 199_999, null, null, null), listOf(0, 199_999, 200_000, -1, null).map { trayOf(it) })
         assertEquals(null, trayOf(0, isOnCart = false))
+    }
+
+    @Test
+    fun keepsAPartForTheLidOnlyForAFilmAndASeries() {
+        fun shows(record: SharedItem.Record, asked: Wing, height: Int) =
+            single(media("1", record) { posterCrop = SharedCoverCrop { left = 0; top = 1; this.height = height } }, asked).presence.hasPosterCrop
+        assertEquals(listOf(true, true, false), listOf(shows(film(), Wing.VIDEO, 1), shows(series(), Wing.VIDEO, 1), shows(game(), Wing.GAMES, 1)))
+        assertFalse(shows(film(), Wing.VIDEO, 10_000))
     }
 
     @Test

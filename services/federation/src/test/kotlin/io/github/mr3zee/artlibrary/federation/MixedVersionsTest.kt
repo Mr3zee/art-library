@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.CoverCrops
 import io.github.mr3zee.artlibrary.library.v1.SharedPose
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.test.Test
@@ -41,7 +42,7 @@ class MixedVersionsTest {
                 FakeBook(id(10), id(20), statusId = id(2), ratingQuarters = 30, reviews = listOf("One", "Two"), pose = SharedPose.LYING),
                 FakeBook(
                     id(11), id(21), opinion = 16 to "So far", pose = SharedPose.ON_ITEM_BEFORE,
-                    facts = { format = BookFormat.PAPER; standingCrop = crop(1); lyingCrop = crop(4) },
+                    facts = { format = BookFormat.PAPER; coverCrops = CoverCrops { coverKey = "key-${id(21)}"; standing = crop(1); lying = crop(4) } },
                 ),
                 FakeBook(id(12), id(22), isOnCart = true),
             )

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.api.export
 
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
@@ -63,8 +64,7 @@ private fun LibraryItem.toArchive() = ArchiveItem(
     copies = holdings.map { it.toArchive() },
     seasons = seasons.map { it.toArchive() },
     totalMinutes = ownTotalMinutes,
-    standingCrop = standingCrop?.toArchive(),
-    lyingCrop = lyingCrop?.toArchive(),
+    coverCrops = coverCrops?.toArchive(),
 )
 
 private fun Experience.toArchive() = ArchiveExperience(date, ratingQuarters, review, season, venue, extent, minutes)
@@ -93,5 +93,7 @@ private fun Holding.toArchive(): ArchiveCopy = when (this) {
 }
 
 private fun SeasonProgress.toArchive() = ArchiveSeasonProgress(season, episodes, opinion?.toArchive(), privateNotes)
+
+private fun CoverCrops.toArchive() = ArchiveCrops(coverKey, standing?.toArchive(), lying?.toArchive(), poster?.toArchive())
 
 private fun CoverCrop.toArchive() = ArchiveCrop(left, top, height)

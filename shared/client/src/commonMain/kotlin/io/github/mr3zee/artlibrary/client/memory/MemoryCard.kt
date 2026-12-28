@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.ApiErrorValues
 import io.github.mr3zee.artlibrary.api.library.Copies
-import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -16,7 +16,7 @@ import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.suit
 import io.github.mr3zee.artlibrary.domain.validateCopies
-import io.github.mr3zee.artlibrary.domain.validateCoverCrop
+import io.github.mr3zee.artlibrary.domain.validateCoverCrops
 import io.github.mr3zee.artlibrary.domain.validateGameCopy
 import io.github.mr3zee.artlibrary.domain.validateSeasonNumber
 
@@ -68,6 +68,6 @@ internal fun LibraryItem.checkHas(copies: Copies) {
     if (!copies.toDomain().suit(kind)) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "A ${kind.word} doesn't have such a copy.", ApiErrorReason.WRONG_KIND, ApiErrorValues(itemKind = kind))
 }
 
-internal fun CoverCrop.checked(): CoverCrop = validateCoverCrop(toDomain()).orBadRequest().toApi()
+internal fun CoverCrops.checked(): CoverCrops = validateCoverCrops(toDomain()).orBadRequest().toApi()
 
 private val ItemKind.word: String get() = name.lowercase()

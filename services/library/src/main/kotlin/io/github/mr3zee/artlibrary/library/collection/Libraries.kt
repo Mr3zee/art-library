@@ -6,7 +6,7 @@ import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.Copies
-import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -21,7 +21,7 @@ import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.suit
 import io.github.mr3zee.artlibrary.domain.validateCopies
-import io.github.mr3zee.artlibrary.domain.validateCoverCrop
+import io.github.mr3zee.artlibrary.domain.validateCoverCrops
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateEpisodesSeen
 import io.github.mr3zee.artlibrary.domain.validateGameCopy
@@ -347,17 +347,20 @@ class Libraries(
         changeOf(items = listOf(item.copy(hidden = hidden)))
     }
 
-    /** Sets the crops for both positions. `null` deletes one. */
-    suspend fun setCoverCrops(accountId: String, itemId: String, standing: CoverCrop?, lying: CoverCrop?): LibraryChange {
-        for (crop in listOfNotNull(standing, lying)) validateCoverCrop(crop).orInvalid()
+    /** Replaces all parts of the cover. `null` deletes them. */
+    suspend fun setCoverCrops(accountId: String, itemId: String, crops: CoverCrops?): LibraryChange {
+        crops?.let { validateCoverCrops(it).orInvalid() }
         return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkNotInCrate()
+            item.checkHas(ItemFact.POSTER_CROP, crops?.poster)
             updateItem(item.id) {
-                it[standingCrop] = standing?.toSql()
-                it[lyingCrop] = lying?.toSql()
+                it[cropsCoverKey] = crops?.coverKey
+                it[standingCrop] = crops?.standing?.toSql()
+                it[lyingCrop] = crops?.lying?.toSql()
+                it[posterCrop] = crops?.poster?.toSql()
             }
-            changeOf(items = listOf(item.copy(standingCrop = standing, lyingCrop = lying)))
+            changeOf(items = listOf(item.copy(coverCrops = crops)))
         }
     }
 

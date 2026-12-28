@@ -52,7 +52,8 @@ internal class VisibleFacts(private val switches: SharingSwitches, wing: Wing) {
 
     fun shows(fact: Column<*>): Boolean = when (fact) {
         ItemTable.kind, ItemTable.builtInStatus, ItemTable.customStatusId, ItemTable.format -> true
-        ItemTable.standingCrop, ItemTable.lyingCrop -> true
+        // `federation` needs the key of the picture for its comparison, and doesn't send it to the friend.
+        ItemTable.cropsCoverKey, ItemTable.standingCrop, ItemTable.lyingCrop, ItemTable.posterCrop -> true
         ItemTable.tray -> switches.showWishlist
         in ItemTable.edition.all, in FACTS_OF_COPY -> true
         ExperienceTable.season -> true
@@ -79,7 +80,8 @@ internal class VisibleFacts(private val switches: SharingSwitches, wing: Wing) {
 
     companion object {
         val FACTS_OF_ITEM: List<Column<*>> = listOf<Column<*>>(
-            ItemTable.kind, ItemTable.builtInStatus, ItemTable.customStatusId, ItemTable.format, ItemTable.standingCrop, ItemTable.lyingCrop,
+            ItemTable.kind, ItemTable.builtInStatus, ItemTable.customStatusId, ItemTable.format, ItemTable.cropsCoverKey,
+            ItemTable.standingCrop, ItemTable.lyingCrop, ItemTable.posterCrop,
             ItemTable.opinionRatingQuarters, ItemTable.opinionReview, ItemTable.totalMinutes, ItemTable.tray,
         ) + ItemTable.edition.all
 

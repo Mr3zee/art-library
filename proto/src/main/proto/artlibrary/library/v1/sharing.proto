@@ -184,8 +184,8 @@ message SharedItem {
   repeated SharedSeason seasons = 11;
   // As `Item.total_minutes`. Absent: the owner wrote no total, or the switch is off.
   optional int32 total_minutes = 12;
-  optional CoverCrop standing_crop = 13;
-  optional CoverCrop lying_crop = 14;
+  // The caller sends a part to a friend only when the picture of the record has `cover_key`. It never sends the key: it is a hash of the picture.
+  optional CoverCrops cover_crops = 13;
   // As the number in `Cart.trays`. Present for each item on the cart. Absent for each item on a shelf. No field tells about a tray without a visible item.
   optional int32 tray = 15;
 }

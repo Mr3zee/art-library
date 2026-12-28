@@ -221,9 +221,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun setCoverCrops(message: SetCoverCropsRequest): SetCoverCropsResponse = answer {
-        val standing = if (message.presence.hasStanding) message.standing.toCore() else null
-        val lying = if (message.presence.hasLying) message.lying.toCore() else null
-        val changed = libraries.setCoverCrops(message.accountId, message.itemId, standing, lying)
+        val changed = libraries.setCoverCrops(message.accountId, message.itemId, if (message.presence.hasCrops) message.crops.toCore() else null)
         SetCoverCropsResponse { change = changed.toProto() }
     }
 

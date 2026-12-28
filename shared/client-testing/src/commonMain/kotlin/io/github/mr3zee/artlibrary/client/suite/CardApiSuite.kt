@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
@@ -382,12 +383,23 @@ abstract class CardApiSuite : GatewaySuite() {
     @Test
     fun eachPositionHasItsPartOfTheCover() = test {
         val (film, api) = id(ItemKind.FILM) to calls(ItemKind.FILM)
-        val (standing, lying) = CoverCrop(0, 2_500, 7_500) to CoverCrop(10_000, 0, 1)
-        api.setCoverCrops(film, SetCoverCropsRequest(standing, lying))
-        assertEquals(standing to lying, item(ItemKind.FILM).let { it.standingCrop to it.lyingCrop })
-        badRequest { api.setCoverCrops(film, SetCoverCropsRequest(CoverCrop(0, 1, 10_000), null)) }
-        api.setCoverCrops(film, SetCoverCropsRequest(null, lying))
-        assertEquals(null to lying, item(ItemKind.FILM).let { it.standingCrop to it.lyingCrop })
+        val crops = CoverCrops("a", CoverCrop(0, 2_500, 7_500), CoverCrop(10_000, 0, 1), CoverCrop(1, 2, 3))
+        api.setCoverCrops(film, SetCoverCropsRequest(crops))
+        assertEquals(crops, item(ItemKind.FILM).coverCrops)
+        for (wrong in listOf(CoverCrops("a", CoverCrop(0, 1, 10_000)), CoverCrops("a"), CoverCrops("", poster = CoverCrop(0, 0, 1)))) {
+            badRequest { api.setCoverCrops(film, SetCoverCropsRequest(wrong)) }
+        }
+        api.setCoverCrops(film, SetCoverCropsRequest(CoverCrops("b", lying = CoverCrop(4, 5, 6))))
+        assertEquals(CoverCrops("b", lying = CoverCrop(4, 5, 6)), item(ItemKind.FILM).coverCrops)
+        api.setCoverCrops(film, SetCoverCropsRequest(null))
+        assertEquals(null, item(ItemKind.FILM).coverCrops)
+    }
+
+    @Test
+    fun onlyAFilmAndASeriesHaveAPartForTheLid() = test {
+        val poster = SetCoverCropsRequest(CoverCrops("a", poster = CoverCrop(0, 0, 5_000)))
+        for (kind in listOf(ItemKind.FILM, ItemKind.SERIES)) calls(kind).setCoverCrops(id(kind), poster)
+        wrongKind(ItemKind.GAME) { calls(ItemKind.GAME).setCoverCrops(id(ItemKind.GAME), poster) }
     }
 
     @Test
@@ -426,7 +438,7 @@ abstract class CardApiSuite : GatewaySuite() {
         api.putInCrate(series, emptyList())
         inCrate { api.setEpisodesSeen(series, 1, SetEpisodesRequest(3, 2)) }
         inCrate { api.setCopies(series, SetCopiesRequest(videos(VideoMedium.DVD), videos())) }
-        inCrate { api.setCoverCrops(series, SetCoverCropsRequest(null, null)) }
+        inCrate { api.setCoverCrops(series, SetCoverCropsRequest(null)) }
         back(ItemKind.SERIES)
         assertEquals(before, item(ItemKind.SERIES))
     }

@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.GameEdition
@@ -163,12 +164,16 @@ internal object ItemTable : WingTable("item") {
     /** The total that the user wrote. */
     val totalMinutes = integer("total_minutes").nullable()
 
+    /** The key of the picture that the parts are for. `null`: the item has no part. */
+    val cropsCoverKey = text("crops_cover_key").nullable()
+
     /** The left edge, the upper edge, and the height. */
     val standingCrop = array<Short>("standing_crop").nullable()
     val lyingCrop = array<Short>("lying_crop").nullable()
+    val posterCrop = array<Short>("poster_crop").nullable()
 
-    /** The constraints `item_edition` and `item_total_minutes` reject a value for a book. */
-    val notForBooks: List<Column<*>> = edition.all + totalMinutes
+    /** The constraints `item_edition`, `item_total_minutes`, and `item_poster_crop` reject a value for a book. */
+    val notForBooks: List<Column<*>> = edition.all + totalMinutes + posterCrop
 }
 
 /** The columns of a copy of a game. Two tables have them. */
@@ -187,7 +192,12 @@ internal class GameCopyColumns(table: Table, platform: String, case: String, pre
     }
 }
 
-internal fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())
+/** The query for the books has no column for the poster. */
+internal fun ResultRow.toCoverCrops(): CoverCrops? = this[ItemTable.cropsCoverKey]?.let { key ->
+    CoverCrops(key, this[ItemTable.standingCrop]?.toCrop(), this[ItemTable.lyingCrop]?.toCrop(), getOrNull(ItemTable.posterCrop)?.toCrop())
+}
+
+private fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())
 
 /** The copies that the user owns. */
 internal object HoldingTable : Table("holding") {

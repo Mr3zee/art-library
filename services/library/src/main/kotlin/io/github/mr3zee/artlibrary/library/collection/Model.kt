@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
-import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.GameCopy
 import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -58,8 +58,7 @@ data class Item(
     val holdings: List<Holding> = emptyList(),
     val seasons: List<SeasonProgress> = emptyList(),
     val totalMinutes: Int? = null,
-    val standingCrop: CoverCrop? = null,
-    val lyingCrop: CoverCrop? = null,
+    val coverCrops: CoverCrops? = null,
     /** Only on the wishlist: the tray of the reading wheel, from 0. */
     val tray: Int? = null,
 ) {

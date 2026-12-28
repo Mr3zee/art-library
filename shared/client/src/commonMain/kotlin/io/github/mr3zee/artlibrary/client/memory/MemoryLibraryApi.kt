@@ -320,10 +320,11 @@ internal class MemoryLibraryApi(
 
     override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest): LibraryChange = call {
         val session = wingOfItem(itemId)
-        val (standing, lying) = request.standing?.checked() to request.lying?.checked()
+        val crops = request.crops?.checked()
         val item = session.library.item(itemId)
         item.checkNotInCrate()
-        session.apply(MemoryChange(items = listOf(item.copy(standingCrop = standing, lyingCrop = lying))))
+        item.checkHas(ItemFact.POSTER_CROP, crops?.poster)
+        session.apply(MemoryChange(items = listOf(item.copy(coverCrops = crops))))
     }
 
     override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse = add(itemId, request, season) { _, item -> item }

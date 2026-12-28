@@ -119,6 +119,8 @@ data class VisitedItem(
     val standingCrop: CoverCrop? = null,
     /** The same for a lying item. */
     val lyingCrop: CoverCrop? = null,
+    /** The same for the lid of a can. Only for a film and a series. */
+    val posterCrop: CoverCrop? = null,
     val copies: Copies = Copies(),
     /** Only for a series, in the order of the numbers: what the friend saw of the seasons that aren't finished. */
     val seasons: List<VisitedSeason> = emptyList(),

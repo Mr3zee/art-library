@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.api.library
 
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.toApi
 import io.github.mr3zee.artlibrary.api.records.toDomain
 import io.github.mr3zee.artlibrary.domain.CoverCrop as DomainCrop
+import io.github.mr3zee.artlibrary.domain.CoverCrops as DomainCrops
 import io.github.mr3zee.artlibrary.domain.Copies as DomainCopies
 import io.github.mr3zee.artlibrary.domain.ExperienceLimits
 import io.github.mr3zee.artlibrary.domain.GameCopy as DomainGameCopy
@@ -57,6 +59,17 @@ sealed interface Holding {
 data class CoverCrop(val left: Int, val top: Int, val height: Int)
 
 /**
+ * The parts of one picture that an item shows. `null`: the user chose no part for this place.
+ *
+ * @property coverKey [RecordCover.key] of the picture. Use [LibraryItem.cropsOf]: the parts of an old picture are wrong for a new one.
+ * @property standing on the spine of a standing item
+ * @property lying on the spine of a lying item
+ * @property poster only for a film and a series: on the lid of the can
+ */
+@Serializable
+data class CoverCrops(val coverKey: String, val standing: CoverCrop? = null, val lying: CoverCrop? = null, val poster: CoverCrop? = null)
+
+/**
  * All copies of an item.
  *
  * @property edition only for a game: the copy whose case is on the shelf. `null`: the user didn't choose it yet.
@@ -92,14 +105,21 @@ data class SetEpisodesRequest(val episodes: Int, val shown: Int)
 @Serializable
 data class SetTotalMinutesRequest(val minutes: Int?, val shown: Int? = null)
 
-/** The body of `PUT /api/v1/library/items/{itemId}/cover-crops`: the parts for both positions. `null` deletes one. */
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/cover-crops`.
+ *
+ * @property crops replaces all parts, and has at least one. `null` deletes them. The property has no default, so a body without it is an error.
+ */
 @Serializable
-data class SetCoverCropsRequest(val standing: CoverCrop?, val lying: CoverCrop?)
+data class SetCoverCropsRequest(val crops: CoverCrops?)
 
 /** The time on the card of a game: the own total, or else the sum of the plays. `null` when nobody wrote a time. */
 val LibraryItem.shownMinutes: Long? get() = totalMinutes(ownTotalMinutes, reads.map { it.minutes })
 
 val LibraryItem.copies: Copies get() = Copies(edition, holdings)
+
+/** The parts of the picture that the record has now. `null`: the user chose none, or chose them for another picture. */
+fun LibraryItem.cropsOf(cover: RecordCover?): CoverCrops? = coverCrops?.takeIf { it.coverKey == cover?.key }
 
 fun GameCopy.toDomain() = DomainGameCopy(edition.toDomain(), store)
 
@@ -122,3 +142,7 @@ fun DomainCopies.toApi() = Copies(edition?.toApi(), holdings.map { holding ->
 fun CoverCrop.toDomain() = DomainCrop(left, top, height)
 
 fun DomainCrop.toApi() = CoverCrop(left, top, height)
+
+fun CoverCrops.toDomain() = DomainCrops(coverKey, standing?.toDomain(), lying?.toDomain(), poster?.toDomain())
+
+fun DomainCrops.toApi() = CoverCrops(coverKey, standing?.toApi(), lying?.toApi(), poster?.toApi())

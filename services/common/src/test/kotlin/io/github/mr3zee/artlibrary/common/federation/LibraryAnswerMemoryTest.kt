@@ -129,11 +129,11 @@ class LibraryAnswerMemoryTest {
             "seasons with all values" to items(repeated(5_000, field(13, ones(1, 2) + field(3, ones(1) + field(2, x)))), count = 1),
             "one season in each item" to items(field(13, empty)),
             "one part of the cover in each item" to items(field(15, empty)),
-            "parts of the cover" to items(field(15, empty) + field(16, empty)),
-            "parts of the cover with all values" to items(field(15, ones(1, 2, 3)) + field(16, ones(1, 2, 3))),
+            "parts of the cover" to items(field(15, empty) + field(16, empty) + field(18, empty)),
+            "parts of the cover with all values" to items(field(15, ones(1, 2, 3)) + field(16, ones(1, 2, 3)) + field(18, ones(1, 2, 3))),
             "item with all values" to items(
                 field(1, x) + field(2, empty) + field(3, empty) + ones(4, 10, 14) + number(17 shl 3) + byteArrayOf(1) + field(5, empty) + field(6, empty) + field(11, gameCopy) +
-                    field(12, empty) + field(13, empty) + field(15, empty) + field(16, empty),
+                    field(12, empty) + field(13, empty) + field(15, empty) + field(16, empty) + field(18, empty),
             ),
             // The parser joins them.
             "opinions of one item" to items(repeated(5_000, field(6, field(2, x))), count = 1),
@@ -198,6 +198,7 @@ class LibraryAnswerMemoryTest {
         pose = SharedPose.ON_ITEM_BEFORE
         standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
         lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+        posterCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
         tray = 199_999
     }
 

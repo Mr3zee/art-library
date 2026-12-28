@@ -224,7 +224,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         }
 
         /** A part can have only items without a record. Then the page needs the next part too. */
-        suspend fun add(part: GetSharedItemsResponse, readRecords: suspend (List<String>) -> Map<String, SharedItem.Record>) {
+        suspend fun add(part: GetSharedItemsResponse, readRecords: suspend (List<String>) -> Map<String, RecordForFriend>) {
             if (part.items.isEmpty() && part.continuedReads.isEmpty()) {
                 isComplete = true
                 return
@@ -250,7 +250,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         }
 
         /** Returns `false` when the page is complete. */
-        private fun add(item: LibraryItem, record: SharedItem.Record?, hasMoreReads: Boolean): Boolean {
+        private fun add(item: LibraryItem, record: RecordForFriend?, hasMoreReads: Boolean): Boolean {
             val id = Uuid.parse(item.id)
             if (record == null) {
                 lastReadItem = id
@@ -332,7 +332,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     }
 
     /** A wing that the friend doesn't know has no items, so it needs no record. */
-    private suspend fun readRecords(owner: Owner, ids: List<String>): Map<String, SharedItem.Record> =
+    private suspend fun readRecords(owner: Owner, ids: List<String>): Map<String, RecordForFriend> =
         owner.asked.knownWing?.let { catalog.find(it, ids) }.orEmpty()
 
     /** Returns `null` for an unknown item, a hidden one, and one without a cover. The work is the same for the items of each wing. */

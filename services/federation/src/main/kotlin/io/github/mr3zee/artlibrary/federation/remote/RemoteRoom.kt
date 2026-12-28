@@ -321,6 +321,7 @@ private fun SharedItem.cleaned(knownRecord: SharedItem.Record, shownPose: Shared
     if (item.presence.hasTotalMinutes && ItemFact.MINUTES.isOf(kind) && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
     if (item.presence.hasStandingCrop) item.standingCrop.takeIf { it.isValid() }?.let { standingCrop = it }
     if (item.presence.hasLyingCrop) item.lyingCrop.takeIf { it.isValid() }?.let { lyingCrop = it }
+    if (item.presence.hasPosterCrop && ItemFact.POSTER_CROP.isOf(kind)) item.posterCrop.takeIf { it.isValid() }?.let { posterCrop = it }
     if (item.presence.hasTray && isOnCart && item.tray in TRAYS) tray = item.tray
 }
 

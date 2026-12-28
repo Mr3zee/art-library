@@ -233,7 +233,10 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 }
                 calls.setCopies(items[it].id, copies, items[it].copies())
             }
-            else -> index?.let { calls.setCrops(items[it].id, crop(season, 1, 5_000), null) }
+            else -> index?.let {
+                val hasLid = items[it].kind == ItemKind.FILM || items[it].kind == ItemKind.SERIES
+                calls.setCrops(items[it].id, if (hasLid) crops(poster = crop(season, 1, 5_000)) else crops(crop(season, 1, 5_000)))
+            }
         }
         return done("media", action, series, game, index, season, values)
     }

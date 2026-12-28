@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.friends
 
+import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
@@ -10,11 +11,13 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedSeason
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.SeasonProgress
 import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.api.library.cropsOf
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.api.records.Season
@@ -28,6 +31,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -110,7 +114,13 @@ class VisitedRoomsTest {
     @Test
     fun keepsThePartsOfTheCover() {
         val room = room(listOf(VisitedPose.LYING))
-        val cropped = room.copy(items = room.items.map { it.copy(standingCrop = CoverCrop(1, 2, 3), lyingCrop = CoverCrop(4, 5, 6)) })
-        assertEquals(CoverCrop(1, 2, 3) to CoverCrop(4, 5, 6), VisitedRooms().toLibrary(cropped).items.single().run { standingCrop to lyingCrop })
+        val record = VisitedEdition("T", cover = VisitedCover(400, 600, listOf("#112233"), "/s", "/m", "/l"))
+        val cropped = room.copy(items = room.items.map { it.copy(record = record, standingCrop = CoverCrop(1, 2, 3), posterCrop = CoverCrop(4, 5, 6)) })
+        val library = VisitedRooms().toLibrary(cropped)
+        assertEquals(
+            CoverCrops("", standing = CoverCrop(1, 2, 3), poster = CoverCrop(4, 5, 6)),
+            library.items.single().cropsOf(library.editions.single().cover),
+        )
+        assertNull(VisitedRooms().toLibrary(room).items.single().coverCrops)
     }
 }

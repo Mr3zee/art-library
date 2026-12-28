@@ -67,7 +67,7 @@ enum class ValueName {
     COPIES,
     STORE,
 
-    /** The part of a cover that a spine shows. */
+    /** A part of a cover that an item shows, or the key of its picture. */
     CROP,
 
     /** The domain of an instance, also in the address of a friend. */
