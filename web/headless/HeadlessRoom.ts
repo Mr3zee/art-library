@@ -265,7 +265,10 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     run,
     send,
     /** The slip goes. A reader can't leave the room while a paper is in front of it. */
-    takeSlip: () => { hasSlip = false },
+    takeSlip: () => {
+      hasSlip = false
+      paper.removeFromParent()
+    },
     failNextChange: () => { failNextChange(library) },
     /** Another hand in the same library, for a change that comes from outside of this room. The caller closes it. */
     otherHand: async () => {
@@ -296,6 +299,22 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       while (other.getSnapshot().list?.isRunning) await advance(20)
       isElsewhere = false
       hasNews = true
+    },
+    /** Another device puts a new film into the library, and this room gets it. @param rowId a shelf, or `null` for the wheel */
+    addFilmElsewhere: async (title: string, rowId: string | null) => {
+      const other = createRecordCatalogViewModel(gateway, wing)
+      other.subscribe(none)
+      other.writeByHand()
+      other.typeField('TITLE', title)
+      isElsewhere = true
+      other.saveManual()
+      while (!other.getSnapshot().inHand) await advance(20)
+      if (rowId === null) other.placeOnCart()
+      else other.placeOnShelf(rowId)
+      while (other.getSnapshot().inHand) await advance(20)
+      isElsewhere = false
+      hasNews = true
+      other.close()
     },
     /** Puts a new film, or a series with this number of seasons, into the hand of the reader of a card by hand. @param rowId a shelf, or `null` for the wheel */
     addFilm: async (title: string, seasons: number, rowId: string | null) => {

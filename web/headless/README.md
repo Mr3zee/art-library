@@ -16,5 +16,7 @@
 | `floor.test.ts` | A book that swings in the hand near the floor. |
 | `crateTag.test.ts` | The turn of the crate's tag and the books that go over the edge of the crate. |
 | `stress.test.ts`, `stressAtOnce.test.ts` | The short form in `pnpm test`, with and without pauses. Each one plays all its seeds and lists each failure at the end. `pnpm test:stress` is the long form with a fixed list of seeds, and `tools/verify.sh --nightly` runs it. |
+| `heldStress.test.ts` | The furniture and another device move at random while the hand has an item, a label, an old label, or the duster. It has the same short and long forms. |
+| `oldLabelInHand.test.ts` | An old label in the hand and on its way back: what waits for it, and how it passes the lift and the floor. |
 
 A failure names the library, the seed, and the round. `node headless/run.ts 2000 7 4` plays the rounds 0 to 3 of seed 7 again. A last number of `0` plays without pauses.
