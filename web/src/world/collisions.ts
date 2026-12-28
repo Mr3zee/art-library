@@ -5,7 +5,7 @@ import { objectsOf } from './objects/index.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { Picture } from './picture/Picture.ts'
 import { SOLID } from './solidMarks.ts'
-import { between, box, depthBetween, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
+import { between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -101,11 +101,9 @@ const sweep = (from: Upright, to: Upright): Upright => ({
   max: from.max.map((value, axis) => Math.max(value, to.max[axis as 0])) as Triple,
 })
 
-/** Gives each volume of a thing its place in the sample before. A thing with other parts than before is new. */
-function follow(old: readonly Volume[] | undefined, volumes: readonly Volume[]) {
-  if (old?.length !== volumes.length) return
-  for (const [index, volume] of volumes.entries()) {
-    const { center, axes, half, min, max, sides } = old[index] ?? volume
+/** Gives each volume of a thing its place in the sample before. */
+function follow(old: readonly Volume[], volumes: readonly Volume[]) {
+  for (const [{ center, axes, half, min, max, sides }, volume] of pairParts(old, volumes)) {
     const before = { center, axes, half, min, max, sides }
     if (wayBetween(before, volume) > JUMP_MM) continue
     volume.before = before
@@ -358,7 +356,7 @@ export class CollisionCheck {
         return [{ ...solid, name: other ?? name, kind, owner: other ?? owner, clip: range, moved: this.samples, isFlying: false, phase: '', before: null, way: solid }]
       }),
     )
-    if (wasThere) follow(old, volumes)
+    if (wasThere) follow(old ?? [], volumes)
     this.cache.set(mesh.uuid, volumes)
     this.marks.set(mesh.uuid, mark)
     return volumes
@@ -403,7 +401,7 @@ export class CollisionCheck {
         const solids = boxes.map(([low, high]) => box(matrix, low, high))
         if (stand) solids.push(box(stand.matrix, ...stand.box))
         volumes = solids.map((solid): Volume => ({ ...solid, way: solid, name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase, before: null }))
-        if (wasThere) follow(old, volumes)
+        if (wasThere && old) follow(old, volumes)
         this.cache.set(key, volumes)
         this.marks.set(key, mark)
       }
@@ -421,7 +419,7 @@ export class CollisionCheck {
     if (!book) return
     const key = `pulled ${book.itemId}`
     const volumes = parts.map(({ object, low, high }) => box(object.matrixWorld.elements, low, high)).map((solid): Volume => ({ ...solid, way: solid, name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true, phase: 'pulled', before: null }))
-    if (this.wasThere(key)) follow(this.cache.get(key), volumes)
+    if (this.wasThere(key)) follow(this.cache.get(key) ?? [], volumes)
     this.cache.set(key, volumes)
     target.push(...volumes)
   }

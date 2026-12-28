@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry } from 'three'
 import type { SolidPart } from './objects/SolidBuilder.ts'
 import { BENT, type BentSheet } from './solidMarks.ts'
-import { box, depthBetween, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
+import { box, depthBetween, pairParts, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
 
 const place = (x: number, y = 0, z = 0, turn = 0) => new Matrix4().makeRotationZ(turn).setPosition(x, y, z).elements
 
@@ -85,4 +85,12 @@ void test('a paper goes in and out between the broad sides of its case, and it t
   assert.equal(piecesOf(form).length, 2)
   assert.ok(depths(0).every((depth) => depth < 0))
   for (const x of [-6, 6]) assert.ok(depths(x).some((depth) => depth > 0), `The paper is in a side at ${String(x)}.`)
+})
+
+void test('a part follows only the same thing when two other things swap their parts', () => {
+  const parts = (...counts: number[]) => counts.flatMap((count, thing) => Array.from({ length: count }, (_, at) => ({ name: `case ${String(thing)}`, owner: `case ${String(thing)}`, at })))
+  const pairs = pairParts(parts(3, 2, 2, 4), parts(4, 2, 2, 3))
+  assert.deepEqual(pairs.map(([before, now]) => [before.name, before.at, now.name, now.at]), [
+    ['case 1', 0, 'case 1', 0], ['case 1', 1, 'case 1', 1], ['case 2', 0, 'case 2', 0], ['case 2', 1, 'case 2', 1],
+  ])
 })

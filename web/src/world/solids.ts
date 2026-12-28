@@ -137,6 +137,33 @@ export function piecesOf(geometry: BufferGeometry): Piece[] {
   })
 }
 
+interface NamedPart {
+  name: string
+  owner: string
+}
+
+/**
+ * Pairs the parts of each thing with its parts in the sample before. A thing with another number of parts is new, so it has no pairs.
+ * One mesh can have many things, and one of them can get other parts while the others keep theirs.
+ */
+export function pairParts<Part extends NamedPart>(before: readonly Part[], now: readonly Part[]): [before: Part, now: Part][] {
+  const thingsOf = (parts: readonly Part[]) => {
+    const things = new Map<string, Part[]>()
+    for (const part of parts) {
+      const key = `${part.owner} | ${part.name}`
+      const thing = things.get(key)
+      if (thing) thing.push(part)
+      else things.set(key, [part])
+    }
+    return things
+  }
+  const old = thingsOf(before)
+  return [...thingsOf(now)].flatMap(([key, parts]) => {
+    const then = old.get(key) ?? []
+    return then.length === parts.length ? parts.flatMap((part, at): [Part, Part][] => (then[at] ? [[then[at], part]] : [])) : []
+  })
+}
+
 /** @param matrix 16 numbers, column by column. Its edges stay upright to each other */
 export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Readonly<Triple>, sides: readonly Side[] = []): Solid {
   const center: Triple = [matrix[12] ?? 0, matrix[13] ?? 0, matrix[14] ?? 0]
