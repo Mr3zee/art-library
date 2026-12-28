@@ -155,8 +155,9 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
 })
 
 // The filter of the graphics card must not read the texts of other books at the edge of a spine. Each stop has other edges, and some books lean.
-for (const shelf of [0, 2, 6, 10]) {
-  test(`a new text or a new cover of a hidden book changes nothing in the room, at shelf ${String(shelf)}`, async ({ page }) => {
+for (const [shelf, width, height] of [[0, 1150, 650], [2, 1150, 650], [6, 1150, 650], [8, 1150, 650], [10, 1150, 650], [2, 1090, 616], [9, 1090, 616]] as const) {
+  test(`a new text or a new cover of a hidden book changes nothing in the room, at shelf ${String(shelf)}, ${String(width)}x${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
     await open(page)
     await page.evaluate((shelf) => { window.room.engine.travels.bookcase.goTo(shelf) }, shelf)
     await rest(page)

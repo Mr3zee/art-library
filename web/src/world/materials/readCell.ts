@@ -1,4 +1,4 @@
-import { INSET_PX, WHOLE_PX } from '../books/smallVersions.ts'
+import { INSET_PX } from '../books/smallVersions.ts'
 
 const glsl = (value: number) => value.toFixed(1)
 
@@ -8,7 +8,8 @@ const glsl = (value: number) => value.toFixed(1)
  *
  * - At an edge of a part (`isAtEdge`), a pixel beside this one can take another branch of the shader. It has no place in the atlas then, and the result is
  *   undefined. So the shader finds `toRight` and `toTop`, the ways in the atlas to the pixels beside, before its branches.
- * - On a face that the reader sees almost from its edge, a pixel covers a long line of the atlas. So the ways have a longest length here.
+ * - On a face that the reader sees almost from its edge, a pixel covers a long line of the atlas. So the ways have a longest length here, `INSET_PX`. With
+ *   ways of 4 pixels, the filter took the smallest version and went on along the way too. On a thin book that leans, it read the text of the next cell.
  *
  * All other pixels use the usual filter, because explicit ways can cost more.
  *
@@ -26,8 +27,8 @@ export const readCell = /* glsl */ `
     float right = length(toRight * size);
     float top = length(toTop * size);
     float reach = max(right, top);
-    toRight *= min(1.0, ${glsl(WHOLE_PX)} / max(right, 0.001));
-    toTop *= min(1.0, ${glsl(WHOLE_PX)} / max(top, 0.001));
+    toRight *= min(1.0, ${glsl(INSET_PX)} / max(right, 0.001));
+    toTop *= min(1.0, ${glsl(INSET_PX)} / max(top, 0.001));
     return isAtEdge || reach + fwidth(reach) > ${glsl(INSET_PX)};
   }
   vec4 readCell(sampler2D atlas, vec2 at, vec2 toRight, vec2 toTop, bool needsWays) {
