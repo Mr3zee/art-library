@@ -10,7 +10,7 @@ import { crateFront, type PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { crossedTrayIn, newTrayIn, withNewTray } from './books/newTray.ts'
 import { ShelfRack, WheelRack, type Rack } from './books/racks.ts'
-import { nextTurn, type WheelWay } from './objects/wheelPlan.ts'
+import { isWhole, nextTurn, type WheelWay } from './objects/wheelPlan.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig, LENS } from './CameraRig.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
@@ -1533,7 +1533,9 @@ export class Engine {
    */
   private turnAway(way: WheelWay, own: number) {
     const turns = this.absence.value * this.cart.rows
-    this.turned = this.absence.isAtRest ? turns : nextTurn(this.turned, turns)
+    const before = this.turned
+    this.turned = this.absence.isAtRest ? turns : nextTurn(before, turns)
+    if (this.turned !== before && isWhole(this.turned)) this.motor.endFrame()
     way.emptyBelow = turns > 0 ? Math.ceil(own / this.room.row) : -Infinity
   }
 

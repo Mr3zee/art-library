@@ -237,14 +237,15 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     hasNews = true
   }
 
-  const run = async (seconds: number) => {
-    for (let time = 0; time < seconds; time += FRAME) {
-      await advance(FRAME * 1000)
+  /** @param frame the time of one frame, in seconds. A slow computer needs more time for it. */
+  const run = async (seconds: number, frame = FRAME) => {
+    for (let time = 0; time < seconds; time += frame) {
+      await advance(frame * 1000)
       if (hasNews) {
         hasNews = false
         render()
       }
-      if (engine.motor.isMoving) engine.tick(FRAME)
+      if (engine.motor.isMoving) engine.tick(frame)
     }
   }
   render()

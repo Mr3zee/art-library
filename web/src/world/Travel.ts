@@ -1,6 +1,6 @@
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { Spring, type Motor } from './springs.ts'
-import { nextTurn, type WheelWay } from './objects/wheelPlan.ts'
+import { isWhole, nextTurn, type WheelWay } from './objects/wheelPlan.ts'
 
 /** A wheel that moves this part of a shelf is one step. */
 const STEP_SHARE = 0.36
@@ -326,6 +326,8 @@ export class Travel {
     const turn = nextTurn(from / this.row, to / this.row)
     const isThere = Math.abs(turn * this.row - to) < WHOLE * this.row
     this.shown = isThere ? to : turn * this.row
+    // The loads change here, so a picture must show the wheel at this tray.
+    if (isWhole(this.shown / this.row)) this.motor.endFrame()
     return !isThere
   }
 

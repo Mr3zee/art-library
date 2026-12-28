@@ -149,6 +149,7 @@ export class Motor {
   private fastFrames = 0
   private isLimited = false
   private isTicking = false
+  private isFrameFull = false
   private timer: ReturnType<typeof setTimeout> | undefined
   requestFrame: () => void = () => undefined
 
@@ -180,6 +181,14 @@ export class Motor {
     return this.motions.size > 0
   }
 
+  /**
+   * The next picture must show this moment. A slow frame has several steps, and the ones after this step don't come. A thing calls it when it stops
+   * where it can change, because a change that nobody may see needs a picture of the stop.
+   */
+  endFrame() {
+    this.isFrameFull = true
+  }
+
   /** @param frameMs the time since the last frame of the same motion, or 0 after a rest */
   tick(seconds: number, frameMs = 0) {
     const start = performance.now()
@@ -188,6 +197,7 @@ export class Motor {
     // Only the frames without the limit show how fast the screen is.
     if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
     this.isTicking = true
+    this.isFrameFull = false
     this.frame++
     // Behind the shutter, the time of the frame doesn't matter: the motions go on until they end or the frame gets long.
     let left = Math.min(seconds, LONGEST_FRAME)
@@ -196,7 +206,7 @@ export class Motor {
       for (const motion of this.leading) if (this.motions.has(motion) && !motion(step)) this.motions.delete(motion)
       for (const motion of this.motions.keys()) if (!this.leading.has(motion) && !motion(step)) this.motions.delete(motion)
       left -= step
-    } while (this.motions.size > 0 && (this.isHurried ? performance.now() - start < HURRY_MS : left > 1e-6))
+    } while (this.motions.size > 0 && (this.isHurried ? performance.now() - start < HURRY_MS : left > 1e-6 && !this.isFrameFull))
     this.isTicking = false
     this.isLimited = this.fastFrames === FAST_FRAMES && this.motions.size > 0 && [...this.motions.values()].every(Boolean)
     if (this.motions.size === 0) return

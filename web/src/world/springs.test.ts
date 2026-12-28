@@ -154,3 +154,19 @@ void test('a very slow frame shows a part of a motion, and not its end', () => {
   }
   assert.ok(frames >= 9 && frames <= 11, String(frames))
 })
+
+void test('a slow frame ends with the step where a motion needs a picture, and the other motions take this step too', () => {
+  const motor = new Motor()
+  const ways = { wheel: 0, follower: 0 }
+  motor.start((seconds) => {
+    ways.wheel += seconds
+    if (ways.wheel < 0.05) motor.endFrame()
+    return true
+  })
+  motor.start((seconds) => (ways.follower += seconds) > 0)
+  motor.tick(0.1)
+  assert.deepEqual(ways, { wheel: 1 / 24, follower: 1 / 24 })
+  // The next frame has all its steps again.
+  motor.tick(0.1)
+  assert.ok(Math.abs(ways.follower - 1 / 24 - 0.1) < 1e-9, String(ways.follower))
+})
