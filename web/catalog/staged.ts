@@ -32,4 +32,12 @@ export const STAGED: readonly Staged[] = [
     id: 'paper-ribbon', since: 'aacceb3e, 2026-12-27 01:33 UTC', of: ['Read'],
     why: 'The wall behind the ribbon has no shadow of the book now. The ribbon is the same.',
   },
+  {
+    id: 'paper-crossed-line', since: '4be872d9, 2026-12-27 22:14 UTC', of: ['The pen crosses a line out', 'The rubber rubs a line out'],
+    why: 'The motions go on until the lines are at their places. The old recordings stopped before that.',
+  },
+  {
+    id: 'friends-letter', since: 'f82380f5, 2026-12-27 20:58 UTC', of: ['Torn'],
+    why: 'The letter tears as soon as the pencil line is complete. In the old recording the tear came a moment later.',
+  },
 ]

@@ -47,6 +47,21 @@ export function readShared(text = readFileSync(AUDIT_FILE, 'utf8')): SharedFault
   })
 }
 
+/** The heading of the table with the elements that the catalog doesn't show anymore. */
+const LEFT = '## The elements that left the catalog'
+
+/** Reads the IDs of the elements that left the catalog. */
+export function readLeft(text = readFileSync(AUDIT_FILE, 'utf8')): string[] {
+  const section = text.split(`${LEFT}\n`)[1]?.split('\n## ')[0]
+  if (section === undefined) throw new Error(`The audit has no section "${LEFT}".`)
+  return section.split('\n').filter((line) => line.startsWith('|')).slice(2).map((line) => {
+    const cells = cellsOf(line)
+    const id = /^`([^`]+)`$/.exec(cells[1] ?? '')?.[1]
+    if (cells.length !== 4 || cells.includes('') || id === undefined) throw new Error(`The audit has an element that left, and nobody can read its row: ${line}`)
+    return id
+  })
+}
+
 /** Reads the table of the elements. A row that nobody can read is an error, so no element silently loses its findings. */
 export function readAudit(text = readFileSync(AUDIT_FILE, 'utf8')): ReadonlyMap<string, AuditRow> {
   const rows = new Map<string, AuditRow>()

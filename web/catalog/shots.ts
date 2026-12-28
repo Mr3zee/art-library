@@ -7,6 +7,7 @@ import { idsOf } from './drives.ts'
 import type { Bounds, Ground, Own, Rect, Stand } from './stand.ts'
 import type { Chosen, Drive, Motion, State, WorldElement } from './types.ts'
 import { drawFrames, type Frame as MotionFrame } from './frames.ts'
+import { maskOf } from './mask.ts'
 import { steadyPage } from './steadyPage.ts'
 
 declare global {
@@ -376,6 +377,9 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
   }
 }
 
+/** The room doesn't know about the motions of the page, for example a line of a card that closes. With the held clock, each one is paused. It runs in the page. */
+const isAnythingMoving = () => window.room.isMoving || !window.room.isSettled || document.getAnimations().some(({ playState, effect }) => (playState === 'running' || playState === 'paused') && Number.isFinite(Number(effect?.getComputedTiming().endTime)))
+
 /** Plays a motion with the held clock. @param onFrames runs after each step, with the number of the frames since the start */
 async function play(page: Page, motion: Motion, onFrames: (count: number) => Promise<void>, every: number): Promise<number> {
   let count = 0
@@ -408,7 +412,7 @@ async function play(page: Page, motion: Motion, onFrames: (count: number) => Pro
     for (let still = 0; still < STILL_FRAMES || !wasThere; ) {
       if (count > LONGEST_FRAMES) throw new Error(wasThere ? `${motion.name}: the motion doesn't end after ${String(count)} frames.` : `${motion.name}: the element isn't there.`)
       await step(1)
-      still = (await page.evaluate(() => window.room.isMoving || !window.room.isSettled)) ? 0 : still + 1
+      still = (await page.evaluate(isAnythingMoving)) ? 0 : still + 1
       wasThere ||= await page.evaluate(() => window.stand.rect !== null)
     }
   }
@@ -468,7 +472,8 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   try {
     if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
     // Each frame has only its changes, and the noise of a compression would be a change too.
-    await play(page, motion, async () => {
+    // The stand changes the styles of the papers for each picture, and this starts motions of the page. So the first run says when the motion ends.
+    await play(page, { ...motion, frames: length }, async () => {
       pictures.push(await crop(page, view, MOTION.density, hasPapers, null))
       masks.push(await takeMask(page, MOTION.mask))
     }, every)
@@ -478,14 +483,43 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   await save(desk, motion, light, pictures, { width: view.width * MOTION.density, height: view.height * MOTION.density }, every, length, shots, masks)
 }
 
+/** The pixels of the shutter itself, and not the ones of the room behind it: they are the same on a white and on a black page. */
+async function maskOfPage(page: Page, desk: Page, own: string): Promise<Bits> {
+  const [width, height] = [MOTION.width * MOTION.mask, Math.round((MOTION.width * MOTION.mask * WINDOW.height) / WINDOW.width)]
+  const grounds: Uint8Array[] = []
+  for (const color of ['white', 'black']) {
+    const style = await page.addStyleTag({ content: `html,body{background:${color}!important}body>:not(${own}){opacity:0!important;transition:none!important}` })
+    const url = urlOf(await page.screenshot({ animations: 'allow' }))
+    await style.evaluate((node) => { (node as Element).remove() })
+    const data = await desk.evaluate(async ({ url, width, height }) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+      if (!context) throw new Error('No canvas')
+      // `maskOf` reads the lowest row first.
+      context.setTransform(1, 0, 0, -1, 0, height)
+      context.drawImage(image, 0, 0, width, height)
+      return Array.from(context.getImageData(0, 0, width, height).data)
+    }, { url, width, height })
+    grounds.push(Uint8Array.from(data))
+  }
+  const { bits, others } = maskOf(grounds, [], width, height)
+  return { width, height, planes: Buffer.concat([bits, others]).toString('base64') }
+}
+
 /** A page that isn't a part of the room fills the window. */
 async function recordPage(browser: Browser, server: string, desk: Page, element: WorldElement, motion: Motion, shots: Shots) {
   const page = await startMotion(browser, server, element, motion, 'day')
   const pictures: Buffer[] = []
+  const masks: Bits[] = []
   let count = 0
   try {
     await page.evaluate(() => { window.holdClock?.(true) })
-    const take = async () => { pictures.push(await page.screenshot({ animations: 'allow' })) }
+    const take = async () => {
+      pictures.push(await page.screenshot({ animations: 'allow' }))
+      masks.push(await maskOfPage(page, desk, element.papers.join()))
+    }
     await take()
     await motion.play(page, async (frames) => {
       for (let left = frames; left > 0; left--) {
@@ -501,7 +535,7 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
   let first = 0
   while (first + 2 < pictures.length && pictures[first + 1]?.equals(pictures[first] ?? Buffer.alloc(0))) first++
   const seen = pictures.slice(first)
-  await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, FRAMES_IN_PICTURE, seen.length * FRAMES_IN_PICTURE, shots)
+  await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, FRAMES_IN_PICTURE, seen.length * FRAMES_IN_PICTURE, shots, masks.slice(first))
 }
 
 /** Joins the pictures of a motion to the sheet of its frames. */

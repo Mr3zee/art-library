@@ -243,3 +243,25 @@ test('the frames of a motion show each step alone, though each one has only the 
   }, { url: `data:image/webp;base64,${file.toString('base64')}`, frames, size })
   expect(places).toEqual([[20], [80], [150]])
 })
+
+test('with the held clock, the page hears the end of an animation in the same step', async ({ page }) => {
+  await open(page, find('books-lever'))
+  const steps = await page.evaluate(async () => {
+    window.holdClock?.(true)
+    const found: number[] = []
+    // The browser sends the event with its own frames, so one try can be right by chance.
+    for (let round = 0; round < 30; round++) {
+      const heard: Event[] = []
+      document.body.animate({ opacity: [1, 0.9] }, 40).addEventListener('finish', (event) => { heard.push(event) })
+      let count = 0
+      while (heard.length === 0 && count < 20) {
+        await window.stepClock?.()
+        count++
+      }
+      found.push(count)
+    }
+    window.holdClock?.(false)
+    return found
+  })
+  expect(steps).toEqual(Array.from({ length: 30 }, () => 3))
+})

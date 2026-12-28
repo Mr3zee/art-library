@@ -1,4 +1,4 @@
-import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, turned, turnedTimes, wheeled, word } from '../drives.ts'
+import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, WorldElement } from '../types.ts'
@@ -14,17 +14,9 @@ const FULL_BOARD: Pick = (items) => {
 /** The furniture under the books that go to another board. The picture is as large as the books need. */
 const ON_BOARDS = { parts: ['piece:bookcase', 'piece:bookcase boards'], fit: 'items', ground: 'air' } as const
 const CART = ['piece:cart', 'piece:cart boards', 'objects.sign', 'objects.cartLever'] as const
-/** The library with 300 books has more boards on the cart than the reader sees. */
-const LONG_CART = '/?books=300'
 /** The ISBN of a book that the catalog of the demo knows and the library doesn't have. */
 const NEW_BOOK = '9780142410370'
 const ON_CART = 'On the wishlist cart'
-const LAST_ON_BOARD: Pick = (items) => {
-  const first = items.filter(({ board }) => board === 'cart 1')
-  const last = first.at(-1)
-  if (!last) throw new Error('The cart has no book on its first board.')
-  return [last]
-}
 const ON_TWO_BOARDS = ['books on two boards', (items: readonly ShownItem[]) => new Set(items.map(({ board }) => board)).size === 2] as const
 const IN_CRATE = ['the book in the crate', (items: readonly ShownItem[]) => items.every(({ board }) => board === 'crate')] as const
 /** The library with 300 books has one. */
@@ -131,31 +123,6 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'books-cart', name: 'Library cart of the wishlist', room: 'books', zone: 'Cart', files: ['world/objects/furniture.ts', 'world/objects/plans.ts'], url: '/', parts: ['piece:cart', 'piece:cart boards'], ground: 'floor',
-    states: [
-      { name: 'Empty', near: [0.2, 0.1] },
-      { name: 'With the books of the wishlist', parts: CART, itemsOf: ['cart'], near: [0.4, 0.3] },
-      { name: 'Full, with more boards than the reader sees', url: LONG_CART, parts: CART, itemsOf: ['cart'], near: [0.4, 0.7] },
-    ],
-    motions: [
-      { name: 'The books scroll', how: 'Turn the mouse wheel over the cart, or swipe over it with a finger.', url: LONG_CART, parts: CART, itemsOf: ['cart'], play: wheeled('cart', 120) },
-      { name: 'The lever scrolls the books', how: 'Pull the lever of the cart down, and let it go.', url: LONG_CART, parts: CART, itemsOf: ['cart'], play: (page, step) => pull(page, step, 'cart-lever', { x: 0, y: 45 }) },
-      { name: 'The books scroll while a book waits at the edge', how: 'Drag a book to the lower edge of the cart, hold it there, and let it go.', url: LONG_CART, parts: CART, itemsOf: ['cart'], play: async (page, step) => {
-        const from = await placeOf(page, LAST_ON_BOARD)
-        const { bottom } = await page.evaluate(() => window.room.openings.cart)
-        await page.mouse.move(from.x, from.y)
-        await page.mouse.down()
-        await glide(page, step, from, { x: from.x, y: bottom - 4 }, 40)
-        await step(60)
-        await page.mouse.up()
-      } },
-      { name: 'A book gets another place', how: 'Drag a book to another place on the cart.', parts: CART, itemsOf: ['cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'Kafka on the Shore'), await pointOf(page, 'Labyrinths')) } },
-      { name: 'A book goes to a shelf', how: 'Drag a book from the cart to a shelf. It belongs to the library then.', parts: [...CART, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, 'The Goldfinch'), await pointOf(page, 'Sapiens'), 50) } },
-      { name: 'A new book comes from the lift', how: 'Find a book with a card of a drawer, and press "On the wishlist cart".', parts: [...CART, 'piece:bookcase', 'objects.lift', 'objects.drawers', 'paper:.catalog-card'], papers: ['.catalog-card'], itemsOf: ['cart'], before: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', NEW_BOOK, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor()), play: word(ON_CART, '.catalog-card') },
-      { name: 'Pushes a book of the library back', how: 'Drag a book of the library to the cart, and let it go.', parts: [...CART, 'piece:bookcase', 'piece:bookcase boards', 'objects.labels'], itemsOf: ['bookcase', 'cart'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
-    ],
-  },
-  {
     ...NO_WORDS, id: 'books-cart-sign', name: 'Standing sign on the cart', room: 'books', zone: 'Cart', files: ['world/objects/PaperSigns.ts', 'world/objects/paperSheet.ts', 'world/objects/TextSheet.ts'], url: '/', parts: ['objects.sign'], ground: 'air',
     states: [{ name: 'With the name of the wishlist' }, {
       name: 'With the reason of a refusal', go: async (page) => {
@@ -172,10 +139,6 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       await glide(page, step, from, to, 20)
       await step(60)
     } }],
-  },
-  {
-    ...NO_WORDS, id: 'books-cart-lever', name: 'Lever of the cart', room: 'books', zone: 'Cart', files: ['world/objects/LeverObject.ts'], url: '/?books=300', parts: ['objects.cartLever'], ground: 'air', states: [{ name: 'At rest', near: [0.4, 0.86] }],
-    motions: [{ name: 'Pulled down and let go', how: 'Pull the lever of the cart down, and let it go.', play: (page, step) => pull(page, step, 'cart-lever', { x: 0, y: 45 }) }],
   },
   {
     ...NO_WORDS, id: 'books-lamp', name: 'Hanging lamp', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LampObject.ts', 'world/objects/filament.ts', 'world/objects/beams.ts'], url: '/', parts: ['objects.lamp'], ground: 'air',

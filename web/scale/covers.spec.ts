@@ -278,3 +278,39 @@ test('a friend\'s cover that fails with an error leaves the book without a cover
   expect(await isPictureInHand(page)).toBe(false)
   await expect(slip(page)).toHaveCount(0)
 })
+
+test('missing cover pictures give the same places in the texture, in whatever order their answers come', async ({ page }) => {
+  // The page hears of the missing pictures in this order: the room asks for six at a time, and the last group can be smaller.
+  await page.addInitScript(() => {
+    const isReverse = new URLSearchParams(location.search).has('reverse')
+    let group: (() => void)[] = []
+    window.Image = class extends Image {
+      override set src(url: string) {
+        if (!url.startsWith('https://covers.openlibrary.org/')) {
+          super.src = url
+          return
+        }
+        group.push(() => { this.onerror?.(new Event('error')) })
+        if (group.length > 1) return
+        setTimeout(() => {
+          const answers = isReverse ? group.reverse() : group
+          group = []
+          for (const answer of answers) answer()
+        }, 100)
+      }
+    }
+  })
+  const places: string[] = []
+  for (const url of ['/', '/?reverse']) {
+    await page.goto(url)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await coversLoaded(page)
+    await rest(page)
+    places.push(await page.evaluate(() => {
+      const entries = [...(Reflect.get(window.room.engine.covers, 'entries') as Map<string, { title: unknown; state: string; index: number }>)]
+      return entries.filter(([, { title, state }]) => title !== null && state === 'ready').map(([key, { index }]) => `${key} ${String(index)}`).sort().join('\n')
+    }))
+  }
+  expect(places[0]?.split('\n').length).toBeGreaterThan(5)
+  expect(places[1]).toBe(places[0])
+})

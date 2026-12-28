@@ -25,7 +25,7 @@ interface Entry extends CoverCell {
   state: 'waiting' | 'loading' | 'ready' | 'missing'
 }
 
-/** The picture is missing, so it needs no cell. The entry stays, and the picture isn't requested again. */
+/** The picture is missing, and the title of its book has the cell. The entry stays, and the picture isn't requested again. */
 const NO_CELL = -1
 const SIDE = 2048
 /** The picture of an item that shows its front to the reader has this many times the pixels on each side. */
@@ -190,7 +190,7 @@ export class CoverShelf {
   }
 
   private create(key: string, url: string, title: BookView | null, isLarge = false): Entry | null {
-    const index = this.free[isLarge ? 'large' : 'small'].pop() ?? this.removeOldest(isLarge)
+    const index = this.cellOfMissing(title, isLarge) ?? this.free[isLarge ? 'large' : 'small'].pop() ?? this.removeOldest(isLarge)
     if (index === null) return null
     const { x, y, width, height } = this.placeOf({ index, isLarge })
     const entry: Entry = {
@@ -207,6 +207,16 @@ export class CoverShelf {
     }
     this.entries.set(key, entry)
     return entry
+  }
+
+  /** The title takes the cell of the missing picture of its book. So the order in which the answers arrive changes no place in the texture. */
+  private cellOfMissing(title: BookView | null, isLarge: boolean): number | null {
+    const url = isLarge ? title?.mediumCoverUrl : title?.smallCoverUrl
+    const missing = url ? this.entries.get(isLarge ? frontOf(url) : url) : undefined
+    if (missing?.state !== 'missing' || missing.index === NO_CELL) return null
+    const { index } = missing
+    missing.index = NO_CELL
+    return index
   }
 
   /** The place of a cell in the texture, in pixels. */
@@ -295,9 +305,11 @@ export class CoverShelf {
       if (entry.isLarge === isLarge && entry.index !== NO_CELL && entry.usedAt < this.clock && (!oldest || entry.usedAt < oldest.usedAt)) oldest = entry
     }
     if (!oldest) return null
-    this.entries.delete(oldest.key)
+    const { index } = oldest
+    if (oldest.state === 'missing') oldest.index = NO_CELL
+    else this.entries.delete(oldest.key)
     this.queue.delete(oldest)
-    return oldest.index
+    return index
   }
 
   /**
@@ -325,9 +337,8 @@ export class CoverShelf {
           this.painted.push(entry)
           this.onReady()
         } else if (this.entries.get(entry.key) === entry) {
-          // The title of the book gets the cell.
+          // The title of the book gets the cell, see `cellOfMissing`.
           entry.state = 'missing'
-          this.freeCell(entry)
         }
         this.load()
       })

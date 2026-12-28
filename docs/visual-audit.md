@@ -14,11 +14,11 @@ One change of a shared material or of a shared motion can repair many rows. Afte
 | Papers have no holes for what holds them | The strings, the cords, and the hooks end at the edge of the paper or on a black disc. | `films-spare-label` |
 | Things don't touch what carries them | A gap shows between a thing and its cord, its pin, or its axle. | `films-lamp` |
 | The browser shows | A gray block stands behind a chosen word, a blue box is around the focus, or a frame has dashes. | `can-card` |
-| Motions start too fast, or a thing pops in | The thing is half of the way in the second of ten pictures, or it grows from a small flat picture. | `books-lever`, `can-friends-label`, `film-catalog`, `paper-find-card`, `friends-letter`, `films-trolley` |
+| Motions start too fast, or a thing pops in | The thing is half of the way in the second of ten pictures, or it grows from a small flat picture. | `books-lever`, `can-friends-label`, `film-catalog`, `paper-find-card`, `friends-letter` |
 | Ribbons are flat bars | The ribbon has no fold over the edge, no bend, and no gloss of silk. | `paper-ribbon-card` |
 | Metal without a reflection | The brass or the steel is one flat color, or it has the texture of another material. | `can-standing`, `can-row` |
 | Nothing answers the pointer | The drawers, the crate, the levers, the ring, and the dusters move a little under the pointer. These things stay as they are, in the product too. | `books-bell` |
-| To ask: is the night too dark? | The stand has exactly the night of the room. With it, dark things lose their form, and red ink is almost black. The stakeholder approved this night in an earlier round. | `books-bookcase`, `books-doors`, `books-lever`, `books-cart-lever`, `books-bell`, `books-crate`, `films-spare-label`, `games-cabinet`, `paper-ribbon-card` |
+| To ask: is the night too dark? | The stand has exactly the night of the room. With it, dark things lose their form, and red ink is almost black. The stakeholder approved this night in an earlier round. | `books-bookcase`, `books-doors`, `books-lever`, `books-bell`, `books-crate`, `films-spare-label`, `games-cabinet`, `paper-ribbon-card` |
 
 ## The states
 
@@ -37,6 +37,17 @@ How to write a row:
 - A finding names a size of text only with a measured value. The limit is 11 px in the usual window.
 - "What changed" is the last finding that was fixed. "Commit" is the commit of this change.
 - The rows have the order of the list. A test compares the IDs and the names.
+- An element that leaves the catalog loses its row and its place in the shared faults. It gets a row in the next section, so the words of the stakeholder stay.
+  Its ID never comes back for another element. A test checks this.
+
+## The elements that left the catalog
+
+| Name | ID | Since | Why |
+|---|---|---|---|
+| Library cart of the wishlist | `books-cart` | 2026-12-28 | The stakeholder: "remove it, we don't use it anymore". The reading wheel replaces the cart (P-229). |
+| Lever of the cart | `books-cart-lever` | 2026-12-28 | The stakeholder's word. The crank of the reading wheel replaces the lever (P-234). |
+| Trolley of the wishlist | `films-trolley` | 2026-12-28 | The stakeholder: "Not used anymore, remove". The reading wheel replaces the trolley (P-229). |
+| Lever of the trolley | `films-trolley-lever` | 2026-12-28 | The stakeholder's word. The crank of the reading wheel replaces the lever (P-234). |
 
 ## The elements
 
@@ -49,9 +60,7 @@ How to write a row:
 | `books-lever` | Brass lever on the side of the bookcase | Findings open | The pull starts fast; To ask: by night, the lever is black | The light on the plate keeps the lines of the brush, and the links of the chain are round | `f9e3b518` |
 | `books-drawers` | Card catalog drawers | Fixed, to check again | | Each board has its own part of the grain, and its end shows the rings. The grain of the front goes on over the round edges at its ends. The cut edges at the ends are dull and even, and the grain of the front goes on over the upper edge. Where a round edge cuts the fibers, they have one tone and no relief, so the edge is one even line by night. The index cards have lines, each knob is turned brass with a rose, a neck, and a shadow that fits, and by night the raised field and its edges keep the form of a front. On the stakeholder's "Text still not centered": the ink of the letters is in the middle of the part of the label that shows, at each drawer. Browsers print letters on complete pixels, so each print was a little too high or too low, and the label now shows the part of the picture with the ink in its middle. The label also lies close behind its frame | `4afd5992` |
 | `books-lift` | Lift for new books | Fixed, to check again | | The counter stands 13 mm farther to the front, so the left flap opens in front of the knobs of the doors and touches none of them | `0c93790f` |
-| `books-cart` | Library cart of the wishlist | Sent back by the stakeholder | The stakeholder: "remove it, we don't use it anymore". The reading wheel replaces the cart (P-229), and the element leaves the catalog; The stakeholder: "No animation of books scrolling listed". The catalog has no motion of the cart, and all its pictures show an empty cart; While the boards scroll, the books are cut in a straight line above the wheels and below the top rail, and nothing hides the cut (Q-111) | The shadows of the thin rails have clean edges | `7584cd98` |
 | `books-cart-sign` | Standing sign on the cart | Findings open | The paper is one flat fill; By night, the sign with a reason is pale gray, and the one with the name is dark blue | The shadow has a clean edge | `7584cd98` |
-| `books-cart-lever` | Lever of the cart | Findings open | To ask: by night, the lever is black on black | The scale has its first and its last number, and the chain runs around its wheels | `94f9d5b8` |
 | `books-lamp` | Hanging lamp | Passed | | The chain comes out of a brass switch beside the socket, and a pull brings hidden links out of it. The glow stands behind the shade, so no step is on the rim. The light on the enamel has a bright core, and the bulb lights the inside of the shade. The catalog shows how the chain sways. A pull brings the side of the chain down first | `f2700e32` |
 | `books-bell` | Brass bell on the wall | Findings open | To ask: by night, the bell is black | The hood is felt with fibers instead of threads, and the shadow has a clean edge | `f9e3b518` |
 | `books-duster` | Feather duster on its hook | Findings open | The paper of the tags is one flat fill; The shadow of the handle has steps | The feathers are loose plumes, the cords hang straight, the tags come out and go in by a motion, and each word has free space around it. The stakeholder: "The feathers didn't render". They are there from the side by day now, because the shader of the feathers takes the light of the catalog's stand | `15bcf30d` |
@@ -73,9 +82,7 @@ How to write a row:
 | `films-label` | Embossed tape with the name of a shelf | Fixed, to check again |  | The tape is thick and bends in the light, its letters stand out, their picture has twice the density, and its edges are in the shadow of the frame | `f877a532` |
 | `films-lever` | Loop of film on the side of the cabinet | Fixed, to check again |  | The film has open holes and pictures and turns over round bars, the teeth go through its holes, and one large number turns on a drum | `870a26e9` |
 | `films-drawers` | Card catalog drawers of the films | Fixed, to check again | | The fronts have brush marks and worn edges, each name lies in a brass holder, and the cards have their own heights, tones, and tabs; Each knob is turned brass with a rose, a neck, and a shadow that fits, the index cards have lines, and a raised field with its edges keeps the form of a front by night | `ec85b051` |
-| `films-trolley` | Trolley of the wishlist | Sent back by the stakeholder | The stakeholder: "Not used anymore, remove". The reading wheel replaces the trolley (P-229), and the element leaves the catalog; While the boards scroll, the cans are cut in a straight line above the wheels and below the top rail, and nothing hides the cut (P-229); A new can from the drawer grows on its way (P-221); The folded case gets its full width in the air, and no hinge or panel opens; In the catalog, the can that waits at the lower edge ends in a straight line, but in the room it is whole | A brass band with holes and a sleeve at each end of a board move with the boards, and the boards go into their posts | `96459809` |
 | `films-trolley-sign` | Sign on the trolley | Fixed, to check again |  | The tape has a thickness and an end, the frame is of plain brass, and the grain of the rails is calm | `c833d584` |
-| `films-trolley-lever` | Lever of the trolley | Findings open | To ask: the digit of the counter is about 6 px high in the usual window, so it is for a look from near, and the pointer on the scale shows the place from far | The film has open holes and pictures, the teeth go through its holes, and the number turns on a drum | `870a26e9` |
 | `films-lamp` | Orange dome lamp | Findings open | No picture of the lamp shows its shadow on the wall; The chain and its knob are still coral with little shading | The balls of the chain are joined, the knob is round, and no line or step is on the shade. A pull brings the side of the chain down first, and the wire cools through orange and red. The cord reaches its cap, and the bulb lights the inside of the shade | `96459809` |
 | `films-speaker` | Speaker for the sounds | Fixed, to check again |  | The box has a closed back and a full shadow, the brass has no lines of a brush, and the sides have the same grain as the front | `870a26e9` |
 | `films-phone` | Telephone that calls the front desk | Fixed, to check again |  | One end of the receiver tilts in its hook and comes to rest after the call, the ring starts softly, the body and the dial are crowned and glossy, and two screws hold the plate "Front desk" | `870a26e9` |

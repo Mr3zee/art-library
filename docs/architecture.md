@@ -2121,10 +2121,10 @@ the tests load it, so the app has nothing of it.
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
 | `words.ts` | The words of a paper as a sheet of the room, for the pictures from the side |
 | `steadyPage.ts` | Takes the chance out of the page: random numbers, work for an idle browser, and waits for the graphics card |
-| `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
+| `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. The clock waits for the event of an animation that ended, and a recording for the motions of the page too, for example a line of a card that closes. |
 | `frames.ts` | One WebP for each motion, with all its frames. A frame has only the rectangle that changed, and 16 pixels around it, or the marks of the compression beside a moving edge would stay. The frames come from pictures without a compression, or its noise would be a change in each frame. The page draws the frames on a canvas, so stepping needs no decoder for animations and works in each browser, and from the disk too. The page draws the ten steps of a motion from the same file. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
-| `mask.ts` | Which pixels of a picture show the element itself. The stand takes the view on a white and on a black ground, and without the things around the element. The element has the same color in all of them. |
+| `mask.ts` | Which pixels of a picture show the element itself. The stand takes the view on a white and on a black ground, and without the things around the element. The element has the same color in all of them. A shutter gets its mask from the page, so the room behind it doesn't count. |
 | `look.ts`, `compare.ts` | The rule that says when an element looks different than in the shoot of its last stamp |
 | `review.ts` | The history of an element, and the reason for a new review in words |
 | `staged.ts` | The elements that only the catalog shows in another way, with the reason |
@@ -2136,6 +2136,8 @@ the tests load it, so the app has nothing of it.
 - Each new element needs an entry in `terms/things.ts`, or a place in the `elements` of an entry. A part of an element with a name of its own gets an entry with `shownIn`.
   A thing that is decided and not built has `planned` with its decision. Remove `planned` and add the element when the thing is built. No two entries share a name.
   `terms.test.ts` checks this.
+- An element leaves the catalog only at the word of the stakeholder. Take it out of `list/`, of its row and the shared faults in `visual-audit.md`, and write it into the table
+  "The elements that left the catalog" there. `elements.test.ts` checks this. The names stay in the dictionary, with what replaces the thing.
 - An entry never names an item by its ID, because a change of the demo data gives the ID to another item. The shoot of an element fails when the room
   doesn't have the items of the entry, when its items are on two boards, when a motion changes nothing or doesn't end as its `ends` says, or when the near picture shows
   almost only the wall.

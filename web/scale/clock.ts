@@ -30,6 +30,10 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   const WORK = 12
   const WAIT_SPEED = 20
   const HELD_STEP = 0.0005
+  /** An animation of a hidden element can have no event. */
+  const LONGEST_EVENT = 200
+  /** A render of React and its effects are one task each, and an effect can start the next render. The longest chain, the torn letter, has about ten. */
+  const TASKS = 30
   const real = {
     now: performance.now.bind(performance),
     setTimeout: window.setTimeout.bind(window),
@@ -82,17 +86,21 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   }
 
   /** The animations of the styles and of `animate` follow the same clock. An endless one keeps the time of the browser, but the held clock moves it too. */
-  const moveAnimations = (milliseconds: number) => {
+  const moveAnimations = (milliseconds: number): Animation[] => {
     if (isHeld) holdNewAnimations()
+    const ended: Animation[] = []
     for (const each of document.getAnimations()) {
       const end = Number(each.effect?.getComputedTiming().endTime ?? 0)
       if ((!isHeld && !Number.isFinite(end)) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
       // The browser moves it too, so this adds only the missing part.
       // A motion can have its own speed, such as the last way of the knob on the shutter.
       const time = Number(each.currentTime ?? 0) + milliseconds * each.playbackRate
-      if (time >= end) each.finish()
-      else each.currentTime = time
+      if (time >= end) {
+        each.finish()
+        ended.push(each)
+      } else each.currentTime = time
     }
+    return ended
   }
 
   const runTimers = () => {
@@ -159,9 +167,10 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
     plan()
   }
 
+  /** @returns the animations that ended in this frame */
   const runFrame = (missing: number) => {
     moveTo(base + FRAME)
-    moveAnimations(missing)
+    const ended = moveAnimations(missing)
     runTimers()
     const waiting = [...frames]
     const time = now()
@@ -173,7 +182,23 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
         reportError(error)
       }
     }
+    return ended
   }
+  /** The browser sends the event of an ended animation only with its own next frame. Without this wait, the page hears it one or two steps later in some runs. */
+  const heard = (ended: readonly Animation[]) => Promise.race([
+    Promise.all(ended.map((each) => new Promise((resolve) => { each.addEventListener('finish', resolve, { once: true }) }))),
+    new Promise((resolve) => real.setTimeout(resolve, LONGEST_EVENT)),
+  ])
+
+  /** React puts its tasks into the same queue, so all tasks that wait now come first. */
+  const nextTask = () => new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(null)
+  })
 
   const holdClock = (isHolding: boolean) => {
     if (isHeld === isHolding) return
@@ -196,8 +221,12 @@ export function fastClock({ speed, frame: FRAME, date }: ClockOptions) {
   }
   /** One frame of the held clock. The answers of the page that need no time, such as a render of React, come before the next one. */
   const stepClock = async () => {
-    runFrame(FRAME)
-    for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => real.setTimeout(resolve, 0))
+    const ended = runFrame(FRAME)
+    if (ended.length > 0) await heard(ended)
+    for (let turn = 0; turn < 3; turn++) {
+      for (let task = 0; task < TASKS / 3; task++) await nextTask()
+      await new Promise((resolve) => real.setTimeout(resolve, 0))
+    }
     holdNewAnimations()
   }
 

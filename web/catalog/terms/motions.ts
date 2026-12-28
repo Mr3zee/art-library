@@ -11,7 +11,7 @@ const COMING: readonly Term[] = [
 ]
 
 const ON_THE_SHELVES: readonly Term[] = [
-  { name: 'Shelves travel', also: ['scroll', 'shelves scroll', 'travel'], text: 'All boards of the bookcase move up or down together, and they stop at a whole board. Pull the lever, turn the mouse wheel, or swipe.', shownIn: ['books-boards', 'books-cart', 'films-trolley'] },
+  { name: 'Shelves travel', also: ['scroll', 'shelves scroll', 'travel'], text: 'All boards of the bookcase move up or down together, and they stop at a whole board. Pull the lever, turn the mouse wheel, or swipe.', shownIn: ['books-boards'] },
   { name: 'Far jump', also: ['long travel', 'jump to a far shelf'], text: 'A travel over many boards at once. The boards between go by fast.', shownIn: ['books-boards'] },
   { name: 'Turns on its board', also: ['turned', 'way of standing'], text: 'A book or a can changes how it stands: upright, flat in a stack, or with its front to the room. Right-click it.', shownIn: ['book-standing', 'book-front', 'can-standing', 'case-standing'], picture: { of: 'book-front', state: 'With a picture' } },
   { name: 'Pushes to the next board', also: ['push', 'makes room'], text: 'You put a book on a full board, and the last books of this board move to the next one.', shownIn: ['book-standing', 'book-lying'] },

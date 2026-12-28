@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { readAudit, readShared } from './audit.ts'
+import { readAudit, readLeft, readShared } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
 import { ROOMS } from './types.ts'
 
@@ -78,6 +78,13 @@ void test('each element has its own ID, a room, and a state', () => {
 
 void test('the audit has one row for each element, with the same name', () => {
   assert.deepEqual([...readAudit().values()].map(({ id, name }) => `${id}: ${name}`), ELEMENTS.map(({ id, name }) => `${id}: ${name}`))
+})
+
+void test('an element that left the catalog is in no list anymore', () => {
+  const left = readLeft()
+  assert.deepEqual(left.filter((id, index) => left.indexOf(id) !== index), [])
+  const used = new Set([...ELEMENTS.map(({ id }) => id), ...readAudit().keys(), ...readShared().flatMap(({ elements }) => elements)])
+  assert.deepEqual(left.filter((id) => used.has(id)), [], 'Remove it from the lists and from the other tables of docs/visual-audit.md. A new element needs a new ID.')
 })
 
 /** An element that the stakeholder sent back has open findings too. */
