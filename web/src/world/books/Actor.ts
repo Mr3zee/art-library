@@ -1119,9 +1119,10 @@ export class Actor {
     }
     // The hand can go in front of the crate at once.
     const wasClear = this.pose.z - this.width >= Math.max(BEFORE_CRATE_MM, this.clear - 1) && (this.isInLane || isOpen(this, 'side'))
+    // The next lane belongs to another book, and the slip of paper is in front of the last one. A book on its way back to a nearer lane is still farther out.
+    const most = Math.max(this.handZ.value, this.laneZ + LANE_SLACK_MM)
     let isMoving = this.handZ.step(seconds)
-    // The next lane belongs to another book, and the slip of paper is in front of the last one.
-    if (this.handZ.value > this.laneZ + LANE_SLACK_MM) this.handZ.hold(this.laneZ + LANE_SLACK_MM, 0)
+    if (this.handZ.value > most) this.handZ.hold(most, 0)
     isMoving = this.handTip.step(seconds) || isMoving
     if (wasClear) this.isOverCrateYet = false
     // In its row, the book can only come straight out.

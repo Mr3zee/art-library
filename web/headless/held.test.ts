@@ -40,3 +40,35 @@ void test('the room rests while the hand holds a thing still', async () => {
   }
   await room.close()
 })
+
+/** The most that the hand moves a book to the front or to the back in one frame. The largest measured way is 36 mm. */
+const MOST_FRAME_MM = 60
+
+void test('a book in the hand goes back from the wheel in a motion, and not in one frame', async () => {
+  const room = await createHeadlessRoom(0)
+  await room.rest()
+  const player = createPlayer(room, 0)
+  const { cart, wheel } = room.engine.room
+  assert.ok(wheel)
+  const start = await player.book(0.1)
+  assert.ok(start)
+  const depth = () => room.engine.field.visible.find(({ mode }) => mode === 'hand')?.pose.z ?? 0
+  await player.move(start)
+  await player.press()
+  await player.move({ x: start.x + 20, y: start.y - 10 })
+  await room.run(1)
+  const inLane = depth()
+  await player.move(room.screen((cart.left + cart.right) / 2, wheel.axle.y, 0))
+  await room.run(1)
+  assert.ok(depth() > inLane + 100, 'The hand is in front of the wheel.')
+  let [before, most] = [depth(), 0]
+  room.send('pointermove', start.x, start.y, { buttons: 1 })
+  for (let frame = 0; frame < 120; frame++) {
+    await room.run(1 / 60)
+    most = Math.max(most, Math.abs(depth() - before))
+    before = depth()
+  }
+  assert.ok(Math.abs(depth() - inLane) < 2, 'The hand is in its first lane again.')
+  assert.ok(most < MOST_FRAME_MM, `The book moved ${most.toFixed(0)} mm in one frame.`)
+  await room.close()
+})
