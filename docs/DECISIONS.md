@@ -286,6 +286,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-275 | 2026-12-28 | The room behind the desk gets darker in the same way in every view at the desk: the front desk, the place of the figures, and the keeper's side. | The stakeholder, with P-274: "apply same darkening effect for the room for all desk views". |
 | P-276 | 2026-12-28 | A small green sign "Rooms" with an arrow, in the look of the way signs, stands at the right of the reader's card and leads to the figures. On a phone it stands above the card. | The stakeholder chose it over a line "Rooms" on the reader's card, which is about the account. |
 | P-277 | 2026-12-28 | There is no oak case for the rooms. For the first choice, the figures on their bases come along the desk to the middle, and they go back to their place at the right afterwards. This replaces P-255. | With P-274 the figures stand free, and the case had no place after the first choice. The stakeholder chose "No case at all; figures on their bases come to the middle" over a case only for the first choice and over a case with an open back. |
+| P-278 | 2026-12-28 | At night the room behind the desk doesn't get darker at the desk. The darkening of P-275 is for the day. | The stakeholder, asked for a third or a half at night: "Night was okay already". |
+| P-279 | 2026-12-28 | The question of the first choice, "Which room do you want to open first?", stands on a paper strip that leans at the two bases and comes and goes with the figures. | The stakeholder chose it over a card that comes out of the card slot. The question and the things to choose are one group. |
+| P-280 | 2026-12-28 | A phone shows one large figure at a time. A swipe or the arrow keys go to the next figure. | The stakeholder chose it over a view from further back with both figures and names of 12 px. Three figures would need these stops in any case. |
 
 ## Technical decisions
 
