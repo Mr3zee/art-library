@@ -351,6 +351,15 @@ Counted with the builders of the code, without a chute. The number of calls is r
 | Labels, plates, and bands, instanced, with one picture for all texts | 1 | 100 | No |
 | **Sum** | **5** | **4,900** | **2** |
 
+Built, the set has 10,500 triangles. The rims, the frames, and the knob need them: in the near view on a screen with two pixels for one, their outlines are 0.2 to 0.5 pixels away from a true circle, and with three quarters of the parts they would be 0.4 to 0.9 pixels away. The triangles that look to the wall are left out.
+
+| Part | Triangles |
+|---|---|
+| Brass: the rims around the openings 1,100, the two holders of the plates 730, the panel with its screws 770, the feet 350, the dark parts inside 290 | 3,240 |
+| 17 cartridges, 174 each: 116 of them are the front with its two openings | 2,960 |
+| Walnut: the bent case 880, the boards of the rack 590 | 1,470 |
+| Ivory frame, glass and lens, knob, thumb wheel, reel | 2,830 |
+
 | Limit | Today | With the set |
 |---|---|---|
 | Room at rest: 160 calls | 159 | 158 |
@@ -444,7 +453,6 @@ Each step also updates the texts, the documents, the site, and the rows of `docs
 |---|---|
 | The film room has almost no free draw call | Build the still parts first and measure them with `BUDGET_LOG=1`, before the papers |
 | The glass may need its own shader, and 40 of 40 are in use | Try it in the first days of step 2 |
-| The triangles of the set are an estimate. Round brass at a scale of 3.4 needs more parts of a circle. | The set may have 6,600. More needs a cheaper form somewhere else. |
 | Nobody measured how many pictures the film room uses of its 48 | The same run |
 | The broad side is 62 × 52 and not 74 × 54 as in the sketch | Set the longest address and the longest words of each language first |
 | The openings in the closed half are visible while the row has empty places | A unit test for the lines of sight, and a look near |

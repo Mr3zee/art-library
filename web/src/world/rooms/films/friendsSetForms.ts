@@ -30,6 +30,24 @@ export const PLATES = { friends: { x: RACK.left + 4, y: 0.7, width: 52, height: 
 /** The thumb wheel stands upright in the front of the base, and a small part of it is outside. */
 export const WHEEL = { x: (PLATES.friends.x + PLATES.friends.width + PLATES.letters.x) / 2, y: 1, z: FRONT_Z - 9, radius: 11, height: 8, ribs: 28 } as const
 
+/** A triangle that looks back more than this is never in the view: the camera is always in front of the set. */
+const AWAY = -0.72
+
+/** Leaves out the triangles that look to the wall. The points stay, because the parts of the geometry count them. */
+function withoutBack(geometry: BufferGeometry): BufferGeometry {
+  const { index } = geometry
+  if (!index) throw new Error('The form has no index.')
+  const position = geometry.getAttribute('position')
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+  const seen: number[] = []
+  for (let first = 0; first < index.count; first += 3) {
+    const corners = [index.getX(first), index.getX(first + 1), index.getX(first + 2)] as const
+    for (const [at, corner] of [a, b, c].entries()) corner.fromBufferAttribute(position, corners[at as 0])
+    if (b.sub(a).cross(c.sub(a)).normalize().z >= AWAY) seen.push(...corners)
+  }
+  return geometry.setIndex(seen)
+}
+
 /** The walnut of the set and the rack, and the plain boxes for its shadow. */
 export function buildWood(): { form: BufferGeometry; casters: BufferGeometry[] } {
   const wood = new SolidBuilder()
@@ -60,7 +78,7 @@ export function buildWood(): { form: BufferGeometry; casters: BufferGeometry[] }
   }
   const box = (x: number, y: number, z: number, width: number, height: number, depth: number) => shadowBox(new Box3(new Vector3(x, y, z), new Vector3(x + width, y + height, z + depth)).expandByScalar(-0.5))
   return {
-    form: wood.build(),
+    form: withoutBack(wood.build()),
     casters: [
       box(SET.left + 1, SET.feet, SET_BACK, SET.width - 2, body, SET.depth - 6),
       box(RACK.left, 0, RACK_BACK, RACK.width, above, RACK.depth - 14),
@@ -138,14 +156,14 @@ export function buildMetal(): { fixed: BufferGeometry; wheel: BufferGeometry } {
   brass.block({ x: SET.left + 4, y: SET.feet + 4, z: FRONT_Z - 14, width: slotLeft - 1.4 - SET.left - 4, height: SET.height - SET.feet - 8, depth: 1, bevel: 0.1, grain: 'x', seed: 1, tint: INSIDE })
   addRing(brass, LAMP, LAMP.radius + 1.6, 6, [[0, 0], [0.2, 0.9], [1.2, 1.2], [1.6, 0.8], [1.6, 0]])
   addRing(brass, KNOB, KNOB.radius + 2.2, 9, [[0, 0], [0.2, 0.7], [2.2, 1]])
-  for (const x of [SET.left + 18, SET_RIGHT - 24]) for (const z of [SET_BACK + 12, FRONT_Z - 20]) brass.add(turned([[2.4, 0], [2.8, 0.6], [3.4, SET.feet], [0, SET.feet]]), at(x + 3, 0, z))
+  for (const x of [SET.left + 18, SET_RIGHT - 24]) for (const z of [SET_BACK + 12, FRONT_Z - 20]) brass.add(turned([[2.4, 0], [2.8, 0.6], [3.4, SET.feet]]), at(x + 3, 0, z))
   for (const plate of Object.values(PLATES)) addHolder(brass, plate)
   const wheel = new SolidBuilder()
   // One disc with teeth. The ground between two teeth is dark.
   const tooth = (2 * Math.PI) / WHEEL.ribs
   const outline = Array.from({ length: WHEEL.ribs }, (_, rib) => ([[0, 0.9], [0.1, 0], [0.5, 0], [0.6, 0.9]] as const).map(([turn, low]) => new Vector2(Math.cos((rib + turn) * tooth), Math.sin((rib + turn) * tooth)).multiplyScalar(WHEEL.radius - low))).flat()
   wheel.add(plain(new ExtrudeGeometry(new Shape(outline), { depth: WHEEL.height, bevelEnabled: false })), new Matrix4().makeRotationX(-Math.PI / 2), (x, y) => (Math.hypot(x, y) < WHEEL.radius - 0.5 ? 0.3 : 1))
-  return { fixed: brass.build(), wheel: wheel.build() }
+  return { fixed: withoutBack(brass.build()), wheel: wheel.build() }
 }
 
 /** The side of the corner in the picture of the tube that has the color of the lamp. The round corner of the frame covers it. */

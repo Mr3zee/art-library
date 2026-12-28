@@ -75,7 +75,7 @@ void test('the triangles stay in the budget of the room: the book and its rack h
     printed: [...buildPrinted(), ...buildReel()].reduce((sum, { geometry }) => sum + trianglesOf(geometry), 0), cartridges: 17 * cartridge(),
   }
   const all = Object.values(sums).reduce((sum, each) => sum + each, 0)
-  assert.ok(all < 11_500, JSON.stringify({ ...sums, all }))
+  assert.ok(all < 10_700, JSON.stringify({ ...sums, all }))
 })
 
 void test('the collision check finds the pieces of the brass, and each cartridge', () => {
