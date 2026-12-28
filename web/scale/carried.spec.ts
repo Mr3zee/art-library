@@ -19,7 +19,6 @@ const RING = '[data-object="old-labels"]'
 const KNOWN = {
   fromRingOfFilms: [{ debt: 'D-COLLISION-5', things: /^lamp \| oldLabels$/, mostMm: 3 }],
   atLamp: [{ debt: 'D-COLLISION-5', things: /^duster \| lamp$/, mostMm: 8 }],
-  atCabinet: [{ debt: 'D-COLLISION-6', things: /^(doors|drawers) \| paper catalog-(guide|results)$/, mostMm: 2.5 }],
 } as const satisfies Record<string, readonly KnownContact[]>
 /** The room of each known contact. */
 const knownIn = (room: RoomName, only: RoomName, known: readonly KnownContact[]) => (room === only ? known : [])
@@ -166,7 +165,7 @@ for (const room of ROOMS) {
         await rest(page)
         await press(page, name)
         await expect(page.locator('.catalog-card')).toHaveCount(0)
-      }, knownIn(room, 'films', KNOWN.atCabinet))
+      })
     }
     const crated = page.locator('[data-object^="crate-book"]')
     for (let index = 0; index < await crated.count(); index++) {

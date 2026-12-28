@@ -61,6 +61,8 @@ export class CatalogDrawers implements Body {
   private readonly labels: { width: number; height: number }
   private readonly materials: Materials
   private readonly form: DrawerForm
+  /** The front of the knobs and of the labels while the drawers are closed. */
+  readonly knobFront: number
   private readonly tape: LabelLook['tape']
   private sheet: TextSheet | null = null
   private readonly opened = new Set<number>()
@@ -89,6 +91,10 @@ export class CatalogDrawers implements Body {
     this.labels = parts?.label ?? { width: 1, height: 1 }
     this.cards = parts?.paper ? mesh(parts.paper, materials.indexCard) : null
     this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(this.cards ? [this.cards] : [])] : []
+    this.knobFront = Math.max(0, ...this.meshes.map(({ geometry }) => {
+      geometry.computeBoundingBox()
+      return geometry.boundingBox?.max.z ?? 0
+    }))
     if (parts && this.meshes[1]) setPlainShadow(this.meshes[1], parts.brassShadow)
     const { colorOf } = form
     if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
@@ -148,11 +154,6 @@ export class CatalogDrawers implements Body {
     if (isNew) playSound('slide-out', { weight: 0.6 })
     else playSound('put-back', { weight: 0.5 })
     this.settle()
-  }
-
-  /** How far a drawer is out, from 0 to 1. */
-  opennessOf(index: number): number {
-    return (this.slides[index]?.value ?? 0) / OPEN_MM
   }
 
   /** The drawer still slides back, also when it turns around next. */
