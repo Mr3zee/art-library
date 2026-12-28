@@ -1,3 +1,4 @@
+import { BufferAttribute, BufferGeometry } from 'three'
 import { hash } from '../../design/noise.ts'
 import type { Patch } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
@@ -103,6 +104,11 @@ const RIM = { shut: 1.12, open: 1.9, wide: 0.022 }
 
 /** How far a flap is from shut to its place on an opened letter, from 0 to 1. */
 const liftOf = (turn: number) => Math.min(1, turn / AJAR)
+/** How much of its shadow the flap still throws on the envelope, from 0 to 1. A flap that stands up lets the light in, and one that lies behind the envelope throws none. */
+const coverOf = (turn: number) => {
+  const away = Math.min(1, Math.max(0, (turn - AJAR) / (0.75 - AJAR)))
+  return 1 - away * away * (3 - 2 * away)
+}
 /** @param stacked from 0 to 1: the envelope stands with others, so its bent sides show where it ends */
 const bent = (x: number, stacked: number) => {
   const side = x < BEND.width ? (BEND.left - 1) * (1 - x / BEND.width) : x > 1 - BEND.width ? (BEND.right - 1) * (1 - (1 - x) / BEND.width) : 0
@@ -131,13 +137,13 @@ export function bodyOf({ flap, tip, tint }: EnvelopeStyle, { width, height }: En
     const mouth = end - height * MOUTH * pointAt(x, 0.04)
     const seam = Math.min(mouth, low + height * 0.53 * pointAt(x, 0.1))
     const edge = end - height * flap * pointAt(x, tip)
-    const open = liftOf(state.turn)
+    const [open, cover] = [liftOf(state.turn), coverOf(state.turn)]
     const first = Math.min(low + 0.008 * height, seam)
     /** The shadow of the shut flap, or the one of the open flap over the whole length of the opening. */
     const shadeAt = (y: number) => {
       const shut = y >= edge ? 0.9 : lightUnder(UNDER.flap, (edge - y) / long)
       const raised = 1 - (1 - INSIDE.mouth) * Math.exp(-(Math.max(0, mouth - y) / (0.055 * long)))
-      return shut + (raised - shut) * open
+      return 1 - (1 - (shut + (raised - shut) * open)) * cover
     }
     const row = (y: number, up: number, light: number) => [y, z + up * height, body * light * shadeAt(y)] as const
     const within = (y: number, from: number, to: number) => Math.max(from, Math.min(to, y))
@@ -179,13 +185,58 @@ export function openingOf({ tint }: EnvelopeStyle, { width, height }: EnvelopeSi
   }
 }
 
+/** The shadow of the opening on the paper behind it goes up so far from the edge, in parts of the height. */
+const MOUTH_SHADE = 0.04
+/** The rows of this shadow: one below the edge, where the envelope covers it, the edge, and its outer end. */
+const SHADE_ROWS = [[-0.01, 1], [0, 1], [1, 0]] as const
+
+/**
+ * The shadow that the edge of the opening throws on the sheet in the envelope. It belongs to the envelope, so it goes over the sheet when the envelope goes down.
+ * The material is the one of `createShadeMaterial`: it is dark where `uv.y` is 0.07, and it has no shadow where it is 0. The sheet lies close behind the edge, so
+ * this shadow is a light one.
+ */
+export function mouthShade({ width, height }: EnvelopeSize, z: number): BufferGeometry {
+  const end = 0.994 * height
+  const [positions, uvs, indices]: [number[], number[], number[]] = [[], [], []]
+  for (const [row, [out, dark]] of SHADE_ROWS.entries()) {
+    for (const [column, x] of PLACES.entries()) {
+      const thin = thinAt(x)
+      const mouth = end - height * MOUTH * pointAt(x, 0.04)
+      positions.push(x * width, Math.min(end, mouth + out * MOUTH_SHADE * height * thin), z)
+      uvs.push(0.5, 0.036 * dark * thin)
+      if (row === 0 || column === 0) continue
+      const at = row * PLACES.length + column
+      const below = at - PLACES.length
+      indices.push(below - 1, below, at, below - 1, at, at - 1)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+  geometry.setIndex(indices)
+  return geometry
+}
+
+/** The inner side of the back of an envelope, from its fold down: dark in the fold, light below the opening, and darker where less light comes in. */
+const DEPTHS = [[0.006, 0.4], [0.014, 0.6], [0.05, 0.72], [0.3, 0.68], [0.6, 0.5], [0.994, 0.42]] as const
+export const liningOf = ({ tint }: EnvelopeStyle, { width, height }: EnvelopeSize, z: number): Patch => ({
+  columns: 2, rows: DEPTHS.length, out: [0, 0, 1],
+  at: (column, row, spot) => {
+    const [down, light] = DEPTHS[row] ?? DEPTHS[0]
+    Object.assign(spot, { x: (0.004 + 0.992 * column) * width, y: (1 - down) * height, z, tint: light * tint })
+  },
+})
+
 /** The light on the sheet in the envelope while the flap goes up. In front of the reader, it has all of it. */
 export const lightOnSheet = (turn: number) => INSIDE.sheet + (1 - INSIDE.sheet) * Math.min(1, Math.max(0, (turn - AJAR) / (0.85 - AJAR)))
 
 /** The rows of the flap from its fold to its edge. The last ones are the rim. */
 const FLAP_ROWS = [0, 0.04, 0.16, 0.3, 0.44, 0.58, 0.72, 0.86, 1]
-const LINING = 0.74
-const GUM = 0.05
+/** The rows of its inner side from the fold to the gum. Two more rows are the edge of the gum, so this edge follows the edge of the flap. */
+const LINED_ROWS = [0, 0.06, 0.25, 0.45, 0.65, 0.85, 1]
+const LINING = 0.78
+/** The bare strip with the gum, in parts of the height: its width, and the soft edge of the lining. */
+const GUM = { wide: 0.05, edge: 0.004, light: 0.92 }
 
 /**
  * The flap on its fold at the upper edge: its outer side, and the inner one with the lining and the bare strip of the gum. It bends while a finger lifts it, so
@@ -193,14 +244,13 @@ const GUM = 0.05
  */
 export function flapOf({ flap, tip, tint }: EnvelopeStyle, { width, height }: EnvelopeSize, z: number, state: () => EnvelopeState): Patch[] {
   const [long, end] = [height * flap, 0.994 * height]
-  const side = (out: number, light: (toEdge: number, share: number, open: number) => number): Patch => ({
+  const side = (out: number, rowsOf: (own: number) => readonly number[], light: (toEdge: number, share: number, open: number) => number): Patch => ({
     columns: PLACES.length, rows: FLAP_ROWS.length + 1, out: [0, 0, out],
     at: (column, row, spot) => {
       const { turn, stacked } = state()
       const x = PLACES[column] ?? 0
       const own = long * pointAt(x, tip)
-      const rim = Math.min(own * 0.12, RIM.wide * height)
-      const down = row === FLAP_ROWS.length ? own : (own - rim) * (FLAP_ROWS[row] ?? 1)
+      const down = rowsOf(own)[row] ?? own
       const { y, z: up, angle } = layFlap(bendOf(turn), down, long)
       const over = 0.0011 * height * out
       const open = liftOf(turn)
@@ -210,9 +260,14 @@ export function flapOf({ flap, tip, tint }: EnvelopeStyle, { width, height }: En
       })
     },
   })
+  const toRim = (own: number) => FLAP_ROWS.map((share) => (own - Math.min(own * 0.12, RIM.wide * height)) * share)
+  const toGum = (own: number) => {
+    const [lined, bare] = [Math.max(0, own - GUM.wide * height), Math.max(0, own - (GUM.wide - GUM.edge) * height)]
+    return [...LINED_ROWS.map((share) => lined * share), bare, bare + (own - bare) * 0.96]
+  }
   return [
-    side(1, (toEdge, share, open) => PAPER_TINT.flap * (toEdge <= 1e-6 ? RIM.shut + (RIM.open - RIM.shut) * open : share === 0 ? 1.14 : 1)),
-    side(-1, (toEdge) => (toEdge <= 1e-6 ? 1.12 : toEdge < GUM * height ? 0.95 : LINING)),
+    side(1, toRim, (toEdge, share, open) => PAPER_TINT.flap * (toEdge <= 1e-6 ? RIM.shut + (RIM.open - RIM.shut) * open : share === 0 ? 1.14 : 1)),
+    side(-1, toGum, (toEdge) => (toEdge <= 1e-6 ? 1.06 : toEdge < (GUM.wide - GUM.edge / 2) * height ? GUM.light : LINING)),
   ]
 }
 

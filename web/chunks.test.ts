@@ -13,7 +13,7 @@ const FIRST: Limits = {
   index: [9.1, 4.4],
   design: [22.2, 7.1],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [425.2, 151.8],
+  World: [425.2, 154.9],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [184.6, 71.4],
   /** The objects that more than one room has. */

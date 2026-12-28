@@ -310,7 +310,7 @@ export const tokenSchema = {
   'motion.paper': spring,
   /** A hand takes a paper before it moves: the time until the full force. */
   'motion.take': number('ms', 80, 500),
-  /** The strip of an old label goes into the slits of its tag. */
+  /** An old label goes into its case, and the card with the question comes out of it. */
   'motion.tuck': spring,
   /** The folded note comes out of its pocket and unfolds. */
   'motion.note': spring,

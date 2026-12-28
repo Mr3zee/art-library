@@ -9,10 +9,11 @@ const TILE = { width: 1300, height: 325 }
  *
  * @param fold the side at the fold. The paper bends down there. On the cover, only its light bends, because the board is below it.
  * @param isPage the sheet lies on the pages, so it goes down into the fold with them
+ * @param inkFrom see `SheetForm`, for a loose sheet
  */
-export function createSheet({ left, top, width, height }: Record<'left' | 'top' | 'width' | 'height', number>, fold: 'left' | 'right' | 'none', isPage = false): BufferGeometry {
+export function createSheet({ left, top, width, height }: Record<'left' | 'top' | 'width' | 'height', number>, fold: 'left' | 'right' | 'none', isPage = false, inkFrom = 0): BufferGeometry {
   // A loose card or slip has cut edges of its own. The other sheets are pages in their book.
-  if (fold === 'none') return buildSheet({ width, height, thickness: PAPER_MM.slip, corner: 1.1, ink: { left, top } })
+  if (fold === 'none') return buildSheet({ width, height, thickness: PAPER_MM.slip, corner: 1.1, ink: { left, top }, inkFrom })
   const columns = ACROSS_PAGE
   const positions: number[] = []
   const normals: number[] = []

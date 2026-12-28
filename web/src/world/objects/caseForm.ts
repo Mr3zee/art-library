@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, MathUtils, ShapeUtils, Vector2 } from 'three'
 import { hash } from '../../design/noise.ts'
 import { GRAIN_TILE } from './SolidBuilder.ts'
 
@@ -281,14 +281,65 @@ export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: n
   return paper.build()
 }
 
-/** The shadow of a case is soft, so nobody sees its hole or its layers there: two plain faces. */
-export function buildCaseShadow(seed: number, part: 'whole' | 'stub'): BufferGeometry {
+/** The shadow of a case is soft, so nobody sees its hole or its layers there: one plain face. The lights draw the faces that look away from them. */
+export function buildCaseShadow(seed: number, part: Part): BufferGeometry {
   const paper = new PaperBuilder(0)
-  const outline = part === 'stub' ? tornOutlineOf('stub', 0, seed, false).outline : outlineOf(0)
-  paper.face(outline, [], 0, 1, 1)
-  paper.face(outline, [], -CASE_DEPTH, -1, 1)
+  paper.face(part === 'whole' ? outlineOf(0) : tornOutlineOf(part, 0, seed, false).outline, [], 0, -1, 1)
   return paper.build()
 }
+
+/** The shadow of one leaf of the card. The front leaf turns over, so its face has two sides. @param left the left edge of the leaf */
+export function buildLeafShadow(left: number): BufferGeometry {
+  const paper = new PaperBuilder(0)
+  const [right, half] = [left + CARD.wide, CARD.long / 2]
+  const outline = [new Vector2(left, -half), new Vector2(right, -half), new Vector2(right, half), new Vector2(left, half)]
+  for (const side of [-1, 1] as const) paper.face(outline, [], 0, side, 1)
+  return paper.build()
+}
+
+/** The soft shadow close to a paper goes out from its edge by so many millimeters. `inner` is `uv.y` at the edge. */
+const CLOSE = { reach: 3.4, inner: 0.05 }
+/** The outer edge of the shadow goes around a corner in steps of this angle at most. */
+const CORNER_STEP = Math.PI / 10
+
+/**
+ * A flat form with a soft edge around an outline that goes against the clock, for `createShadeMaterial`: it has its full shadow where `uv.y` is 0.07, and none
+ * where it is 0. The soft edge is equally wide everywhere, also around a corner.
+ */
+function closeShade(outline: readonly Vector2[]): BufferGeometry {
+  const count = outline.length
+  const at = (index: number) => outline[(index + count) % count] ?? new Vector2()
+  /** The way out from the edge that starts at a point of the outline. */
+  const outOf = (index: number) => at(index + 1).clone().sub(at(index)).angle() - Math.PI / 2
+  /** The outer points, each with the point of the outline that it belongs to. */
+  const outer = outline.flatMap((point, index) => {
+    const first = outOf(index - 1)
+    const turn = MathUtils.euclideanModulo(outOf(index) - first + Math.PI, 2 * Math.PI) - Math.PI
+    const steps = Math.max(1, Math.ceil(Math.abs(turn) / CORNER_STEP))
+    return Array.from({ length: steps + 1 }, (_, step) => ({ index, place: new Vector2(CLOSE.reach, 0).rotateAround(new Vector2(), first + (turn * step) / steps).add(point) }))
+  })
+  const indices = ShapeUtils.triangulateShape([...outline], []).flat()
+  outer.forEach(({ index }, here) => {
+    const next = (here + 1) % outer.length
+    const after = outer[next]?.index ?? index
+    indices.push(index, count + here, count + next)
+    if (after !== index) indices.push(index, count + next, after)
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([...outline, ...outer.map(({ place }) => place)].flatMap(({ x, y }) => [x, y, 0])), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array([...outline.flatMap(() => [0.5, CLOSE.inner]), ...outer.flatMap(() => [0.5, 0])]), 2))
+  geometry.setIndex(indices)
+  return geometry
+}
+
+export const buildCaseShade = () => closeShade(outlineOf(0))
+/** The shade of the part that falls, around `BODY_MIDDLE`. It ends below the lowest point of the tear. */
+export const buildBodyShade = () => {
+  const top = TEAR.y - TEAR.slope / 2 - 1.25
+  return closeShade([...outlineOf(0).slice(0, 8), new Vector2(CASE.width / 2, top), new Vector2(-CASE.width / 2, top)]).translate(0, -BODY_MIDDLE, 0)
+}
+/** The shade of the open card. Its right edge is at x = 0. */
+export const buildCardShade = () => closeShade([[-2 * CARD.wide, -CARD.long / 2], [0, -CARD.long / 2], [0, CARD.long / 2], [-2 * CARD.wide, CARD.long / 2]].map(([x, y]) => new Vector2(x, y)))
 
 /** The outline of the part that falls, from the hole of the case: [x, y]. */
 export const bodyOutline = (seed: number): [number, number][] => tornOutlineOf('body', 0, seed, false).outline.map(({ x, y }) => [x, y])

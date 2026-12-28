@@ -12,8 +12,8 @@ const PICTURES = 12
 export interface Rubbing {
   /** The first press: only the ink of the first words gets faint, and the rubber waits. */
   start: (first: HTMLElement) => void
-  /** The second press: the complete text goes away. */
-  finish: (ink: HTMLElement, onDone: () => void) => void
+  /** The second press: the complete text goes away, and then the words of the two ways below it. */
+  finish: (parts: readonly HTMLElement[], onDone: () => void) => void
   leave: () => void
 }
 
@@ -63,10 +63,15 @@ function createRubbing({ engine, unit, rest, holdsPad, z, onPlace, onRub: show }
         first.style.opacity = String(1 - (1 - FAINT) * (rubbed / 2))
       }, () => undefined)
     },
-    finish: (ink, onDone) => {
-      const [box, count] = [ink.getBoundingClientRect(), rowsOfInk(ink)]
-      rub(Array.from({ length: count }, (_, index) => strokeOf(box, count, index)), false, (rubbed) => {
-        ink.dataset['rubbed'] = rubbed.toFixed(3)
+    finish: (parts, onDone) => {
+      const strokes: Stroke[] = []
+      const inks = parts.map((ink) => {
+        const [box, count, first] = [ink.getBoundingClientRect(), rowsOfInk(ink), strokes.length]
+        for (let index = 0; index < count; index++) strokes.push(strokeOf(box, count, index))
+        return { ink, count, first }
+      })
+      rub(strokes, false, (rubbed) => {
+        for (const { ink, count, first } of inks) ink.dataset['rubbed'] = Math.max(0, Math.min(count, rubbed - first)).toFixed(3)
       }, onDone)
     },
     leave: () => {

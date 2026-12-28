@@ -333,12 +333,12 @@
 }
 
 /* Another device removed the line, so its ink fades. Only the smear is left, see `SMEAR` in `rubbing.ts`. */
-.crossed[data-closing] .crossed-ink {
+.crossed[data-closing] :is(.crossed-ink, .crossed-actions) {
   opacity: 0.1;
 }
 
 /* The rubber took the ink away before, so it never shows again. */
-.crossed[data-closing] .crossed-ink[data-rubbed] {
+.crossed[data-closing] [data-rubbed] {
   transition: none;
 }
 
@@ -421,10 +421,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   animation: appear var(--motion-write) backwards;
-}
-
-.crossed[data-state='leaving'] .crossed-actions {
-  visibility: hidden;
+  transition: opacity var(--motion-strike);
 }
 
 .crossed-notes {

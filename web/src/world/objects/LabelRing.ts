@@ -4,7 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { SoftSpring, Spring, type Motor } from '../springs.ts'
-import { BODY_MIDDLE, buildCase, buildCaseShadow, CARD, CASE, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
+import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
 import { cardPose, casePose, labelPose, LOOSE, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
@@ -29,6 +29,19 @@ const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12 }
 const EMPTY_SECONDS = 0.35
 /** A torn case is behind the crate at this height below the hook. */
 const GONE_MM = 300
+/**
+ * The papers on the ring lie on each other with less air than a light needs for a shadow: with `bias` and `normalBias` in `beams.ts`, that is 5 to 7 mm. So each
+ * paper is so much nearer to the light in the picture of the shadows. It is less than the light needs, so no paper is in its own shadow. A paper that comes off the
+ * wall has enough air, and it tilts, so it needs all of the bias itself: from `from` to `to` in front of the hook, the lift goes away.
+ */
+const SHADOW_LIFT = { mm: 3.9, from: 8, to: 16 } as const
+/**
+ * The soft shadow of the chosen case and of its card on the labels right behind them. It lies so far to the left and down, and behind the paper. It comes out from
+ * behind the paper while the paper leaves the other ones, and at first it is by `hidden` smaller at each side.
+ */
+const CLOSE_SHADE = { x: -2.6, y: -3.4, behind: 0.4, hidden: 6 } as const
+/** So far in front of the labels, a part that falls has no close shadow on them. */
+const FREE_MM = 12
 /** A shorter way of the hand is a click. */
 const DRAG_MM = 9
 /** One step of a case starts when the step before it is so near to its end. The reader sees no rest between them. */
@@ -69,6 +82,8 @@ interface RingCase {
   label: OldLabel | null
   /** A label is on its way to this case. */
   isExpected: boolean
+  /** The label can start on its way to this case. */
+  onReady: (() => void) | null
   onFree: (() => void) | null
   torn: TornPart | null
   /** Its place in the fan. */
@@ -122,6 +137,10 @@ export class LabelRing implements Body {
   /** The card with the question of the chosen case. Its front leaf turns around the fold. */
   private readonly card = new Group()
   private readonly leaf = new Group()
+  /** See `CLOSE_SHADE`. Only one case is in front of the other ones at a time. */
+  private readonly caseShade: Mesh
+  private readonly caseShades = { whole: buildCaseShade(), torn: buildBodyShade() }
+  private readonly cardShade: Mesh
   /** At rest, all brass is one drawing with the hook, and all cases are one with their twine. In a motion, each case has its own ones. */
   private readonly hookMesh: Mesh
   private readonly ringMesh: Mesh
@@ -159,15 +178,15 @@ export class LabelRing implements Body {
     const pin = sparePin(room).sub(this.hook)
     const hook = joinGeometries([buildHook(), buildPin('spareLabel').translate(pin.x, pin.y, pin.z)])
     const hookShadow = [...buildHookShadow(), new BoxGeometry(2, 2, 6).translate(pin.x, pin.y, pin.z - 3)]
-    this.hookMesh = withOwnShadow(new Mesh(joinWithShadow([hook], [], hookShadow), materials.ringBrass))
+    this.hookMesh = withOwnShadow(new Mesh(joinWithShadow([hook], hookShadow), materials.ringBrass))
     this.ringMesh = new Mesh(buildRing(), materials.ringBrass)
-    this.allBrass = withOwnShadow(new Mesh(joinWithShadow([this.ringMesh.geometry, hook], [], [buildRingShadow(), ...hookShadow]), materials.ringBrass))
-    this.allPapers = withOwnShadow(new Mesh(joinWithShadow([], [], []), materials.oldLabel))
+    this.allBrass = withOwnShadow(new Mesh(joinWithShadow([this.ringMesh.geometry, hook], [buildRingShadow(), ...hookShadow]), materials.ringBrass))
+    this.allPapers = this.createPaper()
     this.leavingPaper = new Mesh(nothingYet(), materials.oldLabel)
     this.cases = Array.from({ length: RING_CASES }, (_, index) => this.createCase(index + 1))
     this.leaf.position.x = -CARD.wide / 2
-    this.leaf.add(new Mesh(nothingYet(), materials.oldLabel))
-    this.card.add(new Mesh(nothingYet(), materials.oldLabel), this.leaf)
+    this.leaf.add(this.createPaper())
+    this.card.add(this.createPaper(), this.leaf)
     this.swinging.add(this.ringMesh, this.allPapers, ...this.cases.flatMap(({ mesh, strip, twine }) => [mesh, strip, twine]), this.card)
     this.onHook.add(this.hookMesh, this.allBrass, this.swinging)
     this.onHook.position.copy(this.hook)
@@ -182,10 +201,18 @@ export class LabelRing implements Body {
       twine.castShadow = false
       twine.userData[SOLID] = true
     }
+    this.caseShade = new Mesh(this.caseShades.whole, materials.shade)
+    this.cardShade = new Mesh(buildCardShade(), materials.shade)
+    this.swinging.add(this.caseShade, this.cardShade)
     this.hookMesh.name = 'the hook and the nail'
     this.allBrass.name = 'the ring, the hook, and the nail'
     this.leavingPaper.visible = false
     this.placeAll()
+  }
+
+  /** An empty paper. Its form comes from `printed`. */
+  private createPaper(): Mesh {
+    return withOwnShadow(new Mesh(printed(nothingYet(), nothingYet()), this.materials.oldLabel), this.hook.z)
   }
 
   private createCase(seed: number): RingCase {
@@ -193,13 +220,13 @@ export class LabelRing implements Body {
     const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.take'])
     const createMesh = () => new Mesh(nothingYet(), this.materials.oldLabel)
     return {
-      seed, isHung: false, isStub: false, label: null, isExpected: false, onFree: null, torn: null, printed: '', tied: '',
+      seed, isHung: false, isStub: false, label: null, isExpected: false, onReady: null, onFree: null, torn: null, printed: '', tied: '',
       rest: { x: new Spring(0, 0.05, tokens['motion.settle']), y: new Spring(0, 0.05, tokens['motion.settle']), z: new Spring(0, 0.05, still), turn: new Spring(0, 0.002, still) },
       sway: new Spring(0, 0.002, tokens['motion.swing']),
       front: new SoftSpring(0, 0.004, still, tokens['motion.take'] / 2),
       shown: soft(0),
       out: soft(0),
-      mesh: createMesh(), strip: createMesh(), twine: createMesh(),
+      mesh: this.createPaper(), strip: createMesh(), twine: createMesh(),
     }
   }
 
@@ -341,18 +368,27 @@ export class LabelRing implements Body {
     this.spare?.setNames([...new Set(all.map(({ name }) => name))].sort())
   }
 
-  /** A label starts its way to the ring. @returns call it when the label is there */
-  expect(): () => void {
+  /**
+   * A label will come to the ring.
+   *
+   * @param onReady the label can start. A ring without a free case goes up for a new one, and it comes back through the place in front of the hook. So the label
+   * starts when the ring comes down, and the ring is at the wall before the label is
+   * @returns call it when the label is there
+   */
+  expect(onReady: () => void): () => void {
     const one = this.freeCase
     if (one) {
       one.isExpected = true
       one.out.jump(1)
       this.hangUp(one)
     }
+    if (one && !one.isHung) one.onReady = onReady
+    else onReady()
     this.build()
     return () => {
       if (!one) return
       one.isExpected = false
+      one.onReady = null
       if (!one.label) one.out.jump(0)
       this.build()
     }
@@ -386,7 +422,7 @@ export class LabelRing implements Body {
   /** The tear goes through the case and through its label. */
   private tear(one: RingCase, label: OldLabel) {
     const pose = this.poseOf(one)
-    const body = new Mesh(nothingYet(), this.materials.oldLabel)
+    const body = this.createPaper()
     const inner = new Group().add(body)
     inner.rotation.z = pose.turn
     const group = new Group().add(inner)
@@ -440,14 +476,17 @@ export class LabelRing implements Body {
     if (oldLabel.map !== spareLabel.map) Object.assign(oldLabel, { map: spareLabel.map, needsUpdate: true })
     for (const one of this.cases) {
       one.printed = one.tied = ''
-      if (one.torn) replace(one.torn.body, buildCase(labelPaper(), this.colors, one.seed, { label: this.rectOf(one.torn.label.name), hasCard: one.torn.card === null, part: 'body' }).translate(0, -BODY_MIDDLE, 0))
+      if (one.torn) replace(one.torn.body, printed(
+        buildCase(labelPaper(), this.colors, one.seed, { label: this.rectOf(one.torn.label.name), hasCard: one.torn.card === null, part: 'body' }).translate(0, -BODY_MIDDLE, 0),
+        buildCaseShadow(one.seed, 'body').translate(0, -BODY_MIDDLE, 0),
+      ))
     }
     // The two leaves lie on each other in the case, with the words between them.
     const { blank } = this.colors
     const [back, front] = [this.card.children[0], this.leaf.children[0]]
     const leaf = (seed: number) => buildSheet({ width: CARD.wide, height: CARD.long, thickness: PAPER_MM.slip, seed, rect: blank }).translate(0, -CARD.long / 2, 0)
-    if (back instanceof Mesh) replace(back as Mesh, leaf(CARD_SEED).translate(-CARD.wide / 2, 0, 0))
-    if (front instanceof Mesh) replace(front as Mesh, leaf(CARD_SEED + 1).translate(-CARD.wide, 0, 0))
+    if (back instanceof Mesh) replace(back as Mesh, printed(leaf(CARD_SEED).translate(-CARD.wide / 2, 0, 0), buildLeafShadow(-CARD.wide / 2)))
+    if (front instanceof Mesh) replace(front as Mesh, printed(leaf(CARD_SEED + 1).translate(-CARD.wide, 0, 0), buildLeafShadow(-CARD.wide)))
     // The joined papers are old.
     this.isApart = true
   }
@@ -463,7 +502,7 @@ export class LabelRing implements Body {
       one.printed = key
       // The words of a label are never at its end, so the part in the stub is blank.
       const filling = isStub ? { label: this.colors.blank, hasCard: false, part: 'stub' as const } : { label: isIn ? this.rectOf(label.name) : null, hasCard }
-      replace(one.mesh, buildCase(labelPaper(), this.colors, seed, filling))
+      replace(one.mesh, printed(buildCase(labelPaper(), this.colors, seed, filling), buildCaseShadow(seed, isStub ? 'stub' : 'whole')))
     }
     const rect = label && !isIn && !isExpected ? this.rectOf(label.name) : null
     one.strip.visible = rect !== null
@@ -498,16 +537,23 @@ export class LabelRing implements Body {
   /** The ring is above the room. It leaves its stubs and its empty cases there. */
   private renew() {
     this.isChanging = false
+    // Only one label comes to the ring at a time. For the next one, the ring goes up again.
+    const [first, ...later] = this.cases.filter(({ onReady }) => onReady !== null)
     this.emptySeconds = 0
     for (const one of this.cases) {
       one.isStub = false
-      one.isHung = one.label !== null || one.isExpected
+      one.isHung = !later.includes(one) && (one.label !== null || one.isExpected)
       for (const [spring, value] of [[one.sway, 0], [one.shown, 0], [one.front, one.isExpected || one.out.value > 0 ? 1 : 0]] as const) spring.jump(value)
     }
     this.cases = [...this.cases].sort((a, b) => Number(b.isHung) - Number(a.isHung))
     this.printAll()
     this.build()
     this.cases.forEach(settleRest)
+    this.isChanging = later.length > 0
+    if (!first) return
+    const { onReady } = first
+    first.onReady = null
+    onReady?.()
   }
 
   /** Something moves one case alone. */
@@ -569,6 +615,7 @@ export class LabelRing implements Body {
       mesh.visible = twine.visible = this.isApart && isHung
       strip.visible &&= this.isApart
     }
+    this.placeShades()
     card.visible &&= this.isApart
     this.onPose()
   }
@@ -595,6 +642,29 @@ export class LabelRing implements Body {
     const isWaiting = out.value === 1
     strip.position.set(x + (isWaiting ? this.x.value - aside : 0), y + (isWaiting ? this.y.value - high : 0), z + (isWaiting ? this.z.value - near : 0))
     strip.rotation.z = turn
+  }
+
+  /** The soft shadows go with the case in front and with its card, also while they fall. */
+  private placeShades() {
+    const { caseShade, cardShade, card, swinging } = this
+    const torn = this.cases.find((one) => one.torn)?.torn ?? null
+    const one = torn ? null : (this.cases.find(({ front, isHung, isStub }) => isHung && !isStub && front.value > 0) ?? null)
+    caseShade.visible = torn !== null || one !== null
+    caseShade.geometry = this.caseShades[torn ? 'torn' : 'whole']
+    // A part that falls comes off the labels behind it, and its shadow close to it goes behind it.
+    const close = torn ? 1 - MathUtils.smoothstep(torn.group.position.z - torn.from.z, 0, FREE_MM) : 1
+    if (torn) {
+      const { group: { position: { x, y, z }, rotation }, body } = torn
+      layShade(caseShade, { x, y, z, turn: rotation.z + (body.parent?.rotation.z ?? 0) }, CASE_DEPTH, close)
+    } else if (one) layShade(caseShade, this.poseOf(one), CASE_DEPTH, MathUtils.smoothstep(one.front.value, 0.3, 1))
+    cardShade.visible = card.visible
+    if (!card.visible) return
+    const place = matrixIn(swinging, card)
+    const [{ x, y, z }, turn] = [new Vector3(CARD.wide / 2, 0, 0).applyMatrix4(place), Math.atan2(place.elements[1], place.elements[0])]
+    const shown = torn ? 1 : Math.max(0, ...this.cases.map(({ shown }) => shown.value))
+    layShade(cardShade, { x, y, z, turn }, PAPER_MM.slip, close * MathUtils.smoothstep(shown, 0.3, 0.6))
+    // The front leaf makes the card wider when it goes over the fold.
+    cardShade.scale.x *= (1 + Math.max(0, Math.cos(this.leaf.rotation.y))) / 2
   }
 
   private placeCard(owner: RingCase) {
@@ -625,13 +695,14 @@ export class LabelRing implements Body {
   private join(isApart: boolean) {
     this.isApart = isApart
     if (isApart) return
+    const papers = this.hung.map(({ mesh }) => mesh)
+    if (this.card.visible) this.card.traverse((object) => { if (object instanceof Mesh) papers.push(object as Mesh) })
     const placed = (geometry: BufferGeometry, object: Object3D) => geometry.clone().applyMatrix4(matrixIn(this.swinging, object))
-    const cases = this.hung.flatMap(({ mesh, twine }) => [mesh, twine].map((each) => placed(each.geometry, each)))
-    const cards: BufferGeometry[] = []
-    if (this.card.visible) this.card.traverse((object) => { if (object instanceof Mesh) cards.push(placed((object as Mesh).geometry, object)) })
-    const shadows = this.hung.map(({ mesh, seed, isStub }) => buildCaseShadow(seed, isStub ? 'stub' : 'whole').applyMatrix4(matrixIn(this.swinging, mesh)))
-    replace(this.allPapers, joinWithShadow(cases, cards, shadows))
-    for (const part of [...cases, ...cards, ...shadows]) part.dispose()
+    const twines = this.hung.map(({ twine }) => placed(twine.geometry, twine))
+    // Each paper keeps its shadow when it stops, so nothing changes in that moment.
+    const [seen, shadows] = [papers.map((mesh) => placed(formsOf(mesh).seen, mesh)), papers.map((mesh) => placed(formsOf(mesh).shadow, mesh))]
+    replace(this.allPapers, joinWithShadow([...seen, ...twines], shadows))
+    for (const part of [...twines, ...seen, ...shadows]) part.dispose()
   }
 
   touch(strength = 1) {
@@ -755,7 +826,8 @@ export class LabelRing implements Body {
       isMoving = true
       if (this.emptySeconds > EMPTY_SECONDS && this.cases.every(({ front }) => front.value === 0)) this.there.aim(0)
     } else this.emptySeconds = 0
-    if (this.isChanging) this.there.aim(0)
+    // A label on its way to a case, or in front of it, comes in first.
+    if (this.isChanging && !this.hung.some(({ isExpected, out }) => isExpected || out.value > 0)) this.there.aim(0)
     for (const spring of [this.swing, this.there]) isMoving = spring.step(seconds) || isMoving
     if (this.there.target === 0 && this.there.isAtRest && this.there.value === 0 && (this.isChanging || this.hung.some(({ label, isExpected }) => !label && !isExpected))) this.renew()
     this.placeAll()
@@ -778,7 +850,7 @@ export class LabelRing implements Body {
   /** Where the case and its things go next. Only one case is in front of the other ones, and only one thing moves in it at a time. */
   private aim(one: RingCase) {
     const { front, shown, out, label, isExpected, onFree, torn, isHung, isStub } = one
-    const isReady = isHung && !this.isChanging && this.there.isAtRest && this.there.value === 1
+    const isReady = isHung && (!this.isChanging || out.value > 0) && this.there.isAtRest && this.there.value === 1
     const isInHand = one === this.newest && (this.hand !== null || [this.x, this.y, this.z].some(({ value }) => value !== 0))
     const mustLeave = label !== null && !isExpected && (isInHand || onFree !== null)
     const isChosen = label !== null && !isExpected && label.id === this.chosenId
@@ -827,25 +899,53 @@ const NO_POSE: Pose = { x: 0, y: 0, z: 0, turn: 0 }
 /**
  * One geometry for the picture and for its shadow, see `withOwnShadow`. The shadow is soft, so simple forms are enough for it.
  *
- * @param seen parts only for the picture @param both parts for the picture and for the shadow @param shadows parts only for the shadow
+ * @param seen the parts of the picture @param shadows the parts of the shadow
  */
-function joinWithShadow(seen: readonly BufferGeometry[], both: readonly BufferGeometry[], shadows: readonly BufferGeometry[]): BufferGeometry {
-  const parts = [...seen, ...both]
-  const whole = parts.length > 0 ? joinGeometries([...parts, ...shadows]) : nothingYet()
-  const lengthOf = (some: readonly BufferGeometry[]) => some.reduce((sum, part) => sum + (part.getIndex() ?? part.getAttribute('position')).count, 0)
-  whole.userData['shown'] = { start: lengthOf(seen), end: lengthOf(parts) }
+function joinWithShadow(seen: readonly BufferGeometry[], shadows: readonly BufferGeometry[]): BufferGeometry {
+  const whole = seen.length > 0 ? joinGeometries([...seen, ...shadows]) : nothingYet()
+  const count = seen.reduce((sum, part) => sum + (part.getIndex() ?? part.getAttribute('position')).count, 0)
+  whole.userData['shown'] = count
   // The collision check looks only at the parts of the picture.
-  if (parts.length > 0) whole.userData['parts'] = joinGeometries(parts).userData['parts'] as unknown
-  whole.setDrawRange(0, lengthOf(parts))
+  if (seen.length > 0) whole.userData['parts'] = joinGeometries(seen).userData['parts'] as unknown
+  whole.setDrawRange(0, count)
   return whole
 }
 
-/** The shadow of the mesh has its own part of a geometry of `joinWithShadow`. */
-function withOwnShadow(mesh: Mesh): Mesh {
-  const shown = () => mesh.geometry.userData['shown'] as { start: number; end: number }
-  mesh.onBeforeShadow = () => { mesh.geometry.setDrawRange(shown().start, Infinity) }
-  mesh.onAfterShadow = () => { mesh.geometry.setDrawRange(0, shown().end) }
+/**
+ * The shadow of the mesh has its own part of a geometry of `joinWithShadow`.
+ * @param wallZ where the papers hang. A mesh with it gets `SHADOW_LIFT`.
+ */
+function withOwnShadow(mesh: Mesh, wallZ?: number): Mesh {
+  const shown = () => mesh.geometry.userData['shown'] as number
+  mesh.onBeforeShadow = () => {
+    mesh.geometry.setDrawRange(shown(), Infinity)
+    if (wallZ === undefined) return
+    const away = MathUtils.smoothstep(mesh.matrixWorld.elements[14] - wallZ, SHADOW_LIFT.from, SHADOW_LIFT.to)
+    // The camera of the light looks along its own z axis. Each drawing computes this matrix again.
+    mesh.modelViewMatrix.premultiply(LIFTS.makeTranslation(0, 0, SHADOW_LIFT.mm * (1 - away)))
+  }
+  mesh.onAfterShadow = () => { mesh.geometry.setDrawRange(0, shown()) }
   return mesh
+}
+
+const LIFTS = new Matrix4()
+
+/** One paper with its shadow. It also keeps the two forms alone, for the one drawing of all papers. */
+function printed(seen: BufferGeometry, shadow: BufferGeometry): BufferGeometry {
+  const whole = joinWithShadow([seen], [shadow])
+  whole.userData['forms'] = { seen, shadow }
+  return whole
+}
+
+const formsOf = ({ geometry }: Mesh) => geometry.userData['forms'] as { seen: BufferGeometry; shadow: BufferGeometry }
+
+/** @param share how far the shade is out from behind its paper */
+function layShade(shade: Mesh, { x, y, z, turn }: Pose, depth: number, share: number) {
+  shade.position.set(x + CLOSE_SHADE.x * share, y + CLOSE_SHADE.y * share, z - depth - CLOSE_SHADE.behind)
+  shade.rotation.z = turn
+  shade.visible &&= share > 0
+  const small = 1 - share
+  shade.scale.set(1 - (2 * CLOSE_SHADE.hidden * small) / CASE.width, 1 - (2 * CLOSE_SHADE.hidden * small) / CASE.height, 1)
 }
 
 const springsOf = ({ rest, sway, front, shown, out }: RingCase): readonly Spring[] => [rest.x, rest.y, rest.z, rest.turn, sway, front, shown, out]

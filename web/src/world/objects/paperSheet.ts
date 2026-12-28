@@ -17,6 +17,8 @@ export interface SheetForm {
   seed?: number
   /** The left upper corner of the sheet in its picture of the ink, see `spread` in `solidMaterial.ts`. */
   ink?: { left: number; top: number }
+  /** The part below this height is always behind another paper. The picture has the ink of that paper there, so this sheet has none. */
+  inkFrom?: number
   /** The part of a picture with the words. The other sides show the blank paper at its corner. */
   rect?: readonly [number, number, number, number]
 }
@@ -33,7 +35,7 @@ const COLUMNS = { bent: [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1], flat: [0, 1] }
  *
  * The front is a grid. Each row in a corner is a little shorter, so the outline is round.
  */
-export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 0, seed = 0, ink, rect }: SheetForm): BufferGeometry {
+export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 0, seed = 0, ink, inkFrom = 0, rect }: SheetForm): BufferGeometry {
   const positions: number[] = []
   const normals: number[] = []
   const uvs: number[] = []
@@ -62,14 +64,19 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
     if (rect) {
       spread.push(grain[0] + 1, grain[1] + 1)
       rects.push(...(isPrinted ? rect : blank))
-    } else spread.push(isPrinted && ink ? ink.left + x : -1e6, isPrinted && ink ? ink.top + height - y : -1e6)
+    } else {
+      const hasInk = isPrinted && ink && y >= inkFrom
+      spread.push(hasInk ? ink.left + x : -1e6, hasInk ? ink.top + height - y : -1e6)
+    }
     return positions.length / 3 - 1
   }
   /** The outline at a distance from the edge of the sheet: the ends of each row. */
   const rowsOf = (inset: number) => {
     const radius = round - inset
     const share = CORNER_ROWS.map((part) => part * radius)
-    const heights = [...share, height / 2 - inset, ...share.map((part) => height - 2 * inset - part).reverse()]
+    // Two rows close to each other, so the ink ends there with a sharp edge.
+    const ends = inkFrom > 0 ? [inkFrom - 0.01, inkFrom].map((y) => y - inset) : []
+    const heights = [...share, ...ends, height / 2 - inset, ...share.map((part) => height - 2 * inset - part).reverse()]
     return heights.map((up) => {
       const toEdge = Math.min(up, height - 2 * inset - up)
       const cut = toEdge >= radius ? 0 : radius - Math.sqrt(Math.max(0, radius * radius - (radius - toEdge) ** 2))

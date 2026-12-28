@@ -89,7 +89,7 @@ export function FriendCard({ engine, card, slot, unit, isOpen, asks, isTorn, isR
   }, [isArmed, rubbing])
   useEffect(() => {
     if (!isRubbed || !ink.current) return
-    rubbing.finish(ink.current, () => {
+    rubbing.finish([ink.current], () => {
       latest.onBlank()
     })
   }, [isRubbed, rubbing, latest])

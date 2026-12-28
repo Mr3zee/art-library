@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
-import { BODY_MIDDLE, buildCase, buildCaseShadow, CASE, CASE_END, LABEL_Z, tearAt, WINDOW, type CaseFilling } from './caseForm.ts'
+import { BODY_MIDDLE, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, CASE, CASE_END, LABEL_Z, tearAt, WINDOW, type CaseFilling } from './caseForm.ts'
 
 /** The paper of a shelf label. */
 const strip = { width: 93, height: 14.4 }
@@ -88,5 +88,16 @@ void test('the shadow of a torn case ends at the tear', () => {
     assert.ok(Math.abs(lowest(buildCaseShadow(seed, 'whole')) - CASE_END) < 0.01)
     const edge = Array.from({ length: 201 }, (_, step) => tearAt(seed, (step / 200 - 0.5) * CASE.width))
     assert.ok(lowest(buildCaseShadow(seed, 'stub')) >= Math.min(...edge) - 0.5)
+  }
+})
+
+void test('the soft shadow of a case and of its card is equally wide at all edges and around the corners', () => {
+  for (const geometry of [buildCaseShade(), buildCardShade()]) {
+    const [points, uv] = [pointsOf(geometry), geometry.getAttribute('uv')]
+    const [inner, outer] = [points.filter((_, at) => uv.getY(at) > 0), points.filter((_, at) => uv.getY(at) === 0)]
+    const ways = outer.map((point) => Math.min(...inner.map((other) => other.distanceTo(point))))
+    assert.ok(Math.max(...ways) - Math.min(...ways) < 1e-4, `${Math.min(...ways).toFixed(2)} to ${Math.max(...ways).toFixed(2)} mm`)
+    // All triangles look to the reader.
+    for (const [a, b, c] of trianglesOf(geometry)) assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).z > 0)
   }
 })

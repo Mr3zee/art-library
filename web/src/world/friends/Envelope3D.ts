@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
 import { smooth } from '../books/pose.ts'
-import { AJAR, bendOf, bodyOf, faceReader, flapOf, layFlap, lightOnSheet, lightUnder, MOUTH, PAPER_TINT, PLACES, pointAt, UNDER, type EnvelopeState, type EnvelopeStyle } from '../objects/envelopeForm.ts'
+import { AJAR, bendOf, bodyOf, faceReader, flapOf, layFlap, lightOnSheet, lightUnder, liningOf, MOUTH, mouthShade, PAPER_TINT, PLACES, pointAt, UNDER, type EnvelopeState, type EnvelopeStyle } from '../objects/envelopeForm.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { LiveForm } from '../objects/LiveForm.ts'
@@ -31,10 +31,8 @@ const WHOLE_WAY = LETS_GO + FALL
 const NEAR = 0.25
 /** The time at which `smooth` gives `AJAR`. */
 const AT_AJAR = FLAP * 0.3632
-/** The inner side of the envelope behind the sheet. */
-const LINING = { deep: 0.3, below: 0.72 }
-/** The planes of the parts. The sheet is at 0, between the two sides of the envelope. A flap that is open goes behind it. */
-const Z = { back: -0.4, front: 0.5, open: -0.2 }
+/** The planes of the parts. The sheet is at 0, between the two sides of the envelope. The shadow of the opening is on it, and a flap that is open goes behind it. */
+const Z = { back: -0.4, shade: 0.12, front: 0.5, open: -0.2 }
 /** The rows of the forms follow the edges of the flaps, and a pattern along them would smear. So the fibers of the shut envelope lie flat, as on its sheet. */
 function layFibers(geometry: BufferGeometry) {
   const [uv, position] = [geometry.getAttribute('uv'), geometry.getAttribute('position')]
@@ -120,7 +118,6 @@ export class Envelope3D {
     const size = { width: wide, height: Math.max(height + 2 * MARGIN, (wide * ENVELOPE.height) / ENVELOPE.width) }
     this.size = size
     this.open = { now: spec.isSealed ? 0 : AT_AJAR, target: 0 }
-    const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.letter)
       made.receiveShadow = true
@@ -132,10 +129,9 @@ export class Envelope3D {
     for (const part of [flat, crease]) part.dispose()
     this.crop = new SheetCrop(this.sheet.geometry)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
-    // Little light comes in below the fold.
-    const lining = [piece(WHOLE, LINING.below * style.tint, Z.back), piece([{ x: 0.004, y: 0.006 }, { x: 0.996, y: 0.006 }, { x: 0.996, y: 0.1 }, { x: 0.004, y: 0.1 }], LINING.deep * style.tint, Z.back + 0.02)]
-    const back = mesh(joinGeometries(lining))
-    for (const layer of lining) layer.dispose()
+    const back = mesh(new LiveForm([liningOf(style, size, Z.back)]).geometry)
+    layFibers(back.geometry)
+    const shadeOnSheet = new Mesh(mouthShade(size, Z.shade), materials.shade)
     this.front = new LiveForm([bodyOf(style, size, 0, this.state)])
     const front = mesh(this.front.geometry)
     this.flap = new LiveForm(flapOf(style, size, 0, () => this.state))
@@ -144,8 +140,9 @@ export class Envelope3D {
     flap.castShadow = false
     for (const form of [this.front, this.flap]) layFibers(form.geometry)
     for (const part of [front, flap]) part.position.set(-size.width / 2, -size.height / 2, Z.front)
+    for (const part of [back, shadeOnSheet]) part.position.set(-size.width / 2, -size.height / 2, 0)
     this.bright = Float32Array.from(this.sheet.geometry.getAttribute('tint').array)
-    this.envelope.add(back, front, flap)
+    this.envelope.add(back, shadeOnSheet, front, flap)
     this.flapMesh = flap
     this.torn = new TornCard3D(materials, motor, size.width, size.height, seed, { layers: layersOf(style), material: materials.letter, hasSheet: true })
     for (const part of this.torn.parts) part.visible = false

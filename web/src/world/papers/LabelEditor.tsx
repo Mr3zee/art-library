@@ -131,10 +131,12 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   /** The reader took the shelf away. The server can still refuse it. */
   const [isRemoved, setIsRemoved] = useState(false)
   const [hasCome, setHasCome] = useState(false)
-  // Its next home is another one than its shelf. In the middle of its way, the label would jump, so it comes to the reader first.
-  const isHere = isOpen || (isRemoved && !hasCome)
   /** The label of a shelf with books goes to the ring. */
-  const isToRing = !isHere && !label && isRemoved && bookCount > 0
+  const isForRing = !label && isRemoved && bookCount > 0
+  const [isRingReady, setIsRingReady] = useState(false)
+  // Its next home is another one than its shelf. In the middle of its way, the label would jump, so it comes to the reader first.
+  const isHere = isOpen || (isRemoved && !hasCome) || (isForRing && !isRingReady && engine !== null)
+  const isToRing = !isHere && isForRing
 
   const holder = labelSize()
   const paper = labelPaper()
@@ -169,8 +171,8 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
   })
   useLayoutEffect(() => {
     flight.goTo(isToRing)
-    return isToRing ? engine?.objects.oldLabels.expect() : undefined
-  }, [engine, flight, isToRing])
+  }, [flight, isToRing])
+  useLayoutEffect(() => (isForRing ? engine?.objects.oldLabels.expect(() => { setIsRingReady(true) }) : undefined), [engine, isForRing])
 
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)

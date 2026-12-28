@@ -222,7 +222,7 @@
     "motion.ribbon-fall": { "duration": 1.1, "bounce": 0.3 },
     "motion.paper": { "duration": 0.55, "bounce": 0.16 },
     "motion.take": 280,
-    "motion.tuck": { "duration": 0.5, "bounce": 0 },
+    "motion.tuck": { "duration": 0.7, "bounce": 0 },
     "motion.note": { "duration": 1.1, "bounce": 0 },
     "motion.wheel": { "duration": 0.2, "bounce": 0.34 },
     "motion.swing": { "duration": 0.7, "bounce": 0.5 },

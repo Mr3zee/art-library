@@ -38,16 +38,19 @@ export interface CrossedLineProps {
  * A line that the user crossed out (P-125). It is one row high, faded, and struck through. A press opens it. The first press on "Rub it out" takes only
  * the ink of the first words away and tells what the second one does.
  */
-export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isArmed, isHidden = false, rubbing, onToggle, onWriteAgain, onRubOut, onLeave, onLeaving, onCrossed, onGone }: CrossedLineProps) {
+export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isArmed: isAsking, isHidden = false, rubbing, onToggle, onWriteAgain, onRubOut, onLeave, onLeaving, onCrossed, onGone }: CrossedLineProps) {
   const words = useCardWords()
   const root = useRef<HTMLLIElement>(null)
   const ink = useRef<HTMLDivElement>(null)
+  const ways = useRef<HTMLDivElement>(null)
   /** The second press sent the line to the rubber. Without it, another device removed the line. */
   const isRubbedOut = useRef(false)
   const isLeaving = state === 'leaving'
-  // The text stays open under the rubber.
+  // The text and the words of the two ways stay as they are until the rubber takes them.
   const [isOpen, setIsOpen] = useState(isChosen)
   if (!isLeaving && isOpen !== isChosen) setIsOpen(isChosen)
+  const [isArmed, setIsArmed] = useState(isAsking)
+  if (!isLeaving && isArmed !== isAsking) setIsArmed(isAsking)
   useEffect(() => {
     if (!isArmed) return
     const first = ink.current?.querySelector<HTMLElement>('[data-first]')
@@ -70,14 +73,15 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
     const close = () => {
       item.dataset['closing'] = ''
     }
-    if (isRubbedOut.current) rubbing.finish(text, close)
+    const inks = ways.current ? [text, ways.current] : [text]
+    if (isRubbedOut.current) rubbing.finish(inks, close)
     else close()
     return () => {
       // The server refused it, so the line is there again.
       if (item.dataset['closing'] === undefined) rubbing.leave()
       isRubbedOut.current = false
       delete item.dataset['closing']
-      delete text.dataset['rubbed']
+      for (const each of inks) delete each.dataset['rubbed']
       const first = text.querySelector<HTMLElement>('[data-first]')
       if (first) first.style.opacity = ''
     }
@@ -130,7 +134,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
           <CrossedInk ref={ink} read={read} isFull={isFull} isShort={state !== 'crossing'} />
         </div>
         {isOpen && (
-          <div className="entry-actions crossed-actions">
+          <div ref={ways} className="entry-actions crossed-actions">
             <button
               type="button"
               className="paper-word"

@@ -27,13 +27,17 @@ const smooth = (from: number, to: number, value: number) => {
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 const mixPose = (from: Pose, to: Pose, share: number): Pose => ({ x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), turn: mix(from.turn, to.turn, share) })
 
-/** A point of the case in the room of the ring. @param y along the case, from the hole */
-const alongCase = ({ x, y, z, turn }: Pose, along: number, depth: number): Pose => ({ x: x - Math.sin(turn) * along, y: y + Math.cos(turn) * along, z: z + depth, turn })
+/** A point of the case in the room of the ring. @param along the way along the case, from the hole @param across the way to the right edge of an upright case */
+const alongCase = ({ x, y, z, turn }: Pose, along: number, depth: number, across = 0): Pose => ({ x: x - Math.sin(turn) * along + Math.cos(turn) * across, y: y + Math.cos(turn) * along + Math.sin(turn) * across, z: z + depth, turn })
 
-/** The steps of a chosen case, in parts of the whole way: it tilts a little, its card slides out of the open end, the case swings up, and the card goes below it and opens. */
-const STEPS = { tilt: [0, 0.2], slide: [0.04, 0.35], swing: [0.35, 0.75], below: [0.58, 0.86], opens: [0.84, 1] } as const
-/** The case tilts by this part of its swing for its card. An upright case with its card out would go down to the floor in the room of the films. */
-const TILT = 0.32
+/**
+ * The steps of a chosen case, in parts of the whole way. The case swings up in one motion, and its card turns with it all the time, as if one hand holds both.
+ * Meanwhile the card slides out of the open end, goes to the side of the case, and goes back along this side. Each step begins before the last one ends, so the
+ * card never stops on its way. At the end it opens.
+ */
+const STEPS = { swing: [0, 0.86], slide: [0, 0.48], aside: [0.46, 0.72], back: [0.54, 0.9], opens: [0.8, 1] } as const
+/** Out of its case, the card is so much nearer to the reader while it goes past the end of the case. */
+const LIFT = { mm: 3, up: [0.46, 0.54], down: [0.72, 0.9] } as const
 
 /**
  * @param rest the place in its fan
@@ -41,7 +45,7 @@ const TILT = 0.32
  * @param shown from 0 for an upright case to 1 for a level one with its card below it
  */
 export function casePose(rest: Pose, front: number, shown: number): Pose {
-  const swung = TILT * smooth(...STEPS.tilt, shown) + (1 - TILT) * smooth(...STEPS.swing, shown)
+  const swung = smooth(...STEPS.swing, shown)
   const angle = SWING * swung
   const twine = reachOf(rest)
   const near: Pose = { x: -Math.sin(angle) * twine, y: RING_LOW - Math.cos(angle) * twine, z: FRONT.z, turn: (Math.PI / 2) * swung }
@@ -52,16 +56,12 @@ export function casePose(rest: Pose, front: number, shown: number): Pose {
 
 /** The card with the question. Its long middle line is upright while `turn` is 0. The parameters are the ones of `casePose`. */
 export function cardPose(rest: Pose, front: number, shown: number): Pose & { isOut: boolean; open: number } {
-  const out = CARD.long + AIR - CARD.out
-  const slid = alongCase(casePose(rest, front, shown), CARD_Y - out * smooth(...STEPS.slide, shown), CARD_Z)
-  const swinging = smooth(...STEPS.swing, shown)
-  // Out of the case, the card stays where it is while the case swings away.
-  const free = swinging > 0 ? alongCase(casePose(rest, 1, STEPS.swing[0]), CARD_Y - out, CARD_Z) : slid
-  const level = casePose(rest, 1, 1)
-  const below: Pose = { x: level.x - CASE.eye + CASE.height / 2, y: level.y - CASE.width / 2 - AIR - CARD.wide / 2, z: FRONT.z + CARD_Z, turn: Math.PI / 2 }
-  const share = smooth(...STEPS.below, shown)
-  const moved = mixPose(free, below, share)
-  return { ...moved, z: moved.z + 4 * Math.sin(Math.PI * share), isOut: shown > 0, open: smooth(...STEPS.opens, shown) }
+  const out = CARD_Y - (CARD.long + AIR - CARD.out) * smooth(...STEPS.slide, shown)
+  const beside = CASE.eye - CASE.height / 2
+  const lift = LIFT.mm * smooth(...LIFT.up, shown) * (1 - smooth(...LIFT.down, shown))
+  const across = -(CASE.width / 2 + AIR + CARD.wide / 2) * smooth(...STEPS.aside, shown)
+  const pose = alongCase(casePose(rest, front, shown), mix(out, beside, smooth(...STEPS.back, shown)), CARD_Z + lift, across)
+  return { ...pose, isOut: shown > 0, open: smooth(...STEPS.opens, shown) }
 }
 
 /** The part of the opened card that the front leaf doesn't cover, from its upper edge. @param open from 0 to 1 */

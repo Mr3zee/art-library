@@ -104,10 +104,10 @@ export class PulledBook {
   private readonly way = new Spring(0, 0.0004, WAY)
   private readonly cover = new Spring(0, 0.0004, COVER)
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
-  /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
-  private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
+  /** How far the ribbon hangs out, from 0 to 1. Silk doesn't stretch, so it never goes over its length, and only its swing bounces. */
+  private readonly drop = new Spring(1, 0.001, { ...tokens['motion.ribbon'], bounce: 0 })
   /** How far the end of the ribbon hangs out below the pages, from 0 to 1. It falls when the reader can see it. */
-  private readonly fall = new Spring(0, 0.002, tokens['motion.ribbon-fall'])
+  private readonly fall = new Spring(0, 0.002, { ...tokens['motion.ribbon-fall'], bounce: 0 })
   private readonly owned: { dispose: () => void }[] = []
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
@@ -250,9 +250,8 @@ export class PulledBook {
     playSound('ribbon')
   }
 
-  /** The reader pulls the ribbon. */
+  /** The reader touches the ribbon, and it swings. */
   pullRibbon() {
-    this.drop.push(1.6)
     this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 6)
     playSound('ribbon')
     this.motor.start(this.step)
@@ -598,7 +597,7 @@ export class PulledBook {
     const endpaper: Sheet = { left: -(pages.width - 3), top: 3, width: pages.width - 3.4, height: height - 6 }
     this.front.add(this.onCover(createSheet(endpaper, 'right'), endpaper, -0.12, materials.pastedown))
     this.card.clear()
-    this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none'), pages.card, -0.4, materials.card))
+    this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none', false, pages.card.top + pages.card.height - pages.pocket.top), pages.card, -0.4, materials.card))
     this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
     if (this.isCrated) {
       const sign = signSheet(pages)

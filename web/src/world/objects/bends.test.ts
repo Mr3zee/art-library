@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { buildTent, leanOf } from '../visit/tentForm.ts'
 import { BLOCK, Spine } from './bookForms.ts'
-import { AJAR, bendOf, bodyOf, flapOf, formOf, layFlap, MOUTH, openingOf, PLACES, pointAt, styleOf, type EnvelopeStyle } from './envelopeForm.ts'
+import { AJAR, bendOf, bodyOf, flapOf, formOf, layFlap, MOUTH, mouthShade, openingOf, PLACES, pointAt, styleOf, type EnvelopeStyle } from './envelopeForm.ts'
 import { LiveForm } from './LiveForm.ts'
 import { ENVELOPE } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -130,6 +130,48 @@ void test('the reader sees the opening below the whole edge of an open flap, and
       assert.ok(lowest(0) < mouth, id)
     }
   }
+})
+
+void test('a flap that lies behind the envelope throws no shadow on its front, and one that stands over it does', () => {
+  const { height } = ENVELOPE
+  /** The least light just below the edge of the opening, in parts of the light far below it. */
+  const lightAt = (turn: number) => {
+    const { geometry } = new LiveForm([bodyOf(styleOf('a'), ENVELOPE, 0, { turn, stacked: 0 })])
+    const tint = geometry.getAttribute('tint')
+    const rows = pointsOf(geometry).map((point, index) => ({ x: point.x, y: point.y, light: tint.getX(index) })).filter(({ x }) => Math.abs(x - ENVELOPE.width * 0.25) < ENVELOPE.width * 0.04)
+    const mouth = Math.max(...rows.map(({ y }) => y))
+    return Math.min(...rows.filter(({ y }) => y > mouth - height * 0.03).map(({ light }) => light)) / Math.max(...rows.filter(({ y }) => y < mouth - height * 0.12).map(({ light }) => light))
+  }
+  assert.ok(lightAt(AJAR) < 0.8, String(lightAt(AJAR)))
+  assert.ok(lightAt(1) > 0.84, String(lightAt(1)))
+  // The opening throws its own shadow on the sheet behind it, inside of the envelope.
+  const shade = pointsOf(mouthShade(ENVELOPE, 0))
+  assert.ok(shade.every(({ x, y }) => x >= 0 && x <= ENVELOPE.width && y > 0 && y <= height))
+})
+
+void test('the bare strip with the gum follows the edge of the flap without teeth', () => {
+  const style = styleOf('a')
+  const [, inner] = flapOf(style, ENVELOPE, 0, () => ({ turn: 1, stacked: 0 }))
+  assert.ok(inner)
+  const spot = { x: 0, y: 0, z: 0, tint: 1 }
+  /** Where the light of the inner side changes from the lining to the gum, from the edge, in millimeters. */
+  const wides = PLACES.flatMap((_, column) => {
+    const rows = Array.from({ length: inner.rows }, (_, row) => {
+      inner.at(column, row, spot)
+      return { ...spot }
+    })
+    const last = rows.at(-1)
+    const at = rows.findIndex(({ tint }, row) => row > 0 && tint > (rows[row - 1]?.tint ?? 0) + 0.05)
+    if (at < 0 || !last) return []
+    const [before, after] = [rows[at - 1], rows[at]]
+    if (Math.hypot(last.y - (rows[0]?.y ?? 0), last.z) < ENVELOPE.height * 0.12) return []
+    // The change goes over the space between two rows.
+    return [{ change: Math.abs(after.y - before.y), wide: Math.abs(last.y - after.y) }]
+  })
+  assert.ok(wides.length > 10)
+  assert.ok(wides.every(({ change }) => change < ENVELOPE.height * 0.01), 'The edge of the lining is not sharp.')
+  const all = wides.map(({ wide }) => wide)
+  assert.ok(Math.max(...all) - Math.min(...all) < ENVELOPE.height * 0.01, `${Math.min(...all).toFixed(2)} to ${Math.max(...all).toFixed(2)} mm`)
 })
 
 void test('in an open book, the cloth goes in a slope from board to board and stays behind the pages', () => {

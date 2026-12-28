@@ -137,6 +137,43 @@ test('the ink goes away behind the rubber', { tag: NIGHTLY }, async ({ page }) =
   expect(seen.every(({ isPicture }) => isPicture)).toBe(true)
 })
 
+test('the words "Leave it" and "Rub all of it out" stay until the rubber takes them away', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await writeLine(book, 'May 2024', 9, REVIEW)
+  await crossOut(book, 'May 2024')
+  await crossedLine(book).click()
+  await rubOut(book).click()
+  await rest(page)
+  await page.evaluate(() => {
+    const ways: { words: string; isSeen: boolean; opacity: number; rubbed: number; ink: number }[] = []
+    Object.assign(window, { ways })
+    const look = () => {
+      const [line, words] = [document.querySelector<HTMLElement>('.crossed'), document.querySelector<HTMLElement>('.crossed-actions')]
+      if (line && line.dataset['closing'] === undefined) {
+        const style = words && getComputedStyle(words)
+        ways.push({
+          words: words?.textContent ?? '', isSeen: style?.visibility === 'visible', opacity: Number(style?.opacity ?? 0),
+          rubbed: Number(words?.dataset['rubbed'] ?? 0), ink: Number(line.querySelector<HTMLElement>('.crossed-ink')?.dataset['rubbed'] ?? 0),
+        })
+      }
+      if (line) requestAnimationFrame(look)
+    }
+    look()
+  })
+  await rubAll(book).click()
+  await expect(book.locator('.crossed')).toHaveCount(0)
+  const ways = await page.evaluate(() => Reflect.get(window, 'ways') as { words: string; isSeen: boolean; opacity: number; rubbed: number; ink: number }[])
+  expect(ways.length).toBeGreaterThan(10)
+  // The same words are on the paper from the first press to the rubber.
+  expect(new Set(ways.map(({ words }) => words)).size).toBe(1)
+  expect(ways.every(({ isSeen, opacity }) => isSeen && opacity === 1)).toBe(true)
+  // The rubber goes over the text first, and then over the words below it.
+  const most = Math.max(...ways.map(({ ink }) => ink))
+  expect(ways.every(({ rubbed, ink }) => rubbed === 0 || ink === most)).toBe(true)
+  expect(new Set(ways.map(({ rubbed }) => rubbed)).size).toBeGreaterThan(3)
+})
+
 test('the ink that the rubber took away never shows again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
