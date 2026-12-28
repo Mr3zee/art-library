@@ -229,7 +229,7 @@ test('each cartridge and the leaflet touch nothing on their whole way', { tag: N
   }
 })
 
-test('the sign, the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
+test('the sign, the card of the library, the ledger, a strip, a slip of an invite, and an envelope touch nothing on their whole way', { tag: NIGHTLY }, async ({ page }) => {
   await page.goto('/?readers=24&invites=2&domain=1')
   await page.waitForFunction(() => 'desk' in window && window.desk.keeper !== null, null, { timeout: START_LIMIT })
   await rest(page)
@@ -257,6 +257,14 @@ test('the sign, the ledger, a strip, a slip of an invite, and an envelope touch 
       await expect(turn).toHaveCount(0)
       await rest(page)
     }
+  })
+  await expectSolid(page, 'the card of the library comes over the ledger and goes back', async () => {
+    await press(page, 'keeper-library-card')
+    await expect(page.getByRole('button', { name: 'Put back', exact: true })).toHaveCount(1)
+    await rest(page)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.library-card')).toHaveCount(0)
+    await rest(page)
   })
   await expectSolid(page, 'the ledger comes to the hand and opens', async () => {
     await press(page, 'keeper-ledger')

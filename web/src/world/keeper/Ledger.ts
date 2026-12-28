@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector2, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { createSolidMaterial } from '../materials/solidMaterial.ts'
@@ -22,6 +22,7 @@ import { buildStand, buildStandShade, LEDGER_BOOK, LIP, onSlope, STAND, TITLE_MM
 import { LEDGER, planLedger } from './ledgerPlan.ts'
 import { BEFORE_DESK, poseInHand, poseOnStand, poseOnWay, type RoomView } from './ledgerWay.ts'
 import { buildBlanks, buildRack, buildRackShade, buildStampFoot, buildWaxStick, RACK } from './rackForm.ts'
+import { buildCardBlock, LIBRARY_CARD } from './libraryCardForm.ts'
 import { buildSignArm, buildSignShade, SIGN } from './signForm.ts'
 import { buildLedgerFace, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
 import { ledgerTitle } from './words.ts'
@@ -128,7 +129,7 @@ export class Ledger {
     this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper })
     this.title = new Mesh(new BufferGeometry(), this.paper)
     this.bound.cover.add(this.title)
-    const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot(), buildSignArm()), deskBrass)]
+    const [stand, holder] = [new Mesh(withRack(buildStand(), buildRack(), undefined, buildCardBlock()), deskWood), new Mesh(withRack(buildHolder().applyMatrix4(HOLDER), buildStampFoot(), buildSignArm()), deskBrass)]
     const stick = new Mesh(buildWaxStick().applyMatrix4(BESIDE), this.wax)
     const solids = [stand, holder, this.cover, this.together, this.apart.book, this.apart.slip, stick]
     for (const mesh of solids) mesh.userData[SOLID] = true
@@ -284,6 +285,9 @@ export class Ledger {
     return this.depth + book.position.z + bound.opening.plane * book.scale.x
   }
 
+  /** The corners of the closed book on its stand, in millimeters of the desk top. */
+  readonly corners = [0, LEDGER.width].flatMap((x) => [0, LEDGER.height].flatMap((y) => [0, LEDGER.thickness].map((z) => new Vector3(x, y, z).applyMatrix4(inBook(0, 0, 0)).add(new Vector3(STAND.x, 0, STAND.front)))))
+
   /** A paper at this depth of the room is in front of all things on the desk. */
   get depthBeforeDesk(): number {
     return this.depth - STAND.front + BEFORE_DESK
@@ -361,10 +365,13 @@ const BESIDE = at(RACK.x - STAND.x, 0, RACK.front - STAND.front)
 /** The place of the sign "New readers", as the stand sees it. */
 const BEHIND = at(SIGN.x - STAND.x, 0, SIGN.z - STAND.front)
 
-/** The rack with its things, and the arm of the sign, share the meshes of the stand, so they need no drawings of their own. This disposes all parts. */
-function withRack(ofStand: BufferGeometry, ofRack: BufferGeometry, ofSign?: BufferGeometry): BufferGeometry {
-  const whole = joinNamed([{ name: 'ledger stand', geometry: ofStand }, { name: 'envelope rack', geometry: ofRack.applyMatrix4(BESIDE) }, ...(ofSign ? [{ name: 'sign arm', geometry: ofSign.applyMatrix4(BEHIND) }] : [])])
-  for (const part of [ofStand, ofRack, ofSign]) part?.dispose()
+/** The place of the card of the library, as the stand sees it. */
+const AT_CARD = at(LIBRARY_CARD.x - STAND.x, 0, LIBRARY_CARD.z - STAND.front)
+
+/** The rack with its things, the arm of the sign, and the block of the card share the meshes of the stand, so they need no drawings of their own. This disposes all parts. */
+function withRack(ofStand: BufferGeometry, ofRack: BufferGeometry, ofSign?: BufferGeometry, ofCard?: BufferGeometry): BufferGeometry {
+  const whole = joinNamed([{ name: 'ledger stand', geometry: ofStand }, { name: 'envelope rack', geometry: ofRack.applyMatrix4(BESIDE) }, ...(ofSign ? [{ name: 'sign arm', geometry: ofSign.applyMatrix4(BEHIND) }] : []), ...(ofCard ? [{ name: 'card block', geometry: ofCard.applyMatrix4(AT_CARD) }] : [])])
+  for (const part of [ofStand, ofRack, ofSign, ofCard]) part?.dispose()
   return whole
 }
 

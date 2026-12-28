@@ -33,6 +33,7 @@
     "friends.set": "use/friends#the-television",
     "friends.sharing": "use/friends#choose-what-friends-see",
     "friends.state": "use/friends#the-address-book",
+    "keeper.card": "run/accounts#the-card-of-the-library",
     "keeper.envelope": "run/accounts#a-lost-password",
     "keeper.invite": "run/accounts#cancel-an-invite",
     "keeper.key": "run/accounts#the-keepers-side-of-the-desk",

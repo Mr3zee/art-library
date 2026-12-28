@@ -1,6 +1,9 @@
 import type { Page, Route } from '@playwright/test'
 import { rest } from './room.ts'
 
+/** The answer of `GET /admin/federation`, as far as the card of the library shows it. */
+export type Settings = Record<'domain' | 'endpoint' | 'proxy', string> & { endpointsVersion: number }
+
 export type Mode = 'OPEN' | 'INVITE' | 'CLOSED'
 
 /**
@@ -9,7 +12,7 @@ export type Mode = 'OPEN' | 'INVITE' | 'CLOSED'
  * `turns` tells what a change of the registration mode does: the server stores it, stores it and its answer gets lost, or loses the call.
  */
 export async function serve(page: Page, role = 'ADMINISTRATOR', mode: Mode = 'INVITE') {
-  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve(), mode, turns: 'stored' as 'stored' | 'answer lost' | 'call lost', asked: [] as Mode[] }
+  const server = { role, hasSession: true, requests: [] as string[], admin: Promise.resolve(), mode, turns: 'stored' as 'stored' | 'answer lost' | 'call lost', asked: [] as Mode[], settings: null as Settings | null }
   const instance = () => ({ name: 'Home', registrationMode: server.mode, hasAccounts: true })
   const account = () => ({ id: 'a1', userName: 'ann', displayName: 'Ann Lee', role: server.role })
   const library = (wing: string) => ({ wing, shelves: [{ id: 's1', name: 'Shelf', itemIds: [] }], cart: [], items: [], customStatuses: [], editions: [], revision: 1, accountId: 'a1' })
@@ -32,6 +35,7 @@ export async function serve(page: Page, role = 'ADMINISTRATOR', mode: Mode = 'IN
       if (server.turns !== 'call lost') server.mode = registrationMode
       return server.turns === 'stored' ? answer(route, 200, instance()) : route.abort('connectionreset')
     }
+    if (path === 'admin/federation' && server.role === 'ADMINISTRATOR' && server.settings) return answer(route, 200, server.settings)
     if (path.startsWith('admin/')) return server.role === 'ADMINISTRATOR' ? refuse(route, 503, 'UNAVAILABLE') : refuse(route, 403, 'FORBIDDEN')
     if (path === 'auth/me') return answer(route, 200, account())
     if (path === 'library') return answer(route, 200, library(url.searchParams.get('wing') ?? 'BOOKS'))

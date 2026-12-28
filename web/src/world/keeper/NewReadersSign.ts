@@ -5,7 +5,7 @@ import type { SharedMaterials } from '../materials/materials.ts'
 import { TextSheet } from '../objects/TextSheet.ts'
 import { SOLID } from '../solidMarks.ts'
 import { Spring } from '../springs.ts'
-import { buildSignBody, buildSignPapers, SIDE_PAPER, SIGN } from './signForm.ts'
+import { buildSignBody, buildSignPapers, REACH, SIDE_PAPER, SIGN } from './signForm.ts'
 import { goalOf, MODES, SIXTH, type Mode } from './signTurn.ts'
 import { signText } from './words.ts'
 
@@ -61,6 +61,14 @@ export class NewReadersSign {
     this.goal = goal
     playSound('slide-out', { weight: 0.15 })
     return true
+  }
+
+  /** The corners of the body now, in millimeters of the desk top. */
+  corners(): { x: number; y: number; z: number }[] {
+    return MODES.flatMap((_, index) => {
+      const angle = this.group.rotation.y + Math.PI + index * 2 * SIXTH
+      return [0, SIGN.height].map((up) => ({ x: SIGN.x + Math.sin(angle) * REACH, y: SIGN.low + up, z: SIGN.z + Math.cos(angle) * REACH }))
+    })
   }
 
   get isMoving(): boolean {

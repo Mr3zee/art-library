@@ -44,6 +44,16 @@ The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-w
 | Key refused | All other libraries that yours knows refuse its key. See [Troubleshooting](troubleshooting.md#other-libraries-refuse-the-key). |
 | Look at the proxy | A setting of your proxy is wrong. Compare it with [Reverse proxies](proxies.md). |
 
+### The card of the library
+
+A printed card stands behind the sign "New readers". It shows the name of your library and, with a domain, the end of each address, for example `@books.example.org`. Press the card to read its small print:
+
+- the address and the port that other libraries connect to
+- the version of the app
+- a problem with your [reverse proxy](proxies.md), if there is one
+
+**Copy** copies the end of the address. **Put back** and Escape put the card back.
+
 ### The ledger with all readers
 
 Press the ledger to open it. Each reader has one paper strip, and the oldest account is first. A strip shows:

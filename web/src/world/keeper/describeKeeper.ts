@@ -4,8 +4,9 @@ import type { KeeperSide } from './KeeperSide.ts'
 import type { KeyTag } from './keyTag.ts'
 import type { LedgerState } from './useLedger.ts'
 import { modeAt } from './signTurn.ts'
+import type { LibraryCardState } from './useLibraryCard.ts'
 import type { NewReadersControls } from './useNewReaders.ts'
-import { keyLabel, ledgerSpoken, sideLabel, speakHalf } from './words.ts'
+import { keyLabel, ledgerSpoken, libraryTake, sideLabel, speakHalf } from './words.ts'
 
 /**
  * What an administrator can do at the desk. Without the role, the list is empty, so the page has no element and no word
@@ -13,7 +14,7 @@ import { keyLabel, ledgerSpoken, sideLabel, speakHalf } from './words.ts'
  *
  * @param side `null` without the 3D scene. The items are in a plain list then
  */
-export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls, 'view' | 'isKeeper' | 'isAtKeeper' | 'setAtKeeper'>, tag: KeyTag, ledger: Pick<LedgerState, 'isThere' | 'open'>, sign: Pick<NewReadersControls, 'mode' | 'hasSlip' | 'turn' | 'goBack'>): RoomItem[] {
+export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls, 'view' | 'isKeeper' | 'isAtKeeper' | 'setAtKeeper'>, tag: KeyTag, ledger: Pick<LedgerState, 'isThere' | 'open'>, sign: Pick<NewReadersControls, 'view' | 'mode' | 'hasSlip' | 'isRunning' | 'turn' | 'goBack'>, card: Pick<LibraryCardState, 'isThere' | 'open' | 'whenHome'>): RoomItem[] {
   const { view, isKeeper, isAtKeeper, setAtKeeper } = desk
   if (!isKeeper || view === 'library') return []
   /** The ledger in the hand is in front of all other things, so the pointer can't press them. The items stay, or the focus would have no end. */
@@ -25,7 +26,7 @@ export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls,
     hotspot: () => free(side?.keySpot),
     onFocus: () => side?.showKey(),
     use: () => {
-      setAtKeeper(!isAtKeeper)
+      card.whenHome(() => { setAtKeeper(!isAtKeeper) })
     },
   }
   if (!isAtKeeper) return [key]
@@ -36,8 +37,10 @@ export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls,
     hotspot: () => free(side?.ledgerSpot),
     onFocus: () => side?.showLedger(),
     use: () => {
-      sign.goBack()
-      ledger.open()
+      card.whenHome(() => {
+        sign.goBack()
+        ledger.open()
+      })
     },
   }
   // The slip has the words for the second motion, so a second press on the sign does nothing. The sign keeps its place for the pointer:
@@ -48,10 +51,24 @@ export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls,
     label: speakHalf(sign.mode, sign.mode && modeAt(half, sign.mode), half),
     hotspot: () => free(side?.signSpot(half)),
     onFocus: () => side?.showSign(),
-    use: () => { if (!sign.hasSlip) sign.turn(half) },
+    use: () => { if (!sign.hasSlip) card.whenHome(() => { sign.turn(half) }) },
   }))
+  const facts = sign.view.card
+  const library: ButtonItem[] = facts ? [{
+    role: 'button',
+    name: 'keeper-library-card',
+    label: libraryTake(facts.name),
+    // Without this place, the second click of a double click would be a press into the room, and it would put the card back.
+    hotspot: () => free(side?.cardSpot),
+    onFocus: () => side?.showSign(),
+    use: () => {
+      if (card.isThere || sign.isRunning) return
+      sign.goBack()
+      card.open()
+    },
+  }] : []
   return [
-    { role: 'group', name: 'keeper-side', label: sideLabel(), hasTabStops: true, items: [key, book, ...halves] },
+    { role: 'group', name: 'keeper-side', label: sideLabel(), hasTabStops: true, items: [key, book, ...halves, ...library] },
     // The arrow keys do the same.
     {
       role: 'button',

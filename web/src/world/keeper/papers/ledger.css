@@ -354,3 +354,33 @@ button.ledger-strip {
 .ledger-envelope[data-plain='true'] {
   background: var(--color-paper-light);
 }
+
+/* The card of the library in the hand. One `em` is one millimeter of the card, and the letters of each line have a size of their own. */
+.library-card-words {
+  position: absolute;
+  inset: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-weight: 400;
+}
+
+.library-card-words > div {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.library-card-words p {
+  overflow: hidden;
+  max-width: 100%;
+  margin: 0;
+  line-height: 1.16;
+  text-align: center;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.library-card-words p[data-lines='1'] {
+  white-space: nowrap;
+}

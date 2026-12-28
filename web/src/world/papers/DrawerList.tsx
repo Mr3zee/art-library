@@ -1,12 +1,12 @@
 import type { SettingsView } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
+import { VERSION } from '../../version.ts'
 import { DESK, type DeskPlan } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { DeskControls } from '../useDesk.ts'
 import { DeskPaper } from './DeskPaper.tsx'
 
 const RELEASES = 'https://github.com/Mr3zee/art-library/releases'
-const VERSION: unknown = import.meta.env['VITE_APP_VERSION']
 
 interface DrawerListProps {
   engine: Engine | null
@@ -32,7 +32,7 @@ export function DrawerList({ engine, plan, desk, settings, onMotion }: DrawerLis
           ))}
         </div>
       )}
-      <h3>{t('desk.version', { version: typeof VERSION === 'string' ? VERSION : '' })}</h3>
+      <h3>{t('desk.version', { version: VERSION })}</h3>
       <a className="paper-word" href={RELEASES} target="_blank" rel="noopener noreferrer">
         {t('desk.news')}
       </a>

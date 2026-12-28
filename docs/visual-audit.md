@@ -150,6 +150,7 @@ How to write a row:
 | `desk-ledger` | Ledger "Readers" on its stand | Not checked | | | |
 | `desk-envelope-rack` | Rack with blank envelopes, sealing wax, and a stamp | Not checked | | | |
 | `desk-new-readers` | Sign "New readers" on its brass arm | Not checked | | | |
+| `desk-library-card` | Card of the library in its block | Not checked | | | |
 | `desk-new-readers-slip` | Slip at the sign "New readers" | Not checked | | | |
 | `desk-ledger-pages` | Pages of the open ledger with the paper strips | Not checked | | | |
 | `desk-ledger-strip` | Paper strip of a reader in the hand | Not checked | | | |

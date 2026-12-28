@@ -1,10 +1,13 @@
+import type { LibraryCardView } from 'art-library-client'
 import { Box3, Group, Vector3 } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { VERSION } from '../../version.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
+import { outlineOf, type Point } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { BOARD, FOOT, SHOE } from './boardForm.ts'
 import { BrassKey } from './BrassKey.ts'
@@ -13,7 +16,11 @@ import type { KeyTag } from './keyTag.ts'
 import { Ledger } from './Ledger.ts'
 import { STAND } from './ledgerForm.ts'
 import { LEDGER } from './ledgerPlan.ts'
+import { LibraryCard } from './LibraryCard.ts'
+import { LIBRARY_CARD, type CardSpot } from './libraryCardForm.ts'
+import { linesOf } from './libraryCardText.ts'
 import { NewReadersSign } from './NewReadersSign.ts'
+import { RACK, STAMP } from './rackForm.ts'
 import { REACH, SIGN } from './signForm.ts'
 import type { Half, Mode } from './signTurn.ts'
 
@@ -25,6 +32,12 @@ export interface KeeperState {
   isAtKeeper: boolean
   tag: KeyTag
 }
+
+/** A thing in the hand comes so near, in parts of the distance between the camera and the wall. The camera draws nothing in the last eighth of it. */
+const NEAREST = 0.84
+
+/** The box around the handle of the stamp in the rack. */
+const STAMP_CORNERS = [-7.4, 7.4].flatMap((x) => [RACK.base, RACK.base + STAMP.height].map((y) => ({ x: RACK.x + STAMP.x + x, y, z: RACK.front + STAMP.z })))
 
 /** A shorter move of the hand on the board isn't a drag, in millimeters. */
 const DRAG_MM = 3
@@ -41,6 +54,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   readonly key: BrassKey
   readonly ledger: Ledger
   private readonly sign: NewReadersSign
+  readonly card: LibraryCard
   private onGone: () => void = () => undefined
   private readonly engine: Engine
   private stops: readonly number[] = [KEEPER_SIDE.middle]
@@ -55,7 +69,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.group.name = 'keeper'
     this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), engine.materials)
     this.sign = new NewReadersSign(engine.materials)
-    this.group.add(this.key.group, this.ledger.group, this.sign.group)
+    this.card = new LibraryCard(engine.materials)
+    this.group.add(this.key.group, this.ledger.group, this.sign.group, this.card.mesh)
   }
 
   private get desk() {
@@ -221,6 +236,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.key.tag.print(density)
     this.ledger.print(density)
     this.sign.print(density)
+    this.card.print(density)
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -272,6 +288,51 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     if (this.desk.walk.wanted !== stop) this.walk(stop)
   }
 
+  /** @param facts what is on the card of the library, or `null` before the first answer of the server */
+  writeCard(facts: LibraryCardView | null) {
+    this.card.write(facts ? linesOf(facts, VERSION) : [])
+    this.desk.wakeGuest()
+  }
+
+  /** While the card is in the hand, its block on the desk is empty. */
+  setCardInHand(isInHand: boolean) {
+    this.card.mesh.visible = !isInHand
+    this.desk.wakeGuest()
+  }
+
+  get cardSpot(): Hotspot {
+    const { x, z, width, height, foot } = LIBRARY_CARD
+    return this.spot(x - width / 2, foot, z - 6, width, height, 8, 27)
+  }
+
+  /** A place on the desk top, on the window. `scale` is the number of CSS pixels for one millimeter there. */
+  onWindow({ x, y, z }: Pick<CardSpot, 'x' | 'y' | 'z'>): Point & { z: number; scale: number } {
+    const { position } = this.group
+    const place = this.engine.project(x + position.x, y + position.y, z + position.z)
+    return { x: place.x, y: place.y, z: z + position.z, scale: place.scale }
+  }
+
+  /** A point of the room, as the desk top sees it. */
+  onDesk({ x, y }: Point, z: number) {
+    const { position } = this.group
+    return { x: x - position.x, y: y - position.y, z: z - position.z }
+  }
+
+  /** The depth where a thing with its real size has so many CSS pixels for one millimeter. It is always in front of the desk, and the camera still draws it. */
+  depthForSize(unit: number): number {
+    const { distance, height } = this.engine.rig.view
+    const pixelsAtWall = window.innerHeight / height
+    return Math.max(this.ledger.depthBeforeDesk, Math.min(distance * NEAREST, distance * (1 - pixelsAtWall / unit)))
+  }
+
+  /** The outlines on the window of the sign, the stamp, and the ledger, as far as they are in front of a depth. */
+  outlinesBefore(depth: number): Point[][] {
+    const things = [this.sign.corners(), STAMP_CORNERS, this.ledger.corners]
+    return things
+      .filter((corners) => Math.max(...corners.map(({ z }) => z)) + this.group.position.z > depth)
+      .map((corners) => outlineOf(corners.map((corner) => this.onWindow(corner))))
+  }
+
   /** The place of the sign on the window, with the space for its turn. */
   signOnWindow(): Rect {
     const { x, y, z } = this.group.position
@@ -305,5 +366,6 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.key.dispose()
     this.ledger.dispose()
     this.sign.dispose()
+    this.card.dispose()
   }
 }

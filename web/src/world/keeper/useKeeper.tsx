@@ -14,6 +14,7 @@ import { keeperScript } from './keeperScript.ts'
 import type { KeyTag } from './keyTag.ts'
 import type { LedgerHandle } from './papers/LedgerPages.tsx'
 import { useLedger } from './useLedger.ts'
+import { useLibraryCard } from './useLibraryCard.ts'
 import { useNewReaders } from './useNewReaders.ts'
 
 /** What the room does with the keeper's side. */
@@ -75,6 +76,9 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
   const pages = useRef<LedgerHandle>(null)
   const sign = useNewReaders({ isKeeper, isAtKeeper, giveBack, announce })
 
+  const card = useLibraryCard({ isAtKeeper, giveBack })
+  const facts = sign.view.card ?? null
+
   const { width, height } = framing
   useLayoutEffect(() => {
     const view = { width, plan: planDesk(framing, tokens) }
@@ -89,22 +93,26 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
   useLayoutEffect(() => {
     side?.showMode(sign.mode, sign.offered)
   }, [side, sign.mode, sign.offered])
+  useLayoutEffect(() => {
+    side?.writeCard(facts)
+  }, [side, facts])
   // The script didn't load. The next look at the desk tries it again.
   useEffect(() => {
     if (isKeeper && view === 'desk' && keeperScript.read().phase === 'failed') keeperScript.load()
   }, [isKeeper, view])
 
   return {
-    items: module?.describeKeeper(side, desk, tag, ledger, sign) ?? [],
+    items: module?.describeKeeper(side, desk, tag, ledger, sign, card) ?? [],
     isReading: ledger.isOpen,
     pages: module && isInRoom ? (
       <>
         {ledger.isThere && <module.LedgerPages ref={pages} engine={engine} side={side} ledger={ledger} screen={screen} announce={announce} />}
         <module.LedgerSlip engine={engine} side={side} isOpen={ledger.hasSlip} screen={screen} onAgain={ledger.open} onLeave={ledger.close} />
         <module.NewReadersSlip engine={engine} side={side} sign={sign} screen={screen} />
+        {facts && card.isThere && <module.LibraryCardInHand engine={engine} side={side} state={card} card={facts} screen={screen} announce={announce} />}
       </>
     ) : null,
-    close: () => (pages.current?.putBack() ?? false) || ledger.close() || sign.goBack(),
+    close: () => (pages.current?.putBack() ?? false) || ledger.close() || card.close() || sign.goBack(),
     press: (key) => {
       if (ledger.isThere) return pages.current?.press(key) ?? false
       if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false

@@ -129,6 +129,19 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
+    ...DESK, id: 'desk-library-card', isWide: true, name: 'Card of the library in its block', files: ['world/keeper/LibraryCard.ts', 'world/keeper/libraryCardForm.ts', 'world/keeper/libraryCardText.ts', 'world/keeper/papers/LibraryCardInHand.tsx', 'world/keeper/papers/libraryCardPlace.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.sign', 'extras.keeper.card', 'paper:.library-card'], papers: ['.library-card'],
+    context: 'The sign in front of it, and the ledger beside it. Only an administrator has the card.',
+    states: [
+      { name: 'In its block', fit: ['extras.keeper.card.mesh'], go: atSign },
+      { name: 'In the hand', go: inTurn(atSign, pressed('keeper-library-card')) },
+      { name: 'In the hand, without a domain', url: '/', go: inTurn(atSign, pressed('keeper-library-card')) },
+    ],
+    motions: [
+      { name: 'Comes over the ledger to the reader', how: 'Press the card.', before: atSign, play: (page) => press(page, 'keeper-library-card'), atNight: true },
+      { name: 'Goes back into its block', how: 'Press "Put back".', before: inTurn(atSign, pressed('keeper-library-card')), play: (page) => page.click('.library-card button:text-is("Put back")') },
+    ],
+  },
+  {
     ...DESK, id: 'desk-new-readers-slip', isWide: true, name: 'Slip at the sign "New readers"', files: ['world/keeper/papers/NewReadersSlip.tsx', 'world/keeper/papers/signSlipPlace.ts'], parts: ['paper:.sign-slip'], papers: ['.sign-slip'],
     states: [
       { name: 'Before "with an invite"', go: inTurn(atSign, pressed('keeper-sign-right')) },

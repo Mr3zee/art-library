@@ -116,6 +116,20 @@ export const envelopeSpoken = (user: string): string => t('keeper.envelope.spoke
 export const sealedSpoken = (): string => t('keeper.envelope.sealed.spoken')
 export const linkGoneSpoken = (): string => t('keeper.envelope.gone.spoken')
 
+/** The card of the library behind the sign. */
+export const versionText = (version: string): string => t('desk.version', { version })
+export const librarySpoken = (): string => t('keeper.card')
+export const libraryTake = (name: string): string => t('keeper.card.take.spoken', { name })
+export const cardEndpoint = (endpoint: string, number: number): string => t('keeper.card.endpoint', { endpoint, number: formats().number(number) })
+/** @param proxy a name of `ProxyState`, or `null` while the server doesn't say it */
+export function cardProxy(proxy: string | null): string | null {
+  if (proxy === 'NOT_TRUSTED') return t('keeper.card.proxy.not-trusted')
+  return proxy === 'CLIENT_NOT_NAMED' ? t('keeper.card.proxy.not-named') : null
+}
+export const cardCopy = (): string => t('keeper.card.copy')
+export const cardCopied = (): string => t('keeper.card.copied')
+export const cardSelect = (): string => t('keeper.card.select')
+
 /** The words on a side of the sign "New readers". @param mode `null` before the first answer of the server */
 export function signText(mode: Mode | null): string {
   switch (mode) {

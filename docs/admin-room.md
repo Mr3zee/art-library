@@ -156,7 +156,7 @@ All sizes are proposals. The builder checks them in the room.
 
 | Object | Size (mm) | Place on the board |
 |---|---|---|
-| Sign "New readers" with the card of the library behind it | Three sides of 94 × 56, on an arm of brass | Left, at the back, behind the rack with the envelopes. The card isn't built yet. |
+| Sign "New readers" with the card of the library behind it | Three sides of 94 × 56, on an arm of brass | Left, at the back, behind the rack with the envelopes. The card is 92 × 54, so the sign turns above it. |
 | Signal box | 240 × 170, 90 deep | Middle, at the back |
 | Key cabinet | 140 × 190, 60 deep | Right, at the back |
 | Ledger, closed | 200 × 260 × 24 | Middle, at the front, on a low sloped stand, because the reader sees the board from the front |
@@ -403,12 +403,13 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
   blank card, and the reader's card says "No new readers here."
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
-**The card of the library** leans behind the sign. It is a print without actions, except "Copy" for the address:
+**The card of the library** leans in a small block of oak behind the sign. The name and the address are large enough to read on the desk. A press brings the card to the reader: up
+behind the sign, and then over the ledger. It has two words, "Copy" for the address and "Put back". Escape puts it back too:
 
 | Line | Source |
 |---|---|
 | Name of the library | `InstanceInfo.name` |
-| Address, for example `ann@books.example.org` | `FederationSettings.domain` |
+| The end of each address, for example `@books.example.org`. Without a domain, this line and "Copy" aren't there. | `FederationSettings.domain` |
 | Endpoint and its number | `endpoint`, `endpointsVersion` |
 | Version of the app | `VITE_APP_VERSION`, as in the drawer. No check for a new version (P-080). |
 | Proxy | `proxy`: "All readers behind your proxy share one limit for wrong passwords. Set GATEWAY_TRUSTED_PROXIES." or "Your proxy doesn't name its callers." |
@@ -438,6 +439,7 @@ contrast of at least 4.5. The engraved words on the brass use the ink of the pla
 | Crank | Enter | Button "Test the connection", and a status: "9 good, 1 to look at" |
 | Lamps | Not in the tab order | A list: "Certificate: good" |
 | Key cabinet | Enter on each hook | Buttons with the state and the key ID |
+| Card of the library | Enter takes it, and Escape puts it back. | Button "Take the card of the library “Home”", then a group with the lines and two buttons |
 | Sign | Enter on one half, then Enter on "Turn the sign". Escape turns it back. | Two buttons: "New readers: with an invite. Turn the sign to “New readers: nobody now”". The slip is a group with its words and two buttons. |
 
 - A held key counts one time. Delete does nothing on a strip: no key starts a deletion by accident.
@@ -536,7 +538,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 4. The envelope and the card "New password". Both are **done**, without the corner behind the strip and the end of the hour. | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
 | 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
-| 7. The sign and the card of the library. The server, the view model, and the sign are **done**. | The sign on its arm with its two motions, and the card behind it. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
+| 7. The sign and the card of the library. **Done.** | The sign on its arm with its two motions, and the card behind it. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
 
 - Steps 1 and 2 start at the same time. After them, 3, 5, 6, and 7 are independent, because each one has its own files.
 - After step 4, an instance at home has all that it needs (P-120): it has no domain, so steps 5 and 6 show only their locked state.
