@@ -1,8 +1,8 @@
 # The light table for posters
 
-Status: a plan. Only step 1, the upload, is built. A reader gives a film or a series a picture of their own and chooses which part of it shows.
+Status: the stakeholder chose concept A (P-258 to P-261). The upload and the storage of the parts are built, and nothing of the table is visible yet. A reader gives a film or a series a picture of their own and chooses which part of it shows.
 
-- Sections 1 and 2 are for the stakeholder, with the [questions](#8-questions-for-the-stakeholder).
+- Sections 1 and 2 are for the stakeholder, with the [answers](#8-answers-of-the-stakeholder).
 - Sections 3 to 7 are for the builders.
 
 All sizes are millimeters of the room. X goes to the right, Y goes up, and Z comes to the reader.
@@ -18,13 +18,13 @@ Two later decisions took away its purpose and its place:
 | Then | Now | What it means |
 |---|---|---|
 | The window chose the strip of the poster on the band of a can | P-186: the band has no strip | The window now chooses the picture on the lid and on the front of a travel case |
-| The table lay in the right half of the cabinet, behind a sliding door | P-228, P-233: this half is the counter of the lift | The table needs another place |
-| The switch said "Standing" or "Lying" | Nothing shows a different part when an item lies | The switch is free for a series, see [question 2](#8-questions-for-the-stakeholder) |
+| The table lay in the right half of the cabinet, behind a sliding door | P-228, P-233: this half is the counter of the lift | The table comes up through this lift (P-258) |
+| The switch said "Standing" or "Lying" | Nothing shows a different part when an item lies | For a series, the switch says "Poster" or "Front" (P-259) |
 
 Two more facts from the code:
 
 - **The poster on a lid isn't round.** It is a paper label of 84 × 126 on the round lid, with the proportions 2:3. A picture with these proportions fills it completely, so
-  only another size of the window changes something there. This is [question 3](#8-questions-for-the-stakeholder).
+  only another size of the window changes something there. So the reader can make the window smaller, down to a third (P-260).
 - **A large photo from a phone was refused.** The server takes at most 2 MiB. Now the browser makes a picture smaller before it sends it, see [the upload](#5-security-of-the-upload).
 
 ## 2. What the reader sees and does
@@ -41,8 +41,8 @@ Two more facts from the code:
 | Keeps P-151 | Yes, except for the place | The idea, not the form | No |
 | Waits for | The lift of the film room | Nothing | Nothing |
 
-**Recommendation: A.** It is the approved table, it shows the whole picture at a large size, and the lift gives it a way in that already exists. If the table should not wait
-for the lift, take B. C is the most direct one, but its beam is the hardest to make believable.
+**The stakeholder chose A** (P-258). It is the approved table, it shows the whole picture at a large size, and the lift gives it a way in that already exists. B and C stay here
+only as the reason.
 
 ### The way of concept A
 
@@ -55,9 +55,6 @@ for the lift, take B. C is the most direct one, but its beam is the hardest to m
 7. The reader pulls the window. The lid shows the new part at once.
 8. A press beside the table, or Enter, keeps the part. The lamp goes off, the picture slides out, and the table goes back the same way. The card comes back.
 
-With B and C, the orange drawer opens in place of the lift in step 3. It is also the drawer for new cards. If a half-written card waits in it (P-188), the card stays there, and
-the table stands in front of it.
-
 ### Each case
 
 | Case | What happens |
@@ -68,9 +65,9 @@ the table stands in front of it.
 | The server is slow | The new picture lies on the glass at once, and the reader can already move the window. The lid keeps its old picture until the server has the new one. |
 | "As it was" | The window goes back to the part that the library chose, and the reader sees it go. |
 | No picture yet | The glass is empty and lit. The slot has a paper tab "Add a picture". |
-| A series | See [question 2](#8-questions-for-the-stakeholder) |
+| A series | A switch on the table says "Poster" or "Front" (P-259), see [the front of a standing case](#the-front-of-a-standing-case) |
 | A record that the reader can't correct | The part can move, and "Another picture" isn't on the tag. Today, each film and each series is a record by hand of its reader. |
-| A new film on its index card | "Glue a picture" on the card stays as it is. The part is chosen later, at the open can. |
+| A new film on its index card | "Glue a picture" on the card stays as it is. The part is chosen later, at the open can. A new picture for a film that the reader already has goes in at the table or on the index card (P-261). |
 | A phone | The table is above, and the lid is below it. A finger pulls the window, and two fingers change its size. |
 | Keyboard | Arrow keys: 1%. Shift and an arrow key: 10%. Plus and minus: the size. Home: "As it was". Enter: keep. Escape: leave without a change. A screen reader says the place. |
 | A browser without WebGL | The same picture, window, and words on a plain page. The window is a control with the same keys. |
@@ -90,7 +87,7 @@ the table stands in front of it.
 For A, check in the lift's code before the build:
 
 - The groove in the felt is made for a can. The table needs two feet that stand in it, or a flat edge over it.
-- P-233 says that only new things use the lift. The table is a second use, so this is a part of [question 1](#8-questions-for-the-stakeholder).
+- P-233 says that only new things use the lift. The table is a second use, and P-258 permits it.
 - The table and a new can can't use the lift at the same time. The table waits until the platform is free, as other things do.
 
 ## 4. The part as numbers
@@ -104,15 +101,16 @@ An item has up to three parts of its picture: `standing_crop` and `lying_crop` f
 |---|---|
 | The parts have the key of their picture (`crops_cover_key`) | The picture is in the catalog service, and the parts are in the library service. Two calls can't be one step. With the key, an old part never applies to a new picture. |
 | Friends get a part only while the record has the picture with this key. They never get the key. | The key is a hash of the picture, so it stays on the instance |
-| `poster_crop` is only for a film and a series | Only they have a lid. A book can get it later, see [question 5](#8-questions-for-the-stakeholder). |
+| `poster_crop` is only for a film and a series | Only they have a lid. A book can get it later, see [the open question](#still-open). |
 | `standing_crop` and `lying_crop` stay | The spine of a game shows a part of its cover (P-141). P-186 removed the strip only from the band of a film can. |
 
-Two points wait for an answer:
+**To build next:**
 
-- **A part for the front of a standing case** is one more column, only for a series. It depends on [question 2](#8-questions-for-the-stakeholder).
-  Without it, the front keeps the part of today (P-252).
-  Its shape changes with the case, and the stored `left` fits only one shape. So the rectangle must also keep its middle from left to right when the shape changes.
-- **The least size of a part,** a third of the picture's height, depends on [question 3](#8-questions-for-the-stakeholder). Today each height from 1/10,000 is valid.
+- **The least size** (P-260). The part of the poster has at least a third of the picture's height, so `height` is at least 3,333. The server refuses a smaller one. The parts for a
+  spine have no such limit, because the spine of a lying game is much lower than a third of its cover.
+- **The part for the front of a standing case** (P-259), see below.
+
+### The front of a standing case
 
 The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it changes when a season comes or when the case folds:
 
@@ -125,6 +123,23 @@ The front of a case has four shapes (`pictureOf` in `travelCaseForm.ts`), and it
 
 A stored part has no width: the shape of the place decides it. If the part is wider than the picture, it gets lower around the same middle. `CoverCrop.partFor` in `shared/domain`
 calculates this for the room, the page without WebGL, and the tests.
+
+One rectangle doesn't fit these shapes: their proportions go from about 0.5 to 3.4. So the part for the front has other numbers than the one for the poster:
+
+| Number | Meaning |
+|---|---|
+| `middle_x`, `middle_y` | The middle of the part, in 1/10,000 of the width and of the height of the picture |
+| `size` | The part of the largest rectangle with these proportions that fits into the picture, from 3,333 to 10,000 |
+
+If the rectangle would leave the picture, it moves back inside. What the front of a standing case shows:
+
+| The reader chose | The front shows |
+|---|---|
+| Nothing | The part of today (P-252) |
+| Only a part for the poster | The part follows it: the largest rectangle around the middle of the chosen part (P-259) |
+| A part for the front | That part. A later change of the poster doesn't move it. |
+
+A folded case never uses the part for the front: it shows the poster.
 
 Without a stored part, everything looks as today: the middle of the picture on a lid, and the part from 30% on the front of a standing case. Only a folded case shows the
 complete poster (P-252).
@@ -205,42 +220,18 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
 
 Documents that change: `docs/media-rooms.md` (the light table), `docs/media-model.md` (the parts), `docs/media-facts.md` (MF11 and MF27), `docs/architecture.md`, and a page of the site.
 
-## 8. Questions for the stakeholder
+## 8. Answers of the stakeholder
 
-**1. Which concept?**
-
-| Option | What it costs |
+| Question | Answer |
 |---|---|
-| A (recommended). The approved table comes up through the lift. | It waits for the lift of the film room. The lift gets a second use beside new things (P-233). |
-| B. A small folding table in the orange drawer. | The glass is about half as large. The drawer comes out farther than the others. |
-| C. A lantern that throws the picture onto the lid. | It replaces the table that you approved. |
+| Which concept? | A: the approved table comes up through the lift of the film room (P-258). Not B, a folding table in the drawer, and not C, a lantern. |
+| How many parts does a series have? | Two. A switch says "Poster" or "Front". The front follows the poster until the reader moves it (P-259). Without a chosen part, a standing case keeps the part of today (P-252). |
+| Can the part get smaller? | Yes, down to a third of the picture, with a second grip (P-260) |
+| Where does a reader change the picture of a film that they already have? | At the table and on the index card (P-261) |
 
-**2. A series shows its poster in two shapes: upright on the lids, on the side of the case, and on the front of a folded case, and cut to a wide or square picture on the front of a standing case. How many parts does the reader choose?**
+### Still open
 
-Decided (P-252): a standing case keeps the part that it shows today, and only the folded case shows the complete poster. Open: can the reader choose another part for the
-front of a standing case?
-
-| Option | What it costs |
-|---|---|
-| A (recommended). Two. A switch on the table says "Poster" or "Front". The front keeps the part of today until the reader moves it. | One more control, only for a series |
-| B. One, for the poster. The front of a standing case always has the part of today. | A face can be cut on this front, and the reader can't change it. |
-
-**3. Can the reader make the part smaller, so that the picture gets larger on the lid?**
-
-| Option | What it costs |
-|---|---|
-| A (recommended). Yes, down to a third of the picture. | A second grip. The drawing of the third round has only one. |
-| B. No, the reader only moves the largest part. | With a usual poster of 2:3, nothing can move on a lid. A photo of a poster on a wall keeps the wall. |
-
-**4. Where does a reader change the picture of a film that they already have?** Today only on the index card, after "Correct the record".
-
-| Option | What it costs |
-|---|---|
-| A (recommended). At the table and on the index card. | Two ways to the same thing |
-| B. Only on the index card. The table only moves the part. | A new picture needs the card first and then the table. |
-| C. Only at the table. The index card keeps "Glue a picture" for a new film. | A correction of the record can't change the picture any more. |
-
-**5. Do books get the table too?** A book by hand can have an own picture, and its cover shows the middle of it.
+**Do books get the table too?** Until there is an answer, the plan is A. A book by hand can have an own picture, and its cover shows the middle of it.
 
 | Option | What it costs |
 |---|---|
