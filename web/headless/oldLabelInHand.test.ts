@@ -62,3 +62,34 @@ for (const [name, create] of [['books', createHeadlessRoom], ['films', createFil
   assert.deepEqual(open(), all)
   await room.close()
 })
+
+for (const [name, create] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) void test(`a shelf takes an old label from the hand while a new thing is in the lift: the shelf comes first, then the thing, and the room rests: ${name}`, async () => {
+  const room = await create(300)
+  room.removeLastShelf()
+  await room.rest()
+  const player = createPlayer(room, 300, name === 'films')
+  const { lift } = room.engine.objects
+  const count = room.model.getSnapshot().shelves.length
+  const ring = await player.object('old-labels')
+  assert.ok(ring)
+  const check = room.watch()
+  await player.move(ring)
+  await player.press()
+  const { left, right, top } = lift.region
+  await player.move(room.screen((left + right) / 2, top + 20, 0))
+  await player.wait(3)
+  await player.add(1, 'shelf')
+  await player.wait(1)
+  assert.ok(lift.run.load !== null, 'Nothing is in the lift.')
+  await player.release()
+  let hasOpened = false
+  for (let time = 0; time < 20; time += 0.05) {
+    await player.wait(0.05)
+    hasOpened ||= !lift.run.isShut
+  }
+  assert.notEqual(await room.rest(), Infinity)
+  assert.equal(room.model.getSnapshot().shelves.length, count + 1)
+  assert.ok(hasOpened, 'The new thing does not come.')
+  assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [])
+  await room.close()
+})

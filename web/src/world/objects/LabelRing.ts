@@ -798,6 +798,11 @@ export class LabelRing implements Body {
     this.build()
   }
 
+  /** A label is on its way to a shelf. */
+  get isGiven(): boolean {
+    return this.leaving !== null
+  }
+
   /** The label of `leave` is here now. @param place `null` when the shelf shows it from now on */
   moveLeaving(id: string, place: Vector3 | null) {
     if (this.leaving?.id !== id) return

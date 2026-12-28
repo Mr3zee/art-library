@@ -1666,6 +1666,7 @@ export class Engine {
     if (this.papers.hasPaperBehind) return false
     const placed = view.lastPlaced ?? null
     const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
+    if (this.objects.oldLabels.isGiven) this.field.clearLift()
     const later = this.field.laterOf({ boards, heldId, turnedId, kept })
     if (later.size > 0) {
       const isLeaving = (itemId: string) => !later.has(itemId) && AREAS.some((area) => boards[area].some((places) => places.some(({ book }) => book.itemId === itemId)))

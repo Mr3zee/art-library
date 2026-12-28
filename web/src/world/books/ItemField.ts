@@ -984,6 +984,22 @@ export class ItemField {
     if (hasChanged) this.mount()
   }
 
+  /**
+   * A shelf that gets an old label goes before a new thing under the shut flaps. The thing waits in the queue again, and the lift takes it after the change.
+   * Without this, the change waits for the lift, and the thing comes up through a label that waits for its new shelf.
+   */
+  clearLift() {
+    const { run, space } = this.counterLift ?? {}
+    if (!run?.isShut || !space || run.load === null) return
+    const actor = this.actors.get(run.load)
+    if (!actor?.isOnLift) return
+    const { place } = actor
+    run.leave(place.book.itemId)
+    this.remove(actor)
+    this.queue.set(place.book.itemId, { place, drawer: space, isMany: false, since: performance.now() })
+    this.mount()
+  }
+
   /** A later flight waits for an earlier one that crosses its way. */
   private launch(actor: Actor) {
     actor.order = ++this.order
