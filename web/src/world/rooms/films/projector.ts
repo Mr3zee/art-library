@@ -1,12 +1,13 @@
 import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, type BufferGeometry } from 'three'
 import { hash } from '../../../design/noise.ts'
+import { DRAW_ORDER } from '../../drawOrder.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 import { filmStrip, filmWay, GATE, REEL, ribbonOnRim, ROLLER, TOOTHED } from './filmWay.ts'
 import { CABLE_RADIUS, contactShade, floorCable, PLUG, SOCKET } from './floorCable.ts'
-import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
+import { addSoftBlock, BRASS_SHADOW_CELL, drilledDisc, farFacets, farTurned, plain, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
 import { paintOf } from './paints.ts'
 
 /** The table: the height of its upper side, its size, and the places of its legs. */
@@ -211,11 +212,10 @@ export const projector: Extension = {
     const table = new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(0, 0.35, -136)
     const shade: Piece = { geometry: joinGeometries([table, contactShade()]).translate(middle, floor, 0), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
-    // A narrow window doesn't show the projector. The graphics card has a part before the window gets wider only when the part has a shadow. The
-    // brass is on the legs of the table, which each window shows.
+    // The wood and the brass are in one piece with the cabinet, see `StandingRoom.surround`.
     return [
       ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
-        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: builder !== brass })),
+        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', ...(builder === wood && { order: DRAW_ORDER.bookcase }), ...(builder === brass && { order: DRAW_ORDER.bookcase, shadowCell: BRASS_SHADOW_CELL }) })),
       shade,
     ]
   },

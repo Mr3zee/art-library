@@ -603,7 +603,7 @@ export class Stand {
       if (seen.has(mesh)) continue
       seen.add(mesh)
       lift(mesh)
-      changed.push(drawOnly(mesh.geometry, piece))
+      changed.push(drawOnly(mesh, piece))
       if (index !== null && mesh instanceof InstancedMesh) changed.push(keepOnly(mesh as InstancedMesh, index))
     }
     if (itemIds.size > 0) {
@@ -699,13 +699,20 @@ function boxOfPiece(geometry: BufferGeometry, name: string): Box3 {
   return box
 }
 
-/** Leaves out the other pieces of a joined geometry. @returns puts them back */
-function drawOnly(geometry: BufferGeometry, name: string): () => void {
+/** Leaves out the other pieces of a joined geometry, and their shadows. @returns puts them back */
+function drawOnly(mesh: Mesh, name: string): () => void {
+  const { geometry } = mesh
+  const hooks = { onBeforeShadow: mesh.onBeforeShadow.bind(mesh), onAfterShadow: mesh.onAfterShadow.bind(mesh) }
   const range = rangeOfPiece(geometry, name)
   if (!range) return () => undefined
   const { start, count } = geometry.drawRange
   geometry.setDrawRange(range.start, range.end - range.start)
-  return () => { geometry.setDrawRange(start, count) }
+  // A plain shadow is of all pieces together, and it would bring them back after its turn. So this one piece throws the shadow of its own form.
+  mesh.onBeforeShadow = mesh.onAfterShadow = () => undefined
+  return () => {
+    geometry.setDrawRange(start, count)
+    Object.assign(mesh, hooks)
+  }
 }
 
 /** Dark in the middle and nothing at the edge. */

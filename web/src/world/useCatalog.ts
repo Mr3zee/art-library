@@ -78,7 +78,7 @@ export function useCatalog(
     if (isJustPlaced) {
       setIsOpen(false)
       setKind('find')
-    } else if (last.isPlacing && !isPlacing) setIsInUse(false)
+    }
     if (isListRunning) {
       setEnded(null)
     } else if (last.isListRunning) {
@@ -125,11 +125,11 @@ export function useCatalog(
   const placing = isPlacing ? hand.book : null
   useEffect(() => {
     if (!engine || !placing) return
-    engine.expectBook(placing, drawer)
+    engine.expectBook(placing)
     return () => {
-      engine.expectBook(null, drawer)
+      engine.expectBook(null)
     }
-  }, [engine, drawer, placing])
+  }, [engine, placing])
   useEffect(() => {
     if (!engine || !isListRunning) return
     engine.expectList(listDrawer)
@@ -202,9 +202,8 @@ export function useCatalog(
     close()
     if (isKey) focus.focusItem(`drawer-${String(drawer)}`)
   }
-  /** The item goes to its place. Without a lift, it comes out of the drawer, so the drawer stays open until then. */
+  /** The item goes to its place. */
   const send = (action: () => void) => {
-    if (engine && !engine.objects.lift) setIsInUse(true)
     setIsTurned(false)
     focus.focusRoom()
     action()

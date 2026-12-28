@@ -261,7 +261,7 @@ export class OpenCan implements OpenItem {
     const place = field.placeOf(item.itemId)
     const { height: diameter, depth, thickness } = size
     const upWay = this.isCrated ? UP_WAY_OF_CRATE : UP_WAY
-    const lift = this.isCrated ? Math.max(0, field.crateTop - start.y) : rulesOf(field.kind, place?.position ?? 'standing', size).lift
+    const lift = this.isCrated ? Math.max(0, field.crateExit - start.y) : rulesOf(field.kind, place?.position ?? 'standing', size).lift
     const up = smooth(0, upWay, way) * lift
     const near = this.isCrated ? BEFORE_CRATE_MM : field.clearOf(item.itemId)
     const out = smooth(upWay, OUT_WAY, way)
@@ -275,9 +275,10 @@ export class OpenCan implements OpenItem {
     // The can grows while it turns, and its back must not go into the shelf again.
     const clear = clearInTurn(near, turn) + hand.reach(thick, wide)
     const target = this.hand.toRoom(plan.can.x, plan.can.y, READING_Z, this.middle)
+    const bottom = target.y - (diameter * scale) / 2
     can.position.set(
-      mix(start.x - up * Math.tan(start.lean), target.x - (depth * scale) / 2, turn),
-      mix(start.y + up, target.y - (diameter * scale) / 2, turn),
+      mix(start.x - up * Math.tan(start.lean), target.x - (depth * scale) / 2, field.asideAt(turn, start.y + up, bottom)),
+      mix(start.y + up, bottom, turn),
       Math.max(mix(front, READING_Z - thickness * thick, turn), turn > 0 ? mix(front, clear, Math.min(1, turn * 8)) : front),
     )
     can.scale.set(thick, wide, wide)
@@ -287,10 +288,10 @@ export class OpenCan implements OpenItem {
     can.updateMatrixWorld()
     this.placeCard(plan, pose, thick)
     this.placeLeader(plan, pose)
-    const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
+    const { left, right, bottom: board, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
     const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && can.position.z - hand.reach(1, 1) < field.ledgeOf(place).z) || !this.isOpen)
     field.setPulled({
-      inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: top - bottom, isFixed: true } : null,
+      inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: top - board, isFixed: true } : null,
       y: start.y,
       isMoving: !this.way.isAtRest || !this.cover.isAtRest,
     })

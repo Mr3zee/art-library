@@ -27,8 +27,12 @@ export interface Ground {
   ledgeOf: (place: Pick<Place, 'area' | 'board'>) => Ledge
   /** The depth from which an item can go to the side in front of the furniture between two points. Behind it, the item can only come straight out or go straight in. */
   clearAt: (left: number, right: number) => number
-  /** How far something between two points is beside furniture that stands further out than this depth, in millimeters. */
-  besideAt: (left: number, right: number, depth: number) => number
+  /**
+   * How far something between two points is beside furniture that stands further out than this depth, in millimeters.
+   *
+   * @param bottom the lowest height of it. A low counter in front of the furniture counts only for something that is lower than its top.
+   */
+  besideAt: (left: number, right: number, depth: number, bottom?: number) => number
 }
 
 /** An open drawer: its free space in the room, in front of its index cards. */
@@ -47,6 +51,8 @@ export interface DrawerSpace {
 /** The platform of the lift. The thing on it has its foot at this height. */
 export interface Platform {
   readonly level: number
+  /** The side of the thing that the reader sees, see `LiftPlace`. */
+  readonly shows: 'cover' | 'edge'
   /** The platform left the lower end of its way. */
   readonly isRising: boolean
   readonly isUp: boolean
@@ -156,6 +162,8 @@ export const firstLane = (clear: number) => Math.max(1, Math.ceil((clear - FRONT
 const NEAR_LANE_MM = 6
 /** A book in the hand can swing this far in front of its lane. */
 const SWING_MM = 40
+/** The swing in the hand brings the lowest corner of an item so far below its foot. */
+const SAG_MM = 14
 /** A book that leaves the library goes this much further to the front. */
 export const AWAY_MM = 160
 /** The hand can swing a book this much out of its lane. */
@@ -241,7 +249,7 @@ export class Actor {
   private isOverCrateYet = false
   /** A later action waits for an earlier one. */
   order = 0
-  private measured: { book: Place['book']; size: ItemSize }
+  private measured: { book: Place['book']; area: Area; size: ItemSize }
   /** The thickness of an item that folds or unfolds in the air, because its next place is less wide or wider. */
   private readonly fold: Spring
   /** An item that folds keeps its wide print until it is as narrow as the new one. */
@@ -285,7 +293,7 @@ export class Actor {
     this.place = place
     this.weight = weight
     this.rest = -kind.restOf(place.book)
-    this.measured = { book: place.book, size: kind.sizeOf(place.book) }
+    this.measured = { book: place.book, area: place.area, size: kind.sizeOf(place.book) }
     this.fold = new Spring(this.measured.size.thickness, 0.1, tokens['motion.settle'])
     this.space = space
     this.ground = ground
@@ -309,15 +317,16 @@ export class Actor {
   }
 
   get size(): ItemSize {
-    const { book } = this.place
+    const { book, area } = this.place
     // The record of an item can change while it is on its board.
     if (this.measured.book !== book) {
       const size = this.kind.sizeOf(book)
-      // An item of the crate gets another size only when it leaves the crate, so it unfolds on its way.
-      if (this.mode !== 'shelf') this.fold.aim(size.thickness)
+      // An item of the crate gets another size only when it leaves the crate, so it unfolds on its way. An item that goes to another piece of furniture
+      // is still between its neighbors.
+      if (this.mode !== 'shelf' || this.measured.area !== area) this.fold.aim(size.thickness)
       else this.fold.jump(size.thickness)
       this.widePrint = size.thickness < this.fold.value ? (this.widePrint ?? this.measured.book) : null
-      this.measured = { book, size: { ...size, thickness: this.fold.value } }
+      this.measured = { book, area, size: { ...size, thickness: this.fold.value } }
     }
     return this.measured.size
   }
@@ -343,7 +352,7 @@ export class Actor {
     if (!this.isFolding) return false
     if (this.isClear && !this.isRising && !this.isOverCrateYet && !this.isAtCrate) {
       this.fold.step(seconds)
-      this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
+      this.measured = { ...this.measured, size: { ...this.measured.size, thickness: this.fold.value } }
       this.hasNewSize = true
       this.endWidePrint()
     }
@@ -416,7 +425,7 @@ export class Actor {
     this.stood = this.position
     this.fold.jump(this.fold.target)
     if (this.measured.size.thickness !== this.fold.value) {
-      this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
+      this.measured = { ...this.measured, size: { ...this.measured.size, thickness: this.fold.value } }
       this.hasNewSize = true
     }
     this.endWidePrint()
@@ -493,7 +502,7 @@ export class Actor {
 
   /** The book is behind the depth of its lane, where the doors turn. */
   get isShortOfLane(): boolean {
-    return this.pose.z < this.laneZ - NEAR_LANE_MM
+    return this.pose.z < this.laneZ - Math.max(NEAR_LANE_MM, this.behindLane)
   }
 
   /** The lane is higher than the ones of the books that change their places now. */
@@ -509,7 +518,12 @@ export class Actor {
 
   /** The book is in its lane, or almost. */
   get isInLane(): boolean {
-    return this.pose.z >= this.laneZ - 30
+    return this.pose.z >= this.laneZ - Math.max(30, this.behindLane)
+  }
+
+  /** A thick book that shows its cover stays so far behind the front of its lane. */
+  private get behindLane(): number {
+    return this.isEmerging ? this.bulgeAt(this.pose.yaw) + 2 : 0
   }
 
   /** The largest tip that doesn't press the head against the board above or against a book that leans over this one. */
@@ -640,9 +654,15 @@ export class Actor {
     return [depth * sine + thickness * cosine, depth * cosine + thickness * sine]
   }
 
-  /** The book stands on the platform with its back at the rest. */
-  private onPlatform({ x, back }: DrawerSpace, { level }: Platform): Partial<Pose> {
-    return { x: x - this.width / 2, y: level, z: back, tip: 0, lean: 0, yaw: LIFT_YAW, size: 1 }
+  /** The book stands on the platform with its back at the rest. A thing that shows its edge stands there as on its board, in the middle of the platform. */
+  private onPlatform(drawer: DrawerSpace, { level, shows }: Platform): Partial<Pose> {
+    const flat = { x: drawer.x - this.acrossPlatform / 2, tip: 0, lean: 0, size: 1 }
+    if (shows === 'cover') return { ...flat, y: level, z: drawer.back, yaw: LIFT_YAW }
+    return { ...flat, y: level + rulesOf(this.kind, 'standing', this.size).rise, z: (drawer.back + drawer.front + this.width) / 2, yaw: 0 }
+  }
+
+  private get acrossPlatform(): number {
+    return this.drawer?.platform?.shows === 'edge' ? this.size.thickness : this.width
   }
 
   private overDrawer(drawer: DrawerSpace): Partial<Pose> {
@@ -655,11 +675,22 @@ export class Actor {
     return { ...this.overDrawer(drawer), y: drawer.top - 4 - this.size.height * this.sizeIn(drawer) }
   }
 
+  /** A turned book is less deep, but its front board is in front of its spine. The spine stays this far behind the front of the lane, and the book stays in the lane. */
+  private bulgeAt(yaw: number): number {
+    return Math.min(this.size.thickness * Math.sin(Math.abs(yaw)), this.width * (1 - Math.cos(yaw)))
+  }
+
+  /** Moves the pose. The book stays in its lane in each part of its turn. */
+  private mixTurned(from: Pose, stop: Pose, share: number, turn = share) {
+    const { pose } = this
+    mixPose(pose, from, stop, share, turn)
+    const [first, last] = [from.z + this.bulgeAt(from.yaw), stop.z + this.bulgeAt(stop.yaw)]
+    pose.z = first + (last - first) * share - this.bulgeAt(pose.yaw)
+  }
+
   /** The book is in its lane in front of the drawer. */
   private beforeDrawer(drawer: DrawerSpace): Partial<Pose> {
-    // The turned book is less deep, but its front board is in front of the spine.
-    const forward = Math.min(this.size.thickness * Math.sin(-this.carryYaw), this.width * (1 - Math.cos(this.carryYaw)), 28)
-    return { x: drawer.x - this.turned[0] / 2, y: drawer.top + OVER_MM, z: this.laneZ - forward, tip: 0, lean: 0, yaw: this.carryYaw, size: 1 }
+    return { x: drawer.x - this.turned[0] / 2, y: drawer.top + OVER_MM, z: this.laneZ - this.bulgeAt(this.carryYaw), tip: 0, lean: 0, yaw: this.carryYaw, size: 1 }
   }
 
   get isEmerging(): boolean {
@@ -709,7 +740,7 @@ export class Actor {
   get drawerRegion(): Region | null {
     const { drawer } = this
     if (!drawer) return null
-    const across = drawer.platform ? this.width : this.turned[0]
+    const across = drawer.platform ? this.acrossPlatform : this.turned[0]
     return { left: drawer.x - across / 2, right: drawer.x + across / 2, bottom: drawer.bottom, top: drawer.top + OVER_MM + this.size.height }
   }
 
@@ -1066,7 +1097,8 @@ export class Actor {
   private stepHand(seconds: number, isOpen: IsOpen): boolean {
     const { pose } = this
     if (this.isRising) {
-      const over = this.crateTop - this.crate.y
+      // A thing in the crate leans, so its right side is lower than its foot.
+      const over = this.crateTop - this.crate.y + this.size.thickness * Math.max(0, -Math.sin(this.pose.lean))
       this.standY.aim(over + 12)
       this.standY.step(seconds)
       this.readStand()
@@ -1099,7 +1131,12 @@ export class Actor {
         isMoving = true
       } else {
         for (const spring of [this.handX, this.handY]) isMoving = spring.step(seconds) || isMoving
-        if (this.isStoppedAt(this.handX.value)) {
+        // Over a low counter, the hand can't go down, and beside it, the hand can't go over it.
+        if (this.handY.value < pose.y && this.isStoppedAt(pose.x, this.handY.value)) {
+          this.handY.hold(pose.y, 0)
+          isMoving = true
+        }
+        if (this.isStoppedAt(this.handX.value, this.handY.value)) {
           this.handX.hold(pose.x, 0)
           isMoving = true
         }
@@ -1130,20 +1167,20 @@ export class Actor {
   }
 
   /** The furniture there comes out further than the back of the book, so the hand waits beside it until the book is in its lane. */
-  private isStoppedAt(x: number): boolean {
+  private isStoppedAt(x: number, y: number): boolean {
     const turn = Math.max(Math.abs(this.pose.yaw), Math.abs(this.handYaw.target))
-    const beside = this.besideFurniture(x, turn)
+    const beside = this.besideFurniture(x, y, turn)
     // The way out is always free.
-    return beside > 0 && beside >= this.besideFurniture(this.pose.x, turn)
+    return beside > 0 && beside >= this.besideFurniture(this.pose.x, this.pose.y, turn)
   }
 
   /** How far the book would be beside furniture that comes out further than its back. @param turn how far the book is turned to the reader */
-  private besideFurniture(x: number, turn: number): number {
+  private besideFurniture(x: number, y: number, turn: number): number {
     const { left, right } = this.front
     // The swing of the book moves its upper end to the side, and its turn moves its back.
     const swing = this.size.height * Math.abs(Math.sin(this.pose.lean)) + this.width * Math.sin(turn)
     const way = x - this.pose.x
-    return this.ground.besideAt(left + way - swing, right + way + swing, this.pose.z - this.width + 1)
+    return this.ground.besideAt(left + way - swing, right + way + swing, this.pose.z - this.width + 1, y - SAG_MM)
   }
 
   /** The book turns to the reader only where its back has the space for it. */
@@ -1151,7 +1188,7 @@ export class Actor {
     const before = this.handYaw.value
     const isMoving = this.handYaw.step(seconds)
     const turn = Math.abs(this.handYaw.value)
-    if (turn <= Math.abs(before) || this.besideFurniture(this.handX.value, turn) === 0) return isMoving
+    if (turn <= Math.abs(before) || this.besideFurniture(this.handX.value, this.handY.value, turn) === 0) return isMoving
     this.handYaw.hold(before, 0)
     return false
   }
@@ -1252,7 +1289,8 @@ export class Actor {
         return
       case 'across':
         Object.assign(stop, goal, { z: this.laneZ, y: goal.y + this.fall })
-        break
+        this.mixTurned(from, stop, soft)
+        return
       case 'rise':
         if (drawer) Object.assign(stop, this.overDrawer(drawer))
         break
@@ -1262,7 +1300,7 @@ export class Actor {
       case 'forth':
         if (drawer) Object.assign(stop, this.beforeDrawer(drawer))
         if (!drawer?.platform) break
-        mixPose(pose, from, stop, soft, smooth(TURN_SHARE, 1, share))
+        this.mixTurned(from, stop, soft, smooth(TURN_SHARE, 1, share))
         pose.y = from.y + (stop.y - from.y) * smooth(0, OVER_SHARE, share)
         return
     }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createPlayer } from './play.ts'
-import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
+import { createFilmRoom, createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 
 const { labelSize } = await import('../src/world/objects/labelForm.ts')
 
@@ -67,6 +67,46 @@ for (const wait of [0, 0.02]) {
     const check = room.watch()
     await carryToWheel(room, 'old-labels', wait)
     assert.deepEqual(check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`), [])
+    await room.close()
+  })
+}
+
+// The counter of the lift is lower than the shelves, and it stands far in front of them.
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) for (const wait of [0, 0.02]) {
+  void test(`a label and an old label come out in front of the counter from above and from the side, in the room of the ${name}, ${wait === 0 ? 'fast' : 'slowly'}`, async () => {
+    const room = await createRoom(0)
+    await room.rest()
+    room.removeLastShelf()
+    await room.rest()
+    const player = createPlayer(room, 0)
+    const { counter } = room.engine.room.lift
+    const low = counter.top / 2
+    const middle = room.screen((counter.left + counter.right) / 2, low, counter.front)
+    const above = room.screen((counter.left + counter.right) / 2, counter.top + 90, counter.front)
+    const beside = room.screen(counter.right + 60, low, counter.front)
+    const check = room.watch()
+    for (const thing of [`label ${room.model.getSnapshot().shelves[0]?.id ?? ''}`, 'old-labels']) {
+      const start = await player.object(thing)
+      assert.ok(start, thing)
+      await player.move(start)
+      await player.press()
+      await player.move({ x: start.x - 12, y: start.y - 12 })
+      // The old label leaves its case first.
+      await player.wait(2)
+      let from = start
+      for (const goal of [above, middle, above, beside, middle, start]) {
+        for (let step = 1; step <= 8; step++) {
+          await player.move({ x: from.x + ((goal.x - from.x) * step) / 8, y: from.y + ((goal.y - from.y) * step) / 8 })
+          if (wait > 0) await player.wait(wait)
+        }
+        from = goal
+        await player.wait(0.6)
+      }
+      await player.release()
+      assert.notEqual(await room.rest(), Infinity)
+    }
+    const found = check.stop().collisions.map(({ first, second, depth }) => `${first} | ${second}: ${depth.toFixed(1)} mm`)
+    assert.deepEqual(found.filter((line) => /bookcase|lift/.test(line)), [], found.join('; '))
     await room.close()
   })
 }

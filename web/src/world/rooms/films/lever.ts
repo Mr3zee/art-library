@@ -1,8 +1,8 @@
 import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3 } from 'three'
 import type { LeverBuilder } from '../../objects/LeverObject.ts'
-import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { leverOf, MAX_ANGLE } from '../../objects/LeverObject.ts'
 import { addScrew, at, facing, lying } from '../../objects/parts.ts'
+import { castFrom } from '../../objects/plainShadow.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import { AROUND, FilmPrint, FIRST_HOLE, foldedFilm, HOLE_ROWS, slotHeight, type FilmWay } from './foldedFilm.ts'
@@ -58,7 +58,8 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
     // The back of the loop goes in front of its bar, or it would touch the wall plate. It ends at the sprocket, behind the plate.
     back: { ...fold, z: FILM.back, turn: way - TURNS.low, side: -1, axis: { y: SPROCKET.y, radius: 0 } },
   } as const satisfies Record<string, FilmWay>
-  const print = new FilmPrint([loop.front, loop.back])
+  const ways = [loop.front, loop.back]
+  const print = new FilmPrint(ways, ways.map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   for (const each of Object.values(loop)) {
     const { turn, z, side } = each
     const middle = { x: FILM.left + FILM.width / 2, z: z - side * BAR.radius }
@@ -134,15 +135,15 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   const window = { width: COUNTER.width, height: 2 * radius * Math.sin(half) }
   const deep = radius * (1 - Math.cos(half))
   chrome.add(hoop({ width: window.width + 4, height: window.height + 4, depth: deep + 1.4, wall: 2.2, round: 2.6, bevel: 0.7 }), at(2, COUNTER.y - window.height / 2 - 2, 2))
-  const film = joinGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
   // The film has a shadow on the plate and on the wall. The pictures on it don't need one of their own.
-  const [strip, pictures] = [new Mesh(film, paintOf(materials, 'film')), new Mesh(print.geometry, paintOf(materials, 'film'))]
+  const film = new Mesh(print.geometry, paintOf(materials, 'film'))
+  castFrom(film, print.corners)
   return {
     parts: [
-      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, strip, pictures,
+      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, film,
     ],
-    flat: [...flat, pictures],
+    flat,
     counter: { width: COUNTER.width, height: 2 * radius * half, size: COUNTER.size, drum: { ...COUNTER.drum, x: 4 + COUNTER.width / 2, y: COUNTER.y, z: 2.2 - radius * Math.cos(half) }, geometry: new BufferGeometry() },
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {

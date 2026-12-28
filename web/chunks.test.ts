@@ -18,7 +18,7 @@ const FIRST: Limits = {
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [201.7, 77.7],
   /** The objects that more than one room has. */
-  things: [331.3, 111.9],
+  things: [338.1, 114.2],
   /** The room that the reader sees first. */
   bookRoom: [54.7, 21.3],
   client: [1970, 535],
@@ -38,7 +38,7 @@ const LATE: Limits = {
   /** What the address book and the ledger of the keeper's side share: the envelope, the card that tears, the leaf that turns with its words, and the boxes with their ink and rubber. */
   Envelope3D: [23.6, 9.8],
   /** Only a reader with films loads it. */
-  filmRoom: [141, 54.2],
+  filmRoom: [145, 55.7],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
   filmParts: [17.3, 7.4],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */

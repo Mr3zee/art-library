@@ -12,6 +12,17 @@ const NO_OPENING = { top: 0, bottom: 0 }
 /** Each text needs a little more space than its book. For thin books, this is this part of a full board. */
 const WITH_GAPS = 1.12
 
+/** An item in the hand leans while it stops beside a counter, so it stops this much before it. */
+const BESIDE_MM = 12
+
+/** A low piece of furniture in front of the base. Only a thing that is lower than its top must stay in front of it. */
+export interface Counter {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly front: number
+}
+
 /**
  * The places of all books, and the boards near the view. A scroll moves the boards and no book. Everything here is
  * numbers: it has no motion and no graphics.
@@ -34,6 +45,8 @@ export class Boards implements Ground {
 
   /** The sides of the boards. A bookcase has more than one part. */
   readonly sides: Record<Area, readonly Sides[]>
+  /** The low counter in front of the furniture, or `null`. */
+  counter: Counter | null = null
 
   /**
    * @param row the height of a board with its items
@@ -166,13 +179,17 @@ export class Boards implements Ground {
     return this.racks[area].boardAt(place, this.scrolls[area])
   }
 
-  clearAt(left: number, right: number): number {
+  clearAt(left: number, right: number, bottom = Infinity): number {
+    const { counter } = this
+    const before = counter && bottom < counter.top && left - BESIDE_MM < counter.right && counter.left < right + BESIDE_MM ? counter.front : 0
     const fronts = AREAS.map((area) => this.racks[area].reach).filter((reach) => reach.left < right && left < reach.right).map(({ front }) => front)
-    return FRONT_MM + Math.max(0, ...fronts)
+    return Math.max(before, FRONT_MM + Math.max(0, ...fronts))
   }
 
-  besideAt(left: number, right: number, depth: number): number {
-    const deeper = AREAS.map((area) => this.racks[area].reach).filter(({ front }) => FRONT_MM + front > depth)
+  besideAt(left: number, right: number, depth: number, bottom = Infinity): number {
+    const { counter } = this
+    const deeper: Sides[] = AREAS.map((area) => this.racks[area].reach).filter(({ front }) => FRONT_MM + front > depth)
+    if (counter && bottom < counter.top && counter.front > depth) deeper.push({ left: counter.left - BESIDE_MM, right: counter.right + BESIDE_MM })
     return Math.max(0, ...deeper.map((reach) => Math.min(right - reach.left, reach.right - left)))
   }
 

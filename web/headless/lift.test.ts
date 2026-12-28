@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { BookcaseView } from 'art-library-client'
 import { isbnOf } from '../scale/stress.ts'
-import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
+import { createFilmRoom, createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
+import { createPlayer } from './play.ts'
 
 const { Mesh } = await import('three')
+const { LANE_MM } = await import('../src/world/books/Actor.ts')
+const { FRONT_MM } = await import('../src/world/books/shuffle.ts')
+
+type ChangeRoom = Parameters<typeof createHeadlessRoom>[2]
+
+/** The members of a view are on its prototype, so a copy would lose them. */
+const change = <T extends object>(view: T, name: keyof T, value: T[keyof T]): T => Object.create(view, { [name]: { value } }) as T
+
+function withoutThese(view: BookcaseView, itemIds: ReadonlySet<string>): BookcaseView {
+  const strip = (row: BookcaseView['cart']) => change(row, 'books', row.books.filter(({ book }) => !itemIds.has(book.itemId)))
+  return change(change(view, 'shelves', view.shelves.map(strip)), 'cart', strip(view.cart))
+}
 
 const FRAME = 1 / 60
 /** The front of a thing never goes further than this in one frame of the lift, so nothing jumps. */
@@ -20,7 +34,9 @@ const newBooks = ({ engine }: HeadlessRoom) => [...(Reflect.get(engine.field, 'a
 
 /** Lets the room go on until it rests, and checks each frame of the way. @param isOnWay a new book can be on its way already */
 async function follow(room: HeadlessRoom, seconds = 40, isOnWay = false) {
-  const { counter, way } = liftOf(room).place
+  const { counter, way, shows } = liftOf(room).place
+  // A can stands so deep in the groove of the platform.
+  const groove = shows === 'edge' ? 3 : 0
   const last = new Map<object, { x: number; y: number; z: number }>()
   let [lifted, highest, wasOpen, still] = [0, -Infinity, false, 0]
   const loads = new Set<string>()
@@ -41,7 +57,7 @@ async function follow(room: HeadlessRoom, seconds = 40, isOnWay = false) {
         lifted++
         assert.ok(isOnWay || y <= counter.top - way + 1, `A new book is there at the height ${y.toFixed(0)} and not below the shut flaps.`)
       }
-      if (book.isOnLift && z < counter.front) assert.ok(y >= lift.level - 0.01, 'The book is lower than its platform.')
+      if (book.isOnLift && z < counter.front) assert.ok(y >= lift.level - groove - 0.01, 'The book is lower than its platform.')
       last.set(book, { x, y, z })
     }
     still = room.engine.motor.isMoving || room.engine.hasWaitingChange ? 0 : still + 1
@@ -55,6 +71,26 @@ const shelfOf = (room: HeadlessRoom, name: string) => {
   assert.ok(shelf)
   return shelf.id
 }
+
+for (const [name, create, add] of [
+  ['book', (change: ChangeRoom) => createHeadlessRoom(0, 0, change), (room: HeadlessRoom) => room.addBook('9780142410370', null)],
+  ['film', (change: ChangeRoom) => createFilmRoom(0, 0, change), (room: HeadlessRoom) => room.addFilm('Fog over the Long Pier', 0, null)],
+] as const) void test(`the first ${name} of an empty library comes up with the lift too`, async () => {
+  let old: Set<string> | null = null
+  // The library shows only the things that aren't in it at the start.
+  const room = await create((first) => ({ ...first, library: (whole) => {
+    const view = first.library(whole)
+    const hidden = old ??= new Set([...view.shelves, view.cart].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
+    return withoutThese(view, hidden)
+  } }))
+  await room.rest()
+  assert.equal(room.engine.field.places.length, 0)
+  assert.ok(await add(room))
+  const { lifted, loads } = await follow(room)
+  assert.equal(lifted, 1)
+  assert.equal(loads.size, 1)
+  await room.close()
+})
 
 void test('a single new book comes up with the lift, for a shelf and for the wheel', async () => {
   const room = await createHeadlessRoom(300)
@@ -218,8 +254,8 @@ void test('a reader who leaves while a book is on the lift finds the flaps shut 
   await room.close()
 })
 
-void test('the opening of the lift is in front of the knobs of the doors, which can be right above the counter', async () => {
-  const room = await createHeadlessRoom(0)
+for (const [name, createRoom, least] of [['the knobs', createHeadlessRoom, 1], ['the flat pulls', createFilmRoom, 0]] as const) void test(`the opening of the lift is in front of ${name} of the doors, which can be right above the counter`, async () => {
+  const room = await createRoom(0)
   const { doors } = room.engine.objects
   const fronts: number[] = []
   doors.group.traverse((object) => {
@@ -229,8 +265,86 @@ void test('the opening of the lift is in front of the knobs of the doors, which 
     fronts.push(geometry.boundingBox?.max.z ?? 0)
   })
   assert.equal(fronts.length, 4, 'The test sees the wood and the brass of both kinds of doors.')
-  assert.ok(Math.max(...fronts) < liftOf(room).place.hole.back - 1)
+  assert.ok(Math.max(...fronts) < liftOf(room).place.hole.back - least)
   await room.close()
+})
+
+/** Films, a series of one season, and the longest case, which is folded on the trolley and has its full width on a shelf. */
+const NEW_FILMS = [['Fog over the Long Pier', 0], ['The Tide Clerk', 1], ['Every Winter at the Lock', 20]] as const
+
+for (const count of [0, 300]) void test(`a new can and a new case come up with the lift among ${String(count)} films, for a shelf and for the trolley`, async () => {
+  const room = await createFilmRoom(count)
+  await room.rest()
+  const shelf = room.model.getSnapshot().shelves[0]?.id
+  assert.ok(shelf)
+  for (const row of [shelf, null]) {
+    for (const [title, seasons] of NEW_FILMS) {
+      const check = room.watch()
+      assert.ok(await room.addFilm(`${title} ${row === null ? 'II' : 'I'}`, seasons, row))
+      const { lifted, loads, highest, wasOpen } = await follow(room)
+      assert.deepEqual([lifted, loads.size, highest, wasOpen], [1, 1, liftOf(room).place.counter.top, true], title)
+      assert.ok(liftOf(room).run.isShut, 'The flaps are shut again.')
+      assert.deepEqual(check.stop().collisions, [], title)
+    }
+  }
+  await room.close()
+})
+
+void test('both cases of a new long series come up with the lift, one after the other', async () => {
+  const room = await createFilmRoom(60)
+  await room.rest()
+  const shelf = shelfOf(room, room.model.getSnapshot().shelves[0]?.name ?? '')
+  const check = room.watch()
+  assert.ok(await room.addFilm('Forty Winters', 40, shelf))
+  const { lifted, loads } = await follow(room)
+  assert.deepEqual([lifted, loads.size], [2, 2])
+  assert.deepEqual(room.engine.field.places.filter(({ book }) => book.title === 'Forty Winters').map(({ book, row }) => [book.caseNumber, row]), [[0, shelf], [1, shelf]])
+  assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})
+
+for (const [name, createRoom] of [['books', createHeadlessRoom], ['films', createFilmRoom]] as const) void test(`a thing in the hand goes around the counter of the lift: ${name}`, async () => {
+  const room = await createRoom(300)
+  await room.rest()
+  const { counter } = liftOf(room).place
+  const { field } = room.engine
+  const check = room.watch()
+  const player = createPlayer(room, 300)
+  const { x, y } = room.screen((counter.left + counter.right) / 2, counter.top - 90, counter.front)
+  const seen = field.visible.filter(({ mode, isAway, front, place }) => mode === 'shelf' && !isAway && place.area === 'bookcase' && front.top - front.bottom > 120)
+    .map((item) => ({ item, at: room.screen((item.front.left + item.front.right) / 2, (item.front.bottom + item.front.top) / 2, field.ledgeOf(item.place).z) }))
+    .filter(({ at }) => at.x > 20 && at.x < 1100 && at.y > 60 && at.y < 560)
+    // The nearest ones come to the counter before they are in their lane.
+    .sort((first, second) => Math.hypot(first.at.x - x, first.at.y - y) - Math.hypot(second.at.x - x, second.at.y - y))
+  assert.ok(seen.length > 8)
+  let held = 0
+  for (const { at } of seen.filter((_, index) => index % 3 === 0).slice(0, 8)) {
+    await player.move(at)
+    await player.press()
+    await player.move({ x: at.x + 12, y: at.y + 4 })
+    // Fast and low into the counter, out at its side, and in again.
+    for (const [to, seconds] of [[x - 200, 0.12], [x, 0.3], [x - 260, 0.3], [x, 0.4]] as const) {
+      await player.move({ x: to, y })
+      await room.run(seconds)
+    }
+    if (room.model.getSnapshot().heldItemId) held += 1
+    await player.release()
+    room.escape()
+    await room.rest()
+  }
+  assert.ok(held > 3, `The reader took only ${String(held)} things.`)
+  assert.ok((await room.rest()) < Infinity)
+  assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})
+
+void test('a thing in the first lane passes in front of the counter and its crank, in both rooms', async () => {
+  for (const createRoom of [createHeadlessRoom, createFilmRoom]) {
+    const room = await createRoom(0)
+    const { counterFront } = room.engine.field
+    assert.ok(counterFront > FRONT_MM && counterFront <= FRONT_MM + LANE_MM, String(counterFront))
+    await room.close()
+  }
 })
 
 // The pointer rests on a book beside the lift, so its head leans out, and the boards bring the book past the open flaps.

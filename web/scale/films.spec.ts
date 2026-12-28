@@ -157,6 +157,18 @@ test('no can goes through another thing on its ways', { tag: NIGHTLY }, async ({
   for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
 })
 
+test('a can of the lowest board of the trolley goes over the counter of the lift', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page)
+  const cans = await cansOf(page, 'cart')
+  const low = cans.filter(({ board }) => board === cans.at(-1)?.board)
+  expect(low.length).toBeGreaterThan(1)
+  for (const can of [low[0], low.at(-1)]) {
+    if (!can) throw new Error('There is no can.')
+    await expectSolid(page, `${can.title} comes to the reader`, () => takeOut(page, can))
+    await expectSolid(page, `${can.title} goes back`, () => putBack(page))
+  }
+})
+
 test('each frame of a can on its ways is a part of the complete picture', { tag: NIGHTLY }, async ({ page }) => {
   await openFilms(page, '')
   await page.evaluate(() => {

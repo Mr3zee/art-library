@@ -102,8 +102,9 @@ for (const { id, description } of rooms) {
     engine.root.updateMatrixWorld(true)
     const { room, materials, objects, standing: { group } } = engine as unknown as { room: typeof engine.room; materials: typeof engine.materials; objects: Record<string, { group: Object3D }>; standing: { group: Object3D } }
     const things: { name: string; boxes: Box[] }[] = []
-    for (const child of group.children) if (child instanceof Mesh && child.name && !BESIDE.includes(child.name)) things.push({ name: child.name, boxes: partsOf(child as never) })
-    // In the room, the wood of the column and of the thing beside it is one mesh, see `joinPieces`. Here, each one is alone.
+    for (const child of group.children) if (child instanceof Mesh && child.name && child.name !== 'bookcase' && !BESIDE.includes(child.name)) things.push({ name: child.name, boxes: partsOf(child as never) })
+    // In the room, the wood of the cabinet, of the columns, and of the things beside them is one mesh, see `joinPieces`. Here, each one is alone.
+    for (const { geometry, name } of description.furniture.cabinet(room, materials, tokens)) if (name) things.push({ name, boxes: partsOf(new Mesh(geometry)) })
     for (const side of SIDES) {
       things.push({ name: 'column', boxes: partsOf(new Mesh(buildHalfColumn(room, side))) })
       for (const { geometry, name } of description.extensions[side].build(middleOf(room, side), room, materials)) if (name) things.push({ name, boxes: partsOf(new Mesh(geometry)) })
@@ -129,6 +130,29 @@ for (const { id, description } of rooms) {
       if (name === 'waySign') continue
       for (const { min, max } of boxes) assert.ok(min.x >= left && max.x <= right, `${name} goes through the middle of a column.`)
     }
+    engine.dispose()
+  })
+}
+
+for (const { id, description } of rooms) {
+  void test(`the cabinet of the room "${id}" is in one piece with the wood beside it, and it stays the same with other neighbors`, () => {
+    const engine = new Engine(createRenderer() as never, description, SHAPE, false)
+    const { group } = (engine as unknown as { standing: { group: Object3D } }).standing
+    const drawn = () => group.children.flatMap((child) => {
+      if (!(child instanceof Mesh) || child.name !== 'bookcase') return []
+      const { geometry } = child as InstanceType<typeof Mesh>
+      return [Math.min(geometry.drawRange.count, (geometry.getIndex() ?? geometry.getAttribute('position')).count)]
+    })
+    const alone = drawn()
+    engine.setRow([id, 'b'])
+    const beside = drawn()
+    assert.equal(beside.length, alone.length)
+    assert.ok((beside[0] ?? 0) > (alone[0] ?? 0), 'The column is in the wood of the cabinet.')
+    assert.ok(group.children.every(({ name }) => name !== 'column'))
+    engine.setRow([id])
+    assert.deepEqual(drawn(), alone)
+    engine.setRow([id, 'b'])
+    assert.deepEqual(drawn(), beside)
     engine.dispose()
   })
 }

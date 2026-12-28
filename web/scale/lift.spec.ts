@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { TURNS } from '../src/world/objects/liftPlan.ts'
-import { announced, expectOnShelf, isbnOf, item, open, openBook, pointOf, press, rest, test } from './room.ts'
+import { FRAME_BUDGETS, installRecorder, record } from './recorder.ts'
+import { announced, expectOnShelf, isbnOf, item, NIGHTLY, open, openBook, pointOf, press, rest, START_LIMIT, test } from './room.ts'
 import { goTo, heading, openHome } from './visits.ts'
 
 const MATILDA = '9780142410370'
@@ -35,7 +36,6 @@ async function watch(page: Page) {
     Object.assign(window, { ride })
     window.room.watchCollisions()
     const { motor, field, objects: { lift } } = window.room.engine
-    if (!lift) throw new Error('The room has no lift.')
     const tick = motor.tick.bind(motor)
     motor.tick = (...values) => {
       tick(...values)
@@ -55,7 +55,7 @@ async function watch(page: Page) {
   return () => page.evaluate(() => {
     const report = window.room.stopCollisions()
     const contacts = report?.collisions.map(({ first, second, depth, samples, at, phases, place }) => `${first} | ${second}: ${depth.toFixed(1)} mm, ${String(samples)} samples at ${at.toFixed(2)} s (${phases}) near ${place.join()}`)
-    return { ...(window as unknown as { ride: Ride }).ride, contacts, isShut: window.room.engine.objects.lift?.run.isShut }
+    return { ...(window as unknown as { ride: Ride }).ride, contacts, isShut: window.room.engine.objects.lift.run.isShut }
   })
 }
 
@@ -70,6 +70,54 @@ async function put(page: Page, shelf?: string) {
   if (shelf === undefined) return word(page, WHEEL).click()
   await word(page, SHELF).click()
   await word(page, new RegExp(`^${shelf}$`)).click()
+}
+
+/** Writes the card of a film, or of a series with this number of seasons, and waits until the card asks for its place. */
+async function write(page: Page, title: string, seasons: number) {
+  const line = (name: string) => card(page).getByRole('textbox', { name, exact: true })
+  await press(page, 'drawer-7')
+  await expect(card(page)).toHaveAttribute('data-still', 'true')
+  if (seasons > 0) await page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name: 'Series', exact: true }).click()
+  await line('Title').fill(title)
+  if (seasons > 0) {
+    await word(page, 'Seasons…').click()
+    await word(page, 'Many…').click()
+    await line('Number of seasons').fill(String(seasons))
+    await line('Episodes in each season').fill('8')
+    await word(page, 'Fill in').click()
+  }
+  await word(page, 'Write it down').click()
+  await expect(word(page, 'On the wishlist trolley')).toBeVisible()
+}
+
+for (const books of [0, 2000]) {
+  // The case of 20 seasons is the longest one. On the trolley it is folded, and on a shelf it has its full width.
+  for (const [thing, seasons] of [['a new can', 0], ['the case of one season', 1], ['the longest case', 20]] as const) {
+    test(`the film lift brings ${thing} to the trolley and to a shelf with ${String(books)} more films`, async ({ page }) => {
+      await page.goto(`/?room=films${books > 0 ? `&books=${String(books)}` : ''}`)
+      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+      await rest(page)
+      for (const place of ['trolley', 'shelf']) {
+        const title = `Tin Harbor for the ${place}`
+        await write(page, title, seasons)
+        const there = await watch(page)
+        if (place === 'trolley') await word(page, 'On the wishlist trolley').click()
+        else {
+          await word(page, 'On a shelf, not watched').click()
+          await card(page).locator('.card-shelves button').first().click()
+        }
+        await expect(announced(page)).toContainText(title)
+        await rest(page)
+        const ride = await there()
+        expect(ride.contacts).toEqual([])
+        expect(ride.frames).toBeGreaterThan(ENOUGH)
+        expect(ride.carried).toEqual([title])
+        expect(ride.sizes).toEqual([1, 1])
+        expect(ride.least, 'the flaps are open while the thing is between them').toBeGreaterThanOrEqual(TURNS.flaps)
+        expect(ride.isShut).toBe(true)
+      }
+    })
+  }
 }
 
 for (const [shelf, books] of [[undefined, 0], ['Other worlds', 0], [undefined, 2000], ['Shelf 3', 2000]] as const) {
@@ -91,12 +139,40 @@ for (const [shelf, books] of [[undefined, 0], ['Other worlds', 0], [undefined, 2
   })
 }
 
+for (const room of ['books', 'films']) {
+  test(`the lift keeps the budgets of a frame in the room of the ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.goto(`/?room=${room}&books=2000`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    await installRecorder(page)
+    const budgets = { ...(await page.evaluate(() => window.room.engine.description.budgets)), ...FRAME_BUDGETS }
+    if (room === 'books') await find(page, MATILDA)
+    else await write(page, 'Tin Harbor', 20)
+    await rest(page)
+    const { frames } = await record(page, async () => {
+      if (room === 'books') await word(page, WHEEL).click()
+      else {
+        // One more board on the trolley makes all its boards again in one frame, see D-LIFT-1 in docs/tech-debt.md.
+        await word(page, 'On a shelf, not watched').click()
+        await card(page).locator('.card-shelves button').first().click()
+      }
+      await page.waitForFunction(() => window.room.engine.objects.lift.isUp)
+    }, rest)
+    expect(frames.length).toBeGreaterThan(ENOUGH)
+    for (const key of ['drawCalls', 'triangles', 'shadows', 'bufferBytes', 'textureBytes', 'programs'] as const) {
+      const most = Math.max(...frames.map((frame) => frame[key]))
+      if (process.env['BUDGET_LOG']) console.log(`lift ${room}`, key, most)
+      expect.soft(most, key).toBeLessThanOrEqual(budgets[key])
+    }
+  })
+}
+
 test('the drawer shuts before the lift has brought its book', async ({ page }) => {
   await open(page, 0)
   await find(page, MATILDA)
   await page.evaluate(() => { window.room.engine.field.isWayFree = (depth) => depth === 0 })
   await put(page)
-  await page.waitForFunction(() => window.room.engine.objects.lift?.isUp === true)
+  await page.waitForFunction(() => window.room.engine.objects.lift.isUp)
   await expect(page.locator(`[data-object="${DRAWER}"]`)).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -123,7 +199,6 @@ test('in a narrow window, the reader sees the book come up, and then its place',
   const there = await watch(page)
   await page.evaluate(() => {
     const { motor, rig, objects: { lift } } = window.room.engine
-    if (!lift) return
     const tick = motor.tick.bind(motor)
     const seen: { middle: number }[] = []
     Object.assign(window, { seen })

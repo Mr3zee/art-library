@@ -1,11 +1,11 @@
 import { createRandom, describe, newIsbns, playRound, type Player } from '../scale/stress.ts'
-import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
+import { createFilmRoom, createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 
 const [WIDTH, HEIGHT] = [1150, 650]
 /** The books at the edge of the window are hard to press. */
 const EDGE = 6
 
-export function createPlayer(room: HeadlessRoom, books: number): Player {
+export function createPlayer(room: HeadlessRoom, books: number, isOfFilms = false): Player {
   let count = 0
   const { engine } = room
   let at = { x: 0, y: 0 }
@@ -65,10 +65,13 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
     },
     add: async (number, to) => {
       const isbns = newIsbns(books, count, number)
+      const first = count
       count += number
       const { shelves, cart } = room.model.getSnapshot()
       const rowId = to === 'cart' ? cart.id : (shelves[count % Math.min(shelves.length, 3)]?.id ?? cart.id)
-      if (number > 1) await room.addList(isbns, rowId)
+      // The films have no list. A film, a short series, and a series with a long case take turns.
+      if (isOfFilms) await room.addFilm(`New item ${String(first)}`, [0, 3, 0, 20][first % 4] ?? 0, to === 'cart' ? null : rowId)
+      else if (number > 1) await room.addList(isbns, rowId)
       else await room.addBook(isbns[0] ?? '', to === 'cart' ? null : rowId)
       await room.run(0.1)
     },
@@ -89,6 +92,8 @@ export interface StressOptions {
   seed: number
   rounds: number
   haste?: number
+  /** Plays in the room of the films. */
+  isOfFilms?: boolean
   /** Changes the room before the first round. */
   change?: (room: HeadlessRoom) => void
 }
@@ -98,9 +103,9 @@ export interface StressOptions {
  *
  * @returns a line for each contact and for a room that doesn't come to rest in time, and the longest time to the rest in seconds
  */
-export async function playRounds({ books, seed, rounds, haste, change }: StressOptions): Promise<{ problems: string[]; longest: number }> {
-  const room = await createHeadlessRoom(books)
-  const player = createPlayer(room, books)
+export async function playRounds({ books, seed, rounds, haste, isOfFilms = false, change }: StressOptions): Promise<{ problems: string[]; longest: number }> {
+  const room = await (isOfFilms ? createFilmRoom(books) : createHeadlessRoom(books))
+  const player = createPlayer(room, books, isOfFilms)
   const random = createRandom(seed)
   const problems: string[] = []
   let longest = 0

@@ -19,6 +19,7 @@ import { wheelOf } from '../../objects/WheelObject.ts'
 import { BOOK_WHEEL } from '../../objects/wheelPlan.ts'
 import { wheelSignOf } from '../../objects/WheelSign.ts'
 import { note } from '../../objects/PaperSigns.ts'
+import { addDoorKnob } from '../../objects/rosette.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
@@ -51,6 +52,7 @@ export const room: RoomDescription = {
     wood: 'as the desk',
     lampShade: tokens['color.shade.base'],
     label: { holder: buildHolder, metal: 'brass', letters: tokens['size.label-text'] * 1.12, tape: null, spareTape: null },
+    doors: { rail: 0.42, addPull: addDoorKnob },
     cratePaint: null,
     bookCloth: tokens['color.ribbon.dropped'],
     // The things of the reading corner.

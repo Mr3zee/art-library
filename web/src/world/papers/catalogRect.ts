@@ -55,12 +55,10 @@ export function placeCard(framing: Framing, room: Room, drawer: number, isList: 
   // The lower corner doesn't touch the drawer.
   const dip = Math.abs(Math.sin(tilt)) * Math.min(width / 2, Math.abs(drawerX - x - width / 2) + front.width / 2)
   let bottom = front.top - dip - GAP
-  if (room.lift) {
-    // The counter is higher than the drawers, and the guide is the lowest sheet over it.
-    const { counter, over } = room.lift
-    const below = placeOnWindow(framing, { left: counter.left - over, right: counter.right + over, bottom: counter.bottom, top: counter.top + OVER_COUNTER }, CARD_Z - GUIDE_BEHIND, stop)
-    const reach = Math.abs(Math.sin(tilt)) * (width / 2)
-    if (isList || (x - reach < below.left + below.width && x + width + reach > below.left)) bottom = Math.min(bottom, below.top - reach)
-  }
+  // The counter is higher than the drawers, and the guide is the lowest sheet over it.
+  const { counter, over } = room.lift
+  const below = placeOnWindow(framing, { left: counter.left - over, right: counter.right + over, bottom: counter.bottom, top: counter.top + OVER_COUNTER }, CARD_Z - GUIDE_BEHIND, stop)
+  const reach = Math.abs(Math.sin(tilt)) * (width / 2)
+  if (isList || (x - reach < below.left + below.width && x + width + reach > below.left)) bottom = Math.min(bottom, below.top - reach)
   return { rect: { left: x, top: Math.max(margin, bottom - height), width, height }, drawerX, drawerY: front.top, tilt }
 }

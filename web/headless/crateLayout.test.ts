@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHeadlessRoom } from './HeadlessRoom.ts'
+import { createFilmRoom, createHeadlessRoom } from './HeadlessRoom.ts'
+import { createPlayer } from './play.ts'
 
 const { getCrateShape } = await import('art-library-client')
 const { tokens } = await import('../src/design/design.ts')
@@ -93,5 +94,26 @@ void test('the hand gets the same answer over the crate as the change of the lib
   const check = room.watch()
   await room.rest()
   assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})
+
+void test('the hand lifts the low corner of a leaning thing over the rim of the crate before it goes to the front', async () => {
+  const room = await createFilmRoom(300, 8)
+  await room.rest()
+  const { field } = room.engine
+  const thing = field.visible.filter(({ mode }) => mode === 'crate').sort((one, other) => other.size[0] - one.size[0])[0] ?? assert.fail('The crate is empty.')
+  assert.ok(thing.pose.lean < -0.02 && thing.size[0] > 35)
+  const { front, pose: { z } } = thing
+  const player = createPlayer(room, 300, true)
+  await player.move(room.screen((front.left + front.right) / 2, front.top - 12, z))
+  await player.press()
+  await player.move(room.screen((front.left + front.right) / 2, front.top + 40, z))
+  for (let count = 0; count < 120 && thing.pose.z < z + 1; count++) await room.run(1 / 60)
+  assert.equal(field.visible.find(({ place }) => place.book.itemId === thing.place.book.itemId)?.mode, 'hand')
+  assert.ok(thing.pose.z >= z + 1, 'The hand never goes to the front.')
+  const corner = thing.pose.y + thing.size[0] * Math.sin(thing.pose.lean)
+  assert.ok(corner > field.crateTop - 0.1, `The corner is ${(field.crateTop - corner).toFixed(1)} mm lower than the way over the rim.`)
+  await player.escape()
+  await player.release()
   await room.close()
 })

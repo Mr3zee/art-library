@@ -57,7 +57,7 @@ async function watchNewBooks(page: Page) {
     page.evaluate(() => {
       const { seen, flying, frames } = (window as unknown as { watch: { seen: Map<string, { mode: string; x: number; y: number }>; flying: number; frames: number[] } }).watch
       const { drawers, lift } = window.room.engine.objects
-      const top = Math.max(drawers.spaceOf(0).top, lift?.place.counter.top ?? 0)
+      const top = Math.max(drawers.spaceOf(0).top, lift.place.counter.top)
       const sorted = [...frames].sort((a, b) => a - b)
       return { count: seen.size, popped: [...seen.values()].filter(({ mode, y }) => mode !== 'flight' || y > top).length, flying, slow: sorted[Math.floor(sorted.length * 0.95)] ?? 0 }
     })

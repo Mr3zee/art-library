@@ -1,4 +1,4 @@
-import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three'
+import { Mesh, Vector3, type Object3D } from 'three'
 import { withoutItems } from '../../src/world/books/emptyShelves.ts'
 import type { Engine } from '../../src/world/Engine.ts'
 import type { FurnitureBuilders, Piece, RoomDescription } from '../../src/world/rooms/RoomDescription.ts'
@@ -21,11 +21,13 @@ export interface Camera {
  * modules. The other parts of a room come from the first room, and nobody sees them.
  */
 export function createCabinetRoom(first: RoomDescription) {
-  const own = new Set<BufferGeometry>()
-  const keep = (pieces: Piece[]) => {
-    for (const { geometry } of pieces) own.add(geometry)
-    return pieces
-  }
+  // The room joins pieces with the same paint, so a geometry isn't the one of its piece. The names stay.
+  const own = new Set<string>()
+  const keep = (pieces: Piece[]) => pieces.map((piece): Piece => {
+    const { name = 'cabinet shade' } = piece
+    own.add(name)
+    return { ...piece, name }
+  })
   let place: CabinetPlace = { left: 0, floor: 0, front: 0 }
   const furniture: FurnitureBuilders = {
     ...first.furniture,
@@ -59,7 +61,7 @@ export function createCabinetRoom(first: RoomDescription) {
     },
     /** Hides everything that isn't the cabinet, the wall, or the floor. The lights stay. */
     showAlone: ({ root }: Engine) => {
-      root.traverse((thing: Object3D) => { if (thing instanceof Mesh && !own.has(thing.geometry as BufferGeometry)) thing.visible = false })
+      root.traverse((thing: Object3D) => { if (thing instanceof Mesh && !own.has(thing.name)) thing.visible = false })
     },
     /** The pixel of a place, from the lower left corner of the picture. */
     pixelOf: ({ rig: { camera } }: Engine, [x, y, z]: readonly [number, number, number], width: number, height: number): [number, number] => {

@@ -1035,7 +1035,7 @@ has, the drawer for a correction, and the words for a new item.
 | Orange drawer "+ New film" | An empty card by hand. The tabs change it into one of a series, and its texts stay. |
 | Card of a film | Title, directors, original title, year, minutes, and a picture |
 | Card of a series | Title, creators, original title, year, and a picture. The other side has one line for each season: number, name, episodes, and year. "+ Season", "+ Specials", and "Many…" add lines. |
-| A new can | It comes out of its drawer, turns, and goes to the trolley or to its shelf. The same steps as for a book, with the sizes of a can. |
+| A new can | Its card goes into the drawer, and the can comes up with [the lift](lift.md) in the counter below the right bay. It stands with its edge to the reader, goes to the front, turns, and goes to the trolley or to its shelf. A case comes up in the form that its place needs. |
 | Correction | The can or the case closes and goes back. Then the filled card comes out of the orange drawer. After "Write it down" or "Leave it", the room shows the item. |
 
 | Part | As designed | Departure, and why |

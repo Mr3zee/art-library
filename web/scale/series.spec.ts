@@ -240,7 +240,9 @@ test('the print of a case that folds or unfolds keeps its proportions', async ({
   expect(folding.at(-1)).toEqual({ thickness: 109, printed: 109 })
 })
 
-/** All ways of a case that the reader doesn't open. */
+const pulled = (page: Page) => page.evaluate(() => ({ away: window.room.engine.pulled.awayId, way: window.room.engine.pulled.progress }))
+
+/** The ways of a case between the shelves, the crate and the reader. */
 const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   {
     name: 'a case goes along its shelf with the keys',
@@ -277,6 +279,23 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
       await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('crate')
       await rest(page)
       expect((await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.size.thickness).toBe(109)
+    },
+  },
+  {
+    name: 'a case of the crate opens over the counter',
+    run: async (page) => {
+      const own = (await casesOf(page)).find(({ mode }) => mode === 'crate')
+      if (!own) throw new Error('The crate has no case.')
+      await page.locator(`[data-object="crate-book ${own.itemId}"]`).press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+      await expect.poll(() => pulled(page)).toEqual({ away: own.itemId, way: 1 })
+    },
+  },
+  {
+    name: 'it goes back into the crate',
+    run: async (page) => {
+      await page.keyboard.press('Escape')
+      await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0 })
     },
   },
   {

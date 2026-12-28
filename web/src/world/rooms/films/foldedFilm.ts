@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { hash } from '../../../design/noise.ts'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 
 /**
  * A strip of film that comes up from a sprocket, goes over a bar at 45 degrees, and leaves to the left, as over the bar of a film printer. The film is
@@ -156,12 +157,17 @@ export const FIRST_HOLE = HOLE.from + HOLE.height / 2
 /** The frames of the strips of one loop, and the film between their holes. `move` puts them on their places along it, so they go around the bar and into the slot. */
 export class FilmPrint {
   readonly geometry: BufferGeometry
+  /** The corners of the triangles of the print. The ones of the strips come after them. */
+  readonly corners: number
   private readonly ways: readonly FilmWay[]
   private shifts: readonly number[] = []
 
-  constructor(ways: readonly FilmWay[]) {
+  /** @param strips the film under the print, in the same geometry. It doesn't move. */
+  constructor(ways: readonly FilmWay[], strips: readonly BufferGeometry[] = []) {
     this.ways = ways
-    this.geometry = this.draw(ways.map(() => 0)).build()
+    const print = this.draw(ways.map(() => 0)).build()
+    this.corners = print.index?.count ?? 0
+    this.geometry = strips.length > 0 ? joinGeometries([print, ...strips]) : print
   }
 
   /** @param shifts how far each strip went along its way, in millimeters */
@@ -172,6 +178,8 @@ export class FilmPrint {
     for (const [name, values] of [['position', positions], ['normal', normals], ['tint', tints]] as const) {
       const attribute = this.geometry.getAttribute(name) as BufferAttribute
       attribute.array.set(values)
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(0, values.length)
       attribute.needsUpdate = true
     }
   }

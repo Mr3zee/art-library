@@ -58,3 +58,15 @@ void test('the frames follow the film, the holes keep their distance, and the pr
   assert.ok(Math.min(...xs) < WAY.end + FRAME_MM, String(Math.min(...xs)))
   for (let index = 0; index < position.count; index++) assert.ok(position.getX(index) > WAY.end - 0.5, 'a frame stands out of the slot')
 })
+
+void test('the strip is in one piece with its print, and it stays still while the print moves', () => {
+  const strip = foldedFilm(WAY)
+  const { geometry, corners } = new FilmPrint([WAY], [strip])
+  const [position, own] = [geometry.getAttribute('position'), strip.getAttribute('position')]
+  assert.equal((geometry.index?.count ?? 0) - corners, strip.index?.count)
+  const print = new FilmPrint([WAY], [strip])
+  print.move([2])
+  const moved = print.geometry.getAttribute('position')
+  assert.deepEqual(Array.from(moved.array).slice(-own.array.length), Array.from(own.array))
+  assert.notDeepEqual(Array.from(moved.array), Array.from(position.array))
+})

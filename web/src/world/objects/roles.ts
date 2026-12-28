@@ -40,8 +40,8 @@ interface RoleBodies {
   duster: Public<DusterObject>
   /** The card catalog. */
   drawers: Public<CatalogDrawers>
-  /** The lift for a single new thing. In a room without it, the thing comes out of a drawer. */
-  lift?: Public<LiftObject>
+  /** The lift for a single new thing. */
+  lift: Public<LiftObject>
   note: Public<PinnedNote>
   /** The sign of the wishlist. */
   sign: Public<CartSign | WheelSign>

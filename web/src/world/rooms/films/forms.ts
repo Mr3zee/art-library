@@ -4,6 +4,9 @@ import { at } from '../../objects/parts.ts'
 import { GRAIN_TILE, type Block, type SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { hash } from '../../../design/noise.ts'
 
+/** The shadow of the brass on the cabinet and beside it leaves out details that are smaller than this. All of this brass is one piece, see `joinPieces`. */
+export const BRASS_SHADOW_CELL = 2.5
+
 type Point = readonly [number, number, number]
 
 /** The texture coordinates before `SolidBuilder.add`, which makes them smaller. Then one tile of the texture has its real size. */

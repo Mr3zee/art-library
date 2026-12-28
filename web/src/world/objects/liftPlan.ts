@@ -11,7 +11,12 @@ export interface LiftPlace {
   hole: FloorPart
   /** The way of the platform up to the top of the counter. */
   way: number
-  crank: { x: number; y: number; radius: number }
+  /** A thing stands on the platform with its cover to the reader, against a rail, or with its edge to the reader, as on a board with a groove. */
+  shows: 'cover' | 'edge'
+  /** An open flap leans to the outside by this angle over its hinges, so its weight holds it open. */
+  lean: number
+  /** `reach`: the end of its grip in front of the counter. */
+  crank: { x: number; y: number; radius: number; reach: number }
 }
 
 /** The thickness of a flap. */
@@ -30,7 +35,7 @@ export const PIT_MM = 36
 /** The largest book of the room: from the spine to the edge of its cover, and its height with the air above it. */
 const LARGEST_BOOK = { depth: 183, height: 262 }
 /** The opening starts in front of the knobs of the doors. A pair of doors can end below the base, and then its knobs are right above the counter. */
-const BOOK_LIFT = { beside: 21, back: 22, deep: 88, wall: { left: 8, right: 12 }, front: 11, inBay: 2, over: 3, crank: { fromRight: 17.5, y: 27, radius: 13 } }
+const BOOK_LIFT = { beside: 21, back: 22, deep: 88, wall: { left: 8, right: 12 }, front: 11, inBay: 2, over: 3, lean: (12 * Math.PI) / 180, crank: { fromRight: 17.5, y: 27, radius: 13, reach: 27.7 } }
 
 /**
  * The lift of the books stands at the right end of the base. Books and shelf labels on their way to a lower board pass above the base, so the hinges of
@@ -43,8 +48,8 @@ export function bookLift(bay: Bay, floor: number, base: number): LiftPlace {
   const right = bay.right - BOOK_LIFT.inBay
   const hole = { left: right - LARGEST_BOOK.depth - BOOK_LIFT.beside, right, back: BOOK_LIFT.back, front: BOOK_LIFT.back + BOOK_LIFT.deep }
   const counter = { left: hole.left - BOOK_LIFT.wall.left, right: hole.right + BOOK_LIFT.wall.right, bottom: floor, top, front: hole.front + BOOK_LIFT.front }
-  const { crank } = BOOK_LIFT
-  return { counter, over: BOOK_LIFT.over, hole, way: LARGEST_BOOK.height + BELOW_MM, crank: { x: counter.right - crank.fromRight, y: floor + crank.y, radius: crank.radius } }
+  const { over, lean, crank: { fromRight, y, radius, reach } } = BOOK_LIFT
+  return { counter, over, hole, way: LARGEST_BOOK.height + BELOW_MM, shows: 'cover', lean, crank: { x: counter.right - fromRight, y: floor + y, radius, reach } }
 }
 
 /** The pin of a flap. It is outside of the opening, so an open flap leaves the whole opening free. */
@@ -58,12 +63,16 @@ export const flapReach = ({ hole }: LiftPlace) => (hole.right - hole.left) / 2 +
 export function liftRegion(lift: LiftPlace): Box {
   const { counter, over } = lift
   const [left, right] = [pinOf(lift, 'left').x, pinOf(lift, 'right').x]
-  const lean = flapReach(lift) * Math.sin(LEAN)
+  const lean = flapReach(lift) * Math.sin(lift.lean)
   return { left: Math.min(counter.left - over, left - lean), right: Math.max(counter.right + over, right + lean), bottom: counter.top, top: counter.top + PIN_MM + flapReach(lift) }
 }
 
-/** A thing in front of this depth is past the counter and its crank. */
-export const depthOf = ({ counter, over }: LiftPlace) => counter.front + over
+/** A thing lower than the top of the counter passes in front of its crank. */
+const AIR_MM = 2
+
+/** The part of the room that the counter and its crank need in front of the furniture. */
+export const spaceOfCounter = ({ counter, over, crank }: LiftPlace) =>
+  ({ left: counter.left - over, right: counter.right + over, top: counter.top, front: counter.front + Math.max(over, crank.reach) + AIR_MM })
 
 /** The front side of the rail, where the back of a thing stands. */
 export const restFront = ({ hole }: LiftPlace) => hole.back + PLATFORM.play + PLATFORM.rest.thick
@@ -78,10 +87,8 @@ const TIGHT = 0.3
 /** The part of the time in which the crank gets its full speed, and the same at its end. */
 const SOFT = 0.28
 
-/** An open flap leans to the outside by this over its hinges, so its weight holds it open. */
-export const LEAN = (12 * Math.PI) / 180
 /** The angle of the flaps, from 0 for shut. The cord pulls them over their last degrees slowly. */
-export const flapAngle = (turns: number) => (Math.PI / 2 + LEAN) * Math.sin((Math.min(1, Math.max(0, turns / TURNS.flaps)) * Math.PI) / 2)
+export const flapAngle = (turns: number, { lean }: Pick<LiftPlace, 'lean'>) => (Math.PI / 2 + lean) * Math.sin((Math.min(1, Math.max(0, turns / TURNS.flaps)) * Math.PI) / 2)
 
 /** How far the platform is up, from 0 to 1. */
 export function platformShare(turns: number): number {

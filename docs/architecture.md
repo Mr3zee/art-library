@@ -1887,7 +1887,7 @@ Papers in front of the reader:
 - A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The view model keeps all texts.
   Only "Tear it up" and "Another list" clear a card.
 - `useCatalog` connects the drawers, the cards, and the way of the new books. A drawer stays open until its card is down and
-  the last book of a list is out of it (`onDrawerFree`). A single book of the book room comes with the lift, so its drawer shuts after its card. The user can add one book while a list is on its way.
+  the last book of a list is out of it (`onDrawerFree`). A single new thing comes with the lift, so its drawer shuts after its card. The user can add one book while a list is on its way.
 - A book from a drawer has the legs `rise`, `forth`, `across`, and `in` (`Actor.emerge`), and `carry`, `above`, and `down` on
   the way back (`Actor.store`). It takes a lane in front of the shelves like a book from the hand, so the gates of
   `ItemField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
@@ -1899,7 +1899,10 @@ Papers in front of the reader:
 - A book from the lift has the legs `raise`, `forth`, `across`, and `in`. Its lane is always in front of the open flaps. A book whose way goes
   through the place of the flaps waits until they are shut (`ItemField.isLiftClear`). The lift doesn't start while such a book is on its way
   (`ItemField.needsOfLift`), so none of the two waits for the other one.
-- The room of the films has no lift yet: `Room.lift` is `null`, and a single new thing comes out of its drawer.
+- `LiftPlace.shows` is the side of the new thing: a book shows its cover and stands against a rail, and a can or a case shows its edge and stands in a groove of the
+  platform. `rooms/films/liftCounter.ts` has the counter of the film room.
+- The counter of the lift stands in front of the furniture. A thing in the hand that is lower than its top stays in front of it (`Boards.clearAt` with
+  `bottom`). While the flaps are open, the counter counts as high as they are.
 - The books of a list come one by one. When more than 10 books wait, the same motion plays up to 3 times faster. The books of
   a list that is taken back do the same.
 - A book waits in the drawer or in the lift for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.

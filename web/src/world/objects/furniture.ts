@@ -55,19 +55,17 @@ export function buildCase(room: Room, tokens: Tokens) {
   const baseHeight = opening.bottom - bookcase.bottom
   const { drawers, lift } = room
   // The counter of the lift stands in front of the base, with its own plinth and top, so the ones of the base end at its two sides.
-  const besideLift = (from: number, to: number) => (lift ? [[from, lift.counter.left - lift.over], [lift.counter.right + lift.over, to]] as const : [[from, to]] as const)
+  const besideLift = (from: number, to: number) => [[from, lift.counter.left - lift.over], [lift.counter.right + lift.over, to]] as const
   for (const [from, to] of besideLift(left - 3, bookcase.right + 3)) {
     wood.block({ x: from, y: bookcase.bottom, z: -depth, width: to - from, height: 9, depth: depth + 7, bevel: 1.4, grain: 'x', seed: 12 })
     wood.molding([[7, 9], [5, 10.4], [3.4, 12], [2.6, 14], [-20, 14]].map(([z = 0, y = 0]) => [z, bookcase.bottom + y] as const), from, to, 15)
   }
   for (const [from, to] of besideLift(left - 4, bookcase.right + 4)) wood.molding([...LEDGE, [-LEDGE_BACK, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const), from, to, 13)
-  if (lift) {
-    addCounter(wood, lift, -LEDGE_BACK)
-    // The counter is a little lower, so the ends of the ledge beside it are in the view.
-    const profile = [...LEDGE, [-LEDGE_BACK, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const)
-    wood.cap(profile, lift.counter.left - lift.over, 1, 13)
-    wood.cap(profile, lift.counter.right + lift.over, -1, 13)
-  }
+  addCounter(wood, lift, -LEDGE_BACK)
+  // The counter is a little lower, so the ends of the ledge beside it are in the view.
+  const ledgeEnd = [...LEDGE, [-LEDGE_BACK, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const)
+  wood.cap(ledgeEnd, lift.counter.left - lift.over, 1, 13)
+  wood.cap(ledgeEnd, lift.counter.right + lift.over, -1, 13)
   // The ledge goes around the corner to the wall.
   for (const x of [left - 4, bookcase.right]) wood.block({ x, y: opening.bottom - 9, z: -depth, width: 4, height: 9, depth: depth - 20, bevel: 0.8, grain: 'z', seed: 14 })
   const ledge = [...LEDGE, [-20, 0] as const].map(([z, y]) => [z, opening.bottom + y] as const)
@@ -102,7 +100,7 @@ export function buildCase(room: Room, tokens: Tokens) {
     }
     // The post between the last drawer and the counter.
     const last = drawers.at(-1)
-    if (lift && last) wood.block({ x: last.x + last.width, y: first.y, z: -26, width: lift.counter.left + 1 - last.x - last.width, height: first.height, depth: 22, bevel: 0.6, grain: 'y', seed: 72 })
+    if (last) wood.block({ x: last.x + last.width, y: first.y, z: -26, width: lift.counter.left + 1 - last.x - last.width, height: first.height, depth: 22, bevel: 0.6, grain: 'y', seed: 72 })
   }
 
   // The cornice: a molding with a row of small blocks.
@@ -285,7 +283,7 @@ export function buildRoom(room: Room) {
 
   const plank = 92
   const { lift } = room
-  const holes = [trapOpening(room), ...(lift ? [shaftOf(lift)] : [])]
+  const holes = [trapOpening(room), shaftOf(lift)]
   for (let index = 0; index < 22; index++) {
     // The boards have joints at different places.
     const start = left - ((index * 377) % 900)
@@ -300,7 +298,7 @@ export function buildRoom(room: Room) {
     }
   }
   addShaft(floor, room)
-  if (lift) addLiftShaft(floor, lift, FLOOR_MM)
+  addLiftShaft(floor, lift, FLOOR_MM)
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), plainFloor: plainFloor.build(), rail: rail.build() }
 }
 
@@ -330,7 +328,7 @@ function addShaft(floor: SolidBuilder, room: Room) {
   }
   const [wide, to, bottom] = [left - SHAFT.lean, right + SHAFT.side, room.floor - SHAFT.depth]
   const { lift } = room
-  const beside = lift ? { from: Math.max(wide, shaftOf(lift).right + WALL_MM + 0.5), low: shaftBottom(lift) } : { from: wide, low: bottom }
+  const beside = { from: Math.max(wide, shaftOf(lift).right + WALL_MM + 0.5), low: shaftBottom(lift) }
   for (const { from, ...part } of [{ from: beside.from, high: under, low: beside.low }, ...(beside.low > bottom ? [{ from: wide, high: beside.low, low: bottom }] : [])]) {
     side(from - WALL_MM, back - WALL_MM, WALL_MM, front - back + 2 * WALL_MM, 1, part)
     side(to, back - WALL_MM, WALL_MM, front - back + 2 * WALL_MM, AWAY_SHADE, part)
@@ -346,8 +344,10 @@ export function buildShades(room: Room, { shade, footShade }: Pick<Materials, 's
   const { bookcase, lift, wheel, cart, crate } = room
   const lay = (width: number, depth: number, x: number, z: number) => new PlaneGeometry(width, depth).rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
   const width = bookcase.right - bookcase.left
-  const shades: Piece[] = [{ ...SHADE, geometry: lay(width + 150, 130, bookcase.left + width / 2, 26), material: shade, of: 'cabinet' }]
-  if (lift) shades.push({ ...SHADE, geometry: lay(lift.counter.right - lift.counter.left + 70, 130, (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26), material: shade, of: 'lift' })
+  const shades: Piece[] = [
+    { ...SHADE, geometry: lay(width + 150, 130, bookcase.left + width / 2, 26), material: shade, of: 'cabinet' },
+    { ...SHADE, geometry: lay(lift.counter.right - lift.counter.left + 70, 130, (lift.counter.left + lift.counter.right) / 2, lift.counter.front + 26), material: shade, of: 'lift' },
+  ]
   for (const { x, z } of wheel ? castersOf(room) : wheelsOf(room, tokens)) shades.push({ ...SHADE, geometry: lay(58, 40, x - 3, z + 2), material: footShade, of: 'cart' })
   // The trays of a wheel hang near to the floor, in front of its axle and behind it.
   const below = wheel ? lay(400, 520, cart.left + ACROSS.width / 2 - 14, wheel.axle.z) : lay(330, 300, (cart.left + cart.right) / 2 - 14, -tokens['size.board-depth'] / 2)

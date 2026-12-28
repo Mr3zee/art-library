@@ -183,5 +183,17 @@ export const overCrate = (page: Page) => page.evaluate(() => {
 /** The next change of the library fails, so a slip or a note comes. */
 export const failing: Drive = (page) => page.evaluate(() => { window.room.failNextChange() })
 
+/** The new thing stays on the platform of the lift at the top, because its way across the room isn't free. @param place the last press on its card */
+export const stopsOnLift = (place: Drive): Drive => async (page) => {
+  await page.evaluate(() => { window.room.engine.field.isWayFree = (depth) => depth === 0 })
+  await place(page)
+  await page.waitForFunction(() => window.room.engine.objects.lift.isUp)
+  // A thing that waits counts as a motion, and the picture needs a room at rest.
+  await page.evaluate(() => {
+    const { motor, field } = window.room.engine
+    motor.stop(Reflect.get(field, 'step') as (seconds: number) => boolean)
+  })
+}
+
 /** Changes the row of the rooms. The front desk has no figures yet, so no press does it. */
 export const setRow = (...row: string[]) => async (page: Page) => { await page.evaluate((next) => { window.room.engine.setRow(next) }, row) }

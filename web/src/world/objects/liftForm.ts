@@ -18,10 +18,12 @@ const HINGES = [-0.38, 0.38]
 /** The inside of the counter and of the shaft is as dark as the inside of the base. */
 const DARK = 0.16
 const DEEP = 0.04
-const LINING_MM = 1
+export const LINING_MM = 1
 /** The top board of the counter, and the front of its edge, from its lower side to its top. */
-const TOP_MM = 9
-const NOSE = [[-3.6, -9], [-3.2, -8], [-1, -7], [-0.6, -5.6], [0.9, -5], [1.1, -1], [0, 0]] as const
+export const TOP_MM = 9
+/** The profile of the front of a top board, as [z, y] from its upper corner. */
+type Nose = readonly (readonly [number, number])[]
+const NOSE: Nose = [[-3.6, -9], [-3.2, -8], [-1, -7], [-0.6, -5.6], [0.9, -5], [1.1, -1], [0, 0]]
 /** The plinth of the counter: the profile of the plinth of the base. */
 const PLINTH = { high: 9, out: 4 }
 
@@ -71,33 +73,66 @@ function addTo(target: SolidBuilder, piece: BufferGeometry, matrix: Matrix4) {
 }
 
 /** How far the parts of the crank are in front of the counter. */
-const CRANK = { plate: 1.6, arm: 5, grip: 8.4, long: 17 }
+const CRANK = { arm: 5, bar: 2.3, pin: 3.4, before: 1.1 }
+/** The profile of the grip, from its end near the arm. A long one is a sleeve for the hand, and a short one is a knob for two fingers. */
+const SLEEVE = [[1.3, 0], [2.5, 0.2], [3, 1.6], [2.7, 3.2], [3.2, 6], [3.8, 9.6], [3.7, 13], [2.8, 15.8], [1.3, 16.6]] as const
+const KNOB = [[1.3, 0], [3.2, 0.2], [3.7, 1], [4.4, 2.6], [4.5, 4], [3.9, 5.4], [2.6, 6.3], [1.3, 6.6]] as const
+const LEAST_SLEEVE_MM = 14
 
 /** The crank of the winch, with its grip down. The origin is its axis on the front of the counter. */
-export function buildCrank({ crank: { radius } }: LiftPlace) {
+export function buildCrank({ crank: { radius, reach } }: LiftPlace) {
+  const long = reach - CRANK.arm - CRANK.bar - CRANK.pin
   const [brass, grip] = [new SolidBuilder(), new SolidBuilder()]
   // The plate is round, so it can be a part of the crank that turns.
   brass.add(turned([[0, 0], [9.2, 0], [9.2, 0.7], [8.5, 1.5], [6.4, 1.7], [5.4, 2.5], [4.2, 2.7], [3.4, 3.4], [3.4, CRANK.arm], [0, CRANK.arm]]), facing(0, 0, 0))
   brass.plate({ x: -3, y: -radius - 3, z: CRANK.arm - 0.6, width: 6, height: radius + 6.6, depth: 3, bevel: 0.8, round: 2.9, corners: 8, crown: 0.24 })
   // The nut on the axis.
-  brass.add(turned([[0, 0], [2.7, 0], [2.7, 1.2], [2.1, 2], [0, 2.2]], 6), facing(0, 0, CRANK.arm + 2.3))
-  brass.add(turned([[0, 0], [2.6, 0], [2.6, 0.7], [1.3, 1.2], [1.2, CRANK.long + 1.8], [1.9, CRANK.long + 2.1], [1.8, CRANK.long + 3], [0, CRANK.long + 3.4]]), facing(0, -radius, CRANK.arm + 2.3))
-  // The grip is a sleeve around its pin.
-  grip.addTurned(turned([[1.3, 0], [2.5, 0.2], [3, 1.6], [2.7, 3.2], [3.2, 6], [3.8, 9.6], [3.7, 13], [2.8, 15.8], [1.3, CRANK.long - 0.4]]), facing(0, -radius, CRANK.grip), 23, 0.5)
+  brass.add(turned([[0, 0], [2.7, 0], [2.7, 1.2], [2.1, 2], [0, 2.2]], 6), facing(0, 0, CRANK.arm + CRANK.bar))
+  brass.add(turned([[0, 0], [2.6, 0], [2.6, 0.7], [1.3, 1.2], [1.2, long + 1.8], [1.9, long + 2.1], [1.8, long + 3], [0, long + CRANK.pin]]), facing(0, -radius, CRANK.arm + CRANK.bar))
+  // The grip is around its pin.
+  grip.addTurned(turned(long < LEAST_SLEEVE_MM ? KNOB : SLEEVE), facing(0, -radius, CRANK.arm + CRANK.bar + CRANK.before), 23, 0.5)
   // A round plate, a bar, and a rod throw the shadow of the crank. They are inside its pieces.
   const casters = [
     new CylinderGeometry(8.2, 8.2, 0.6, 16).applyMatrix4(facing(0, 0, 0.4)),
     new BoxGeometry(4.8, radius + 3, 2).translate(0, -radius / 2, CRANK.arm + 0.9),
-    new CylinderGeometry(1.1, 1.1, CRANK.long, 8).applyMatrix4(facing(0, -radius, CRANK.arm + 2.3 + CRANK.long / 2)),
+    new CylinderGeometry(1.1, 1.1, long, 8).applyMatrix4(facing(0, -radius, CRANK.arm + CRANK.bar + long / 2)),
   ]
   return { brass: brass.build(), grip: grip.build(), casters }
 }
 
 /**
- * The platform: an oak board with a felt in it, and a low oak rail at its back with a felt face, where the thing stands. The origin is the middle of the
- * upper side of the felt. Brass covers the front edge.
+ * The platform: a board with a felt in it. The origin is the middle of the upper side of the felt. Brass covers the front edge.
+ *
+ * - For a thing that shows its cover, there is a low rail at the back with a felt face, where the thing stands.
+ * - For a thing that shows its edge, the felt has the groove of a shelf board.
  */
-export function buildPlatform({ hole }: LiftPlace) {
+export const buildPlatform = (lift: LiftPlace) => (lift.shows === 'cover' ? buildRailPlatform(lift) : buildGroovePlatform(lift))
+
+/** The groove is as deep and as wide as the one of a shelf board. The felt lies in it. */
+const GROOVE = { half: 24, deep: 3, felt: 0.8 }
+
+function buildGroovePlatform({ hole }: LiftPlace) {
+  const [wood, felt, brass] = [new SolidBuilder(), new SolidBuilder(), new SolidBuilder()]
+  const { play, thick } = PLATFORM
+  const [width, deep] = [hole.right - hole.left - 2 * play, hole.front - hole.back - 2 * play]
+  const [left, back, front] = [-width / 2, -deep / 2, deep / 2 - 2]
+  const { half, deep: low, felt: sheet } = GROOVE
+  // The board has the groove too, so the felt has one thickness everywhere.
+  const profile = (from: number, to: number, down: number) => [
+    [to, -down], [half + 1.6, -down], [half + 0.5, -down - 0.3], [half - 0.6, -low - down + 0.4], [half - 1.8, -low - down],
+    [-half + 1.8, -low - down], [-half + 0.6, -low - down + 0.4], [-half - 0.5, -down - 0.3], [-half - 1.6, -down], [from, -down],
+  ] as const
+  const hollow = (down: number) => ({ front: half, middle: 0, floor: -low - down })
+  const { margin } = FELT
+  const [start, end, side] = [back + margin, front - margin / 2, width / 2 - margin]
+  wood.molding([[back, -thick], [front, -thick], ...profile(back, front, sheet), [back, -thick]], left, -left, 745, hollow(sheet))
+  felt.molding([[end, -sheet], ...profile(start, end, 0), [start, -sheet]], -side, side, 5, hollow(0))
+  brass.block({ x: left, y: -thick, z: front, width, height: thick - 0.2, depth: 2, bevel: 0.7, grain: 'x', seed: 7, crown: 0.2 })
+  for (const x of cordsOf(width)) brass.add(turned([[1.9, 0], [1.8, 0.6], [1.4, 0.8], [1, 0.4], [1, -0.6]]), at(x, -sheet, back + CORD.radius + 2))
+  return { wood: wood.build(), felt: shadeFelt(felt.build(), start, end), brass: brass.build() }
+}
+
+function buildRailPlatform({ hole }: LiftPlace) {
   const [wood, felt, brass] = [new SolidBuilder(), new SolidBuilder(), new SolidBuilder()]
   const { play, thick, rest } = PLATFORM
   const [width, deep] = [hole.right - hole.left - 2 * play, hole.front - hole.back - 2 * play]
@@ -129,8 +164,9 @@ function shadeFelt(geometry: BufferGeometry, back: number, front: number): Buffe
   return geometry
 }
 
-const CORD = { radius: 0.9, fromEnd: 4.2 }
-const cordsOf = (width: number) => [-width / 2 + CORD.fromEnd, width / 2 - CORD.fromEnd]
+/** The longest case leaves little space at the two ends of a wide platform. */
+const CORD = { radius: 0.9, fromEnd: 4.2, wide: { from: 300, fromEnd: 2 } }
+const cordsOf = (width: number) => [-1, 1].map((side) => side * (width / 2 - (width > CORD.wide.from ? CORD.wide.fromEnd : CORD.fromEnd)))
 
 /** The two cords, one millimeter long, from the platform up. The origin is the one of the platform. They have one color, so the scale stretches no picture. */
 export function buildCords({ hole }: LiftPlace) {
@@ -143,20 +179,26 @@ export function buildCords({ hole }: LiftPlace) {
 /** The cords go around the winch below the top board. */
 export const cordTop = ({ counter }: LiftPlace) => counter.top - TOP_MM
 
-/** The counter of the lift. It is a part of the furniture, so it costs no drawing of its own. @param back the depth where the top board meets the furniture */
-export function addCounter(wood: SolidBuilder, { counter, over, hole, crank }: LiftPlace, back: number) {
-  const { left, right, bottom, top, front } = counter
+/** The top board of a counter, in parts around the opening. @param back the depth where it meets the furniture @returns the height of its lower side */
+export function addCounterTop(wood: SolidBuilder, { counter: { left, right, top, front }, over, hole }: LiftPlace, back: number, profile: Nose = NOSE): number {
   const [outLeft, outRight] = [left - over, right + over]
   const under = top - TOP_MM
-  // The top board, in four parts around the opening.
   wood.block({ x: outLeft, y: under, z: back, width: outRight - outLeft, height: TOP_MM, depth: hole.back - back, bevel: 0.5, grain: 'x', seed: 701 })
   for (const [index, [from, to]] of ([[outLeft, hole.left], [hole.right, outRight]] as const).entries()) {
     wood.block({ x: from, y: under, z: hole.back, width: to - from, height: TOP_MM, depth: hole.front - hole.back, bevel: 0.5, grain: 'z', seed: 703 + index })
   }
-  const nose = NOSE.map(([z, y]) => [front + over - 1.1 + z, top + y] as const)
+  const nose = profile.map(([z, y]) => [front + over - 1.1 + z, top + y] as const)
   wood.molding([...nose, [hole.front, top]], outLeft, outRight, 705)
   for (const x of [outLeft, outRight]) wood.cap([...nose, [hole.front, top]], x, x === outLeft ? -1 : 1, 705)
   wood.block({ x: outLeft + 0.2, y: under + 0.2, z: hole.front, width: outRight - outLeft - 0.4, height: TOP_MM - 0.6, depth: front - hole.front - 3, bevel: 0.4, grain: 'x', seed: 706 })
+  return under
+}
+
+/** The counter of the lift. It is a part of the furniture, so it costs no drawing of its own. @param back the depth where the top board meets the furniture */
+export function addCounter(wood: SolidBuilder, lift: LiftPlace, back: number) {
+  const { counter: { left, right, bottom, front }, over, hole, crank } = lift
+  const [outLeft, outRight] = [left - over, right + over]
+  const under = addCounterTop(wood, lift, back)
   // The body: two sides, and a front with a frame around a raised field. The crank is on the right part of the frame.
   const body = { y: bottom + PLINTH.high, height: under - bottom - PLINTH.high }
   for (const [index, x] of [left, hole.right + LINING_MM].entries()) {
@@ -171,8 +213,11 @@ export function addCounter(wood: SolidBuilder, { counter, over, hole, crank }: L
   wood.block({ x: left - over, y: bottom, z: 0, width: outRight - outLeft, height: PLINTH.high, depth: hole.back - 1, bevel: 0.6, grain: 'x', seed: 720 })
   for (const [index, [from, to]] of ([[outLeft, hole.left - LINING_MM], [hole.right + LINING_MM, outRight]] as const).entries()) wood.block({ x: from, y: bottom, z: 0, width: to - from, height: PLINTH.high, depth: front + PLINTH.out, bevel: 1.4, grain: 'z', seed: 721 + index })
   wood.block({ x: outLeft, y: bottom, z: hole.front + LINING_MM, width: outRight - outLeft, height: PLINTH.high, depth: front + PLINTH.out - hole.front - LINING_MM + 0.02, bevel: 1.4, grain: 'x', seed: 723 })
-  addLining(wood, hole, bottom, under, DARK, 731, 0.7)
+  addCounterLining(wood, lift)
 }
+
+/** The dark boards around the opening inside the counter. */
+export const addCounterLining = (wood: SolidBuilder, { hole, counter: { bottom, top } }: LiftPlace) => { addLining(wood, hole, bottom, top - TOP_MM, DARK, 731, 0.7) }
 
 /** The hole in the floor for the shaft with its boards. */
 export const shaftOf = ({ hole: { left, right, back, front } }: LiftPlace) => ({ left: left - LINING_MM, right: right + LINING_MM, back: back - LINING_MM, front: front + LINING_MM })

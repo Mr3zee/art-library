@@ -3,11 +3,10 @@ import { Group, Matrix4, SphereGeometry, Vector3, type BufferGeometry, type Mate
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
-import type { LabelLook } from '../rooms/RoomDescription.ts'
+import type { DoorLook, LabelLook } from '../rooms/RoomDescription.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addKnob, at } from './parts.ts'
-import { addRosette, ROSETTE_MM } from './rosette.ts'
+import { at } from './parts.ts'
 import { HOLDER_SIDE, labelSize, paperInFrame } from './labelForm.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
@@ -79,7 +78,7 @@ export class ShelfLabels implements Body {
   private hidden: readonly string[] = []
   private dragged: string | null = null
   private hovered: string | null = null
-  private handX = 0
+  private readonly hand = { x: 0, y: 0 }
   /** The label in the hand waited beside the crate, and it isn't at the pointer yet. */
   private isLate = false
   /** The places on the ring of the labels that come with the next plan. */
@@ -101,8 +100,8 @@ export class ShelfLabels implements Body {
   canMove: () => boolean = () => true
   /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
   onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
-  /** The depth in front of the furniture between two places. */
-  clearAt: (left: number, right: number) => number = () => 0
+  /** The depth in front of the furniture between two places. The low counter counts only for a thing that is lower than its top. */
+  clearAt: (left: number, right: number, bottom?: number) => number = () => 0
 
   constructor({ materials, room, look, motor }: BodyParts) {
     this.materials = materials
@@ -284,9 +283,12 @@ export class ShelfLabels implements Body {
   /** Lifts the label from its board, moves it to the new place, and puts it there. */
   private move(label: Label, seconds: number): boolean {
     const isHeld = label.shelfId === this.dragged
-    if (isHeld) this.followHand(label, seconds)
+    if (isHeld) {
+      this.followHand(label, seconds)
+      label.z.aim(this.handDepth(label, this.hand))
+    }
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
-    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? this.handDepth(label, label.x.target) : over)
+    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? this.handDepth(label, { x: label.x.target, y: label.y.target }) : Math.max(over, this.depthOf(label, { x: label.x.target, y: label.y.target })))
     // A label that waited in front of the doors comes back to the depth of the hand first.
     if (label.origin && label.z.value > FROM_RING_Z && label.z.value < HAND_Z + 1) {
       label.origin = null
@@ -305,30 +307,52 @@ export class ShelfLabels implements Body {
   }
 
   /** The depth of a label in the hand on its way to a place. The trays of a wheel stand far in front of the shelves, so the label comes out to the reader there. */
-  private handDepth({ x }: Label, to: number): number {
-    const half = labelSize().width / 2
-    return Math.max(HAND_Z, this.clearAt(Math.min(x.value, to) - half - BESIDE_MM, Math.max(x.value, to) + half + BESIDE_MM))
+  private handDepth(label: Label, to: { x: number; y: number }): number {
+    return Math.max(HAND_Z, this.depthOf(label, to))
   }
 
-  /** A label that isn't in front of the crate and its books yet, or of the wheel, waits beside them. */
-  private reachOf(label: Label, x: number): number {
+  /** The depth in front of the furniture on the way of a label to a place, with the low counter. */
+  private depthOf({ x, y }: Label, to: { x: number; y: number }): number {
+    const { width, height } = labelSize()
+    const aside = width / 2 + BESIDE_MM
+    return this.clearAt(Math.min(x.value, to.x) - aside, Math.max(x.value, to.x) + aside, Math.min(y.value, to.y) - height / 2)
+  }
+
+  /** The label is over or beside the low counter, and it isn't far enough in front of the furniture to go down there. */
+  private mustComeOut(label: Label): boolean {
+    const aside = labelSize().width / 2 + BESIDE_MM
+    const [left, right] = [Math.min(label.x.value, this.hand.x) - aside, Math.max(label.x.value, this.hand.x) + aside]
+    const depth = this.handDepth(label, this.hand)
+    return depth > Math.max(HAND_Z, this.clearAt(left, right)) && label.z.value <= depth - CLEAR_MM
+  }
+
+  /** A label that isn't in front of the crate and its books yet, or of the wheel, waits beside them. Where the low counter is on its way, it waits at its place. */
+  private reachOf(label: Label): { x: number; y: number } {
+    const { x, y } = this.hand
+    if (this.mustComeOut(label)) {
+      this.isLate = true
+      return { x: label.x.value, y: label.y.value }
+    }
     const half = labelSize().width / 2
     const { crate, cart } = this.room
     const beforeCrate = crate.x - tokens['size.crate-width'] / 2 - BESIDE_MM - half
     const isBehind = (depth: number) => label.z.value <= depth - CLEAR_MM
     const mustPassCrate = x > beforeCrate && label.x.value <= beforeCrate && isBehind(HAND_Z)
-    const limit = mustPassCrate ? beforeCrate : isBehind(this.handDepth(label, x)) ? stopBeside(cart, half, label.x.value, x) : null
-    if (limit === null) return x
+    const limit = mustPassCrate ? beforeCrate : isBehind(this.handDepth(label, this.hand)) ? stopBeside(cart, half, label.x.value, x) : null
+    if (limit === null) return { x, y }
     this.isLate = true
-    return limit
+    return { x: limit, y }
   }
 
   private followHand(label: Label, seconds: number) {
     if (!this.isLate) return
-    const goal = this.reachOf(label, this.handX)
-    const x = goal + (label.x.value - goal) * Math.exp(-seconds * CATCH_UP)
-    this.isLate = Math.abs(this.handX - x) > 0.5
-    label.x.jump(this.isLate ? x : this.handX)
+    const goal = this.reachOf(label)
+    const left = Math.exp(-seconds * CATCH_UP)
+    const x = goal.x + (label.x.value - goal.x) * left
+    const y = goal.y + (label.y.value - goal.y) * left
+    this.isLate = Math.hypot(this.hand.x - x, this.hand.y - y) > 0.5
+    label.x.jump(this.isLate ? x : this.hand.x)
+    label.y.jump(this.isLate ? y : this.hand.y)
   }
 
   /** The hand let the label go beside the shelves, where the crate is. */
@@ -397,10 +421,13 @@ export class ShelfLabels implements Body {
     this.dragged = shelfId
     for (const label of this.labels.values()) {
       if (label.shelfId !== shelfId) continue
-      this.handX = x
-      if (!this.isLate) label.x.jump(this.reachOf(label, x))
-      label.y.jump(y)
-      label.z.aim(this.handDepth(label, x))
+      Object.assign(this.hand, { x, y })
+      if (!this.isLate) {
+        const goal = this.reachOf(label)
+        label.x.jump(goal.x)
+        label.y.jump(goal.y)
+      }
+      label.z.aim(this.handDepth(label, this.hand))
     }
     this.motor.start(this.step)
   }
@@ -469,11 +496,11 @@ export class CabinetDoors implements Body {
   /** No book is where the doors turn. */
   canTurn: (isOpening: boolean) => boolean = () => true
 
-  constructor({ materials, room, motor }: BodyParts) {
+  constructor({ materials, room, motor, look }: BodyParts) {
     this.room = room
     this.motor = motor
     const shadow = materials.shelfShadow.bookcase
-    const leaves = [buildLeaf(room, 1), buildLeaf(room, 2)] as const
+    const leaves = [buildLeaf(room, 1, look.doors), buildLeaf(room, 2, look.doors)] as const
     const mesh = (geometry: BufferGeometry, material: Material) => new ShelfInstances(geometry, material, MAX_DOORS, materials.shelves.bookcase, shadow)
     this.wood = [mesh(leaves[0].wood, materials.shelfWood.bookcase), mesh(leaves[1].wood, materials.shelfWood.bookcase)]
     this.brass = [mesh(leaves[0].brass, materials.shelfBrass), mesh(leaves[1].brass, materials.shelfBrass)]
@@ -579,7 +606,7 @@ export class CabinetDoors implements Body {
         matrix.multiply(size > 0 ? turn.makeScale(1, size, 1) : turn.makeScale(0, 0, 0))
         const index = counts[kind] ?? 0
         const leaf = leafSize(this.room, cabinet.rows)
-        // The wood of the right leaf has its hinge at the other end. Its brass makes a half turn, so the knob is at the
+        // The wood of the right leaf has its hinge at the other end. Its brass makes a half turn, so the pull is at the
         // side of the other leaf.
         if (side === 1) matrix.multiply(turn.makeTranslation(-leaf.width, 0, 0))
         this.wood[kind as 0 | 1].setMatrixAt(index, matrix)
@@ -611,7 +638,7 @@ const BETWEEN_DOORS_MM = 2
 const leafSize = (room: Room, rows: number) => ({ width: (room.bayWidth - BETWEEN_DOORS_MM) / 2 - HINGE_MM, height: rows * room.row - room.plank - 0.8 })
 
 /** The left door: a frame, a molding around the field, and a raised field. The hinge is at X = 0. */
-function buildLeaf(room: Room, rows: number) {
+function buildLeaf(room: Room, rows: number, { rail, addPull }: DoorLook) {
   const wood = new SolidBuilder()
   const brass = new SolidBuilder()
   const { width, height } = leafSize(room, rows)
@@ -622,7 +649,7 @@ function buildLeaf(room: Room, rows: number) {
   }
   block(0, 0, frame, height, 'y', 1)
   block(width - frame, 0, frame, height, 'y', 2)
-  const rails = rows === 2 ? [0, height * 0.42, height - frame] : [0, height - frame]
+  const rails = rows === 2 ? [0, height * rail, height - frame] : [0, height - frame]
   for (const [index, y] of rails.entries()) block(frame - 0.4, y, width - 2 * frame + 0.8, frame, 'x', 3 + index)
   for (let index = 0; index + 1 < rails.length; index++) {
     const bottom = (rails[index] ?? 0) + frame
@@ -637,11 +664,11 @@ function buildLeaf(room: Room, rows: number) {
       wood.block({ x, y, z: z + 0.6, width: bar, height: h - 2 * inset, depth, bevel: 2, grain: 'y', seed: 313, tint: 1.05 })
       wood.block({ x: x + w - 2 * inset - bar, y, z: z + 0.6, width: bar, height: h - 2 * inset, depth, bevel: 2, grain: 'y', seed: 314, tint: 1.05 })
     }
-    wood.block({ x: frame + 4, y: bottom + 4, z: z - 3, width: w - 8, height: h - 8, depth: 4, bevel: 0.4, grain: 'y', seed: 327 + index, tint: 0.9 })
+    // The field goes behind the frame. Without this, the wall shines through between the round edges at each corner of the frame.
+    wood.block({ x: frame - 3, y: bottom - 3, z: z - 3, width: w + 6, height: h + 6, depth: 4, bevel: 0.4, grain: 'y', seed: 327 + index, tint: 0.9 })
     wood.block({ x: frame + 17, y: bottom + 17, z: z - 2, width: w - 34, height: h - 34, depth: 8, bevel: 4.6, grain: 'y', seed: 327 + index })
   }
-  addRosette(brass, width - frame / 2, height * 0.5, z + 11, 8.4)
-  addKnob(brass, width - frame / 2, height * 0.5, z + 11 + ROSETTE_MM, 4.8)
+  addPull(brass, width - frame / 2, height / 2, z + 11)
   // The hinges.
   for (const share of [0.12, 0.88]) {
     // Three knuckles on one pin, with a round head at each end.

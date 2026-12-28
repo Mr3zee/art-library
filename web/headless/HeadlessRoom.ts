@@ -6,7 +6,7 @@ import type { CrateControls } from '../src/world/useCrate.ts'
 import { thingsOf } from '../src/world/objects/crateWords.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createRecordCatalogViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange, getRoomGateway } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
@@ -19,11 +19,12 @@ const { SLIP_Z } = await import('../src/world/papers/slipRect.ts')
 const { PointerControl } = await import('../src/world/PointerControl.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 const { room: first } = await ROOMS[0].load()
+const loadFilms = ROOMS.find(({ id }) => id === 'films')?.load
 
 const FRAME = 1 / 60
 const [WIDTH, HEIGHT] = [1150, 650]
-/** The drawer of all new books. */
-const DRAWER = 2
+/** The drawer of all new books, and the one of the films. */
+const DRAWERS = { books: 2, films: 7 }
 type Listener = (event: object) => void
 
 /**
@@ -36,16 +37,22 @@ type Listener = (event: object) => void
  */
 export async function createHeadlessRoom(books: number, crated = 0, change: (first: RoomDescription) => RoomDescription = (room) => room) {
   const description = change(first)
-  const gateway = createInMemoryGateway(120, true, books, 'OPEN', false, null, 'NONE', 0, crated)
+  const { wing } = description
+  const isOfBooks = wing === 'BOOKS'
+  const DRAWER = isOfBooks ? DRAWERS.books : DRAWERS.films
+  const library = createInMemoryGateway(120, true, books, 'OPEN', false, null, 'NONE', 0, crated, ['BOOKS', 'VIDEO'])
+  const gateway = isOfBooks ? library : getRoomGateway(library, wing)
   const model = createBookcaseViewModel(gateway)
   const crateModel = createCrateViewModel(gateway)
   const shelvesModel = createShelvesViewModel(gateway)
   const oldLabelsModel = createOldShelvesViewModel(gateway)
   const settingsModel = createSettingsViewModel()
-  const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
+  const catalogModel = createCardCatalogViewModel(library, 'DAY_FIRST')
+  const recordModel = createRecordCatalogViewModel(gateway, isOfBooks ? 'VIDEO' : wing)
+  const viewModels = [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel, ...(isOfBooks ? [] : [recordModel])]
   let hasNews = true
   const news = () => { hasNews = true }
-  for (const each of [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
+  for (const each of viewModels) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const engine = new Engine(createRenderer() as never, description, model.getSnapshot().shape, false)
   const { room } = engine
@@ -107,17 +114,25 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   let isOut = false
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
-    const { inHand, list } = catalogModel.getSnapshot()
-    const next = inHand?.isPlacing ? inHand.book : null
+    const { inHand: newBook, list } = catalogModel.getSnapshot()
+    const inHand = isOfBooks ? newBook : recordModel.getSnapshot().inHand
+    const next = inHand?.isPlacing ? (inHand.book ?? null) : null
     if (next !== placing) {
       placing = next
-      engine.expectBook(placing, DRAWER)
-      if (placing) isDrawerInUse = true
+      engine.expectBook(placing)
     }
     if ((list?.isRunning === true) === isListRunning) return
     isListRunning = !isListRunning
     engine.expectList(isListRunning ? DRAWER : null)
     isDrawerInUse = isListRunning || engine.hasBooksInDrawer
+  }
+  /** The things in front of the reader need the fonts and the pictures of a browser in the room of the films, so nothing opens there. */
+  const openBook = (itemId: string) => {
+    const book = isOfBooks ? engine.field.bookOf(itemId) : null
+    if (!book) return
+    closeCard()
+    reading = book
+    engine.open(book)
   }
   const isCrated = (itemId: string) => crateModel.getSnapshot().books.some(({ book }) => book.itemId === itemId)
   /** The crate with its two steps, as in `useCrate`. */
@@ -134,7 +149,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     const raise = (itemId: string | null) => { act(() => { crateModel.closeFloor(); raisedId = itemId }) }
     return {
       words: description.crateWords, nameThings: (itemIds) => thingsOf(description.crateWords, itemIds, books), books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
-      read: (itemId) => { act(() => { raise(null); const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } }) },
+      read: (itemId) => { act(() => { raise(null); openBook(itemId) }) },
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },
       takeBack: (itemId) => { act(() => { crateModel.takeBack(itemId) }) },
@@ -176,7 +191,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     isDusterInHand: () => state.view.isDusterInHand,
     isHeld: () => !!state.view.heldItemId,
     hasTarget: () => state.view.hasTarget,
-    open: (itemId) => { if (isCrated(itemId)) { state.crate.raise(itemId); return } const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } },
+    open: (itemId) => { if (isCrated(itemId)) { state.crate.raise(itemId); return } openBook(itemId) },
     closeBook: () => { engine.close() },
     leave: () => { state.crate.close() },
     isAtDesk: () => isAtDesk,
@@ -239,10 +254,10 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     },
     run,
     send,
-    failNextChange: () => { failNextChange(gateway) },
+    failNextChange: () => { failNextChange(library) },
     /** Another hand in the same library, for a change that comes from outside of this room. The caller closes it. */
     otherHand: async () => {
-      const other = createBookcaseViewModel(gateway)
+      const other = createBookcaseViewModel(library)
       other.subscribe(none)
       while (!other.getSnapshot().isLoaded) await run(0.05)
       return other
@@ -259,6 +274,23 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       if (!inHand || inHand.isPlacing) return false
       if (rowId === null) catalogModel.placeOnCart()
       else catalogModel.placeOnShelf(rowId)
+      return true
+    },
+    /** Puts a new film, or a series with this number of seasons, into the hand of the reader of a card by hand. @param rowId a shelf, or `null` for the trolley */
+    addFilm: async (title: string, seasons: number, rowId: string | null) => {
+      if (engine.isSwitching || recordModel.getSnapshot().inHand?.isPlacing) return false
+      await openCard()
+      recordModel.writeByHand()
+      recordModel.chooseCardKind(seasons > 0 ? 'SERIES' : 'FILM')
+      recordModel.typeField('TITLE', title)
+      if (seasons > 0) recordModel.fillSeasons(seasons, 8)
+      recordModel.saveManual()
+      for (let count = 0; count < 60 && !recordModel.getSnapshot().inHand; count++) await run(0.05)
+      const { inHand } = recordModel.getSnapshot()
+      closeCard()
+      if (!inHand || inHand.isPlacing) return false
+      if (rowId === null) recordModel.placeOnCart()
+      else recordModel.placeOnShelf(rowId)
       return true
     },
     /** The card of the list stays until Escape. */
@@ -313,10 +345,17 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),
     close: async () => {
-      for (const each of [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.close()
+      for (const each of viewModels) each.close()
       await settle()
     },
   }
 }
 
 export type HeadlessRoom = Awaited<ReturnType<typeof createHeadlessRoom>>
+
+/** The room of the films with this number of films. */
+export async function createFilmRoom(films: number, crated = 0, change: (first: RoomDescription) => RoomDescription = (room) => room) {
+  if (!loadFilms) throw new Error('The house has no room for the films.')
+  const { room } = await loadFilms()
+  return createHeadlessRoom(films, crated, () => change(room))
+}

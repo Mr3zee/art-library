@@ -27,7 +27,7 @@ export interface Room {
   /** The fronts of the drawers in the base, from the left to the right. */
   drawers: readonly DrawerPlace[]
   /** The lift for new things, in a counter in front of the base. */
-  lift: LiftPlace | null
+  lift: LiftPlace
   bayWidth: number
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
   /** The reading wheel of the wishlist. In a room without one, the wishlist is on a cart. */

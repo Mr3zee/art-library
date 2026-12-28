@@ -1,6 +1,6 @@
-import { clicked, drag, failing, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, turned, turnedTimes, word } from '../drives.ts'
-import { inCrate, neighbors, oneWith, stackOf, titled } from '../pick.ts'
-import type { WorldElement } from '../types.ts'
+import { clicked, drag, failing, giveAway, hovered, hoveredItem, inTurn, openCan, openCase, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, word } from '../drives.ts'
+import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
+import type { Drive, WorldElement } from '../types.ts'
 
 const ROOM = '/?room=films'
 const NO_WORDS = { items: [], papers: [] } as const
@@ -20,6 +20,40 @@ const NEW_SERIES = 'Seven Clerks and a Volcano'
 const LONG_SERIES = 'The Bramblewick Almanac Hour'
 /** The can with a rating turns its lid to the front. */
 const lidToFront = turnedTimes(titled(SEEN), 2)
+const TROLLEY = ['piece:cart', 'piece:cart boards', 'piece:cart carrier', 'objects.sign', 'objects.cartLever'] as const
+const ON_TROLLEY = 'On the wishlist trolley'
+const NEW_CARD = '.catalog-card:not([inert])'
+const NEW_FILM = 'Second Try'
+/** The words of the shelves on the card. */
+const FIRST_SHELF = `${NEW_CARD} .card-shelves button`
+/** The card of a new film, or of a new series with this number of seasons, lies in front of the orange drawer and asks for its place. */
+const written = (seasons = 0): Drive => async (page) => {
+  await pressed('drawer-7')(page)
+  const card = page.locator(NEW_CARD)
+  const button = (name: string | RegExp) => card.getByRole('button', { name }).click()
+  const fill = (name: string, text: string) => card.getByRole('textbox', { name, exact: true }).fill(text)
+  if (seasons > 0) await page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name: 'Series', exact: true }).click()
+  await fill('Title', NEW_FILM)
+  if (seasons > 0) {
+    await button('Seasons…')
+    await button('Many…')
+    await fill('Number of seasons', String(seasons))
+    await fill('Episodes in each season', '8')
+    await button('Fill in')
+  }
+  await button(/^Write it down/)
+  await page.getByRole('button', { name: ON_TROLLEY }).first().waitFor()
+}
+const toTrolley = word(ON_TROLLEY, NEW_CARD)
+const toShelf: Drive = async (page) => {
+  await word('On a shelf, not watched', NEW_CARD)(page)
+  await page.locator(FIRST_SHELF).first().click()
+}
+/** The new thing stays on the platform at the top, because its way across the room isn't free. */
+const waitsOnLift = (seasons: number, place: Drive): Drive => inTurn(written(seasons), stopsOnLift(place))
+const NEW_ONE: Pick = (items) => items.filter(({ title }) => title === NEW_FILM)
+/** The cabinet, because the counter of the lift is a part of it. */
+const LIFT = ['piece:bookcase', 'objects.lift', 'objects.drawers'] as const
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 /** The case of a series on the trolley. It is folded there. */
@@ -32,6 +66,10 @@ export const FILM_ROOM: readonly WorldElement[] = [
     context: 'The boards stand in it, because they are its back. The drawers close its lower part.', parts: ['piece:bookcase', 'piece:bookcase boards', 'objects.drawers'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
   },
   {
+    ...NO_WORDS, id: 'films-doors', name: 'Doors with flat pulls in front of the free space of a bay', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/doorPull.ts', 'world/objects/ShelfFittings.ts'], url: ROOM, parts: ['objects.doors'], ground: 'air',
+    states: [{ name: 'Shut', near: [0.5, 0.5], go: (page) => page.evaluate(() => { window.room.scrollTo('bookcase', window.room.scroll.bookcaseLimit) }) }], motions: [],
+  },
+  {
     ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
     states: [{ name: 'With a name' }], motions: [],
   },
@@ -39,6 +77,22 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/rooms/films/foldedFilm.ts', 'world/objects/LeverObject.ts', 'world/objects/numberDrum.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall', context: 'Its plate and the two mouths for the film are on the side of the cabinet, which is not here.',
     states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'The crank and the counter', near: [0.5, 0.8], turn: null }, { name: 'Under the pointer', pointer: hovered('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull it down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
+  },
+  {
+    ...NO_WORDS, id: 'films-lift', name: 'Lift for new films', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/liftCounter.ts', 'world/objects/LiftObject.ts', 'world/objects/liftForm.ts', 'world/objects/liftPlan.ts'], url: ROOM, ground: 'floor',
+    context: 'The foot of the cabinet and the drawers, because the counter of the lift is a part of the cabinet.', parts: LIFT, fit: ['objects.lift'],
+    states: [
+      { name: 'Shut', near: [0.7, 0.5] },
+      { name: 'Open and empty', near: [0.5, 0.75], go: (page) => page.evaluate(() => { window.room.engine.objects.lift.jump('up') }) },
+      { name: 'With a can', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(0, toTrolley) },
+      { name: 'With a case of one season', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(1, toShelf) },
+      { name: 'With the longest case', items: NEW_ONE, near: [0.3, 0.6], go: waitsOnLift(20, toShelf) },
+      { name: 'With the longest case, folded', items: NEW_ONE, near: [0.5, 0.75], go: waitsOnLift(20, toTrolley) },
+    ],
+    motions: [
+      { name: 'A new can comes up', how: 'Write the card of a film at the orange drawer, and press "On the wishlist trolley".', parts: [...LIFT, ...TROLLEY], fit: ['objects.lift', 'piece:cart'], itemsOf: ['cart'], atNight: true, before: written(), play: toTrolley },
+      { name: 'The longest case goes to a shelf', how: 'Write the card of a series with 20 seasons, and choose a shelf.', parts: [...LIFT, 'piece:bookcase boards'], itemsOf: ['bookcase'], before: inTurn(written(20), word('On a shelf, not watched', NEW_CARD), (page) => page.locator(FIRST_SHELF).first().waitFor()), play: (page) => page.locator(FIRST_SHELF).first().click() },
+    ],
   },
   {
     ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers'], ground: 'air',

@@ -5,6 +5,7 @@ import { films } from '../../films/films.ts'
 import { addressBookOnly } from '../../friends/book.ts'
 import { rangeOf } from '../../objects/drawerLetters.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
+import { lift } from '../../objects/LiftObject.ts'
 import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
@@ -13,6 +14,7 @@ import { waySign } from '../../objects/WaySigns.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { canWords } from './crateWords.ts'
+import { addDoorPull } from './doorPull.ts'
 import { filmShelfWords } from './shelfWords.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
@@ -40,6 +42,8 @@ export const room: RoomDescription = {
     wood: colors.wood,
     lampShade: ORANGE,
     label: { holder: buildTapeHolder, metal: PAINTS.chrome, letters: 12.8, tape: TAPE, spareTape: HAND_TAPE },
+    // The middle rail ends below the pull, so the groove behind the pull is free.
+    doors: { rail: 0.3, addPull: addDoorPull },
     cratePaint: PAINTS.ivory.color,
     // The orange of the hand is a paint. Cloth takes the dye deeper, so the book is not the loudest thing on the wall.
     bookCloth: colors.bookCloth,
@@ -58,7 +62,7 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
-  objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
+  objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, lift, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
   friends: addressBookOnly,
   fixings: {
     lever: 'cabinet',
@@ -67,6 +71,7 @@ export const room: RoomDescription = {
     bell: 'cabinet',
     duster: 'wall',
     drawers: 'cabinet',
+    lift: 'cabinet',
     note: 'wall',
     sign: 'cart',
     labels: 'boards',

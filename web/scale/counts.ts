@@ -11,4 +11,5 @@ export const COUNTS = [
   'no motion goes over the budgets of a frame',
   'the film room keeps its budgets',
   'the frames of the way are complete',
+  'the lift keeps the budgets of a frame',
 ] as const

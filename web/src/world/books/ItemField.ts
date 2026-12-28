@@ -2,7 +2,7 @@ import type { BookView } from 'art-library-client'
 import { Matrix4, Vector3, type Group, type Ray } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
-import type { LiftNeeds, LiftRun } from '../objects/liftPlan.ts'
+import { spaceOfCounter, type LiftNeeds, type LiftPlace, type LiftRun } from '../objects/liftPlan.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
@@ -12,7 +12,7 @@ import { AREAS, Boards, isSamePlace } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemKind, ItemSize } from './itemKind.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
-import type { Pose } from './pose.ts'
+import { shareOver, type Pose } from './pose.ts'
 import { belowOf, frontOf, positionOf, spaceOf } from './positions.ts'
 import type { Ledge } from '../objects/wheelPlan.ts'
 import type { Rack } from './racks.ts'
@@ -106,6 +106,7 @@ export interface BookOnTrap {
 /** The lift for single new things, as the field sees it. */
 export interface Lift {
   readonly run: LiftRun
+  readonly place: LiftPlace
   /** The part of the front that the open flaps need. */
   readonly region: Region
   /** Something changed that the lift waits for. */
@@ -120,6 +121,8 @@ interface NewBook {
   since: number
 }
 
+/** The air between the counter and a thing that goes over it to the reader. */
+const OVER_COUNTER_MM = 3
 /** While nobody sees the room, the texts take their part of a motion of this length, and then the page has a pause. */
 const PART_SECONDS = 0.1
 /** A title on a cover needs up to 2 ms on a fast computer. */
@@ -174,6 +177,8 @@ export class ItemField {
   private readonly actors = new Map<string, Actor>()
   private readonly moving = new Set<Actor>()
   private hasBooks = false
+  /** The room shows the library of the reader, which can be empty. */
+  private hasLibrary = false
   /** The frame that answers the reader has no slow work, so the texts of the new boards wait for the next one. */
   private isPaintLater = false
   /** The first texts are there before their books are visible. */
@@ -227,8 +232,8 @@ export class ItemField {
   onDrawerFree: () => void = () => undefined
   /** A card stands in front of the book, so its head can't come out of the row. */
   isBehindCard: (actor: Actor) => boolean = () => false
-  /** The lift for single new things, or `null` in a room without one. The room sets it. */
-  counterLift: Lift | null = null
+  /** The lift for single new things, or `null` before the room is there. */
+  private counterLift: Lift | null = null
   private wasLiftOpen = false
   /** The drawer is out, so its books have space. */
   isOut: (drawer: DrawerSpace) => boolean = () => true
@@ -286,11 +291,20 @@ export class ItemField {
     }
   }
 
+  useLift(lift: Lift) {
+    this.counterLift = lift
+    const { left, right, top, front } = spaceOfCounter(lift.place)
+    // While the flaps are open, the counter is as high as they are.
+    this.boards.counter = { left, right, front, get top() { return lift.run.isShut ? top : lift.region.top } }
+  }
+
   /** Puts the books on the boards. A book with a new place goes there from its old one. */
   arrange({ boards, racks, heldId, kept, dustedAt }: Arrangement, density: number) {
     this.dustedAt = dustedAt
     this.kept = kept
-    const isFirst = !this.hasBooks
+    // The first thing of an empty library comes from the catalog as each later one. A library that the room didn't show yet has only old things.
+    const isFirst = !this.hasBooks && !(this.hasLibrary && (this.expected || this.listDrawer))
+    this.hasLibrary = true
     const before = this.boards.set(boards, racks)
     this.hasBooks ||= this.boards.size > 0
     const held = this.heldId
@@ -672,7 +686,10 @@ export class ItemField {
       else if (actor.mode === 'shelf') {
         const key = this.rowKey(place)
         rows.set(key, [...(rows.get(key) ?? []), { from: actor.x.value + orderIn(actor.level.value), to: place.x + orderIn(belowOf(place)) }])
-      } else if (!isSamePlace(actor.place, place)) isGroup = true
+      } else if (!isSamePlace(actor.place, place) || actor.place.placed.leanDegrees !== place.placed.leanDegrees) {
+        // A book that leans at once in its gap would go through the book beside it, which is still on its way to the side.
+        isGroup = true
+      }
     }
     for (const row of rows.values()) isGroup ||= stayers(row.sort((a, b) => a.to - b.to).map(({ from }) => from)).size < row.length
     for (const [itemId, place] of places) {
@@ -812,7 +829,7 @@ export class ItemField {
     // A book that goes down in the crate goes on, and it leaves by itself.
     for (const actor of [...this.actors.values()]) if (!actor.isGiven) this.remove(actor)
     this.boards.set({ bookcase: [], cart: [] }, this.boards.racks)
-    this.hasBooks = false
+    this.hasBooks = this.hasLibrary = false
     this.heldId = this.awayId = this.hoveredId = this.focusedId = null
     this.kept = []
     this.isEmptied = false
@@ -898,17 +915,20 @@ export class ItemField {
   private takeOut(before: ReadonlyMap<string, Place>) {
     const { expected, listDrawer } = this
     if (!expected && !listDrawer) return
+    let hasExpected = false
     for (const place of this.boards.all) {
       const { itemId } = place.book
       if (before.has(itemId) || this.actors.has(itemId) || this.queue.has(itemId)) continue
       const source = this.drawerOf(place.book)
       if (!source) continue
       const { drawer, isSingle } = source
-      if (isSingle) this.expected = null
+      hasExpected ||= isSingle
       this.queue.set(itemId, { place, drawer, isMany: !isSingle, since: performance.now() })
       if (!drawer.platform) this.materials.book.uDrawer.value = drawer.bottom
       this.covers.request(place.book, true)
     }
+    // A long series has two cases, and both come up.
+    if (hasExpected) this.expected = null
     if (this.queue.size === 0) return
     this.hadBooksInDrawer = true
     this.motor.start(this.step)
@@ -1050,7 +1070,7 @@ export class ItemField {
     if (riders.length === 0) return
     // Between the bookcase and the cart, the books pass in front of the crate.
     const isAcross = riders.some(({ mover: { from, to } }) => this.sideOf(from.x) !== this.sideOf(to.x) || this.sideOf(from.x) === 'aisle')
-    const plan = planShuffle(riders.map(({ mover }) => mover), (mover) => this.dustedAt(mover.from.x + mover.thickness, mover.from.y), Math.max(isAcross ? BEFORE_CRATE_MM : FRONT_MM, ...riders.map(({ actor, mover: { from, to } }) => this.clearBetween(actor, from, to))))
+    const plan = planShuffle(riders.map(({ mover }) => mover), (mover) => this.dustedAt(mover.from.x + mover.thickness, mover.from.y), Math.max(isAcross ? BEFORE_CRATE_MM : FRONT_MM, ...riders.map(({ actor, isHidden, isDeparting, mover: { from, to } }) => this.clearBetween(actor, from, to, !isHidden && !isDeparting))))
     const lanes = Math.ceil(plan.depth / LANE_MM)
     const shuffle: RunningShuffle = { ...plan, lanes, time: 0, order: ++this.order }
     this.shuffle = shuffle
@@ -1513,14 +1533,39 @@ export class ItemField {
     return Math.max(place.area === 'cart' ? BEFORE_CRATE_MM : 0, this.boards.racks[place.area].depth + FRONT_MM)
   }
 
-  /** The depth in front of the furniture between two places, also while its boards move. */
-  clearAt(left: number, right: number): number {
-    return this.boards.clearAt(left, right)
+  /**
+   * The depth in front of the furniture between two places, also while its boards move.
+   *
+   * @param bottom the lowest height of the thing that passes. Without it, the low counter doesn't count.
+   */
+  clearAt(left: number, right: number, bottom?: number): number {
+    return this.boards.clearAt(left, right, bottom)
   }
 
-  private clearBetween(actor: Actor, from: Pose, to: { x: number; y: number }): number {
-    const { left, right } = this.regionOf(from, actor, to)
-    return this.boards.clearAt(left, right)
+  /** The height to which a thing comes out of the crate before it goes to the reader. The counter beside the crate can be higher than the crate. */
+  get crateExit(): number {
+    return Math.max(this.crateTop, (this.boards.counter?.top ?? 0) + OVER_COUNTER_MM)
+  }
+
+  /**
+   * The share of the way to the side for a thing that goes to the reader. From a board that is lower than the counter, it goes up first, and then over
+   * the counter.
+   *
+   * @param way the share of the way up @param from the height of the lower edge at the start @param to its height at the end
+   */
+  asideAt(way: number, from: number, to: number): number {
+    return shareOver((this.boards.counter?.top ?? -Infinity) + OVER_COUNTER_MM, way, from, to)
+  }
+
+  /** A thing in front of the counter of the lift, and lower than its top, stays in front of this depth. */
+  get counterFront(): number {
+    return this.boards.counter?.front ?? 0
+  }
+
+  /** @param isSeen the edge of the opening doesn't cut the book, so it can be in front of the low counter */
+  private clearBetween(actor: Actor, from: Pose, to: { x: number; y: number }, isSeen = false): number {
+    const { left, right, bottom } = this.regionOf(from, actor, to)
+    return this.boards.clearAt(left, right, isSeen ? bottom : Infinity)
   }
 
   /** The first lane in front of the furniture where the book is, where it goes, and between them. */
@@ -1809,7 +1854,8 @@ export class ItemField {
     if (!lift) return { isCrossed: false, hasNext: false }
     const { load, winch } = lift.run
     if (load !== null && !this.actors.get(load)?.isOnLift) lift.run.leave(load)
-    const hasNext = !this.isBlocked && [...this.queue.values()].some(({ drawer }) => drawer.platform)
+    // A change of the library goes before the next thing, and it can wait for the shut flaps: the reader takes a book from behind them.
+    const hasNext = !this.isBlocked && !this.isPaused() && [...this.queue.values()].some(({ drawer }) => drawer.platform)
     return {
       // The way to the front must be free before the thing comes up, because it can't wait between the flaps for something that waits for them.
       isCrossed: winch.isDown && (!this.areDoorsStill() || !this.areLabelsStill() || !this.isWayFree(0, false) || [...this.actors.values()].some((actor) => this.isCrossingLift(actor, lift))),

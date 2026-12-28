@@ -3,26 +3,10 @@ import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
-import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
+import { countCommits, countPrograms, FRAME_BUDGETS, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
-/**
- * The most that one frame of any motion costs, with 2,000 books in a window of 1150x650 with one pixel for one. The numbers don't depend on the
- * speed of the computer. A bound for a number that grows with the room is about 10 percent above the value of today. The others are exact.
- *
- * To raise a bound on purpose, see "Performance budgets" in `docs/architecture.md`.
- */
-const FRAME_BUDGETS = {
-  /** Pictures of the shadows. Each one draws the things of the room again. */
-  shadows: 2,
-  /** Bytes that go to the graphics card in one frame. */
-  bufferBytes: 750_000,
-  /** A late frame can have the picture of the open page and a group of spine texts together. */
-  textureBytes: 4_200_000,
-  /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. */
-  programs: 0,
-}
 /** Each room has its own values for these numbers, see `RoomBudgets`. */
 const OF_ROOM = ['drawCalls', 'triangles'] as const
 type Budget = (keyof typeof FRAME_BUDGETS | (typeof OF_ROOM)[number]) & keyof FrameRecord

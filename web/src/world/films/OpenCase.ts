@@ -56,6 +56,8 @@ const QUARTER = Math.PI / 2
 /** While the front wall falls, the case comes forward to its lid, and both meet at the hinge. The lid goes up to the barrel by `up`. */
 const HINGE_WAY = { from: 0.5, up: 2, air: 0.6 } as const
 const MOST_PIXELS = 7
+/** The lid in front of the lift loses at most this share of its depth. The reader looks at its front, so nobody sees the difference. */
+const MOST_FLAT = 0.8
 const PRINT_PIXELS = 3
 /** On the reel, the card is smaller, so its corners stay in the can. */
 const ON_REEL = 0.8
@@ -629,7 +631,7 @@ export class OpenCase implements OpenItem {
     }
     const { thickness, height, depth } = this.size
     const upWay = this.isCrated ? UP_WAY_OF_CRATE : 0
-    const up = this.isCrated ? smooth(0, upWay, way) * (Math.max(0, field.crateTop - start.y) + thickness * Math.sin(Math.abs(start.lean))) : 0
+    const up = this.isCrated ? smooth(0, upWay, way) * (Math.max(0, field.crateExit - start.y) + thickness * Math.sin(Math.abs(start.lean))) : 0
     const near = this.isCrated ? BEFORE_CRATE_MM : field.clearOf(home.itemId)
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
@@ -645,7 +647,7 @@ export class OpenCase implements OpenItem {
     const yaw = start.yaw * (1 - turn)
     box.rotation.set(start.tip * (1 - turn), yaw, start.lean * (1 - turn), 'YZX')
     box.position.set(
-      mix(start.x - up * Math.tan(start.lean), target.x, turn),
+      mix(start.x - up * Math.tan(start.lean), target.x, field.asideAt(turn, start.y + up, target.y)),
       mix(start.y + up, target.y, turn),
       Math.max(mix(before, front, turn), turn > 0 && turn < 1 ? mix(before, clearInTurn(near, turn) + depth * deep, Math.min(1, turn * 8)) : -Infinity),
     )
@@ -661,6 +663,10 @@ export class OpenCase implements OpenItem {
     const forward = joined * (FRONT_WALL_MM * deep - HINGE_WAY.air * wide)
     box.position.z += forward
     wall.position.y += joined * HINGE_WAY.up * wide
+    // The lid hangs in front of the lift with its crank. When the crank needs the space, the lid is flatter, and its front stays at its place.
+    const flat = smooth(0.5, 1, clamp(fall)) * Math.min(Math.max(0, field.counterFront - front), LID_FRONT_MM * wide * MOST_FLAT)
+    wall.position.z += flat
+    wall.scale.z -= flat / LID_FRONT_MM
     // The strip keeps its place on the window.
     this.table.position.y = joined * HINGE_WAY.up
     box.updateMatrixWorld()
@@ -716,7 +722,7 @@ export class OpenCase implements OpenItem {
     } else if (from && turn < 1) {
       const straight: CasePose = { x: from.x, y: from.y, z: mix(from.z, Math.max(from.z, near + depth), out), yaw: from.yaw, wide: 1, high: 1, deep: 1 }
       // It is above the open one on the board or below it, or beside it. So it goes behind it to the left side.
-      this.setPose(beside, straight, side(width), turn, turn, depth, 0)
+      this.setPose(beside, straight, side(width), turn, turn, depth, 0, field.asideAt(turn, from.y, low.y))
     } else {
       // The board of this case isn't in the view, so it comes over the left edge of the window. The floor is at the lower edge.
       const end = side(width)
@@ -729,14 +735,14 @@ export class OpenCase implements OpenItem {
     tags.place(tags.meshes[1], width, depth, isReadable)
   }
 
-  /** @param way the share of the way @param turn the share of the turn @param pass how far it goes in front of the other case */
-  private setPose(group: Group, from: CasePose, to: CasePose, way: number, turn: number, depth: number, pass: number) {
+  /** @param way the share of the way @param turn the share of the turn @param pass how far it goes in front of the other case @param aside the share of the way to the side */
+  private setPose(group: Group, from: CasePose, to: CasePose, way: number, turn: number, depth: number, pass: number, aside = way) {
     const yaw = mix(from.yaw, to.yaw, turn)
     const deep = mix(from.deep, to.deep, turn)
     // While it turns, its rear edge stays in front of the veil.
     const least = way > 0 || turn > 0 ? TABLE_Z + depth * deep * Math.cos(yaw) * Math.min(1, 6 * Math.max(way, turn)) : -Infinity
     group.rotation.set(0, yaw, 0, 'YZX')
-    group.position.set(mix(from.x, to.x, way), mix(from.y, to.y, way), Math.max(mix(from.z, to.z, way), least) + pass)
+    group.position.set(mix(from.x, to.x, aside), mix(from.y, to.y, way), Math.max(mix(from.z, to.z, way), least) + pass)
     group.scale.set(mix(from.wide, to.wide, turn), mix(from.high, to.high, way), deep)
   }
 

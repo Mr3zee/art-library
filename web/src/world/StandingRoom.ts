@@ -71,7 +71,9 @@ export class StandingRoom {
   private guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
   /** The rooms beside this one. */
   ways: Ways = NO_WAYS
-  /** The walls and the things beside the room. Another neighbor changes them. */
+  /** The pieces of the cabinet. They stay the same, and `surround` joins them with the things beside the room. */
+  private readonly cabinet: readonly Piece[]
+  /** The walls, the cabinet, and the things beside the room. Another neighbor changes them. */
   private readonly surroundings: Mesh[] = []
   private isGuest = false
   private readonly geometries = new Set<BufferGeometry>()
@@ -108,6 +110,7 @@ export class StandingRoom {
     materials.shelves.bookcase.uRange.value = [room.opening.bottom, room.opening.top]
     // The board above the first visible one would show its cut.
     materials.shelves.cart.uRange.value = [this.cart.bottom - 1, this.cart.top - 0.6]
+    this.cabinet = description.furniture.cabinet(room, materials, tokens)
     this.buildFurniture()
     this.group.add(this.contents.bookcase, this.contents.cart, this.items.field.group, this.items.pulled.group)
   }
@@ -141,20 +144,24 @@ export class StandingRoom {
   private buildFurniture() {
     const { room, materials, cart, description: { furniture } } = this
     this.surround(room, NO_WAYS)
-    for (const piece of furniture.cabinet(room, materials, tokens)) this.add(piece)
     if (furniture.cart) this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
     if (furniture.cartBoards) this.addCarrier(cart.rows, this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows))
   }
 
-  /** Builds what depends on the ways: the walls, the things in front of the longer walls, the columns, and the shades of all things on the floor. */
+  /**
+   * Builds what depends on the ways: the walls, the things in front of the longer walls, the columns, and the shades of all things on the floor.
+   * The cabinet is in one piece with the wood and the brass of the things beside it, so the graphics card draws them in one call.
+   */
   private surround(room: Room, ways: Ways) {
     const { materials, description: { furniture, extensions } } = this
     const beside = SIDES.filter((side) => ways[side] !== null).flatMap((side): Piece[] => [
-      { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column' },
+      { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column', order: DRAW_ORDER.bookcase },
       ...extensions[side].build(middleOf(room, side), room, materials),
     ])
-    const pieces = [...furniture.walls(room, materials), ...joinPieces([...furniture.shades(room, materials, tokens), ...beside])]
+    // A mesh changes its geometry for a coarser shadow, and the next ways need the cabinet as it was.
+    const cabinet = this.cabinet.map((piece): Piece => ({ ...piece, geometry: piece.geometry.clone() }))
+    const pieces = [...furniture.walls(room, materials), ...joinPieces([...cabinet, ...furniture.shades(room, materials, tokens), ...beside])]
     this.surroundings.push(...pieces.map((piece) => this.add(piece)))
     this.drawShades()
   }

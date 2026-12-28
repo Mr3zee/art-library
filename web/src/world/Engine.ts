@@ -427,7 +427,7 @@ export class Engine {
       this.placeFocusLine()
     }
     duster.frontOf = () => this.field.front
-    for (const thing of [duster, labels, this.objects.oldLabels]) thing.clearAt = (left: number, right: number) => this.field.clearAt(left, right)
+    for (const thing of [duster, labels, this.objects.oldLabels]) thing.clearAt = (left: number, right: number, bottom?: number) => this.field.clearAt(left, right, bottom)
     this.field.trap = this.objects.crate.trap
     this.field.crateTop = this.objects.crate.rim
     this.field.onTrap = () => {
@@ -440,7 +440,7 @@ export class Engine {
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
     doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
-    labels.canMove = () => !doors.isInWay && this.objects.lift?.run.isShut !== false && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
+    labels.canMove = () => !doors.isInWay && this.objects.lift.run.isShut && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
     labels.onLeave = (shelfId, place) => {
@@ -477,17 +477,15 @@ export class Engine {
     this.field.isCardWaiting = () => this.papers.isWaiting
     this.field.isStripAway = () => !this.papers.hasPaperFromBehind
     this.field.isStripLeaving = () => this.papers.isPassing
-    this.papers.isFrontFree = () => this.field.isFrontEmpty && this.objects.lift?.run.isShut !== false && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
+    this.papers.isFrontFree = () => this.field.isFrontEmpty && this.objects.lift.run.isShut && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
     const { lift } = this.objects
-    this.field.counterLift = lift ?? null
-    if (lift) {
-      lift.needs = this.field.needsOfLift
-      lift.onMove = () => {
-        this.changeShadows()
-        this.field.followLift()
-      }
+    this.field.useLift(lift)
+    lift.needs = this.field.needsOfLift
+    lift.onMove = () => {
+      this.changeShadows()
+      this.field.followLift()
     }
     this.field.isOut = (drawer) => this.objects.drawers.isOut(drawer)
     this.field.onHidden = (place) => {
@@ -1541,9 +1539,9 @@ export class Engine {
     this.source.list = drawer === null ? null : this.objects.drawers.spaceOf(drawer)
   }
 
-  /** This new book comes up with the lift, or `null` when it doesn't come. In a room without a lift, it comes out of a drawer. */
-  expectBook(book: BookView | null, drawer: number) {
-    this.source.book = book && { book, drawer: this.objects.lift?.space ?? this.objects.drawers.spaceOf(drawer) }
+  /** This new book comes up with the lift, or `null` when it doesn't come. */
+  expectBook(book: BookView | null) {
+    this.source.book = book && { book, drawer: this.objects.lift.space }
   }
 
   /** Moves the camera to an open drawer. */
@@ -1572,7 +1570,7 @@ export class Engine {
     }
     travel.reveal(board, rows)
     // In a narrow window, the reader sees the thing come up first, and then its place.
-    const region = isMany ? undefined : this.objects.lift?.region
+    const region = isMany ? undefined : this.objects.lift.region
     this.rig.reveal(region?.left ?? left, region?.right ?? right)
     this.followed = { target: travel.target, x: this.rig.targetX }
     return true
@@ -1632,7 +1630,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || this.objects.lift?.run.isShut === false || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.hasPaperBehind || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.objects.lift.run.isShut || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.papers.hasPaperBehind || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
     if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)

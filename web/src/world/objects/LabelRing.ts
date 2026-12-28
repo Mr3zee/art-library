@@ -170,8 +170,8 @@ export class LabelRing implements Body {
   private spare: SpareText | null = null
   private isFirst = true
   onMove: () => void = () => undefined
-  /** The depth in front of the furniture between two places. */
-  clearAt: (left: number, right: number) => number = () => 0
+  /** The depth in front of the furniture between two places. The low counter counts only for a thing that is lower than its top. */
+  clearAt: (left: number, right: number, bottom?: number) => number = () => 0
   private onPose: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -850,15 +850,21 @@ export class LabelRing implements Body {
     if (!hand && [this.x, this.y, this.z].every(({ isAtRest, value }) => isAtRest && value === 0)) return false
     const isFree = newest?.out.value === 1
     // The trays of a wheel stand far in front of the shelves. The label comes out to the reader beside them before it goes there.
-    const half = labelSize().width / 2
+    const { width, height } = labelSize()
+    const half = width / 2
     const [from, to] = [place.x + this.x.value, hand && isFree ? hand.x : place.x]
-    const depth = Math.max(HAND_Z, this.clearAt(Math.min(from, to) - half - BESIDE_MM, Math.max(from, to) + half + BESIDE_MM))
-    const stop = place.z + this.z.value <= depth - CLEAR_MM ? stopBeside(this.cart, half, from, to) : null
+    const [left, right] = [Math.min(from, to) - half - BESIDE_MM, Math.max(from, to) + half + BESIDE_MM]
+    const low = Math.min(place.y + this.y.value, hand && isFree ? hand.y : place.y) - height / 2
+    const depth = Math.max(HAND_Z, this.clearAt(left, right, low))
+    const isBehind = place.z + this.z.value <= depth - CLEAR_MM
+    // The label comes out before it goes in front of the low counter from above or from the side.
+    const mustComeOut = isBehind && depth > Math.max(HAND_Z, this.clearAt(left, right))
+    const stop = isBehind ? stopBeside(this.cart, half, from, to) : null
     this.x.aim((stop ?? to) - place.x)
     this.y.aim(hand && isFree ? hand.y - place.y : 0)
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
     this.z.aim((hand && isFree) || isAside ? depth - place.z : 0)
-    const isInFront = this.z.value > FREE_Z - place.z
+    const isInFront = this.z.value > FREE_Z - place.z && !mustComeOut
     const isMoving = [this.z, ...(isInFront || !hand ? [this.x, this.y] : [])].map((spring) => spring.step(seconds)).includes(true)
     // The hand is fast, and the label must not swing past the place where it waits.
     if (stop !== null && (place.x + this.x.value - stop) * (to - stop) > 0) this.x.hold(stop - place.x, 0)

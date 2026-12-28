@@ -45,6 +45,13 @@ function splitShadow(mesh: Mesh, count: number) {
   mesh.onAfterShadow = () => { geometry.setDrawRange(0, count) }
 }
 
+/** Only a part of the mesh throws a shadow: the triangles from this corner on. */
+export function castFrom(mesh: Mesh, corner: number) {
+  const { geometry } = mesh
+  mesh.onBeforeShadow = () => { geometry.setDrawRange(corner, Infinity) }
+  mesh.onAfterShadow = () => { geometry.setDrawRange(0, Infinity) }
+}
+
 /**
  * Lets the shadow of a mesh come from a few plain forms. The lamp draws all shadows again when it goes on or off, and a shadow doesn't show screws and bevels.
  *

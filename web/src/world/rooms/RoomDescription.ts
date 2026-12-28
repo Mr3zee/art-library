@@ -10,6 +10,7 @@ import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
 import type { LetterRange } from '../objects/drawerLetters.ts'
+import type { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
 import type { Room, Shape } from '../room.ts'
 import type { CrateWords } from '../objects/crateWords.ts'
@@ -107,6 +108,19 @@ export interface LabelLook {
   spareTape: { ground: string; ink: string } | null
 }
 
+/** The doors in front of the free space of a bay. */
+export interface DoorLook {
+  /** The lower edge of the middle rail of a high door, in parts of its height. */
+  rail: number
+  /**
+   * Adds what the hand takes to the brass of the left door. The right door has the same brass after a half turn, so its middle is at half the height.
+   *
+   * @param x the middle of the upright of the frame at the free edge. The field of the door is at its left.
+   * @param z the front of the frame
+   */
+  addPull: (brass: SolidBuilder, x: number, y: number, z: number) => void
+}
+
 export interface RoomLook {
   /** The paper on the wall. */
   wall: { surface: SurfaceRecipe; color: string }
@@ -118,6 +132,7 @@ export interface RoomLook {
   wood: WoodColors | 'as the desk'
   lampShade: string
   label: LabelLook
+  doors: DoorLook
   /** The box of the things that the user gives away. `null` is wood without paint. */
   cratePaint: string | null
   /** The cover of the address book. */

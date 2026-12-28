@@ -1,12 +1,11 @@
-import { Group, InstancedMesh, Matrix4, Mesh, type BufferGeometry } from 'three'
+import { Group, Matrix4, Mesh, type BufferGeometry } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { SOLID } from '../solidMarks.ts'
 import type { Motor } from '../springs.ts'
 import { buildCords, buildCrank, buildFlap, buildPlatform, cordTop } from './liftForm.ts'
 import type { DrawerSpace, Platform, Region } from '../books/Actor.ts'
-import { flapAngle, liftRegion, LiftRun, pinOf, platformShare, type LiftGoal, type LiftNeeds, type LiftPlace } from './liftPlan.ts'
-import { restFront } from './liftPlan.ts'
+import { flapAngle, liftRegion, LiftRun, pinOf, platformShare, restFront, type LiftGoal, type LiftNeeds, type LiftPlace } from './liftPlan.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { withPlainShadow } from './plainShadow.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
@@ -28,7 +27,8 @@ export class LiftObject implements Body, Platform {
   needs: () => LiftNeeds = () => ({ isCrossed: false, hasNext: false })
   onMove: () => void = () => undefined
   private readonly motor: Motor
-  private readonly flaps: InstancedMesh[]
+  /** The left flap and the right one, each with its wood and its brass. */
+  private readonly flaps: readonly [Group, Group]
   private readonly crank = new Group()
   /** The flaps and the crank of the shut lift in one piece for each material. They are the same as the moving ones, with fewer draw calls. */
   private readonly shut = new Group()
@@ -43,7 +43,9 @@ export class LiftObject implements Body, Platform {
     this.region = liftRegion(place)
     this.space = { x: (hole.left + hole.right) / 2, back: restFront(place), front: hole.front, width: hole.right - hole.left, bottom: counter.top, top: counter.top, platform: this }
     const [flap, handle, board] = [buildFlap(place), buildCrank(place), buildPlatform(place)]
-    this.flaps = [new InstancedMesh(flap.wood, materials.wood, 2), new InstancedMesh(flap.brass, materials.brass, 2)]
+    const leaf = () => new Group().add(new Mesh(flap.wood, materials.wood), new Mesh(flap.brass, materials.brass))
+    this.flaps = [leaf(), leaf()]
+    for (const each of this.flaps) each.matrixAutoUpdate = false
     const pose = new Matrix4().makeTranslation(crank.x, crank.y, counter.front)
     const both = (geometry: BufferGeometry) => [0, 1].map((index) => geometry.clone().applyMatrix4(this.poseOf(index, 0)))
     const placed = <Piece extends BufferGeometry>(geometry: Piece) => geometry.clone().applyMatrix4(pose)
@@ -63,10 +65,13 @@ export class LiftObject implements Body, Platform {
       object.receiveShadow = true
       object.userData[SOLID] = true
     })
-    // The two flaps move apart, so the box of the first moment is wrong later.
-    for (const mesh of this.flaps) mesh.frustumCulled = false
+    for (const { children } of this.flaps) for (const mesh of children) mesh.castShadow = true
     motor.lead(this.step)
     this.update()
+  }
+
+  get shows() {
+    return this.place.shows
   }
 
   /** The height of the platform. A thing on it has its foot there. */
@@ -125,16 +130,15 @@ export class LiftObject implements Body, Platform {
   private update() {
     const { place, run: { winch } } = this
     const { turns } = winch
-    const angle = flapAngle(turns)
+    const angle = flapAngle(turns, place)
     this.shut.visible = winch.isShut
     this.crank.visible = !winch.isShut
-    for (const mesh of this.flaps) {
-      for (const index of [0, 1]) mesh.setMatrixAt(index, this.poseOf(index, angle))
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.visible = !winch.isShut
+    this.flaps.forEach((leaf, index) => {
+      leaf.matrix.copy(this.poseOf(index, angle))
+      leaf.matrixWorldNeedsUpdate = true
       // The shut flaps lie in the counter, and nobody sees their shadow.
-      mesh.castShadow = true
-    }
+      leaf.visible = !winch.isShut
+    })
     // The reader sees the crank turn to the right while the platform goes up.
     this.crank.rotation.z = -turns * Math.PI * 2
     this.platform.visible = turns > 0
@@ -146,18 +150,12 @@ export class LiftObject implements Body, Platform {
 
   dispose() {
     this.motor.stop(this.step)
-    this.group.traverse((object) => {
-      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
-      if (object instanceof InstancedMesh) object.dispose()
-    })
+    this.group.traverse((object) => { if (object instanceof Mesh) (object as Mesh).geometry.dispose() })
   }
 }
 
-/** The lift of a room whose plan has a place for it. The reader can't use it: it moves when a new thing comes. */
+/** The reader can't use the lift: it moves when a new thing comes. */
 export const lift = defineObject({
-  create: (parts) => {
-    if (!parts.room.lift) throw new Error('The plan of the room has no place for the lift.')
-    return new LiftObject(parts, parts.room.lift)
-  },
+  create: (parts) => new LiftObject(parts, parts.room.lift),
   isMover: true,
 })

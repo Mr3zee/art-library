@@ -396,7 +396,7 @@ export class PulledBook {
     // Straight out of the row first, and then to the reader.
     const out = smooth(this.isCrated ? UP_WAY : 0, OUT_WAY, this.way.value)
     // A book of the crate comes up between the other ones first, along its own side.
-    const up = this.isCrated ? smooth(0, UP_WAY, this.way.value) * Math.max(0, this.field.crateTop - pose.y) : 0
+    const up = this.isCrated ? smooth(0, UP_WAY, this.way.value) * Math.max(0, this.field.crateExit - pose.y) : 0
     const from = { x: pose.x - up * Math.tan(pose.lean), y: pose.y + up }
     const turn = smooth(OUT_WAY, 1, this.way.value)
     const opened = smooth(0, 1, this.opened)

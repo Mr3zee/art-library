@@ -77,6 +77,20 @@ void test('an item needs a lane further in front only beside deep furniture', ()
   assert.ok(FRONT_MM + lane * LANE_MM >= FRONT_MM + DEEP.front)
 })
 
+void test('only an item that is lower than a counter stays in front of it, and stops a little before its side', () => {
+  const boards = boardsOf([])
+  boards.counter = { left: 500, right: 950, top: 212, front: 229 }
+  assert.equal(boards.clearAt(600, 640, 100), 229)
+  assert.equal(boards.clearAt(600, 640, 212), FRONT_MM)
+  assert.equal(boards.clearAt(600, 640), FRONT_MM)
+  // An item in the hand leans while it stops.
+  assert.equal(boards.clearAt(450, 490, 100), 229)
+  assert.equal(boards.clearAt(440, 480, 100), FRONT_MM)
+  // The hand stops there too, and only while its thing is lower than the top and its back is behind the front.
+  assert.ok(boards.besideAt(450, 490, 100, 100) > 0)
+  assert.deepEqual([boards.besideAt(440, 480, 100, 100), boards.besideAt(450, 490, 100, 212), boards.besideAt(450, 490, 229, 100)], [0, 0, 0])
+})
+
 void test('a held thing is beside deep furniture only while its back is behind the front of it', () => {
   const boards = boardsOf([])
   const front = FRONT_MM + DEEP.front

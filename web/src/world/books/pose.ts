@@ -27,6 +27,18 @@ export function mixPose(target: Pose, from: Pose, to: Pose, share: number, angle
   target.yaw = mix(from.yaw, to.yaw, angleShare)
 }
 
+/**
+ * The share of the way to the side for a thing that must go up over an edge first. The way up is even, and the way to the side starts softly when
+ * the thing is over the edge.
+ *
+ * @param edge the height of the edge @param way the share of the way up @param from the height at the start @param to the height at the end
+ */
+export function shareOver(edge: number, way: number, from: number, to: number): number {
+  if (from >= edge || to <= edge) return way
+  const rise = (edge - from) / (to - from)
+  return Math.max(0, (way - rise) / (1 - rise)) ** (1 + rise)
+}
+
 /** A soft start and a soft end. */
 export function smooth(from: number, to: number, value: number): number {
   const share = Math.min(1, Math.max(0, (value - from) / (to - from)))

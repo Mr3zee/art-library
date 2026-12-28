@@ -10,8 +10,9 @@ import { turned } from '../../objects/turned.ts'
 import { wallSheet } from '../../objects/wallSheet.ts'
 import type { Room } from '../../room.ts'
 import type { FurnitureBuilders } from '../RoomDescription.ts'
-import { addSoftBlock } from './forms.ts'
-import { BASE, LEG_MM } from './layout.ts'
+import { addSoftBlock, BRASS_SHADOW_CELL } from './forms.ts'
+import { LEG_MM } from './layout.ts'
+import { addFilmCounter } from './liftCounter.ts'
 import { paintOf } from './paints.ts'
 import { trolleyCup } from './trolleyCup.ts'
 
@@ -29,6 +30,8 @@ const POST = { radius: 8, z: -9.5 }
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
 /** The end of a board is so far in its round post. */
 const INTO_POST_MM = 1.2
+/** The front of the board between the base and the shelves. The counter of the lift starts there. */
+const LEDGE_MM = 1.6
 /** The tint of the inside of the cabinet: walnut in the shade. */
 const DARK = 0.34
 /** The frame between the drawers goes so far behind their fronts, and less at the lower side: the box of a drawer is low. */
@@ -72,7 +75,7 @@ function buildBoards({ row, plank, bays }: Room, rows: number, tokens: Tokens): 
 function buildCabinet(room: Room, tokens: Tokens) {
   const wood = new SolidBuilder()
   const brass = new SolidBuilder()
-  const { bookcase, opening, bays, drawers } = room
+  const { bookcase, opening, bays, drawers, lift } = room
   const depth = tokens['size.board-depth']
   const stile = tokens['size.stile']
   const { left, right } = bookcase
@@ -112,20 +115,7 @@ function buildCabinet(room: Room, tokens: Tokens) {
     wood.block({ ...frame, x: left + 4, y: from, width: end - left - 4, height: to - from })
   })
   for (const [index, x] of sides.entries()) wood.block({ x, y: low + 12, z: -22, width: stile, height: opening.bottom - low - 20, depth: 22, bevel: 1.6, grain: 'y', seed: 31 + index })
-  const [front] = drawers
-  const last = bays.at(-1)
-  if (front && last && bays.length > 1) {
-    const [bottom, top] = [low + BASE.below - 3, opening.bottom - BASE.above + 3]
-    // The tambour: many thin slats on a cloth. They slide around the corner of the cabinet.
-    const count = Math.round((last.right - last.left) / 9.6)
-    const slat = (last.right - last.left) / count
-    for (let index = 0; index < count; index++) {
-      const lean = new Matrix4().makeRotationY(((index * 37) % 11) * 0.5)
-      // Both ends are in the frame, so they need no caps.
-      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 22, 1, true), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
-    }
-    brass.plate({ x: last.left + 12, y: (bottom + top) / 2 - 26, z: -3.4, width: 9, height: 52, depth: 5.4, bevel: 1.5, round: 4.4, crown: 0.3 })
-  }
+  addFilmCounter(wood, brass, lift, LEDGE_MM)
 
   // Turned legs with brass feet. The outer ones stand out a little.
   for (const [x, lean] of [[left + 46, -0.13], [(left + right) / 2, 0], [right - 46, 0.13]] as const) {
@@ -302,7 +292,7 @@ export const furniture: FurnitureBuilders = {
     const { wood, brass } = buildCabinet(room, tokens)
     return [
       { geometry: wood, material: materials.wood, name: 'bookcase', order: DRAW_ORDER.bookcase },
-      { geometry: brass, material: materials.brass, name: 'bookcase', order: DRAW_ORDER.bookcase },
+      { geometry: brass, material: materials.brass, name: 'bookcase', order: DRAW_ORDER.bookcase, shadowCell: BRASS_SHADOW_CELL },
     ]
   },
   boards: buildBoards,

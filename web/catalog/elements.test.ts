@@ -37,14 +37,11 @@ void test('each part of the world has an entry in the catalog', () => {
   assert.deepEqual(missing, [], 'Add an element to web/catalog/list/, or say in this test why the reader never sees it alone.')
 })
 
-/** The stakeholder took the lever of the trolley out of the catalog. The film room has it until its reading wheel comes. */
-const NOT_SHOWN = new Set(['cartLever'])
-
 void test('each role of a room has an element that shows it', () => {
   const roles = [...readFileSync(new URL('objects/roles.ts', WORLD), 'utf8').matchAll(/^ {2}(\w+)\??: Public</gm)].map(([, role]) => role)
   assert.ok(roles.length > 15)
   const shown = new Set(ELEMENTS.flatMap(({ parts, states, motions }) => [parts, ...states.map((each) => each.parts ?? []), ...motions.map((each) => each.parts ?? [])]).flat().map((path) => /^objects\.\w+/.exec(path)?.[0]))
-  assert.deepEqual(roles.filter((role) => !shown.has(`objects.${String(role)}`)), [...NOT_SHOWN])
+  assert.deepEqual(roles.filter((role) => !shown.has(`objects.${String(role)}`)), [])
 })
 
 void test('the files of each element exist', () => {

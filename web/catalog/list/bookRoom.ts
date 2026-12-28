@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, setRow, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
+import { chooseShelf, drag, failing, filled, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, setRow, stopsOnLift, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, Step, WorldElement } from '../types.ts'
@@ -78,18 +78,7 @@ const TALLEST_BOOK = '9780140275360'
 const THINNEST_BOOK = '9780140328721'
 /** The card with a found book lies in front of its drawer. */
 const found = (isbn: string): Drive => inTurn(pressed('drawer-2'), filled('ISBN, title, or author', isbn, '.catalog-card'), (page) => page.getByRole('button', { name: ON_CART }).first().waitFor())
-/** The new book stays on the platform at the top, because its way across the room isn't free. */
-const waitsOnLift = (isbn: string): Drive => async (page) => {
-  await found(isbn)(page)
-  await page.evaluate(() => { window.room.engine.field.isWayFree = (depth) => depth === 0 })
-  await word(ON_CART, '.catalog-card')(page)
-  await page.waitForFunction(() => window.room.engine.objects.lift?.isUp === true)
-  // A book that waits counts as a motion, and the picture needs a room at rest.
-  await page.evaluate(() => {
-    const { motor, field } = window.room.engine
-    motor.stop(Reflect.get(field, 'step') as (seconds: number) => boolean)
-  })
-}
+const waitsOnLift = (isbn: string): Drive => inTurn(found(isbn), stopsOnLift(word(ON_CART, '.catalog-card')))
 const LIFT = ['piece:bookcase', 'objects.lift', 'objects.drawers'] as const
 /** The picture is as large as the lift, and the cabinet goes over its edge. */
 const AT_LIFT = { parts: LIFT, fit: ['objects.lift'] } as const
@@ -140,7 +129,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     context: 'The foot of the bookcase and the drawers, because the counter of the lift is a part of the cabinet.',
     states: [
       { name: 'Shut', near: [0.7, 0.5] },
-      { name: 'Open and empty', near: [0.5, 0.3], go: (page) => page.evaluate(() => { window.room.engine.objects.lift?.jump('up') }) },
+      { name: 'Open and empty', near: [0.5, 0.3], go: (page) => page.evaluate(() => { window.room.engine.objects.lift.jump('up') }) },
       { name: 'With the tallest book', items: NEW_ONES, fit: ['objects.lift', 'objects.drawers'], near: [0.7, 0.4], go: waitsOnLift(TALLEST_BOOK) },
       { name: 'With the thinnest book', items: NEW_ONES, fit: ['objects.lift', 'objects.drawers'], near: [0.7, 0.4], go: waitsOnLift(THINNEST_BOOK) },
     ],
@@ -162,7 +151,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
           await step(30)
         }
       } },
-      { name: 'It shuts', how: 'The new book is on its way across the room.', before: (page) => page.evaluate(() => { window.room.engine.objects.lift?.jump('up') }), play: (page) => page.evaluate(() => { window.room.engine.objects.lift?.wake() }) },
+      { name: 'It shuts', how: 'The new book is on its way across the room.', before: (page) => page.evaluate(() => { window.room.engine.objects.lift.jump('up') }), play: (page) => page.evaluate(() => { window.room.engine.objects.lift.wake() }) },
     ],
   },
   {

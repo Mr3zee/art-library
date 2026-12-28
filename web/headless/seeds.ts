@@ -11,6 +11,7 @@ export interface KnownRound {
   /** The number of the rounds, so the last one is the one that fails without the rule. */
   rounds: number
   haste?: number
+  isOfFilms?: boolean
 }
 
 export const KNOWN_ROUNDS: readonly KnownRound[] = [
@@ -25,6 +26,11 @@ export const KNOWN_ROUNDS: readonly KnownRound[] = [
   { rule: 'a book on its way into the crate comes into it before it falls', books: 0, seed: 17, rounds: 3, haste: 0 },
   { rule: 'a new book stays in its drawer while one from the lift goes to the board behind it', books: 2000, seed: 4, rounds: 3 },
   { rule: 'the boards open for the lean of a falling book', books: 2000, seed: 13, rounds: 7, haste: 0 },
+  { rule: 'the hand stays in front of the open flaps of the lift', books: 300, seed: 13, rounds: 2, haste: 0, isOfFilms: true },
+  { rule: 'the flaps shut for a book that the hand takes from behind them, also when one more new thing waits', books: 300, seed: 13, rounds: 1, isOfFilms: true },
+  { rule: 'a thick case stays in its lane while it turns', books: 300, seed: 4, rounds: 6, haste: 0, isOfFilms: true },
   { rule: 'a book that the hand lets go beside the wheel comes in front of the trays first', books: 0, seed: 4, rounds: 4, haste: 0 },
   { rule: 'the wheel hides its trays for a new one only after the book from the drawer landed', books: 2000, seed: 2, rounds: 7 },
+  { rule: 'a book lands before a change gives it another lean', books: 0, seed: 8, rounds: 6 },
+  { rule: 'a case for other furniture unfolds only in front of its neighbors', books: 300, seed: 20, rounds: 5, isOfFilms: true },
 ]

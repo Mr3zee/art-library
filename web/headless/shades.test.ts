@@ -18,9 +18,9 @@ const SURFACES = ['wall', 'floor']
 /** The shades of the furniture in each room, by their things. The other shades are parts of their objects. */
 const HOME: Readonly<Record<string, readonly ShadedThing[]>> = {
   books: ['bell', 'cabinet', 'cart', 'crate', 'duster', 'lift'],
-  films: ['cabinet', 'cart', 'crate', 'deskBell', 'duster'],
+  films: ['cabinet', 'cart', 'crate', 'deskBell', 'duster', 'lift'],
 }
-const VISIT: Readonly<Record<string, readonly ShadedThing[]>> = { books: ['bell', 'cabinet', 'cart', 'lift'], films: ['cabinet', 'cart'] }
+const VISIT: Readonly<Record<string, readonly ShadedThing[]>> = { books: ['bell', 'cabinet', 'cart', 'lift'], films: ['cabinet', 'cart', 'lift'] }
 
 /** The shades that the graphics card draws from a mesh, with the box of each one. */
 function shadesOf({ geometry, matrixWorld }: MeshOf): { of: ShadedThing | undefined; box: Box }[] {
