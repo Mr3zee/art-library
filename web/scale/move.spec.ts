@@ -645,3 +645,17 @@ for (const [id, side, row] of [['books', 'right', ['books', 'films']], ['films',
     }
   })
 }
+
+for (const [id, side] of [['books', 'right'], ['films', 'left']] as const) {
+  test(`the way sign of the room ${id} touches nothing while it turns over and goes back`, async ({ page }) => {
+    await openRoom(page, id === 'films' ? 'room=films' : '')
+    const turned = () => page.evaluate((side) => (window.room.engine.objects.waySign as unknown as { signs: { side: string; near: { value: number } }[] }).signs.find((sign) => sign.side === side)?.near.value ?? 0, side)
+    await expectSolid(page, `the sign of the room ${id} turns over`, async () => {
+      await page.evaluate((side) => { window.room.engine.objects.waySign.refuse(side, 'paper') }, side)
+      await expect.poll(turned).toBeGreaterThan(0.99)
+      // It goes back after its time, and `rest` doesn't wait for that, see D-AUDITDESK-1.
+      await pass(page, 6000)
+      await expect.poll(turned).toBe(0)
+    })
+  })
+}

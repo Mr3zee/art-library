@@ -23,7 +23,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { LampLight } from '../rooms/RoomDescription.ts'
-import type { Room } from '../room.ts'
+import { LAMP, type Room } from '../room.ts'
 import { uniformsOf } from '../picture/reach.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { beamPlace, lampBeam, moonBeam, type BeamLight } from './beams.ts'
@@ -38,7 +38,7 @@ import { turned } from './turned.ts'
 
 
 const SHADE = { radius: 60, height: 42 }
-const LAMP_Z = 24
+const LAMP_Z = LAMP.z
 
 /** The outlines of a shade as points of [radius, height]. All shades have the same rim, because the light comes out of it. */
 export interface ShadeForm {

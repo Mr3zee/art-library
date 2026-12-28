@@ -14,6 +14,7 @@ import { addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
+import { turnedPlace } from './turnedPlace.ts'
 
 /** The lamp of the book room hangs beside the sign, so it is narrow. */
 const WALL_SIGN = { width: 102, height: 32 }
@@ -26,10 +27,9 @@ const FROM_RIGHT_MM = 14
 const ON_COLUMN: Readonly<Record<Side, number>> = { left: 516, right: 466 }
 const TAPE = { ground: colors.enamel, ink: colors.ink }
 /**
- * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back. The right one goes behind the lamp
- * to the free wall beside it.
+ * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back, see `turnedPlace`.
  */
-const NEAR = { scale: 0.75, z: 78, down: 12, inward: { left: 34, right: 232 }, turnFrom: 0.3 }
+const NEAR = { scale: 0.75, z: 78, down: 12, turnFrom: 0.3 }
 /** The least space above the picture rail. */
 const ABOVE_RAIL_MM = 21
 const DEPTH = 3
@@ -107,6 +107,8 @@ interface Sign {
   plate: Mesh
   wires: Mesh
   reason: StayReason | null
+  /** The place on X where the reader reads its back. */
+  turnedX: number
   /** The sign on the wall. It turns. */
   board: Group
   rest: Vector3
@@ -214,7 +216,7 @@ export class WaySigns implements Body {
     const box = new Box3(new Vector3(-width / 2 - 6, -height / 2 - 8, 0), new Vector3(width / 2 + 6, height / 2 + 8, 8)).translate(rest)
     const onHover = (isHovered: boolean) => { if (isHovered) this.onWanted(side) }
     return {
-      side, to, carrier, board, face, hung, plate, wires, rest, near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
+      side, to, carrier, board, face, hung, plate, wires, rest, turnedX: turnedPlace(room, side, rest.x, (width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z), near: new Spring(0, 0.004, tokens['motion.settle']), back: null, reason: null, light: 0, isOpen: false, hotspot: { order: 3, box, onHover },
       lift: new SoftSpring(comesDown ? 1 : 0, 0.0005, tokens['motion.note'], WIRE.takeMs), sway: new Spring(0, 0.0002, tokens['motion.swing']),
     }
   }
@@ -383,7 +385,7 @@ export class WaySigns implements Body {
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
     for (const sign of [...this.leaving, ...this.signs]) {
-      const { near, board, rest, side } = sign
+      const { near, board, rest, side, turnedX } = sign
       isMoving = near.step(seconds) || isMoving
       if (near.isAtRest && near.value === 0) sign.reason = null
       isMoving = this.carry(sign, seconds) || isMoving
@@ -391,8 +393,7 @@ export class WaySigns implements Body {
       const isOffWires = value !== 0
       sign.hung.visible = !isOffWires
       sign.plate.visible = sign.wires.visible = isOffWires
-      const inward = side === 'left' ? 1 : -1
-      board.position.set(rest.x + inward * NEAR.inward[side] * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
+      board.position.set(rest.x + (turnedX - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
       board.scale.setScalar(1 + NEAR.scale * value)
       board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
       // Both signs of a side have the same lamp, and the reader sees only one of them.
