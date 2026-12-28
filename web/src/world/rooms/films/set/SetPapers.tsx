@@ -191,14 +191,18 @@ export function SetPapers({ ref, engine, book, letters, signature, screen, annou
   }, [set, placeAll, onBack, isNear])
 
   // The focus is on the row, and the row brings its cartridge to the open places.
-  const wantsFocus = useRef(true)
+  /** The ID of the one cartridge that gets the focus, or `true` for the current one. */
+  const wantsFocus = useRef<string | boolean>(true)
   const isRowActive = isOpen && isHandFree && visited === null
   const { focusRow } = useLatest({
     focusRow: () => {
-      if (!wantsFocus.current || !isRowActive) return
+      if (wantsFocus.current === false || !isRowActive) return
+      // This render is older than the wish.
+      if (wantsFocus.current !== true && wantsFocus.current !== current) return
       const at = ids.indexOf(current)
       if (at === -1) {
         // Its friend is gone, so the focus goes to the one that takes its place.
+        wantsFocus.current = true
         setCurrent(ids[Math.min(place.current, ids.length - 1)] ?? NEW)
         return
       }
@@ -216,9 +220,9 @@ export function SetPapers({ ref, engine, book, letters, signature, screen, annou
     set.bring(id)
     const at = set.placeOf(id)
     if (at !== null) lookAt(placeX(at))
-    const button = buttons.current.get(id)
-    // The button of a new cartridge comes with the next render.
-    wantsFocus.current = !button
+    // The button of a new cartridge comes with the next render, and a row that isn't active takes no focus.
+    const button = isRowActive ? buttons.current.get(id) : undefined
+    wantsFocus.current = button ? false : id
     button?.focus({ preventScroll: true })
   }
 

@@ -296,6 +296,18 @@ test('an invite is written, stands in the row, and two pulls take it back', asyn
   await rest(page)
 })
 
+test('a new invite has the focus also when its cartridge stands in the row at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSet(page)
+  await takeNew(page)
+  await pressWord(page, 'Invite')
+  await pressWord(page, 'Write a link')
+  await expect(label(page)).toContainText('Copy it now.')
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect(await focused(page)).toMatch(/^Invite with the end/)
+})
+
 test('the leaflet stands out of "You" until the reader says what friends see', async ({ page }) => {
   await openSet(page, '', { answersFirst: false })
   await expect(leaflet(page)).toContainText('Is this leaflet right for you?')
