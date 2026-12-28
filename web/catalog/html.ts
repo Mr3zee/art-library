@@ -2,7 +2,7 @@ import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from '
 import { DICTIONARY_SCRIPT, DICTIONARY_STYLES, writeDictionary, writeNames } from './dictionary.ts'
 import { chooseSteps, type Frame } from './frames.ts'
 import type { Look } from './look.ts'
-import { escape, stillKey } from './markup.ts'
+import { escape, jsonIn, stillKey } from './markup.ts'
 import { dateOf, type Result } from './results.ts'
 import { reasonOf } from './review.ts'
 import type { Terms } from './terms.ts'
@@ -63,7 +63,7 @@ const MEANINGS: Readonly<Record<AuditState, string>> = {
 
 const keyOf = (text: string) => text.toLowerCase().replaceAll(/[^a-z]+/g, '-')
 
-/** One picture of a sheet. It is cut out of the sheet, so an element has only one file. */
+/** One picture of a sheet. It is cut out of the sheet, so small elements beside each other have one file. */
 function cut({ name, width, height }: NonNullable<Entry['sheet']>, { x, y, width: wide, height: high }: Region, text: string): string {
   const box = [x, y, wide, high].map(String).join(' ')
   return `<button type="button" class="picture" aria-label="${escape(text)}. Show it in full size."><svg viewBox="${box}" data-width="${String(wide)}" role="img" aria-label="${escape(text)}"><image data-src="${name}" width="${String(width)}" height="${String(height)}"/></svg></button>`
@@ -90,7 +90,7 @@ function motionsOf({ result, sheet }: Entry): string {
     const times = own.frames.map(({ milliseconds }) => milliseconds)
     const steps = chooseSteps(times, Math.min(STEPS.count, 1 + Math.round(times.slice(0, -1).reduce((sum, time) => sum + time, 0) / SHORTEST_MS)))
     const frames = own.frames.map(({ x, y, width, height, left, top, milliseconds }) => [x, y, width, height, left, top, milliseconds])
-    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames="${JSON.stringify(frames)}" data-name="${escape(name)}"></div><button type="button" class="picture strip" data-steps="${steps.join(',')}" aria-label="${escape(`Steps of: ${name}`)}. Show it in full size."></button></div></section>`
+    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames='${jsonIn(frames)}' data-name="${escape(name)}"></div><button type="button" class="picture strip" data-steps="${steps.join(',')}" aria-label="${escape(`Steps of: ${name}`)}. Show it in full size."></button></div></section>`
   }).join('')
 }
 
@@ -103,14 +103,14 @@ function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFa
   const errors = sheet ? (result?.errors ?? []) : ['There are no pictures.', ...(result?.errors ?? [])]
   // The reader sees that the staging is another one, though the mark stays.
   const staged = look?.history.at(-1)
-  const notes = [...(result?.notes ?? []), ...(staged?.note !== undefined && staged.changed.length + staged.added.length === 0 ? [`Only the catalog shows it in another way than before: ${staged.note}.`] : [])]
+  const notes = [...(result?.notes ?? []), ...(staged?.note !== undefined && staged.changed.length + staged.added.length === 0 ? [`Only the catalog shows it in another way than before: ${staged.note.replace(/\.$/, '')}.`] : [])]
   const facts = [
     ['Where', `${ROOM_NAMES[element.room]}, ${element.zone}`],
     ['Beside it', element.context ?? null],
     ['What changed', audit.changed ? `${audit.changed}${audit.commit ? ` (${audit.commit})` : ''}` : 'Nothing yet'],
     ['Pictures', stamp],
   ] as const
-  return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}" data-history="${escape(JSON.stringify(look?.history ?? []))}"`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
+  return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}" data-history='${jsonIn(look?.history ?? [])}'`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
 <h3><a href="#${element.id}">${escape(element.name)}</a> <code>${element.id}</code></h3>
 <p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>${stamp === null ? '' : '<p class="reason" hidden></p>'}${writeNames(element.id, terms)}
 ${audit.findings.length > 0 ? `<ul class="findings">${audit.findings.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}

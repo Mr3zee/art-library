@@ -19,8 +19,8 @@ export interface FrameSheet {
 const QUALITY = 0.5
 /** A smaller difference of a color comes from the compression, and nobody sees it. */
 const SAME_COLOR = 3
-/** The compression mixes a pixel with its neighbors, so each rectangle has some of its own surroundings around it. */
-const MARGIN = 8
+/** The compression mixes a pixel with the next three at an edge of its squares, so each rectangle has some of its own surroundings around it. */
+const MARGIN = 4
 /** The compression works in squares of this size. */
 const BLOCK = 16
 /** The compression leaves marks beside a sharp edge. When the edge moves on, the next picture must cover them, so its rectangle is larger by this on each side. */

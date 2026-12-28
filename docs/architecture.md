@@ -2202,12 +2202,17 @@ the tests load it, so the app has nothing of it.
   stamp. Publish `index.html` and the files of `files` in `build.json`. Nobody publishes `look`.
 - The build prints the elements with another look. Look at the old and the new pictures of each one. When only the staging changed, for example a date in the demo
   or another part of the view, write the element, its last stamp, its states, and the reason into `staged.ts`. Then build again from a copy of the same last page.
+- A change of a room, for example another place of its lamp, changes the pictures of all elements there. To find the elements that have a change of their own, put
+  the old numbers of the room back for one shoot into another directory (`--out`), and compare it with the last page. An element that is the same there has only
+  another staging. Never commit these numbers.
 - A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`
   fails without them.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
 - Two states of an element with equal pictures have one place on its sheet. A sheet with many pictures makes them smaller, because a WebP has at most
   16383 pixels in each direction.
+- Small elements beside each other on the page have one file for their sheets, up to a height of 8000 pixels. Two equal files are one file.
+  An action has one recording: when the wheel shows how it refuses a book, the book has no second motion of that.
 - The page has limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
 

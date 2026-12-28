@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { launch, prepare } from '../scale/silent.ts'
 import { readAudit, readShared } from './audit.ts'
@@ -8,8 +9,8 @@ import { motionKey, writePage, type Build, type Entry, type Region, type Sheet }
 import { nextLook, type Look } from './look.ts'
 import { stillKey } from './markup.ts'
 import { currentCommit, dateOf, OUT, readResult, shotOf, type Result } from './results.ts'
-import { layoutSheet } from './sheet.ts'
-import { compose, openDesk } from './shots.ts'
+import { joinSheets, layoutSheet } from './sheet.ts'
+import { compose, openDesk, type Tile } from './shots.ts'
 import { STAGED } from './staged.ts'
 import { TERMS } from './terms.ts'
 
@@ -25,31 +26,44 @@ stamp only when the thing itself looks different now. The command prints these e
 catalog/staged.ts, and build again from a copy of the same last page. Publish index.html and the files of "files" in build.json, and not the directory look.
 The page uses nothing from another host. An element without pictures, or with an error, is red on the page, and the command ends with code 1.
 `
-/** The page must have fewer files and bytes than that. */
+/** The published files must be fewer and smaller than that. `build.json` isn't one of them. */
 const MOST = { files: 240, bytes: 60 * 1024 * 1024 }
 const QUALITY = 0.8
 
-/** The pictures of an element for the page, with their files. */
-interface Draft { sheet: Sheet; files: Map<string, Buffer> }
+/** The still pictures of an element with their places on its own sheet. `sheet` gets the name of its file and the places there later. */
+interface Draft { sheet: Sheet; tiles: Tile[]; width: number; height: number }
 
-/** Puts all pictures of an element on one sheet, and gives each motion the file with its frames. Equal pictures of two states have one place. */
-async function draw(desk: Page, from: string, result: Result): Promise<Draft> {
+/**
+ * Finds the places of all pictures of an element on one sheet, and gives each motion the file with its frames. Equal pictures of two states have one place.
+ *
+ * @param write keeps a file, and returns its name on the page
+ */
+function draw(from: string, result: Result, write: (name: string, file: Buffer) => string): Draft {
   const { stills, motions, id } = result
   const read = (name: string) => readFileSync(`${from}/${id}/${name}`)
   const pictures = stills.map((still) => ({ still, file: read(still.file) }))
   const own = pictures.filter(({ file }, index) => pictures.findIndex((each) => each.file.equals(file)) === index)
   const layout = layoutSheet(own.map(({ still }) => still))
   const tiles = own.map(({ file }, index) => ({ file, ...(layout.stills[index] ?? NOWHERE) }))
-  const name = `${id}.webp`
-  const files = new Map([[name, await compose(desk, tiles, layout.width, layout.height, QUALITY)]])
-  const sheet: Sheet = { name, width: layout.width, height: layout.height, stills: {}, motions: {} }
+  const sheet: Sheet = { name: `${id}.webp`, width: layout.width, height: layout.height, stills: {}, motions: {} }
   for (const { still, file } of pictures) sheet.stills[stillKey(still)] = layout.stills[own.findIndex((each) => each.file.equals(file))] ?? NOWHERE
   for (const [index, motion] of motions.entries()) {
-    const file = `${id}-${String(index + 1)}.webp`
-    files.set(file, read(motion.sheet))
+    const file = write(`${id}-${String(index + 1)}.webp`, read(motion.sheet))
     sheet.motions[motionKey(motion)] = { file, width: motion.width, height: motion.height, frames: motion.frames }
   }
-  return { sheet, files }
+  return { sheet, tiles, width: layout.width, height: layout.height }
+}
+
+/** Compresses the still pictures. Each draft gets the file with its sheet, and the places of its pictures there. */
+async function writeSheets(desk: Page, drafts: readonly Draft[], write: (name: string, file: Buffer) => string) {
+  for (const { width, height, parts } of joinSheets(drafts)) {
+    const tiles = parts.flatMap(({ sheet, top }) => sheet.tiles.map((tile) => ({ ...tile, y: tile.y + top })))
+    const name = write(parts[0]?.sheet.sheet.name ?? '', await compose(desk, tiles, width, height, QUALITY))
+    for (const { sheet: { sheet }, top } of parts) {
+      Object.assign(sheet, { name, width, height })
+      for (const [key, region] of Object.entries(sheet.stills)) sheet.stills[key] = { ...region, y: region.y + top }
+    }
+  }
 }
 
 const NOWHERE: Region = { x: 0, y: 0, width: 0, height: 0 }
@@ -77,14 +91,21 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
   const audit = readAudit()
   const entries: Entry[] = []
   const written = new Set<string>()
+  const drafts: Draft[] = []
   const changed: string[] = []
   const staged: string[] = []
   const date = new Date().toISOString()
   const now = `${currentCommit()}, ${dateOf(date)}`
   const elements: Build['elements'] = {}
+  const names = new Map<string, string>()
+  /** Two elements can have the same recording, and then the page has it one time. */
   const write = (name: string, file: Buffer | string) => {
-    writeFileSync(`${to}/${name}`, file)
-    written.add(name)
+    const hash = createHash('sha256').update(file).digest('hex')
+    const own = names.get(hash) ?? name
+    names.set(hash, own)
+    if (own === name) writeFileSync(`${to}/${name}`, file)
+    written.add(own)
+    return own
   }
   const browser = await launch('firefox')
   try {
@@ -97,7 +118,8 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
         entries.push({ element, audit: row, result, sheet: null, look: null })
         continue
       }
-      const draft = await draw(desk, from, result)
+      const draft = draw(from, result, write)
+      drafts.push(draft)
       const shoot = { directory: `${from}/${element.id}`, result }
       const kept = last?.elements[element.id]
       const shot = shotOf(result)
@@ -111,10 +133,10 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
         if (last && look.history.at(-1)?.note !== undefined && isSameSince(look)) staged.push(element.id)
         else if (last) changed.push(element.id)
       }
-      for (const [name, file] of draft.files) write(name, file)
       elements[element.id] = look
       entries.push({ element, audit: row, result, sheet: draft.sheet, look })
     }
+    await writeSheets(desk, drafts, write)
   } finally {
     await browser.close()
   }
@@ -123,8 +145,8 @@ async function build(from: string, to: string): Promise<{ red: string[]; changed
   // The pictures of an element that is gone stay from the last build. build.json names the files of the build, so only those go.
   for (const name of last?.files ?? []) if (!written.has(name) && existsSync(`${to}/${name}`)) unlinkSync(`${to}/${name}`)
   writeFileSync(memory, JSON.stringify({ ...page, files: [...written] }))
-  const bytes = [...written, 'build.json'].reduce((sum, name) => sum + statSync(`${to}/${name}`).size, 0)
-  return { red: entries.filter(({ result, sheet }) => !sheet || (result?.errors.length ?? 0) > 0).map(({ element }) => element.id), changed, staged, files: written.size + 1, bytes }
+  const bytes = [...written].reduce((sum, name) => sum + statSync(`${to}/${name}`).size, 0)
+  return { red: entries.filter(({ result, sheet }) => !sheet || (result?.errors.length ?? 0) > 0).map(({ element }) => element.id), changed, staged, files: written.size, bytes }
 }
 
 const args = process.argv.slice(2)

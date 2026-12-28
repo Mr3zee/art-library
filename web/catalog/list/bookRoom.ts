@@ -315,7 +315,6 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       { name: 'Turns on its board', how: 'Right-click a book with space around it, or hold it and tap with a second finger.', items: titled('Sapiens'), play: turned(titled('Sapiens')) },
       { name: 'Pushes the last books to the next board', how: 'Right-click a book of a full board.', url: '/?books=300', items: FULL_BOARD, ...ON_BOARDS, play: turned(FULL_BOARD), ends: ON_TWO_BOARDS },
       { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) }, ends: IN_CRATE },
-      { name: 'Refused by the cart', how: 'Drag a book of the library to the cart.', parts: ['piece:cart', 'piece:cart boards', 'objects.sign', 'piece:bookcase', 'piece:bookcase boards'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
     ],
   },
   {
