@@ -5,6 +5,8 @@ import { DataUtils, MathUtils, Vector3, type DataTexture } from 'three'
 import { parseDesign } from '../../design/validate.ts'
 import { createRoom } from '../room.ts'
 import { lampBeam, moonBeam } from './beams.ts'
+import { ACROSS, BOOK_WHEEL, FILM_WHEEL, trayAt } from './wheelPlan.ts'
+import { LIGHT_COMES_MM } from '../depths.ts'
 import { WALL_Z } from './parts.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
@@ -75,5 +77,40 @@ for (const [name, beam] of Object.entries(beams)) {
     // The filter is five points wide, so a point of 1.6 mm gives a soft edge without a step.
     assert.ok(Math.max(...sizes) < 1.6, `${String(Math.max(...sizes))} mm`)
     assert.ok(Math.max(...sizes) / Math.min(...sizes) < 1.05, 'The points are larger at one side.')
+  })
+}
+
+// The trays stand far in front of the shelves. Without this, their spines had nearly twice the light, and a pale title was gone.
+for (const [wheelName, wheel] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as const) {
+  const shape = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
+  const [withWheel, without] = [createRoom(shape, tokens, wheel), { ...createRoom(shape, tokens, wheel), wheel: null }]
+  const lights = {
+    lamp: (each: typeof withWheel) => lampBeam(each, { color: '#ffffff', power: 1, distance: tokens['light.lamp-distance'] }, each.lamp.rim),
+    moon: (each: typeof withWheel) => moonBeam(each, tokens),
+  }
+  for (const [name, make] of Object.entries(lights)) void test(`a row on a tray has the light of a row at the wall: ${name}, ${wheelName}`, () => {
+    const [beam, plain] = [make(withWheel), make(without)]
+    /** The light in the direction of a place, at another depth on the same way. */
+    const lightAt = (light: typeof beam, [x, y, z]: readonly [number, number, number], depth: number) => {
+      light.updateMatrixWorld()
+      light.shadow.updateMatrices(light)
+      const { data, width, height } = (light.map as DataTexture).image as unknown as { data: Uint16Array; width: number; height: number }
+      const at = new Vector3(x, y, z).project(light.shadow.camera)
+      const [column, row] = [Math.floor(((at.x + 1) / 2) * width), Math.floor(((at.y + 1) / 2) * height)]
+      const way = new Vector3(x, y, z).sub(light.position)
+      return DataUtils.fromHalfFloat(data[(row * width + column) * 4] ?? 0) / way.multiplyScalar((depth - light.position.z) / way.z).lengthSq()
+    }
+    for (const tray of [0, 1]) for (const across of [0.1, 0.5, 0.9]) for (const up of [0.1, 0.5, 0.8]) {
+      const { y, z } = trayAt(wheel, tray, 0)
+      const place = [withWheel.cart.left + ACROSS.board + across * ACROSS.boardWidth, y + up * wheel.load, z] as const
+      const part = lightAt(beam, place, z) / lightAt(plain, place, 0)
+      assert.ok(Math.abs(part - 1) < 0.02, `tray ${String(tray)}, ${place.map(Math.round).join()}: ${part.toFixed(2)} of the light at the wall`)
+      // An open thing in front of the wheel has the whole light.
+      for (const light of [beam, plain]) light.comeNear(LIGHT_COMES_MM)
+      assert.equal(lightAt(beam, place, z), lightAt(plain, place, z))
+      for (const light of [beam, plain]) light.comeNear(0)
+    }
+    // The bookcase, the crate, and the hooks on the wall keep their light.
+    for (const [x, y, z] of [[400, 500, 0], [900, 300, 0], [withWheel.crate.x, withWheel.floor + 100, 0], [withWheel.duster.x, withWheel.duster.y - 80, WALL_Z]] as const) assert.equal(lightAt(beam, [x, y, z], z), lightAt(plain, [x, y, z], z))
   })
 }

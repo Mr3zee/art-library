@@ -27,7 +27,7 @@ const DENSITIES = [
 for (const { density, books } of DENSITIES) {
   test.describe(`with ${String(density)} pixels for one CSS pixel`, () => {
     // A letter of a few pixels loses or gains a part with each change of the scale, so the limits below are for this scale.
-    test.use({ deviceScaleFactor: density, viewport: { width: 1165, height: 660 } })
+    test.use({ deviceScaleFactor: density, viewport: { width: 1232, height: 698 } })
 
     test(`the light and the material cut no letter of a spine, density ${String(density)}`, async ({ page }) => {
       await open(page, 0)
@@ -94,6 +94,23 @@ test.describe('the spines of a large library', () => {
     }
     expect([...bindings].sort()).toEqual(['CLOTH', 'CLOTH with gold', 'LEATHER', 'LEATHER with gold', 'PAPER'])
     expect([...seen].sort()).toEqual(Object.keys(scripts).sort())
+  })
+
+  // The trays of the wheel stand far in front of the shelves, near to the lamp. The limits are the ones of the shelves.
+  test('the letters on the trays of the wheel are as whole as on the shelves, by day and at night', async ({ page }) => {
+    await open(page)
+    const seen = new Set<string>()
+    for (const [light, contrast] of [['day', 1.6], ['night', 1.03]] as const) {
+      if (light === 'night') await turnLampOff(page)
+      for (const board of [0, 2, 4, 6]) {
+        await page.evaluate((board) => { window.room.engine.travels.cart.goTo(board) }, board)
+        await rest(page)
+        const letters = (await lettersOf(page, contrast)).filter(({ isOnTray }) => isOnTray)
+        expect(torn(letters, 0.9), `${light}, board ${String(board)}`).toEqual([])
+        for (const { title } of letters) seen.add(title)
+      }
+    }
+    expect(seen.size).toBeGreaterThan(12)
   })
 
   test('the books of the demo have the colors of cloth and paper', async ({ page }) => {

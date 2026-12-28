@@ -4,7 +4,7 @@ import { isCut, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
 import { FRONT_MM } from '../books/shuffle.ts'
 import { LIGHT_COMES_MM, READING_Z } from '../depths.ts'
-import { reachOf } from './wheelPlan.ts'
+import { ACROSS, reachOf, trayAt } from './wheelPlan.ts'
 
 /** The points in the picture of a beam. At the sides of the room, the light ends on a short way, so the picture has more points in a row. */
 const PICTURE = { wide: 256, high: 128 }
@@ -35,6 +35,9 @@ const MOST_FILL = 14
 const SOFT_END = 0.15
 /** The floor beside the room gets less help than the wall. The light falls flat on it, so a strong help would end in a hard edge. */
 const MOST_ON_FLOOR = 2.2
+
+/** The light on the trays of a wheel ends on the wood beside them, in this way to each side, above, and below. */
+const TRAY_SOFT = { side: 18, above: 24, below: 40 }
 
 interface Beam {
   position: Vector3
@@ -80,6 +83,36 @@ function frameOf({ width, height, floor, ends, lamp, wheel, cart }: Room, from: 
   return { left: Math.min(...across), right: Math.max(...across), bottom: Math.min(...up), top: Math.max(...up) }
 }
 
+/**
+ * The trays of a reading wheel stand far in front of the shelves, so they are nearer to the lights, and their spines would be too bright to read. A real lamp
+ * hangs above them, and only the light of this room comes from the front. So a light is weaker in the directions of the trays: they get as much of it as a row
+ * at the wall behind them.
+ *
+ * @returns how much a direction belongs to the trays, from 0 to 1, and the part of the light that they get
+ */
+export function lightOnTrays({ wheel, cart }: Pick<Room, 'wheel' | 'cart'>, from: Vector3): { shareOf: (direction: Vector3) => number; part: number } | null {
+  if (!wheel) return null
+  // At rest, both trays in front have the same depth.
+  const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, 1, 0)]
+  const [left, right] = [cart.left + ACROSS.board, cart.left + ACROSS.board + ACROSS.boardWidth]
+  const [bottom, top] = [lower.y - wheel.board.thickness, upper.y + wheel.back]
+  const { side, above, below } = TRAY_SOFT
+  const shareOf = (direction: Vector3) => {
+    if (direction.z >= 0) return 0
+    const way = (upper.z - from.z) / direction.z
+    const [x, y] = [from.x + direction.x * way, from.y + direction.y * way]
+    return MathUtils.smoothstep(x, left - side, left) * (1 - MathUtils.smoothstep(x, right, right + side)) * MathUtils.smoothstep(y, bottom - below, bottom) * (1 - MathUtils.smoothstep(y, top, top + above))
+  }
+  return { shareOf, part: ((from.z - upper.z) / from.z) ** 2 }
+}
+
+/** The picture of a beam. The light on the trays changes while an open thing comes to the reader. */
+interface BeamPicture {
+  texture: DataTexture
+  /** @param nearness from 0 for a thing at its place to 1 for an open one */
+  lightTrays: (nearness: number) => void
+}
+
 /** A light with shadows, and with a picture that says how much light goes in each direction. The picture is made once. */
 export class BeamLight extends SpotLight {
   private readonly room: Room
@@ -92,6 +125,7 @@ export class BeamLight extends SpotLight {
   private readonly depths: { light: number; target: number }
   private readonly cone = new PerspectiveCamera()
   private frame: Frame
+  private picture: BeamPicture
 
   constructor(room: Room, { position, target, power, color, shape, beside }: Beam) {
     const forward = target.clone().sub(position).normalize()
@@ -123,7 +157,8 @@ export class BeamLight extends SpotLight {
       this.leaveOutTheDark()
     }
     this.frame = this.look(room)
-    this.map = drawBeam(this, this.frame, shape)
+    this.picture = drawBeam(this, this.frame, shape, room)
+    this.map = this.picture.texture
   }
 
   /** The picture of the shadows is wider than the cone. Outside the cone there is no light, so a thing there has no shadow and needs no drawing. */
@@ -168,7 +203,7 @@ export class BeamLight extends SpotLight {
     /** The light on a front that looks to the reader. */
     const onFront = (direction: Vector3, distance: number) => (Math.abs(direction.z) / (distance * distance)) * through(direction)
     this.map?.dispose()
-    this.map = drawBeam(this, frame, (direction, x, y) => {
+    this.picture = drawBeam(this, frame, (direction, x, y) => {
       const own = shape(direction, x, y)
       if (direction.z >= -0.02) return own
       const way = (FRONT_Z - position.z) / direction.z
@@ -201,7 +236,8 @@ export class BeamLight extends SpotLight {
       const most = MathUtils.lerp(MOST_FILL, MOST_ON_FLOOR, onFloor)
       // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
       return own * MathUtils.lerp(1, Math.min(most, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, MathUtils.lerp(SOFT_END, 1, onFloor)))
-    })
+    }, room)
+    this.map = this.picture.texture
     this.comeNear(before)
   }
 
@@ -215,6 +251,8 @@ export class BeamLight extends SpotLight {
   comeNear(way: number) {
     this.position.z = this.depths.light + way
     this.target.position.z = this.depths.target + way
+    // The light is farther from the trays then, and an open thing in front of them needs all of it.
+    this.picture.lightTrays(way / LIGHT_COMES_MM)
   }
 
   /** @param wide the points in a row, as a part of the ones in a column */
@@ -233,13 +271,16 @@ export class BeamLight extends SpotLight {
   }
 }
 
-function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom, top }: Frame, shape: Beam['shape']): DataTexture {
+function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom, top }: Frame, shape: Beam['shape'], room: Room): BeamPicture {
   const camera = new PerspectiveCamera()
   camera.position.copy(position)
   camera.lookAt(target.position)
   const toBeam = camera.quaternion.clone().invert()
   const wide = Math.tan(angle)
   const data = new Uint16Array(PICTURE.wide * PICTURE.high * 4)
+  const trays = lightOnTrays(room, position)
+  /** The points in the directions of the trays. */
+  const onTrays: { at: number; light: number; share: number }[] = []
   const direction = new Vector3()
   const inBeam = new Vector3()
   for (let row = 0; row < PICTURE.high; row++) {
@@ -248,14 +289,26 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
       inBeam.copy(direction).applyQuaternion(toBeam)
       // Beside and behind the beam, the cone of the light is dark.
       const ahead = Math.max(1e-3, -inBeam.z) * wide
-      const share = DataUtils.toHalfFloat(shape(direction, MathUtils.clamp(inBeam.x / ahead, -1, 1), MathUtils.clamp(inBeam.y / ahead, -1, 1)))
-      data.fill(share, (row * PICTURE.wide + column) * 4, (row * PICTURE.wide + column + 1) * 4)
+      const light = shape(direction, MathUtils.clamp(inBeam.x / ahead, -1, 1), MathUtils.clamp(inBeam.y / ahead, -1, 1))
+      const at = (row * PICTURE.wide + column) * 4
+      data.fill(DataUtils.toHalfFloat(light), at, at + 4)
+      const share = trays?.shareOf(direction) ?? 0
+      if (share > 0) onTrays.push({ at, light, share })
     }
   }
   const picture = new DataTexture(data, PICTURE.wide, PICTURE.high, RGBAFormat, HalfFloatType)
   picture.minFilter = picture.magFilter = LinearFilter
   picture.needsUpdate = true
-  return picture
+  let last = 1
+  const lightTrays = (nearness: number) => {
+    if (!trays || nearness === last) return
+    last = nearness
+    const less = (1 - trays.part) * (1 - MathUtils.clamp(nearness, 0, 1))
+    for (const { at, light, share } of onTrays) data.fill(DataUtils.toHalfFloat(light * (1 - share * less)), at, at + 4)
+    picture.needsUpdate = true
+  }
+  lightTrays(0)
+  return { texture: picture, lightTrays }
 }
 
 /** The place of the light in front of the furniture, see `lampBeam`. */

@@ -12,6 +12,8 @@ export interface SpineLetters {
   title: string
   binding: string
   isGilded: boolean
+  /** The book stands on a tray of the wheel, or on the cart. */
+  isOnTray: boolean
   /** The pixels of the screen that are completely in the ink of a letter. */
   pixels: number
   /** The part of them that is clearly lighter or darker than the cloth around it. A letter with a cut has less than 1. */
@@ -93,6 +95,6 @@ export function readLetters(engine: Engine, least: number): SpineLetters[] {
       const light = around.reduce((sum, each) => sum + each.light, 0) / around.length
       return around.length === 0 || (Math.max(light, letter.light) + 0.05) / (Math.min(light, letter.light) + 0.05) >= least
     })
-    return [{ title: book.title, binding: book.binding, isGilded: colorsOfBook(book).ink === tokens['color.ink.gold'], pixels: letters.length, whole: letters.length === 0 ? 1 : whole.length / letters.length }]
+    return [{ title: book.title, binding: book.binding, isGilded: colorsOfBook(book).ink === tokens['color.ink.gold'], isOnTray: place.area === 'cart', pixels: letters.length, whole: letters.length === 0 ? 1 : whole.length / letters.length }]
   })
 }

@@ -1441,6 +1441,7 @@ How the tokens become a room:
   - The bulb throws a cone below the shade. The cone hangs on the lamp and swings with it. A second light at the height of
     the rim brings the light to the fronts of the furniture (`beams.ts`). The wall above the shade stays dark.
   - An open thing stands far in front of the furniture. The lights on the fronts come to the reader with it (`LIGHT_COMES_MM` in `depths.ts`), and go back with it.
+  - The trays of a reading wheel stand nearer to the lights than the shelves. So the lights are weaker in the directions of the trays (`lightOnTrays` in `beams.ts`), and a row on a tray gets the light of a row at the wall. While a thing is open, the trays lose this correction, because the lights are farther from them.
   - `Filament` gives the light of the bulb: about 200 ms to warm up, and a long orange glow after the switch.
   - Each of the two lights with shadows draws its shadows only while it is visible.
   - `environment.ts` adds the light around the furniture of the lamp and of the night into one picture, only while it changes.
