@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGe
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
+import { inkOfText, writeLabel } from '../letters.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { FACES } from './RatingStamp.ts'
@@ -21,6 +22,8 @@ const STEPS = 48
 /** Pixels for one millimeter. The number doesn't depend on the window (T-078). */
 const DENSITY = 24
 const FACE = Math.PI / 2
+/** The size of the numbers. */
+const SIZE_MM = 4.4
 /** The window looks to the side that is up while the stamp lies, and the numbers stand upright then. */
 const TO_READER = Math.PI / 2
 
@@ -87,12 +90,12 @@ export class RatingWheel {
     context.fillStyle = tokens['color.paper.light']
     context.fillRect(0, 0, WHEEL.width, 4 * step)
     const family = tokens['font.spine.condensed']
-    context.font = `600 4.4px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'sans-serif'}`
+    const letters = { family: `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'sans-serif'}`, weight: 600 }
+    const { up, down } = inkOfText(letters, '0')
     context.textAlign = 'center'
     context.fillStyle = tokens['color.ink.print']
     FACES.forEach((text, index) => {
-      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = context.measureText('0')
-      context.fillText(text, WHEEL.width / 2, (index + 0.5) * step + (up - down) / 2)
+      writeLabel(context, letters, SIZE_MM, text, WHEEL.width / 2, (index + 0.5) * step + ((up - down) / 2) * SIZE_MM, WHEEL.width)
       // A groove between two faces.
       context.fillRect(0, index * step - 0.12, WHEEL.width, 0.24)
     })

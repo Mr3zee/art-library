@@ -1,10 +1,10 @@
 import type { BookView, RatingView } from 'art-library-client'
 import { colorsOfSpine, fade } from './spineColors.ts'
-import { layOutSpine, type SpineLayout } from './spineLayout.ts'
+import { layOutSpine, lettersOf, type SpineLayout } from './spineLayout.ts'
 import { tokens } from '../../design/design.ts'
-import { fontFamilies } from '../../design/fonts.ts'
 import { hash } from '../../design/noise.ts'
 import { inkMiddle } from '../inkMiddle.ts'
+import { widthOfText, writeText } from '../letters.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
@@ -28,18 +28,8 @@ export function clearSpine(context: CanvasRenderingContext2D) {
   context.clearRect(0, 0, context.canvas.width, context.canvas.height)
 }
 
-/**
- * Most letters have this size, and the canvas scales them. Chromium builds a variable font again for each new size, also to measure one word:
- * up to 4 ms on a fast computer and 24 ms on a slow one, and the room has about 100 sizes for each typeface. The size is near to the sizes on the
- * spines, because macOS sets the letters of some fonts closer when they are large.
- */
-const FONT_PX = 8
-/** The widths of a scaled text can differ by this part: less than a pixel on the longest spine. */
-const SAME_WIDTH = 0.0035
-const SOME_SIZES = [3.3, 4.1, 4.5, 5.3, 6.7, 7.8, 9.1, 12.7]
-/** The widths of an emoji go up to whole pixels at each size, so a scaled one would have another place. */
+/** A picture among the letters. */
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u20E3]/u
-let isScaling: boolean | null = null
 /** The soft dark rim of an emoji. */
 const RIM_MM = 0.7
 /** The picture of a front has few pixels, and a thinner rim is not visible there. */
@@ -57,41 +47,27 @@ export function rimEmoji(context: CanvasRenderingContext2D, text: string, unitsI
   context.shadowBlur = Math.max(LEAST_RIM_PX, RIM_MM * unitsInMm * Math.hypot(a, b))
 }
 
-/** The size of the font for a text of this size. Firefox rounds the sizes, so its texts keep their own ones. There, a new size costs little. */
-function fontSizeOf(context: CanvasRenderingContext2D, text: string, size: number): number {
-  isScaling ??= SOME_SIZES.every((each) => {
-    const widthAt = (px: number) => {
-      context.font = `600 ${String(px)}px "${tokens['font.spine.old-style']}"`
-      return context.measureText('Handgloves').width
-    }
-    return Math.abs(widthAt(each) / ((widthAt(FONT_PX) * each) / FONT_PX) - 1) < SAME_WIDTH
-  })
-  return isScaling && !EMOJI.test(text) ? FONT_PX : size
-}
-
-const LETTER_SPACING = 0.03
 const LINE = 1.12
 
 /** The lines of each spine. To find them is the most work of a spine, and a book that comes back into the view has the same ones. */
 let known = new WeakMap<BookView, SpineLine[]>()
 
-function linesOf(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+function linesOf(book: BookView, layout: SpineLayout): SpineLine[] {
   let lines = known.get(book)
-  if (!lines) known.set(book, (lines = placeLines(context, book, layout)))
+  if (!lines) known.set(book, (lines = placeLines(book, layout)))
   return lines
 }
 
 /** Finds the lines of a spine before it needs them. Returns `false` when it knows them already. */
-export function planSpine(context: CanvasRenderingContext2D, book: BookView): boolean {
+export function planSpine(book: BookView): boolean {
   if (known.has(book)) return false
-  linesOf(context, book, layOutSpine(book, tokens))
+  linesOf(book, layOutSpine(book, tokens))
   return true
 }
 
 /** A font arrived, so the letters have other widths. */
 export function forgetLines() {
   known = new WeakMap()
-  isScaling = null
 }
 
 /**
@@ -107,20 +83,18 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
   paintOrnament(context, book, layout, ink, panel)
   context.fillStyle = ink
   context.textBaseline = 'middle'
-  const lines = linesOf(context, book, layout)
+  const lines = linesOf(book, layout)
   context.save()
   if (!layout.isHorizontal) {
     context.translate(book.thicknessMm / 2, 0)
     context.rotate(Math.PI / 2)
   }
   for (const { text, size, align, x, y } of lines) {
-    const px = setFont(context, layout, text, size)
-    context.textAlign = align
     context.save()
-    context.translate(x, y)
-    context.scale(size / px, size / px)
-    rimEmoji(context, text, px / size)
-    context.fillText(text, 0, 0)
+    context.textAlign = align
+    context.direction = directionOf(text)
+    rimEmoji(context, text)
+    writeText(context, lettersOf(layout), size, text, x, y)
     context.restore()
   }
   context.restore()
@@ -165,20 +139,8 @@ export interface SpineLine {
   width: number
 }
 
-/** Returns the size of the font. The canvas must scale the text from it to `size`. */
-function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number): number {
-  const px = fontSizeOf(context, text, size)
-  context.font = `600 ${String(px)}px "${layout.font}", ${fontFamilies[layout.font]}`
-  context.direction = directionOf(text)
-  context.letterSpacing = layout.isUppercase ? `${String(px * LETTER_SPACING)}px` : '0px'
-  return px
-}
-
-/** Returns a function for the width of a text with this size, for the parts of `text`. */
-function measureWith(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
-  const px = setFont(context, layout, text, size)
-  return remember((value) => (context.measureText(value).width * size) / px)
-}
+/** Returns a function for the width of a text with this size. */
+const measureWith = (layout: SpineLayout, size: number) => remember((value) => widthOfText(lettersOf(layout), value) * size)
 
 const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? toCapitals(text) : text)
 
@@ -186,14 +148,14 @@ const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? toCap
  * The title and the author of a spine. For a turned text, X goes from the head to the foot, and Y goes from the right
  * edge to the left one, from the middle of the spine.
  */
-export function placeLines(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
-  return layout.isHorizontal ? placeAcross(context, book, layout) : placeDown(context, book, layout)
+export function placeLines(book: BookView, layout: SpineLayout): SpineLine[] {
+  return layout.isHorizontal ? placeAcross(book, layout) : placeDown(book, layout)
 }
 
 const GAP = 7
 
 /** One or two lines from the top to the bottom. The title and the author are at the two ends. */
-function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+function placeDown(book: BookView, layout: SpineLayout): SpineLine[] {
   const { author } = layout
   const start = layout.top
   const end = book.heightMm - layout.bottom
@@ -201,14 +163,14 @@ function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: Sp
   let authorWidth = 0
   if (author) {
     const { size } = author
-    const measure = measureWith(context, layout, author.text, size)
+    const measure = measureWith(layout, size)
     const text = shorten(cased(layout, author.text), (end - start) * 0.42, measure)
     const width = measure(text)
     authorWidth = width + GAP
     lines.push({ text, size, align: book.authorFirst ? 'left' : 'right', x: book.authorFirst ? start : end, y: size * 0.04, width })
   }
   const { size } = layout.title
-  const measure = measureWith(context, layout, book.title, size)
+  const measure = measureWith(layout, size)
   const titles = breakLines(cased(layout, book.title), end - start - authorWidth, layout.title.lines, measure)
   titles.forEach((text, index) => {
     lines.push({
@@ -226,7 +188,7 @@ function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: Sp
 }
 
 /** A thick spine has the words of the title below each other. */
-function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+function placeAcross(book: BookView, layout: SpineLayout): SpineLine[] {
   const { author } = layout
   const { size } = layout.title
   const room = book.thicknessMm * 0.84
@@ -235,13 +197,13 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
   const bottom = book.heightMm - layout.bottom - 5
   const words = cased(layout, book.title).split(/\s+/)
   const first = book.authorFirst ? bottom - words.length * size * LINE : top
-  const measure = measureWith(context, layout, book.title, size)
+  const measure = measureWith(layout, size)
   const lines = words.map((word, index): SpineLine => {
     const text = shorten(word, room, measure)
     return { text, size, align: 'center', x, y: first + (index + 0.5) * size * LINE, width: measure(text) }
   })
   if (author) {
-    const measureAuthor = measureWith(context, layout, author.text, author.size)
+    const measureAuthor = measureWith(layout, author.size)
     const text = shorten(cased(layout, author.text), room, measureAuthor)
     lines.push({ text, size: author.size, align: 'center', x, y: book.authorFirst ? top + author.size / 2 : bottom - author.size / 2, width: measureAuthor(text) })
   }

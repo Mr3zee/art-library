@@ -1,6 +1,7 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../../design/fonts.ts'
+import { widthOfText, writeLabel } from '../../letters.ts'
 import { FACE } from './boxPlan.ts'
 
 /** A word on the face. `x` is its left end, or its middle when it is centered. */
@@ -49,14 +50,12 @@ export function engraveFace(words: readonly FaceWord[], lines: readonly FaceLine
       }
     }
     const family = tokens['font.print']
+    const letters = { family: `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`, weight: 600 }
     context.textBaseline = 'middle'
     for (const { text, x, y, size, width: space, isCentered } of words) {
-      const setSize = (now: number) => { context.font = `600 ${String(now)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}` }
-      setSize(size)
-      const now = size * Math.min(1, space / Math.max(1, context.measureText(text).width))
-      setSize(now)
+      const now = size * Math.min(1, space / Math.max(1, widthOfText(letters, text) * size))
       context.textAlign = isCentered ? 'center' : 'left'
-      cut(now * 0.05, () => { context.fillText(text, x - FACE.left, FACE.high - y) })
+      cut(now * 0.05, () => { writeLabel(context, letters, now, text, x - FACE.left, FACE.high - y, space) })
     }
     context.lineWidth = LINE_MM
     context.lineCap = 'round'

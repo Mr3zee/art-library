@@ -1,6 +1,7 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
+import { widthOfText, writeLabel } from '../letters.ts'
 import { placeWords } from './wordPlaces.ts'
 
 const PLATE_LIGHT = 0.85
@@ -41,23 +42,19 @@ export function engrave(words: readonly EngravedWord[], size: number, width: num
     const family = tokens['font.print']
     context.textAlign = 'center'
     context.textBaseline = 'middle'
-    const setSize = (size: number) => {
-      context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-    }
-    setSize(size)
-    const widths = words.map(({ text }) => context.measureText(text).width)
+    const letters = { family: `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`, weight: 600 }
+    const widths = words.map(({ text }) => widthOfText(letters, text) * size)
     const { places, scale } = placeWords(words.map(({ x }, index) => ({ x, width: widths[index] ?? 0 })), width, size * GAP)
     engraved.size = size * scale
-    setSize(engraved.size)
     words.forEach(({ text }, index) => {
       const x = places[index] ?? 0
       const half = ((widths[index] ?? 0) * scale) / 2
       engraved.words.push({ text, left: x - half, right: x + half })
       // The lower edge of a cut takes the light.
       context.fillStyle = 'white'
-      context.fillText(text, x, height / 2 + engraved.size * 0.045)
+      writeLabel(context, letters, engraved.size, text, x, height / 2 + engraved.size * 0.045, width)
       context.fillStyle = tokens['color.ink.print']
-      context.fillText(text, x, height / 2)
+      writeLabel(context, letters, engraved.size, text, x, height / 2, width)
     })
   }
   const texture = new CanvasTexture(canvas)

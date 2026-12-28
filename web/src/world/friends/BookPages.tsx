@@ -6,6 +6,7 @@ import { formats, say, t } from '../../texts/texts.ts'
 import { PAGE_Z } from '../depths.ts'
 import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
+import { widthOnPage } from '../pageLetters.ts'
 import { hideBelowRubber } from '../papers/rubberMask.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useArrivedFonts } from '../useArrivedFonts.ts'
@@ -73,7 +74,7 @@ const measureWith = (font: string) => {
     let width = widths.get(letter)
     if (width === undefined) {
       if (context) context.font = font
-      width = context?.measureText(letter).width ?? 8
+      width = context ? widthOnPage(context, letter) : 8
       widths.set(letter, width)
     }
     return width

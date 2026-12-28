@@ -3,6 +3,7 @@ import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../../design/fonts.ts'
 import { directionOf } from '../../books/textFit.ts'
+import { widthOfText, writeLabel, type Letters } from '../../letters.ts'
 import { fitName, NAME, placeLines } from './nameFit.ts'
 import type { TextSheet } from '../../objects/TextSheet.ts'
 import { placeGuests, type GuestPlace } from './guestPlaces.ts'
@@ -11,6 +12,8 @@ import { TAPE } from './paints.ts'
 import { CASES, type CaseColor } from './rowLooks.ts'
 
 const { cartridge } = colors
+const LABEL = tokens['font.label']
+const LABEL_LETTERS: Letters = { family: `"${LABEL}", ${isFontFamily(LABEL) ? fontFamilies[LABEL] : 'serif'}`, weight: 600 }
 /** The plain colors of the picture. A piece without words shows the middle of one of them. */
 export const SWATCHES = {
   ...cartridge.cases, you: cartridge.pale, new: cartridge.pale, sent: cartridge.pale, mailer: cartridge.mailer, paper: cartridge.label, grayPaper: cartridge.grayLabel, band: cartridge.band, noBand: cartridge.noBand,
@@ -219,11 +222,6 @@ export class SetPicture {
     this.markPaint({ x: x - REEL_MM / 2, y: y - REEL_MM / 2, width: REEL_MM, height: REEL_MM })
   }
 
-  private setFont(size: number) {
-    const family = tokens['font.label']
-    if (this.context) this.context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-  }
-
   private paint({ x, y, width, height }: { x: number; y: number; width: number; height: number }, ground: string, draw: (context: CanvasRenderingContext2D) => void) {
     const { context } = this
     if (!context) return
@@ -243,14 +241,11 @@ export class SetPicture {
 
   writeName(index: number, { text, isPencil, isGray, isLetter }: NameText) {
     this.paint(this.placeOfName(index), isLetter ? cartridge.wrap : isGray ? cartridge.grayLabel : cartridge.label, (context) => {
-      // Browsers round the widths of small letters, so the measure has a large size.
-      this.setFont(100)
-      const fitted = fitName(text, (part) => context.measureText(part).width / 100)
-      this.setFont(fitted.size)
+      const fitted = fitName(text, (part) => widthOfText(LABEL_LETTERS, part))
       context.direction = directionOf(text)
       context.fillStyle = isPencil ? cartridge.pencil : cartridge.ink
       const places = placeLines(fitted)
-      for (const [line, words] of fitted.lines.entries()) context.fillText(words, 0, (places[line] ?? 0) + fitted.size * 0.05)
+      for (const [line, words] of fitted.lines.entries()) writeLabel(context, LABEL_LETTERS, fitted.size, words, 0, (places[line] ?? 0) + fitted.size * 0.05, this.placeOfName(index).width)
     })
   }
 
@@ -258,12 +253,11 @@ export class SetPicture {
     const { width, height } = PLATE[name]
     const place = { x: name === 'friends' ? 0 : PLATE.friends.width + GAP, y: this.platesY, width, height }
     this.paint(place, TAPE.ground, (context) => {
-      this.setFont(height * 0.9)
-      const share = Math.min(1, (width - 3) / Math.max(1, context.measureText(text).width))
-      this.setFont(height * 0.9 * share)
+      const size = height * 0.9
+      const share = Math.min(1, (width - 3) / Math.max(1, widthOfText(LABEL_LETTERS, text) * size))
       context.direction = directionOf(text)
       context.fillStyle = TAPE.ink
-      context.fillText(text, 0, height * 0.04)
+      writeLabel(context, LABEL_LETTERS, size * share, text, 0, height * 0.04, width)
     })
     this.markPaint(place)
   }

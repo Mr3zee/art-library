@@ -47,7 +47,7 @@ export const books: ItemKind = {
   edge: {
     widest: 80,
     sizeOf: (book) => ({ width: book.thicknessMm, height: book.heightMm }),
-    plan: planSpine,
+    plan: (_, book) => planSpine(book),
     clear: clearSpine,
     paint: paintSpine,
     forget: () => {

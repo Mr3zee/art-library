@@ -3,6 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
 import { inkMiddle } from '../inkMiddle.ts'
+import { inkOfText, widthOfLabel, writeLabel, type Letters } from '../letters.ts'
 import { drawFibers } from './fibers.ts'
 import { placeInRows } from './placeInRows.ts'
 
@@ -176,18 +177,15 @@ const familyOf = (font: PaperText['font']) => {
   const family = tokens[font]
   return `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
 }
-const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number, weight: PaperText['weight'] = 600) => {
-  context.font = `${String(weight)} ${String(size)}px ${familyOf(font)}`
-}
+const lettersOf = (font: PaperText['font'], weight: PaperText['weight'] = 600): Letters => ({ family: familyOf(font), weight, isThickened: font === 'font.typewriter' && weight > 400 })
+const measureWith = (letters: Letters, size: number) => (words: string) => widthOfLabel(letters, size, words)
 
 /** The size of a paper that is as small as its text allows, but not wider than `width`. */
 export function fitPaper({ text, width, size, font, weight, lines, head = 0, below }: Omit<PaperText, 'height'>): { width: number; height: number } {
-  const context = document.createElement('canvas').getContext('2d')
+  const letters = lettersOf(font, weight)
   let [widest, height] = [0, head + size * SIDES]
   for (const part of [{ text, size, lines }, ...(below ? [below] : [])]) {
-    if (!context) break
-    setFont(context, font, part.size, weight)
-    const measure = (words: string) => context.measureText(words).width
+    const measure = measureWith(letters, part.size)
     const shown = breakLines(part.text, width - size * SIDES * 2, part.lines, measure)
     widest = Math.max(widest, ...shown.map(measure))
     height += shown.length * part.size * LINE
@@ -201,15 +199,13 @@ export function fitPaper({ text, width, size, font, weight, lines, head = 0, bel
  * @param least the width for a short text. @param most the widest paper
  */
 export function widthFor({ text, size, font, weight }: Pick<PaperText, 'text' | 'size' | 'font' | 'weight'>, least: number, most: number): number {
-  const context = document.createElement('canvas').getContext('2d')
-  if (!context) return least
-  setFont(context, font, size, weight)
-  return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
+  return Math.min(most, Math.max(least, widthOfLabel(lettersOf(font, weight), size, text) * SMALLER + size * SIDES + 0.5))
 }
 
 /** A tape is hardly higher than its letters, so the line moves until no letter passes an edge. */
-function onTape(context: CanvasRenderingContext2D, line: string, y: number, height: number): number {
-  const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = context.measureText(line)
+function onTape(line: string, letters: Letters, size: number, y: number, height: number): number {
+  const { up, down } = inkOfText(letters, line, 'middle')
+  const [above, below] = [up * size, down * size]
   const free = Math.max(0, (height - above - below) / 2)
   const least = Math.min(TAPE_EDGE, free)
   return Math.max(above + least, Math.min(height - below - least, y))
@@ -244,12 +240,11 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.direction = directionOf(text)
-  const measure = (part: string) => context.measureText(part).width
+  const letters = lettersOf(font, weight)
   const room = width - size * (below ? 2 * SIDES : SIDES)
   const small: string[] = []
   if (below) {
-    setFont(context, font, below.size, weight)
-    small.push(...breakLines(below.text, room, below.lines, measure))
+    small.push(...breakLines(below.text, room, below.lines, measureWith(letters, below.size)))
   }
   // The lines stay off the colored line of the edge.
   const rim = edge ? EDGE.inset + EDGE.width : 0
@@ -258,23 +253,21 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
   let used = size
   let shown: string[] = []
   for (; used > size * 0.66; used *= 0.94) {
-    setFont(context, font, used, weight)
-    shown = breakLines(text, room, lines, measure)
+    shown = breakLines(text, room, lines, measureWith(letters, used))
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
   const [only = ''] = shown
   if (isInkCentered && shown.length === 1) {
     const ink = inkMiddle(only, String(weight ?? 600), familyOf(font))
     context.textBaseline = 'alphabetic'
-    context.fillText(only, width / 2 - ink.x * used, height / 2 - ink.y * used)
+    writeLabel(context, letters, used, only, width / 2 - ink.x * used, height / 2 - ink.y * used, width)
   } else shown.forEach((line, index) => {
-    const y = head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05
-    context.fillText(line, width / 2, tape && lines === 1 ? onTape(context, line, y, height) : y)
+    const middle = head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05
+    writeLabel(context, letters, used, line, width / 2, tape && lines === 1 ? onTape(line, letters, used, middle, height) : middle, width)
   })
   if (!below) return
   context.fillStyle = tokens['color.night-ink.pencil']
-  setFont(context, font, below.size, weight)
   small.forEach((line, index) => {
-    context.fillText(line, width / 2, head + free + (index + 0.55) * below.size * LINE)
+    writeLabel(context, letters, below.size, line, width / 2, head + free + (index + 0.55) * below.size * LINE, width)
   })
 }

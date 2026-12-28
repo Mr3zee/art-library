@@ -5,6 +5,7 @@ import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { ribbonColor } from '../books/bookStyle.ts'
 import { ratingText } from '../books/text.ts'
+import { widthOfText, writeLabel, type Letters } from '../letters.ts'
 import { FRAME, PICTURE, PRINT_LENGTH } from './film35.ts'
 import { filmStatus } from './filmText.ts'
 
@@ -28,7 +29,8 @@ const NUMBER = 0.46
 /** The dye of the head is at least so bright, because all its letters are dark. Pale letters have the tone of the dye by night (P-219). */
 const LEAST_BRIGHT = 0.62
 
-const familyOf = (name: string) => (isFontFamily(name) ? `"${name}", ${fontFamilies[name]}` : name)
+const FONT = tokens['font.spine.condensed']
+const CONDENSED: Letters = { family: isFontFamily(FONT) ? `"${FONT}", ${fontFamilies[FONT]}` : FONT, weight: 600 }
 
 /** The words on the leader: the status of the film. A film on the trolley has none, and its leader has no dye. */
 const keyOf = (film: BookView) => JSON.stringify([filmStatus(film), film.ribbon?.color ?? film.ribbon?.status ?? null, film.shelfRating?.quarters ?? null])
@@ -85,17 +87,14 @@ function paintHead(context: CanvasRenderingContext2D, film: BookView): number {
   const bright = 0.3 * ground.r + 0.59 * ground.g + 0.11 * ground.b
   ground.lerp(new Color(1, 1, 1), Math.max(0, (LEAST_BRIGHT - bright) / (1 - bright))).convertSRGBToLinear()
   const words = [filmStatus(film), film.shelfRating && ratingText(film.shelfRating)].filter(Boolean).join('  ·  ')
-  const font = (size: number) => { context.font = `600 ${String(size)}px ${familyOf(tokens['font.spine.condensed'])}` }
-  font(LETTERS)
-  const wide = context.measureText(words).width
+  const wide = widthOfText(CONDENSED, words) * LETTERS
   const frames = Math.min(HEAD_FRAMES.most, Math.max(HEAD_FRAMES.least, Math.ceil((wide + 2 * MARGIN) / FRAME)))
   context.fillStyle = `#${ground.getHexString()}`
   context.fillRect(0, 0, frames * FRAME, 1)
   if (words) {
     context.fillStyle = colors.band.darkInk
     const share = Math.min(1, (frames * FRAME - 2 * MARGIN) / wide)
-    font(LETTERS * share)
-    context.fillText(words, MARGIN, 0.5 + LETTERS * share * 0.36)
+    writeLabel(context, CONDENSED, LETTERS * share, words, MARGIN, 0.5 + LETTERS * share * 0.36, frames * FRAME - 2 * MARGIN)
   }
   return frames
 }
@@ -132,9 +131,8 @@ function paintNumber(context: CanvasRenderingContext2D, frame: number, number: n
       context.arc(0, 0, radius, 0, Math.PI * 2)
     }
     context.stroke()
-    context.font = `600 ${String(NUMBER)}px ${familyOf(tokens['font.spine.condensed'])}`
     context.textAlign = 'center'
-    context.fillText(String(number), 0, NUMBER * 0.36)
+    writeLabel(context, CONDENSED, NUMBER, String(number), 0, NUMBER * 0.36, FRAME)
   })
 }
 

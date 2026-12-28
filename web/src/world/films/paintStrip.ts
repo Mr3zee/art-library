@@ -4,6 +4,7 @@ import colors from '../../design/films.colors.json' with { type: 'json' }
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import { graphemes } from '../../texts/Formats.ts'
 import { inkMiddle } from '../inkMiddle.ts'
+import { widthOfText, writeText } from '../letters.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { familyOf } from './paintBand.ts'
 import type { StripPrint, StripSeason } from './stripPunch.ts'
@@ -205,26 +206,19 @@ interface Written { x: number; y: number; size: number; least: number; width: nu
 
 /** Writes a line around its middle. A long one gets smaller, and then it ends with an ellipsis. */
 export function writeFit(context: CanvasRenderingContext2D, text: string, family: string, { x, y, size, least, width, weight = 400, align = 'center' }: Written) {
-  const measure = (value: string, px: number) => {
-    context.font = `${String(weight)} ${String(px)}px ${family}`
-    return context.measureText(value).width
-  }
-  // The canvas rounds the letters of a small font, so the measure uses a large one.
-  const wide = measure(text, 100) / 100
+  const letters = { family, weight }
+  const wide = widthOfText(letters, text)
   const fit = Math.max(least, Math.min(size, width / Math.max(wide, 0.01)))
   let shown = text
   if (wide * fit > width + 0.05) {
-    const letters = graphemes(text)
-    while (letters.length > 1 && (measure(`${letters.join('')}…`, 100) / 100) * fit > width) letters.pop()
-    shown = `${letters.join('').trimEnd()}…`
+    const signs = graphemes(text)
+    while (signs.length > 1 && widthOfText(letters, `${signs.join('')}…`) * fit > width) signs.pop()
+    shown = `${signs.join('').trimEnd()}…`
   }
   context.save()
-  context.translate(x, y)
-  context.scale(fit / 100, fit / 100)
-  measure(shown, 100)
   context.textAlign = align
   context.textBaseline = 'alphabetic'
-  context.fillText(shown, 0, 32)
+  writeText(context, letters, fit, shown, x, y + 0.32 * fit)
   context.restore()
 }
 
@@ -261,9 +255,7 @@ export function paintRating(context: CanvasRenderingContext2D, rating: RatingVie
   const ink = inkMiddle(text, '600', family)
   context.textAlign = 'center'
   context.textBaseline = 'alphabetic'
-  context.scale(size / 100, size / 100)
-  context.font = `600 100px ${family}`
-  context.fillText(text, -ink.x * 100, -ink.y * 100)
+  writeText(context, { family, weight: 600 }, size, text, -ink.x * size, -ink.y * size)
   context.restore()
 }
 

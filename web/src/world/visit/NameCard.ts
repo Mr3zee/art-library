@@ -2,6 +2,7 @@ import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
+import { widthOfText, writeLabel, type Letters } from '../letters.ts'
 import { drawFibers } from '../objects/fibers.ts'
 import { planTent, TENT, type TentPlan } from './fitText.ts'
 import { buildTent, pictureHeightOf } from './tentForm.ts'
@@ -13,7 +14,8 @@ const SHARPNESS = 2.5
 const BLANK_MM = 3.4
 
 const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-const TYPED = fontOf(tokens['font.typewriter'])
+const TYPED: Letters = { family: fontOf(tokens['font.typewriter']), weight: 400 }
+const PENCIL: Letters = { family: fontOf(tokens['font.handwriting']), weight: 600 }
 
 /**
  * The card on the bookcase that says whose room it is: the name and the complete address (T-101). It is a folded card, as the one with the words
@@ -33,9 +35,7 @@ export class NameCard implements RoomExtra {
   /** @param isLoading the card has a line for the number of the loaded books */
   constructor(engine: Engine, name: string, address: string, isLoading: boolean) {
     this.engine = engine
-    const context = document.createElement('canvas').getContext('2d')
-    if (context) context.font = `100px ${TYPED}`
-    this.plan = planTent(name, address, isLoading, (text) => (context?.measureText(text).width ?? 0) / 100)
+    this.plan = planTent(name, address, isLoading, (text) => widthOfText(TYPED, text))
     const { room, materials } = engine
     const { width, height } = this.plan
     this.paper = new Mesh(buildTent(width, height, { rect: [0, 0, 1, 1], length: pictureHeightOf(height) }), materials.nameCard)
@@ -74,13 +74,11 @@ export class NameCard implements RoomExtra {
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     for (const { lines, size, y } of [plan.name, plan.address]) {
-      context.font = `${String(size)}px ${TYPED}`
-      for (const [index, line] of lines.entries()) context.fillText(line, width / 2, fold + y + index * size * TENT.line)
+      for (const [index, line] of lines.entries()) writeLabel(context, TYPED, size, line, width / 2, fold + y + index * size * TENT.line, width)
     }
     if (this.status && plan.statusY !== null) {
       context.fillStyle = tokens['color.night-ink.pencil']
-      context.font = `600 ${String(TENT.status)}px ${fontOf(tokens['font.handwriting'])}`
-      context.fillText(this.status, width / 2, fold + plan.statusY)
+      writeLabel(context, PENCIL, TENT.status, this.status, width / 2, fold + plan.statusY, width)
     }
 
     this.texture?.dispose()

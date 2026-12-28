@@ -2,7 +2,7 @@ import type { BookView } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
 import { paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { directionOf } from '../books/textFit.ts'
-import { bandColors, CAPITALS, familyOf, fitTitle, FONT_PX, LEAST_MM, setFont, STICKER_CORNER_MM, STICKER_MM, write, type BandTitle } from './paintBand.ts'
+import { bandColors, CAPITALS, familyOf, fitTitle, LEAST_MM, STICKER_CORNER_MM, STICKER_MM, widthOf, write, type BandTitle } from './paintBand.ts'
 import { PANEL, panelSize, PICTURE, pictureOf } from './travelCaseForm.ts'
 import { toCapitals } from '../../texts/Formats.ts'
 
@@ -76,7 +76,7 @@ function linesBelow(series: BookView, middle: number, width: number, bottom: num
   }
 }
 
-function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
+function planOf(series: BookView): CasePlan {
   const before = known.get(series)
   if (before) return before
   const { width, height } = panelSize(series.thicknessMm)
@@ -89,18 +89,18 @@ function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
     const { middle } = place
     const below = linesBelow(series, middle, place.width, bottom - 6)
     const space = below.count.y - ROW_MM / 2 - 4 - (AIR_MM + 6)
-    const title = fitTitle(context, series.title, { length: place.width, height: space, largest: 30, lines: 3, isLarge: true })
+    const title = fitTitle(series.title, { length: place.width, height: space, largest: 30, lines: 3, isLarge: true })
     plan = { title: { ...title, x: middle, y: AIR_MM + 6 + space / 2, angle: 0 }, ...below }
   } else {
     const below = linesBelow(series, width / 2, inner, bottom)
     const top = picture.top + picture.height + (picture.top > 0 ? BELOW_MM.apart : BELOW_MM.joined)
     const space = below.count.y - ROW_MM / 2 - 3 - top
     if (width >= PICTURE.narrow.below) {
-      const title = fitTitle(context, series.title, { length: inner, height: space, largest: 20, lines: 3, isLarge: true })
+      const title = fitTitle(series.title, { length: inner, height: space, largest: 20, lines: 3, isLarge: true })
       plan = { title: { ...title, x: width / 2, y: top + space / 2, angle: 0 }, ...below }
     } else {
       // The letters stay off the frame at both sides.
-      const title = fitTitle(context, toCapitals(series.title), { length: space - TURNED_MM, height: width - 2 * (PANEL.frame + 0.9), largest: 17, lines: 3 })
+      const title = fitTitle(toCapitals(series.title), { length: space - TURNED_MM, height: width - 2 * (PANEL.frame + 0.9), largest: 17, lines: 3 })
       plan = { title: { ...title, x: width / 2, y: top + TURNED_MM, angle: Math.PI / 2 }, ...below }
     }
   }
@@ -109,9 +109,9 @@ function planOf(context: CanvasRenderingContext2D, series: BookView): CasePlan {
 }
 
 /** @returns `false` when the lines of this series are known */
-export function planCase(context: CanvasRenderingContext2D, series: BookView): boolean {
+export function planCase(series: BookView): boolean {
   if (known.has(series)) return false
-  planOf(context, series)
+  planOf(series)
   return true
 }
 
@@ -124,11 +124,9 @@ export function forgetCases() {
 function writeLine(context: CanvasRenderingContext2D, text: string, { x, y, width }: { x: number; y: number; width: number }) {
   if (!text) return
   const usual = familyOf('font.spine.geometric')
-  setFont(context, usual, text)
-  const isWide = (context.measureText(text).width / FONT_PX) * LEAST_MM <= width
+  const isWide = widthOf(usual, text) * LEAST_MM <= width
   const font = isWide ? usual : familyOf('font.spine.condensed')
-  setFont(context, font, text)
-  const narrow = Math.min(1, width / ((context.measureText(text).width / FONT_PX) * LEAST_MM))
+  const narrow = Math.min(1, width / (widthOf(font, text) * LEAST_MM))
   // Too long for this case: the number alone says the same.
   const [shown, wide] = narrow < NARROWEST ? [/\p{N}+/u.exec(text)?.[0] ?? text, 1] : [text, narrow]
   write(context, font, shown, [LEAST_MM * wide, LEAST_MM], x, y, 0, 'center')
@@ -182,7 +180,7 @@ function paintDiamond(context: CanvasRenderingContext2D, x: number, y: number, r
 /** Draws the texts on the front of a travel case. The paper and the poster come from the shader. */
 export function paintCase(context: CanvasRenderingContext2D, series: BookView) {
   const { width, height } = panelSize(series.thicknessMm)
-  const { title, count, dots, year, rating } = planOf(context, series)
+  const { title, count, dots, year, rating } = planOf(series)
   context.beginPath()
   context.rect(0, 0, width, height)
   context.clip()

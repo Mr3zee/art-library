@@ -128,7 +128,7 @@ export const films: ItemKind = {
   edge: {
     widest: 40,
     sizeOf: edgeSize,
-    plan: (context, film) => (film.case ? planCase : planBand)(context, film),
+    plan: (_, film) => (film.case ? planCase : planBand)(film),
     clear: clearSpine,
     paint: (context, film) => { (film.case ? paintCase : paintBand)(context, film) },
     forget: () => {

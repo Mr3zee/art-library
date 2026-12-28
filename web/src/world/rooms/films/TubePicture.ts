@@ -3,12 +3,15 @@ import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../../design/fonts.ts'
 import { directionOf } from '../../books/textFit.ts'
+import { widthOfText, writeLabel, type Letters } from '../../letters.ts'
 import { hash } from '../../../design/noise.ts'
 import { LAMP_CORNER } from './friendsSetForms.ts'
 import { GLASS } from './friendsSetPlan.ts'
 import type { TubeFrame } from './tube.ts'
 
 const { tube } = colors
+const LABEL = tokens['font.label']
+const LABEL_LETTERS: Letters = { family: `"${LABEL}", ${isFontFamily(LABEL) ? fontFamilies[LABEL] : 'serif'}`, weight: 600 }
 /** Pixels for one millimeter. The picture of a tube is soft, and its words are large. */
 const DENSITY = 5
 /** The glass is bulged, and its frame covers its edge. The words keep away from it. */
@@ -108,7 +111,7 @@ export class TubePicture {
     context.restore()
     this.scan(context)
     if (!reason) return
-    const lines = this.fit(context, reason)
+    const lines = this.fit(reason)
     const high = lines.words.length * lines.size * LINE_HEIGHT + 5
     context.fillStyle = tube.band
     context.fillRect(0, height / 2 - high / 2, width, high)
@@ -120,15 +123,9 @@ export class TubePicture {
     for (let y = 0; y < GLASS.height; y += 2 * SCAN_MM) context.fillRect(0, y, GLASS.width, SCAN_MM)
   }
 
-  private setFont(context: CanvasRenderingContext2D, size: number) {
-    const family = tokens['font.label']
-    context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-  }
-
   /** The largest size with which the words fit. A long text gets more lines before its letters get small. A word that is too long alone makes all of them smaller. */
-  private fit(context: CanvasRenderingContext2D, text: string, most: number = GLASS.height): { size: number; words: string[] } {
-    this.setFont(context, 100)
-    const widthOf = (part: string) => context.measureText(part).width / 100
+  private fit(text: string, most: number = GLASS.height): { size: number; words: string[] } {
+    const widthOf = (part: string) => widthOfText(LABEL_LETTERS, part)
     let words = [text]
     for (const { lines, least } of WORDS.fits) {
       for (let size: number = WORDS.size; size >= least; size -= 0.2) {
@@ -146,13 +143,12 @@ export class TubePicture {
 
   /** @param most the height that is free for the words */
   private write(context: CanvasRenderingContext2D, text: string, middle: number, color: string, most?: number) {
-    const { size, words } = this.fit(context, text, most)
-    this.setFont(context, size)
+    const { size, words } = this.fit(text, most)
     context.fillStyle = color
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     context.direction = directionOf(text)
-    for (const [line, part] of words.entries()) context.fillText(part, GLASS.width / 2, middle + (line - (words.length - 1) / 2) * size * LINE_HEIGHT)
+    for (const [line, part] of words.entries()) writeLabel(context, LABEL_LETTERS, size, part, GLASS.width / 2, middle + (line - (words.length - 1) / 2) * size * LINE_HEIGHT, GLASS.width)
   }
 
   dispose() {

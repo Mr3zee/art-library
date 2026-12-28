@@ -267,12 +267,10 @@ function createProbe(engine: Engine) {
     },
     /** The texts that don't fit on their spines. */
     findWideTexts(): string[] {
-      const context = document.createElement('canvas').getContext('2d')
-      if (!context) return []
       return engine.field.visible.flatMap(({ place: { book } }) => {
         const layout = layOutSpine(book, tokens)
         const [length, breadth] = layout.isHorizontal ? [book.thicknessMm, book.heightMm] : [book.heightMm, book.thicknessMm]
-        return placeLines(context, book, layout)
+        return placeLines(book, layout)
           .filter(({ align, x, y, width, size }) => {
             const start = align === 'left' ? x : align === 'right' ? x - width : x - width / 2
             const middle = layout.isHorizontal ? y : y + breadth / 2

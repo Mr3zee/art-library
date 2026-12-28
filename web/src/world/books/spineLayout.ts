@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.ts'
 import type { TokenName, Tokens } from '../../design/schema.ts'
+import { widthOfText, type Letters } from '../letters.ts'
 import { surnames } from './text.ts'
 import { toCapitals } from '../../texts/Formats.ts'
 
@@ -31,7 +32,7 @@ const STICKER_MM = 18.5
 /** The space between the last letter and the sticker. */
 const BEFORE_STICKER_MM = 5
 const GAP_MM = 7
-/** A browser can round the width of each letter to a pixel, so small text is wider than measured. */
+/** The text needs a little less than its space. */
 const FIT = 0.93
 const LETTER_SPACING = 0.03
 const ORNAMENT_MM: Record<string, number> = {
@@ -111,8 +112,6 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   }
 }
 
-let context: CanvasRenderingContext2D | null = null
-
 /** The width of each measured text. A scroll through a large library asks for the same words again and again. */
 const widths = new Map<string, number>()
 const MAX_WIDTHS = 20_000
@@ -122,15 +121,15 @@ export function forgetWidths() {
   widths.clear()
 }
 
+/** The letters of the title and of the author. Capitals have more space between them. */
+export const lettersOf = ({ font, isUppercase }: Pick<SpineLayout, 'font' | 'isUppercase'>): Letters => ({ family: `"${font}", ${fontFamilies[font]}`, weight: 600, spacing: isUppercase ? LETTER_SPACING : 0 })
+
 /** Returns the width of a text in em. */
-function measure(text: string, font: FontFamily, isSpaced: boolean): number {
+function measure(text: string, font: FontFamily, isUppercase: boolean): number {
   const key = `${font}|${text}`
   const known = widths.get(key)
   if (known !== undefined) return known
-  context ??= document.createElement('canvas').getContext('2d')
-  if (!context) return text.length * 0.5
-  context.font = `600 100px "${font}", ${fontFamilies[font]}`
-  const width = context.measureText(text).width / 100 + (isSpaced ? text.length * LETTER_SPACING : 0)
+  const width = widthOfText(lettersOf({ font, isUppercase }), text)
   if (widths.size >= MAX_WIDTHS) widths.clear()
   widths.set(key, width)
   return width

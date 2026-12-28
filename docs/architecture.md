@@ -1687,9 +1687,11 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
   - A frame of a motion draws only texts that come into the view, for about 5 ms. The boards next to the view get their texts at rest
     (`LinesAhead`), without a new frame.
-  - The letters of the spines have a font size of 8 px, and the canvas scales them (`fontSizeOf` in `paintSpine.ts`). Chromium builds a
-    variable font again for each new size, and that needs up to 4 ms for one word on a fast computer. A text with an emoji keeps its own
-    size, and so do all texts in a browser where a scaled text has another width, such as Firefox.
+  - Each painted text goes through `world/letters.ts`: the layout measures the letters with a font size of 100 px. For books, cans, and cases,
+    the canvas also draws them with this size and scales them (`writeText`). Labels and signs keep a font of their real size (`writeLabel`): the browser makes
+    the typewriter letters bold itself, and at 100 px their strokes would be thinner. Some browsers round the width of each small letter to a whole pixel, so a title had other lines on another system. Chromium also builds a
+    variable font again for each new size, and that needs up to 4 ms for one word on a fast computer. `letters.test.ts` finds a file that measures alone.
+    Only the words that the browser sets on a page keep their real size: the layout of the address book and `inkPainter.ts` must count as the page does.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
