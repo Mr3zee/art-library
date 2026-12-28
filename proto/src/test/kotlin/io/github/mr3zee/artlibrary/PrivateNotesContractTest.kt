@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * No message that a friend, a visitor, another instance, or an administrator can get has a place for what only the owner sees: the private notes, the
- * crate, the labels of removed shelves, the cut statuses, and the order by hand.
+ * crate, the labels of removed shelves, the cut statuses, the order by hand, and the deliveries.
  */
 class PrivateNotesContractTest {
     private val files = FileDescriptorSet.parseFrom(File(System.getProperty("contract.descriptor")).readBytes()).fileList
@@ -23,7 +23,7 @@ class PrivateNotesContractTest {
         for (file in files) for (message in file.messageTypeList) add(".${file.`package`}", message)
     }
 
-    private val ownerOnly = Regex("private|note|crate|crossed|old_shel|cut_status|hand_item", RegexOption.IGNORE_CASE)
+    private val ownerOnly = Regex("private|note|crate|crossed|old_shel|cut_status|hand_item|deliver", RegexOption.IGNORE_CASE)
 
     /** Returns the paths to the fields with a name like [wanted], also in the messages inside of [names]. */
     private fun privateFields(names: Collection<String>, wanted: Regex = ownerOnly): List<String> {
@@ -67,8 +67,9 @@ class PrivateNotesContractTest {
     /** Without this, a wrong walk finds nothing and the test above passes. */
     @Test
     fun findsTheFieldInTheMessagesOfTheOwner() {
-        for ((name, message) in mapOf("GetLibraryResponse" to "GetLibraryResponse", "SetItemHiddenResponse" to "LibraryChange")) {
-            val fields = listOf("Item.private_notes", "SeasonProgress.private_notes", "Item.crossed_out", "Place.crate", "Shelf.hand_item_ids", "$message.crate", "$message.old_shelves", "$message.cut_statuses").map { ".artlibrary.library.v1.$it" }
+        val inChange = listOf("LibraryChange.delivery_order", "DeliveryOrder.delivery_ids")
+        for ((name, message, others) in listOf(Triple("GetLibraryResponse", "GetLibraryResponse", emptyList()), Triple("SetItemHiddenResponse", "LibraryChange", inChange))) {
+            val fields = (others + listOf("Item.private_notes", "SeasonProgress.private_notes", "Item.crossed_out", "Place.crate", "Shelf.hand_item_ids", "$message.crate", "$message.old_shelves", "$message.cut_statuses", "$message.deliveries")).map { ".artlibrary.library.v1.$it" }
             assertEquals(fields.sorted(), privateFields(listOf(".artlibrary.library.v1.$name")).sorted(), name)
         }
     }

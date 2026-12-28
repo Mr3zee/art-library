@@ -139,12 +139,13 @@ class TwoInstancesTest {
                 browser.signIn("ann")
                 browser.checkCrossedOutLines(kim, friend, library)
                 browser.checkWaysBack(kim, friend, library)
+                browser.checkDelivery(kim, friend, library)
                 browser.checkCrate(kim, friend, library)
             }
             assertFalse(own.storedData().values.flatten().any { LINE_MARKER in it })
-            assertFalse(own.storedData().values.flatten().any { CRATE_MARKER in it || KEPT_MARKER in it })
+            assertFalse(own.storedData().values.flatten().any { CRATE_MARKER in it || KEPT_MARKER in it || DELIVERY_MARKER in it })
         }
-        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER, "crossed-out line" to LINE_MARKER, "review" to CRATE_MARKER, "names of removed shelves and statuses" to KEPT_MARKER)).joinToString("\n"))
+        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER, "crossed-out line" to LINE_MARKER, "review" to CRATE_MARKER, "names of removed shelves and statuses" to KEPT_MARKER, "line of a delivery" to DELIVERY_MARKER)).joinToString("\n"))
         assertContains(recorder.exported("traces"), "SetPrivateNotes")
         assertContains(recorder.exported("traces"), "ReadSharedLibrary")
     }
