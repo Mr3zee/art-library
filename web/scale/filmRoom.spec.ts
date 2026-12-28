@@ -226,6 +226,20 @@ test('no paper of a picture with texts paints over the end of the tape beside it
 test('a new size of the window moves only the camera of the film room', { tag: NIGHTLY }, async ({ page }) => {
   await openFilms(page)
   await restTexts(page)
+  // The graphics card gets a part when the camera sees it for the first time. The projector is outside of the view, and the camera can pass it on
+  // its way to a new size. So one picture without that rule sends all parts before.
+  await page.evaluate(() => {
+    const { engine } = window.room
+    if (!engine.stage) throw new Error('The room has no stage.')
+    const culled: { frustumCulled: boolean }[] = []
+    engine.stage.traverse((object) => {
+      if (!object.frustumCulled) return
+      object.frustumCulled = false
+      culled.push(object)
+    })
+    engine.takePicture()
+    for (const object of culled) object.frustumCulled = true
+  })
   const before = await page.evaluate(() => ({ ...window.room.stats }))
   for (const [width, height] of [[1440, 900], [1920, 1080], [820, 600], [390, 844], [1150, 650]] as const) {
     await page.setViewportSize({ width, height })
