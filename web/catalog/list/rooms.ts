@@ -35,7 +35,7 @@ export const ROOM_FIGURES: readonly WorldElement[] = [
     ],
     motions: [
       { name: 'The walk to the figures', how: 'Press the sign "Rooms".', before: atDesk, play: (page) => press(page, 'rooms-sign'), parts: ['objects.desk', ...FIGURES, 'extras.rooms.sign'], papers: ['.reader-card'], atNight: true },
-      { name: 'The slip "Not open yet" falls off', how: 'Press the figure of the film room.', url: ONLY_BOOKS, before: atFigures, play: (page) => press(page, 'rooms-films') },
+      { name: 'The slip "Not open yet" falls off', how: 'Press the figure of the film room.', url: ONLY_BOOKS, before: atFigures, play: (page) => press(page, 'rooms-films'), parts: ['objects.desk.furniture', ...FIGURES, 'extras.rooms.shutter'] },
     ],
   },
   {

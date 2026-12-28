@@ -52,6 +52,23 @@ class WingsStore(private val api: WingsApi, private val onNewWing: (Wing) -> Uni
         }
     }
 
+    /**
+     * Gets the rooms that the reader opened on another device. The reader didn't ask for it here, so the state doesn't show the load, and a failure changes
+     * nothing.
+     */
+    internal suspend fun catchUp() {
+        turn.withLock {
+            if (state.value.loading != Loading.Done) return
+            val session = session
+            try {
+                val wings = api.getWings()
+                if (session == this.session) store(wings, known = state.value.wings)
+            } catch (_: GatewayException) {
+                // The next look at the app asks again.
+            }
+        }
+    }
+
     /** As [load], but returns the wings, or throws the failure. Returns `null` when the session ended during the call. */
     internal suspend fun loaded(): Wings? = turn.withLock {
         state.value.wings?.takeIf { state.value.loading == Loading.Done } ?: fetch { getWings() }

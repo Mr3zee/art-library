@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { chooseShelf, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, setRow, stopsOnLift, turned, turnedTimes, wheeled, word, type Point } from '../drives.ts'
+import { chooseShelf, drag, failing, filled, fromElsewhere, giveAway, glide, hangWaySign, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, stopsOnLift, takeWaySign, turned, turnedTimes, type Point, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, Step, WorldElement } from '../types.ts'
@@ -269,8 +269,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign.signs.0.board', 'objects.waySign.signs.0.shade'], ground: 'wall',
     states: [{ name: 'On the wall', fit: ['objects.waySign.signs.0.face'] }, { name: 'On the column', ground: 'column', parts: ['objects.waySign.group.children.1', 'objects.waySign.papers'] }],
     motions: [{ name: 'Turns over with a reason', how: 'Press the sign while the floor of the crate is open.', url: '/?crate=4', parts: ['objects.waySign.hangers'], fit: ['objects.waySign.signs.0.face'], before: pressed('crate-ring'), ground: 'air', play: (page) => press(page, 'way-right') },
-      { name: 'Comes down on its wires', how: 'The reader gets a second room. The front desk can\'t open one yet.', parts: ['objects.waySign.hangers'], before: setRow('books'), ground: 'air', play: setRow('books', 'films') },
-      { name: 'Goes up on its wires', how: 'The room at this side changes. The front desk can\'t change it yet.', parts: ['objects.waySign.hangers'], ground: 'air', play: setRow('books') }],
+      { name: 'Comes down on its wires', how: 'Open the film room at the front desk. The sign comes when the shutter of the room is up again.', parts: ['objects.waySign.hangers'], before: takeWaySign, ground: 'air', play: hangWaySign }],
   },
   {
     ...NO_WORDS, id: 'books-crate', name: 'Wooden crate on the floor', room: 'books', zone: 'Floor', files: ['world/objects/CrateObject.ts', 'world/objects/trapdoor.ts', 'world/objects/crateForm.ts'], url: '/', parts: ['objects.crate'], ground: 'floor',

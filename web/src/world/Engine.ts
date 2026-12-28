@@ -13,6 +13,7 @@ import { ShelfRack, WheelRack, type Rack } from './books/racks.ts'
 import { isWhole, nextTurn, type WheelWay } from './objects/wheelPlan.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig, LENS } from './CameraRig.ts'
+import { WallChange } from './WallChange.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { isMovingWithKeyboard } from './keyboard.ts'
@@ -57,6 +58,7 @@ const DIM_LESS_AT_NIGHT = 0.35
 export interface RoomCover {
   /** It is completely down, so nobody sees the room. */
   readonly isShut: boolean
+  readonly isMoving: boolean
   /**
    * @param change runs while the room is hidden. The shutter stays down until its end.
    * @param onUp runs when the reader sees the room again
@@ -64,6 +66,20 @@ export interface RoomCover {
    */
   hide: (change: () => void | Promise<void>, onUp: () => void, look: { room: string; night: number }) => void
 }
+
+/** What the app knows about a change of the rooms, and what it wants to hear. */
+export interface RowWatch {
+  /** The walls have the new ways. */
+  onChange: () => void
+  /** The shutter comes down in front of the room, and with `false` it is up again. */
+  onCover: (isCovered: boolean) => void
+  /** Nothing of the app is open or in the hand of the reader, so the shutter can come down in the library. */
+  isFree: () => boolean
+  /** Something hides the complete room, for example the shutter of the first picture. */
+  isHidden: () => boolean
+}
+
+const NO_WATCH: RowWatch = { onChange: () => undefined, onCover: () => undefined, isFree: () => true, isHidden: () => false }
 
 /** A 3D thing of a feature that isn't in the room from the start. */
 export interface RoomExtra {
@@ -159,7 +175,6 @@ export class Engine {
   readonly extras = new Map<string, RoomExtra>()
   /** Hides the room behind the desk while its walls change. Without a choice of rooms, nothing changes them there. */
   cover: RoomCover | null = null
-  private onWalls: () => void = () => undefined
   /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
   private guest = { isFriend: false, number: 0 }
   /** Where the reader was in the own room before the visit. */
@@ -181,6 +196,10 @@ export class Engine {
   private deskPlan: DeskPlan | null = null
   private framing: Framing | null = null
   private deskView: DeskView = 'library'
+  /** New walls that aren't complete yet. */
+  private wallChange: WallChange | null = null
+  private rowWatch: RowWatch = NO_WATCH
+  private isWaitingForShutter = false
   /** From 0 to 1 when the reader has no room. */
   private readonly noRoom = new Spring(0, 0.001, tokens['motion.camera'])
   private readonly focusLine: Mesh
@@ -525,7 +544,7 @@ export class Engine {
       return false
     }
     this.field.isHeld = (area) => this.travels[area].isWaiting
-    this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !(this.absence.isAtRest || this.isLeaving)
+    this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !!this.cover?.isMoving || (this.isWaitingForShutter && this.desk.edge !== null) || !(this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.applyScroll(area)
   }
 
@@ -1073,6 +1092,17 @@ export class Engine {
     }
   }
 
+  /** Compiles the shaders of a thing that comes after the start of the room. Otherwise its first motion would wait for them. */
+  async prepareShaders(object: Object3D) {
+    while (this.isPreparing || !this.stage) {
+      if (this.isDisposed) return
+      await nextFrame()
+    }
+    const compiler = new PatientCompiler(this.renderer)
+    compiler.add(object, this.rig.camera, { scene: this.stage })
+    await compiler.finish(() => undefined)
+  }
+
   /** Nothing is in front of the room, no change waits, and the floor below the crate is shut, so another room can come. */
   get canLeaveRoom(): boolean {
     return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && (this.areShelvesHome || this.areShelvesAway)
@@ -1128,39 +1158,99 @@ export class Engine {
   /**
    * The signs of the new ways come down from above the view, and the other ones go up. Before the first picture, they hang at their places.
    *
+   * The walls never change in the view of the reader (P-285, P-294): the shutter of the room comes down first. In the library, it waits until the room is at
+   * rest and nothing is open or in the hand.
+   *
    * @param row the IDs of the rooms of the reader, from the left to the right
-   * @param onChange runs when the walls have the new ways
    */
-  setRow(row: readonly string[], onChange: () => void = () => undefined) {
+  setRow(row: readonly string[], watch: Partial<RowWatch> = {}) {
     this.row = row
-    this.onWalls = onChange
+    this.rowWatch = { ...NO_WATCH, ...watch }
+    const { onChange } = this.rowWatch
     if (this.ahead && !row.includes(this.ahead.id)) this.forgetAhead()
     if (hasSameWays(this.standing.ways, waysOf(row, this.description.id))) {
+      this.stopWalls()
       onChange()
       return
     }
-    // A reader at the desk sees the wall behind it, so the shutter comes down first.
-    if (!this.cover || !this.coversRoom) {
-      this.changeWalls()
+    if (this.isRoomHidden) void this.changeWalls()
+    else if (this.canCover) this.changeBehindShutter()
+    else void this.waitForShutter()
+  }
+
+  /** Nobody sees the room, so its walls can change at once. */
+  private get isRoomHidden(): boolean {
+    return this.density === 0 || this.rowWatch.isHidden()
+  }
+
+  /** Nothing is on its way in front of the shelves, or in the hand there. The shutter would go through it. */
+  private get isFrontClear(): boolean {
+    const { labels, duster } = this.objects
+    return this.field.isFrontEmpty && duster.isAtHook && !labels.isInWay
+  }
+
+  /** At the desk, the shutter comes down behind it as soon as nothing flies in front of the shelves. In the library, it waits for the reader too. */
+  private get canCover(): boolean {
+    if (!this.cover || !this.isFrontClear) return false
+    return this.desk.edge !== null || (this.canGo && this.canLeaveRoom && !this.objects.waySign.isTurned && !this.motor.isMoving && !this.hasWaitingChange && this.rowWatch.isFree())
+  }
+
+  /** A thing that is open can stay open for a long time. The news of the last row counts. */
+  private async waitForShutter() {
+    if (this.isWaitingForShutter) return
+    this.isWaitingForShutter = true
+    while (!this.isDisposed && !this.canCover && !this.isRoomHidden) await nextFrame()
+    this.isWaitingForShutter = false
+    if (this.isDisposed) return
+    if (hasSameWays(this.standing.ways, waysOf(this.row, this.description.id))) this.rowWatch.onChange()
+    else if (this.isRoomHidden) void this.changeWalls()
+    else this.changeBehindShutter()
+  }
+
+  private changeBehindShutter() {
+    const { waySign, lamp } = this.objects
+    const { onCover } = this.rowWatch
+    waySign.setWaiting(true)
+    onCover(true)
+    this.cover?.hide(this.changeWalls, () => {
+      waySign.setWaiting(false)
+      onCover(false)
+    }, { room: this.description.id, night: lamp.night })
+  }
+
+  /** Builds the walls for the newest row. The promise ends when the room has them. */
+  private readonly changeWalls = async (): Promise<void> => {
+    const { standing: room, motor } = this
+    const ways = waysOf(this.row, this.description.id)
+    if (this.wallChange?.isFor(room, ways)) return this.wallChange.whenDone
+    this.stopWalls()
+    if (this.isRoomHidden || hasSameWays(room.ways, ways)) {
+      this.rowWatch.onChange()
+      if (room.setWays(ways)) {
+        // The texts of the room can be there already, and the signs are new.
+        if (this.density > 0) this.objects.waySign.print(this.density)
+        this.changeShadows()
+      }
       return
     }
-    const { waySign } = this.objects
-    waySign.setWaiting(true)
-    this.cover.hide(this.changeWalls, () => { waySign.setWaiting(false) }, { room: this.description.id, night: this.objects.lamp.night })
+    this.wallChange = new WallChange({
+      motor, room, ways,
+      send: (parcel) => { if (this.stage) this.picture.send(this.stage, this.rig.camera, parcel) },
+      onReady: () => {
+        this.wallChange = null
+        this.rowWatch.onChange()
+        room.setWays(ways, this.viewTop)
+        // The signs are new.
+        this.objects.waySign.print(this.density)
+        this.changeShadows()
+      },
+    })
+    return this.wallChange.whenDone
   }
 
-  /** The shutter comes down before the walls change. */
-  get coversRoom(): boolean {
-    return this.cover !== null && this.desk.edge !== null && this.density > 0
-  }
-
-  /** Builds the walls for the newest row. */
-  private readonly changeWalls = () => {
-    this.onWalls()
-    if (!this.standing.setWays(waysOf(this.row, this.description.id), this.density > 0 ? this.viewTop : null)) return
-    // The signs are new.
-    if (this.density > 0) this.objects.waySign.print(this.density)
-    this.changeShadows()
+  private stopWalls() {
+    this.wallChange?.cancel()
+    this.wallChange = null
   }
 
   private forgetAhead() {
@@ -1358,6 +1448,7 @@ export class Engine {
   private replaceRoom(old: StandingRoom, next: StandingRoom) {
     const { travels, rig, root, veil, items } = this
     this.linesAhead.stop()
+    this.stopWalls()
     this.leftAt.set(old.description.id, { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: rig.targetX })
     this.hover(null)
     this.focusItem(null)

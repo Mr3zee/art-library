@@ -1,4 +1,4 @@
-import { addElsewhere, changeAccountElsewhere, changeLibraryElsewhere, createFriendsViewModel, failContact, failFriends, failNextChange, failNextLookup, failReaders, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, useInvitesElsewhere, type BookView, type RatingView } from 'art-library-client'
+import { addElsewhere, changeAccountElsewhere, changeLibraryElsewhere, createFriendsViewModel, failContact, failFriends, failNextChange, failNextLookup, failReaders, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, openRoomElsewhere, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, useInvitesElsewhere, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -425,6 +425,11 @@ function createProbe(engine: Engine) {
     async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF' | 'TURN', itemId: string | null = null, isSeen = true) {
       await changeLibraryElsewhere(shelfGatewayOf(engine.description.wing), event, itemId)
       if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
+    },
+    /** The reader opens a room on another device, and then looks at this page again. See `openRoomElsewhere`. */
+    async openRoomElsewhere(wing: string) {
+      await openRoomElsewhere(gateway, wing)
+      document.dispatchEvent(new Event('visibilitychange'))
     },
     /** The user puts a new thing on the wishlist on another device, and then looks at this page again. See `addElsewhere`. */
     async addElsewhere(name: string) {

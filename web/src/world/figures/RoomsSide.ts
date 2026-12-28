@@ -49,7 +49,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   readonly canWalk = true
   readonly figures: RoomFigures
   readonly sign: RoomsSign
-  readonly shutter = new RoomShutter(() => { this.engine.motor.start(this.move) })
+  readonly shutter = new RoomShutter(() => { this.engine.motor.start(this.move) }, () => { this.engine.motor.endFrame() })
   private readonly way = new FiguresWay()
   private readonly engine: Engine
   private stops: readonly number[] = [FIGURE_PLACE.x]
@@ -81,9 +81,11 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   join(listener: RoomsListener): () => void {
     this.listener = listener
     const leave = this.desk.addGuest(this)
-    this.engine.root.add(this.shutter.group)
+    // The parts of one extra are never compared in the collision check, so the shutter is one of its own. `place` moves it with the figures.
+    const removeShutter = this.engine.addExtra('shutter', { group: this.shutter.group, kind: 'mover', dispose: () => { this.shutter.dispose() } })
     this.engine.cover = this.cover
     loadWood()
+    void this.engine.prepareShaders(this.shutter.group)
     this.come()
     return () => {
       leave()
@@ -91,6 +93,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
       this.desk.bringLamp(0)
       this.engine.cover = null
       this.shutter.finish()
+      removeShutter()
       this.engine.rig.seeTo(null)
       if (this.isNear) this.desk.walkTo(0)
     }
@@ -208,6 +211,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
     const { shutter } = this
     return {
       get isShut() { return shutter.isShut },
+      get isMoving() { return shutter.isMoving },
       hide: (change, onUp, { room, night }) => {
         shutter.cover(room, night, change, onUp)
         this.engine.motor.start(this.move)
@@ -378,8 +382,6 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   dispose() {
     this.engine.motor.stop(this.move)
     this.engine.rig.seeTo(null)
-    this.shutter.group.removeFromParent()
-    this.shutter.dispose()
     this.figures.dispose()
     this.sign.dispose()
   }

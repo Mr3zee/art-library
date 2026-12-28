@@ -1,5 +1,6 @@
 import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
 import { Areas, type PixelArea } from './areas.ts'
+import { throwAway, type Parcel } from './parcels.ts'
 import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
@@ -82,6 +83,27 @@ export class Picture {
     this.work(scene, camera, false)
     this.watch.forget()
     return true
+  }
+
+  /**
+   * Gives a part of a thing that isn't in the room yet to the graphics card. No pixel changes. The lights of the scene are the ones of the picture, so the
+   * shader of the thing is ready too.
+   */
+  send(scene: Scene, camera: Camera, parcel: Parcel) {
+    const { renderer, target, watch } = this
+    if (this.size.x > 0) {
+      scene.add(...parcel.carriers)
+      watch.hideAll()
+      renderer.shadowMap.needsUpdate = false
+      renderer.autoClear = false
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+      renderer.setRenderTarget(null)
+      renderer.autoClear = true
+      watch.showAll()
+      scene.remove(...parcel.carriers)
+    }
+    throwAway(parcel)
   }
 
   /**

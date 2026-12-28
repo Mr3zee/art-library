@@ -144,6 +144,11 @@ export class SceneWatch {
     this.isStale = true
   }
 
+  /** The camera sees none of the things of the last picture, until `showAll`. */
+  hideAll() {
+    for (const mesh of this.known.keys()) mesh.layers.mask = LAYERS.hidden
+  }
+
   /** @param exposure the state of the eye, see `eye.ts` */
   compare(scene: Scene, camera: Camera, width: number, height: number, exposure: number) {
     this.frame++

@@ -236,8 +236,7 @@ export default function World() {
   })
   const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || friends.isThere || letters.isThere
   const ownRooms = useOwnRooms()
-  // The card of a password link comes first, and then the question.
-  const first = useFirstRoom(ownRooms, isVisiting || hasPasswordLink)
+  const first = useFirstRoom(ownRooms, isVisiting, hasPasswordLink)
   const isFirst = first.phase !== null
   const { card, cardModel, desk, newPassword } = useDesk({
     isFirst,
@@ -302,7 +301,7 @@ export default function World() {
   })
   const { way, wallWays, isGoing, isMisplaced, neighbors } = useRooms({
     answer: ownRooms.row, isFirst,
-    engine, description, hasScene: canDraw, setDescription, isSignedOut: isOut, announce, giveBack: focus.giveBack,
+    engine, description, hasScene: canDraw, setDescription, isSignedOut: isOut, isAtDesk, announce, giveBack: focus.giveBack,
     stayReason: () => {
       if (isVisiting) return 'guest'
       if (isAtDesk || isOut) return 'desk'

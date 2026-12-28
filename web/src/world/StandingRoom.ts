@@ -77,6 +77,8 @@ export class StandingRoom {
   private readonly cabinet: readonly Piece[]
   /** The walls, the cabinet, and the things beside the room. Another neighbor changes them. */
   private readonly surroundings: Mesh[] = []
+  /** The walls for the next ways. They are complete before the room shows them. */
+  private next: { ways: Ways; group: Group; work: Generator<Mesh[], void>; meshes: Mesh[] } | null = null
   private isGuest = false
   private readonly geometries = new Set<BufferGeometry>()
   private readonly sets: { finish?: () => void; dispose: () => void }[]
@@ -144,15 +146,15 @@ export class StandingRoom {
   }
 
   /** Adds the parts of standing things. The parts of one thing throw one shadow together, so each light draws them in one call. */
-  private addAll(pieces: readonly Piece[]): Mesh[] {
+  private addAll(pieces: readonly Piece[], parent?: Object3D): Mesh[] {
     const cells = new Map<Mesh, number>()
     const things = new Map<string, Mesh[]>()
     const meshes = pieces.map((piece) => {
       const { name, castsShadow = true, onlyFor, shadowCell = SHADOW_CELL, geometry } = piece
       // A piece that is joined from several things throws its own shadow. The catalog shows each of these things alone.
       const isShared = castsShadow && !!name && !onlyFor && !geometry.userData['pieces'] && pieces.filter((other) => other.name === name).length > 1
-      if (!isShared) return this.add({ ...piece, shadowCell })
-      const mesh = this.add({ ...piece, castsShadow: false })
+      if (!isShared) return this.add({ ...piece, shadowCell }, parent)
+      const mesh = this.add({ ...piece, castsShadow: false }, parent)
       cells.set(mesh, shadowCell)
       things.set(name, [...(things.get(name) ?? []), mesh])
       return mesh
@@ -171,7 +173,8 @@ export class StandingRoom {
 
   private buildFurniture() {
     const { room, materials, cart, description: { furniture } } = this
-    this.surround(room, NO_WAYS)
+    for (const meshes of this.surround(room, NO_WAYS, this.group)) this.surroundings.push(...meshes)
+    this.drawShades()
     if (furniture.cart) this.cartParts.push(...this.addAll(furniture.cart(room, cart, materials, tokens)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
     if (furniture.cartBoards) this.addCarrier(cart.rows, this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows))
@@ -180,18 +183,60 @@ export class StandingRoom {
   /**
    * Builds what depends on the ways: the walls, the things in front of the longer walls, the columns, and the shades of all things on the floor.
    * The cabinet is in one piece with the wood and the brass of the things beside it, so the graphics card draws them in one call.
+   *
+   * It stops after each part of the work, so a room in the view can go on between them.
    */
-  private surround(room: Room, ways: Ways) {
+  private *surround(room: Room, ways: Ways, parent: Object3D): Generator<Mesh[], void> {
     const { materials, description: { furniture, extensions } } = this
-    const beside = SIDES.filter((side) => ways[side] !== null).flatMap((side): Piece[] => [
-      { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column', order: DRAW_ORDER.bookcase },
-      ...extensions[side].build(middleOf(room, side), room, materials),
-    ])
+    yield this.addAll(furniture.walls(room, materials), parent)
+    const beside: Piece[] = []
+    for (const side of SIDES) {
+      if (ways[side] === null) continue
+      beside.push(
+        { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column', order: DRAW_ORDER.bookcase },
+        ...extensions[side].build(middleOf(room, side), room, materials),
+      )
+      yield []
+    }
     // A mesh changes its geometry for a coarser shadow, and the next ways need the cabinet as it was.
     const cabinet = this.cabinet.map((piece): Piece => ({ ...piece, geometry: piece.geometry.clone() }))
-    const pieces = [...furniture.walls(room, materials), ...joinPieces([...cabinet, ...furniture.shades(room, materials, tokens), ...beside])]
-    this.surroundings.push(...this.addAll(pieces))
-    this.drawShades()
+    const joined = joinPieces([...cabinet, ...furniture.shades(room, materials, tokens), ...beside])
+    yield []
+    // The parts of one thing throw one shadow, so they come together.
+    for (const name of new Set(joined.map((piece) => piece.name))) yield this.addAll(joined.filter((piece) => piece.name === name), parent)
+  }
+
+  /**
+   * Builds the walls for other ways, and the room keeps its own ones. `setWays` shows them.
+   *
+   * @returns the work in parts, with the new meshes of each part
+   */
+  prepareWays(ways: Ways): Generator<readonly Mesh[], void> {
+    this.forgetWays()
+    const group = new Group()
+    group.visible = false
+    this.group.add(group)
+    const meshes: Mesh[] = []
+    const work = this.collect(this.surround(withWays(this.description.layout(this.shape, tokens), ways), ways, group), meshes)
+    this.next = { ways, group, meshes, work }
+    return work
+  }
+
+  private *collect(work: Generator<Mesh[], void>, meshes: Mesh[]): Generator<Mesh[], void> {
+    for (const part of work) {
+      meshes.push(...part)
+      yield part
+    }
+  }
+
+  /** The room keeps its walls. */
+  forgetWays() {
+    const { next } = this
+    if (!next) return
+    this.next = null
+    for (const mesh of next.meshes) this.remove(mesh)
+    next.group.removeFromParent()
+    this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
   }
 
   /** A painted shade is there exactly when its thing is. The cabinet and the things beside the room are always there with their shades. */
@@ -213,12 +258,24 @@ export class StandingRoom {
     this.ways = ways
     const room = withWays(layout(shape, tokens), ways)
     this.room = room
+    if (!this.next || !hasSameWays(this.next.ways, ways)) this.prepareWays(ways)
     for (const mesh of this.surroundings.splice(0)) this.remove(mesh)
     this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
-    this.surround(room, ways)
+    this.showNext()
     objects.waySign.setWays(room, ways, viewTop)
     objects.lamp.reachTo(room)
     return true
+  }
+
+  private showNext() {
+    const { next } = this
+    if (!next) return
+    this.next = null
+    while (!next.work.next().done);
+    this.surroundings.push(...next.meshes)
+    if (next.meshes.length > 0) this.group.add(...next.meshes)
+    next.group.removeFromParent()
+    this.drawShades()
   }
 
   private addBoards(area: Area, geometry: BufferGeometry, name = '', order = 0): Mesh {

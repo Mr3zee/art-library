@@ -70,10 +70,11 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   slip.castShadow = true
   slip.position.z = SLIP_Z
   const paper = new Group().add(slip)
+  let hasSlip = true
   engine.root.add(paper)
   const { papers } = engine
   const added = () => Reflect.get(Object.getPrototypeOf(papers) as object, 'all', papers) as typeof papers.all
-  Object.defineProperty(papers, 'all', { get: () => [{ element: { className: 'slip' }, group: paper }, ...added()] })
+  Object.defineProperty(papers, 'all', { get: () => [...(hasSlip ? [{ element: { className: 'slip' }, group: paper }] : []), ...added()] })
   /** The index card. It has no text here. */
   let card: ReturnType<typeof papers.add> | null = null
   let isCardOpen = false
@@ -263,6 +264,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     },
     run,
     send,
+    /** The slip goes. A reader can't leave the room while a paper is in front of it. */
+    takeSlip: () => { hasSlip = false },
     failNextChange: () => { failNextChange(library) },
     /** Another hand in the same library, for a change that comes from outside of this room. The caller closes it. */
     otherHand: async () => {

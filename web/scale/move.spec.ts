@@ -547,13 +547,13 @@ interface SignFrame { to: string; top: number; bottom: number; y: number; wiresE
 async function signsWhile(page: Page, row: readonly string[]): Promise<SignFrame[][]> {
   await page.evaluate((next) => {
     const { engine } = window.room
-    const signs = engine.objects.waySign as unknown as { signs: Hung[]; leaving: Hung[]; onMove: () => void }
+    const signs = engine.objects.waySign as unknown as { signs: Hung[]; onMove: () => void }
     interface Hung { to: string; carrier: { visible: boolean; position: { y: number } }; rest: { x: number; y: number; z: number }; hung: { geometry: { boundingBox: { max: { y: number } } | null; computeBoundingBox: () => void } } }
     const frames: unknown[] = []
     Object.assign(window, { signFrames: frames })
     const { onMove } = signs
     signs.onMove = () => {
-      frames.push([...signs.leaving, ...signs.signs].filter(({ carrier }) => carrier.visible).map(({ to, carrier, rest, hung: { geometry } }) => {
+      frames.push(signs.signs.filter(({ carrier }) => carrier.visible).map(({ to, carrier, rest, hung: { geometry } }) => {
         geometry.computeBoundingBox()
         const at = (up: number) => engine.project(rest.x, rest.y + carrier.position.y + up, rest.z).y
         return { to, top: at(18.4), bottom: at(-18.4), y: carrier.position.y, wiresEnd: at(geometry.boundingBox?.max.y ?? 0) }
@@ -571,14 +571,11 @@ const longestStep = (frames: readonly SignFrame[][], to: string) => {
   return Math.max(0, ...heights.slice(1).map((height, index) => Math.abs(height - (heights[index] ?? height))))
 }
 
-test('a way sign comes down from above the view and goes up out of it, and nobody sees the end of its wires', async ({ page }) => {
+test('a way sign goes away behind the shutter and comes down from above the view, and nobody sees the end of its wires', async ({ page }) => {
   await openRoom(page)
-  let up: SignFrame[][] = []
-  await expectSolid(page, 'the sign goes up', async () => { up = await signsWhile(page, ['books']) })
-  const gone = up.flat().at(-1)
-  expect(up[0]?.[0]?.y, 'It starts at its place on the wall.').toBe(0)
-  expect(gone?.bottom, 'It leaves the view before it goes away.').toBeLessThan(0)
-  expect(longestStep(up, 'films')).toBeLessThan(12)
+  let away: SignFrame[][] = []
+  await expectSolid(page, 'the sign goes away', async () => { away = await signsWhile(page, ['books']) })
+  expect(away.flat().filter(({ y }) => y !== 0), 'It moves only behind the shutter.').toEqual([])
 
   let down: SignFrame[][] = []
   await expectSolid(page, 'the sign comes down', async () => { down = await signsWhile(page, ['books', 'films']) })
@@ -586,7 +583,7 @@ test('a way sign comes down from above the view and goes up out of it, and nobod
   expect(first?.bottom, 'Nobody sees it appear.').toBeLessThan(0)
   expect(longestStep(down, 'films')).toBeLessThan(12)
   expect(down.at(-1)?.[0]?.y).toBe(0)
-  expect(Math.max(...[...up, ...down].flat().map(({ wiresEnd }) => wiresEnd))).toBeLessThan(0)
+  expect(Math.max(...down.flat().map(({ wiresEnd }) => wiresEnd))).toBeLessThan(0)
   await expectStill(page)
 })
 
@@ -608,38 +605,38 @@ test('the wires of the way sign go up out of the view in each window, also in a 
   }
 })
 
-test('a sign with another name waits until the old one is out of the view', async ({ page }) => {
+test('a sign with another name comes only after the old one is gone', async ({ page }) => {
   await openRoom(page)
   const frames = await signsWhile(page, ['books', 'games'])
   const inView = frames.map((frame) => frame.filter(({ bottom }) => bottom > 0).map(({ to }) => to))
   expect(inView.every((names) => names.length <= 1)).toBe(true)
-  expect(inView.flat().filter((name, index, all) => name !== all[index - 1])).toEqual(['films', 'games'])
+  expect(inView.flat().filter((name, index, all) => name !== all[index - 1])).toEqual(['games'])
 })
 
-test('the reader changes the row back while a sign goes up, and the sign is at its place at the end', async ({ page }) => {
+test('the row changes back while the shutter comes down, and the sign is at its place at the end', async ({ page }) => {
   await openRoom(page)
   await page.evaluate(() => { window.room.engine.setRow(['books']) })
-  await pass(page, 700)
-  const frames = await signsWhile(page, ['books', 'films'])
-  expect(frames.at(-1)).toMatchObject([{ to: 'films', y: 0 }])
+  await pass(page, 200)
+  await signsWhile(page, ['books', 'films'])
+  expect(await page.evaluate(() => [window.room.engine.ways.right, window.room.engine.objects.waySign.liftOf('right')])).toEqual(['films', 0])
 })
 
 for (const [id, side, row] of [['books', 'right', ['books', 'films']], ['films', 'left', ['books', 'films']]] as const) {
-  test(`the way sign of the room ${id} keeps the budgets while it goes up, comes down, and turns over`, { tag: NIGHTLY }, async ({ page }) => {
+  test(`the way sign of the room ${id} keeps the budgets while it goes away behind the shutter, comes down, and turns over`, { tag: NIGHTLY }, async ({ page }) => {
     await openRoom(page, id === 'films' ? 'room=films' : '')
     expect(await roomOf(page)).toBe(id)
     await installRecorder(page)
     const budgets = await budgetsOf(page)
     const change = (next: readonly string[]) => page.evaluate((next) => { window.room.engine.setRow(next) }, next)
     const motions = [
-      { name: 'goes up', start: () => change([id]) },
+      { name: 'goes away', start: () => change([id]) },
       { name: 'comes down', start: () => change(row) },
       { name: 'turns over', start: () => page.evaluate((side) => { window.room.engine.objects.waySign.refuse(side, 'paper') }, side) },
     ]
     for (const { name, start } of motions) {
       const { frames } = await record(page, start, rest)
       expect(frames.length, `The sign that ${name} drew no frames.`).toBeGreaterThan(0)
-      expectFramesInBudgets(`the way sign of the ${id} ${name}`, frames, budgets, 'waySign')
+      expectFramesInBudgets(`the way sign of the ${id} ${name}`, frames, budgets)
     }
   })
 }

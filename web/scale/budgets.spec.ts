@@ -114,7 +114,7 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
     { name: 'back from the figures', isAtDesk: true, start: () => page.keyboard.press('Escape') },
     { name: 'the desk goes away', start: () => page.keyboard.press('Escape') },
   ]
-  for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, { ...limits, test: 'figures' })
+  for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, limits)
 })
 
 test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {

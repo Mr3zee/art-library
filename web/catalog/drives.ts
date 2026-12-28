@@ -229,5 +229,15 @@ export const stopsOnLift = (place: Drive): Drive => async (page) => {
   })
 }
 
-/** Changes the row of the rooms. The front desk has no figures yet, so no press does it. */
-export const setRow = (...row: string[]) => async (page: Page) => { await page.evaluate((next) => { window.room.engine.setRow(next) }, row) }
+/** The wall has no sign, as before the second room opened. */
+export const takeWaySign = async (page: Page) => {
+  await page.evaluate(() => { window.room.engine.objects.waySign.setWays(window.room.engine.room, { left: null, right: null }, null) })
+}
+/** The sign comes down, as it does after the shutter of the room went up. The shutter has its own element. */
+export const hangWaySign = async (page: Page) => {
+  await page.evaluate(() => {
+    const { engine } = window.room
+    engine.objects.waySign.setWays(engine.room, engine.ways, Reflect.get(engine, 'viewTop') as () => number)
+    engine.objects.waySign.print(Reflect.get(engine, 'density') as number)
+  })
+}

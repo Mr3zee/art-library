@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, objectOf, openWithoutScene, press, rest, slip, START_LIMIT, test } from './room.ts'
+import { announced, objectOf, openWithoutScene, press, rest, slip, someBook, START_LIMIT, test } from './room.ts'
 
 /** The figures of the rooms at the front desk: the first choice, the way out during its question, and a second room (docs/first-room.md). */
 
@@ -7,10 +7,12 @@ import { announced, objectOf, openWithoutScene, press, rest, slip, START_LIMIT, 
 interface RoomsProbe {
   isHere: boolean
   isShutterDown: boolean
+  isShutterMoving: boolean
 }
 /** One frame of the room while another room opens. */
 interface Frame {
   isDown: boolean
+  isMoving: boolean
   /** Where the wall ends at its right side. It changes with the second room. */
   end: number | null
   /** The way sign takes a press. */
@@ -103,6 +105,35 @@ test('a reader who signs out during the question gets it again at the next sign-
   await expectQuestionAgain(page)
 })
 
+/** Opens the link of `newPassword`. The reader types the new password. */
+async function setPassword(page: Page, address: string) {
+  await page.goto(address)
+  await expect(card(page).getByRole('heading', { name: 'New password' })).toBeVisible({ timeout: START_LIMIT })
+  await rest(page)
+  await expect(thing(page, 'rooms-books'), 'The question comes before the card.').toHaveCount(0)
+  await card(page).getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.keyboard.press('Enter')
+}
+async function expectQuestion(page: Page) {
+  await thing(page, 'desk-leave').waitFor({ state: 'attached' })
+  await rest(page)
+  expect(await reachable(page)).toEqual(WAYS_OUT)
+}
+
+test('a reader without a room comes with a password link, signs in with the new password, and gets the question', async ({ page }) => {
+  await setPassword(page, `${QUESTION}&signedOut=1&newPassword=reader`)
+  await expect(card(page).getByLabel('User name', { exact: true })).toBeVisible()
+  await signIn(page)
+  await expectQuestion(page)
+  await press(page, 'rooms-books')
+  await expect(announced(page)).toHaveText('You are in the room Books.')
+})
+
+test('a password link for another person comes before the question of a reader who is signed in', async ({ page }) => {
+  await setPassword(page, `${QUESTION}&readers=4&newPassword=reader3`)
+  await expectQuestion(page)
+})
+
 test('a refused room and a refused sign-out say so on a slip, and the reader tries again', async ({ page }) => {
   await openQuestion(page)
   await page.evaluate(() => { window.room.failNextChange() })
@@ -120,36 +151,105 @@ test('a refused room and a refused sign-out say so on a slip, and the reader tri
   await expectQuestionAgain(page)
 })
 
-test('a second room changes the wall only behind the shutter, and its sign takes a press only where it hangs', async ({ page }) => {
+/** The reader of only one room is in its library. */
+async function openBooks(page: Page) {
   await page.goto('/?books=60&opened=BOOKS')
   await page.waitForFunction(() => 'room' in window && window.room.engine.extras.has('rooms'), null, { timeout: START_LIMIT })
   await rest(page)
+}
+
+/** Notes each frame from now on. */
+const watchWall = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const frames: Frame[] = []
+  Object.assign(window, { roomFrames: frames })
+  const note = () => {
+    const { isShutterDown, isShutterMoving } = engine.extras.get('rooms')?.probe?.() as RoomsProbe
+    const place = engine.objects.waySign.hotspotOf('right')
+    frames.push({ isDown: isShutterDown, isMoving: isShutterMoving, end: engine.room.ends.right, takesPress: place !== null, lift: engine.objects.waySign.liftOf('right') })
+    requestAnimationFrame(note)
+  }
+  note()
+})
+const framesOf = (page: Page) => page.evaluate(() => Reflect.get(window, 'roomFrames') as Frame[])
+/** For each change of the wall: the shutter was completely down. */
+const wallChanges = (frames: readonly Frame[]) => frames.flatMap(({ end, isDown }, index) => (index > 0 && end !== frames[index - 1]?.end ? [isDown] : []))
+const waitForSign = (page: Page) => page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null)
+const modeOf = (page: Page, itemId: string) => page.evaluate((itemId) => window.room.books.find((book) => book.itemId === itemId)?.mode, itemId)
+
+test('a second room changes the wall only behind the shutter, and its sign takes a press only where it hangs', async ({ page }) => {
+  await openBooks(page)
   await press(page, 'desk-call')
   await rest(page)
   await press(page, 'rooms-sign')
   await rest(page)
-  await page.evaluate(() => {
-    const { engine } = window.room
-    const frames: Frame[] = []
-    Object.assign(window, { roomFrames: frames })
-    const note = () => {
-      const { isShutterDown } = engine.extras.get('rooms')?.probe?.() as RoomsProbe
-      const place = engine.objects.waySign.hotspotOf('right')
-      frames.push({ isDown: isShutterDown, end: engine.room.ends.right, takesPress: place !== null, lift: engine.objects.waySign.liftOf('right') })
-      requestAnimationFrame(note)
-    }
-    note()
-  })
+  await watchWall(page)
   await press(page, 'rooms-films')
-  await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null)
+  await waitForSign(page)
   await rest(page)
-  const frames = await page.evaluate(() => Reflect.get(window, 'roomFrames') as Frame[])
-  const changes = frames.flatMap(({ end, isDown }, index) => (index > 0 && end !== frames[index - 1]?.end ? [isDown] : []))
-  expect(changes, 'The wall changes once, and the shutter is completely down then.').toEqual([true])
+  const frames = await framesOf(page)
+  expect(wallChanges(frames), 'The wall changes once, and the shutter is completely down then.').toEqual([true])
   expect(frames.filter(({ takesPress, lift }) => takesPress && lift !== 0), 'The empty wall takes a press.').toEqual([])
   // The reader stays at the desk, and the new room has its figure without the slip.
   expect(await roomOf(page)).toBe('books')
   expect(await page.evaluate(() => (window.room.engine.extras.get('rooms')?.probe?.() as RoomsProbe).isHere)).toBe(true)
   await expect(thing(page, 'rooms-films')).toHaveAccessibleName('Films, open')
   expect(await objectOf(page, 'rooms-films')).toBeTruthy()
+})
+
+test('a room that the reader opens on another device comes behind the shutter of the library, and a press during its way does nothing', async ({ page }) => {
+  await openBooks(page)
+  const { x, y, itemId } = await someBook(page)
+  await watchWall(page)
+  await page.evaluate(() => window.room.openRoomElsewhere('VIDEO'))
+  await page.waitForFunction(() => (window.room.engine.extras.get('rooms')?.probe?.() as RoomsProbe).isShutterMoving)
+  await page.mouse.click(x, y)
+  await waitForSign(page)
+  await rest(page)
+  const frames = await framesOf(page)
+  expect(wallChanges(frames), 'The wall changes once, and the shutter is completely down then.').toEqual([true])
+  expect(frames.filter(({ takesPress, lift }) => takesPress && lift !== 0), 'The empty wall takes a press.').toEqual([])
+  expect(await page.evaluate((itemId) => window.room.books.find((book) => book.itemId === itemId)?.isAway, itemId), 'The room kept the press.').toBe(false)
+  await expect(announced(page)).toHaveText('The room Films is open.')
+  expect(await roomOf(page)).toBe('books')
+  // The room takes a press again.
+  await page.mouse.click(x, y)
+  await expect.poll(() => page.evaluate((itemId) => window.room.books.find((book) => book.itemId === itemId)?.isAway, itemId)).toBe(true)
+})
+
+test('the shutter of the library waits until the reader puts the book back', async ({ page }) => {
+  await openBooks(page)
+  const { x, y, itemId } = await someBook(page)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y - 40, { steps: 8 })
+  await expect.poll(() => modeOf(page, itemId)).toBe('hand')
+  await rest(page)
+  await watchWall(page)
+  await page.evaluate(() => window.room.openRoomElsewhere('VIDEO'))
+  await expect(announced(page)).toHaveText('The room Films is open.')
+  await rest(page)
+  expect((await framesOf(page)).some(({ isMoving }) => isMoving), 'The shutter comes down in front of the book in the hand.').toBe(false)
+  await page.mouse.up()
+  await waitForSign(page)
+  await rest(page)
+  expect(wallChanges(await framesOf(page))).toEqual([true])
+})
+
+test.describe('with calm motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+  test('the shutter of the library goes its complete way too', async ({ page }) => {
+    await openBooks(page)
+    await watchWall(page)
+    await page.evaluate(() => window.room.openRoomElsewhere('VIDEO'))
+    await waitForSign(page)
+    await rest(page)
+    const frames = await framesOf(page)
+    expect(wallChanges(frames)).toEqual([true])
+    const isOnWay = ({ isMoving, isDown }: Frame) => isMoving && !isDown
+    const down = frames.findIndex(({ isDown }) => isDown)
+    expect(frames.slice(0, down).some(isOnWay), 'The shutter is there without its way down.').toBe(true)
+    expect(frames.slice(down).some(isOnWay), 'The shutter is gone without its way up.').toBe(true)
+  })
 })

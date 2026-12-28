@@ -40,14 +40,7 @@ export const KNOWN = {
     'back to the books': { ...buffers('D-FIRSTCAN-1', 7_950_000), textureBytes: { debt: 'D-FIRSTCAN-2', most: 16_100_000 }, compiles: { debt: 'D-FIRSTCAN-2', most: 4 } },
   },
   visit: { 'to a friend with 2,105 books': { ...buffers('D-FIRSTCAN-3', 1_270_000), compiles: { debt: 'D-FIRSTCAN-4', most: 2 } } },
-  figures: { 'the first room opens': { compiles: { debt: 'D-FIRSTCAN-4', most: 1 } }, 'the second room opens': buffers('D-FIRSTROOM-1', 2_200_000) },
   lamp: { 'the lamp goes off at 0': FIRST_CAN, 'the lamp goes on at 0': LEADER, 'the lamp goes off at 1': LEADER, 'the lamp goes on at 1': LEADER },
-  waySign: {
-    'the way sign of the books goes up': buffers('D-FIRSTCAN-5', 1_310_000),
-    'the way sign of the books comes down': buffers('D-FIRSTCAN-5', 2_210_000),
-    'the way sign of the films goes up': buffers('D-FIRSTCAN-5', 1_800_000),
-    'the way sign of the films comes down': buffers('D-FIRSTCAN-5', 3_550_000),
-  },
   drawers: {
     'it turns back, and it is one of a film': { textureBytes: { debt: 'D-FIRSTCAN-6', most: 11_500_000 } },
     'a new case folds and goes to the trolley': TROLLEY,

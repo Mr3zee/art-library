@@ -9,12 +9,13 @@ import { loadRoom, type OwnRooms } from './useRooms.ts'
 
 /**
  * The parts of the first choice (P-256, P-277), in their order:
+ * - `waits`: the reader has no room, and another card is in front of them. The question comes after it. It is dark behind the desk.
  * - `asks`: the reader has no room, and the figures ask for the first one. It is dark behind the desk.
  * - `opens`: the server opened the room, and the shutter of the room comes down.
  * - `comes`: the shutter is down, and the room gets ready behind it.
  * - `leaves`: the reader sees the room, and the figures go to their place.
  */
-export type FirstPhase = 'asks' | 'opens' | 'comes' | 'leaves'
+export type FirstPhase = 'waits' | 'asks' | 'opens' | 'comes' | 'leaves'
 
 export interface FirstRoom {
   phase: FirstPhase | null
@@ -27,16 +28,25 @@ export interface FirstRoom {
   onLeft: () => void
 }
 
-/** A reader with a choice and without a room stays at the desk until the first room is open. With only one room to open, the app opens it, and nothing asks. */
-export function useFirstRoom({ opened, order }: OwnRooms, isAway: boolean): FirstRoom & { setPhase: (phase: FirstPhase | null) => void } {
+/**
+ * A reader with a choice and without a room stays at the desk until the first room is open. With only one room to open, the app opens it, and nothing asks.
+ *
+ * @param isAway the reader visits a friend
+ * @param hasOtherCard the card of a password link is up. It comes first.
+ */
+export function useFirstRoom({ opened, order }: OwnRooms, isAway: boolean, hasOtherCard: boolean): FirstRoom & { setPhase: (phase: FirstPhase | null) => void } {
   const [phase, setPhase] = useState<FirstPhase | null>(null)
   const [isAsking, setIsAsking] = useState(false)
   if (isAsking && phase !== 'asks') setIsAsking(false)
   // The session ended, or the reader visits a friend first.
   const isKnown = opened !== null && !isAway
   if (phase !== null && !isKnown) setPhase(null)
-  else if (phase === null && isKnown && opened.length === 0 && order.length > 1) setPhase('asks')
-  else if (phase === 'asks' && isKnown && opened.length > 0) setPhase('opens')
+  else if (isKnown && (phase === null || phase === 'waits' || phase === 'asks')) {
+    const next = hasOtherCard ? 'waits' : 'asks'
+    if (opened.length > 0) {
+      if (phase !== null) setPhase('opens')
+    } else if (order.length > 1 && phase !== next) setPhase(next)
+  }
   return { phase, hasRoom: phase === null || phase === 'comes' || phase === 'leaves', setPhase, isAsking, onAsk: () => { setIsAsking(true) }, onLeft: () => { setPhase(null) } }
 }
 
@@ -55,7 +65,7 @@ export function useFirstArrival({ first: { phase, setPhase }, room, engine, hasS
   onArrived: () => void
 }) {
   useLayoutEffect(() => {
-    engine?.setNoRoom(phase === 'asks' || phase === 'opens')
+    engine?.setNoRoom(phase === 'waits' || phase === 'asks' || phase === 'opens')
   }, [engine, phase])
 
   // The other room gets its shaders while the reader thinks, so the shutter is down for a short time only.

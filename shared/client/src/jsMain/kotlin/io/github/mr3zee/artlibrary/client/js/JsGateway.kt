@@ -162,6 +162,13 @@ fun addElsewhere(gateway: JsGateway, name: String): Promise<Unit> = GlobalScope.
     memory.library(gateway.wing).addItem(recordId, ItemTarget(ItemPlace.Cart, 0))
 }
 
+/** The reader opens the room of [wing] on another device. The app finds it when the reader looks at it again. Only a gateway of [createInMemoryGateway] can do it. */
+@OptIn(DelicateCoroutinesApi::class)
+@JsExport
+fun openRoomElsewhere(gateway: JsGateway, wing: String): Promise<Unit> = GlobalScope.promise {
+    checkNotNull(gateway.api as? InMemoryGateway) { "Only the demo has another device." }.wings.openWing(Wing.valueOf(wing))
+}
+
 /** The next lookup or search fails as if the book sources didn't answer. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failNextLookup(gateway: JsGateway) {

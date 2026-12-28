@@ -148,8 +148,6 @@ export class WaySigns implements Body {
   private readonly materials: Materials
   private readonly motor: Motor
   private signs: Sign[] = []
-  /** The signs that go away. The next one at the same place waits for them. */
-  private leaving: Sign[] = []
   private columnSigns: Group[] = []
   private viewTop: () => number = () => 0
   /** The shutter hides the wall, so a new sign waits above the view until the reader sees the wall again. */
@@ -166,7 +164,7 @@ export class WaySigns implements Body {
   }
 
   /**
-   * Hangs the signs of the ways up, and takes the other ones away. A sign to the same room stays as it is.
+   * Hangs the signs of the ways up, and takes the other ones away. A sign to the same room stays as it is. The shutter hides the wall during the change.
    *
    * @param viewTop the height of the upper edge of the view at the wall. `null`: nobody sees the room, so the signs are at their places at once.
    */
@@ -179,11 +177,7 @@ export class WaySigns implements Body {
       const to = ways[side]
       return to === null ? [] : [before.find((sign) => sign.side === side && sign.to === to) ?? this.hang(side, to, viewTop !== null)]
     })
-    const gone = before.filter((sign) => !this.signs.includes(sign))
-    for (const sign of gone) sign.near.aim(0)
-    this.leaving.push(...gone)
-    // Nobody sees a sign that goes away behind the shutter.
-    if (!viewTop || this.isWaiting) for (const sign of this.leaving.splice(0)) this.takeAway(sign)
+    for (const sign of before) if (!this.signs.includes(sign)) this.takeAway(sign)
     for (const sign of this.columnSigns.splice(0)) this.remove(sign)
     this.columnSigns = this.signs.map(({ side }) => this.buildColumnSign(side))
     if (this.columnSigns.length > 0) this.group.add(...this.columnSigns)
@@ -249,22 +243,11 @@ export class WaySigns implements Body {
     }
   }
 
-  /** Moves a sign on its wires. Returns `false` when it is at its place, or away. */
+  /** Lets a sign come down on its wires. Returns `false` when it is at its place, or waits. */
   private carry(sign: Sign, seconds: number): boolean {
-    const { side, carrier, lift, sway, rest, near } = sign
-    if (this.leaving.includes(sign)) {
-      if (!near.isAtRest) return true
-      lift.aim(1)
-      if (lift.isAtRest) {
-        this.leaving.splice(this.leaving.indexOf(sign), 1)
-        this.takeAway(sign)
-        return false
-      }
-    } else {
-      if (lift.value === 1 && this.isWaiting) return false
-      if (lift.value === 1 && this.leaving.some((other) => other.side === side)) return true
-      lift.aim(0)
-    }
+    const { side, carrier, lift, sway, rest } = sign
+    if (lift.value === 1 && this.isWaiting) return false
+    lift.aim(0)
     const wasMoving = lift.step(seconds)
     if (wasMoving && lift.isAtRest && lift.value === 0) sway.push(side === 'left' ? SWAY.push : -SWAY.push)
     const isSwaying = sway.step(seconds)
@@ -316,8 +299,7 @@ export class WaySigns implements Body {
 
   print(density: number) {
     this.takePapersOff()
-    // A sign that goes away keeps its word until it is out of the view.
-    const signs = [...this.signs, ...this.leaving]
+    const { signs } = this
     if (signs.length === 0) return
     // The paper of the words ends before the foot of the arrow. Else it hides the cut face there.
     const front = { width: 56, height: 22 }
@@ -362,7 +344,7 @@ export class WaySigns implements Body {
       paper.removeFromParent()
       paper.geometry.dispose()
     }
-    for (const sign of [...this.signs, ...this.leaving]) sign.back = null
+    for (const sign of this.signs) sign.back = null
     this.sheet?.texture.dispose()
     this.sheet = null
   }
@@ -390,6 +372,11 @@ export class WaySigns implements Body {
     return this.signs.some((sign) => sign.side === side && !sign.isOpen)
   }
 
+  /** The reader reads the back of a sign. */
+  get isTurned(): boolean {
+    return this.signs.some(({ near }) => near.value !== 0 || near.target !== 0)
+  }
+
   /** The sign turns, and its back has the reason. After a time, it goes back to the wall. */
   refuse(side: Side, reason: StayReason) {
     const sign = this.signs.find((each) => each.side === side)
@@ -409,7 +396,7 @@ export class WaySigns implements Body {
   private writeBack(sign: Sign, reason: StayReason) {
     sign.reason = reason
     if (sign.back) this.remove(sign.back)
-    sign.back = this.paper({ width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }, this.signs.length + this.leaving.length + REASONS.indexOf(reason), this.materials.waySign)
+    sign.back = this.paper({ width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }, this.signs.length + REASONS.indexOf(reason), this.materials.waySign)
     // The board turns around its long side, so its back is upside down.
     sign.back.rotation.x = Math.PI
     sign.back.position.z = -0.1
@@ -418,7 +405,7 @@ export class WaySigns implements Body {
 
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
-    for (const sign of [...this.leaving, ...this.signs]) {
+    for (const sign of this.signs) {
       const { near, board, rest, side, turnedX, shade } = sign
       isMoving = near.step(seconds) || isMoving
       if (near.isAtRest && near.value === 0) sign.reason = null
@@ -435,8 +422,6 @@ export class WaySigns implements Body {
       setStrength(shade.material, this.materials.shade, (1 - away) ** 2)
       shade.visible = away < 1
       board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
-      // Both signs of a side have the same lamp, and the reader sees only one of them.
-      if (!this.signs.includes(sign) && this.signs.some((other) => other.side === side && other.lift.value < 1)) continue
       const light = MathUtils.clamp(sign.light + (sign.isOpen ? 1 : -1) * (seconds / LAMP_SECONDS), 0, 1)
       isMoving ||= light !== sign.light
       sign.light = light
@@ -450,7 +435,7 @@ export class WaySigns implements Body {
     this.takePapersOff()
     clearTimeout(this.timer)
     this.motor.stop(this.step)
-    for (const { shade } of [...this.signs, ...this.leaving]) shade.material.dispose()
+    for (const { shade } of this.signs) shade.material.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
@@ -458,7 +443,6 @@ export class WaySigns implements Body {
     this.group.clear()
     this.papers.clear()
     this.signs = []
-    this.leaving = []
     this.columnSigns = []
   }
 

@@ -23,6 +23,8 @@ interface Rooms {
   hasScene: boolean
   setDescription: (description: RoomDescription) => void
   isSignedOut: boolean
+  /** The desk is in front of the shutter, so the reader can go on there. */
+  isAtDesk: boolean
   /** What the app knows about the reader, for the time before the engine shows it. */
   stayReason: () => StayReason | null
   announce: (text: string) => void
@@ -98,11 +100,28 @@ export async function loadRoom(id: string): Promise<RoomDescription | null> {
   return room
 }
 
+/** The reader holds a button of the mouse or has a finger on the room. */
+function usePressed() {
+  const isPressed = useRef(false)
+  useEffect(() => {
+    const press = () => { isPressed.current = true }
+    const release = () => { isPressed.current = false }
+    const ends = ['pointerup', 'pointercancel', 'blur'] as const
+    window.addEventListener('pointerdown', press, true)
+    for (const name of ends) window.addEventListener(name, release, true)
+    return () => {
+      window.removeEventListener('pointerdown', press, true)
+      for (const name of ends) window.removeEventListener(name, release, true)
+    }
+  }, [])
+  return isPressed
+}
+
 /**
  * The rooms of the reader stand in a row, in the order of the account (P-139, P-163). A sign, Shift with an arrow key, or a finger that moves over
  * the wall leads to the room beside this one.
  */
-export function useRooms({ engine, description, hasScene, setDescription, isSignedOut, stayReason, announce, giveBack, remember, answer, isFirst }: Rooms) {
+export function useRooms({ engine, description, hasScene, setDescription, isSignedOut, isAtDesk, stayReason, announce, giveBack, remember, answer, isFirst }: Rooms) {
   // During a sign-out, the room stays as it was.
   const [row, setRow] = useState(answer)
   const { id } = description
@@ -110,7 +129,7 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
   const [seen, setSeen] = useState<Ways | null>(null)
   if (answer && answer !== row) {
     const before = waysOf(row ?? [], id)
-    if (engine?.coversRoom && !hasSameWays(before, waysOf(answer, id))) setSeen(before)
+    if (engine && !isCovered() && !hasSameWays(before, waysOf(answer, id))) setSeen(before)
     setRow(answer)
   }
   // The first room has its own words, when the reader arrives there.
@@ -126,16 +145,26 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
   /** The account doesn't have the room in the view. A room that only a test knows stays. */
   const isMisplaced = !isSignedOut && !isFirst && !!row && row.length > 0 && !row.includes(id) && ROOMS.some((room) => room.id === id)
   const ways = useMemo(() => waysOf(row ?? [], id), [row, id])
-  const [isGoing, setIsGoing] = useState(false)
+  const [isWalking, setIsGoing] = useState(false)
+  /** The shutter is in front of the room, see `Engine.setRow`. */
+  const [isShutterDown, setIsShutterDown] = useState(false)
+  const isGoing = isWalking || (isShutterDown && !isAtDesk)
+  const isPressed = usePressed()
   const [, setCount] = useState(0)
+  const { staysFor } = useLatest({ staysFor: stayReason })
 
   useLayoutEffect(() => {
     if (!engine) return
     engine.listenToAhead(() => { setCount((count) => count + 1) })
     if (row && !isMisplaced) {
-      engine.setRow(row, () => { setSeen(null) })
+      engine.setRow(row, {
+        onChange: () => { setSeen(null) },
+        onCover: setIsShutterDown,
+        isFree: () => !isPressed.current && staysFor() === null,
+        isHidden: isCovered,
+      })
     }
-  }, [engine, row, isMisplaced])
+  }, [engine, row, isMisplaced, isPressed, staysFor])
 
   const { change, arrive } = useLatest({
     change: async (isHidden: boolean) => {

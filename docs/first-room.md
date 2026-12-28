@@ -26,6 +26,7 @@ All sizes are millimeters of the front desk. X = 0 is the card slot, and a large
 | P-287 | A press on the figure of an own room brings it to the middle of the view, and nothing more. A drag on a figure changes the order of the rooms. |
 | P-292 | After the first choice, the figures go home, the desk goes down, and the reader stands in the chosen room. |
 | P-293 | During the question, the reader can choose a room or sign out with the card. All other things of the desk stay shut. The question comes again at the next sign-in. |
+| P-294 | A room can also open while the reader is in the library, for example on another device. The shutter of the room comes down there too, and the wall changes behind it. |
 
 ### The way out during the question (P-293)
 
@@ -68,7 +69,7 @@ An opened room stays open. The server has no call that removes a room.
 | Model | `WingsViewModel` opens and orders rooms. New: `order` shows a new order at once, and a room that the reader opens loads its library. | Nothing. `SessionStore.accessTo` opens a room without a question only when it is the only one of the instance that has a room in the app. |
 | Web app | `useRooms` follows the rooms of the account, and signs hang only where a neighbor is | The drag |
 
-**Done:** a way sign hangs on two brass wires, which go up out of the view. When the rooms change while the reader is there, `Engine.setRow` lets the new sign come down on them, and the old one goes up first. At the start and in a prepared room, the signs hang at their places at once. Rejected: the picture rail holds the sign (the film room has none there), hooks on the wall (a reader with one room would see them empty), and a bracket from behind the column (it is outside most windows).
+**Done:** a way sign hangs on two brass wires, which go up out of the view. When the rooms change while the reader is there, the old sign goes away behind the shutter of the room, and `Engine.setRow` lets the new one come down when the shutter is up again. At the start and in a prepared room, the signs hang at their places at once. Rejected: the picture rail holds the sign (the film room has none there), hooks on the wall (a reader with one room would see them empty), and a bracket from behind the column (it is outside most windows).
 
 ## 3. For the builders
 
@@ -90,6 +91,10 @@ An opened room stays open. The server has no call that removes a room.
 - **Order of the rooms:** the engine gets the new row when the server has it (`opened`), and the figures follow `order`.
 - **The shutter (`RoomShutter`, `ShutterRun`) is one thing for the first choice, a second room, and a new order.** It hangs in front of the furthest thing in the plan of the room, and in front of the
   shade of the desk, or the shade would make it dark a second time. The wall changes only while it is completely down. The view ends behind a closed shutter, so the hidden room costs no draw call.
+- **In the library, the shutter waits for the reader (`Engine.canCover`, P-294).** It comes down when the room is at rest, and nothing is open, in the hand, or turned over. During its way, the room
+  takes no press and keeps none, and the lift with new books waits. At the desk, it waits only until no book flies in front of the shelves, because the desk stays in front of it. A page that starts has its own shutter, so no second one comes.
+- **The card of a password link comes before the question** (the phase `waits` in `useFirstRoom`). The room behind it is dark already.
+- **A room from another device** comes when the reader looks at the page again, as the other changes do (`WingsStore.catchUp`). Without an answer, the reader keeps the rooms and sees no problem.
 
 ### 3.1 Draw calls
 

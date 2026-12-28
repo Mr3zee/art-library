@@ -370,6 +370,30 @@ class WingsStoreTest {
         assertNull(model.state.value.problem)
     }
 
+    /** The reader opened a room on another device, and then looks at this one again. */
+    @Test
+    fun aRoomFromAnotherDeviceComesWhenTheReaderLooksAgain() = runTest {
+        val server = newAccount()
+        server.wings.openWing(Wing.BOOKS)
+        val api = FaultyGateway(server)
+        val session = SessionStore(api, dispatcher())
+        session.check()
+        session.wings.load()
+        server.wings.openWing(Wing.VIDEO)
+        assertEquals(listOf(Wing.BOOKS), session.wings.state.value.wings?.opened)
+
+        // Without an answer, the reader keeps the rooms and sees no problem.
+        val calls = api.count("getWings")
+        api.reject("getWings", noConnection)
+        session.catchUp()
+        assertEquals(calls + 1, api.count("getWings"))
+        assertEquals(listOf(Wing.BOOKS), session.wings.state.value.wings?.opened)
+        assertEquals(Loading.Done, session.wings.state.value.loading)
+
+        session.catchUp()
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), session.wings.state.value.wings?.opened)
+    }
+
     /** The order of the reader doesn't know the room that another device opened. */
     @Test
     fun aRoomFromAnotherDeviceEndsTheOrderOfTheReader() = runTest {

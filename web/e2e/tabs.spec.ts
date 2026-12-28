@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, newReader } from './api.ts'
-import { announced, card, endSession, ENGINE, enter, expectAtDesk, FAILED_REQUESTS, item, openBook, press, ringBell, slip, test } from './story.ts'
+import { announced, card, endSession, ENGINE, enter, expectAtDesk, FAILED_REQUESTS, item, object, openBook, press, ringBell, slip, test } from './story.ts'
 
 test('two tabs of one reader: a change in one doesn\'t overwrite the other one', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
@@ -85,6 +85,15 @@ test('a book that another device gave away for good closes, and the room says wh
   await expect(slip(page).locator('p')).toHaveText(reason)
   await expect(item(page, 'Gone soon')).toHaveCount(0)
   await expect(page.locator('[data-object^="crate-book"]')).toHaveCount(0)
+})
+
+test('a room that the reader opens on another device comes when the reader looks at this one again', { tag: ENGINE }, async ({ page, api }) => {
+  await enter(page)
+  await expect(object(page, 'way-right')).toHaveCount(0)
+  await api.send('PUT', 'library/wings/VIDEO')
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  await expect(announced(page)).toHaveText('The room Films is open.')
+  await expect(object(page, 'way-right')).toBeAttached()
 })
 
 test('a sign-out in one tab closes the library in the other one', { tag: ENGINE }, async ({ page, api, troubles }) => {

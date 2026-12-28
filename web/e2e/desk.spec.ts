@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, KEEPER, keeper, newReader, noteSecret } from './api.ts'
-import { card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectQuestion, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, ringBell, test } from './story.ts'
+import { announced, card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectQuestion, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, press, ringBell, test } from './story.ts'
 
 test('the keeper writes an invite, and a new reader hands in a blank card with it', { tag: ENGINE }, async ({ page, browser, troubles, extraHTTPHeaders }) => {
   troubles.allowed = FAILED_REQUESTS
@@ -95,6 +95,30 @@ test('the keeper writes a link for a new password in the ledger, and the reader 
   await line(page, 'Password').fill('one more new password')
   await page.keyboard.press('Enter')
   await expect(cardNote(page)).toHaveText('This link isn\'t valid any more. Ask your administrator for a new one.')
+})
+
+test('a reader without a room comes with a password link, and the question for the first room comes after the sign-in', { tag: ENGINE }, async ({ page, browser, troubles, extraHTTPHeaders }) => {
+  troubles.allowed = FAILED_REQUESTS
+  await keeper()
+  const reader = newReader()
+  const api = await Api.create()
+  await api.send('POST', 'auth/register', { ...reader, inviteCode: await invite() })
+  await api.context.dispose()
+  const desk = await (await browser.newContext({ ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}) })).newPage()
+  const { pathname, hash } = new URL(await linkFromLedger(desk, reader.userName))
+  await desk.context().close()
+  await page.goto(`${pathname}${hash}`)
+  await expectOpen(page)
+  await expect(object(page, 'rooms-books')).toHaveCount(0)
+  const password = `${reader.password} again`
+  noteSecret(password)
+  await line(page, 'Password').fill(password)
+  await page.keyboard.press('Enter')
+  await expect(cardNote(page)).toHaveText('The new password is set. Sign in with it.')
+  await handIn(page, { ...reader, password })
+  await expectQuestion(page)
+  await press(object(page, 'rooms-books'))
+  await expect(announced(page)).toHaveText('You are in the room Books.')
 })
 
 test('a reader takes the card and leaves, and nothing of the library stays', { tag: ENGINE }, async ({ page, reader, api }) => {

@@ -246,14 +246,58 @@ void test('a room that opens at the desk: the shutter comes down, the wall chang
   }
   assert.ok(!side.figures.isSlipFalling)
   assert.ok(hasChanged && isUp && frames > 120 && frames < 360, `The sign is there after ${String(frames)} frames.`)
-  // In the library view, nothing hides the room.
+  engine.setRow(['books'])
+  await room.run(6)
+  assert.equal(engine.room.ends.right, wall)
   leave()
   remove()
-  engine.look('library', false)
-  await room.run(3)
-  engine.setRow(['books'])
-  assert.equal(engine.room.ends.right, wall)
 })
+
+for (const frame of [0.05, 0.1, 0.2]) {
+  void test(`with frames of ${String(frame * 1000)} ms, a picture shows the closed shutter before a change that takes no time`, async () => {
+    const side = new RoomsSide(engine)
+    const remove = engine.addExtra('rooms', side)
+    const leave = side.join(DEAF)
+    let hasChanged = false
+    side.shutter.cover('books', 0, () => { hasChanged = true }, () => undefined)
+    side.update({ isFirst: false, isAtRooms: false, order: FIGURES, opened: ['books'] })
+    const pictures: { isDown: boolean; hasChanged: boolean }[] = []
+    do {
+      await room.run(frame, frame)
+      pictures.push({ isDown: side.probe().isShutterDown, hasChanged })
+    } while (side.probe().isShutterMoving && pictures.length < 1000)
+    const first = pictures.findIndex((picture) => picture.hasChanged)
+    assert.ok(first > 0 && pictures[first - 1]?.isDown, 'The change comes before a picture of the closed shutter.')
+    leave()
+    remove()
+  })
+}
+
+for (const frame of [1 / 60, 0.05, 0.1, 0.2]) {
+  void test(`with frames of ${String(Math.round(frame * 1000))} ms, a picture shows the shutter down with the old wall, and it stays down until the new wall is complete`, async () => {
+    engine.look('desk', false)
+    const side = new RoomsSide(engine)
+    const remove = engine.addExtra('rooms', side)
+    const leave = side.join(DEAF)
+    engine.setRow(['books'])
+    await room.run(6)
+    const wall = engine.room.ends.right
+    engine.setRow(FIGURES)
+    const pictures: { isDown: boolean; isNew: boolean }[] = []
+    do {
+      await room.run(frame, frame)
+      pictures.push({ isDown: side.probe().isShutterDown, isNew: engine.room.ends.right !== wall })
+    } while (side.probe().isShutterMoving && pictures.length < 1000)
+    const first = pictures.findIndex(({ isNew }) => isNew)
+    assert.ok(first > 0 && pictures.length < 1000)
+    const down = pictures.findIndex(({ isDown }) => isDown)
+    assert.ok(down >= 0 && down < first, 'No picture shows the closed shutter with the old wall.')
+    assert.ok(pictures.slice(down, first + 1).every(({ isDown }) => isDown), 'The shutter goes up before the new wall is complete.')
+    assert.ok(pictures.slice(0, first).every(({ isNew }) => !isNew))
+    leave()
+    remove()
+  })
+}
 
 void test('the camera takes a new place at once behind the closed shutter, and goes there in the view of the reader', async () => {
   engine.look('desk', false)

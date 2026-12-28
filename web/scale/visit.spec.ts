@@ -258,8 +258,8 @@ test('after a visit nothing of the friend is left', async ({ page }) => {
       extras: [...engine.extras.keys()].sort(),
     }
   }, [ids, theirCovers] as const)
-  // The brass key belongs to the own desk: the reader of the demo is an administrator.
-  expect(left).toEqual({ dom: [], books: 0, texts: 0, covers: [], ink: false, extras: ['door', 'keeper'] })
+  // The brass key belongs to the own desk, because the reader of the demo is an administrator. The figures of the rooms and their shutter are of this desk too.
+  expect(left).toEqual({ dom: [], books: 0, texts: 0, covers: [], ink: false, extras: ['door', 'keeper', 'rooms', 'shutter'] })
   expect(await wordsOf(page)).not.toMatch(/Mila|mila@/)
   await expect.poll(() => page.evaluate(() => ({ textures: window.room.stats.textures, geometries: window.room.stats.geometries }))).toEqual(own)
 })
