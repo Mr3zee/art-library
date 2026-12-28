@@ -7,6 +7,8 @@ export const BEFORE_CRATE_MM = 86
 const BETWEEN_MM = 4
 /** Books in more lanes than this would come too near to the reader, so they go in rounds. */
 const MAX_LANES = 4
+/** All lanes are behind this depth. The papers in front of the reader are in front of it. */
+export const LANES_END_MM = 1150
 /** Two books that touch at the start and at the end can pass this near. */
 const SLACK_MM = 0.3
 
@@ -69,13 +71,15 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
   // An item that turns its front to the reader is in front of its lane by its thickness.
-  const depth = Math.max(0, ...movers.map(({ width, thickness, from, to }) => width + thickness * Math.max(0, -Math.sin(from.yaw), -Math.sin(to.yaw)))) + BETWEEN_MM
-  const size = count <= MAX_LANES ? count : MAX_LANES - 1
+  const depths = movers.map(({ width, thickness, from, to }) => width + thickness * Math.max(0, -Math.sin(from.yaw), -Math.sin(to.yaw)) + BETWEEN_MM)
+  let size = count <= MAX_LANES ? count : MAX_LANES - 1
+  let backs = backsOf(lanes, depths, size, nearest)
+  while (size > 1 && (backs.at(-1) ?? 0) > LANES_END_MM) backs = backsOf(lanes, depths, --size, nearest)
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
   const delays = movers.map(delayOf)
   const start = Math.max(0, ...delays.map((delay) => delay ?? 0))
-  const zOf = (lane: number, { width }: Mover) => nearest + lane * depth + width
+  const zOf = (lane: number, { width }: Mover) => (backs[lane] ?? nearest) + width
   const lefts = movers.map(({ to }) => to.x)
   const [low, high] = [Math.min(...lefts), Math.max(...lefts)]
   const end = start + rounds * (out + across)
@@ -93,7 +97,19 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       lift: mover.lift ?? 0,
     }
   })
-  return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
+  return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (backs.at(-1) ?? nearest) - FRONT_MM, out, across }
+}
+
+/**
+ * The back of each lane, then the one of the new row if there is more than one round, and at last the end of all of them. A lane is as deep as its deepest
+ * item, so one large box doesn't move all other lanes to the reader.
+ */
+function backsOf(lanes: readonly number[], depths: readonly number[], size: number, nearest: number): number[] {
+  const hasRounds = Math.max(0, ...lanes) >= size
+  const deepest = (isIn: (lane: number) => boolean) => Math.max(BETWEEN_MM, ...depths.filter((_, index) => isIn(lanes[index] ?? 0)))
+  const spaces = Array.from({ length: size }, (_, lane) => deepest((color) => color % size === lane))
+  if (hasRounds) spaces.push(deepest(() => true))
+  return spaces.reduce((backs, space) => [...backs, (backs.at(-1) ?? nearest) + space], [nearest])
 }
 
 /** An item changes between lying and showing its front. */

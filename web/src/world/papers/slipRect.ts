@@ -1,11 +1,12 @@
 import { tokens } from '../../design/design.ts'
+import { LANES_END_MM } from '../books/shuffle.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Framing } from '../framing.ts'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 
 /** In front of the open book with its papers, and of the last lane where a book moves. */
-export const SLIP_Z = 1180
+export const SLIP_Z = LANES_END_MM + 30
 
 /**
  * A paper that the librarian puts in front of the reader comes from below the window, in its real size. It lies a little askew in the hand,

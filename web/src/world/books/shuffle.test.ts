@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { box, depthBetween } from '../solids.ts'
 import { createPose, writePose, type Pose } from './pose.ts'
 import { moveRow, spaceBetween, stayers, type RowBook } from './rowSpace.ts'
-import { IN_SECONDS, moveOnTrack, planShuffle, type Mover } from './shuffle.ts'
+import { IN_SECONDS, LANES_END_MM, moveOnTrack, planShuffle, type Mover, type Shuffle } from './shuffle.ts'
 
 /** Numbers that look random and are the same in each run. */
 function createRandom(seed: number) {
@@ -41,25 +41,46 @@ function shuffled(seed: number, count: number): Mover[] {
   return books.map((book, index) => ({ ...book, from: from[index] ?? createPose(), to: to[index] ?? createPose() }))
 }
 
+/** Plays all ways of a plan, and no item may touch another one or the papers in front of the reader. @returns the time of the plan in seconds */
+function play(movers: readonly Mover[], plan: Shuffle, name: string): number {
+  const end = Math.max(...plan.tracks.map(({ inAt }) => inAt)) + IN_SECONDS
+  for (let step = 0; step <= end * 60; step++) {
+    const time = step / 60
+    const solids = movers.map((mover, index) => {
+      const pose = createPose()
+      const track = plan.tracks[index] ?? assert.fail()
+      if (moveOnTrack(pose, mover.from, mover.to, track, plan, time)) pose.z += (mover.to.z - pose.z) * Math.min(1, (time - track.inAt) / IN_SECONDS)
+      return solidOf(pose, mover)
+    })
+    solids.forEach((first, index) => {
+      assert.ok(first.max[2] < LANES_END_MM, `${name}: an item is at Z ${first.max[2].toFixed(0)} after ${time.toFixed(2)} s`)
+      for (const second of solids.slice(index + 1)) assert.ok(depthBetween(first, second) < 0.5, `${name} at ${time.toFixed(2)} s`)
+    })
+  }
+  return end
+}
+
 void test('books in any order change their places and never touch', () => {
   for (const [seed, count] of [[1, 6], [2, 14], [3, 30], [4, 30], [5, 44]] as const) {
     const movers = shuffled(seed, count)
     const plan = planShuffle(movers)
-    const end = Math.max(...plan.tracks.map(({ inAt }) => inAt))
-    assert.ok(end + IN_SECONDS < 3, `${String(count)} books take ${end.toFixed(2)} s`)
-    for (let step = 0; step <= (end + IN_SECONDS) * 60; step++) {
-      const time = step / 60
-      const solids = movers.map((mover, index) => {
-        const pose = createPose()
-        const track = plan.tracks[index]
-        if (moveOnTrack(pose, mover.from, mover.to, track, plan, time)) pose.z += (mover.to.z - pose.z) * Math.min(1, (time - track.inAt) / IN_SECONDS)
-        return solidOf(pose, mover)
-      })
-      solids.forEach((first, index) => {
-        for (const second of solids.slice(index + 1)) assert.ok(depthBetween(first, second) < 0.5, `seed ${String(seed)} at ${time.toFixed(2)} s`)
-      })
-    }
+    const end = play(movers, plan, `seed ${String(seed)}`)
+    assert.ok(end < 3, `${String(count)} books take ${end.toFixed(2)} s`)
   }
+})
+
+/** Things of one size on one board that all go to the other end, so each one needs its own lane. The first ones show their front before that. */
+const crossing = (count: number, boxes: number): Mover[] => Array.from({ length: count }, (_, index) => {
+  const [thickness, isBox] = [index < boxes ? 167 : 20, index < boxes]
+  const [from, to] = [{ ...createPose(), x: index * 200, yaw: isBox ? -Math.PI / 2 : 0, z: isBox ? -9 - 167 : -9 }, { ...createPose(), x: (count - 1 - index) * 200, z: -9 }]
+  return { thickness, height: 190, width: 186, from, to }
+})
+
+void test('a large box that turns from its front to its spine moves no other film in front of the papers of the reader', () => {
+  const one = planShuffle(crossing(4, 1))
+  play(crossing(4, 1), one, 'one box')
+  assert.equal(new Set(one.tracks.map(({ acrossAt }) => acrossAt)).size, 1, 'All four go in one round.')
+  for (const boxes of [2, 3, 4]) play(crossing(4, boxes), planShuffle(crossing(4, boxes)), `${String(boxes)} boxes`)
 })
 
 void test('the space between two books fits their boxes', () => {
