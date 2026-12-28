@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.library.AccountDeletionTable
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.InviteTable
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.PasswordLinkTable
 import io.github.mr3zee.artlibrary.library.ReservedUserNameTable
@@ -12,6 +13,7 @@ import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.lockAccount
+import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.nowInMicros
 import io.github.mr3zee.artlibrary.library.parseId
 import io.github.mr3zee.artlibrary.library.toKotlin
@@ -20,7 +22,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
@@ -50,6 +54,13 @@ class ManagedAccounts(val accounts: List<ManagedAccount>, val unfinishedDeletion
 
 /** The [code] is a secret, and the database has only its hash. */
 class PasswordLink(val code: String, val expiresAt: Instant)
+
+/**
+ * An invite that somebody can still use. It has no part of the code.
+ *
+ * @property createdBy the user name of the administrator, or `null` for an old invite
+ */
+class OpenInvite(val id: Uuid, val expiresAt: Instant, val createdBy: String?)
 
 /** The rest of an account that is gone. */
 class AccountDeletion(val accountId: Uuid, val userName: String)
@@ -151,6 +162,29 @@ class Administration(
     suspend fun setRegistrationMode(administratorId: String, mode: RegistrationMode) {
         administer(administratorId) { _ -> storeRegistrationMode(mode) }
         log.info("An administrator changed the registration mode.")
+    }
+
+    /** All administrators see all open invites. */
+    suspend fun openInvites(administratorId: String): List<OpenInvite> = database.query {
+        requireAdministrator(administratorId)
+        InviteTable.join(AccountTable, JoinType.LEFT, InviteTable.createdBy, AccountTable.id)
+            .select(InviteTable.id, InviteTable.expiresAt, AccountTable.userName)
+            .where { InviteTable.expiresAt greater clock.now().toSql() }
+            .orderBy(InviteTable.expiresAt).orderBy(InviteTable.id)
+            .map { OpenInvite(it[InviteTable.id], it[InviteTable.expiresAt].toKotlin(), it.getOrNull(AccountTable.userName)) }
+    }
+
+    /** A canceled invite leaves no trace, so its code is an unknown code: the same query refuses both. */
+    suspend fun cancelInvite(administratorId: String, inviteId: String) {
+        administer(administratorId) { _ ->
+            // A registration that already checked this code ends first. So no account comes with the code after this call.
+            lockRegistrations()
+            val isCanceled = parseId(inviteId)?.let { id ->
+                InviteTable.deleteWhere { (InviteTable.id eq id) and (expiresAt greater clock.now().toSql()) } > 0
+            }
+            if (isCanceled != true) notFound("This invite isn't open any more.")
+        }
+        log.info("An administrator canceled an invite.")
     }
 
     /** Runs [action] with the locked account, which is never the own one. */

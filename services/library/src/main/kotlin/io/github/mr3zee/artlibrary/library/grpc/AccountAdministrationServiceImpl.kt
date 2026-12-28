@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.library.account.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountDeletion
 import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.CancelInviteRequest
+import io.github.mr3zee.artlibrary.library.v1.CancelInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
@@ -22,6 +24,8 @@ import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesRequest
+import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
@@ -29,6 +33,7 @@ import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount as ProtoManagedAccount
+import io.github.mr3zee.artlibrary.library.v1.OpenInvite as ProtoOpenInvite
 
 internal class AccountAdministrationServiceImpl(private val administration: Administration) : AccountAdministrationService {
     override suspend fun listManagedAccounts(message: ListManagedAccountsRequest): ListManagedAccountsResponse = answer {
@@ -65,6 +70,24 @@ internal class AccountAdministrationServiceImpl(private val administration: Admi
     override suspend fun setRegistrationMode(message: SetRegistrationModeRequest): SetRegistrationModeResponse = answer {
         administration.setRegistrationMode(message.administratorId, message.registrationMode.toCore())
         SetRegistrationModeResponse {}
+    }
+
+    override suspend fun listOpenInvites(message: ListOpenInvitesRequest): ListOpenInvitesResponse = answer {
+        val open = administration.openInvites(message.administratorId)
+        ListOpenInvitesResponse {
+            invites = open.map { invite ->
+                ProtoOpenInvite {
+                    id = invite.id.toString()
+                    expiresAt = invite.expiresAt.toProto()
+                    invite.createdBy?.let { createdBy = it }
+                }
+            }
+        }
+    }
+
+    override suspend fun cancelInvite(message: CancelInviteRequest): CancelInviteResponse = answer {
+        administration.cancelInvite(message.administratorId, message.inviteId)
+        CancelInviteResponse {}
     }
 
     override suspend fun listInactiveAccounts(message: ListInactiveAccountsRequest): ListInactiveAccountsResponse = answer {

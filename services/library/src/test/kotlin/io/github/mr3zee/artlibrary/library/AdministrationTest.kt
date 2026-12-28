@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.CancelInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesRequest
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
 import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
@@ -40,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -312,6 +315,111 @@ class AdministrationTest {
         val old = invite(ann)
         execute("UPDATE invite SET created_by = NULL")
         register("dan", old)
+    }
+
+    // The open invites (P-249).
+
+    private suspend fun TestServer.openInvites(administrator: String) =
+        administration.listOpenInvites(ListOpenInvitesRequest { administratorId = administrator }).invites
+
+    private suspend fun TestServer.cancelInvite(administrator: String, invite: String) {
+        administration.cancelInvite(CancelInviteRequest {
+            administratorId = administrator
+            inviteId = invite
+        })
+    }
+
+    @Test
+    fun onlyAnActiveAdministratorSeesAndCancelsInvites() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        val cat = register("cat").account.id
+        makeAdministrator("cat")
+        setOff(ann, cat)
+        invite(ann)
+        val open = openInvites(ann).single().id
+        for (wrong in listOf(bob, cat, "", "x", Uuid.random().toString())) {
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { openInvites(wrong) }
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { cancelInvite(wrong, open) }
+        }
+        assertEquals(listOf(open), openInvites(ann).map { it.id })
+    }
+
+    @Test
+    fun theListHasTheOpenInvitesOfAllAdministratorsAndNoCode() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        val bob = register("bob", invite(ann)).account.id
+        makeAdministrator("bob")
+        val codes = listOf(invite(ann).also { clock.advance(1.hours) }, invite(bob))
+        val open = openInvites(bob)
+        assertEquals(listOf("ann", "bob"), open.map { it.createdBy })
+        assertEquals((clock.now() + 7.days).epochSeconds, open.last().expiresAt.seconds)
+        for (code in codes) assertFalse(code in open.toString())
+        // The first one expires.
+        clock.advance(7.days - 1.hours)
+        assertEquals(listOf("bob"), openInvites(ann).map { it.createdBy })
+    }
+
+    @Test
+    fun aCanceledCodeAdmitsNobodyAndTheOtherCodesStillWork() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        val canceled = invite(ann)
+        val id = openInvites(ann).single().id
+        val other = invite(ann)
+        cancelInvite(ann, id)
+        assertStatus(GrpcStatusCode.NOT_FOUND) { register("bob", canceled) }
+        register("bob", other)
+        assertEquals(2, count("account"))
+    }
+
+    @Test
+    fun aCanceledAUsedAndAnExpiredCodeAreRefusedLikeAnUnknownOne() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        val expired = invite(ann)
+        clock.advance(7.days)
+        val used = invite(ann)
+        register("bob", used)
+        val canceled = invite(ann)
+        cancelInvite(ann, openInvites(ann).single().id)
+        suspend fun answer(code: String): Pair<String?, List<String>> {
+            var text: String? = null
+            // The hash of a password takes the most time. No refused code gets to it.
+            val work = passwords.workOf { text = assertStatus(GrpcStatusCode.NOT_FOUND) { register("cat", code) } }
+            return text to work
+        }
+        val unknown = answer("unknown")
+        assertEquals(emptyList(), unknown.second)
+        for (code in listOf(canceled, used, expired)) assertEquals(unknown, answer(code))
+    }
+
+    @Test
+    fun aRegistrationAtTheSameTimeWinsOrLosesCompletely() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        repeat(20) { round ->
+            val code = invite(ann)
+            val id = openInvites(ann).single().id
+            val (isRegistered, isCanceled) = inParallel(2) { side ->
+                runCatching { if (side == 0) register("user$round", code) else cancelInvite(ann, id) }.isSuccess
+            }
+            assertTrue(isRegistered != isCanceled, "round $round: registered $isRegistered, canceled $isCanceled")
+        }
+    }
+
+    @Test
+    fun onlyAnOpenInviteCanBeCanceled() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        val code = invite(ann)
+        val used = openInvites(ann).single().id
+        register("bob", code)
+        invite(ann)
+        val expired = openInvites(ann).single().id
+        clock.advance(7.days)
+        invite(ann)
+        val canceled = openInvites(ann).single().id
+        cancelInvite(ann, canceled)
+        for (id in listOf(used, expired, canceled, Uuid.random().toString(), "x", "")) {
+            assertStatus(GrpcStatusCode.NOT_FOUND) { cancelInvite(ann, id) }
+        }
     }
 
     // The password link.

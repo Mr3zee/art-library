@@ -75,6 +75,8 @@ internal object SessionTable : Table("session") {
 }
 
 internal object InviteTable : Table("invite") {
+    /** The database makes it. */
+    val id = uuid("id").databaseGenerated()
     val codeHash = binary("code_hash")
     val expiresAt = timestampWithTimeZone("expires_at")
     val createdBy = uuid("created_by").nullable()

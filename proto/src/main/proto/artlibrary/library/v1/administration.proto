@@ -79,6 +79,21 @@ service AccountAdministrationService {
   // - PERMISSION_DENIED
   rpc SetRegistrationMode(SetRegistrationModeRequest) returns (SetRegistrationModeResponse);
 
+  // Returns the invites for new accounts that somebody can still use, of all administrators. The one that ends first is first. No answer has a
+  // code or its hash. An invite of an administrator that is off is in the list, because it works again when the account is on.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  rpc ListOpenInvites(ListOpenInvitesRequest) returns (ListOpenInvitesResponse);
+
+  // Cancels an open invite, also one of another administrator. From the commit on, nobody can register with its code, and Register answers
+  // as for an unknown code. A registration at the same time comes completely before the call or completely after it.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  // - NOT_FOUND: no open invite has this ID. Somebody used it, it expired, or it is canceled already.
+  rpc CancelInvite(CancelInviteRequest) returns (CancelInviteResponse);
+
   // The calls below are only for `federation`, which works the deletions off. It is the only service that calls the two other ones.
 
   // Returns the IDs of the accounts that are off.
@@ -159,6 +174,29 @@ message SetRegistrationModeRequest {
 }
 
 message SetRegistrationModeResponse {}
+
+message ListOpenInvitesRequest {
+  string administrator_id = 1;
+}
+
+message ListOpenInvitesResponse {
+  repeated OpenInvite invites = 1;
+}
+
+message OpenInvite {
+  // UUID. It isn't a part of the code.
+  string id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // The user name of the administrator who made it. Absent: the invite is older than this field.
+  optional string created_by = 3;
+}
+
+message CancelInviteRequest {
+  string administrator_id = 1;
+  string invite_id = 2;
+}
+
+message CancelInviteResponse {}
 
 message ListInactiveAccountsRequest {}
 
