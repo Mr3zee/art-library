@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Box3, Vector3, type BufferGeometry } from 'three'
 import { boxesOf } from '../../objects/plainShadow.ts'
 import { piecesOf } from '../../solids.ts'
-import { buildCartridge, buildGlass, buildKnob, buildMetal, buildPrinted, buildReel, buildWood, KNOB, WHEEL } from './friendsSetForms.ts'
+import { buildCartridge, buildGlass, buildKnob, buildLetterBands, buildMetal, buildPrinted, buildReel, buildWood, KNOB, WHEEL } from './friendsSetForms.ts'
 import { CARTRIDGE, FRONT_Z, LANE_Z, PLACES, placeX, planStep, RACK, SET, SLOT, type LanePoint } from './friendsSetPlan.ts'
 import { PartsMesh } from './PartsMesh.ts'
 
@@ -52,6 +52,19 @@ void test('the set and the rack stay in their places on the cabinet, and nothing
   assert.ok(knob.max.z + KNOB.z < -14, String(knob.max.z + KNOB.z))
   const wheel = new Box3().setFromArray([...metal.wheel.getAttribute('position').array])
   assert.ok(wheel.max.z + WHEEL.z < -14 && wheel.max.y + WHEEL.y < CARTRIDGE.above)
+})
+
+void test('the case of a letter shows at both edges of its band', () => {
+  const bands = buildLetterBands().filter(({ slot }) => slot === 'wrap' || slot === 'ring')
+  assert.equal(bands.length, 2)
+  for (const { geometry, slot } of bands) {
+    const position = geometry.getAttribute('position')
+    const corners = Array.from({ length: position.count }, (_, at) => new Vector3().fromBufferAttribute(position, at))
+    const reachOf = (axis: 'x' | 'z', half: number) => Math.max(...corners.filter((corner) => Math.abs(corner[axis]) < half).map((corner) => Math.abs(corner[axis])))
+    assert.ok(corners.every(({ x, z }) => Math.abs(x) <= CARTRIDGE.width / 2 - 1 || Math.abs(z) <= CARTRIDGE.depth / 2 - 1), slot)
+    // It is still a band and not a small label.
+    assert.ok(reachOf('x', CARTRIDGE.width / 2) > CARTRIDGE.width / 2 - 1.3 && reachOf('z', CARTRIDGE.depth / 2) > CARTRIDGE.depth / 2 - 2, slot)
+  }
 })
 
 void test('the flat front of the brass panel has one light', () => {

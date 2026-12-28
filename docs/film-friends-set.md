@@ -271,7 +271,7 @@ export interface FriendsDescription {
 | Key of the instance, only for an administrator | No, it leads to the key cabinet | Broad side |
 | A kind that this version doesn't know | Yes | Broad side, with the general text |
 
-### The form of the letters (P-262, P-288)
+### The form of the letters (P-262, P-288, P-296, P-301)
 
 The stakeholder chose this form and these words from a sketch on pictures of the built set.
 
@@ -287,6 +287,8 @@ The stakeholder chose this form and these words from a sketch on pictures of the
 | A kind that this version doesn't know | The same | Letter |
 
 - An unopened letter stands forward, and an opened one is level.
+- The case is a dark gray, `#6f6a60`, and not the lighter gray of the sketch (P-301). In the light at the hand, the gray of the sketch, the white band, and the label were one cream.
+- The band is a little narrower than the front of the case, so the gray shows at both edges (P-296). It is also free of the edges of the broad sides, and the label throws a narrow shadow on it. The coral band has the same form, because at night the bands of two requests also looked like one strip.
 - The band goes around the case and not only over the top of the label. In the light of the lamp, a white stripe on a cream label is almost invisible.
 - The folded sheet has the form and the motion of the leaflet of "You". Only the two letters with key IDs have it. Its answers are on the sheet, below the two locks.
 - `friends.letter.exist.text` names "the address book beside this rack". The film room gets its own words for this letter, about the leaflet of "You".

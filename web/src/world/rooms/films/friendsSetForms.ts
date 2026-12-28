@@ -287,17 +287,30 @@ const BAND_MM = 0.15
 /** The word is a little smaller than a name, so it stays on the band. */
 const WORD_SIZE = 0.86
 
-/** The front of the band, its left side, and the two parts of its right side that the label doesn't cover. */
+/**
+ * The case shows so far at both edges of the band, so two letters side by side read as two. On the front, the band still lies on the rim of the recess. On the
+ * broad side, the front of the case takes a part of the edge.
+ */
+const BAND_EDGE = { front: 1, side: 1.8 } as const
+/** The label on the broad side throws a narrow shadow on the band. The white band has almost the white of the label. */
+const LABEL_SHADOW = { width: 0.4, tint: 0.3 } as const
+
+/** The papers of a band: on the front, on the left side, and at both ends of the label on the right side. */
 function buildBand({ bottom, top }: { bottom: number; top: number }): BufferGeometry {
-  const [half, deep, middle] = [CARTRIDGE.width / 2 + BAND_MM, CARTRIDGE.depth / 2 + BAND_MM, (bottom + top) / 2]
-  const free = deep - SIDE.width / 2
-  const side = (width: number, turn: number, z: number) => new PlaneGeometry(width, top - bottom).rotateY(turn).translate(Math.sign(turn) * half, middle, z)
-  return joinGeometries([
-    new PlaneGeometry(2 * half, top - bottom).translate(0, middle, deep),
-    side(2 * deep, -Math.PI / 2, 0),
-    side(free, Math.PI / 2, deep - free / 2),
-    side(free, Math.PI / 2, free / 2 - deep),
-  ])
+  const [half, deep, middle] = [CARTRIDGE.width / 2, CARTRIDGE.depth / 2, (bottom + top) / 2]
+  const paper = new SolidBuilder()
+  paper.add(new PlaneGeometry(2 * (half - BAND_EDGE.front), top - bottom), at(0, middle, deep + BAND_MM))
+  /** @param side -1 for the left side of the case, and 1 for the right one */
+  const lay = (side: number, from: number, to: number, above = 0, tint = 1) => {
+    paper.add(new PlaneGeometry(to - from, top - bottom).rotateY((side * Math.PI) / 2), at(side * (half + BAND_MM + above), middle, (from + to) / 2), tint)
+  }
+  const [end, label] = [deep - BAND_EDGE.side, SIDE.width / 2]
+  lay(-1, -end, end)
+  lay(1, label, end)
+  lay(1, -end, -label)
+  lay(1, label, label + LABEL_SHADOW.width, 0.03, LABEL_SHADOW.tint)
+  lay(1, -label - LABEL_SHADOW.width, -label, 0.03, LABEL_SHADOW.tint)
+  return paper.build()
 }
 
 /** The band of an accepted request. It slides down off the case. */
