@@ -82,7 +82,7 @@ void test('each element has its own ID, a room, and a state', () => {
 
 void test('a thing that furniture carries has the furniture in its pictures', () => {
   const carriers = /^(piece:|objects\.(wheel|desk\.furniture|desk)$)/
-  const carried = ELEMENTS.filter(({ id, zone, parts }) => /^(objects\.desk\.cards|objects\.(doors|labels|drawers|lever|sign)\b)/.test(parts[0] ?? '') && zone !== 'Floor' && id !== 'desk')
+  const carried = ELEMENTS.filter(({ id, zone, ground, parts }) => (parts[0] === 'objects.friendsSet' && ground === 'wall') || (/^(objects\.desk\.cards|objects\.(doors|labels|drawers|lever|sign)\b)/.test(parts[0] ?? '') && zone !== 'Floor' && id !== 'desk'))
   assert.ok(carried.length >= 12, String(carried.length))
   const wrong = carried.flatMap(({ id, parts, states, motions }) => [...states, ...motions].filter((shown) => !(shown.parts ?? parts).some((part) => carriers.test(part))).map(({ name }) => `${id}: ${name}`))
   assert.deepEqual(wrong, [], 'Without it, the shadow of the thing falls on nothing. Write the furniture into `parts`, and the thing into `fit`.')
