@@ -90,8 +90,8 @@ export class SpareLabel implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
-    // The small screws and round edges of a holder don't show in a shadow. A string is thinner than that, so it keeps its form.
-    shareShadow(this.together, [2.5, 0])
+    // The holders are so near to the wall that a coarser form would move their shadow and make it weaker.
+    shareShadow(this.together, 0)
     this.hotspot = {
       order: 1,
       box: new Box3(nail.clone().add(new Vector3(-width / 2 - 3, -SPARE_DROP_MM - height / 2 - 5, -4)), nail.clone().add(new Vector3(width / 2 + 3, 6, 10))),
