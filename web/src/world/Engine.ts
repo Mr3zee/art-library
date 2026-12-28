@@ -434,7 +434,7 @@ export class Engine {
       this.objects.crate.showTrap()
     }
     this.objects.crate.isGapAtRest = () => this.field.isGapOpen
-    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion, false)
+    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion, false) && !this.field.isOverRim(this.objects.crate.raisedTag)
     const hook = this.room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
@@ -482,7 +482,13 @@ export class Engine {
     duster.hasCard = () => this.papers.hasCard
     const { lift } = this.objects
     this.field.counterLift = lift ?? null
-    if (lift) lift.needs = this.field.needsOfLift
+    if (lift) {
+      lift.needs = this.field.needsOfLift
+      lift.onMove = () => {
+        this.changeShadows()
+        this.field.followLift()
+      }
+    }
     this.field.isOut = (drawer) => this.objects.drawers.isOut(drawer)
     this.field.onHidden = (place) => {
       const { area } = place
@@ -1318,8 +1324,8 @@ export class Engine {
     // Only the last place of a book in the hand counts. Each other action has its own motion.
     const isSameHand = last !== undefined && last.view.heldItemId === view.heldItemId
     const source = { ...this.source }
-    // The books of a list that can't start yet come together.
-    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list))) this.next.pop()
+    // The books of a list that can't start yet come together, but not with a book that the user dropped or turned: each of them needs the view.
+    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && last.view.lastPlaced?.number === view.lastPlaced?.number))) this.next.pop()
     this.next.push({ view, source, crate })
     this.takeNext()
   }
@@ -1360,11 +1366,17 @@ export class Engine {
     return this.travels.cart.hide(tray, this.cart.rows) && this.show({ ...shown, view: withNewTray(shown.view, tray) }, true)
   }
 
-  /** The reader sees a thing that goes from a full tray to the next one, so both trays are in front. */
-  private canCross(before: BookcaseView, after: BookcaseView): boolean {
+  /**
+   * The reader sees a thing that goes from a full tray to the next one, so both trays are in front. A change from outside can have such a thing while the reader
+   * takes or puts something on a far tray. Then the wheel shows the place of the reader, and the thing gets its tray behind it.
+   *
+   * @param stops the places that the reader sees in this change
+   */
+  private canCross(before: BookcaseView, after: BookcaseView, stops: readonly Place[]): boolean {
     const board = this.standing.way && crossedTrayIn(before, after)
     if (board === null) return true
     if (this.field.hasNewFor('cart')) return false
+    if (stops.some((stop) => stop.area === 'cart' && Math.max(board - stop.board, stop.board - board + 1) >= this.cart.rows)) return true
     for (const each of [board - 1, board]) this.revealBoard({ area: 'cart', board: each })
     return !this.travels.cart.isMoving
   }
@@ -1392,7 +1404,7 @@ export class Engine {
     this.field.expectBook(book)
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
-    const kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
+    let kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
@@ -1400,8 +1412,16 @@ export class Engine {
     if (this.papers.hasPaperBehind) return false
     const placed = view.lastPlaced ?? null
     const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
-    for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
-    if (this.shown && !isNewTray && !this.canCross(this.shown.view, view)) return false
+    const later = this.field.laterOf({ boards, heldId, turnedId, kept })
+    if (later.size > 0) {
+      const isLeaving = (itemId: string) => !later.has(itemId) && AREAS.some((area) => boards[area].some((places) => places.some(({ book }) => book.itemId === itemId)))
+      const staying = this.field.keptWithout(isLeaving)
+      kept = [...staying, ...kept.filter(({ place }) => !staying.some((each) => each.place.book.itemId === place.book.itemId))]
+      for (const area of AREAS) boards[area] = boards[area].map((places) => places.filter(({ book }) => !later.has(book.itemId)))
+    }
+    const stops = this.field.stopsOf({ boards, heldId, turnedId, kept })
+    for (const place of stops) this.revealBoard(place)
+    if (this.shown && !isNewTray && !this.canCross(this.shown.view, view, stops)) return false
     this.field.easeHand()
     if (!this.field.canArrange({ boards, heldId, turnedId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
     this.placedNumber = placed?.number ?? 0
@@ -1430,7 +1450,7 @@ export class Engine {
     this.onShift()
     this.shown = { view, crate, source: { list: null, book: null } }
     this.travels.cart.showFirst()
-    return true
+    return later.size === 0
   }
 
   private cartRack(): Rack {

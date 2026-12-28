@@ -232,3 +232,30 @@ void test('the opening of the lift is in front of the knobs of the doors, which 
   assert.ok(Math.max(...fronts) < liftOf(room).place.hole.back - 1)
   await room.close()
 })
+
+// The pointer rests on a book beside the lift, so its head leans out, and the boards bring the book past the open flaps.
+void test('no head leans out over the open lift while the boards travel, and it comes out again after that', async () => {
+  const room = await createHeadlessRoom(300)
+  await room.rest()
+  const { field } = room.engine
+  const { region } = liftOf(room)
+  const over = field.visible.find(({ mode, place, front }) => mode === 'shelf' && place.area === 'bookcase' && front.left > region.left && front.right < region.right)
+  assert.ok(over, 'A standing book is over the lift.')
+  const { itemId } = over.place.book
+  field.hover(itemId)
+  await room.run(0.5)
+  const tipOf = () => field.visible.find(({ place }) => place.book.itemId === itemId)?.pose.tip ?? 0
+  assert.ok(tipOf() > 0.05, 'The head is out.')
+  const check = room.watch()
+  assert.ok(await room.addBook(isbnOf(90), null))
+  let isIn = false
+  for (let time = 0; time < 15; time += 0.1) {
+    await room.run(0.1)
+    if (liftOf(room).isUp) isIn ||= tipOf() < 0.01
+  }
+  assert.ok(isIn, 'The head is back in the row while the lift is up.')
+  assert.notEqual(await room.rest(), Infinity)
+  assert.ok(tipOf() > 0.05, 'The head comes out again.')
+  assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})

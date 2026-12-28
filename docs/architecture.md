@@ -1706,7 +1706,7 @@ First picture (P-102):
 Ways of the books (P-089):
 
 - A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the known motions. The
-  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node. A
+  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` and `headless/stressAtOnce.test.ts` in Node. A
   failure names the library, the seed, and the round.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
 - `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only

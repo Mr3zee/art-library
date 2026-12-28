@@ -81,6 +81,9 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
   }
 }
 
+/** The room rests this many seconds after the last action at the latest. The longest measured way takes 13 s. */
+const MOST_REST_SECONDS = 30
+
 export interface StressOptions {
   books: number
   seed: number
@@ -93,7 +96,7 @@ export interface StressOptions {
 /**
  * Plays rounds of random actions in a room without a browser. The same options give the same result on each machine.
  *
- * @returns a line for each contact and for a room that never comes to rest, and the longest time to the rest in seconds
+ * @returns a line for each contact and for a room that doesn't come to rest in time, and the longest time to the rest in seconds
  */
 export async function playRounds({ books, seed, rounds, haste, change }: StressOptions): Promise<{ problems: string[]; longest: number }> {
   const room = await createHeadlessRoom(books)
@@ -107,12 +110,12 @@ export async function playRounds({ books, seed, rounds, haste, change }: StressO
     const check = room.watch()
     const trail = await playRound(player, random, haste)
     await player.escape()
-    const seconds = await room.rest()
+    const seconds = await room.rest(MOST_REST_SECONDS)
     problems.push(...describe(books, seed, round, trail, check.stop().collisions))
     longest = Math.max(longest, seconds)
     if (seconds === Infinity) {
       const waiting = waitingBooks(room)
-      problems.push(`library ${String(books)}, seed ${String(seed)}, round ${String(round)}: the room never comes to rest (${waiting}); ${trail.join(', ')}`)
+      problems.push(`library ${String(books)}, seed ${String(seed)}, round ${String(round)}: the room moves for more than ${String(MOST_REST_SECONDS)} s (${waiting}); ${trail.join(', ')}`)
       break
     }
   }

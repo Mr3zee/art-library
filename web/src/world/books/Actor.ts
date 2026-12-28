@@ -1123,6 +1123,9 @@ export class Actor {
     pose.yaw = this.handYaw.value
     pose.lean = this.handLean.value
     pose.tip = Math.max(MAX_TIP_BACK * 1.5, this.handTip.value)
+    // The swing takes the back or the right side of the foot down, and the lowest corner stays over the floor.
+    const drop = this.width * Math.max(0, -Math.sin(pose.tip)) + this.size.thickness * Math.max(0, -Math.sin(pose.lean))
+    pose.y = Math.max(pose.y, tokens['size.floor'] + drop + 1)
     return isMoving
   }
 

@@ -320,6 +320,12 @@ export class CrateObject implements Body {
     return { left: x - TAG.width / 2, right: x + TAG.width / 2, bottom: y - TAG.top - TAG.height, top: y }
   }
 
+  /** The place of the tag in the middle of its turn. An edge comes up to the reader there, higher than the crate. */
+  get raisedTag() {
+    const { top, ...region } = this.tagRegion
+    return { ...region, top: top - NAIL.below + TAG.width / 2 }
+  }
+
   /** The part of a book that looks out of the crate. */
   spotOf(book: BookView, pose: Pose): Hotspot {
     const { thickness, height } = this.sizeOf(book)

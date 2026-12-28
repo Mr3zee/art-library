@@ -240,6 +240,13 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     run,
     send,
     failNextChange: () => { failNextChange(gateway) },
+    /** Another hand in the same library, for a change that comes from outside of this room. The caller closes it. */
+    otherHand: async () => {
+      const other = createBookcaseViewModel(gateway)
+      other.subscribe(none)
+      while (!other.getSnapshot().isLoaded) await run(0.05)
+      return other
+    },
     get isReading() { return reading !== null },
     /** Puts a new book into the hand of the reader of the card. It goes nowhere when the library doesn't find it. @param rowId a shelf, or `null` for the cart */
     addBook: async (isbn: string, rowId: string | null) => {
