@@ -466,13 +466,13 @@ export class Engine {
       this.uncover()
     }
     this.pulled.onChange = this.changeShadows
-    const { duster, doors, labels } = this.objects
+    const { duster, doors, labels, oldLabels } = this.objects
     duster.onTags = () => {
       this.placeFocusLine()
     }
     duster.frontOf = () => this.field.front
-    for (const thing of [duster, labels, this.objects.oldLabels]) thing.clearAt = (left: number, right: number, bottom?: number) => this.field.clearAt(left, right, bottom)
-    this.objects.oldLabels.topInCrate = (left, right) => this.field.topInCrate(left, right)
+    for (const thing of [duster, labels, oldLabels]) thing.clearAt = (left: number, right: number, bottom?: number) => this.field.clearAt(left, right, bottom)
+    oldLabels.topInCrate = (left, right) => this.field.topInCrate(left, right)
     this.field.trap = this.objects.crate.trap
     this.field.crateTop = this.objects.crate.rim
     this.field.onTrap = () => {
@@ -484,14 +484,14 @@ export class Engine {
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
-    doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
+    doors.canTurn = (isOpening) => !labels.isInWay && !oldLabels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
     labels.canMove = () => !doors.isInWay && this.objects.lift.run.isShut && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
     labels.onLeave = (shelfId, place) => {
-      this.objects.oldLabels.moveLeaving(shelfId, place)
+      oldLabels.moveLeaving(shelfId, place)
     }
-    this.field.areLabelsStill = () => !labels.isCrossing
+    this.field.areLabelsStill = () => !labels.isCrossing && !oldLabels.isInWay
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area) || (area === 'cart' && this.standing.way !== null && this.pulled.progress > READ_FROM)
@@ -499,7 +499,7 @@ export class Engine {
       view: () => this.rig.view,
       project: (x, y, z) => this.project(x, y, z),
       // The way of the things goes through the lanes of the books and through the place of the cards.
-      canLeave: () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null,
+      canLeave: () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && !oldLabels.isInWay && this.pulled.awayId === null,
       nearShare: () => (this.isAtFriends ? this.rig.nearShare : 0),
       // After a sign-out, the letters go also while the reader is at the desk.
       isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
@@ -524,7 +524,7 @@ export class Engine {
     this.field.isCardWaiting = () => this.papers.isWaiting
     this.field.isStripAway = () => !this.papers.hasPaperFromBehind
     this.field.isStripLeaving = () => this.papers.isPassing
-    this.papers.isFrontFree = () => this.field.isFrontEmpty && this.objects.lift.run.isShut && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
+    this.papers.isFrontFree = () => this.field.isFrontEmpty && this.objects.lift.run.isShut && duster.isAtHook && !doors.isTurning && !labels.isInWay && !oldLabels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
     const { lift } = this.objects

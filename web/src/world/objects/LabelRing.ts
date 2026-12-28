@@ -736,6 +736,11 @@ export class LabelRing implements Body {
     this.motor.start(this.step, true)
   }
 
+  /** The newest label is in the hand, or on its way back to its case. */
+  get isInWay(): boolean {
+    return this.hand !== null || [this.x, this.y, this.z].some(({ value }) => value !== 0)
+  }
+
   /** The hand pulls the newest label out of its case. @param point on the plane of the bookcase front */
   drag(point: GrabPoint) {
     this.hand = { ...point, y: Math.max(point.y, lowestInHand(this.floor + this.hook.y)) }
@@ -913,7 +918,7 @@ export class LabelRing implements Body {
   private aim(one: RingCase) {
     const { front, shown, out, label, isExpected, onFree, torn, isHung, isStub } = one
     const isReady = isHung && (!this.isChanging || out.value > 0) && this.there.isAtRest && this.there.value === 1
-    const isInHand = one === this.newest && (this.hand !== null || [this.x, this.y, this.z].some(({ value }) => value !== 0))
+    const isInHand = one === this.newest && this.isInWay
     const mustLeave = label !== null && !isExpected && (isInHand || onFree !== null)
     const isChosen = label !== null && !isExpected && label.id === this.chosenId
     // The hand holds the case until the tear is through.
