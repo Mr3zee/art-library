@@ -22,7 +22,8 @@ const engine = { ...stories, grep: /@engine/ }
 /** The user stories on a real instance. `tools/e2e.sh` starts one and removes it. */
 export default defineConfig({
   testDir: '.',
-  outputDir: '../node_modules/.e2e/results',
+  // Playwright empties this directory at its start. So the run behind the proxy must not delete the traces of the stories.
+  outputDir: `../node_modules/.e2e/results/${https ? 'https' : 'http'}`,
   timeout: 120_000,
   expect: { timeout: 20_000 },
   workers: grantedSlots(),

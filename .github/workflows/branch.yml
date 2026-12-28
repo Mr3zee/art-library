@@ -1,0 +1,432 @@
+name: Branch
+
+# The slow tests of a branch before it lands: the ones that need no graphics card and no exact timing. tools/ci-branch.sh starts it.
+#
+# The steps are the ones of ci.yml. This workflow saves no Gradle cache: it reads the one of `main`, and a job downloads only what is new
+# in the branch. The caches of many branches would push the ones of `main` out of the space that GitHub gives to a repository.
+on:
+  push:
+    branches: ['ci/**']
+  workflow_dispatch:
+    inputs:
+      rooms:
+        description: Also run the room tests. They take 24 runners.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A new commit of a branch stops the run of the old one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# With this shell, a command fails when its left side of a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+# Each test step has a time limit below the one of its job, so that the steps after it still name the failed tests and upload the reports.
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build and test Kotlin
+        id: build
+        timeout-minutes: 50
+        run: ./gradlew build -x timingTest --continue --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8" 2>&1 | tee "$RUNNER_TEMP/kotlin.log"
+
+      - name: Name the failed tests
+        id: failed
+        if: ${{ !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          { echo 'names<<END-OF-NAMES'; node tools/ci-results.mjs failed "$RUNNER_TEMP/kotlin.log"; echo 'END-OF-NAMES'; } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-test-reports
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The random walks and the tests with many books, which `build` leaves out.
+  kotlin-slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run the slow tests
+        id: slow
+        timeout-minutes: 30
+        run: ./gradlew :services:all-in-one:slowTest :services:federation:slowTest --continue --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8" 2>&1 | tee "$RUNNER_TEMP/slow.log"
+
+      - name: Name the failed tests
+        id: failed
+        if: ${{ !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          { echo 'names<<END-OF-NAMES'; node tools/ci-results.mjs failed "$RUNNER_TEMP/slow.log"; echo 'END-OF-NAMES'; } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-slow-test-reports
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+          retention-days: 7
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the Kotlin package of the web app
+        id: package
+        run: ./gradlew :shared:client:jsBrowserProductionLibraryDistribution --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      - name: Stop Gradle
+        run: ./gradlew --stop
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        id: install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      # After the installation, each check runs, also when an earlier one failed.
+      - name: Lint web
+        id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: web
+        run: pnpm lint
+
+      - name: Typecheck web
+        id: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: web
+        run: pnpm typecheck
+
+      - name: Check the lists of test names
+        id: test-names
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: web
+        run: pnpm test:names
+
+      - name: Test web
+        id: test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 20
+        working-directory: web
+        run: pnpm test 2>&1 | tee "$RUNNER_TEMP/web.log"
+
+      - name: Build web
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: web
+        run: pnpm build
+
+      - name: Name the failed tests
+        id: failed
+        if: ${{ !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          { echo 'names<<END-OF-NAMES'; node tools/ci-results.mjs failed "$RUNNER_TEMP/web.log"; echo 'END-OF-NAMES'; } | tee -a "$GITHUB_OUTPUT"
+
+      # The unit tests write no report, so their log is the report.
+      - name: Upload the log of the unit tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-test-log
+          path: ${{ runner.temp }}/web.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The user stories on a real instance. A runner has no graphics card, so all three browsers draw with the processors.
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      # The image builds its own package. This one is only for the installation of the npm packages, which have Playwright.
+      - name: Build the Kotlin package of the web app
+        id: package
+        run: ./gradlew :shared:client:jsBrowserProductionLibraryDistribution --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      - name: Stop Gradle
+        run: ./gradlew --stop
+
+      # See `deploy/Dockerfile`. The two removed files belong to the Gradle that wrote the cache.
+      - name: Give the dependencies to the image build
+        run: |
+          if [ -d ~/.gradle/caches/modules-2 ]; then
+            rm -f ~/.gradle/caches/modules-2/modules-2.lock ~/.gradle/caches/modules-2/gc.properties
+            mv ~/.gradle/caches/modules-2 deploy/gradle-deps/
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        id: install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the browsers
+        id: browsers
+        working-directory: web
+        run: pnpm exec playwright install --with-deps firefox webkit chromium
+
+      - name: Run the user stories
+        id: stories
+        timeout-minutes: 70
+        run: tools/e2e.sh 2>&1 | tee "$RUNNER_TEMP/stories.log"
+
+      - name: Name the failed tests
+        id: failed
+        if: ${{ !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          { echo 'names<<END-OF-NAMES'; node tools/ci-results.mjs failed "$RUNNER_TEMP/stories.log"; echo 'END-OF-NAMES'; } | tee -a "$GITHUB_OUTPUT"
+
+      # Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
+      - name: Upload the traces of the failed stories
+        if: ${{ !cancelled() && steps.stories.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-traces
+          path: web/node_modules/.e2e/results/
+          # The name of the directory starts with a dot.
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The documentation website, and the IDs in the docs.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the IDs in the docs
+        id: ids
+        run: node tools/check-ids.mjs
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: ${{ !cancelled() }}
+        with:
+          package_json_file: site/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - name: Build and check the site
+        id: site
+        if: ${{ !cancelled() }}
+        working-directory: site
+        run: pnpm install --frozen-lockfile && pnpm test
+
+      - name: Name the failed steps
+        id: failed
+        if: ${{ !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          { echo 'names<<END-OF-NAMES'; node tools/ci-results.mjs failed; echo 'END-OF-NAMES'; } | tee -a "$GITHUB_OUTPUT"
+
+  # The room tests, as in ci.yml. Only for a branch whose name ends with `--rooms`, or with the input `rooms`.
+  # The summary of the run and the end of the log of each part name its failed tests.
+  room:
+    if: ${{ inputs.rooms || endsWith(github.ref_name, '--rooms') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the Kotlin package of the web app
+        run: ./gradlew :shared:client:jsBrowserProductionLibraryDistribution --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      # The daemons keep some gigabytes, and the browsers need the processors.
+      - name: Stop Gradle
+        run: ./gradlew --stop
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the room
+        id: room
+        working-directory: web
+        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/24
+
+      - name: Upload the traces of the failed tests
+        if: ${{ !cancelled() && steps.room.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-test-traces-${{ matrix.part }}
+          path: web/node_modules/.scale/results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # tools/ci-branch.sh reads the log of this job.
+  summary:
+    needs: [kotlin, kotlin-slow, web, stories, site, room]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Write the result of each part
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node tools/ci-results.mjs summary

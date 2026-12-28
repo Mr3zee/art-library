@@ -94,7 +94,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   - `scale/ciTimes.json` has the time of each test on a runner of usual speed. A new test without a time counts as the average of its file, so
     new tests go to all parts.
   - `pnpm test:names` says how long a part needs. It fails when the longest part doesn't fit into the time limit of the job on the slowest
-    runner. Then add parts: to `matrix.part` and to `--shard` in `.github/workflows/ci.yml`. GitHub runs at most 20 jobs at the same time, and the
+    runner. Then add parts: to `matrix.part` and to `--shard` in `.github/workflows/ci.yml` and in `branch.yml`. GitHub runs at most 20 jobs at the same time, and the
     other jobs of a push need 6 of them.
   - `gh run view <run> --log > run.log` and `pnpm test:times run.log` add the times of a run. Do it when many tests have no time.
 - The runners are not equally fast. In 30 jobs of four runs, the slowest one needed 1.65 times as long as a usual one for the same tests, and

@@ -1073,6 +1073,29 @@ Each work package changes only its own paths:
 - The end-to-end tests of the features belong to WP6: `web/e2e` has the user stories in a browser. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
+### Tests of a branch on GitHub
+
+The slow tests of a branch run on GitHub's runners, so they take no test slots of the shared machine. The coordinator starts them with
+`tools/ci-branch.sh BRANCH`. It pushes the commit to a branch `ci/<name>`, and this starts `.github/workflows/branch.yml`. The workflow has only the
+right to read the repository, uses no secrets, and publishes nothing.
+
+| Job | Runs |
+|---|---|
+| `kotlin` | `./gradlew build` without the timed tests |
+| `kotlin-slow` | `slowTest` of `all-in-one` and `federation` |
+| `web` | Lint, types, the lists of test names, the unit tests, and the build |
+| `stories` | All user stories in three browsers, with `tools/e2e.sh` |
+| `site` | The IDs in the docs, and the build and the checks of the site |
+| `room` | The room tests in Chromium, in 24 parts. Only with `tools/ci-branch.sh BRANCH --rooms`, because they take 24 runners. |
+| `summary` | The result of each job and the names of the failed tests, except the ones of the room |
+
+- The option `--rooms` adds `--rooms` to the name of the branch, and the workflow looks at this end of the name. A manual start of the workflow has the
+  input `rooms`.
+- A job that fails doesn't stop the others. The reports, the logs, and the traces of its failed tests are artifacts of the run for 7 days.
+- `--watch` waits for the end and prints the results. `--delete NAME` removes the branch `ci/NAME`.
+- The runners have no graphics card, and their speed differs. So these tests still run on a developer's machine: the tests that measure time, the ones that
+  compare pixels, the budgets of a frame in WebKit (`pnpm test:budgets`), `carried.spec.ts`, and the pictures of the catalog of the elements.
+
 ## Modules
 
 | Path | Kind | Holds |
