@@ -50,7 +50,7 @@ export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, 
   const side = useMemo(() => (engine && module && hasChoice ? new module.RoomsSide(engine) : null), [engine, module, hasChoice])
   const [here, setHere] = useState<typeof side>(null)
   const { isAsking } = first
-  const listener = useLatest({ onAsk, onAsked: first.onAsk, onLeft: first.onLeft })
+  const listener = useLatest({ onOrder: rooms.reorder, onAsk, onAsked: first.onAsk, onLeft: first.onLeft })
   useLayoutEffect(() => {
     if (!engine || !side) return
     const remove = engine.addExtra('rooms', side)
@@ -61,6 +61,7 @@ export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, 
         listener.onAsk()
       },
       onLeft: () => { listener.onLeft() },
+      onOrder: (next) => { listener.onOrder(next) },
     })
     return () => {
       leave()

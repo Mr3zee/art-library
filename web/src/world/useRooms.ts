@@ -50,20 +50,26 @@ export interface OwnRooms extends RoomsOnDesk {
 
 /** The figures on the desk have the order of the rooms, and the rooms that the reader can open come after them. */
 export function useOwnRooms(): OwnRooms {
-  const [{ opened, openable, problem, canTryAgain }, model] = useViewModel(createWings)
+  const [{ opened, order, openable, problem, canTryAgain }, model] = useViewModel(createWings)
   const rooms = useMemo(() => {
     const figuresOf = (each: readonly string[] | null | undefined) => (each ?? []).flatMap((wing) => FIGURES.find((name) => name === idOfWing(wing)) ?? [])
     const own = figuresOf(opened)
-    return { row: opened?.flatMap((wing) => idOfWing(wing) ?? []) ?? null, opened: opened ? own : null, order: [...own, ...figuresOf(openable)] }
-  }, [opened, openable])
-  const { open } = useLatest({
+    return { row: opened?.flatMap((wing) => idOfWing(wing) ?? []) ?? null, opened: opened ? own : null, order: [...figuresOf(order), ...figuresOf(openable)] }
+  }, [opened, order, openable])
+  const { open, reorder } = useLatest({
     open: (name: FigureName) => {
       const wing = openable?.find((each) => idOfWing(each) === name)
       if (wing) model.open(wing)
     },
+    // A room without a figure keeps its place in the row.
+    reorder: (names: readonly FigureName[]) => {
+      const hasFigure = (wing: string) => FIGURES.some((name) => name === idOfWing(wing))
+      const moved = names.flatMap((name) => order?.find((wing) => idOfWing(wing) === name) ?? [])
+      if (order) model.reorder(order.map((wing) => (hasFigure(wing) ? (moved.shift() ?? wing) : wing)))
+    },
   })
   return {
-    ...rooms, open,
+    ...rooms, open, reorder,
     problem: problem ? { text: say(problem.message), canTryAgain } : null,
     tryAgain: () => { model.tryAgain() },
     dismissProblem: () => { model.dismissProblem() },
@@ -139,6 +145,9 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
     known.current = answer ?? []
     const added = before.length > 0 ? answer?.find((each) => !before.includes(each)) : undefined
     if (added !== undefined) announce(t('rooms.opened.spoken', { room: roomName(added) }))
+    else if (before.length > 1 && before.length === answer?.length && answer.some((each, index) => each !== before[index])) {
+      announce(t('rooms.order.spoken', { rooms: answer.map(roomName).join(', ') }))
+    }
     // Only an answer of the server brings a room.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer])

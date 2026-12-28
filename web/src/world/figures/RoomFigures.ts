@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Vector2, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Vector2, type Material, type MeshStandardMaterial } from 'three'
 import figures from '../../design/figures.colors.json' with { type: 'json' }
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -12,6 +12,7 @@ import { TextSheet } from '../objects/TextSheet.ts'
 import { roomName } from '../objects/WaySigns.ts'
 import { buildFigure } from '../rooms/figures.ts'
 import { SOLID } from '../solidMarks.ts'
+import type { SolidPart } from '../objects/SolidBuilder.ts'
 import { paintFigures, printPart } from './figurePicture.ts'
 import { BASE, FIGURE_PLACE, FIGURES, figureX, SHORT_STRIP, STRIP, TAG, type FigureName } from './figurePlan.ts'
 
@@ -30,7 +31,8 @@ interface FigureParts {
  * The large figures of the rooms on the front desk: a bookcase for the books, and a cabinet with a projector for the films. They stand free on high dark
  * bases, so they stand out from the room behind them. The strip of paper with the question of the first choice leans at their bases.
  *
- * All figures together are four draw calls: the wood, the brass, the paint with the printed words, and the soft shadows. The strip is one more.
+ * All figures together are four draw calls: the wood, the brass, the paint with the printed words, and the soft shadows. The strip is one more. While a figure
+ * goes to another place, each figure is drawn apart from the same buffers, so the graphics card gets nothing again. This stays so until the reader leaves the desk.
  *
  * It only shows them. It doesn't know which rooms the reader has.
  */
@@ -44,9 +46,14 @@ export class RoomFigures {
   readonly painted: Mesh
   private readonly brass: Mesh
   private readonly timber: InstancedMesh
+  private readonly shade: Mesh
+  /** For each mesh of all figures: where the points and the corners of each figure are in it. */
+  private readonly shares = new Map<Mesh, Share[]>()
+  /** Each figure as a thing of its own, from the left to the right as in `order`. They are there after the first move. */
+  private apart: Group[] = []
   /** The parts of each figure around its own middle, and its slip "Not open yet". */
   private readonly forms: ReadonlyMap<FigureName, FigureParts>
-  /** From the left to the right. */
+  /** From the left to the right, as the figures are in the meshes. */
   order: readonly FigureName[] = FIGURES
   private isOpen: (name: FigureName) => boolean = () => true
   /** The figures without a slip, as the mesh has them now. */
@@ -72,10 +79,10 @@ export class RoomFigures {
       const slip = createPaper(TAG.width, TAG.height, printPart('closed'), { thickness: 0.3, seed: 7 + index }).rotateX(-TAG.lean).translate(TAG.x, BASE.height + TAG.height, TAG.z)
       return [name, { wood, brass: [brass], painted: [painted], slip }]
     }))
-    this.painted = new Mesh(this.join('painted'), this.paint)
-    this.foldSlips()
-    this.brass = new Mesh(this.join('brass'), deskBrass)
-    this.timber = createWood(this.join('wood'), this.wood)
+    this.painted = new Mesh(new BufferGeometry(), this.paint)
+    this.brass = new Mesh(new BufferGeometry(), deskBrass)
+    this.timber = createWood(new BufferGeometry(), this.wood)
+    this.build()
     for (const mesh of [this.timber, this.brass, this.painted]) mesh.userData[SOLID] = true
     const planes = places.flatMap((x) => SHADES.map((shade, index) => new PlaneGeometry(shade.width, shade.depth).rotateX(-Math.PI / 2).translate(x + shade.x, 0.3 + index * 0.05, shade.z)))
     this.strip.material = this.paper
@@ -83,7 +90,9 @@ export class RoomFigures {
     this.strip.rotation.x = -STRIP.lean
     this.strip.visible = false
     this.group.position.z = FIGURE_PLACE.z
-    this.group.add(this.timber, this.brass, this.painted, new Mesh(joinGeometries(planes), footShade), this.strip)
+    this.shade = new Mesh(joinGeometries(planes), footShade)
+    this.shares.set(this.shade, sharesOf(FIGURES.map((_, index) => planes.slice(index * SHADES.length, (index + 1) * SHADES.length))))
+    this.group.add(this.timber, this.brass, this.painted, this.shade, this.strip)
     this.setMiddle(FIGURE_PLACE.x)
   }
 
@@ -105,7 +114,8 @@ export class RoomFigures {
     const { x, y, z } = SLIP_REST
     // It turns around its own middle, and the geometry already leans.
     const mesh = new Mesh(form.slip.clone().translate(-x, -y, -z).rotateX(TAG.lean), this.paint)
-    this.falling.push({ mesh, x: figureX(this.order.indexOf(name), this.order.length, 0), time: 0 })
+    const index = this.order.indexOf(name)
+    this.falling.push({ mesh, x: figureX(index, this.order.length, 0) + (this.apart[index]?.position.x ?? 0), time: 0 })
     this.group.add(mesh)
     this.stepSlips(0)
   }
@@ -132,15 +142,64 @@ export class RoomFigures {
     return this.isSlipFalling
   }
 
-  /** @param order from the left to the right, with each figure exactly once */
+  /**
+   * Builds all figures again at their places. Call it only while nobody sees them, because the graphics card gets all points again.
+   *
+   * @param order from the left to the right, with each figure exactly once
+   */
   arrange(order: readonly FigureName[]) {
     if (order.length !== FIGURES.length || order.every((name, index) => name === this.order[index])) return
     this.order = order
+    this.removeApart()
+    this.build()
+  }
+
+  private build() {
     this.renew(this.painted, 'painted')
     this.folded = null
     this.foldSlips()
     this.renew(this.brass, 'brass')
     this.renew(this.timber, 'wood')
+  }
+
+  /** @param placeOf where a figure is now, from the middle of all of them. `z` is the way to the front */
+  place(placeOf: (name: FigureName) => { x: number; z: number }) {
+    const ways = this.order.map((name, index) => {
+      const { x, z } = placeOf(name)
+      return { x: x - figureX(index, this.order.length, 0), z }
+    })
+    const isApart = ways.some(({ x, z }) => x !== 0 || z !== 0)
+    if (isApart && this.apart.length === 0) this.takeApart()
+    for (const [index, { x, z }] of ways.entries()) this.apart[index]?.position.set(x, 0, z)
+    for (const each of this.apart) each.visible = isApart
+    for (const mesh of this.shares.keys()) mesh.visible = !isApart
+  }
+
+  private takeApart() {
+    this.apart = this.order.map((_, index) => {
+      const figure = new Group()
+      for (const [mesh, shares] of this.shares) {
+        const share = shares[index]
+        if (!share) continue
+        const geometry = shareOf(mesh.geometry, share)
+        const part = mesh === this.timber ? createWood(geometry, this.wood) : new Mesh(geometry, mesh.material as Material)
+        part.renderOrder = mesh.renderOrder
+        if (mesh.userData[SOLID] === true) part.userData[SOLID] = true
+        figure.add(part)
+      }
+      return figure
+    })
+    this.group.add(...this.apart)
+  }
+
+  /** The buffers go away with the meshes of all figures, so call it only before a new `build`. */
+  private removeApart() {
+    for (const figure of this.apart) {
+      figure.removeFromParent()
+      disposeAll(figure)
+    }
+    this.apart = []
+    for (const mesh of this.shares.keys()) mesh.visible = true
   }
 
   /**
@@ -170,22 +229,18 @@ export class RoomFigures {
     points.needsUpdate = true
   }
 
+  /** Gives a mesh the parts of one material of all figures at their places. */
   private renew(mesh: Mesh, part: 'wood' | 'brass' | 'painted') {
-    mesh.geometry.dispose()
-    mesh.geometry = this.join(part)
-  }
-
-  /** The parts of one material of all figures at their places. */
-  private join(part: 'wood' | 'brass' | 'painted'): BufferGeometry {
-    const pieces = this.order.flatMap((name, index) => {
+    const pieces = this.order.map((name, index) => {
       const form = this.forms.get(name)
       if (!form) return []
       const x = figureX(index, this.order.length, 0)
       return [...form[part], ...(part === 'painted' ? [form.slip] : [])].map((geometry) => geometry.clone().translate(x, 0, 0))
     })
-    const joined = joinGeometries(pieces)
-    for (const piece of pieces) piece.dispose()
-    return joined
+    mesh.geometry.dispose()
+    mesh.geometry = joinGeometries(pieces.flat())
+    this.shares.set(mesh, sharesOf(pieces))
+    for (const piece of pieces.flat()) piece.dispose()
   }
 
   get isPrinted(): boolean {
@@ -234,15 +289,50 @@ export class RoomFigures {
   }
 
   dispose() {
-    this.group.traverse((object) => {
-      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
-      if (object instanceof InstancedMesh) object.dispose()
-    })
+    disposeAll(this.group)
     for (const { wood, brass, painted, slip } of this.forms.values()) for (const geometry of [...wood, ...brass, ...painted, slip]) geometry.dispose()
     this.paint.map?.dispose()
     this.sheet?.texture.dispose()
     for (const material of [this.paint, this.wood, this.paper]) material.dispose()
   }
+}
+
+/** The points and the corners of one figure in a mesh with all figures. */
+interface Share {
+  points: { start: number; end: number }
+  corners: { start: number; count: number }
+}
+
+/** @param pieces the parts of each figure, in the order in which `joinGeometries` gets them */
+function sharesOf(pieces: readonly (readonly BufferGeometry[])[]): Share[] {
+  let [point, corner] = [0, 0]
+  return pieces.map((parts) => {
+    const [start, first] = [point, corner]
+    for (const part of parts) {
+      const { count } = part.getAttribute('position')
+      point += count
+      corner += part.index?.count ?? count
+    }
+    return { points: { start, end: point }, corners: { start: first, count: corner - first } }
+  })
+}
+
+/** One figure from the buffers of all figures. */
+function shareOf(whole: BufferGeometry, { points, corners }: Share): BufferGeometry {
+  const share = new BufferGeometry()
+  for (const [name, attribute] of Object.entries(whole.attributes)) share.setAttribute(name, attribute)
+  share.setIndex(whole.index)
+  share.setDrawRange(corners.start, corners.count)
+  // The collision check looks at the points of these parts.
+  share.userData['parts'] = (whole.userData['parts'] as SolidPart[]).filter(({ start }) => start >= points.start && start < points.end)
+  return share
+}
+
+function disposeAll(group: Group) {
+  group.traverse((object) => {
+    if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    if (object instanceof InstancedMesh) object.dispose()
+  })
 }
 
 /** Gives each point of a wooden part the color of its wood, see `createWood`. */

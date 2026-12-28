@@ -10,7 +10,7 @@ const { BoxGeometry, Group, Mesh, MeshBasicMaterial } = await import('three')
 const { SOLID } = await import('../src/world/solidMarks.ts')
 const { FIGURES } = await import('../src/world/figures/figurePlan.ts')
 
-const DEAF = { onHere: () => undefined, onAsk: () => undefined, onLeft: () => undefined }
+const DEAF = { onHere: () => undefined, onAsk: () => undefined, onLeft: () => undefined, onOrder: () => undefined }
 /** Longer than the way of the shutter, down and up. */
 const LONG = 6
 

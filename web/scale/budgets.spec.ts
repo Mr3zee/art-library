@@ -7,7 +7,7 @@ import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { expectInBudget, type KNOWN, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
+import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, objectOf, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
@@ -132,6 +132,16 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
   for (const { name, start } of motions) await expectInBudgets(page, name, start, { test: 'visit' })
 })
 
+/** The hand takes the figure of the films over the one of the books. The wall changes, and the way sign hangs at the other side then. */
+async function swapRooms(page: Page) {
+  const [films, books] = [await objectOf(page, 'rooms-films'), await objectOf(page, 'rooms-books')]
+  await page.mouse.move(films.x, films.y)
+  await page.mouse.down()
+  await page.mouse.move(books.x, books.y, { steps: 20 })
+  await page.mouse.up()
+  await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('left') !== null)
+}
+
 test('the figures of the rooms keep the budgets of a frame', async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.goto('/?books=2000&opened=')
@@ -144,8 +154,10 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
     { name: 'the desk with the sign', isAtDesk: true, start: () => press(page, 'desk-call') },
     { name: 'to the figures', isAtDesk: true, start: () => press(page, 'rooms-sign') },
     { name: 'the second room opens', isAtDesk: true, start: async () => { await press(page, 'rooms-films'); await page.waitForFunction(() => window.room.engine.objects.waySign.hotspotOf('right') !== null) } },
+    { name: 'the rooms change their order', isAtDesk: true, start: () => swapRooms(page) },
     { name: 'back from the figures', isAtDesk: true, start: () => page.keyboard.press('Escape') },
     { name: 'the desk goes away', start: () => page.keyboard.press('Escape') },
+    { name: 'the desk with the new order', isAtDesk: true, start: () => press(page, 'desk-call') },
   ]
   for (const { name, start, ...limits } of motions) await expectInBudgets(page, name, start, limits)
 })

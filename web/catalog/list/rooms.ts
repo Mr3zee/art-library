@@ -1,4 +1,4 @@
-import { hovered, inTurn, press, pressed } from '../drives.ts'
+import { hovered, inTurn, objectOf, press, pressed } from '../drives.ts'
 import type { Drive, Motion, WorldElement } from '../types.ts'
 
 const DESK = { room: 'books', zone: 'Front desk', url: '/', items: [], papers: [], ground: 'air' } as const
@@ -11,6 +11,14 @@ const NO_ROOM = '/?opened='
 const waitForFigures: Drive = (page) => page.waitForFunction(() => window.room.engine.extras.has('rooms'))
 const atDesk = inTurn(waitForFigures, pressed('desk-call'))
 const atFigures = inTurn(atDesk, pressed('rooms-sign'))
+/** The hand takes the film room to the left of the book room. */
+const dragOver: Drive = async (page) => {
+  const [films, books] = [await objectOf(page, 'rooms-films'), await objectOf(page, 'rooms-books')]
+  await page.mouse.move(films.x, films.y)
+  await page.mouse.down()
+  await page.mouse.move(books.x, books.y, { steps: 20 })
+  await page.mouse.up()
+}
 /** The figures came along the desk, and the question is in front of the reader. */
 const asked: Drive = (page) => page.waitForSelector('[data-object="rooms-films"]', { state: 'attached' })
 /** The shutter is down for less than a second, so the picture holds it there. */
@@ -27,7 +35,7 @@ const opens = (room: string, figure: string, url: string): Motion => ({ name: `C
 /** The figures of the rooms on the front desk, and what happens there when a room opens. */
 export const ROOM_FIGURES: readonly WorldElement[] = [
   {
-    ...DESK, id: 'desk-figures', name: 'Figures of the rooms on their dark bases', files: ['world/figures/RoomFigures.ts', 'world/figures/RoomsSide.ts', 'world/figures/figureForms.ts', 'world/figures/figurePicture.ts', 'world/rooms/books/figure.ts', 'world/rooms/films/figure.ts'], parts: ['objects.desk.furniture', ...FIGURES], fit: FIGURES, turn: [32, 20],
+    ...DESK, id: 'desk-figures', name: 'Figures of the rooms on their dark bases', files: ['world/figures/RoomFigures.ts', 'world/figures/RoomsSide.ts', 'world/figures/FigureRow.ts', 'world/figures/figureForms.ts', 'world/figures/figurePicture.ts', 'world/rooms/books/figure.ts', 'world/rooms/films/figure.ts'], parts: ['objects.desk.furniture', ...FIGURES], fit: FIGURES, turn: [32, 20],
     context: 'The desk that they stand on.',
     states: [
       { name: 'Both rooms are open', go: atFigures },
@@ -36,6 +44,7 @@ export const ROOM_FIGURES: readonly WorldElement[] = [
     motions: [
       { name: 'The walk to the figures', how: 'Press the sign "Rooms".', before: atDesk, play: (page) => press(page, 'rooms-sign'), parts: ['objects.desk', ...FIGURES, 'extras.rooms.sign'], papers: ['.reader-card'], atNight: true },
       { name: 'The slip "Not open yet" falls off', how: 'Press the figure of the film room.', url: ONLY_BOOKS, before: atFigures, play: (page) => press(page, 'rooms-films'), parts: ['objects.desk.furniture', ...FIGURES, 'extras.rooms.shutter'] },
+      { name: 'The figures change their places', how: 'Drag the figure of the film room over the other one.', before: atFigures, play: dragOver, parts: ['objects.desk.furniture', ...FIGURES, 'extras.rooms.shutter'], fit: FIGURES, atNight: true },
     ],
   },
   {

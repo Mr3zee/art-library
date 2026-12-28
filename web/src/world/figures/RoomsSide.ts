@@ -5,7 +5,8 @@ import type { Engine, RoomCover, RoomExtra } from '../Engine.ts'
 import { DESK } from '../deskPlan.ts'
 import type { DeskGuest } from '../objects/DeskObject.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
-import { BASE, FIGURE_PLACE, FIGURES, figureX, HIGHEST, nearestStop, SIGN, type FigureName } from './figurePlan.ts'
+import { BASE, FIGURE_PLACE, FIGURES, HIGHEST, nearestStop, SIGN, type FigureName } from './figurePlan.ts'
+import { FigureRow } from './FigureRow.ts'
 import { FiguresWay } from './FiguresWay.ts'
 import { RoomFigures } from './RoomFigures.ts'
 import { RoomsSign } from './RoomsSign.ts'
@@ -32,6 +33,8 @@ export interface RoomsListener {
   onAsk: () => void
   /** The figures are at their place again after the first choice. */
   onLeft: () => void
+  /** The hand gave the figures another order. */
+  onOrder: (order: readonly FigureName[]) => void
 }
 
 /** A shorter move of the hand is a press, in millimeters. */
@@ -40,7 +43,7 @@ const DRAG_MM = 3
 /**
  * The 3D part of the figures of the rooms on the front desk: the figures at their place at the right, the sign that leads to them, and the walk there.
  *
- * Invariant: the figures and the sign come and change their order only while nobody sees the desk. For the first choice (P-277), the figures come along the desk from
+ * Invariant: the figures and the sign come only while nobody sees the desk. A new order that the reader sees is a motion of `FigureRow`. For the first choice (P-277), the figures come along the desk from
  * outside of the view.
  */
 export class RoomsSide implements RoomExtra, DeskGuest {
@@ -51,6 +54,9 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   readonly sign: RoomsSign
   readonly shutter = new RoomShutter(() => { this.engine.motor.start(this.move) }, () => { this.engine.motor.endFrame() })
   private readonly way = new FiguresWay()
+  private readonly row = new FigureRow()
+  /** The reader moves this figure with the keyboard, so it is the one that passes the others. */
+  private chosen: FigureName | undefined
   private readonly engine: Engine
   private stops: readonly number[] = [FIGURE_PLACE.x]
   private outside: number = FIGURE_PLACE.x
@@ -115,14 +121,14 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   }
 
   get isMoving(): boolean {
-    return this.way.isMoving || (this.first === 'waits' && this.desk.isTopFree)
+    return this.way.isMoving || this.row.isMoving || (this.first === 'waits' && this.desk.isTopFree)
   }
 
   /** Puts the things on the desk while it is below the window. */
   private come() {
     // The engine places a new thing before it gets its state.
     if (!this.listener || this.state.isFirst || (this.desk.edge !== null && !this.engine.isBeforeFirstPicture)) return
-    this.figures.arrange(this.state.order)
+    this.arrangeAtOnce()
     if (this.first !== null) this.endFirst()
     if (this.isWithoutSlips) {
       this.isWithoutSlips = false
@@ -131,6 +137,13 @@ export class RoomsSide implements RoomExtra, DeskGuest {
     if (this.isHere) return
     this.isHere = true
     this.listener.onHere()
+  }
+
+  /** Nobody sees the figures. */
+  private arrangeAtOnce() {
+    this.row.jump(this.state.order)
+    this.figures.arrange(this.state.order)
+    this.figures.place((name) => this.row.placeOf(name))
   }
 
   private showSlips() {
@@ -152,7 +165,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
       this.isWithoutSlips = true
       this.first = 'waits'
       this.figures.strip.visible = true
-      this.figures.arrange(this.state.order)
+      this.arrangeAtOnce()
       this.way.jump(this.outside)
       this.placeFigures()
     } else if (this.first !== null) {
@@ -192,6 +205,9 @@ export class RoomsSide implements RoomExtra, DeskGuest {
     if (before.isFirst !== state.isFirst) this.changeFirst(state.isFirst)
     this.showSlips()
     this.come()
+    // After the first choice, the figures keep their order until the desk is out of the view. A figure in the hand keeps the order of the hand.
+    if (before.order !== state.order && this.isHere && this.first === null && this.row.held === null) this.row.arrange(state.order, this.chosen)
+    this.chosen = undefined
     if (before.isAtRooms !== state.isAtRooms) this.walk(state.isAtRooms ? (this.stops[0] ?? FIGURE_PLACE.x) : 0)
     this.desk.wakeGuests()
     this.engine.motor.start(this.move)
@@ -248,8 +264,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   }
 
   private placeOf(name: FigureName): number {
-    const { order } = this.figures
-    return figureX(order.indexOf(name), order.length, this.way.target)
+    return this.way.target + this.row.slotOf(name)
   }
 
   /** Brings a figure into the view, for the keyboard and for a press on its edge. Returns `false` when it was there. */
@@ -268,16 +283,62 @@ export class RoomsSide implements RoomExtra, DeskGuest {
     if (this.state.isAtRooms) this.walk(this.placeOf(name))
   }
 
+  /** The place of the hand on the desk. The point is on the plane of the bookcase, and the figures are nearer to the reader. */
+  private handAt({ x }: GrabPoint): number {
+    // The camera goes a little with the desk, so the hand counts from the middle of the view.
+    const { distance, x: middle } = this.engine.rig.view
+    return ((x - middle) * (distance - this.desk.group.position.z)) / distance
+  }
+
+  /** The keyboard moves this figure next. The new order comes with `update`. */
+  choose(name: FigureName) {
+    this.chosen = name
+  }
+
+  /** The reader can change the order of the rooms that are open. A narrow window shows one figure at a time, and the hand moves the desk there (P-299). */
+  private canCarry(name: FigureName): boolean {
+    const { isAtRooms, opened } = this.state
+    return isAtRooms && this.isHere && this.first === null && this.stops.length < 2 && opened.length > 1 && opened.includes(name)
+  }
+
+  /** The hand takes a figure to another place in the row, or presses it. */
+  grabFigure(name: FigureName, start: GrabPoint, onPress: () => void): Grip {
+    if (!this.canCarry(name)) return this.grab(start, onPress)
+    const { row } = this
+    const [from, handStart] = [row.placeOf(name).x, this.handAt(start)]
+    let isDragged = false
+    return {
+      move: (point) => {
+        const way = this.handAt(point) - handStart
+        if (!isDragged && Math.abs(way) < DRAG_MM) return
+        if (!isDragged) playSound('paper', { weight: 0.3 })
+        isDragged = true
+        row.hold(name, from + way)
+        this.desk.wakeGuests()
+      },
+      end: () => {
+        if (!isDragged) {
+          onPress()
+          return
+        }
+        row.release(this.state.opened.length)
+        this.desk.wakeGuests()
+        if (row.order.some((each, index) => each !== this.state.order[index])) this.listener?.onOrder(row.order)
+      },
+      cancel: () => {
+        row.cancel()
+        row.arrange(this.state.order)
+        this.desk.wakeGuests()
+      },
+    }
+  }
+
   /** The hand moves the desk from figure to figure. @param onPress the hand didn't move it */
   grab(start: GrabPoint, onPress: () => void): Grip {
     const { walk } = this.desk
     const from = walk.x
     const [first, last] = [this.stops[0] ?? from, this.stops.at(-1) ?? from]
-    // The point is on the plane of the bookcase, and the figures are nearer to the reader.
-    const { distance } = this.engine.rig.view
-    const nearer = (distance - this.desk.group.position.z) / distance
-    // The camera goes a little with the desk, so the hand counts from the middle of the view.
-    const handAt = ({ x }: GrabPoint) => (x - this.engine.rig.view.x) * nearer
+    const handAt = (point: GrabPoint) => this.handAt(point)
     const handStart = handAt(start)
     let isDragged = false
     const placeAt = (point: GrabPoint) => Math.max(first, Math.min(last, from - handAt(point) + handStart))
@@ -312,6 +373,8 @@ export class RoomsSide implements RoomExtra, DeskGuest {
       playSound('paper', { weight: 0.6 })
     }
     this.way.step(seconds)
+    this.row.step(seconds, this.state.opened.length)
+    this.figures.place((name) => this.row.placeOf(name))
     if (this.first === null) return
     this.placeFigures()
     if (this.way.isMoving) return
@@ -354,7 +417,17 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   }
 
   figureSpot(name: FigureName): Hotspot {
-    return this.spot(this.placeOf(name) - BASE.width / 2, 0, FIGURE_PLACE.z + BASE.back, BASE.width, HIGHEST, BASE.front - BASE.back, 26)
+    return this.figureBox(name, HIGHEST, 26)
+  }
+
+  /** The dark base under a figure, for the keyboard that moves the figure. The hand takes the figure itself. */
+  baseSpot(name: FigureName): Hotspot {
+    return this.figureBox(name, BASE.height, 22)
+  }
+
+  private figureBox(name: FigureName, height: number, order: number): Hotspot {
+    const { x, z } = this.row.placeOf(name)
+    return this.spot(this.way.target + x - BASE.width / 2, 0, FIGURE_PLACE.z + BASE.back + z, BASE.width, height, BASE.front - BASE.back, order)
   }
 
   get cardSpot(): Hotspot {
@@ -375,8 +448,8 @@ export class RoomsSide implements RoomExtra, DeskGuest {
 
   /** For the tests: where the figures are on the desk. */
   probe() {
-    const { order } = this.figures
-    return { stops: this.stops, isHere: this.isHere, first: this.first, middle: this.way.x, order, places: order.map((name) => this.placeOf(name)), isShutterDown: this.shutter.isShut, isShutterMoving: this.shutter.isMoving }
+    const { order } = this.row
+    return { stops: this.stops, isHere: this.isHere, first: this.first, middle: this.way.x, order, places: order.map((name) => this.placeOf(name)), now: order.map((name) => this.row.placeOf(name)), isShutterDown: this.shutter.isShut, isShutterMoving: this.shutter.isMoving }
   }
 
   dispose() {

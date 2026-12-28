@@ -17,7 +17,7 @@ const { BOOK_WHEEL, FILM_WHEEL, trayAt } = await import('../src/world/objects/wh
 const { RoomsSide } = await import('../src/world/figures/RoomsSide.ts')
 
 /** The page listens to nothing. */
-const DEAF = { onHere: () => undefined, onAsk: () => undefined, onLeft: () => undefined }
+const DEAF = { onHere: () => undefined, onAsk: () => undefined, onLeft: () => undefined, onOrder: () => undefined }
 
 const room = await createHeadlessRoom(40)
 const { engine } = room
@@ -64,7 +64,7 @@ void test('the figures come only while nobody sees the desk, the sign leads to t
   const remove = engine.addExtra('rooms', side)
   const leave = side.join(DEAF)
   const opened: readonly FigureName[] = ['films']
-  const rooms = { order: ['films', 'books'] as const, opened, open: (name: FigureName) => { asked.push(name) } }
+  const rooms = { order: ['films', 'books'] as const, opened, open: (name: FigureName) => { asked.push(name) }, reorder: () => undefined }
   const asked: string[] = []
   side.setStops([FIGURE_PLACE.x], false)
   side.update({ isFirst: false, isAtRooms: false, ...rooms })
@@ -352,7 +352,7 @@ void test('the first choice: the figures come from outside of the view to the mi
   const side = new RoomsSide(engine)
   const remove = engine.addExtra('rooms', side)
   const heard: string[] = []
-  const leave = side.join({ onHere: () => { heard.push('here') }, onAsk: () => { heard.push('ask') }, onLeft: () => { heard.push('left') } })
+  const leave = side.join({ onHere: () => { heard.push('here') }, onAsk: () => { heard.push('ask') }, onLeft: () => { heard.push('left') }, onOrder: () => undefined })
   const window = windowOf(1150, 650)
   const outside = placeOutside(window, 2)
   assert.ok(outside - (FIGURE_PLACE.pitch + BASE.width) / 2 > halfAt(window, FIGURE_PLACE.z + BASE.back), 'A figure appears in the view.')

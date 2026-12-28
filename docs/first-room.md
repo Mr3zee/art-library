@@ -1,7 +1,7 @@
 # The first room, and the order of the rooms
 
-Status: steps 1 to 3 of [section 4](#4-steps) are built. The drag that changes the order of the rooms is a plan. It follows P-143, P-151, and P-163: the library asks
-which room to create first, a small figure stands for each room, and the figures on the front desk have the order of the rooms. P-254, P-256, P-257, P-274 to P-280, P-285, P-287, P-292, and P-293 decide how it looks and what it does.
+Status: all steps of [section 4](#4-steps) are built. The design follows P-143, P-151, and P-163: the library asks
+which room to create first, a small figure stands for each room, and the figures on the front desk have the order of the rooms. P-254, P-256, P-257, P-274 to P-280, P-285, P-287, P-292, P-293, and P-299 decide how it looks and what it does.
 
 - Section 1 is for the stakeholder.
 - Sections 2 to 4 are for the builders.
@@ -56,7 +56,7 @@ All sizes are millimeters of the front desk. X = 0 is the card slot, and a large
 | The reader leaves or signs out before the choice | No room opens. The question comes again at the next sign-in. |
 | Another device opened a room | The tag is gone the next time that the reader comes to the figures. |
 | Friends | A friend sees a new room at once, but nothing before the reader confirmed the card "What friends see" (P-163, P-170). This is so on the server today. |
-| Without WebGL, and with the keyboard | The same question as a list with one button for each room, and two buttons to move a room to the left or to the right |
+| Without WebGL, and with the keyboard | The same question as a list with one button for each room, and a button after each open room that moves it to the left or to the right |
 | Calm motion | The figures and the shutter go the same way in 0.9 and 0.3 seconds. Each motion plays completely (P-103). |
 
 An opened room stays open. The server has no call that removes a room.
@@ -67,7 +67,7 @@ An opened room stays open. The server has no call that removes a room.
 |---|---|---|
 | Server | The list of rooms of each account and their order, the calls that open a room and set the order, only for the reader of the session. Friends get the shared rooms in the owner's order. | Nothing. `LIBRARY_OPEN_WINGS` is `books,video` by default, so an account can open the room of the films. |
 | Model | `WingsViewModel` opens and orders rooms. New: `order` shows a new order at once, and a room that the reader opens loads its library. | Nothing. `SessionStore.accessTo` opens a room without a question only when it is the only one of the instance that has a room in the app. |
-| Web app | `useRooms` follows the rooms of the account, and signs hang only where a neighbor is | The drag |
+| Web app | `useRooms` follows the rooms of the account, and signs hang only where a neighbor is | Nothing. A phone has no gesture for the order (P-299). |
 
 **Done:** a way sign hangs on two brass wires, which go up out of the view. When the rooms change while the reader is there, the old sign goes away behind the shutter of the room, and `Engine.setRow` lets the new one come down when the shutter is up again. At the start and in a prepared room, the signs hang at their places at once. Rejected: the picture rail holds the sign (the film room has none there), hooks on the wall (a reader with one room would see them empty), and a bracket from behind the column (it is outside most windows).
 
@@ -88,7 +88,12 @@ An opened room stays open. The server has no call that removes a room.
 - **The key board of the keeper** (Z = 118) would hide a part of the figures. For the first choice, it comes only when the figures are gone.
 - **The sign "Rooms"** stands at the back of the desk, behind the way of the figures. It lies flat until the figures have their place, and then it stands up.
 - **Height:** the highest thing beside the card is the sign. `DESK.standing` must include it, so the library view hides it below the window. The figures are outside of each view at the card.
-- **Order of the rooms:** the engine gets the new row when the server has it (`opened`), and the figures follow `order`.
+- **Order of the rooms:** the engine gets the new row when the server has it (`opened`), and the figures follow `order`. So the shutter comes down after the hand let go.
+- **The figures change their places in one motion (`FigureRow`).** The figure in the hand first comes 88 to the front. Only there it passes the other one, which goes to the free place. It goes back into the row when both are
+  at their places. So no figure goes through another one. The drag, the keyboard, another device, and an order that the server refuses all have this motion.
+  - Only the figures of open rooms move, and only when the reader has two of them. A closed room is always the last one.
+  - The rule is enough for two figures. A third figure needs a new one for an order from another device.
+  - The button of the keyboard keeps its name after a move, so it keeps the focus.
 - **The shutter (`RoomShutter`, `ShutterRun`) is one thing for the first choice, a second room, and a new order.** It hangs in front of the furthest thing in the plan of the room, and in front of the
   shade of the desk, or the shade would make it dark a second time. The wall changes only while it is completely down. The view ends behind a closed shutter, so the hidden room costs no draw call.
 - **In the library, the shutter waits for the reader (`Engine.canCover`, P-294).** It comes down when the room is at rest, and nothing is open, in the hand, or turned over. During its way, the room
@@ -118,7 +123,7 @@ Measured in the app with the figures, the shutter, and the sign, with 240 books.
 
 - The figures: 4 draw calls for both together. These are the wood, the brass, the paint with all words, and the soft shadows. The strip with the question is 1 more, only during the first choice.
 - The sign on the desk: 2 draw calls.
-- No figure throws a real shadow or needs a new shader. The parts of all figures with the same material are one mesh, because metal, the grain of wood, and a picture are values of a complete material. While the reader drags a figure to another place, it is drawn apart, which needs about 4 draw calls more.
+- No figure throws a real shadow or needs a new shader. The parts of all figures with the same material are one mesh, because metal, the grain of wood, and a picture are values of a complete material. After the first change of the order, each figure is drawn apart from the same buffers, which needs 4 draw calls more. The next time that the desk comes up, it is one mesh again.
 
 ## 4. Steps
 
@@ -127,7 +132,7 @@ Measured in the app with the figures, the shutter, and the sign, with 240 books.
 | 1. **Done** | The model: the order at once, and the library of a new room. The default of `LIBRARY_OPEN_WINGS`. | – |
 | 2. **Done** | The figures, their lamp, the sign, and the walk to them as things of the desk, with their entries in the catalog of elements | – |
 | 3. **Done** | The first choice, the second room, the page without WebGL, the shutter, and the pages of the site about films | Step 2 |
-| 4 | The order of the rooms with the drag and the keyboard | Steps 2 and 3 |
+| 4. **Done** | The order of the rooms with the drag and the keyboard | Steps 2 and 3 |
 
 ### Two rules for each change of the wall
 

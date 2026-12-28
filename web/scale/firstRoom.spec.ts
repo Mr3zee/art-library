@@ -8,6 +8,9 @@ interface RoomsProbe {
   isHere: boolean
   isShutterDown: boolean
   isShutterMoving: boolean
+  order: string[]
+  /** Where each figure is now, as in `order`. */
+  now: { x: number; z: number }[]
 }
 /** One frame of the room while another room opens. */
 interface Frame {
@@ -234,6 +237,68 @@ test('the shutter of the library waits until the reader puts the book back', asy
   await waitForSign(page)
   await rest(page)
   expect(wallChanges(await framesOf(page))).toEqual([true])
+})
+
+const probeOf = (page: Page) => page.evaluate(() => window.room.engine.extras.get('rooms')?.probe?.() as RoomsProbe)
+const signsOf = (page: Page) => page.evaluate(() => (['left', 'right'] as const).map((side) => window.room.engine.objects.waySign.hotspotOf(side) !== null))
+
+/** The reader of both rooms is at their figures, and the room of the books is behind the desk. */
+async function openFigures(page: Page) {
+  await page.goto('/?books=60')
+  await page.waitForFunction(() => 'room' in window && window.room.engine.extras.has('rooms'), null, { timeout: START_LIMIT })
+  await rest(page)
+  await press(page, 'desk-call')
+  await rest(page)
+  await press(page, 'rooms-sign')
+  await rest(page)
+  expect((await probeOf(page)).order).toEqual(['books', 'films'])
+  expect(await signsOf(page)).toEqual([false, true])
+}
+
+test('a drag on a figure changes the order of the rooms, and the wall changes behind the shutter', async ({ page }) => {
+  await openFigures(page)
+  await watchWall(page)
+  const films = await objectOf(page, 'rooms-films')
+  const books = await objectOf(page, 'rooms-books')
+  await page.mouse.move(films.x, films.y)
+  await page.mouse.down()
+  await page.mouse.move(books.x - 10, books.y, { steps: 12 })
+  await expect.poll(async () => (await probeOf(page)).order).toEqual(['films', 'books'])
+  // The order is only on the desk until the hand lets go.
+  expect((await framesOf(page)).some(({ isMoving }) => isMoving)).toBe(false)
+  await page.mouse.up()
+  await expect(announced(page)).toHaveText('The order of the rooms is now Films, Books.')
+  await expect.poll(() => signsOf(page)).toEqual([true, false])
+  await rest(page)
+  expect((await probeOf(page)).now).toEqual([{ x: -80, z: 0 }, { x: 80, z: 0 }])
+  expect(wallChanges(await framesOf(page)), 'The wall changes only while the shutter is completely down.').toEqual([true])
+  expect(await roomOf(page)).toBe('books')
+})
+
+test('the keyboard changes the order of the rooms, and the button keeps the focus for the way back', async ({ page }) => {
+  await openFigures(page)
+  const move = thing(page, 'rooms-books-move')
+  await expect(move).toHaveAccessibleName('Move Books to the right')
+  await move.focus()
+  await page.keyboard.press('Enter')
+  await expect(announced(page)).toHaveText('The order of the rooms is now Films, Books.')
+  await expect(move).toHaveAccessibleName('Move Books to the left')
+  await expect(move).toBeFocused()
+  await rest(page)
+  await page.keyboard.press('Enter')
+  await expect(announced(page)).toHaveText('The order of the rooms is now Books, Films.')
+  await expect.poll(() => signsOf(page)).toEqual([false, true])
+  await rest(page)
+  expect((await probeOf(page)).order).toEqual(['books', 'films'])
+})
+
+test('without the scene, the list of the rooms changes their order too', async ({ page }) => {
+  await openWithoutScene(page, '/?books=60')
+  await thing(page, 'desk-call').press('Enter')
+  await thing(page, 'rooms-sign').press('Enter')
+  await thing(page, 'rooms-films-move').press('Enter')
+  await expect(thing(page, 'rooms-films-move')).toHaveAccessibleName('Move Films to the right')
+  await expect(announced(page)).toHaveText('The order of the rooms is now Films, Books.')
 })
 
 test.describe('with calm motion', () => {
