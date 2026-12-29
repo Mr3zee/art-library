@@ -358,7 +358,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: 'At rest', near: [0.75, 0.97] }, { name: 'The opening under the crate', url: '/?crate=4', parts: ['walls'], near: [0.75, 0.6], go: pressed('crate-ring') }], motions: [],
   },
   {
-    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: bound('PAPER', BOOK), papers: [], ground: 'floor',
+    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: bound('PAPER', BOOK), papers: [], ground: 'board',
     states: [
       { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: bound('CLOTH', CLOTH), near: [0.5, 0.2] }, { name: 'Leather', items: bound('LEATHER', 'Dune'), near: [0.4, 0.2] },
       { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.35] },
@@ -367,15 +367,15 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [
       { name: 'Turns on its board', how: 'Right-click a book with space around it, or hold it and tap with a second finger.', items: titled('Sapiens'), play: turned(titled('Sapiens')) },
       { name: 'Pushes the last books to the next board', how: 'Right-click a book of a full board.', url: '/?books=300', items: FULL_BOARD, ...ON_BOARDS, play: turned(FULL_BOARD), ends: ON_TWO_BOARDS },
-      { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) }, ends: IN_CRATE },
+      { name: 'Dropped into the crate', ground: 'floor', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) }, ends: IN_CRATE },
     ],
   },
   {
-    id: 'book-row', name: 'Row of books with rating stickers', room: 'books', zone: 'Books', files: ['world/books/ItemField.ts', 'world/books/spineColors.ts', 'world/ratingRing.ts', 'world/StandingRoom.ts'], url: '/', parts: [], papers: [], ground: 'floor',
+    id: 'book-row', name: 'Row of books with rating stickers', room: 'books', zone: 'Books', files: ['world/books/ItemField.ts', 'world/books/spineColors.ts', 'world/ratingRing.ts', 'world/StandingRoom.ts'], url: '/', parts: [], papers: [], ground: 'board',
     items: neighbors(5, 'books from the guide of the hitchhiker on, at least three with a rating', (row) => row[0]?.title.startsWith("The Hitchhiker's Guide") === true && row.filter(({ hasRating }) => hasRating).length >= 3), states: [{ name: 'At rest', near: [0.3, 0.8] }, { name: 'The heads of the spines', near: [0.55, 0.15] }], motions: [],
   },
   {
-    id: 'book-lying', name: 'Books that lie in a stack', room: 'books', zone: 'Books', files: ['world/books/positions.ts', 'world/books/pose.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
+    id: 'book-lying', name: 'Books that lie in a stack', room: 'books', zone: 'Books', files: ['world/books/positions.ts', 'world/books/pose.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'board',
     items: STACK, states: [{ name: 'At rest', near: [0.15, 0.5] }, { name: 'The feet of the books', near: [0.88, 0.5] }],
     motions: [
       { name: 'A book joins a book that lies', how: 'Right-click the book beside it.', url: '/', items: titled('Sapiens', 'Guns, Germs, and Steel'), before: turnedTimes(titled('Sapiens'), 1), play: turned(titled('Guns, Germs, and Steel')), ends: ['a stack of two books', (items) => stackOf('BOOK', 2)(items).length === 2] },
@@ -384,7 +384,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    id: 'book-front', name: 'Book with its cover to the front', room: 'books', zone: 'Books', files: ['world/books/CoverShelf.ts', 'world/books/frontMarks.ts', 'world/books/drawTitle.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
+    id: 'book-front', name: 'Book with its cover to the front', room: 'books', zone: 'Books', files: ['world/books/CoverShelf.ts', 'world/books/frontMarks.ts', 'world/books/drawTitle.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'board',
     items: oneWith('book that shows its front', ({ position }) => position === 'face-out'), states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: titled('Sapiens'), near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: bound('CLOTH', CLOTH), near: [0.8, 0.15], go: turnedTimes(bound('CLOTH', CLOTH), 2) }, { name: 'With emoji in its title', url: '/?books=300', items: EMOJI, near: [0.5, 0.3], prepare: withoutCovers, go: turnedTimes(EMOJI, 2) }],
     motions: [
       { name: 'Turns from its side to the front', how: 'Right-click a book that lies.', url: '/', items: titled('Sapiens'), before: turnedTimes(titled('Sapiens'), 1), play: turned(titled('Sapiens')) },

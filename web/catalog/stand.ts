@@ -1,7 +1,8 @@
 import {
-  Box3, CanvasTexture, Color, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
+  Box3, BoxGeometry, CanvasTexture, Color, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
   type BufferGeometry, type InstancedBufferAttribute, type Material, type Scene,
 } from 'three'
+import { tokens } from '../src/design/design.ts'
 import type { Engine } from '../src/world/Engine.ts'
 import { DRAW_ORDER } from '../src/world/drawOrder.ts'
 import { rangesOf, shadesOf } from '../src/world/joinPieces.ts'
@@ -60,9 +61,9 @@ export interface Selection {
 
 export interface Own { parts: readonly string[]; hasItems: boolean }
 
-/** What the element stands on. `floor` is a ground below it, and the wall of the room is behind a thing on the floor of the room. `wall` is the wall of the room, and `column` the front of the column between two rooms, both at their
+/** What the element stands on. `floor` is a ground below it, and the wall of the room is behind a thing on the floor of the room. `board` is a shelf board with its front edge, for a thing that hangs over the edge. `wall` is the wall of the room, and `column` the front of the column between two rooms, both at their
  * place in the room. `air` has only a wall far behind it. `none` is for the walls and the floors themselves. */
-export type Ground = 'floor' | 'wall' | 'column' | 'air' | 'none'
+export type Ground = 'floor' | 'board' | 'wall' | 'column' | 'air' | 'none'
 
 interface Part {
   object: Object3D
@@ -79,6 +80,9 @@ const LAYER = 11
 /** The gray of a photo studio. A pale paper and a black can both have an edge on it. */
 const GRAY = 0x8d8b88
 const WIDE_MM = 60_000
+
+/** The thickness of the shelf board below an element. */
+const BOARD_MM = tokens['size.plank']
 /** A deep element has its wall not farther behind it, because the camera sees only the depth of the room. */
 const FAR_WALL_MM = 200
 /** The light from the camera in a picture from the side. The lamps of the rooms leave the sides black that the reader never sees. */
@@ -99,6 +103,7 @@ export class Stand {
   private readonly engine: Engine
   private readonly picture: Picture
   private readonly floor: Mesh
+  private readonly board: Mesh
   private readonly wall: Mesh
   private readonly contact: Mesh<PlaneGeometry, MeshBasicMaterial>
   private readonly sideLight = new HemisphereLight(0xffffff, 0x000000, SIDE_LIGHT)
@@ -133,9 +138,11 @@ export class Stand {
     const matte = new MeshStandardMaterial({ color: GRAY, roughness: 1, metalness: 0, envMapIntensity: 0.6 })
     this.wall = new Mesh(new PlaneGeometry(WIDE_MM, WIDE_MM), matte.clone())
     this.floor = new Mesh(new PlaneGeometry(WIDE_MM, WIDE_MM).rotateX(-Math.PI / 2), matte)
+    this.board = new Mesh(new BoxGeometry(WIDE_MM, BOARD_MM, WIDE_MM).translate(0, -BOARD_MM / 2, -WIDE_MM / 2), matte)
     this.contact = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: softSpot(), color: 0x000000, transparent: true, depthWrite: false, toneMapped: false }))
     this.floor.receiveShadow = true
-    for (const mesh of [this.wall, this.floor, this.contact]) {
+    this.board.receiveShadow = true
+    for (const mesh of [this.wall, this.floor, this.board, this.contact]) {
       mesh.visible = false
     }
     Object.assign(this.canvas.style, { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', pointerEvents: 'none', display: 'none' })
@@ -463,6 +470,7 @@ export class Stand {
     const [width, depth] = [max.x - min.x, max.z - min.z]
     const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
     this.floor.visible = ground === 'floor'
+    this.board.visible = ground === 'board'
     this.wall.visible = ground !== 'none'
     // The posts of the crate go through the floor of the room, and nobody sees their ends.
     const base = Math.max(min.y, this.engine.room.floor)
@@ -473,8 +481,9 @@ export class Stand {
     this.wall.receiveShadow = hasRoomWall || ground === 'column'
     this.roomShades = ground === 'wall' ? this.findShades('wall') : isOnFloor ? this.findShades('floor') : []
     // Only a thing without a shade in the room gets the one of the stand.
-    this.contact.visible = ground === 'floor' && this.roomShades.length === 0 && !this.hasOwnShade
+    this.contact.visible = (ground === 'floor' || ground === 'board') && this.roomShades.length === 0 && !this.hasOwnShade
     this.floor.position.set(middle.x, base - 0.4, middle.z)
+    this.board.position.set(middle.x, base - 0.4, this.engine.field.ledgeOf({ area: 'bookcase', board: 0 }).z)
     const far = Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM))
     this.wall.position.set(middle.x, middle.y, hasRoomWall ? WALL_Z : ground === 'column' ? WALL_Z + COLUMN_DEPTH : far)
     this.contact.rotation.set(-Math.PI / 2, 0, 0)
@@ -643,7 +652,7 @@ export class Stand {
     const before = { ratio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }
     const restore = this.isolate()
     // They are in the room only for this picture, so the product never draws them. Its watcher also gives each mesh the usual layer again.
-    const grounds = [this.wall, this.floor, this.contact, ...this.roomShades, ...more]
+    const grounds = [this.wall, this.floor, this.board, this.contact, ...this.roomShades, ...more]
     for (const mesh of grounds) mesh.layers.set(LAYER)
     scene.add(...grounds)
     camera.layers.set(LAYER)

@@ -78,9 +78,9 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Printed', near: [0.72, 0.64], go: openBook('Hyperion') }, { name: 'The other stamps', near: [0.72, 0.64], go: inTurn(openBook('Hyperion'), clicked('.page-format button:not([hidden])')) }], motions: [],
   },
   {
-    ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
+    ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/books/RibbonSwing.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
     states: [
-      { name: 'Read', parts: ['pulled'], fit: ['pulled.tail'], papers: ['.page', '.plate-layer', '.note-layer'], near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'floor', turn: [30, 20], near: [0.5, 0.92] },
+      { name: 'Read', parts: ['pulled'], fit: ['pulled.tail'], papers: ['.page', '.plate-layer', '.note-layer'], near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'board', turn: [30, 20], near: [0.5, 0.92] },
     ],
     motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: titled('Foundation'), papers: ['.page', '.plate-layer', '.note-layer'], play: pressedItem('Foundation') }],
   },
