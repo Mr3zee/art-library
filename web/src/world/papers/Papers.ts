@@ -18,6 +18,8 @@ export interface ScreenPose {
   angle: number
   /** The depth in millimeters of the room. */
   z: number
+  /** Something else moves at this place. A paper that wants to come isn't in the room until the place is free. */
+  isBusy?: boolean
   /** The paper lies down on its way home until it looks so high, in parts of its height. So a high sheet goes into a low envelope. */
   flat?: number
   /** The paper goes so much higher at a depth, in millimeters, until it goes across the window. So it passes over the things in front of its home. */
@@ -63,8 +65,6 @@ export interface PaperSpec {
     /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
     drift: () => { x: number; y: number }
   }
-  /** Nothing is in the way at the home of the paper. Until then, the paper isn't in the room. */
-  canCome?: () => boolean
   /** How far the paper is on its way across the window and in the depth, for a home between the furniture. Without it, both go together. */
   route?: (value: number) => { across: number; deep: number }
   /** Something stands on it, so it doesn't lean back on its way. */
@@ -430,9 +430,9 @@ export class Paper {
     return this.way.value === 0 && this.way.velocity === 0
   }
 
-  /** Something moves at its home, so the paper comes later, see `PaperSpec.canCome`. */
+  /** Something moves at its home, so the paper comes later, see `ScreenPose.isBusy`. */
   private get isExpected(): boolean {
-    return this.way.target === 1 && this.way.value === 0 && this.spec.canCome?.() === false
+    return this.way.target === 1 && this.way.value === 0 && this.spec.home().isBusy === true
   }
 
   /** The card must stay where it is until the books are past it. */

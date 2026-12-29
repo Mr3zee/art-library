@@ -47,9 +47,6 @@ export interface CardsState {
 /** The part of the way of the front card for each state. The way goes from `TIP` to `FRONT`. */
 const LEVEL = { up: 1, sending: 0.6, tip: 0, edge: (EDGE_MM - CARD.height - TIP) / (FRONT - TIP), gone: (GONE - TIP) / (FRONT - TIP) }
 
-/** A card goes up or down in its slot. A push of the reader must win against it. */
-const IN_SLOT = { duration: 0.55, bounce: 0.16 }
-
 /** The cards in the slot of the desk. Each one moves only along its own plane, except above the slot. */
 export class DeskCards {
   readonly groups: Record<CardName, Group> = { reader: new Group(), new: new Group() }
@@ -58,9 +55,9 @@ export class DeskCards {
   /** The dark air at the foot of the front card, and the shadow of the front card on the one behind it. */
   private readonly foot: Mesh
   private readonly between: Mesh
-  private readonly level = new SoftSpring(LEVEL.gone, 0.0006, IN_SLOT, tokens['motion.take'])
+  private readonly level = new SoftSpring(LEVEL.gone, 0.0006, tokens['motion.travel'], tokens['motion.take'])
   /** 1: the other card stands behind the front one. */
-  private readonly other = new SoftSpring(0, 0.001, { ...IN_SLOT, bounce: 0 }, tokens['motion.take'])
+  private readonly other = new SoftSpring(0, 0.001, { ...tokens['motion.travel'], bounce: 0 }, tokens['motion.take'])
   /** 0: the card of the reader is in front. 1: the blank card is. */
   private readonly order = new Exchange((tokens['motion.turn'] * 1.9) / 1000)
   /** The hand moves the card out of its place, in millimeters. */

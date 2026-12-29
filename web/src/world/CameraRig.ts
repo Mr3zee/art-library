@@ -33,13 +33,10 @@ const GLIDE = 0.4
 /** The tangent of a half of the angle of the lens. */
 export const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 
-/** The way to a near thing and back: a short spring follows a target that goes there in the time of `take`, in milliseconds. */
-const NEAR = { spring: { duration: 0.4, bounce: 0 }, take: 900 }
-
 /** A part of the place of the camera. It follows the reader at once, and it starts softly on the way to a near thing and back. */
 class CameraSpring extends SoftSpring {
   constructor(precision: number) {
-    super(0, precision, tokens['motion.camera'], NEAR.take)
+    super(0, precision, tokens['motion.camera'], tokens['motion.near-take'])
   }
 
   override aim(target: number) {
@@ -50,7 +47,7 @@ class CameraSpring extends SoftSpring {
 
   /** The whole view changes on this way, so the target moves too, and the eye can follow. */
   goSoftly(target: number) {
-    this.configure(NEAR.spring)
+    this.configure(tokens['motion.tuck'])
     super.aim(target)
   }
 }

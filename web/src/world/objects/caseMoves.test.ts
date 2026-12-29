@@ -75,7 +75,7 @@ void test('the card leaves its case at the open end and it ends level below the 
 void test('the card and its case move as one thing: they turn together, and the card speeds up one time and slows down one time', () => {
   for (const rest of rests) {
     for (const [from, to] of [[0, 1], [1, 0]] as const) {
-      const shown = new SoftSpring(from, 0.003, tokens['motion.tuck'], tokens['motion.tuck-take'])
+      const shown = new SoftSpring(from, 0.003, tokens['motion.tuck'], tokens['motion.near-take'])
       shown.aim(to)
       const cornersNow = () => {
         const { x, y, turn } = cardPose(rest, 1, shown.value)

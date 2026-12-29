@@ -312,11 +312,12 @@ export const tokenSchema = {
   /** The time in which the target of a paper goes to its place, and the same for a paper that a hand draws out from behind other things. */
   'motion.paper-take': number('ms', 200, 1500),
   'motion.drawn-take': number('ms', 200, 2000),
+  /** The camera goes near to a thing on the wall and back, or a label swings up to the reader. A short spring follows a target that goes there in this time. */
+  'motion.near-take': number('ms', 200, 2000),
   /** A hand takes a paper before it moves: the time until the full force. */
   'motion.take': number('ms', 80, 500),
   /** An old label goes into its case, and the card with the question comes out of it. */
   'motion.tuck': spring,
-  'motion.tuck-take': number('ms', 200, 1500),
   /** The folded note comes out of its pocket and unfolds. */
   'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */

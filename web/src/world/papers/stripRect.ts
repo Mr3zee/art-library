@@ -93,6 +93,8 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, n
     scale,
     angle: 0,
     z,
+    // The book whose change failed goes back first, and then the strip comes.
+    isBusy: field.isCrateInUse,
     behind: {
       way: (value, to) => {
         const front = engine.pointAt(to.x / window.innerWidth, to.y / window.innerHeight, nearZ)
