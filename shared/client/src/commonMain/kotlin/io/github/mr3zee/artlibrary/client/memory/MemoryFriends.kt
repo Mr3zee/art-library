@@ -29,6 +29,7 @@ import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.isInviteCode
 import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -368,7 +369,8 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         record.keyId = confirmedKeyId
     }
 
-    fun createInvite(accountId: String): FriendInvite {
+    /** @param age how long ago the account wrote the link. Only the demo has older ones */
+    fun createInvite(accountId: String, age: Duration = Duration.ZERO): FriendInvite {
         update()
         if (invites.count { it.accountId == accountId && !it.isUsed } >= FriendLimits.MAX_OPEN_INVITES) {
             fail(
@@ -380,8 +382,8 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             )
         }
         val code = newCode()
-        val now = state.clock.now()
-        val invite = MemoryInvite(state.nextId("invite"), accountId, code, now, now + FriendLimits.INVITE_LIFETIME)
+        val createdAt = state.clock.now() - age
+        val invite = MemoryInvite(state.nextId("invite"), accountId, code, createdAt, createdAt + FriendLimits.INVITE_LIFETIME)
         invites += invite
         val address = FriendAddress(account(accountId).account.userName, ownDomain)
         return FriendInvite(invite.id, InviteLink(address, code, ownKeyId).toText(PUBLIC_URL), invite.expiresAt)

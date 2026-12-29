@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 /** The index of a book without a read. */
 private const val UNFINISHED = 3
@@ -160,7 +161,8 @@ fun InMemoryGateway.addDemoFriends() {
     otherInstances.sendRequest("asta@again.example", demo.userName)
 
     otherInstances.addUser("liv@invited.example", "Liv")
-    otherInstances.sendRequest("liv@invited.example", demo.userName, memoryFriends.createInvite(demo.id).link)
+    otherInstances.sendRequest("liv@invited.example", demo.userName, memoryFriends.createInvite(demo.id, age = 1.hours).link)
+    // The newest invite is the first one in the row. With the same millisecond for both, the speed of the computer decided the order.
     memoryFriends.createInvite(demo.id)
 
     send("ada@b.example")

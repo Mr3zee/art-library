@@ -441,6 +441,8 @@ class SimulatedInstancesTest {
         )
         assertNotNull(state.letters[1].newLock)
         assertEquals(listOf(InviteState.USED, InviteState.OPEN), state.invites.map { it.state })
+        val (used, open) = state.invites.map { it.createdAt }
+        assertTrue(open - used >= 1.hours, "The two invites have the same order each time.")
         assertEquals(2, state.blocks.size)
         val codes = mapOf(
             "lee@offline.example" to ApiErrorCode.FRIEND_OFFLINE, "sam@gone.example" to ApiErrorCode.NOT_FRIENDS,
