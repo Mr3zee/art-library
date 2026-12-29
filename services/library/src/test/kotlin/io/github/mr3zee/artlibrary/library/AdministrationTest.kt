@@ -94,7 +94,8 @@ class AdministrationTest {
         administration.markAccountsSeen(MarkAccountsSeenRequest { administratorId = administrator })
     }
 
-    private suspend fun TestServer.newFor(administrator: String) = list(administrator).accounts.filter { it.new }.map { it.userName }
+    /** Accounts with the same time have a random order in the list. */
+    private suspend fun TestServer.newFor(administrator: String) = list(administrator).accounts.filter { it.new }.map { it.userName }.sorted()
 
     private suspend fun TestServer.setOff(administrator: String, account: String, value: Boolean = true) {
         administration.setAccountOff(SetAccountOffRequest {
