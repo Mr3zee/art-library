@@ -1452,11 +1452,9 @@ export class ItemField {
   private async paintInParts(needsPrint: (actor: Actor) => boolean = () => true) {
     if (this.isInParts) return
     this.isInParts = true
-    while (!this.isDisposed) {
-      const hasTexts = this.atlas.hasUrgentWork
-      if (!this.paintPart(needsPrint)) break
-      // The camera waits. A part with texts takes nearly the whole budget of a frame, and two other parts stay below it.
-      if (this.comesInParts && (hasTexts || this.paintPart(needsPrint))) await nextFrame()
+    while (!this.isDisposed && this.paintPart(needsPrint)) {
+      // The camera waits, and two parts stay below the budget of a frame.
+      if (this.comesInParts && this.paintPart(needsPrint)) await nextFrame()
       else await nextTask()
     }
     if (this.isDisposed) return

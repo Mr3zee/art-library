@@ -2,6 +2,8 @@ import type { BookView } from 'art-library-client'
 
 /** The work comes in parts of this time. An input waits for the end of a part, and the last spine of a part can need 20 ms on a slow computer. */
 const PART_MS = 4
+/** A part sends this many pictures to the graphics card at the most, together less than half of the budget of a frame (`textureBytes` in `scale/recorder.ts`). */
+const MOST_PICTURES = 4
 /** The pause after each part without `requestIdleCallback`, as in Safari. */
 const PAUSE_MS = 30
 /** On a computer that is always busy, a part comes after this time also without a pause. Otherwise the next travel would find boards without texts. */
@@ -64,13 +66,16 @@ export class LinesAhead {
       return
     }
     const end = performance.now() + PART_MS
-    while (performance.now() < end) {
+    for (let pictures = 0; pictures < MOST_PICTURES && performance.now() < end; ) {
       const chore = this.chores.shift()
       if (chore) {
         chore()
         continue
       }
-      if (this.paint(end)) continue
+      if (this.paint(end)) {
+        pictures++
+        continue
+      }
       const book = this.books.pop()
       if (!book) return
       this.plan(context, book)

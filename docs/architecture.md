@@ -1732,7 +1732,7 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop. A late frame has several steps of the motions, but the texts go to the
   graphics card one time in a frame.
   - A frame of a motion draws only texts that come into the view, for about 5 ms. The boards next to the view get their texts at rest
-    (`LinesAhead`), without a new frame.
+    (`LinesAhead`), without a new frame. A part of this work ends after 4 ms or 4 pictures.
   - Each painted text goes through `world/letters.ts`: the layout measures the letters with a font size of 100 px. Some browsers round the width of each
     small letter to a whole pixel, so a title had other lines on another system. `letters.test.ts` finds a file that measures alone.
     - For books, cans, and cases, the canvas also draws the letters with this size and scales them (`writeText`). Chromium builds a variable font again for
