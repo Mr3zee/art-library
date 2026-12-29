@@ -990,6 +990,7 @@ export default function World() {
       {delivery.Slip && <delivery.Slip
         engine={hasScene ? engine : null}
         slip={delivery.slip}
+        isUnpacking={delivery.isUnpacking}
         page={delivery.page}
         shelves={ownView.shelves}
         room={room}

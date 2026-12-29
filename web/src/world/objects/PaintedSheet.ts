@@ -10,8 +10,8 @@ import type { PictureRect } from './PartsMesh.ts'
 export const GAP = 2
 /** The picture has so many pixels for one pixel of the window, so the letters stay sharp near the eye. */
 export const SHARPNESS = 2
-/** A paper of the room gets a part of the light of a page, so it isn't brighter by night than the card of the bell. The slip in the hand gets all of it. */
-export const CARD_ALPHA = 0.94
+/** By night, a paper of the room gets half of the light of a page, as the card of the bell. The shader reads this part from the opacity, see `isPaperOpaque`. */
+export const CARD_ALPHA = 0.915
 
 /** A part of the picture. `y` counts down from its upper edge. */
 export interface Place {

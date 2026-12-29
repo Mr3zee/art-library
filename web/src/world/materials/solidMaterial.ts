@@ -52,6 +52,11 @@ interface SolidOptions {
    * an opacity below `BARE_ALPHA` are bare metal.
    */
   isPaperOpaque?: boolean
+  /**
+   * With `isPaperOpaque`: how much of the light of the night on a page the papers with the full opacity get, from 0 to 1. They go to the hand and back. The
+   * other papers of the picture stay in the room, and their opacity tells their part, see `CARD_ALPHA`.
+   */
+  inHand?: IUniform<number>
   /** The light of the desk falls on it, see `uOwnLight` in `eye.ts`. */
   isOnDesk?: boolean
   /** Each instance shows its own part of the color texture (`pictureRect`). The coordinates go from 0 to 1. */
@@ -72,6 +77,11 @@ interface SolidOptions {
   dirt?: number
   /** A sheet with folds: how much of the light changes with the angle of its creases, from 0 to 1. `lightOnPage` makes the light on a page even, also there. */
   folds?: number
+  /**
+   * By night, a side of a thing that looks away from the window gets so many times the weak light that falls on its front. It comes back from the papers and
+   * the covers around it. Without it, a thing that shows only such a side is black, for example a grip that points to the reader.
+   */
+  lightBack?: number
   /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. Below 0, they are deeper: metal below its paint. */
   raised?: number
 }
@@ -114,10 +124,12 @@ const lightOnPage = /* glsl */ `
   const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
   float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
   vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : lit > uMostByDay ? mix(uMostByDay, lit, ${LESS_BY_DAY}) / lit : 1.0);
-  vec3 onPage = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);
-  outgoingLight = mix(outgoingLight, onPage, uIsPaperOpaque ? smoothstep(0.85, 0.98, sampledDiffuseColor.a) : 1.0);
+  float isPaper = uIsPaperOpaque ? smoothstep(0.82, 0.86, sampledDiffuseColor.a) : 1.0;
+  float pageLight = uIsPaperOpaque ? smoothstep(0.85, 0.98, sampledDiffuseColor.a) * mix(1.0, uInHand, smoothstep(0.96, 0.98, sampledDiffuseColor.a)) : 1.0;
+  vec3 onPage = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage * pageLight, uNight);
+  outgoingLight = mix(outgoingLight, onPage, isPaper);
   #ifdef TONE_MAPPING
-    if (uIsPaperOpaque) ownShare = smoothstep(0.85, 0.98, sampledDiffuseColor.a);
+    if (uIsPaperOpaque) ownShare = isPaper;
   #endif
   // A flat part has no slope, so only a crease changes.
   outgoingLight *= 1.0 + uFolds * dot(normalize(vNormal).xy, mix(${TO_LAMP}, ${TO_WINDOW}, uNight));`
@@ -190,10 +202,12 @@ const fragmentPars = /* glsl */ `
   uniform float uWear;
   uniform bool uIsMetal;
   uniform bool uIsPaperOpaque;
+  uniform float uInHand;
   uniform bool uHasScreenColors;
   uniform float uGlowEnd;
   uniform float uNap;
   uniform float uDirt;
+  uniform float uLightBack;
   uniform bool uHasFibers;
   uniform float uFolds;
   uniform float uRaised;
@@ -361,6 +375,10 @@ const fuzz = /* glsl */ `
  */
 const varnish = /* glsl */ `
   #ifdef USE_ENVMAP
+    if (uLightBack > 0.0) {
+      float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0);
+      outgoingLight += uLightBack * night * (1.0 - max(0.0, normal.z)) * diffuseColor.rgb * getIBLIrradiance(vec3(0.0, 0.0, 1.0)) * RECIPROCAL_PI;
+    }
     if (uDirt > 0.0) {
       float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight);
       float isDark = smoothstep(0.32, 0.1, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
@@ -399,7 +417,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, hasScreenColors = false, isOnDesk = false, isTinted = true, isPaperOpaque = false, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0, folds = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, hasScreenColors = false, isOnDesk = false, isTinted = true, isPaperOpaque = false, inHand, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, lightBack = 0, raised = 0, folds = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -417,10 +435,12 @@ export function createSolidMaterial(
     uWear: { value: wear },
     uIsMetal: { value: isMetal },
     uIsPaperOpaque: { value: isPaperOpaque },
+    uInHand: inHand ?? { value: 1 },
     uHasScreenColors: { value: hasScreenColors },
     uGlowEnd: { value: glowEnd },
     uNap: { value: nap },
     uDirt: { value: dirt },
+    uLightBack: { value: lightBack },
     uFolds: { value: folds },
     uRaised: { value: raised },
     uEnd: end ?? { value: NO_END },

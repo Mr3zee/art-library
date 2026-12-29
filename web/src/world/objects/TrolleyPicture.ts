@@ -29,6 +29,9 @@ const STEEL_PLACE: Place = { x: LABEL_PLACE.width + GAP + SWATCH_NAMES.length * 
 const GRIP_PLACE: Place = { x: STEEL_PLACE.x + STEEL_PLACE.width + GAP, y: LOW, width: 150, height: LABEL_PLACE.height }
 const TOP = LOW + LABEL_PLACE.height + GAP
 const SLIP_PLACE: Place = { x: 0, y: TOP, ...SLIP }
+/** The slip with its words, below the plain one. In its slot, it is about two times as wide as in the picture, so its letters are larger here. */
+const WORDS_SCALE = 1.3
+const WORDS_PLACE: Place = { x: 0, y: TOP + SLIP.height + GAP, width: SLIP.width * WORDS_SCALE, height: SLIP.height * WORDS_SCALE }
 /** The delivery card, beside the slip. */
 const CARD_PLACE: Place = { x: SLIP.width + GAP, y: TOP, ...CARD_PAPER }
 const SHEET = { width: TROLLEY.sheet.right - TROLLEY.sheet.left, height: TROLLEY.sheet.high }
@@ -82,9 +85,10 @@ export class TrolleyPicture extends PaintedSheet {
 
   /** @param density pixels for one millimeter */
   constructor(density: number) {
-    super(density, DECK.width, TOP + Math.max(SLIP.height, CARD_PLACE.height, SHEET_PLACE.height) + GAP)
+    super(density, DECK.width, Math.max(WORDS_PLACE.y + WORDS_PLACE.height, TOP + CARD_PLACE.height, TOP + SHEET_PLACE.height) + GAP)
     for (const name of SWATCH_NAMES) this.paint(swatchPlace(name), SWATCHES[name], () => undefined, PAINT_ALPHA)
     this.paint(SLIP_PLACE, tokens['color.paper.slip'], (context) => { drawFibers(context, SLIP.width, SLIP.height, 0) })
+    this.writeSlip(null)
     this.paintSteel()
     this.paintGrip()
     this.paintSheet()
@@ -116,8 +120,13 @@ export class TrolleyPicture extends PaintedSheet {
     return this.rectOf({ x: x + width / 2, y: y + height / 2, width: 0, height: 0 })
   }
 
-  /** @param share the upper part of the slip that the sheet shows */
+  /** The slip with its words. @param share the upper part of the slip that the sheet shows */
   slipRect(share: number): PictureRect {
+    return this.rectOf({ ...WORDS_PLACE, height: WORDS_PLACE.height * share })
+  }
+
+  /** The slip below the words of the page. */
+  plainSlipRect(share: number): PictureRect {
     return this.rectOf({ ...SLIP_PLACE, height: SLIP_PLACE.height * share })
   }
 
@@ -157,6 +166,15 @@ export class TrolleyPicture extends PaintedSheet {
         this.scratch(context, [x, FRONT_TOP - near], [x + (part(4) - 0.5) * 2, FRONT_TOP - near - 4 - part(5) * 22], 0.15 + part(6) * 0.3, 0.2 + part(7) * 0.5)
       }
       this.knocks(context, { width, top: FRONT_TOP, height: TROLLEY.thick, count: 26, seed: 71 })
+    })
+  }
+
+  /** The same paper as the plain slip, with this ink on it. @param words as wide as the slip */
+  writeSlip(words: HTMLCanvasElement | null) {
+    this.paint(WORDS_PLACE, tokens['color.paper.slip'], (context) => {
+      context.scale(WORDS_SCALE, WORDS_SCALE)
+      drawFibers(context, SLIP.width, SLIP.height, 0)
+      if (words) context.drawImage(words, 0, 0, SLIP.width, (words.height / words.width) * SLIP.width)
     })
   }
 

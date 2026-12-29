@@ -10,7 +10,7 @@ interface Sheet {
 }
 
 /**
- * Sends the picture and the forms of the trolley to the graphics card before the reader sees them, one part in each frame. The picture has 11 MB and the forms
+ * Sends the picture and the forms of the trolley to the graphics card before the reader sees them, one part in each frame. The picture has 13 MB and the forms
  * of a load have 1.6 MB, so a frame that needs them at once is late.
  *
  * Invariant: the room draws nothing of the trolley or its card until `isPictureThere`, and no trolley until `isLoadThere`.

@@ -1,8 +1,8 @@
-import { Box3, Group, Matrix4, Mesh, Vector3, type Object3D, type MeshStandardMaterial, type WebGLRenderer } from 'three'
+import { Box3, Group, Matrix4, Mesh, Vector3, type BufferAttribute, type Object3D, type MeshStandardMaterial, type WebGLRenderer } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { t } from '../../texts/texts.ts'
 import { smooth } from '../books/pose.ts'
-import { litPaintNamed } from '../materials/paintNamed.ts'
+import { inHandOf, litPaintNamed, PAPER_IN_ROOM } from '../materials/paintNamed.ts'
 import { SOLID } from '../solidMarks.ts'
 import type { PaperSpec } from '../papers/Papers.ts'
 import type { Motor } from '../springs.ts'
@@ -11,17 +11,15 @@ import { cardPlace, TROLLEY_PAINT } from './deliveryCardPlan.ts'
 import { SHARPNESS } from './PaintedSheet.ts'
 import { PartsMesh, type PictureRect } from './PartsMesh.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type GroupItem, type Hotspot, type Public } from './RoomObject.ts'
-import { backShadeHeight, buildShades, buildTrolley, PART, SHADE, SLIP, WHEELS } from './trolleyForm.ts'
-import { middleOfBundle, outOfView, Roll, rollSeconds, slipHome, TROLLEY, trolleyPlace, wheelAngle, type DeckBook, type TrolleyPlace, type View } from './trolleyPlan.ts'
+import { backShadeHeight, buildShades, buildString, buildTrolley, openString, PART, SHADE, SLIP, WHEELS } from './trolleyForm.ts'
+import { middleOfBundle, outOfView, Roll, rollSeconds, slipHome, STRING_HANGS, stringWay, TROLLEY, trolleyPlace, wheelAngle, type DeckBook, type TrolleyPlace, type View } from './trolleyPlan.ts'
 import { TrolleyLoader } from './TrolleyLoader.ts'
 import { TrolleyPicture, type Swatch } from './TrolleyPicture.ts'
 
 /** The string is around the books at this height above the deck. */
 const STRING_MM = 74
-/** An open string sinks to the deck in this time, in seconds. */
+/** An open string falls onto the deck in this time, in seconds. */
 const SINK_SECONDS = 0.55
-/** The string lies in front of the books, on the free edge of the deck. */
-const LYING = { radius: 1.2, front: 5 } as const
 
 /** The words that are on the trolley. */
 export interface TrolleyWords {
@@ -70,6 +68,8 @@ export class TrolleyObject implements Body {
   private readonly shades = new PartsMesh(buildShades(), () => null)
   private readonly cardAt: { x: number }
   private bundles: readonly (readonly DeckBook[])[] = []
+  /** The points and the directions of each string after it fell, see `openString`. */
+  private open: { position: BufferAttribute; normal: BufferAttribute }[] = []
   /** For each bundle: from 0 for a tied string to 1 for a string on the deck, and `null` for one that nobody pulled. */
   private readonly sinking: (number | null)[] = []
   private picture: TrolleyPicture | null = null
@@ -88,6 +88,8 @@ export class TrolleyObject implements Body {
   private slipScale = TROLLEY.pocket.width / SLIP.width
   /** The part of the sheet that has words. The slip is only so high. */
   private slipShare = 1
+  /** The words of the slip in its slot, and the part of the sheet that they need. */
+  private slot: { words: HTMLCanvasElement | null; share: number } = { words: null, share: 1 }
   private readonly matrix = new Matrix4()
   private readonly inShare = new Matrix4()
 
@@ -145,6 +147,13 @@ export class TrolleyObject implements Body {
     this.body.geometry = this.parts.geometry
     this.parts.castShadow(this.body)
     this.parts.place(PART.body, this.matrix.identity())
+    this.open = this.bundles.map((books) => {
+      const middle = middleOfBundle(books)
+      const geometry = buildString(openString(stringWay(books), STRING_HANGS[middle < TROLLEY.spaces[1].left ? 0 : 1] - middle))
+      const form = { position: geometry.getAttribute('position') as BufferAttribute, normal: geometry.getAttribute('normal') as BufferAttribute }
+      geometry.dispose()
+      return form
+    })
     this.bundles.forEach((_, bundle) => { this.placeString(bundle) })
     this.shadeBookcase()
     this.write()
@@ -208,7 +217,7 @@ export class TrolleyObject implements Body {
     return { order: 3, box: new Box3(new Vector3(x - 3, y - 3, TROLLEY.front), new Vector3(x + width + 3, y + height + 3, TROLLEY.front + 3)) }
   }
 
-  /** A pull on the bow opens the string, and it sinks to the deck. */
+  /** A pull on the bow opens the string, and it falls onto the deck. */
   untie(side: BundleSide) {
     this.untieBundle(SIDES.indexOf(side))
   }
@@ -253,6 +262,7 @@ export class TrolleyObject implements Body {
     this.material.map = this.picture.texture
     this.picture.writeCard(this.card)
     this.onCard(this.picture.cardRect)
+    if (this.slot.words) this.picture.writeSlip(this.slot.words)
     this.write()
     this.dress()
     this.loader?.sendPicture(this.picture)
@@ -278,6 +288,35 @@ export class TrolleyObject implements Body {
     this.loader?.sendChanges()
   }
 
+  /** The slip in its slot shows its words. In the hand, it is a plain sheet below the words of the page. */
+  private dressSlip() {
+    if (this.picture) this.parts.dress(PART.slip, 'paper', this.isSlipOut ? this.picture.plainSlipRect(this.slipShare) : this.picture.slipRect(this.slot.share))
+  }
+
+  /** The slip in its slot has these words. @param words as wide as the sheet @param share the part of its full height that they need */
+  printSlip(words: HTMLCanvasElement, share: number) {
+    this.slot = { words, share }
+    this.picture?.writeSlip(words)
+    this.loader?.sendChanges()
+    this.dressSlip()
+    this.placeSlip()
+    this.parts.settle()
+    this.motor.redraw()
+  }
+
+  /** Other words for the label, while the reader sees the trolley. */
+  relabel(words: TrolleyWords) {
+    if (this.words.label === words.label) return
+    this.words = words
+    this.write()
+    this.motor.redraw()
+  }
+
+  /** The words on the label. */
+  get label(): string {
+    return this.words.label
+  }
+
   /** Gives each piece its place in the picture. */
   private dress() {
     const { picture } = this
@@ -287,7 +326,7 @@ export class TrolleyObject implements Body {
     this.parts.dress(PART.body, 'grip', picture.gripRect)
     this.parts.dress(PART.body, 'label', picture.labelRect)
     this.parts.dress(PART.card, 'card', picture.cardRect)
-    this.parts.dress(PART.slip, 'paper', picture.slipRect(this.slipShare))
+    this.dressSlip()
     const swatches: readonly Swatch[] = ['brass', 'rubber']
     for (const part of [PART.body, ...WHEELS.map((_, wheel) => PART.wheels + wheel)]) {
       this.parts.dress(part, 'steel', picture.steelRect)
@@ -367,11 +406,11 @@ export class TrolleyObject implements Body {
   /** The slip stands in its slot until the reader takes it out. */
   private placeSlip() {
     if (this.isSlipOut) return
-    const { x, y, z } = slipHome({ ...this.place, x: 0, floor: 0, top: TROLLEY.high }, SLIP.height * this.slipShare * this.slipScale)
-    this.parts.place(PART.slip, this.matrix.makeScale(this.slipScale, this.slipScale * this.slipShare, this.slipScale).setPosition(x, y, z))
+    const { x, y, z } = slipHome({ ...this.place, x: 0, floor: 0, top: TROLLEY.high }, SLIP.height * this.slot.share * this.slipScale)
+    this.parts.place(PART.slip, this.matrix.makeScale(this.slipScale, this.slipScale * this.slot.share, this.slipScale).setPosition(x, y, z))
   }
 
-  /** The slip in its slot has the size that it has in front of the reader. @param scale millimeters for one unit of the sheet @param share the part of its full height */
+  /** The slip in its slot is as wide as it is in front of the reader. @param scale millimeters for one unit of the sheet @param share the part of its full height that the page in the hand needs */
   setSlipSize(scale: number, share: number) {
     if (this.slipScale === scale && this.slipShare === share) return
     this.slipScale = scale
@@ -383,11 +422,15 @@ export class TrolleyObject implements Body {
   }
 
   /** The slip as a paper for the reader. The sheet and its soft shade stay parts of the trolley, so the room gets no drawing more. */
-  takeSlip(): Pick<PaperSpec, 'parts' | 'onPlace' | 'dispose'> {
+  takeSlip(): Pick<PaperSpec, 'parts' | 'onPlace' | 'onWay' | 'dispose'> {
     const hand: Object3D = new Group()
     this.isSlipOut = true
+    // The words of the page lie on the sheet now.
+    this.dressSlip()
     return {
       parts: [hand],
+      // Its light changes on the way, so it has no jump at either end.
+      onWay: (way) => { inHandOf(this.material).value = PAPER_IN_ROOM + (1 - PAPER_IN_ROOM) * smooth(0, 1, way) },
       onPlace: () => {
         const paper = hand.parent
         if (!paper) return
@@ -401,6 +444,8 @@ export class TrolleyObject implements Body {
       },
       dispose: () => {
         this.isSlipOut = false
+        inHandOf(this.material).value = PAPER_IN_ROOM
+        this.dressSlip()
         this.shades.place(SHADE.slip, null)
         this.shades.settle()
         this.placeSlip()
@@ -414,14 +459,22 @@ export class TrolleyObject implements Body {
     const form = this.bundles[bundle]
     if (!form) return
     const share = this.sinking[bundle] ?? 0
-    const knot = new Vector3(middleOfBundle(form), TROLLEY.high + STRING_MM, TROLLEY.front - TROLLEY.spines)
+    const lying = this.open[bundle]
+    const [middle, front] = [middleOfBundle(form), TROLLEY.front - TROLLEY.spines]
     // First the bow opens to both sides, and then the string falls.
     const [open, fall] = [smooth(0, 0.45, share), smooth(0.2, 1, share) ** 1.6]
-    this.parts.bend(PART.strings + bundle, (point) => {
+    const [there, turned] = [new Vector3(), new Vector3()]
+    let at = 0
+    this.parts.bend(PART.strings + bundle, (point, normal) => {
       const isBow = Math.abs(point.x) < 24 && point.z > 0
       if (isBow) point.set(point.x * (1 + open * 0.8), point.y * (1 - open * 0.7), point.z)
-      const lying = LYING.radius + (point.z > 0 ? point.z * 0.2 : 0) - STRING_MM
-      point.set(point.x, point.y * (1 - fall) + lying * fall, point.z + (point.z > -2 ? LYING.front * 0.6 * fall : 0)).add(knot)
+      point.y += STRING_MM
+      if (lying && fall > 0) {
+        point.lerp(there.fromBufferAttribute(lying.position, at), fall)
+        normal.lerp(turned.fromBufferAttribute(lying.normal, at), fall).normalize()
+      }
+      at++
+      point.add(there.set(middle, TROLLEY.high, front))
     })
   }
 

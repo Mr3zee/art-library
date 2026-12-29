@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { findPaleWords, turnLampOff } from './contrast.ts'
+import type { Mesh } from 'three'
+import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { callTrolley, deliveryCard, isTrolleyHere, openSlip, orderList, placeAll, sendAway, slip, slipWord } from './deliveries.ts'
 import { announced, expectStill, findProblems, isbnOf, NIGHTLY, open, openWithoutScene, press, rest, START_LIMIT, test } from './room.ts'
 
@@ -208,6 +209,72 @@ test('the words on the packing slip are easy to read, also at night', { tag: NIG
     await rest(page)
   }
   expect(problems).toEqual([])
+})
+
+test('by night, the papers of the delivery are as bright as the card of the bell, and the grip of the trolley is no black thing', async ({ page }) => {
+  await openWith(page, 9)
+  await turnLampOff(page)
+  await callTrolley(page)
+  await page.mouse.move(3, 3)
+  await rest(page)
+  const places = await page.evaluate(() => {
+    const { engine } = window.room
+    const { trolley, deskBell } = engine.objects
+    if (!trolley) throw new Error('The room has no trolley.')
+    const { x, floor } = trolley.place
+    // A part of each paper, so the usual tone of its pixels is the paper.
+    const around = ([left, bottom, right, top]: readonly [number, number, number, number], z: number) => {
+      const [from, to] = [engine.project(left, top, z), engine.project(right, bottom, z)]
+      return { x: from.x, y: from.y, width: Math.max(2, to.x - from.x), height: Math.max(2, to.y - from.y) }
+    }
+    const { bookcase } = engine.room
+    const paper = Reflect.get(deskBell, 'paper') as Mesh
+    paper.geometry.computeBoundingBox()
+    const box = paper.geometry.boundingBox
+    if (!box) throw new Error('The bell has no card.')
+    const [low, high] = [paper.localToWorld(box.min.clone()), paper.localToWorld(box.max.clone())]
+    return {
+      label: around([x + 145, floor + 54, x + 300, floor + 70], 221),
+      slip: around([x + 290, floor + 100, x + 345, floor + 135], 30),
+      card: around([bookcase.left + 155, bookcase.top + 6, bookcase.left + 245, bookcase.top + 40], 0),
+      grip: around([x + 6, floor + 329, x + 10, floor + 334], 125),
+      steel: around([x + 3, floor + 180, x + 7, floor + 220], 208),
+      bell: around([low.x + 4, low.y + 3, high.x - 4, high.y - 3], high.z),
+    }
+  })
+  const toneOf = async (name: keyof typeof places) => (await readSheet(page, places[name])).paper
+  const bell = await toneOf('bell')
+  // The moon is on the delivery card and not on the card of the bell.
+  for (const [name, most] of [['label', 1], ['slip', 1], ['card', 1.25]] as const) {
+    const share = (await toneOf(name)) / bell
+    expect(share, `${name}, in parts of the card of the bell`).toBeLessThan(most)
+    expect(share, `${name}, in parts of the card of the bell`).toBeGreaterThan(0.4)
+  }
+  expect((await toneOf('grip')) / (await toneOf('steel')), 'the grip, in parts of the steel beside it').toBeGreaterThan(0.2)
+})
+
+test('no line of the packing slip has one word of action alone, and the slip in its slot has its words', async ({ page }) => {
+  await openWith(page, 6, '&missing=2')
+  await callTrolley(page)
+  const lonely = () => slip(page).locator('.slip-actions button').evaluateAll((buttons) => {
+    const topOf = (button: Element) => Math.round(button.getBoundingClientRect().top)
+    return buttons.filter((button) => buttons.filter((other) => topOf(other) === topOf(button)).length === 1).map(({ textContent }) => textContent)
+  })
+  // The words "All to one shelf". The books hide the left part of the slip.
+  const clip = await page.evaluate(() => {
+    const { trolley } = window.room.engine.objects
+    if (!trolley) throw new Error('The room has no trolley.')
+    const { x, floor } = trolley.place
+    const [from, to] = [window.room.engine.project(x + 262, floor + 98, 30), window.room.engine.project(x + 342, floor + 84, 30)]
+    return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }
+  })
+  expect((await readSheet(page, clip)).contrast).toBeGreaterThan(2)
+  await openSlip(page)
+  expect(await lonely()).toEqual([])
+  await slipWord(page, 'Send it back').click()
+  expect(await lonely()).toEqual([])
+  await slip(page).locator('li[data-line] button').first().click()
+  expect(await lonely()).toEqual([])
 })
 
 test('without WebGL, the slip is a page with each waiting book', async ({ page }) => {

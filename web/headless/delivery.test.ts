@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Mesh as MeshOf, Object3D } from 'three'
+import type { BufferGeometry, Mesh as MeshOf, Object3D } from 'three'
 import { isbnOf } from '../scale/stress.ts'
 import type { HeadlessRoom } from './HeadlessRoom.ts'
 
 const { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial } = await import('three')
 const { SOLID } = await import('../src/world/solidMarks.ts')
 const { outOfView, TROLLEY } = await import('../src/world/objects/trolleyPlan.ts')
+const { PART } = await import('../src/world/objects/trolleyForm.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 
 /** The times of a frame, in seconds. The motor splits the long ones of a slow computer into steps. */
@@ -434,5 +435,51 @@ for (const frame of FRAMES) void test(`with frames of ${String(Math.round(frame 
   assert.equal(loads, 2)
   assert.ok(shown >= 2)
   assert.equal(room.engine.field.places.filter(({ area }) => area === 'cart').length, cart.books.length + 20)
+  await room.close()
+})
+
+/** The points of the string around a bundle, from the left end of the deck, from its top, and from its front. */
+function stringOf(room: HeadlessRoom, bundle: number) {
+  const parts = Reflect.get(trolleyOf(room), 'parts') as { geometry: BufferGeometry; parts: { range: { start: number; end: number } }[] }
+  const position = parts.geometry.getAttribute('position')
+  const { start, end } = parts.parts[PART.strings + bundle]?.range ?? { start: 0, end: 0 }
+  return Array.from({ length: end - start }, (_, index) => ({ x: position.getX(start + index), y: position.getY(start + index) - TROLLEY.high, z: position.getZ(start + index) - TROLLEY.front }))
+}
+
+void test('an open string hangs over the front of the deck, beside the word and the label', async () => {
+  for (const count of [2, 14]) {
+    const room = await called(count)
+    const { bows } = trolleyOf(room)
+    bows.forEach((side) => { trolleyOf(room).untie(side) })
+    await comesToRest(room)
+    for (const bundle of bows.keys()) {
+      const points = stringOf(room, bundle)
+      assert.ok(points.every(({ x, y, z }) => [x, y, z].every(Number.isFinite)))
+      // Nothing of it is in the deck, in the air, or in the way of a thing in the hand.
+      // The edge of the deck is cut by 1.4 mm.
+      const isInDeck = (y: number, z: number) => Math.max(y, z, (y + z + 1.4) / Math.SQRT2) < -0.3
+      assert.deepEqual(points.filter(({ y, z }) => isInDeck(y, z) || y > 3 || z > TROLLEY.reach - TROLLEY.front), [])
+      const hanging = points.filter(({ y, z }) => y < -3 && z > 0)
+      assert.ok(Math.min(0, ...hanging.map(({ y }) => y)) < -15, `The string of bundle ${String(bundle)} doesn't hang.`)
+      const { label, stencil } = TROLLEY
+      for (const { left, width } of [{ left: label.left - 2.2, width: label.width + 4.4 }, stencil]) assert.deepEqual(hanging.filter(({ x }) => x > left && x < left + width), [])
+    }
+    await room.close()
+  }
+})
+
+void test('the label of the trolley says what is on the deck, also after "All to the wheel" and "Bring them back"', async () => {
+  const room = await called(4)
+  const trolley = trolleyOf(room)
+  assert.equal(trolley.label, '4 books, all here')
+  room.deliveryModel.takeAllToWishlist()
+  await until(room, 'the deck is not empty', () => room.engine.field.waiting.length === 0 && trolley.label !== '4 books, all here')
+  await comesToRest(room)
+  assert.ok(trolley.isHere)
+  assert.equal(trolley.label, 'All in place')
+  room.deliveryModel.bringBack()
+  await until(room, 'the books are not back', () => room.engine.field.waiting.length === 4)
+  await comesToRest(room)
+  assert.equal(trolley.label, '4 books, all here')
   await room.close()
 })

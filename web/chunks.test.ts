@@ -57,7 +57,7 @@ const LATE: Limits = {
   /** The light table itself, only for a browser with a graphics card. It loads at the same time. */
   roomLightTable: [15.4, 6],
   /** The delivery card, the trolley, and the packing slip. Only the first view of a reader with a delivery waits for them. */
-  trolleyRoom: [43.2, 15.6],
+  trolleyRoom: [46.2, 16.7],
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [168, 58.2],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */

@@ -50,7 +50,7 @@ export const packingDepth = (framing: Framing): number => Math.max(SLIP_Z, eyeDi
 const millimetersAt = (engine: Engine, z: number) => (engine.pointAt(1, 0, z).x - engine.pointAt(0, 0, z).x) / window.innerWidth
 
 /** The part of the full sheet that a slip of this height uses. */
-export const slipShareOf = ({ height }: Rect) => height / PACKING_UNIT / SLIP.height
+export const slipShareOf = ({ height }: Pick<Rect, 'height'>) => height / PACKING_UNIT / SLIP.height
 
 /**
  * The size of the slip in its slot, in millimeters for one unit of its sheet. It comes from the framing and not from the camera, because the camera gets its

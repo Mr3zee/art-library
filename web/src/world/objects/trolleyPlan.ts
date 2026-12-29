@@ -41,6 +41,9 @@ export const TROLLEY = {
   stencil: { left: 24, width: 84, height: 18 },
 } as const
 
+/** An open string hangs over the front of the deck here, from its left end: between the word and the label for the left bundle, and right of the label. */
+export const STRING_HANGS = [122, 336] as const
+
 /** Where the trolley stands while the reader unpacks. `x` is the left end of the deck. */
 export interface TrolleyPlace {
   x: number

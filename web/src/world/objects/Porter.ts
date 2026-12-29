@@ -197,7 +197,11 @@ export class Porter {
     if (field.isDeckBusy || this.engine.hasWaitingChange) return
     this.inRow = 0
     // The library refused the place of the last book, and the book came back.
-    if (field.waiting.length > 0) this.isLoaded = this.loads.length > 0
+    if (field.waiting.length > 0) {
+      this.isLoaded = this.loads.length > 0
+      // After "Bring them back", the books are on the deck again.
+      if (this.isLoaded) this.label()
+    }
     if (!this.isLoaded && this.loads.length > 0) this.sendOut()
     if (!this.isLoaded || field.waiting.length > 0) return
     this.isLoaded = false
@@ -206,6 +210,7 @@ export class Porter {
     if (this.loads.length > 0) this.sendOut()
     else {
       this.isEmpty = true
+      this.label()
       this.onChange()
     }
   }
@@ -276,6 +281,15 @@ export class Porter {
     this.engine.arrangeAgain()
   }
 
+  /** What is true for the load on the deck, or for the empty deck after the last one. */
+  private get words(): TrolleyWords {
+    return this.order.wordsOf(this.done + 1, this.done + this.loads.length)
+  }
+
+  private label() {
+    this.trolley?.relabel(this.words)
+  }
+
   private load() {
     const { trolley, engine: { field } } = this
     if (!trolley) return
@@ -286,7 +300,7 @@ export class Porter {
       place: { placed: { leanDegrees: 0 }, row: '', area: AREAS[0], board: 0, x: 0, book },
       pose: { ...createPose(), x: place.x + (stands[space]?.[index]?.x ?? 0), y: place.top, z: place.spines },
     })))
-    trolley.load(this.order.wordsOf(this.done + 1, this.done + this.loads.length), stands)
+    trolley.load(this.words, stands)
     trolley.startAway()
     field.loadDeck(books, trolley.shift, TROLLEY.front)
     this.bundles = load.filter((bundle) => bundle.length > 0).map((bundle) => bundle.map(({ itemId }) => itemId))

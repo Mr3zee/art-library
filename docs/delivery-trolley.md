@@ -34,7 +34,7 @@ The sketches are `B-books-rest.png`, `B-books-motion.png`, `B-loads.png`, and `B
 3. When the search is complete, the index card comes out of its drawer, folds, and goes up to the bookcase. There it stands as the delivery card, "Delivery, 20 books", at the left of "Front desk".
 4. Nothing more happens until the reader wants the books. The list waits for days or weeks, also after the app closes and on each device.
 5. The reader presses the card. The porter's trolley rolls in from the left, in front of the bookcase. It carries up to 14 books in two bundles, and each bundle has a string with a bow.
-6. The reader pulls a bow. The string opens and sinks to the deck.
+6. The reader pulls a bow. The string opens and falls onto the deck. A loop and its two ends hang over the front edge, so the reader sees that it is open.
 7. The reader takes a book and puts it on a shelf, on the wishlist wheel, or into "Give away".
 8. When the deck is empty, the trolley rolls out to the left and comes back with the next load.
 9. After the last book, the card falls onto the deck and leaves with the trolley. The room has nothing of the delivery any more.
@@ -99,7 +99,7 @@ The label of the covered shelf hangs behind the deck, so only the keyboard gets 
 | A place fails, for example without a network | The book goes back to its space on the deck, and the slip of paper of today gives the reason |
 | The reader goes to the next room, opens the desk, or visits a friend | The trolley rolls out first. The card stays. |
 | A friend's visit to this library | Friends see neither the card nor a waiting book, not even a number |
-| Night | The trolley has the light of the lamp and of the window. The label and the slip keep the contrast of the other papers. |
+| Night | The trolley has the light of the lamp and of the window. The card, the label, and the slip in its slot have half of the light of a page, as the card "Front desk". The slip gets all of it on its way to the hand. A side that looks away from the window gets a weak light back from the room (`lightBack` in `solidMaterial.ts`), so the grip isn't black. |
 | Calm motion | The trolley, the books, and the slip are at their place at once |
 | Narrow window | The trolley stands in the first stop, which it fills. "All to the wheel" doesn't need the wheel in the view. A dragged book moves the view at the edge, as today. |
 | No WebGL | A button "Delivery, 20 books" opens the slip as a page: all waiting books, and the place for each |
@@ -123,6 +123,8 @@ The label of the covered shelf hangs behind the deck, so only the keyboard gets 
 - **The look (P-303, P-304).** The first trolley of oak looked like one more board of the bookcase. This one is of steel with blue-green paint, and its high back hides the shelf behind the load.
   The paint is worn down to the ground coat and the metal where something touches it: at the front edge below the two bundles, at the top of the back where hands take it, and at the
   corners. The grip is of ash without varnish in its middle. The wheels are of brass, and the word "Delivery" is a cream stencil. The bookcase and the floor get a strong shade.
+- **The slip in its slot** has the words of its page. The page is in the document only until the painter of the open book has read it (`SlotWords` in `PackingSlip.tsx`), so each word has the same place as in the hand. In the hand, the sheet is plain, and the words of the page lie on it.
+- **The label** changes with the deck: "9 books, all here" with the books, and "All in place" after "All to …". "Bring them back" gives it its first words again.
 - **One picture has all of it:** the paint, the metal, the grip, the label, the slip, and the card (`TrolleyPicture`). Bare metal has an opacity below `BARE_ALPHA`, and the solid shader
   makes it smoother and more metallic there. So the look needs no shader and no texture of its own.
 - **The deck stands 6 more to the front than in the sketch.** The reading chair beside the book room comes to Z 21 (counted). The sketch has the back of the deck at Z 20, so in a very wide window the trolley would go through the chair.
@@ -364,7 +366,7 @@ The trolley has one drawing with its wheels, strings, papers, and the card, and 
 | Triangles, film room: 900,000 | The trolley with ten cans must fit in what is free. |
 | Shaders: 40 of 40 | 0 new. The part `uDrawer` goes away from two of them. |
 | Pictures of texts: 70 MB | 14 more backs and covers. They load while the trolley is out of the view, 8 in a frame at most, as behind the door (`COVERS_IN_A_FRAME`). |
-| Upload in one frame: 750,000 bytes of forms, 4,200,000 of pictures | The picture of the trolley and its papers has 11 MB, and the forms of a load have 1.6 MB. `TrolleyLoader.ts` sends both in parts, one in each frame, before the card or the trolley comes. New words send only their own place of the picture. |
+| Upload in one frame: 750,000 bytes of forms, 4,200,000 of pictures | The picture of the trolley and its papers has 13 MB, and the forms of a load have 1.6 MB. `TrolleyLoader.ts` sends both in parts, one in each frame, before the card or the trolley comes. New words send only their own place of the picture. |
 | Scripts | The card, the trolley, and the slip are one late script, `trolleyRoom`, with 42.3 kB (15.3 kB with gzip). `bookRoom` keeps its limit. |
 
 ### Times

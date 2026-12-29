@@ -165,6 +165,10 @@
   margin-top: auto;
 }
 
+.packing-slip .slip-actions + .slip-actions {
+  margin-top: 0.2em;
+}
+
 /* A line with the pen of the reader. */
 .packing-slip form {
   display: contents;

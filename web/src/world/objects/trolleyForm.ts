@@ -6,7 +6,7 @@ import type { PartPiece } from './PartsMesh.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { at } from './parts.ts'
 import { slab, tube } from './shapes.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 import { stringWay, TROLLEY, type DeckBook, type StringPoint } from './trolleyPlan.ts'
 import { turned } from './turned.ts'
 
@@ -32,14 +32,14 @@ export function buildTrolley(bundles: readonly (readonly DeckBook[])[]): PartPie
       { slot: 'label', geometry: buildLabel() },
       { slot: 'brass', geometry: buildFrame() },
     ],
-    [{ slot: 'paper', geometry: buildSheet({ width: SLIP.width, height: SLIP.height, thickness: PAPER_MM.slip, seed: 33 }).translate(-SLIP.width / 2, -SLIP.height / 2, 0) }],
+    [{ slot: 'paper', geometry: buildSheet({ width: SLIP.width, height: SLIP.height, thickness: PAPER_MM.slip, seed: 33, rect: [0, 0, 1, 1] }).translate(-SLIP.width / 2, -SLIP.height / 2, 0) }],
     [{ slot: 'card', geometry: buildCard(), hasShadow: true }],
     ...WHEELS.map((): PartPiece[] => [
       { slot: 'rubber', geometry: buildTire() },
       { slot: 'brass', geometry: buildHub() },
       { slot: 'steel', geometry: buildCap() },
     ]),
-    ...bundles.map((books): PartPiece[] => [{ slot: 'twine', geometry: buildString(stringWay(books)) }]),
+    ...bundles.map((books): PartPiece[] => [{ slot: 'twine', geometry: buildString(tiedString(stringWay(books))) }]),
   ]
 }
 
@@ -243,9 +243,26 @@ function buildCap(): BufferGeometry {
   return polish(cap.build())
 }
 
+type Point3 = readonly [x: number, y: number, z: number]
+
+/** The lines of a string. The tied one and the open one have the same number of points, so one goes over into the other. */
+interface StringLines {
+  /** From the knot to the left front corner of the bundle, and from the right one back to it. */
+  front: readonly (readonly Point3[])[]
+  /** Along the sides and the back, one line for each part. */
+  around: readonly (readonly Point3[])[]
+  loops: readonly (readonly Point3[])[]
+  ends: readonly (readonly Point3[])[]
+  knot: Point3
+  /** Nothing is left of the knot. */
+  isOpen: boolean
+}
+
+const STRING_RADIUS = 0.95
+/** The points of a line between the knot and a corner. */
+const FRONT_POINTS = 8
 /** The knot of a bow and its loops, in the plane of the spines. The knot is at the origin. */
 const BOW = {
-  radius: 0.95,
   loops: [
     [[0, 0, 0], [-8, 9, 2.4], [-19, 13, 3], [-21, 5, 2.4], [-11, 0.6, 1.6], [0, 0, 0.6]],
     [[0, 0, 0], [8, 9, 2.4], [19, 13, 3], [21, 5, 2.4], [11, 0.6, 1.6], [0, 0, 0.6]],
@@ -256,24 +273,82 @@ const BOW = {
   ],
 } as const
 
+/** The string is so far in front of the thing behind it. */
+const STRING_OUT = STRING_RADIUS + 0.3
+
+/** The corners of the string from the knot around the bundle and back, a little outside of the books. */
+function cornersOf(way: readonly StringPoint[]): Point3[] {
+  return way.map(({ x, z }) => [x + Math.sign(x) * STRING_OUT, 0, z === 0 ? STRING_OUT : z - STRING_OUT])
+}
+const pairsOf = (corners: readonly Point3[]) => corners.slice(1).map((corner, index) => [corners[index] ?? corner, corner] as const)
+
 /**
  * The string around one bundle with its bow. The origin is the knot, on the line of the spines.
  *
  * @param way the points of the string behind the spines, from the left front corner of the bundle to the right one, as `stringWay` gives them
  */
-export function buildString(way: readonly StringPoint[]): BufferGeometry {
-  const string = new SolidBuilder()
-  const { radius, loops, ends } = BOW
-  const out = radius + 0.3
-  const line = (points: readonly (readonly [number, number, number])[], parts = 5) => { string.add(tube(points, radius, parts, 6), new Matrix4()) }
+export function tiedString(way: readonly StringPoint[]): StringLines {
+  const corners = cornersOf(way)
+  const [left, right] = [corners[0], corners.at(-1)]
   // A string is tight, so it is straight between two corners.
-  const corners = [{ x: 0, z: 0 }, ...way, { x: 0, z: 0 }].map(({ x, z }, index, { length }): [number, number, number] => {
-    const isFront = index === 0 || index === length - 1 || z === 0
-    return [x + Math.sign(x) * (index === 0 || index === length - 1 ? 0 : out), 0, isFront ? out : z - out]
+  const straight = ([x, y, z]: Point3) => Array.from({ length: FRONT_POINTS }, (_, index): Point3 => [(x * index) / (FRONT_POINTS - 1), y, z])
+  const forward = (points: readonly Point3[]) => points.map(([x, y, z]): Point3 => [x, y, z + STRING_OUT])
+  return {
+    front: left && right ? [straight(left), straight(right).reverse()] : [],
+    around: pairsOf(corners),
+    loops: BOW.loops.map(forward),
+    ends: BOW.ends.map(forward),
+    knot: [0, 0, STRING_OUT + 0.8],
+    isOpen: false,
+  }
+}
+
+/**
+ * The same string after a pull on its bow. It lies on the deck around the foot of the books, and a loose loop and the two ends hang over the front edge. So the
+ * reader sees it from the front, where a string on the deck is only a thin line. It hangs beside the label and the word on the front.
+ *
+ * The origin is on the deck, at the line of the spines and the middle of the bundle.
+ *
+ * @param hang the middle of these parts, from the middle of the bundle
+ */
+export function openString(way: readonly StringPoint[], hang: number): StringLines {
+  const [deck, front] = [STRING_RADIUS + 0.15, TROLLEY.spines + STRING_RADIUS + 0.2]
+  const corners = cornersOf(way).map(([x, , z]): Point3 => [x, deck, z])
+  const [left, right] = [corners[0], corners.at(-1)]
+  /** From there along the edge to a corner, without a straight part. */
+  const loose = ([x, , z]: Point3, from: number, turn: number) => Array.from({ length: FRONT_POINTS }, (_, index): Point3 => {
+    const share = index / (FRONT_POINTS - 1)
+    const wave = Math.sin(share * 9 + turn) * Math.sin(share * Math.PI)
+    return [from + (x - from) * share, deck, 3.9 + (z - 3.9) * share ** 4 + wave * 1.3]
   })
-  corners.slice(1).forEach((corner, index) => { line([corners[index] ?? corner, corner], 1) })
-  for (const loop of loops) line(loop.map(([x, y, z]) => [x, y, z + out] as const))
-  for (const end of ends) line(end.map(([x, y, z]) => [x, y, z + out] as const))
-  string.add(new TorusGeometry(1.5, 1.3, 8, 14), at(0, 0, out + 0.8))
-  return string.build()
+  /** Over the edge and down. The string is stiff, so it is a little away from the edge itself. @param points to the side and down from the edge */
+  const over = (x: number, points: readonly (readonly [number, number])[]) => points.map(([aside, down]): Point3 => [hang + x + aside, down === 0 ? deck : -down, down === 0 ? TROLLEY.spines - 1.6 : down < 1 ? front + 0.5 : front])
+  return {
+    front: left && right ? [loose(left, hang - 3, 0.6), loose(right, hang + 3, 2.9).reverse()] : [],
+    around: pairsOf(corners),
+    // One loop hangs, and the other one lies on the edge of the deck.
+    loops: [
+      over(-7, [[0, 0], [-1, 0.6], [-3.4, 10], [1.8, 16.5], [5.4, 0.6], [4.4, 0]]),
+      [[-2, 4], [3, 2.6], [9, 3], [11, 4.6], [6, 5.4], [0, 4.6]].map(([x = 0, z = 0]): Point3 => [hang + x, deck, z]),
+    ],
+    ends: [over(2.5, [[0, 0], [0.6, 0.6], [0.4, 11], [3.4, 21.5]]), over(6, [[0, 0], [1.4, 0.6], [3.8, 6], [3.4, 12.5]])],
+    knot: [hang, deck, TROLLEY.spines - 2],
+    isOpen: true,
+  }
+}
+
+export function buildString({ front, around, loops, ends, knot, isOpen }: StringLines): BufferGeometry {
+  const string = new SolidBuilder()
+  const line = (points: readonly Point3[], parts: number) => { string.add(tube(points, STRING_RADIUS, parts, 6), new Matrix4()) }
+  for (const points of front) line(points, 2)
+  for (const points of around) line(points, 1)
+  for (const points of [...loops, ...ends]) line(points, 5)
+  string.add(new TorusGeometry(1.5, 1.3, 8, 14), at(...knot))
+  const geometry = string.build()
+  if (!isOpen) return geometry
+  // All points of the open knot are inside of the string. A smaller ring would have fewer points than the one of the tied string.
+  const position = geometry.getAttribute('position')
+  const { start } = (geometry.userData['parts'] as SolidPart[]).at(-1) ?? { start: position.count }
+  for (let index = start; index < position.count; index++) position.setXYZ(index, ...knot)
+  return geometry
 }

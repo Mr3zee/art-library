@@ -133,8 +133,10 @@ export class PartsMesh {
   dress(part: number, slot: string, rect: PictureRect) {
     const range = this.parts[part]?.pieces.get(slot)
     if (!range) return
-    const rects = this.geometry.getAttribute('pictureRect')
+    const rects = this.geometry.getAttribute('pictureRect') as BufferAttribute
     for (let at = range.start; at < range.end; at++) rects.setXYZW(at, ...rect)
+    // Only this piece goes to the graphics card: the slip changes its place in the picture in the frame in which books and strings move too.
+    rects.addUpdateRange(range.start * 4, (range.end - range.start) * 4)
     rects.needsUpdate = true
   }
 

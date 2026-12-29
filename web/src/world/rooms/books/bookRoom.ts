@@ -23,6 +23,7 @@ import { addDoorKnob } from '../../objects/rosette.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
+import { PAPER_IN_ROOM } from '../../materials/paintNamed.ts'
 import { createSolidMaterial } from '../../materials/solidMaterial.ts'
 import { createRoom } from '../../room.ts'
 import { t } from '../../../texts/texts.ts'
@@ -62,13 +63,16 @@ export const room: RoomDescription = {
       nails: ({ recipes }) => Object.assign(recipes.brass(), { roughness: 0.55 }),
       cover: ({ surfaces: { cloth } }) => createSolidMaterial({ color: colors.cover, roughness: 0.85, normalMap: cloth.normal, normalScale: new Vector2(0.7, 0.7) }, cloth),
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
-      // One picture has the paint and the steel of the trolley and its papers. Only the papers get the light of a page, and the steel lies below the paint.
+      // One picture has the paint and the steel of the trolley and its papers. Only the papers get the light of a page, and the packing
+      // slip gets all of it on its way to the hand, see `TrolleyObject`. The steel lies below the paint.
       // All parts are closed forms, so their shadow needs no shader for both sides.
-      trolley: ({ surfaces: { paper }, night }) =>
-        createSolidMaterial(
+      trolley: ({ surfaces: { paper }, night }) => {
+        const inHand = { value: PAPER_IN_ROOM }
+        return Object.assign(createSolidMaterial(
           { color: 'white', roughness: 0.5, side: DoubleSide, shadowSide: BackSide, normalMap: paper.normal, normalScale: new Vector2(0.15, 0.15) },
-          { hasPictures: true, isPaperOpaque: true, raised: -0.35, tile: paper.tile, night },
-        ),
+          { hasPictures: true, isPaperOpaque: true, raised: -0.35, inHand, lightBack: 2.4, tile: paper.tile, night },
+        ), { inHand })
+      },
     },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     light: WARM_LIGHT,
