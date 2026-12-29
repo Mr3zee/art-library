@@ -152,6 +152,7 @@ class AccountDeletionTest {
             Step("a later friend", { failOn("UPDATE", "friendship", "OLD.friend_user_name = 'asked'") }),
             Step("the rest of the data", { failOn("DELETE", "user_block") }),
             Step("the catalog", { catalog.failsToDelete = true }, { catalog.failsToDelete = false }),
+            Step("the imports", { imports.failsToDelete = true }, { imports.failsToDelete = false }),
             Step("the record in library", { library.failsToFinish = true }, { library.failsToFinish = false }),
         )
         for (step in steps) test {
@@ -169,6 +170,7 @@ class AccountDeletionTest {
             assertEquals(emptyList(), library.deletions, name)
             assertEquals(listOf("deleted_account"), database.tablesWith(zed.owner.id), name)
             assertEquals(1, catalog.deletedAccounts.map { it.first }.toSet().size, name)
+            assertEquals(setOf(zed.owner.id), imports.deletedAccounts.toSet(), name)
             assertEquals(0, others.getValue("friend").view().friends.size, name)
         }
     }

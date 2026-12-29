@@ -24,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * @property libraryAddress `host:port` of the library service
  * @property catalogAddress `host:port` of the catalog service
+ * @property syncAddress `host:port` of the service of the imports. This service calls it only for the deletion of an account.
  * @property domain the domain of this instance, or `null` for an instance without contact to other ones. The database
  *   keeps the first domain, and the service doesn't start with another one.
  * @property firstMode the mode for the first start with a domain. Later, the mode is in the database. By default, the domain only prepares the
@@ -57,6 +58,7 @@ data class FederationConfig(
     val allowsPrivateAddresses: Boolean = false,
     val isWebAppPublic: Boolean = false,
     val extraAuthorities: List<X509Certificate> = emptyList(),
+    val syncAddress: String = "$LOOPBACK:8485",
 ) {
     companion object {
         private const val HTTPS_PORT = 443
@@ -67,6 +69,7 @@ data class FederationConfig(
             return default.copy(
                 libraryAddress = environment.string("LIBRARY_ADDRESS", default.libraryAddress),
                 catalogAddress = environment.string("CATALOG_ADDRESS", default.catalogAddress),
+                syncAddress = environment.string("SYNC_ADDRESS", default.syncAddress),
                 domain = environment.optional("FEDERATION_DOMAIN")?.let(::parseDomain),
                 firstMode = environment.optional("FEDERATION_MODE")?.let(::parseMode) ?: default.firstMode,
                 visitMemoryMib = environment.optional("FEDERATION_VISIT_MEMORY_MIB")?.let(::parseMemory) ?: default.visitMemoryMib,

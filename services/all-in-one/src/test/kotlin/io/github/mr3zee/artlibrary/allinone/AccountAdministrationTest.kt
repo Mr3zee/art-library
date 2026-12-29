@@ -31,7 +31,7 @@ import kotlinx.coroutines.runBlocking
 /** The actions of an administrator on the accounts (P-079), with all services. */
 class AccountAdministrationTest {
     /** What the administrator `ann` must not see, and what must be gone after the deletion of `canarybob`. */
-    private val canaries = listOf("Canarytitle", "Canaryauthor", "Canaryreview", "Canaryshelf", "Canarystatus", "canaryfriend")
+    private val canaries = listOf("Canarytitle", "Canaryauthor", "Canaryreview", "Canaryshelf", "Canarystatus", "canaryfriend", "Canaryimport", "Canarynote")
 
     private suspend fun GatewayClient.account(name: String): ManagedAccount = accounts.getAccounts().accounts.single { it.userName == name }
 
@@ -48,6 +48,9 @@ class AccountAdministrationTest {
         // An upload without a book.
         bob.books.uploadCover(stripes(40, Color.RED to 30).encode("png"), "image/png")
         bob.books.startBatch(listOf(MATILDA_ISBN))
+        ImportClient(this, client().also { it.auth.login(LoginRequest("ann", PASSWORD)) }.account("canarybob").id).use { imports ->
+            imports.import(ImportClient.row("1", "Canaryimport", review = "Canaryreview", notes = "Canarynote"))
+        }
         bob.friends.sendRequest("canaryfriend")
         bob.friends.createInvite()
         cat.friends.sendRequest("canarybob")
@@ -64,7 +67,7 @@ class AccountAdministrationTest {
         waitUntil { ann.accounts.getAccounts().unfinishedDeletions == 0 }
         for (text in canaries + "canarybob") assertEquals(emptySet(), tablesWith(text), text)
         // They stop a call that started before the deletion, and they stay for 1 day.
-        assertEquals(setOf("catalog.deleted_account", "federation.deleted_account"), tablesWith(bobId))
+        assertEquals(setOf("catalog.deleted_account", "federation.deleted_account", "sync.deleted_account"), tablesWith(bobId))
         assertEquals(emptySet(), storedCovers())
         assertEquals(emptyList(), cat.friends.getFriends().friends)
         assertEquals(setOf("ann", "cat"), ann.accounts.getAccounts().accounts.map { it.userName }.toSet())
@@ -105,6 +108,16 @@ class AccountAdministrationTest {
     }
 
     @Test
+    fun deletionCompletesAfterACrashBeforeTheImports() = deletion { ann, bobId ->
+        stopSync()
+        assertEquals(1, ann.accounts.delete(bobId).unfinishedDeletions)
+        waitUntil { tablesWith("Canarytitle").isEmpty() }
+        assertTrue("sync.entry_facts" in tablesWith("Canaryimport"))
+        assertEquals(1, ann.accounts.getAccounts().unfinishedDeletions)
+        startSync()
+    }
+
+    @Test
     fun deletionCompletesAfterACrashBeforeTheEnd() = deletion { ann, bobId ->
         changeLibrary(
             """
@@ -113,7 +126,7 @@ class AccountAdministrationTest {
             """,
         )
         ann.accounts.delete(bobId)
-        waitUntil { tablesWith("Canarytitle").isEmpty() && storedCovers().isEmpty() }
+        waitUntil { tablesWith("Canaryimport").isEmpty() && storedCovers().isEmpty() }
         assertEquals(1, ann.accounts.getAccounts().unfinishedDeletions)
         stop()
         changeLibrary("DROP TRIGGER fail ON account_deletion")

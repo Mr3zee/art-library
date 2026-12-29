@@ -483,12 +483,13 @@ mode. The open invites stay, and they work again in the mode `INVITE`.
 2. `federation` looks for these rows every 5 seconds. It ends the friendships and deletes its data of the account.
 3. `federation` asks `catalog` for the manual records of the account (books, films, series, and games), and `library` for the ones that another account has.
 4. `catalog` deletes the jobs, the other manual records, and the uploaded covers that no record uses.
-5. `library` deletes the row in `account_deletion`.
+5. `sync` deletes the imports of the account: the runs, the entries, and their private notes.
+6. `library` deletes the row in `account_deletion`.
 
 - Each step has no effect when it runs again. So after a crash or an outage, the next run starts at step 2 again.
   `ManagedAccountList.unfinishedDeletions` is the number of these rows.
-- `federation` does this work because it is the only service that calls both other ones.
-- `catalog` and `federation` keep the ID of the account for 1 day. It stops a call that started before the deletion.
+- `federation` does this work because it is the only service that calls all other ones.
+- `catalog`, `federation`, and `sync` keep the ID of the account for 1 day. It stops a call that started before the deletion.
 - No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its SHA-256 hash.
   This name is reserved, but not anonymous: names are short, so a person with the database can find them with a list of words.
 - A manual record that another account has stays, without its creator.
@@ -1465,6 +1466,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `entry` | One book at the source: its ID there, state, and its line in a delivery of `library`. An account has one row for each source and ID. |
 | `entry_facts` | All values of the source for the entry, with the private notes. A book in the room can have a second row with newer values that the user didn't answer yet. |
 | `entry_read`, `entry_shelf` | The reads with their reviews, and the shelves, for a row in `entry_facts` |
+| `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 - All of it is private data of one account. No friend, no other instance, and no log gets it.
 - A change of a source locks its row, so one source has one run at a time.

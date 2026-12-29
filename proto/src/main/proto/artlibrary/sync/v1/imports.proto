@@ -18,6 +18,8 @@ option java_package = "io.github.mr3zee.artlibrary.sync.v1";
 //   ID.
 // - NOT_FOUND: no account has the ID, or the account can't add a book, because it didn't open the room of the books. This is the rule of
 //   LibraryService.AddItem. The service asks `library` in each call, before it reads or stores something.
+// - A call that stores something for an account is NOT_FOUND after DeleteAccountData of this account, for at least 1 day. So a call that started before
+//   the deletion leaves nothing.
 // - UNAVAILABLE: the database or `library` isn't available.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
 service ImportService {
@@ -50,6 +52,10 @@ service ImportService {
   // Errors:
   // - INVALID_ARGUMENT: the kind of the source is unknown.
   rpc DeliverBooks(DeliverBooksRequest) returns (DeliverBooksResponse);
+
+  // Deletes the sources, the runs, and the entries of an account. Only `federation` calls it, when `library` deleted the account. So it is the only call that
+  // doesn't ask `library`. A second call completes the work of the first one.
+  rpc DeleteAccountData(DeleteAccountDataRequest) returns (DeleteAccountDataResponse);
 }
 
 enum SourceKind {
@@ -113,6 +119,12 @@ message DeliverBooksResponse {
   // The number of books with an ISBN that found no space. The user unpacks a delivery first.
   int32 waiting = 2;
 }
+
+message DeleteAccountDataRequest {
+  string account_id = 1;
+}
+
+message DeleteAccountDataResponse {}
 
 // One line of the journal.
 message ImportRun {

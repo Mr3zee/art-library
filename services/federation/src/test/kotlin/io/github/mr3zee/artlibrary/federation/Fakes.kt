@@ -71,6 +71,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataRequest as DeleteImportsRequest
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataResponse as DeleteImportsResponse
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
+import io.github.mr3zee.artlibrary.sync.v1.invoke
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -433,6 +437,20 @@ class FakeLibrary {
 }
 
 /** Has an edition for each ID that isn't in [missing]. */
+/** The service of the imports. `federation` only tells it about deleted accounts. */
+class FakeImports : ImportService by unused() {
+    val deletedAccounts: MutableList<String> = CopyOnWriteArrayList()
+
+    @Volatile
+    var failsToDelete = false
+
+    override suspend fun deleteAccountData(message: DeleteImportsRequest): DeleteImportsResponse {
+        if (failsToDelete) throw GrpcStatusCode.UNAVAILABLE.asException("No imports")
+        deletedAccounts += message.accountId
+        return DeleteImportsResponse {}
+    }
+}
+
 class FakeCatalog : CatalogService by unused() {
     val missing: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val withoutCover: MutableSet<String> = ConcurrentHashMap.newKeySet()

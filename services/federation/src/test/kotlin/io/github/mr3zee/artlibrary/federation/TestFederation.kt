@@ -57,6 +57,7 @@ import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Path
 import java.sql.DriverManager
@@ -109,6 +110,7 @@ class TestFederation internal constructor(
     val clock: TestClock get() = checkNotNull(testClock)
     val catalog = FakeCatalog()
     val records = FakeRecords()
+    val imports = FakeImports()
     private val backends = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
             registerService<AccountService> { library.accountService }
@@ -116,6 +118,7 @@ class TestFederation internal constructor(
             registerService<SharingService> { library.sharingService }
             registerService<CatalogService> { catalog }
             registerService<RecordService> { records }
+            registerService<ImportService> { imports }
         }
     }.start()
     private val backendAddress = "$LOOPBACK:${backends.port}"
@@ -123,7 +126,7 @@ class TestFederation internal constructor(
         configure(
             FederationConfig(
                 GrpcServiceConfig(LOOPBACK, port = 0, database), backendAddress, backendAddress, domain, mode,
-                keyFile = keyFile, externalPort = 0,
+                keyFile = keyFile, externalPort = 0, syncAddress = backendAddress,
             ),
         ),
         telemetry,

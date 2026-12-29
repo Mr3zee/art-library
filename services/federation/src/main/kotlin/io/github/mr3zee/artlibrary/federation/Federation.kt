@@ -69,6 +69,7 @@ import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -160,9 +161,10 @@ internal fun startFederation(
     try {
         // First of all, because the migration and the keys in memory need it too.
         val lock = runBlocking { DatabaseLock.open("federation", config.grpc.database) }.also { resources += it }
-        // They connect on the first call, so `library` and `catalog` can start after this service.
+        // They connect on the first call, so the other services can start after this service.
         val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
+        val sync = grpcClient(config.syncAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val firstAccount = FirstAccount(library.withService<AccountService>()).also { resources += it }
         val wings = InstanceWings(library.withService<AccountService>()).also { resources += it }
         val administration = library.withService<AccountAdministrationService>()
@@ -205,7 +207,7 @@ internal fun startFederation(
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
         }
-        val deletions = AccountDeletions(administration, catalog.withService<CatalogService>(), friends)
+        val deletions = AccountDeletions(administration, catalog.withService<CatalogService>(), sync.withService<ImportService>(), friends)
         val federation = Federation(grpc, resources, friends, contact, metrics, deletions)
         if (options.hasJobs) {
             val jobs = Background().also { resources += it }

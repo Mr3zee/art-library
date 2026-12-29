@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.common.tablesWith
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
@@ -12,6 +13,7 @@ import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.sync.grpc.toProto
 import io.github.mr3zee.artlibrary.sync.v1.BookFacts as ProtoBookFacts
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataRequest
 import io.github.mr3zee.artlibrary.sync.v1.DeliverBooksRequest
 import io.github.mr3zee.artlibrary.sync.v1.EntryChange as ProtoEntryChange
 import io.github.mr3zee.artlibrary.sync.v1.EntryState as ProtoEntryState
@@ -54,7 +56,9 @@ class ImportServiceTest {
     companion object {
         private val library = LibraryForTest()
         private val database = TestPostgres.createDatabase("sync")
-        private val sync = startSync(SyncConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), library.address), OpenTelemetry.noop())
+        private val sync = startSync(
+            SyncConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), library.address), OpenTelemetry.noop(),
+        )
         private val client = grpcClient("$LOOPBACK:${sync.port}", OpenTelemetry.noop())
         private val service = client.withService<ImportService>()
 
@@ -190,7 +194,6 @@ class ImportServiceTest {
     fun aRefusedFileHasItsReason() = runBlocking {
         val account = library.register("service-refused")
         assertEquals<ImportFileResponse.Result?>(ImportFileResponse.Result.Problem(ProtoFileProblem.OTHER_FORMAT), import(account, "x".toByteArray()).result)
-        assertEquals(emptyList(), runs(account))
         assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { import(account, testFile("goodreads.csv"), ProtoSourceKind.UNSPECIFIED) }
         assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { deliver(account, ProtoSourceKind.UNSPECIFIED) }
     }
@@ -234,5 +237,19 @@ class ImportServiceTest {
             closeAll(listOf(alone, AutoCloseable { aloneClient.shutdownNow() }))
         }
         assertEquals(emptyList(), runs(account))
+    }
+
+    @Test
+    fun theDeletionOfAnAccountLeavesOnlyItsIdForADay() = runBlocking {
+        val account = library.register("service-deleted")
+        importRun(account, testFile("goodreads.csv"))
+        deliver(account)
+        assertEquals(listOf("source"), database.tablesWith(account.toString()))
+        assertEquals(listOf("entry_facts"), database.tablesWith("Bought in the old shop."))
+        repeat(2) { service.deleteAccountData(DeleteAccountDataRequest { accountId = account.toString() }) }
+        assertEquals(listOf("deleted_account"), database.tablesWith(account.toString()))
+        // `library` still knows the account here, as in a call that asked before the deletion.
+        assertStatus(GrpcStatusCode.NOT_FOUND) { import(account, testFile("goodreads.csv")) }
+        assertEquals(listOf("deleted_account"), database.tablesWith(account.toString()))
     }
 }

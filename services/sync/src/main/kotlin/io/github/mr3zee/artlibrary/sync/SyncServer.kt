@@ -13,24 +13,28 @@ import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
 
 /** The running `sync` service. */
-class SyncServer internal constructor(private val grpc: GrpcService, private val connections: AutoCloseable) : AutoCloseable {
+class SyncServer internal constructor(private val grpc: GrpcService, private val resources: List<AutoCloseable>) : AutoCloseable {
     val port: Int get() = grpc.port
 
-    override fun close() = closeAll(listOf(connections, grpc))
+    override fun close() = closeAll(resources)
 }
 
 /** The library service can start later: the first call connects to it. */
 fun startSync(config: SyncConfig, telemetry: OpenTelemetry, clock: Clock = Clock.System): SyncServer {
-    val client = grpcClient(config.libraryAddress, telemetry)
-    val connections = AutoCloseable { client.shutdownNow() }
+    // Each resource uses only the ones before it.
+    val resources = mutableListOf<AutoCloseable>()
     try {
+        val client = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
+        lateinit var store: ImportStore
         val grpc = GrpcService.start("sync", config.grpc, telemetry) { database ->
-            val imports = Imports(GrpcOwnLibrary(client.withService<LibraryService>()), DatabaseImportStore(database), clock)
+            store = DatabaseImportStore(database)
+            val imports = Imports(GrpcOwnLibrary(client.withService<LibraryService>()), store, clock)
             registerService<ImportService> { ImportServiceImpl(imports) }
-        }
-        return SyncServer(grpc, connections)
+        }.also { resources += it }
+        resources += DeletedAccounts(store, clock)
+        return SyncServer(grpc, resources)
     } catch (e: Throwable) {
-        connections.close()
+        closeAll(resources)
         throw e
     }
 }

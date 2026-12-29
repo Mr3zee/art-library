@@ -137,6 +137,7 @@ The services read environment variables:
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation, sync |
 | `FEDERATION_ADDRESS`. Without this service, the own library works, and the friends don't. | `127.0.0.1:8483` | gateway |
+| `SYNC_ADDRESS`. Without this service, the deletion of an account doesn't complete. | `127.0.0.1:8485` | federation |
 | `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST`, `FEDERATION_GRPC_HOST`, `SYNC_GRPC_HOST` | `127.0.0.1` | catalog, library, federation, sync |
 | `CATALOG_GRPC_PORT` | `8481` | catalog |
 | `LIBRARY_GRPC_PORT` | `8482` | library |

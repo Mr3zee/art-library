@@ -12,6 +12,9 @@ import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataRequest as DeleteImportsRequest
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
+import io.github.mr3zee.artlibrary.sync.v1.invoke
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,12 +24,13 @@ import org.slf4j.LoggerFactory
 /**
  * Completes the deletion of an account. `library` deleted the account and has a record of it until all other services deleted their data.
  *
- * This service does it, because it is the only one that calls both other ones. Each step works a second time without an effect. So after a
+ * This service does it, because it is the only one that calls all other ones. Each step works a second time without an effect. So after a
  * crash, the next run starts at the first step again.
  */
 internal class AccountDeletions(
     private val library: AccountAdministrationService,
     private val catalog: CatalogService,
+    private val imports: ImportService,
     private val friends: Friends,
 ) {
     /** One deletion that fails doesn't stop the next ones. */
@@ -56,6 +60,7 @@ internal class AccountDeletions(
             })
         }
 
+        callBackend { imports.deleteAccountData(DeleteImportsRequest { accountId = account }) }
         callBackend { library.finishAccountDeletion(FinishAccountDeletionRequest { accountId = account }) }
         log.info("The deletion of an account is complete.")
     }

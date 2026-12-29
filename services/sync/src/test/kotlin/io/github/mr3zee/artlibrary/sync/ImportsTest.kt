@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -154,5 +155,37 @@ abstract class ImportsTest(private val store: ImportStore) {
         val run = run("${"9".repeat(5_000)},A,4,read\n2,B,4,read")
         assertEquals(listOf(SkippedRow(2, RowProblem.FIELD_TOO_LONG)), run.skipped)
         assertEquals(listOf("2"), source().entries.keys.toList())
+    }
+
+    @Test
+    fun aDeletedAccountLeavesNothing() = runBlocking {
+        val other = Uuid.random()
+        run("1,A,4,read")
+        run("1,A,4,read", other)
+        val now = Clock.System.now()
+        repeat(2) { store.deleteAccount(account, now) }
+        assertNull(store.find(account, SourceKind.GOODREADS))
+        assertEquals(1, source(other).entries.size)
+        // A call that started before the deletion.
+        assertFailsWith<NoAccountException> { run("2,B,4,read") }
+        assertNull(store.find(account, SourceKind.GOODREADS))
+
+        store.forgetDeletedUntil(now - 1.seconds)
+        assertFailsWith<NoAccountException> { run("2,B,4,read") }
+        store.forgetDeletedUntil(now)
+        assertEquals(1, run("2,B,4,read").count(EntryChange.NEW))
+    }
+
+    @Test
+    fun aDeletionDuringImportsLeavesNothing() = runBlocking {
+        repeat(5) {
+            val id = Uuid.random()
+            withContext(Dispatchers.Default) {
+                val runs = List(6) { index -> async { runCatching { run("$index,A,4,read", id) } } }
+                val deletion = async { store.deleteAccount(id, Clock.System.now()) }
+                (runs + deletion).awaitAll()
+            }
+            assertNull(store.find(id, SourceKind.GOODREADS))
+        }
     }
 }

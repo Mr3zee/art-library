@@ -8,14 +8,17 @@ import io.github.mr3zee.artlibrary.sync.ImportStore
 import io.github.mr3zee.artlibrary.sync.Load
 import io.github.mr3zee.artlibrary.sync.SourceKind
 import io.github.mr3zee.artlibrary.sync.file.SkippedRow
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.Query
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.batchUpsert
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -27,6 +30,7 @@ class DatabaseImportStore(private val database: ServiceDatabase) : ImportStore {
     }
 
     override suspend fun change(accountId: Uuid, kind: SourceKind, block: (ImportSource) -> ImportSource): ImportSource = database.write {
+        requireAccount(accountId)
         // A failure of the block rolls this row back too.
         SourceTable.insertIgnore {
             it[id] = Uuid.random()
@@ -36,6 +40,22 @@ class DatabaseImportStore(private val database: ServiceDatabase) : ImportStore {
         // The lock of the row lets a second change wait, and then the second one reads the result of this one.
         val before = readSource(sourceRow(accountId, kind).forUpdate().single())
         block(before).also { storeChanges(before, it) }
+    }
+
+    override suspend fun deleteAccount(accountId: Uuid, now: Instant) {
+        database.write {
+            lockAccount(accountId)
+            DeletedAccountTable.insertIgnore {
+                it[DeletedAccountTable.accountId] = accountId
+                it[deletedAt] = now.toSql()
+            }
+            // The rows of the other tables go with the source.
+            SourceTable.deleteWhere { SourceTable.accountId eq accountId }
+        }
+    }
+
+    override suspend fun forgetDeletedUntil(time: Instant) {
+        database.write { DeletedAccountTable.deleteWhere { deletedAt lessEq time.toSql() } }
     }
 
     private fun sourceRow(accountId: Uuid, kind: SourceKind): Query =

@@ -2,7 +2,10 @@ package io.github.mr3zee.artlibrary.sync.grpc
 
 import io.github.mr3zee.artlibrary.sync.ImportResult
 import io.github.mr3zee.artlibrary.sync.Imports
+import io.github.mr3zee.artlibrary.sync.NoAccountException
 import io.github.mr3zee.artlibrary.sync.SourceKind
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataRequest
+import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataResponse
 import io.github.mr3zee.artlibrary.sync.v1.DeliverBooksRequest
 import io.github.mr3zee.artlibrary.sync.v1.DeliverBooksResponse
 import io.github.mr3zee.artlibrary.sync.v1.GetRunRequest
@@ -27,7 +30,7 @@ internal class ImportServiceImpl(private val imports: Imports) : ImportService {
         val kind = message.source.toCore()
         val file = message.file.toByteArray()
         val imported = when (kind) {
-            SourceKind.GOODREADS -> imports.importGoodreads(account, file)
+            SourceKind.GOODREADS -> orNotFound { imports.importGoodreads(account, file) }
         }
         return ImportFileResponse {
             result = when (imported) {
@@ -59,15 +62,26 @@ internal class ImportServiceImpl(private val imports: Imports) : ImportService {
     }
 
     override suspend fun deliverBooks(message: DeliverBooksRequest): DeliverBooksResponse {
-        val result = imports.deliver(accountOf(message.accountId), message.source.toCore())
+        val result = orNotFound { imports.deliver(accountOf(message.accountId), message.source.toCore()) }
         return DeliverBooksResponse {
             deliveryIds = result.deliveryIds.map { it.toString() }
             waiting = result.waiting
         }
     }
 
+    override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse {
+        imports.deleteAccount(accountOf(message.accountId))
+        return DeleteAccountDataResponse {}
+    }
+
     private companion object {
         const val NO_RUN = "This run doesn't exist."
+
+        inline fun <T> orNotFound(call: () -> T): T = try {
+            call()
+        } catch (e: NoAccountException) {
+            throw GrpcStatusCode.NOT_FOUND.asException(e.message)
+        }
 
         fun accountOf(id: String): Uuid = parseId(id, "This account doesn't exist.")
     }

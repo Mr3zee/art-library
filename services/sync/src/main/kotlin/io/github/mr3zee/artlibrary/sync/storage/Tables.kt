@@ -121,6 +121,13 @@ internal object ShelfTable : Table("entry_shelf") {
     override val primaryKey = PrimaryKey(entryId, isNew, position)
 }
 
+internal object DeletedAccountTable : Table("deleted_account") {
+    val accountId = uuid("account_id")
+    val deletedAt = timestampWithTimeZone("deleted_at")
+
+    override val primaryKey = PrimaryKey(accountId)
+}
+
 internal fun Instant.toSql(): OffsetDateTime = toJavaInstant().atOffset(ZoneOffset.UTC)
 
 internal fun OffsetDateTime.toKotlin(): Instant = toInstant().toKotlinInstant()

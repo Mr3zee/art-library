@@ -28,7 +28,7 @@ data class DeliveryResult(val deliveryIds: List<Uuid>, val waiting: Int)
  * The imports of all accounts.
  *
  * Each function first asks the library if the account can add a book. An account that can't gets the error of the library, and the import reads and stores
- * nothing.
+ * nothing. The only exception is [deleteAccount]: the library doesn't know the account any more.
  */
 class Imports(private val library: OwnLibrary, private val store: ImportStore, private val clock: Clock = Clock.System) {
     /** Returns `null` before the first import. */
@@ -42,6 +42,9 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
         library.checkCanAddBooks(accountId)
         return SourceKind.entries.mapNotNull { store.find(accountId, it) }
     }
+
+    /** Deletes everything of an account that `library` deleted. */
+    suspend fun deleteAccount(accountId: Uuid) = store.deleteAccount(accountId, clock.nowInMicros())
 
     /** Reads an export file of Goodreads. The same file again changes nothing. */
     suspend fun importGoodreads(accountId: Uuid, file: ByteArray): ImportResult {

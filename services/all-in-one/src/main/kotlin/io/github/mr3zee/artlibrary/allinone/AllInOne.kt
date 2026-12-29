@@ -81,11 +81,12 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                 val library = runLibrary(config.library.copy(grpc = config.library.grpc.internal()), telemetry)
                     .also { started += it }
                 val syncConfig = config.sync.copy(grpc = config.sync.grpc.internal(), libraryAddress = "$LOOPBACK:${library.port}")
-                runSync(syncConfig, telemetry).also { started += it }
+                val sync = runSync(syncConfig, telemetry).also { started += it }
                 val federationConfig = config.federation.copy(
                     grpc = config.federation.grpc.internal(),
                     catalogAddress = "$LOOPBACK:${catalog.port}",
                     libraryAddress = "$LOOPBACK:${library.port}",
+                    syncAddress = "$LOOPBACK:${sync.port}",
                 )
                 val federation = try {
                     runFederation(federationConfig, telemetry).also { started += it }
