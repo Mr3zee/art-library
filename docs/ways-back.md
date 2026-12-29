@@ -102,7 +102,7 @@ Steps 2 and 3 differ from the design in these points. The tables below still hav
 | The strip has "Put it back" and "Let it fall" | It has "Open it" too | P-124: the user can read a book before they let it go |
 | Nothing says how a crated book looks when it is open | A slip with "Give away" stands in the pocket of the card. The book has no fields, no stamp, and no word that changes it. | The slip has the words of the crate, and it is a paper in the book |
 | "Its shelf is gone. Carry it to a shelf." | A word on the strip: "Carry it to a shelf". The book then waits over the crate, and a press on a shelf or the arrow keys give it its place. | The user needs something to press, also without a mouse |
-| A problem paper has the reason of a failure | The note on the wall | It has the other messages of the shelves too |
+| A problem paper has the reason of a failure | The strip on the crate, with "Put away" | The reader looks at the crate then, and not at the wall over the bookcase |
 | Nothing says how the user learns of a change on another device | The floor closes, and the strip on the crate says it, with "Put away" | The strip is at the place where the user looks |
 
 ### Size and capacity
@@ -404,7 +404,7 @@ comes with the first label (P-038).
 - **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk, reads the letters, or visits a friend, it waits below the window. Only a refused tick for what friends see comes in front of a letter too.
 - **"Try again"** is there when the reason can pass: no connection, no answer, a busy server, or an unknown result. The view model loads the library first and doesn't send a change that the server saved already. A refusal has only "Put away", because it would fail again.
 - **A torn label or ribbon** has no "Try again". Nothing brings it back, so each try needs its two steps.
-- **The other places for a problem** stay: the pinned note for a moved book, a tidy-up, and the crate; the card of the catalog; the label that the user types on; and the slip at the address book.
+- **The other places for a problem** stay: the pinned note for a moved book and a tidy-up; the strip on the crate; the card of the catalog; the label that the user types on; and the slip at the address book.
 
 ## 5. What gets removed
 

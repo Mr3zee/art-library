@@ -77,6 +77,8 @@ If the library doesn't answer, the lamp goes out by itself, and a note on the wa
 
 When something goes wrong, a note hangs above the bookcase. It says what happened in plain words. Press the note to take it away.
 
+A problem with the crate is on a strip of paper above the crate, because you look there then. Press "Put away" to send the strip back.
+
 ![A paper note on the wall: The library didn't confirm the change. Look at it before you try again.](note.webp "A note about a problem")
 
 "The library didn't confirm the change" means that the connection broke at a bad moment. The change can be saved or not. Pull the lamp cord two times, look, and try again if you need to.
