@@ -441,8 +441,10 @@ export class PulledBook {
     this.front.position.x = book.thicknessMm - board + lifted
     // The cloth of the joint closes the slit between the board and the pages. Otherwise a line of light goes through the shadow of the book.
     this.front.position.z = -foldOf(book) - JOINT_CLOSED_MM * smooth(0.35, 0.8, this.opened)
-    // Nobody sees the papers in a shut book, and each one costs a draw call.
-    for (const inside of [this.lining, this.page, this.plate.group]) if (inside) inside.visible = this.opened > 0
+    // Nobody sees the papers in a shut book, and each one costs a draw call. Until the cover is about 60 degrees
+    // open, its inner side looks away from the reader. The end of the ribbon below the book needs a draw call only up to there.
+    for (const inside of [this.page, this.plate.group]) if (inside) inside.visible = this.opened > 0
+    this.lining.visible = this.opened >= HANGS_FROM_PAGE_AT
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {
       const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.opened))
