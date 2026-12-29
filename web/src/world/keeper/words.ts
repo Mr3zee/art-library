@@ -37,18 +37,18 @@ export function dayOf(millis: number): string {
   return writeDate([date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-'), 'short')
 }
 
-/** The word on a strip that isn't the usual one. */
-export function stateWord({ isOwn, state, linkExpiresAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'>): string | null {
+/** The word on a strip that isn't the usual one. @param end the end of its password link, also of a link that is too old */
+export function stateWord({ isOwn, state, linkExpiresAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'>, end = linkExpiresAtMillis): string | null {
   if (isOwn) return t('desk.card.stamp.keeper')
   if (state !== 'ACTIVE') return state === 'OFF' ? t('keeper.strip.off') : t('keeper.strip.unknown')
   // The server cancels the link of an account that is off.
-  return linkExpiresAtMillis == null ? null : t('keeper.strip.link', { time: timeOf(linkExpiresAtMillis) })
+  return end == null ? null : t('keeper.strip.link', { time: timeOf(end) })
 }
 
-/** A strip for a screen reader: `ann, Ann Lee, since May 3, 2026, Off`. */
-export function speakStrip(reader: ReaderStripView): string {
+/** A strip for a screen reader: `ann, Ann Lee, since May 3, 2026, Off`. @param hasOldLink the pen struck the end of a link through */
+export function speakStrip(reader: ReaderStripView, hasOldLink = false): string {
   const parts = { user: reader.userName, name: reader.displayName, day: dayOf(reader.createdAtMillis) }
-  const state = stateWord(reader)
+  const state = hasOldLink ? t('keeper.strip.old-link.spoken') : stateWord(reader)
   return state === null ? t('keeper.strip.spoken', parts) : t('keeper.strip.state.spoken', { ...parts, state })
 }
 
@@ -129,6 +129,7 @@ export function cardProxy(proxy: string | null): string | null {
   if (proxy === 'NOT_TRUSTED') return t('keeper.card.proxy.not-trusted')
   return proxy === 'CLIENT_NOT_NAMED' ? t('keeper.card.proxy.not-named') : null
 }
+export const cardOwnAddress = (address: string): string => t('keeper.card.own-address', { address })
 export const cardCopy = (): string => t('keeper.card.copy')
 export const cardCopied = (): string => t('keeper.card.copied')
 export const cardSelect = (): string => t('keeper.card.select')

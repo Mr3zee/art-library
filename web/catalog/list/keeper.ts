@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { hovered, inTurn, press, pressed } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
+import { passHour } from '../../scale/passHour.ts'
 
 const DESK = { room: 'books', zone: 'Front desk', url: '/', items: [], papers: [], ground: 'air' } as const
 const BOARD = ['extras.keeper.key.board'] as const
@@ -226,7 +227,7 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
-    ...DESK, id: 'desk-password-envelope', isWide: true, name: 'Envelope with the link for a new password', files: ['world/keeper/papers/EnvelopeInHand.tsx', 'world/keeper/papers/EnvelopeWords.tsx', 'world/keeper/papers/SealedEnvelope.ts', 'world/keeper/papers/waxForm.ts', 'world/keeper/papers/letterCorner.ts', 'world/keeper/papers/Letters.ts', 'world/keeper/papers/envelopeWay.ts', 'world/keeper/papers/sealingTime.ts', 'world/friends/Envelope3D.ts'], url: '/?readers=34', parts: ['extras.keeper.ledger', 'paper:.ledger-card', 'paper:.ledger-envelope'], papers: ['.ledger', '.ledger-card', '.ledger-envelope'],
+    ...DESK, id: 'desk-password-envelope', isWide: true, name: 'Envelope with the link for a new password', files: ['world/keeper/papers/EnvelopeInHand.tsx', 'world/keeper/papers/EnvelopeWords.tsx', 'world/keeper/papers/SealedEnvelope.ts', 'world/keeper/papers/waxForm.ts', 'world/keeper/papers/letterCorner.ts', 'world/keeper/papers/Letters.ts', 'world/keeper/papers/breakingTime.ts', 'world/keeper/papers/envelopeWay.ts', 'world/keeper/papers/sealingTime.ts', 'world/friends/Envelope3D.ts'], url: '/?readers=34', parts: ['extras.keeper.ledger', 'paper:.ledger-card', 'paper:.ledger-envelope'], papers: ['.ledger', '.ledger-card', '.ledger-envelope'],
     context: 'The open ledger and the strip of the reader. The link is of the demo and opens nothing.',
     states: [
       { name: 'The blank sheet', go: blankEnvelope },
@@ -240,6 +241,7 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'Comes out from behind the strip', how: 'Press "Cancel the link" on the strip.', before: sealedEnvelope, play: onStrip('Cancel the link') },
       { name: 'Slides out beside its strip', how: 'Press "Put back" on the strip.', before: sealedEnvelope, play: onStrip('Put back') },
       { name: 'Slides behind its strip, and the strip comes out', how: 'Press the strip.', before: openLedger, play: callStrip('reader4') },
+      { name: 'The link is too old: the seal breaks, the envelope goes, and the pen strikes the time', how: 'Wait until the hour of the link is over.', before: openLedger, play: passHour, atNight: true },
       { name: 'Tears through its seal and falls', how: 'Press "Tear the envelope".', before: askedToTear, play: onStrip('Tear the envelope') },
     ],
   },

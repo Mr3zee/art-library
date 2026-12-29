@@ -45,7 +45,7 @@ test('a press takes the card, and Escape and “Put back” put it back', async 
   await expect(item(page)).toBeFocused()
 })
 
-test('“Copy” copies the end of the address, and it selects the address when the browser has no clipboard', async ({ page }) => {
+test('“Copy” copies the complete address of the keeper, and it selects this address when the browser has no clipboard', async ({ page }) => {
   await openRoom(page, '/?domain=1')
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text: string) => { document.title = text; return Promise.resolve() } } })
@@ -54,10 +54,10 @@ test('“Copy” copies the end of the address, and it selects the address when 
   await rest(page)
   await word(page, 'Copy').click()
   await expect(word(page, 'Copied')).toBeVisible()
-  expect(await page.title()).toBe('@a.example')
+  expect(await page.title()).toBe('reader@a.example')
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('No.')) } }) })
   await word(page, 'Copied').click()
-  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('@a.example')
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('reader@a.example')
 })
 
 test('the ledger and the walk wait until the card is back in its block', async ({ page }) => {

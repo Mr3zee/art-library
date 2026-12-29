@@ -15,7 +15,7 @@ import type { Paper, ScreenPose } from '../../papers/Papers.ts'
 import type { KeeperSide } from '../KeeperSide.ts'
 import { sizeOf } from '../LibraryCard.ts'
 import { cardAtHome, cardOnWay, LIBRARY_CARD } from '../libraryCardForm.ts'
-import { addressEnd, linesOf, type CardLine } from '../libraryCardText.ts'
+import { linesOf, type CardLine } from '../libraryCardText.ts'
 import type { LibraryCardState } from '../useLibraryCard.ts'
 import { cardCopied, cardSelect, librarySpoken } from '../words.ts'
 import { placeLibraryCard } from './libraryCardPlace.ts'
@@ -34,7 +34,7 @@ interface LibraryCardProps {
 export function LibraryCardInHand({ engine, side, state, card, screen, announce }: LibraryCardProps) {
   const { rect, unit } = placeLibraryCard(screen)
   const words = useRef<HTMLDivElement>(null)
-  const address = useRef<HTMLParagraphElement>(null)
+  const address = useRef<HTMLElement>(null)
   const paper = useRef<Paper | null>(null)
   const [isCopied, setIsCopied] = useState(false)
   const lines = useMemo(() => linesOf(card, VERSION), [card])
@@ -83,10 +83,10 @@ export function LibraryCardInHand({ engine, side, state, card, screen, announce 
     }
   }
   const onCopy = async () => {
-    if (card.domain == null) return
+    if (card.ownAddress == null) return
     try {
       // Without HTTPS, a browser has no clipboard.
-      await navigator.clipboard.writeText(addressEnd(card.domain))
+      await navigator.clipboard.writeText(card.ownAddress)
       playSound('stamp')
       setIsCopied(true)
       announce(cardCopied())
@@ -101,13 +101,15 @@ export function LibraryCardInHand({ engine, side, state, card, screen, announce 
     if (line.name === 'copy' || line.name === 'back') {
       return (
         <div key={line.name} style={place}>
-          <button type="button" className="paper-word" style={letters} data-quiet={line.name === 'back' || undefined} autoFocus={line.name === (card.domain == null ? 'back' : 'copy')} onClick={line.name === 'copy' ? () => { void onCopy() } : state.close}>
+          <button type="button" className="paper-word" style={letters} data-quiet={line.name === 'back' || undefined} autoFocus={line.name === (card.ownAddress == null ? 'back' : 'copy')} onClick={line.name === 'copy' ? () => { void onCopy() } : state.close}>
             {line.name === 'copy' && isCopied ? cardCopied() : line.text}
           </button>
         </div>
       )
     }
-    return <div key={line.name} style={place}><p ref={line.name === 'address' ? address : undefined} style={letters} data-lines={line.lines}>{line.text}</p></div>
+    // Only the address is selected, and not the words around it.
+    const [before = '', after] = line.name === 'own' && card.ownAddress != null ? line.text.split(card.ownAddress) : [line.text]
+    return <div key={line.name} style={place}><p style={letters} data-lines={line.lines}>{before}{after !== undefined && <><bdi ref={address}>{card.ownAddress}</bdi>{after}</>}</p></div>
   }
   return (
     <PaperLayer

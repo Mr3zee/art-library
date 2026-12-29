@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { passHour } from './passHour.ts'
 import { openWithoutScene, press, rest, START_LIMIT, test } from './room.ts'
 import { goOn, stopRubberOver } from './rubber.ts'
 
@@ -501,23 +502,16 @@ test('the strip of a reader with an open link says when it ends, and a press on 
   await expect(strip(page, 'reader2')).not.toContainText('link until')
 })
 
-/** The clock of the computer and of the demo goes on by an hour, and the reader looks at the page again. */
-const passHour = (page: Page) => page.evaluate(() => {
-  const Before = Date
-  window.Date = new Proxy(Before, {
-    construct: (target, values: unknown[]) => Reflect.construct(target, values.length > 0 ? values : [Before.now() + 61 * 60_000]) as object,
-    get: (target, name) => (name === 'now' ? () => Before.now() + 61 * 60_000 : (Reflect.get(target, name) as unknown)),
-  })
-  document.dispatchEvent(new Event('visibilitychange'))
-})
-
-test('when the hour of a link is over, the open ledger asks the server, and the envelope goes from the strip', async ({ page }) => {
+test('when the hour of a link is over, its seal breaks, the envelope goes, and a pen line goes through the time', async ({ page }) => {
   // The demo has an open link of this reader.
   await openLedger(page, 'readers=5')
   await expect(strip(page, 'reader4')).toContainText('link until')
   await passHour(page)
-  await expect(strip(page, 'reader4')).not.toContainText('link until')
+  await expect(strip(page, 'reader4')).toHaveAttribute('aria-label', /, link is too old$/)
   await rest(page)
+  await expect(strip(page, 'reader4').locator('.ledger-state')).toHaveAttribute('data-struck', /wet|dry/)
+  await expect(strip(page, 'reader4')).toContainText('link until')
+  expect(await page.evaluate(() => [...document.querySelectorAll('[aria-live]')].map(({ textContent }) => textContent).join(' ').split('too old').length)).toBe(2)
   await takeOut(page, 'reader4')
   await expect(card(page)).toContainText('The link for reader4 is too old now.')
   await expect(word(page, 'Cancel the link')).toHaveCount(0)
@@ -633,6 +627,18 @@ test('without the 3D scene, the keyboard writes a link, seals it, and cancels it
   await word(page, 'Cancel the link').click()
   await word(page, 'Tear the envelope').click()
   await expect(word(page, 'Cancel the link')).toHaveCount(0)
+})
+
+test('without the 3D scene, the time of a link that is too old is struck at once', async ({ page }) => {
+  await openWithoutScene(page, '/?readers=5')
+  for (const name of ['desk-call', 'keeper-key', 'keeper-ledger']) {
+    await page.locator(`[data-object="${name}"]`).focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(strip(page, 'reader4')).toContainText('link until')
+  await passHour(page)
+  await expect(strip(page, 'reader4').locator('[data-struck] .crossed-strokes')).toHaveCount(1)
+  await expect(strip(page, 'reader4')).toHaveAttribute('aria-label', /, link is too old$/)
 })
 
 /** The slips of the open invites, after the strips of the readers. */

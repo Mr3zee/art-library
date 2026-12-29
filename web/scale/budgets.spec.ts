@@ -3,6 +3,7 @@ import { visitDesk } from './deskVisit.ts'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
+import { passHour } from './passHour.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { expectInBudget, type KNOWN, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
@@ -184,6 +185,7 @@ test.describe('with two pixels for one', () => {
       { name: 'the strip goes back', start: escape },
       { name: 'away from the signal box', start: escape },
       { name: 'the ledger opens', start: () => press(page, 'keeper-ledger') },
+      { name: 'the seal of an old link breaks', start: () => passHour(page) },
       { name: 'the ledger closes', start: escape },
       { name: 'the walk back', start: () => press(page, 'keeper-key') },
     ]

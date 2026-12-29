@@ -51,6 +51,7 @@ class NewReadersView internal constructor(state: NewReadersState) {
 class LibraryCardView internal constructor(card: LibraryCard) {
     val name: String = card.name
     val domain: String? = card.domain
+    val ownAddress: String? = card.ownAddress
     val endpoint: String? = card.endpoint
     val endpointsVersion: Double? = card.endpointsVersion?.toDouble()
     val proxy: String? = card.proxy?.name

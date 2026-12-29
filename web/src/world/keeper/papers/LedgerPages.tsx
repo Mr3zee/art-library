@@ -10,6 +10,7 @@ import { pointOn, transformTo } from '../../friends/quad.ts'
 import { STRIPS } from '../../friends/TurningLeaf.ts'
 import { WordStrips } from '../../friends/wordStrips.ts'
 import { cutOut } from '../../papers/cutOut.ts'
+import { PenStrokes } from '../../papers/PenStrokes.tsx'
 import { hideBelowRubber } from '../../papers/rubberMask.ts'
 import { useNight } from '../../useNight.ts'
 import type { Engine } from '../../Engine.ts'
@@ -103,10 +104,27 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const senders = strips.flatMap(({ id, reader }, index) => (reader?.linkExpiresAtMillis != null && index !== hidden ? [id] : [])).join(' ')
   const old = useOldLinks(readers.strips, hasOpened && isOpen, () => { model.refresh() })
   const told = useRef<ReadonlySet<string>>(new Set())
+  /** The ends that the pen struck through. The line waits until the broken envelope is gone. */
+  const [struck, setStruck] = useState<ReadonlyMap<string, number>>(old)
+  /** The lines that the pen finished. A page that comes back shows them without the pen. */
+  const [dry, setDry] = useState<ReadonlyMap<string, number>>(old)
   useEffect(() => {
     const news = readers.strips.filter(({ id }) => old.has(id) && !told.current.has(id))
-    told.current = old
+    told.current = new Set(old.keys())
     if (news.length > 0) announce(news.map(({ userName }) => oldLinkText(userName)).join(' '))
+  })
+  const shownIds = SIDES.flatMap((each) => {
+    const index = ledgerSides(low, high, hasTwoPages)[each]
+    if (index === null || !hasOpened) return []
+    const { start, end } = stripsOn(index, strips.length)
+    return strips.slice(start, end).map(({ id }) => id)
+  }).join(' ')
+  const { strike } = useLatest({
+    strike: (id: string) => {
+      const end = old.get(id)
+      if (end === undefined || struck.get(id) === end) return
+      setStruck((before) => new Map([...before, [id, end]]))
+    },
   })
   const { takeNext } = useLatest({
     takeNext: () => {
@@ -117,9 +135,11 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     },
   })
   useLayoutEffect(() => {
-    book?.letters.aim(new Set(senders.split(' ')), hasOpened, next === null ? null : () => { flushSync(takeNext) })
+    const onStill = next === null ? null : () => { flushSync(takeNext) }
+    if (book) book.letters.aim({ readers: new Set(senders.split(' ')), old: new Set(old.keys()), shown: new Set(shownIds.split(' ')), onStill, onGone: strike })
+    else for (const id of old.keys()) strike(id)
     side?.ledgerChanged()
-  }, [book, side, senders, hasOpened, next, takeNext])
+  }, [book, side, senders, old, shownIds, next, takeNext, strike])
   const ids = strips.map(({ id }) => id).join(' ')
   useLayoutEffect(() => {
     book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise, ids.split(' ').map((id) => book.letters.of(id))), to / Math.max(1, last))
@@ -248,6 +268,13 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   }))
 
   const rectOf = (index: number, isLeftHand: boolean) => ({ left: (isLeftHand ? LEDGER.width - STRIP.x - STRIP.width : STRIP.x) * unit, top: placeStrip(index).top * unit, width: (strips[index] ? widthOf(lookOf(strips[index])) : STRIP.width) * unit, height: STRIP.height * unit })
+  /** The end of a link that is too old. The pen struck it through after its envelope was gone. */
+  const oldLinkOf = (id: string): OldLink | null => {
+    const until = old.get(id)
+    if (until === undefined) return null
+    const isStruck = struck.get(id) === until
+    return { until, isStruck, isDry: dry.get(id) === until, onDry: () => { setDry((before) => new Map([...before, [id, until]])) } }
+  }
   const sides = ledgerSides(low, high, hasTwoPages)
   const sideOf = (each: Side) => {
     const index = sides[each]
@@ -276,11 +303,11 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
           const own = shown.filter(({ entry }) => entry[kind])
           return own.length > 0 && (
             <ul key={kind} aria-label={name}>
-              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, rise)} isBelow={rise !== null && at > rise.from} isOut={at === out} outer={isLeftHand ? 'left' : 'right'} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
+              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, rise)} isBelow={rise !== null && at > rise.from} isOut={at === out} oldLink={oldLinkOf(entry.id)} outer={isLeftHand ? 'left' : 'right'} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
             </ul>
           )
         })}
-        {leaving && left !== null && <ul aria-hidden><Strip entry={leaving} move="OUT" isBelow={end > start} isOut={false} outer={isLeftHand ? 'left' : 'right'} style={{ ...rectOf(left, isLeftHand), top: PAGE.head * unit }} onTake={() => undefined} /></ul>}
+        {leaving && left !== null && <ul aria-hidden><Strip entry={leaving} move="OUT" isBelow={end > start} isOut={false} oldLink={oldLinkOf(leaving.id)} outer={isLeftHand ? 'left' : 'right'} style={{ ...rectOf(left, isLeftHand), top: PAGE.head * unit }} onTake={() => undefined} /></ul>}
         {index === 0 && strips.length === 1 && !hasNoSlips && <p className="ledger-pencil" style={{ top: placeStrip(1).top * unit }}>{onlyReader()}</p>}
         {hasNoSlips && index === free.page && <p className="ledger-pencil" style={{ top: free.top * unit }}>{invitesFailed()}</p>}
         {index === pages - 1 && readers.unfinishedDeletions > 0 && <p className="ledger-pencil" data-low>{unfinishedText(readers.unfinishedDeletions)}</p>}
@@ -315,15 +342,23 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   return (
     <div ref={root} className="ledger" role="group" aria-label={ledgerTitle()} data-plain={!engine} data-open={hasOpened && isOpen} style={{ '--mm': `${String(unit)}px`, '--least': `${String(LEAST_TEXT_PX)}px` } as CSSProperties}>
       {SIDES.map(sideOf)}
-      {taken?.entry.reader && out >= 0 && <StripInHand key={taken.entry.id} {...inHand} {...{ link, linkModel }} hasOldLink={old.has(taken.entry.id)} envelopeRef={envelope} model={model} step={readers.step} reader={taken.entry.reader} now={readers.strips.find(({ id }) => id === taken.entry.id) ?? null} />}
+      {taken?.entry.reader && out >= 0 && <StripInHand key={taken.entry.id} {...inHand} {...{ link, linkModel }} oldLink={old.get(taken.entry.id) ?? null} envelopeRef={envelope} model={model} step={readers.step} reader={taken.entry.reader} now={readers.strips.find(({ id }) => id === taken.entry.id) ?? null} />}
       {taken?.entry.slip && out >= 0 && <InviteInHand key={taken.entry.id} {...inHand} model={invitesModel} step={invites.step} slip={taken.entry.slip} isThere={isStillThere} />}
       {engine && LEAF_SIDES.map((each) => <div key={`bent ${each}`} aria-hidden ref={(host) => { bent.current[each] = host && new WordStrips(host) }} />)}
     </div>
   )
 }
 
+interface OldLink {
+  until: number
+  isStruck: boolean
+  isDry: boolean
+  onDry: () => void
+}
+
 interface StripProps {
   entry: Entry
+  oldLink: OldLink | null
   move: 'UP' | 'IN' | 'OUT' | null
   /** Its neighbor moves up over it, so it hides a part of the words. */
   isBelow: boolean
@@ -335,19 +370,24 @@ interface StripProps {
 }
 
 /** The words of a strip in its slits. A strip with something to do comes out with a press. */
-function Strip({ entry, move, isBelow, isOut, outer, style, onTake }: StripProps) {
+function Strip({ entry, oldLink, move, isBelow, isOut, outer, style, onTake }: StripProps) {
   const { reader, slip } = entry
-  const word = reader ? stateWord(reader) : null
+  const word = reader ? stateWord(reader, oldLink?.until) : null
   const [first, day, second] = reader ? [reader.userName, dayOf(reader.createdAtMillis), reader.displayName] : [inviteWord(), inviteUntil(slip), inviteMaker(slip)]
   const words = (
     <>
       <span className="ledger-user">{first}</span>
       <span className="ledger-since">{day}</span>
       {second !== null && <span className="ledger-name" dir="auto">{second}</span>}
-      {word !== null && <span className="ledger-state">{word}</span>}
+      {word !== null && (
+        <span className="ledger-state" data-struck={oldLink?.isStruck ? (oldLink.isDry ? 'dry' : 'wet') : undefined} onAnimationEnd={oldLink?.onDry}>
+          {word}
+          {oldLink?.isStruck && <PenStrokes />}
+        </span>
+      )}
     </>
   )
-  const own = { className: 'ledger-strip', 'data-entry': entry.id, 'data-state': reader?.state, 'data-out': isOut, 'data-letter': reader?.linkExpiresAtMillis == null ? undefined : outer, 'aria-label': reader ? speakStrip(reader) : speakInvite(slip) }
+  const own = { className: 'ledger-strip', 'data-entry': entry.id, 'data-state': reader?.state, 'data-out': isOut, 'data-letter': reader?.linkExpiresAtMillis == null ? undefined : outer, 'aria-label': reader ? speakStrip(reader, oldLink !== null) : speakInvite(slip) }
   const hasActions = !reader || reader.actions.length > 0
   return (
     <li className="ledger-slot" data-move={move ?? undefined} data-below={isBelow} style={style}>

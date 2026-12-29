@@ -67,6 +67,10 @@ class AdministrationStore internal constructor(
     internal var administratorId: String? = null
         private set
 
+    /** For the address of the administrator on the card of the library. */
+    internal var administratorName: String? = null
+        private set
+
     /** Increases when the data of a reader goes away. */
     private var visit = 0
 
@@ -75,9 +79,10 @@ class AdministrationStore internal constructor(
 
     /** @param account the account that the next state of the session has */
     internal fun follow(account: Account?) {
-        val id = account?.takeIf { it.role == AccountRole.ADMINISTRATOR }?.id
-        if (id == administratorId) return
-        administratorId = id
+        val administrator = account?.takeIf { it.role == AccountRole.ADMINISTRATOR }
+        if (administrator?.id == administratorId) return
+        administratorId = administrator?.id
+        administratorName = administrator?.userName
         clear()
     }
 

@@ -260,7 +260,7 @@ strip. It says "Open invite", its last day, and who made it. It never has the co
 | 3. "Copy" | The sheet gets the print "Copied". Without access to the clipboard, the text is selected. | "Send it yourself, for example with your own messenger." | None |
 | 4. Close: "Seal it", Escape, or a press beside it | The sheet slides back, and the flap closes. The stick melts a drop of wax on it, and the stamp presses the wax. The envelope goes behind the strip of ann. | Below the seal: "until 15:40" | None |
 | Cancel later | First motion, "Cancel the link": the envelope comes out from behind the strip. Second motion, "Tear the envelope": it tears through its seal, and both halves fall. | "Tear the envelope, and nobody can set a new password with its link." | `cancelPasswordLink` |
-| After 1 hour | The seal cracks in two halves. The envelope opens, shows that it is empty, and sinks. | "This link is too old now." | `getAccounts` |
+| After 1 hour | The seal breaks on the envelope where it sticks out beside the strip. The flap opens and shows the dark, empty inside, and the envelope goes into its slit. Then a pen line goes through "link until 15:40" on the strip (P-295). Nothing comes in front of the work of the administrator. | On the strip in the hand: "The link for ann is too old now." | `getAccounts` |
 
 - The sheet lies on the page opposite to the strip. In a window without the space for that, it covers the complete strip. So it never cuts a word of the strip in half.
 - While the envelope is in the hand, the pointer and the keyboard don't reach the strip or the pages. Only before the second motion of "Cancel later", the strip
@@ -271,7 +271,8 @@ strip. It says "Open invite", its last day, and who made it. It never has the co
   - The clock of the computer can be wrong. So a link is too old only when its time is over **and** the server doesn't have it any more. When the server still has
     it, the ledger asks one more time after 1 minute.
   - A computer that slept has a late timer. So the ledger also looks at the time when the reader comes back to the page.
-  - A link that somebody used earlier is gone too, but it isn't too old. The envelope only goes behind its strip then.
+  - A link that somebody used earlier is gone too, but it isn't too old. The envelope only goes behind its strip then, with a whole seal and without a line of the pen.
+  - With calm motion, the same parts run two times as fast. A screen reader hears one sentence. The page without the 3D scene shows the struck time at once.
 - When nobody looks, the ledger shows the strip without an envelope at its next opening.
 - The clock of the browser can be wrong. The seal is only a picture. The server decides if the link works.
 - **The link is a secret.** It is only in the state of the view model while the sheet is open. It isn't in the test hook, the announcements, the
@@ -425,12 +426,13 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
 **The card of the library** leans in a small block of oak behind the sign. The name and the address are large enough to read on the desk. A press brings the card to the reader: up
-behind the sign, over its brass arm, and then in front of the signal box and the ledger. It has two words, "Copy" for the address and "Put back". Escape puts it back too:
+behind the sign, over its brass arm, and then in front of the signal box and the ledger. It has two words, "Copy" for the own address and "Put back". Escape puts it back too:
 
 | Line | Source |
 |---|---|
 | Name of the library | `InstanceInfo.name` |
-| The end of each address, for example `@books.example.org`. Without a domain, this line and "Copy" aren't there. | `FederationSettings.domain` |
+| The end of each address, for example `@books.example.org`. Without a domain, this line, the next one, and "Copy" aren't there. | `FederationSettings.domain` |
+| Small print: "Your address: ann@books.example.org", the complete address of the administrator. "Copy" takes it (P-297). | `Account.userName` and the domain |
 | Endpoint and its number | `endpoint`, `endpointsVersion` |
 | Version of the app | `VITE_APP_VERSION`, as in the drawer. No check for a new version (P-080). |
 | Proxy | `proxy`: "All readers behind your proxy share one limit for wrong passwords. Set GATEWAY_TRUSTED_PROXIES." or "Your proxy doesn't name its callers." |

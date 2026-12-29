@@ -1,5 +1,5 @@
 import type { ReaderStripView } from 'art-library-client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLatest } from '../../../useLatest.ts'
 
 /** The clocks of the computer and of the server are a little different, so the question comes so much after the end of a link, in milliseconds. */
@@ -10,12 +10,15 @@ const AGAIN = 60_000
 type Reader = Pick<ReaderStripView, 'id' | 'state' | 'linkExpiresAtMillis'>
 
 /**
- * The readers whose links ended while the administrator had the ledger open.
+ * The readers whose links ended while the administrator had the ledger open, each with the end of the link.
  *
  * @param due the ends of the links whose time is over by the clock of the computer
  */
-export const oldLinks = (readers: readonly Reader[], due: ReadonlyMap<string, number>): ReadonlySet<string> =>
-  new Set(readers.flatMap(({ id, state, linkExpiresAtMillis }) => (due.has(id) && state === 'ACTIVE' && linkExpiresAtMillis == null ? [id] : [])))
+export const oldLinks = (readers: readonly Reader[], due: ReadonlyMap<string, number>): ReadonlyMap<string, number> =>
+  new Map(readers.flatMap(({ id, state, linkExpiresAtMillis }) => {
+    const end = due.get(id)
+    return end !== undefined && state === 'ACTIVE' && linkExpiresAtMillis == null ? [[id, end] as const] : []
+  }))
 
 /**
  * Asks the server again when a link for a new password ends. The clock of the computer can be wrong, so only the answer of the server says that a link is
@@ -23,7 +26,7 @@ export const oldLinks = (readers: readonly Reader[], due: ReadonlyMap<string, nu
  *
  * @param isSeen the pages are open
  */
-export function useOldLinks(readers: readonly ReaderStripView[], isSeen: boolean, refresh: () => void): ReadonlySet<string> {
+export function useOldLinks(readers: readonly ReaderStripView[], isSeen: boolean, refresh: () => void): ReadonlyMap<string, number> {
   const [due, setDue] = useState<ReadonlyMap<string, number>>(new Map())
   // A new link has a time of its own.
   const isReplaced = ({ id, linkExpiresAtMillis }: Reader) => linkExpiresAtMillis != null && due.has(id) && due.get(id) !== linkExpiresAtMillis
@@ -61,5 +64,5 @@ export function useOldLinks(readers: readonly ReaderStripView[], isSeen: boolean
     const timer = window.setTimeout(latest.refresh, AGAIN)
     return () => { window.clearTimeout(timer) }
   }, [isSeen, isStillThere, latest])
-  return oldLinks(readers, due)
+  return useMemo(() => oldLinks(readers, due), [readers, due])
 }

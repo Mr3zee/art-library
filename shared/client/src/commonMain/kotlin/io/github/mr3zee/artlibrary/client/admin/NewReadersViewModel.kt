@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.admin
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.domain.AccountLimits
+import io.github.mr3zee.artlibrary.domain.FriendAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -10,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
  * The card of the library. The first line comes from the instance, and the other ones from `federation`.
  *
  * @property domain the end of each address, or `null` without a domain
+ * @property ownAddress the complete address of the administrator, or `null` without a domain
  * @property endpoint `host:port` for other instances, or `null` without a domain
  * @property endpointsVersion the number of the [endpoint]. It only rises.
  * @property proxy `null` while `federation` doesn't answer
@@ -17,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 data class LibraryCard(
     val name: String,
     val domain: String? = null,
+    val ownAddress: String? = null,
     val endpoint: String? = null,
     val endpointsVersion: Long? = null,
     val proxy: ProxyState? = null,
@@ -60,7 +63,7 @@ class NewReadersViewModel(
     override fun show() {
         val answer = store.instance.state.value
         val settings = store.settings.value
-        val card = answer.value?.let { LibraryCard(it.name, settings?.domain, settings?.endpoint, settings?.endpointsVersion, settings?.proxy) }
+        val card = answer.value?.let { LibraryCard(it.name, settings?.domain, ownAddress(settings?.domain), settings?.endpoint, settings?.endpointsVersion, settings?.proxy) }
         steps.keepOfferIf(::canTurnTo)
         mutableState.value = NewReadersState(
             mode = answer.value?.registrationMode, step = steps.state, card = card, isLoading = answer.isLoading, problem = answer.problem,
@@ -68,4 +71,9 @@ class NewReadersViewModel(
     }
 
     override fun forgetOwnState() = steps.forget()
+
+    private fun ownAddress(domain: String?): String? {
+        val userName = store.administratorName ?: return null
+        return domain?.let { FriendAddress(userName, it).toString() }
+    }
 }

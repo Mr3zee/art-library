@@ -52,7 +52,7 @@ A printed card stands behind the sign "New readers". It shows the name of your l
 - the version of the app
 - a problem with your [reverse proxy](proxies.md), if there is one
 
-**Copy** copies the end of the address. **Put back** and Escape put the card back.
+**Copy** copies your own complete address: your user name, and then this end. The small print shows it. **Put back** and Escape put the card back.
 
 ### The signal box
 
@@ -167,6 +167,7 @@ Nobody can read a password, not even you. Make a link for a new one:
 2. Press **Write the link**. A link that you made before for this reader stops working.
 3. Press **Copy**. Your library can't show the link again.
 4. Press **Seal it**. The envelope goes behind the strip, and its end with the red seal stays visible in the ledger. The strip shows until when the link works.
+   When this time is over, the seal breaks, the empty envelope goes away, and the time is struck through.
 
 To end a link early, press **Cancel the link** on the strip, and then **Tear the envelope**. In the terminal, this command makes a link:
 

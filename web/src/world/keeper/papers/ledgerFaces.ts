@@ -7,7 +7,7 @@ import { smooth } from '../../books/pose.ts'
 import { GUTTER, pageTint, PAPER_FINENESS } from '../../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../../objects/LiveForm.ts'
 import { hash } from '../../../design/noise.ts'
-import { letterAt, type Letter } from './letterCorner.ts'
+import { letterAt, SEALED, type Letter } from './letterCorner.ts'
 import { LEDGER, PAGE, placeStrip, SLIP, STRIP, stripsOn } from '../ledgerPlan.ts'
 
 /** How the strip of a reader looks: white, on its gray side, or glued to the page. `SLIP` is the shorter one of an open invite. */
@@ -108,7 +108,7 @@ function lettersOf({ strips }: LedgerFace, building: Building): { paper: Patch[]
     const isLeftHand = sheet.x < 0
     const share = () => (move?.kind === 'IN' ? smooth(0.7, 1, move.rise.value) : move?.kind === 'OUT' ? 1 - smooth(0, 0.3, move.rise.value) : 1)
     const place = { slit: isLeftHand ? sheet.x : sheet.x + sheet.width, side: isLeftHand ? -1 : 1, middle: sheet.y + sheet.height / 2, seed: Math.floor(1000 * hash(sheet.y, 3, 7)) } as const
-    const { paper, wax } = letterAt(place, () => (building.isDone ? letter.value * share() : 1), ground)
+    const { paper, wax } = letterAt(place, () => (building.isDone ? { out: letter.out * share(), crack: letter.crack, open: letter.open } : SEALED), ground)
     const up = (patch: Patch) => (move?.kind === 'UP' ? moved(patch, sheet, move) : patch)
     return [{ paper: paper.map(up), wax: wax.map(up) }]
   })

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LEDGER, SLIP, STRIP } from '../ledgerPlan.ts'
+import { LETTER, SEALED } from './letterCorner.ts'
 import { buildLedgerFace, buildLedgerWax, faceOfPage, facesOfLedger, leafOfLedger, ledgerSides, type StripLook } from './ledgerFaces.ts'
 
 const looks = (count: number) => Array.from({ length: count }, (_, index): StripLook => (index === 0 ? 'GLUED' : index % 3 === 0 ? 'GRAY' : 'WHITE'))
@@ -95,7 +96,7 @@ const wide = (face: ReturnType<typeof faceOfPage>, build = buildLedgerWax) => {
 
 void test('the sealed envelope sticks out at the outer edge of the page, and it stays on the paper', () => {
   for (const isLeftHand of [true, false]) {
-    const face = faceOfPage(0, looks(3), isLeftHand, null, null, [undefined, undefined, { value: 1 }])
+    const face = faceOfPage(0, looks(3), isLeftHand, null, null, [undefined, undefined, SEALED])
     const slit = STRIP.x + STRIP.width
     const [paper, seal] = [wide(face, buildLedgerFace), wide(face)]
     const outer = (box: typeof paper) => (isLeftHand ? -box.min.x : box.max.x)
@@ -105,15 +106,32 @@ void test('the sealed envelope sticks out at the outer edge of the page, and it 
 })
 
 void test('an envelope behind its strip shows nothing, and a strip in the hand leaves none on the page', () => {
-  const behind = wide(faceOfPage(0, looks(2), false, null, null, [undefined, { value: 0 }]))
+  const behind = wide(faceOfPage(0, looks(2), false, null, null, [undefined, { ...SEALED, out: 0 }]))
   assert.ok(behind.max.x - behind.min.x < 0.01)
-  const out = faceOfPage(0, looks(2), false, 1, null, [undefined, { value: 1 }])
+  const out = faceOfPage(0, looks(2), false, 1, null, [undefined, SEALED])
   assert.equal(out && buildLedgerWax(out), null)
+})
+
+void test('an envelope with an open flap goes completely into its slit, and it stays over the page before that', () => {
+  for (const isLeftHand of [true, false]) {
+    const now = { ...SEALED, crack: 1, open: 1 }
+    const face = faceOfPage(0, looks(2), isLeftHand, null, null, [undefined, now])
+    const slit = STRIP.x + STRIP.width
+    const [paper, seal] = [wide(face, buildLedgerFace), wide(face)]
+    const outer = isLeftHand ? -paper.min.x : paper.max.x
+    assert.ok(outer > slit + LETTER.out + 3, 'The flap is still shut.')
+    assert.ok(paper.min.z >= 0 && seal.min.z >= 0, 'It goes through the page.')
+    now.out = 0
+    const gone = wide(face)
+    assert.ok(gone.max.x - gone.min.x < 0.01)
+    const strips = wide(face, buildLedgerFace)
+    assert.ok((isLeftHand ? -strips.min.x : strips.max.x) < slit + 2)
+  }
 })
 
 void test('while the strips move up, an envelope goes with its strip, and one at a slit of the page comes out last', () => {
   const rise = { from: 0, value: 0 }
-  const letters = Array.from({ length: 10 }, () => ({ value: 1 }))
+  const letters = Array.from({ length: 10 }, () => SEALED)
   const top = () => wide(faceOfPage(0, looks(2), false, null, rise, letters)).max.y
   const before = top()
   rise.value = 1

@@ -54,7 +54,7 @@ const LATE: Limits = {
   /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
   LightTable: [6.3, 2.8],
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [152.3, 53.2],
+  keeperRoom: [156.6, 54.8],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
   figuresRoom: [35.8, 13.8],
 }

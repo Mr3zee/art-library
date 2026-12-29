@@ -69,7 +69,7 @@ class NewReadersViewModelTest {
     @Test
     fun showsTheCardOfTheLibrary() = keeperTest { room ->
         room.changeSettings = { it.copy(proxy = ProxyState.NOT_TRUSTED) }
-        assertEquals(LibraryCard("Demo library", "a.example", "a.example:443", 1, ProxyState.NOT_TRUSTED), room.sign().state.value.card)
+        assertEquals(LibraryCard("Demo library", "a.example", "ann@a.example", "a.example:443", 1, ProxyState.NOT_TRUSTED), room.sign().state.value.card)
     }
 
     @Test

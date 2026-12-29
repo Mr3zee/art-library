@@ -144,6 +144,16 @@ button.ledger-strip {
   text-align: end;
 }
 
+/* The stroke of the pen goes through the end of a link that is too old. */
+.ledger-state[data-struck] {
+  position: relative;
+  overflow: visible;
+}
+
+.ledger-state[data-struck='wet'] .crossed-strokes {
+  animation: stroke var(--motion-strike) ease-out both;
+}
+
 .ledger-since {
   color: var(--color-ink-print);
 }
