@@ -84,7 +84,7 @@ The words for the cards:
 
 | Fact | Book | Film | Series as a whole | One season | Game |
 |---|---|---|---|---|---|
-| Status on the shelf | Ribbon at the head of the spine | Color of the tape (`film-cans-close`) | Color of the strap (`series-sizes-b`) | Not applicable: a season has no status (Model 3). A dot on the rim shows how much you saw. | Cloth tab at the head of the case (`game-shelf-close-b`) |
+| Status on the shelf | Ribbon that hangs out at the foot of the book | Color of the tape (`film-cans-close`) | Color of the strap (`series-sizes-b`) | Not applicable: a season has no status (Model 3). A dot on the rim shows how much you saw. | Cloth tab at the head of the case (`game-shelf-close-b`) |
 | Status in the open item | Read: word on the title page, ribbon. Change: pull the ribbon, choose on the ribbon card (Objects) | Read: color of the first part of the film (Rooms 2). The word, and the change by pulling it: **NOT DRAWN** MF6 | The strap opens and is gone (`series-open-c`): **GAP** MF5 | Not applicable | Five printed words (`game-open-disc`), not the statuses of the model: **UNCLEAR** MF6 |
 | Own statuses | Ribbon card: "New ribbon", "Change", cut ribbons | **NOT DRAWN** MF6 | **GAP** MF5 | Not applicable | **GAP** MF6: five printed words have no space for up to 20 own ones |
 | Shelf | Label of the shelf. Change: drag, or Space and the arrow keys | The same (Rooms 6: "the logic" of the book room) | The same. With two cases: **UNCLEAR** MF22 | Not applicable: it has no place of its own | The same |

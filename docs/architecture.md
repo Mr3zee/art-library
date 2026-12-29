@@ -1625,6 +1625,19 @@ An item on a shelf is a value too:
 - The cover of an item that shows its front has a larger cell in `CoverShelf`: 224 × 336 px. There are 18 of them.
 - The front has the ribbon of the status and the sticker with the rating as own parts (`books/frontMarks.ts`). An item in another position doesn't draw them.
 
+The ribbon of a book:
+
+- A real ribbon is fixed at the head of the spine, lies between the pages, and its end hangs out at the foot. So a shut book shows its end at the foot
+  (`createFootRibbon`), and the open book shows all of it (`createOpenRibbon`): it comes out of the spine at the head, goes down along the fold, and hangs
+  over the lower edge.
+- The vertex shader forms the free part (`hangSilk` in `materials/bookMaterial.ts`). It gets the place of the board from the CPU (`ribbonTraits`): the silk
+  falls to the board, lies on it, and hangs over its front edge. In a stack it goes over the lower books. Below a book in the air there is no board.
+- `Actor.overhang` pulls the ribbon in: above a shelf label, so that it doesn't cover the words, and in the crate and on the lift.
+- `RibbonSwing` moves the end. The length, the bow, the slant, the curl, and the time of the swing come from the number of the edition, so they are the
+  same in each run and different from book to book.
+- `PulledBook` has both ends. While the cover opens, the end below the shut book goes to the place of the end on the page, and then the other one takes over.
+- The ribbon casts a real shadow. The collision check ignores it.
+
 The film can (`films/`):
 
 - All cans on the boards are one mesh with instances. The shader of the books has one more branch for them (`canShader.ts`), so all items have one program.

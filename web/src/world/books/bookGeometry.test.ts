@@ -146,7 +146,7 @@ function pathOf(ribbon: BufferGeometry) {
 void test('the ribbon of a shut book comes out at the foot, under the end of the spine, and nothing of it is at the head', () => {
   const path = pathOf(createFootRibbon())
   const [first] = path
-  assert.ok(first && first.up > 4 && first.out < -8, 'it starts between the pages')
+  assert.ok(first.up > 4 && first.out < -8, 'it starts between the pages')
   const around = path.filter(({ free }) => free === 0)
   assert.ok(around.every(({ up }, index) => index === 0 || up <= (around[index - 1]?.up ?? 0)), 'it goes only down')
   const last = around.at(-1)
@@ -172,11 +172,12 @@ void test('the ribbon of the open book is fixed at the spine, and no part of it 
 void test('the numbers of a ribbon keep the place of the board in a 32-bit float', () => {
   for (const above of [0, 0.5, 123.25, 400]) {
     for (const front of [-120, 0, 37.5, 400]) {
-      const [first, , third] = ribbonTraits(0.4321, 0.2, 11, { above, front }).map(Math.fround)
-      assert.equal((third ?? 0) % 4096 / 8, above)
-      assert.equal(Math.floor((third ?? 0) / 4096) / 4 - 256, front)
-      assert.equal(Math.floor(first ?? 0) / 4 - 16, 11)
-      assert.ok(Math.abs((first ?? 0) % 1 - 0.4321) < 1e-4)
+      const numbers = ribbonTraits(0.4321, 0.2, 11, { above, front })
+      const [first, third] = [Math.fround(numbers[0]), Math.fround(numbers[2])]
+      assert.equal((third % 4096) / 8, above)
+      assert.equal(Math.floor(third / 4096) / 4 - 256, front)
+      assert.equal(Math.floor(first) / 4 - 16, 11)
+      assert.ok(Math.abs((first % 1) - 0.4321) < 1e-4)
     }
   }
 })

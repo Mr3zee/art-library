@@ -70,7 +70,7 @@ A press on the stamped number takes the rating away. The highest rating is a pla
 
 A sticker at the foot of the spine shows the rating of your latest read. The ring around the number shows the quarters: half of the ring is .50. A book without a rating has no sticker.
 
-![Spines of seven books. Some have a sticker with a number and a red ring.](spine.webp "The stickers show 8.75, 10, and 8.5. The ribbons at the top show the status.")
+![Spines of seven books. Some have a sticker with a number and a red ring.](spine.webp "The stickers show 8.75, 10, and 8.5. The ribbons below the books show the status.")
 
 ## The ribbon shows the status {objects: Ribbon bookmark of the book}
 
