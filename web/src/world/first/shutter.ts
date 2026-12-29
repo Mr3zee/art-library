@@ -71,11 +71,9 @@ export async function openShutter(hasRoom: boolean): Promise<void> {
 }
 
 function openingOf(root: HTMLElement, hasRoom: boolean): Animation[] {
-  const isCalm = prefersReducedMotion()
+  if (!hasRoom || prefersReducedMotion()) return [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
   const isFast = isFastLoad(performance.now(), firstPaint())
-  if (hasRoom && shutterOf(askedRoom) === 'curtain') return raise(root, isFast, isCalm)
-  if (hasRoom && !isCalm) return lift(root, isFast)
-  return [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
+  return shutterOf(askedRoom) === 'curtain' ? raise(root, isFast) : lift(root, isFast)
 }
 
 const firstPaint = () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null
@@ -120,12 +118,12 @@ function lift(root: HTMLElement, isFast: boolean): Animation[] {
 const PELMET_SHARE = 0.72
 
 /** The curtain goes up behind the board above it, fold by fold. Each part of the title has the motion of its fold. */
-function raise(root: HTMLElement, isFast: boolean, isCalm: boolean): Animation[] {
+function raise(root: HTMLElement, isFast: boolean): Animation[] {
   const delay = finishProgress(root, isFast)
   const way = root.clientHeight + SHADOW
   const timing = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay, fill: 'both' as const }
   const width = root.clientWidth / FOLDS
-  const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index % FOLDS, way, width, isCalm), timing))
+  const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index % FOLDS, way, width), timing))
   const pelmet = root.querySelector('.first-pelmet')?.animate({ translate: ['0 0', '0 0', '0 -300%'], offset: [0, PELMET_SHARE, 1], easing: ['linear', 'ease-in', 'linear'] }, timing)
   return [...folds, ...(pelmet ? [pelmet] : [])]
 }

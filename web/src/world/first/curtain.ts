@@ -19,9 +19,13 @@ export const PIVOT = 0.4
 const smooth = (share: number) => share * share * (3 - 2 * share)
 const within = (share: number) => Math.min(1, Math.max(0, share))
 
-/** How far a seam is up at a moment of the lift. The seams are the lines between two folds, and the edges of the window. */
-export function liftOf(seam: number, moment: number, way: number, isCalm: boolean): number {
-  if (isCalm) return way * smooth(moment)
+/**
+ * How far a seam is up at a moment of the lift. The seams are the lines between two folds, and the edges of the window.
+ *
+ * @param isPlain all seams go up together, without the dip. The roll shutter of a room moves so.
+ */
+export function liftOf(seam: number, moment: number, way: number, isPlain: boolean): number {
+  if (isPlain) return way * smooth(moment)
   // The delay grows with the square of the distance, so the hem is an arch without a corner.
   const share = within((moment - (seam / (FOLDS / 2) - 1) ** 2 * WAVE) / (1 - WAVE))
   if (share < DIP.share) return -DIP.pixels * smooth(share / DIP.share)
@@ -39,15 +43,13 @@ const shiftOf = (seam: number, moment: number) => (seam % 2 === 0 ? 0 : (seam % 
  *
  * @param way the complete way up in pixels
  * @param width the width of a fold in pixels
- * @param isCalm all folds go up together and stay straight
  */
-export function moveFold(index: number, way: number, width: number, isCalm: boolean): Keyframe[] {
+export function moveFold(index: number, way: number, width: number): Keyframe[] {
   const side = index % 2 === 0 ? 1 : -1
   return Array.from({ length: STEPS + 1 }, (_, step) => {
     const moment = step / STEPS
-    const [left, right] = [index, index + 1].map((seam) => liftOf(seam, moment, way, isCalm)) as [number, number]
+    const [left, right] = [index, index + 1].map((seam) => liftOf(seam, moment, way, false)) as [number, number]
     const rise = `translateY(${round(-(left + right) / 2)}px)`
-    if (isCalm) return { transform: rise }
     const [from, to] = [shiftOf(index, moment), shiftOf(index + 1, moment)]
     const wide = 1 + to - from
     const slope = (Math.atan2(left - right, width * wide) * 180) / Math.PI

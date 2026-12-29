@@ -433,7 +433,7 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
 | `GET /admin/accounts` | | `ManagedAccountList` | |
-| `PUT /admin/accounts/seen` | | `ManagedAccountList` | |
+| `PUT /admin/accounts/seen` | `SeenAccountsRequest` | `ManagedAccountList` | 400 `BAD_REQUEST` (a time in the future) |
 | `PUT /admin/accounts/{accountId}/state` | `SetAccountStateRequest` | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
 | `DELETE /admin/accounts/{accountId}` | | `ManagedAccountList` | 404 `NOT_FOUND` (also when it is deleted already), 409 `CONFLICT` (the own account, or the account is on) |
 | `POST /admin/accounts/{accountId}/password-link` | | 201 `NewPasswordLink` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account, or the account is off) |
@@ -444,8 +444,9 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 
 No answer has the books or the friends of an account, or a number of them.
 
-`ManagedAccount.isNew` is true for an account that came after the last `PUT /admin/accounts/seen` of the administrator who asks (P-312). `library`
-has this time for each administrator, in `account.accounts_seen_at`. Without such a call, all other accounts are new.
+`ManagedAccount.isNew` is true for an account that came after the list that the administrator saw last (P-312). Each `ManagedAccountList` has its
+time, `listedAt`, and `PUT /admin/accounts/seen` sends it back. `library` has this time for each administrator, in `account.accounts_seen_at`. A time
+before the stored one changes nothing. Without such a call, all other accounts are new.
 
 **The open invites (P-249):** the list has the end of each invite and the name of its maker, and never the code. A canceled invite is
 deleted, so its code gets the answer of an unknown code, after the same query. A registration at the same time comes completely before
@@ -1805,7 +1806,7 @@ First picture (P-102):
 - The room in the storage can be one that the account doesn't have, for example after another reader signed in. Then its shutter stays, the first room of the account comes
   behind it, and the shutter lifts on this room.
 - The curtain (`web/firstCurtain.ts`, `first/curtain.ts`) has 12 folds. Each one has a part of the hem and a lamp that `--first-progress` lights. In the lift, both sides
-  of a fold follow the same curve as its neighbors, so the hem has no step. Only `transform` changes. With reduced motion, the curtain goes up as one plain piece.
+  of a fold follow the same curve as its neighbors, so the hem has no step. Only `transform` changes. With reduced motion, the curtain doesn't go up: it fades.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
   when a wait ends.

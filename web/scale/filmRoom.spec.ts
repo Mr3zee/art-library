@@ -297,81 +297,93 @@ test.describe('the curtain', () => {
     expect(lit[11]).toBe(0)
   })
 
-  for (const isCalm of [false, true]) {
-    test(`the curtain covers the room up to its hem and goes out completely, ${isCalm ? 'with the calm setting' : 'as cloth'}`, async ({ page }) => {
-      if (isCalm) await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.addInitScript(() => {
-        const lifts: Animation[] = []
-        Object.assign(window, { lifts })
-        const animate = Reflect.get(Element.prototype, 'animate')
-        Element.prototype.animate = function (this: Element, frames, options) {
-          const motion = animate.call(this, frames, options)
-          if (this.matches('.first-fold, .first-pelmet, #first')) {
-            motion.pause()
-            lifts.push(motion)
-          }
-          return motion
-        }
-      })
-      await page.goto('/?room=films')
-      await page.waitForFunction(() => (Reflect.get(window, 'lifts') as Animation[]).length >= 25, null, { timeout: START_LIMIT })
-      const report = await page.evaluate(() => {
-        const lifts = Reflect.get(window, 'lifts') as Animation[]
-        const folds = [...document.querySelectorAll<HTMLElement>('.first-curtain > .first-fold')]
-        const words = [...document.querySelectorAll<HTMLElement>('.first-words > .first-fold')]
-        const end = Math.max(...lifts.map((lift) => Number(lift.effect?.getComputedTiming().endTime)))
-        const holes: string[] = []
-        const hems: number[] = []
-        const loose: number[] = []
-        let step = 0
-        let wave = 0
-        for (let moment = 0; moment <= 60; moment++) {
-          for (const lift of lifts) lift.currentTime = (end * moment) / 60
-          // The hem at the two seams of each fold.
-          const width = innerWidth / 12
-          const sides = folds.map((fold) => {
-            const matrix = new DOMMatrix(getComputedStyle(fold).transform)
-            // The seams are the sides of the fold at the height of its axis, and they move to the side too. The fold leans, so a corner of its hem
-            // slides along the hem under the next fold. The hem has one line when both folds have the same height at the seam.
-            const pivot = parseFloat(getComputedStyle(fold).transformOrigin.split(' ')[1] ?? '')
-            const below = fold.offsetHeight - pivot
-            const heightAt = (x: number) => pivot + matrix.b * ((x - matrix.c * below - matrix.e) / matrix.a) + matrix.d * below + matrix.f
-            const [from, to] = [matrix.e - (matrix.a * width) / 2, matrix.e + (matrix.a * width) / 2]
-            const middle = fold.offsetLeft + fold.offsetWidth / 2
-            return { left: heightAt(from), right: heightAt(to), leftX: middle + from, rightX: middle + to }
-          })
-          sides.forEach(({ left, leftX }, index) => {
-            const before = sides[index - 1]
-            if (before) step = Math.max(step, Math.hypot(left - before.right, leftX - before.rightX))
-          })
-          // Each part of the title lies on its fold.
-          if (words.some((word, index) => getComputedStyle(word).transform !== getComputedStyle(folds[index] ?? word).transform)) loose.push(moment)
-          const lowest = Math.min(...sides.flatMap(({ left, right }) => [left, right]))
-          wave = Math.max(wave, Math.max(...sides.flatMap(({ left, right }) => [left, right])) - lowest)
-          hems.push(Math.max(...sides.flatMap(({ left, right }) => [left, right])))
-          // The two edges of the window, and both sides of each seam.
-          const columns = [0, innerWidth - 1, ...Array.from({ length: 11 }, (_, index) => (index + 1) * width).flatMap((x) => [x - 1, x, x + 1])]
-          for (const x of columns) {
-            for (let y = 1; y < Math.min(innerHeight, lowest - 2); y += 24) if (!document.elementFromPoint(x, y)?.closest('.first-curtain')) holes.push(`${String(Math.round(x))}, ${String(y)} at ${String(moment)}`)
-          }
-        }
-        return { holes, hems, loose, step, wave, height: innerHeight, pelmet: document.querySelector('.first-pelmet')?.getBoundingClientRect().bottom ?? 1, count: lifts.length }
-      })
-      expect(report.holes).toEqual([])
-      expect(report.count).toBe(25)
-      expect(report.loose, 'The title moves on its own.').toEqual([])
-      expect(report.step, 'The hem has a step between two folds.').toBeLessThan(1)
-      if (isCalm) expect(report.wave).toBeLessThan(0.1)
-      else expect(report.wave).toBeGreaterThan(20)
-      expect(report.hems[0]).toBeCloseTo(report.height, 0)
-      expect(report.hems.at(-1)).toBeLessThan(0)
-      // The gold line of the pelmet has a shadow of 46 px.
-      expect(report.pelmet).toBeLessThan(-46)
-      await page.evaluate(() => { for (const lift of Reflect.get(window, 'lifts') as Animation[]) lift.play() })
-      await rest(page)
-      await expect(page.locator('#first')).toHaveCount(0)
+  test('with the calm setting, the curtain fades at its place', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      const motions: string[] = []
+      Object.assign(window, { curtainMotions: motions })
+      const animate = Reflect.get(Element.prototype, 'animate')
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if (this.matches('.first-fold, .first-pelmet, #first')) motions.push(`${this.id || this.className}: ${Object.keys(frames ?? {}).join()}`)
+        return animate.call(this, frames, options)
+      }
     })
-  }
+    await page.goto('/?room=films')
+    await expect(page.locator('#first')).toHaveCount(0, { timeout: START_LIMIT })
+    expect(await page.evaluate(() => Reflect.get(window, 'curtainMotions') as string[])).toEqual(['first: opacity'])
+  })
+
+  test('the curtain covers the room up to its hem and goes out completely, as cloth', async ({ page }) => {
+    await page.addInitScript(() => {
+      const lifts: Animation[] = []
+      Object.assign(window, { lifts })
+      const animate = Reflect.get(Element.prototype, 'animate')
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const motion = animate.call(this, frames, options)
+        if (this.matches('.first-fold, .first-pelmet, #first')) {
+          motion.pause()
+          lifts.push(motion)
+        }
+        return motion
+      }
+    })
+    await page.goto('/?room=films')
+    await page.waitForFunction(() => (Reflect.get(window, 'lifts') as Animation[]).length >= 25, null, { timeout: START_LIMIT })
+    const report = await page.evaluate(() => {
+      const lifts = Reflect.get(window, 'lifts') as Animation[]
+      const folds = [...document.querySelectorAll<HTMLElement>('.first-curtain > .first-fold')]
+      const words = [...document.querySelectorAll<HTMLElement>('.first-words > .first-fold')]
+      const end = Math.max(...lifts.map((lift) => Number(lift.effect?.getComputedTiming().endTime)))
+      const holes: string[] = []
+      const hems: number[] = []
+      const loose: number[] = []
+      let step = 0
+      let wave = 0
+      for (let moment = 0; moment <= 60; moment++) {
+        for (const lift of lifts) lift.currentTime = (end * moment) / 60
+        // The hem at the two seams of each fold.
+        const width = innerWidth / 12
+        const sides = folds.map((fold) => {
+          const matrix = new DOMMatrix(getComputedStyle(fold).transform)
+          // The seams are the sides of the fold at the height of its axis, and they move to the side too. The fold leans, so a corner of its hem
+          // slides along the hem under the next fold. The hem has one line when both folds have the same height at the seam.
+          const pivot = parseFloat(getComputedStyle(fold).transformOrigin.split(' ')[1] ?? '')
+          const below = fold.offsetHeight - pivot
+          const heightAt = (x: number) => pivot + matrix.b * ((x - matrix.c * below - matrix.e) / matrix.a) + matrix.d * below + matrix.f
+          const [from, to] = [matrix.e - (matrix.a * width) / 2, matrix.e + (matrix.a * width) / 2]
+          const middle = fold.offsetLeft + fold.offsetWidth / 2
+          return { left: heightAt(from), right: heightAt(to), leftX: middle + from, rightX: middle + to }
+        })
+        sides.forEach(({ left, leftX }, index) => {
+          const before = sides[index - 1]
+          if (before) step = Math.max(step, Math.hypot(left - before.right, leftX - before.rightX))
+        })
+        // Each part of the title lies on its fold.
+        if (words.some((word, index) => getComputedStyle(word).transform !== getComputedStyle(folds[index] ?? word).transform)) loose.push(moment)
+        const lowest = Math.min(...sides.flatMap(({ left, right }) => [left, right]))
+        wave = Math.max(wave, Math.max(...sides.flatMap(({ left, right }) => [left, right])) - lowest)
+        hems.push(Math.max(...sides.flatMap(({ left, right }) => [left, right])))
+        // The two edges of the window, and both sides of each seam.
+        const columns = [0, innerWidth - 1, ...Array.from({ length: 11 }, (_, index) => (index + 1) * width).flatMap((x) => [x - 1, x, x + 1])]
+        for (const x of columns) {
+          for (let y = 1; y < Math.min(innerHeight, lowest - 2); y += 24) if (!document.elementFromPoint(x, y)?.closest('.first-curtain')) holes.push(`${String(Math.round(x))}, ${String(y)} at ${String(moment)}`)
+        }
+      }
+      return { holes, hems, loose, step, wave, height: innerHeight, pelmet: document.querySelector('.first-pelmet')?.getBoundingClientRect().bottom ?? 1, count: lifts.length }
+    })
+    expect(report.holes).toEqual([])
+    expect(report.count).toBe(25)
+    expect(report.loose, 'The title moves on its own.').toEqual([])
+    expect(report.step, 'The hem has a step between two folds.').toBeLessThan(1)
+    expect(report.wave, 'The curtain makes a wave.').toBeGreaterThan(20)
+    expect(report.hems[0]).toBeCloseTo(report.height, 0)
+    expect(report.hems.at(-1)).toBeLessThan(0)
+    // The gold line of the pelmet has a shadow of 46 px.
+    expect(report.pelmet).toBeLessThan(-46)
+    await page.evaluate(() => { for (const lift of Reflect.get(window, 'lifts') as Animation[]) lift.play() })
+    await rest(page)
+    await expect(page.locator('#first')).toHaveCount(0)
+  })
 })
 
 test.describe('with a clock that skips the wait', () => {
