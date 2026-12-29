@@ -71,20 +71,6 @@ class GoodreadsMappingTest {
 
     // Ratings. `StarsTest` has the table.
 
-    /** An export without the average rating, and with a rating that isn't a whole number of stars. */
-    @Test
-    fun takesADecimalRatingOfAFile() {
-        val header = "Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Publisher,Binding,Number of Pages,Year Published," +
-            "Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes," +
-            "Read Count,Owned Copies"
-        val line = "7,Stone Rain,Ida Fenn,\"Fenn, Ida\",,=\"\",=\"\",3.7,Plum Press,Paperback,120,2001,2001,2020/10/25,2020/01/02,,,read,,,,1,0"
-        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile("$header\n$line\n".encodeToByteArray(), FileLimits()))
-        assertEquals(emptyList(), file.skipped)
-        val facts = file.rows.single().toFacts()
-        assertEquals("7.5" to "3.7", facts.reads.single().rating?.text to facts.original.stars)
-        assertEquals(emptySet(), facts.marks)
-    }
-
     @Test
     fun marksARatingOutsideTheScale() {
         val facts = row.copy(rating = "7").toFacts()
@@ -205,5 +191,35 @@ class GoodreadsMappingTest {
         val expected = BookDetails("The Glass Orchard (Orchard, #1)", listOf("Ida Fenn", "Tom Reed", "Ana Vale"), "Plum Press", 312, 2015, 1998, "Paperback")
         assertEquals(expected, file.rows.first().toFacts().details)
         assertTrue(file.rows.map { it.toFacts() }.none { FactMark.WRONG_RATING in it.marks || FactMark.WRONG_DATE in it.marks })
+    }
+
+    /** The file has fewer columns than others: no average rating, and nothing about the recommendation, the purchase, and the condition. */
+    @Test
+    fun takesAFileWithTheShortHeader() {
+        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads-short.csv"), FileLimits()))
+        assertEquals(emptyList(), file.skipped)
+        val (dropped, read, reading, cart, half) = file.rows.map { it.toFacts() }
+
+        // The name of the shelf stays in the original values.
+        assertEquals(SuggestedPlace.SHELF to BuiltInStatus.DROPPED, dropped.place to dropped.status)
+        assertEquals("did-not-finish", dropped.original.exclusiveShelf)
+        assertEquals(emptyList(), dropped.shelves)
+        assertEquals(emptySet(), dropped.marks)
+
+        // Three reads at the source, and one date. The date is before the day of the entry at the source.
+        val only = read.reads.single()
+        assertEquals(listOf("8", "A review", "2019-03-05"), listOf(only.rating?.text, only.review, only.date.toString()))
+        assertEquals(listOf<Any?>("4.0", 3, "A note"), listOf(read.original.stars, read.readCount, read.privateNotes))
+        assertEquals(setOf(FactMark.MORE_READS), read.marks)
+
+        // The source counts the read that isn't finished.
+        assertEquals(BuiltInStatus.IN_PROGRESS to emptyList(), reading.status to reading.reads)
+        assertEquals(1 to setOf(FactMark.MORE_READS), reading.readCount to reading.marks)
+
+        // Both ISBN columns are `=""`.
+        assertEquals(SuggestedPlace.CART to null, cart.place to cart.isbn)
+        assertEquals(emptySet(), cart.marks)
+
+        assertEquals("7" to emptySet(), half.reads.single().rating?.text to half.marks)
     }
 }
