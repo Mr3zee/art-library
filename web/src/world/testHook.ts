@@ -4,6 +4,7 @@ import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
+import { BELOW_HEAD_MM } from './books/bookGeometry.ts'
 import type { Position } from './books/itemKind.ts'
 import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
@@ -318,7 +319,7 @@ function createProbe(engine: Engine) {
       const page = size.getZ(0)
       const slant = 0.3 * (((traits.getX(0) * 17.3) % 1) - 0.5)
       const places = Array.from({ length: RIBBON_STEPS }, (_, step) => (step + 0.5) / RIBBON_STEPS).map((share) => {
-        point.set(size.getX(0) / 2 + Math.max(0, share - page) * size.getY(0) * slant, -share * size.getY(0), 0).applyMatrix4(ribbon.matrixWorld)
+        point.set(size.getX(0) / 2 + Math.max(0, share - page) * size.getY(0) * slant, -BELOW_HEAD_MM - share * size.getY(0), 0).applyMatrix4(ribbon.matrixWorld)
         return { share, ...toScreen(point.x, point.y, point.z) }
       })
       const context = renderer.getContext()

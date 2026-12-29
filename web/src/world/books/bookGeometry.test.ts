@@ -54,7 +54,7 @@ void test('the faces of a book look to the outside', () => {
   }
   for (const pages of [createPages(), createBlock(), createOpenBlock(130)]) assert.equal(wrongShare(pages, pointsOf(pages)), 0)
   // The shader bends the free part, so here only its first form counts.
-  for (const [name, ribbon] of Object.entries({ foot: createFootRibbon(), open: createOpenRibbon(5, 9, 20), thin: createOpenRibbon(5, 5, 3) })) {
+  for (const [name, ribbon] of Object.entries({ foot: createFootRibbon(), open: createOpenRibbon(5, 9) })) {
     assert.equal(wrongShare(ribbon, pointsOf(ribbon)), 0, name)
   }
 })
@@ -155,15 +155,17 @@ void test('the ribbon of a shut book comes out at the foot, under the end of the
   assert.ok(Array.from({ length: ribbon.count }, (_, index) => ribbon.getY(index)).every((share) => share === 0), 'it is fixed at the foot and not at the head')
 })
 
-void test('the ribbon of the open book is fixed between the spine and the pages, and it never stands off their head', () => {
-  for (const [toSpine, depth] of [[9, 20], [4.5, 30], [5, 3]] as const) {
-    const path = pathOf(createOpenRibbon(5, toSpine, depth)).filter(({ free }) => free === 0)
-    const position = createOpenRibbon(5, toSpine, depth).getAttribute('position')
-    assert.ok((path[0]?.up ?? 0) < -5, 'its end is below the head, in the book')
-    assert.ok(Math.abs(position.getX(0) + toSpine) < 1e-6, 'it is glued at the spine')
-    assert.ok(Math.max(...path.map(({ up }) => up)) < 1, 'it lies on the head')
-    const last = path.at(-1)
-    assert.ok(last && last.up <= 0 && last.out >= 0, 'it goes on in front of the page')
+void test('the ribbon of the open book is fixed at the spine, and no part of it stands over the head of the pages', () => {
+  for (const toSpine of [3.8, 9, 15]) {
+    const ribbon = createOpenRibbon(5, toSpine)
+    const [position, part] = [ribbon.getAttribute('position'), ribbon.getAttribute('part')]
+    assert.ok((position.getX(0) + position.getX(1)) / 2 <= -toSpine + 0.01, 'it begins at the spine')
+    assert.ok(position.getZ(0) < -1, 'its fixed end is behind the page')
+    const points = Array.from({ length: position.count }, (_, index) => index)
+    assert.ok(points.every((index) => position.getY(index) < 2.5), 'the boards are higher')
+    // The bend goes on into the straight part without a step.
+    const first = points.find((index) => part.getZ(index) > 0) ?? 0
+    assert.deepEqual([position.getX(first - 2), position.getY(first - 2)], [0, -7])
   }
 })
 

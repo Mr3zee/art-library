@@ -351,15 +351,16 @@ ${caseVertex}
     vNormalMapUv = onEdge / uTile + fract(traits.x * 5.77);
     vCan.y = abs(normal.y);
   } else if (part.y > 1.5) {
-    float free = part.z;
+    float free = max(0.0, part.z);
+    float before = 100.0 * min(0.0, part.z);
     float drop = bookSize.y;
     bool isOpen = part.y > ${glsl(SILK.open - 0.5)} && part.y < ${glsl(SILK.open + 0.5)};
     if (isOpen) {
       free = free < 0.5 ? 2.0 * free * bookSize.z : mix(bookSize.z, 1.0, 2.0 * free - 1.0);
       inBook.y = position.y - free * drop;
     }
-    vCan = vec4(part.y, (1.0 - free) * drop, drop, fract(traits.x));
-    vNormalMapUv = vec2(vAcross * bookSize.x, free * drop) / 10.0;
+    vCan = vec4(part.y, (1.0 - free) * drop - before, drop, fract(traits.x));
+    vNormalMapUv = vec2(vAcross * bookSize.x, free * drop + before) / 10.0;
     if (part.y < ${glsl(SILK.foot + 0.5)}) {
       silkNormal = hangSilk(inBook);
       vCan.xyz = vec3(2.0, (1.0 - free) * silkDrop, silkDrop);

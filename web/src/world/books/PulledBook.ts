@@ -20,7 +20,7 @@ import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { gutterAt, PULLED_IN_MM, ribbonTraits, type RibbonGround } from './bookForm.ts'
-import { createCase, createFootRibbon, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
+import { createCase, createFootRibbon, BELOW_HEAD_MM, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
 import { bookParts, footRibbon, marksOnCase, ribbonAround } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf, wholeRibbon } from './bookStyle.ts'
 import { boardOf, OVERHANG_MM } from './caseGeometry.ts'
@@ -451,7 +451,7 @@ export class PulledBook {
     if (this.tail) {
       // The ribbon lies in the fold when the cover opens. Its end hangs out over the lower edge of the pages, at the same place as below the shut book.
       const overhang = OVERHANG_MM[bindingOf(book)]
-      const onPage = book.heightMm - 2 * overhang
+      const onPage = book.heightMm - 2 * overhang - BELOW_HEAD_MM
       const isFromPage = this.opened >= HANGS_FROM_PAGE_AT
       const out = Math.min(this.fall.value, smooth(HANGS_FROM_PAGE_AT, 0.8, this.opened))
       const hangs = overhang - BOW_MM + mix(ribbonLength(book), wholeRibbon(book), Math.max(0, out))
@@ -646,13 +646,13 @@ export class PulledBook {
     if (ribbon) {
       const { size, threads } = footRibbon(book)
       const foot = single(createFootRibbon(), materials.ribbon, size, [...ribbonTraits(threads, 0, 0, NO_BOARD), 2], ribbon)
-      const tail = single(createOpenRibbon(tokens['size.ribbon'], fold + FROM_FOLD_MM - GLUED_AT_MM + tokens['size.ribbon'] / 2, thickness - 2 * board), materials.ribbon, [tokens['size.ribbon'], height, 0.99], [threads, 0, 0, 2], ribbon)
+      const tail = single(createOpenRibbon(tokens['size.ribbon'], fold + FROM_FOLD_MM - GLUED_AT_MM + tokens['size.ribbon'] / 2), materials.ribbon, [tokens['size.ribbon'], height, 0.99], [threads, 0, 0, 2], ribbon)
       // It lies on the slope of the page beside the fold.
       const [near, far] = [gutterAt(FROM_FOLD_MM), gutterAt(FROM_FOLD_MM + tokens['size.ribbon'])]
       tail.rotation.y = Math.PI / 2 - Math.atan((near - far) / tokens['size.ribbon'])
       tail.position.set(top + 0.55 - near, height - overhang, -fold - FROM_FOLD_MM)
       // Its soft shadow on the page, below it everywhere.
-      const lies: Sheet = { left: FROM_FOLD_MM + 1.7, top: page.top, width: tokens['size.ribbon'] - 3.4, height: page.height - 2 }
+      const lies: Sheet = { left: FROM_FOLD_MM + 1.7, top: page.top + BELOW_HEAD_MM, width: tokens['size.ribbon'] - 3.4, height: page.height - 2 - BELOW_HEAD_MM }
       const shade = this.shadeOn(lies, 0)
       shade.rotation.y = tail.rotation.y
       shade.position.x = top + 0.25 - (near + far) / 2

@@ -80,12 +80,12 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
     states: [
-      { name: 'Read', parts: ['pulled'], fit: ['pulled.tail'], papers: ['.page', '.plate-layer', '.note-layer'], near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'floor', turn: [30, 20], near: [0.5, 0.12] },
+      { name: 'Read', parts: ['pulled'], fit: ['pulled.tail'], papers: ['.page', '.plate-layer', '.note-layer'], near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'floor', turn: [30, 20], near: [0.5, 0.92] },
     ],
     motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: titled('Foundation'), papers: ['.page', '.plate-layer', '.note-layer'], play: pressedItem('Foundation') }],
   },
   {
-    ...FLAT, id: 'paper-ribbon-card', name: 'Ribbon card with the statuses', zone: 'Papers of a book', files: ['world/papers/RibbonCard.tsx', 'world/papers/Ribbons3D.ts', 'world/useNotices.ts'], url: '/', parts: ['paper:.ribbon-card'], papers: ['.ribbon-card'],
+    ...FLAT, id: 'paper-ribbon-card', isWide: true, name: 'Ribbon card with the statuses', zone: 'Papers of a book', files: ['world/papers/RibbonCard.tsx', 'world/papers/Ribbons3D.ts', 'world/useNotices.ts'], url: '/', parts: ['paper:.ribbon-card'], papers: ['.ribbon-card'],
     states: [{ name: 'The statuses', near: [0.4, 0.3], go: inTurn(openBook('Foundation'), openStatus) }, { name: 'A status of your own', go: inTurn(openBook('Foundation'), openStatus, word('New ribbon')) }],
     motions: [{ name: 'Comes', how: 'Press the ribbon.', parts: ['paper:.ribbon-card', 'pulled'], papers: ['.ribbon-card', '.page'], before: openBook('Foundation'), play: openStatus }, { name: 'A ribbon is chosen', how: 'Press another status.', before: inTurn(openBook('Foundation'), openStatus), play: word('Reading') }],
   },

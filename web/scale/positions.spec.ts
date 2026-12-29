@@ -216,7 +216,7 @@ for (const room of ROOMS) test(`a cover keeps its print while the item turns its
   expect(new Set(seen.map(({ front }) => front)).size, 'the print on the front stays the same').toBe(1)
   expect(seen.filter(({ isSharp }) => !isSharp), 'the print keeps its pixels').toEqual([])
   expect(Math.min(...seen.map(({ edge }) => edge)), 'the text on the edge').toBe(1)
-  // The ribbon has its complete width and length in each frame: it goes around the head, and none folds away or grows.
+  // The ribbon has its complete width and length in each frame: it goes around the corner, and none folds away or grows.
   const ribbons = seen.flatMap(({ ribbon }) => (ribbon ? [ribbon] : []))
   for (const ribbon of ribbons) for (const column of [0, 4]) expect(Math.hypot(...ribbon.slice(column, column + 3))).toBeCloseTo(1, 3)
 })
@@ -224,28 +224,16 @@ for (const room of ROOMS) test(`a cover keeps its print while the item turns its
 // The test looks for a frame with the ribbon at the corner. A slow computer jumps over the corner, and the way of the ribbon is the same.
 test.describe('with the same time for each frame', () => {
   test.use({ clock: 'counted' })
-  test('a book has one ribbon, which goes around the head of the book while the book turns', async ({ page }) => {
+  test('a book has one ribbon, which goes around the corner at its foot while the book turns', async ({ page }) => {
     await openRoom(page, 'books')
     const board = await seek(page, { ...WIDE.books, hasCases: false })
     const itemId = await page.evaluate((ids) => window.room.engine.field.places.find(({ book, position = 'standing' }) => position === 'standing' && ids.includes(book.itemId) && book.ribbon)?.book.itemId ?? null, board.map(({ itemId }) => itemId))
     if (itemId === null) throw new Error('No book of the board has a ribbon.')
     await turn(page, itemId)
-    // The place of the ribbon in its book, in each frame: how far it is around the head. The cover draws the shadow from numbers of its own.
+    // The place of the ribbon in its book, in each frame: how far it is around the corner.
     await page.evaluate((itemId) => {
       const { engine } = window.room
-      const seen: { angle: number; x: number; z: number; thickness: number; shadow: { x: number; angle: number } }[] = []
-      const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: { part: { shares: import('three').InstancedBufferAttribute }; rules: { hasPictures?: true; around?: unknown }; look: { size: readonly number[] }; index: number }[] }>
-      const shadowOf = (thickness: number) => {
-        const drawn = actors.get(itemId)?.drawn ?? []
-        const body = drawn.find(({ rules }) => rules.hasPictures)
-        const wide = drawn.find(({ rules }) => rules.around)?.look.size[0]
-        if (!body || wide === undefined) throw new Error('The book has no cover or no ribbon.')
-        const { part: { shares }, index } = body
-        const place = shares.getZ(index) % 100
-        const [onSpine, corner] = [thickness - wide - place, 1.2 * wide]
-        const way = (Math.floor(shares.getW(index) / 256) / 1000) * (onSpine + corner + 1.5)
-        return { x: place + Math.min(way, onSpine), angle: (Math.max(0, Math.min(1, (way - onSpine) / corner)) * Math.PI) / 2 }
-      }
+      const seen: { angle: number; x: number; y: number; z: number; thickness: number }[] = []
       const draw = engine.draw.bind(engine)
       engine.draw = () => {
         draw()
@@ -254,18 +242,15 @@ test.describe('with the same time for each frame', () => {
         const { matrix, ribbon, size } = found
         const dot = (a: number, b: number) => [0, 1, 2].reduce((sum, row) => sum + (ribbon[a + row] ?? 0) * (matrix[b + row] ?? 0), 0)
         const inBook = (axis: number) => [0, 1, 2].reduce((sum, row) => sum + ((ribbon[12 + row] ?? 0) - (matrix[12 + row] ?? 0)) * (matrix[axis + row] ?? 0), 0)
-        seen.push({ angle: Math.atan2(-dot(0, 8), dot(0, 0)), x: inBook(0), z: inBook(8), thickness: size[0], shadow: shadowOf(size[0]) })
+        seen.push({ angle: Math.atan2(-dot(0, 8), dot(0, 0)), x: inBook(0), y: inBook(4), z: inBook(8), thickness: size[0] })
       }
       Object.assign(window, { seen })
     }, itemId)
     await turn(page, itemId)
     expect(await positionOf(page, itemId)).toBe('face-out')
-    const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { angle: number; x: number; z: number; thickness: number; shadow: { x: number; angle: number } }[])
+    const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { angle: number; x: number; y: number; z: number; thickness: number }[])
     expect(seen.length).toBeGreaterThan(10)
-    for (const [frame, { angle, x, shadow }] of seen.entries()) {
-      expect(Math.abs(shadow.angle - angle), `the shadow goes around the corner with the ribbon, frame ${String(frame)}`).toBeLessThan(0.03)
-      if (angle === 0) expect(Math.abs(shadow.x - x), `the shadow goes along the spine with the ribbon, frame ${String(frame)}`).toBeLessThan(0.2)
-    }
+    for (const { y } of seen) expect(y, 'the ribbon comes out at the foot').toBeCloseTo(0, 2)
     expect(seen[0]?.angle).toBeCloseTo(0, 3)
     const last = seen.at(-1)
     if (!last) throw new Error('No frame.')
@@ -306,37 +291,74 @@ for (const room of ROOMS) test(`the light on an item comes from its place, so it
   expect(change.most, 'the largest change of a pixel, of 255').toBeLessThanOrEqual(2)
 })
 
-test('the ribbon of a lying book hangs down', async ({ page }) => {
-  await openRoom(page, 'books')
-  const board = await seek(page, { ...WIDE.books, hasCases: false })
-  const withRibbon = await page.evaluate((ids) => window.room.engine.field.places.find(({ book }) => ids.includes(book.itemId) && book.ribbon && book.ribbon.status !== 'NOT_STARTED')?.book.itemId ?? null, board.map(({ itemId }) => itemId))
-  if (withRibbon === null) throw new Error('No book of the board has a long ribbon.')
-  await turn(page, withRibbon)
-  expect(await positionOf(page, withRibbon)).toBe('lying')
-  // The pixels that change without the ribbon.
-  const box = await page.evaluate((itemId) => {
-    const { engine } = window.room
-    type Drawn = { rules: { name: string }; index: number; part: { sizes: import('three').InstancedBufferAttribute } }
-    const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: Drawn[] }>
-    const ribbon = actors.get(itemId)?.drawn.find(({ rules }) => rules.name === 'ribbon')
-    if (!ribbon) throw new Error('The book has no ribbon.')
-    const before = engine.takePicture().read()
-    const { sizes } = ribbon.part
-    sizes.setX(ribbon.index, 0)
+/** The part of the window that changes without the ribbon of a book, and the foot and the head of its spine there, in CSS pixels. */
+const ribbonOf = (page: Page, itemId: string) => page.evaluate((itemId) => {
+  const { engine } = window.room
+  type Drawn = { rules: { name: string }; index: number; part: { sizes: import('three').InstancedBufferAttribute } }
+  const actors = Reflect.get(engine.field, 'actors') as Map<string, { drawn: Drawn[] }>
+  const ribbon = actors.get(itemId)?.drawn.find(({ rules }) => rules.name === 'ribbon')
+  const found = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+  if (!ribbon || !found) throw new Error('The book has no ribbon.')
+  const before = engine.takePicture().read()
+  const { sizes } = ribbon.part
+  const show = (wide: number) => {
+    sizes.setX(ribbon.index, wide)
     sizes.clearUpdateRanges()
     sizes.needsUpdate = true
-    const after = engine.takePicture().read()
-    const { drawingBufferWidth: width } = engine.renderer.getContext()
-    let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity]
-    for (let at = 0; at < after.length; at += 4) {
-      if (Math.abs((after[at] ?? 0) - (before[at] ?? 0)) + Math.abs((after[at + 1] ?? 0) - (before[at + 1] ?? 0)) < 40) continue
-      const [x, y] = [(at / 4) % width, Math.floor(at / 4 / width)]
-      ;[left, right, low, high] = [Math.min(left, x), Math.max(right, x), Math.min(low, y), Math.max(high, y)]
-    }
-    return { width: right - left + 1, height: high - low + 1 }
-  }, withRibbon)
-  expect(box.width).toBeGreaterThan(0)
-  expect(box.height / box.width, 'the height of the ribbon for its width').toBeGreaterThan(1.2)
+  }
+  const wide = sizes.getX(ribbon.index)
+  show(0)
+  const after = engine.takePicture().read()
+  show(wide)
+  engine.takePicture()
+  const { drawingBufferWidth, drawingBufferHeight } = engine.renderer.getContext()
+  const ratio = engine.renderer.getPixelRatio()
+  let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (let at = 0; at < after.length; at += 4) {
+    if (Math.abs((after[at] ?? 0) - (before[at] ?? 0)) + Math.abs((after[at + 1] ?? 0) - (before[at + 1] ?? 0)) < 40) continue
+    const [x, y] = [((at / 4) % drawingBufferWidth) / ratio, (drawingBufferHeight - 1 - Math.floor(at / 4 / drawingBufferWidth)) / ratio]
+    ;[left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)]
+  }
+  const { matrix, size } = found
+  const pointAt = (x: number, y: number) => {
+    const [a = 0, b = 0, c = 0] = [0, 1, 2].map((row) => (matrix[row] ?? 0) * x + (matrix[4 + row] ?? 0) * y + (matrix[12 + row] ?? 0))
+    return engine.project(a, b, c)
+  }
+  return { left, right, top, bottom, foot: pointAt(size[0] / 2, 0), head: pointAt(size[0] / 2, size[1]) }
+}, itemId)
+
+test('the ribbon of a shut book hangs out at the foot, when the book stands, lies, and shows its front', async ({ page }) => {
+  await openRoom(page, 'books')
+  const board = await seek(page, { ...WIDE.books, hasCases: false })
+  const itemId = await page.evaluate((ids) => window.room.engine.field.places.find(({ book, position = 'standing' }) => position === 'standing' && ids.includes(book.itemId) && book.ribbon && book.ribbon.status !== 'NOT_STARTED')?.book.itemId ?? null, board.map(({ itemId }) => itemId))
+  if (itemId === null) throw new Error('No book of the board has a long ribbon.')
+  for (const position of ['standing', 'lying', 'face-out'] as const) {
+    expect(await positionOf(page, itemId)).toBe(position)
+    const { left, right, top, bottom, foot, head } = await ribbonOf(page, itemId)
+    expect(right, `${position}: the ribbon shows`).toBeGreaterThan(left)
+    expect((bottom - top) / (right - left), `${position}: it hangs down`).toBeGreaterThan(1)
+    if (position === 'lying') expect(Math.abs((left + right) / 2 - foot.x), 'it is at the foot, and not at the head').toBeLessThan(Math.abs(head.x - foot.x) * 0.15)
+    else expect(top, `${position}: it is below the foot`).toBeGreaterThan(foot.y - 3)
+    await turn(page, itemId)
+  }
+})
+
+test('no ribbon covers the words of a shelf label', async ({ page }) => {
+  await openRoom(page, 'books')
+  await seek(page, { ...WIDE.books, hasCases: false })
+  const books = await page.evaluate(() => {
+    const { engine } = window.room
+    const labels = engine.objects.labels.places
+    const { opening } = engine.room
+    const top = opening.top + engine.travels.bookcase.position
+    return engine.field.visible.flatMap(({ place, size, pose, mode }) => {
+      const label = labels.find(({ x, y }) => mode === 'shelf' && place.area === 'bookcase' && place.book.ribbon && Math.abs(pose.y - y - top) < 20 && pose.x < x + 40 && pose.x + size[0] > x - 40)
+      // The words begin 5.5 mm below the board.
+      return label && pose.y > opening.bottom && pose.y < opening.top ? [{ itemId: place.book.itemId, words: engine.project(label.x, pose.y - 5.5, 3).y }] : []
+    })
+  })
+  expect(books.length).toBeGreaterThan(0)
+  for (const { itemId, words } of books) expect((await ribbonOf(page, itemId)).bottom).toBeLessThan(words + 1)
 })
 
 /** The items of the board, and where the ones are now that went to another board. */
