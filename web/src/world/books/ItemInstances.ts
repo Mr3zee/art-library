@@ -306,7 +306,7 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, [from, to]: ItemBox): n
 
 /** The raised bands and the headbands stand out of the size of the book. */
 const BANDS_MM = 5
-/** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. `silk` is for its bow and its curl. */
+/** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The cut end can be slanted. `silk` is for its bow and its curl. */
 const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, silk: 10 }
 
 /** The shader makes the item from the size of the instance, see `bookMaterial.ts`. */

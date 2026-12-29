@@ -100,6 +100,7 @@ export function createCans(prepare: Prepare): ItemKind {
       'face-out': { widthOf: () => 190, rise: 7, back: 7, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
     }),
     stack: { most: 8, air: 6 },
+    ribbon: null,
     canLean: false,
     parts: [
       {

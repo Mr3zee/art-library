@@ -53,6 +53,7 @@ export const noItems: ItemKind = {
   restOf: noItem,
   positionsOf: () => ({ standing: null, lying: null, 'face-out': null }),
   stack: null,
+  ribbon: null,
   canLean: false,
   parts: [],
   boxesOf: noItem,

@@ -2,7 +2,7 @@ import { getStackRules } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
 import { createItemMaterials } from '../materials/itemMaterials.ts'
 import { bookParts, frontMarks, ribbonPlace, ribbonWidth } from './bookParts.ts'
-import { depthOf, ribbonLength, weightOf } from './bookStyle.ts'
+import { chance, depthOf, ribbonLength, weightOf } from './bookStyle.ts'
 import { createItems } from './createItems.ts'
 import { drawTitle } from './drawTitle.ts'
 import { frontMarksOf } from './frontMarks.ts'
@@ -31,6 +31,7 @@ export const books: ItemKind = {
   restOf: depthOf,
   positionsOf: () => positions,
   stack: { most: stackRules.most, air: stackRules.airMm },
+  ribbon: { lengthOf: ribbonLength, chancesOf: (book) => [chance(book, 21), chance(book, 22)] },
   canLean: true,
   parts: bookParts,
   boxesOf: wholeBox,

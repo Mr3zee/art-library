@@ -19,8 +19,8 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { gutterAt, PULLED_IN_MM, ribbonTraits, type RibbonGround } from './bookForm.ts'
-import { createCase, createFootRibbon, BELOW_HEAD_MM, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
+import { BELOW_HEAD_MM, gutterAt, PULLED_IN_MM, ribbonTraits, type RibbonGround } from './bookForm.ts'
+import { createCase, createFootRibbon, createOpenBlock, createOpenRibbon } from './bookGeometry.ts'
 import { bookParts, footRibbon, marksOnCase, ribbonAround } from './bookParts.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf, wholeRibbon } from './bookStyle.ts'
 import { boardOf, OVERHANG_MM } from './caseGeometry.ts'
@@ -109,6 +109,9 @@ export class PulledBook {
   private isWaiting = false
   private readonly front = new Group()
   private readonly card = new Group()
+  /** What the open cover shows: the library card in its pocket, and the note. */
+  private readonly lining = new Group()
+  private page: Mesh | null = null
   private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
   private readonly way = new Spring(0, 0.0004, WAY)
   private readonly cover = new Spring(0, 0.0004, COVER)
@@ -438,6 +441,8 @@ export class PulledBook {
     this.front.position.x = book.thicknessMm - board + lifted
     // The cloth of the joint closes the slit between the board and the pages. Otherwise a line of light goes through the shadow of the book.
     this.front.position.z = -foldOf(book) - JOINT_CLOSED_MM * smooth(0.35, 0.8, this.opened)
+    // Nobody sees the papers in a shut book, and each one costs a draw call.
+    for (const inside of [this.lining, this.page, this.plate.group]) if (inside) inside.visible = this.opened > 0
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {
       const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.opened))
@@ -591,7 +596,8 @@ export class PulledBook {
 
     const top = thickness - board
     const page: Sheet = { left: 0, top: overhang + 0.7, width: pages.width - overhang - 2.2, height: height - 2 * overhang - 1.4 }
-    group.add(this.onPage(createSheet(page, 'left', true), page, top - 0.12, fold))
+    this.page = this.onPage(createSheet(page, 'left', true), page, top - 0.12, fold)
+    group.add(this.page)
     this.loose.forEach((sheet, index) => {
       sheet.clear()
       sheet.position.set(top - 0.1 + index * 0.05, 0, -fold)
@@ -611,15 +617,17 @@ export class PulledBook {
     this.front.clear()
     this.front.position.set(top, 0, -fold)
     this.front.add(front)
+    this.lining.clear()
+    this.front.add(this.lining)
     const endpaper: Sheet = { left: -(pages.width - 3), top: 3, width: pages.width - 3.4, height: height - 6 }
-    this.front.add(this.onCover(createSheet(endpaper, 'right'), endpaper, -0.12, materials.pastedown))
+    this.lining.add(this.onCover(createSheet(endpaper, 'right'), endpaper, -0.12, materials.pastedown))
     this.card.clear()
     this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none', false, pages.card.top + pages.card.height - pages.pocket.top), pages.card, -0.4, materials.card))
-    this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
+    this.lining.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
     if (this.isCrated) {
       const sign = signSheet(pages)
       // The paper of a slip has the light of the open book by night, as the card behind it.
-      this.front.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.slip))
+      this.lining.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.slip))
     }
     // The place of the pages, seen from the open cover.
     const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top + liftOf(book), 0, -fold).invert()
@@ -633,7 +641,7 @@ export class PulledBook {
         out: new Vector3(0, folded.height - NOTE_CORNER_MM, 0),
         lift: new Vector3(-NOTE_LIFT_MM, 0, 0),
       })
-      this.front.add(this.note.group)
+      this.lining.add(this.note.group)
     }
     group.add(this.front)
 

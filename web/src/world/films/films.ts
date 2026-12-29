@@ -117,6 +117,7 @@ export const films: ItemKind = {
   restOf,
   positionsOf: (size) => (isCaseSize(size) ? casePositions : canPositions),
   stack: { most: stackRules.most, air: stackRules.airMm },
+  ribbon: null,
   canLean: false,
   parts,
   boxesOf: (size) => (isCaseSize(size) ? caseBoxes(size) : canBoxes(size)),

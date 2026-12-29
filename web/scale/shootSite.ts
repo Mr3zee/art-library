@@ -141,7 +141,9 @@ const SHOTS: Record<string, Shot> = {
   spine: {
     take: async (page) => {
       const books = await page.evaluate(() => window.room.books.filter(({ title }) => ["The Hitchhiker's Guide to the Galaxy", 'Neuromancer', 'Good Omens', 'The Hobbit', 'The Fellowship of the Ring', 'Hyperion', 'American Gods'].includes(title)))
-      return around(join(...books), 6, 12)
+      const { bottom, ...rest } = around(join(...books), 6, 12)
+      // The ribbons hang over the edge of the board.
+      return { ...rest, bottom: bottom + 14 }
     },
   },
   'card-catalog': {

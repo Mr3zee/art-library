@@ -5,7 +5,6 @@ import { Spring } from '../springs.ts'
 import type { ItemKind, ItemSize, Position, PositionOfKind } from './itemKind.ts'
 import type { DrawnPart } from './ItemInstances.ts'
 import type { RibbonGround } from './bookForm.ts'
-import { chance } from './bookStyle.ts'
 import { createPose, mixPose, smooth, type Pose } from './pose.ts'
 import { belowOf, frontOf, poseAt, positionOf, rulesOf, spaceOf, standing, type Unit } from './positions.ts'
 import { RibbonSwing } from './RibbonSwing.ts'
@@ -318,7 +317,7 @@ export class Actor {
     this.standX = new Spring(0, 0.05, tokens['motion.shelf'])
     this.standY = new Spring(0, 0.05, tokens['motion.shelf'])
     this.text = new Spring(0, 0.01, FADE)
-    this.cloth = new RibbonSwing(tokens['motion.ribbon'], [chance(place.book, 21), chance(place.book, 22)])
+    this.cloth = new RibbonSwing(tokens['motion.ribbon'], kind.ribbon?.chancesOf(place.book) ?? [0, 0])
     this.overhang = new Spring(0, 0.05, tokens['motion.settle'])
     this.level = new Spring(0, 0.05, tokens['motion.shelf'])
     this.settle()
@@ -1341,10 +1340,9 @@ export class Actor {
 
   /** The board or the deck below the book, for its ribbon. */
   get ribbonGround(): RibbonGround {
-    const isComingToDeck = this.isGoingToDeck && this.flight?.legs[0]?.name === 'stand'
     if (this.mode === 'deck') return { above: this.standY.value, front: this.deckFront ?? 0 }
-    if (isComingToDeck || this.deckFront !== null) return { above: this.pose.y - this.deck.y, front: isComingToDeck ? this.deckFrontAtEnd : (this.deckFront ?? 0) }
-    return { above: this.aboveBoard, front: this.ledge.z }
+    const front = this.isGoingToDeck && this.flight?.legs[0]?.name === 'stand' ? this.deckFrontAtEnd : this.deckFront
+    return front === null ? { above: this.aboveBoard, front: this.ledge.z } : { above: this.pose.y - this.deck.y, front }
   }
 
   /** The book has something below its foot that isn't a board, so its ribbon stays between the pages. */

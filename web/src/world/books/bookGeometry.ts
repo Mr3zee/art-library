@@ -1,6 +1,7 @@
 import type { BufferGeometry } from 'three'
-import { ACROSS_PAGE, FOOT_EXIT, gutterAt } from './bookForm.ts'
+import { ACROSS_PAGE, BELOW_HEAD_MM, FOOT_EXIT, gutterAt } from './bookForm.ts'
 import { BANDS, BOARD_MM, CASE, CORNER_MM, createBox, CURVE, FAN_MM, OVERHANG_MM, PART, SHOULDER_MM, SILK, toGeometry, type Binding } from './caseGeometry.ts'
+import { createSilk } from './silkGeometry.ts'
 
 /** The triangles of one book, for the budget of its room. */
 export const TRIANGLES = { CLOTH: 612, PAPER: 360, LEATHER: 1284, block: 44, footRibbon: 46 }
@@ -311,48 +312,6 @@ export function createOpenBlock(width: number): BufferGeometry {
   return toGeometry(anchors, offsets, normals, parts, indices)
 }
 
-interface SilkPoint {
-  /** The middle of the strip: `aside` along the width of the free part, `up` over the edge of the pages, and `out` to the reader. */
-  aside?: number
-  up: number
-  out: number
-  /** The angle of the strip on the page, from its way down. */
-  turned?: number
-  /** The place on the free part, from 0 at its start to 1 at the cut end. Below 0, it is the way to the free part in parts of 100 mm, for the weave. */
-  free: number
-}
-
-/**
- * A strip of silk that begins at `path`. The shader forms its free part.
- *
- * @param steps the parts of the free part
- * @param goes the way of the free part at its start: down in front of the pages, or out below the foot
- * @param wide the width of the strip in millimeters, where it is turned
- */
-function createSilk(kind: number, steps: number, goes: 'down' | 'out', path: readonly SilkPoint[] = [{ up: 0, out: 0, free: 0 }], wide = 0): BufferGeometry {
-  const [anchors, offsets, normals, parts, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []]
-  const { up, out } = path.at(-1) ?? { up: 0, out: 0 }
-  const points: SilkPoint[] = [...path, ...Array.from({ length: steps }, (_, index) => ({ up, out, free: (index + 1) / steps }))]
-  points.forEach(({ aside = 0, up, out, turned = 0, free }, index) => {
-    const [before, after] = [points[Math.max(0, index - 1)] ?? points[0], points[Math.min(points.length - 1, index + 1)] ?? points[0]]
-    const further = 25 * ((after?.free ?? 0) - (before?.free ?? 0))
-    const dUp = (after?.up ?? 0) - (before?.up ?? 0) - (goes === 'down' ? further : 0)
-    const dOut = (after?.out ?? 0) - (before?.out ?? 0) + (goes === 'out' ? further : 0)
-    const length = Math.hypot(dUp, dOut) || 1
-    for (const across of [0, 1]) {
-      const half = (across - 0.5) * wide
-      anchors.push(across, 0, 0, 0)
-      offsets.push(aside + half * (Math.cos(turned) - 1), up + half * Math.sin(turned), out)
-      normals.push(...(turned === 0 ? [0, dOut / length, -dUp / length] : [0, 0, 1]))
-      parts.push(PART.edge, kind, free)
-    }
-    if (index === 0) return
-    const at = index * 2
-    indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
-  })
-  return toGeometry(anchors, offsets, normals, parts, indices)
-}
-
 /**
  * The ribbon of a shut book: down between the pages, out below them, and under the end of the spine. The shader lays the free part on the board and over its
  * edge, see `hangSilk`. On a book that shows its front, it comes out below the front, see `aroundFoot`.
@@ -370,9 +329,6 @@ export function createFootRibbon(): BufferGeometry {
 /** The bend of the ribbon at the head of the open book: its radius in millimeters, and its angle at the spine. */
 const HEAD_BEND = { radius: 4.5, turned: 1.25 }
 
-/** The straight part of the ribbon in the fold begins this far below the head of the pages. */
-export const BELOW_HEAD_MM = 7
-
 /**
  * The ribbon in the open book. It is fixed in the spine: at the head of the pages it comes out between them and the open cover, in a bend. Then it goes
  * down along the fold and hangs over the lower edge of the pages. No part of it stands over the head. `bookSize.z` is the part of its straight way that
@@ -382,17 +338,12 @@ export const BELOW_HEAD_MM = 7
  */
 export function createOpenRibbon(wide: number, toSpine: number): BufferGeometry {
   const { radius, turned } = HEAD_BEND
-  const steps = 8
-  const bend = Array.from({ length: steps }, (_, index) => {
-    const angle = turned * (1 - index / steps)
-    return { aside: -radius * (1 - Math.cos(angle)), up: radius * Math.sin(angle) - BELOW_HEAD_MM, out: -0.5 * (1 - index / steps), turned: angle, free: (-radius * angle) / 100 }
-  })
-  const [start] = bend
-  // The end goes on between the pages and the spine.
-  const more = start ? Math.max(0.5, toSpine + start.aside) : 0
-  const fixed = start ? [{ ...start, aside: start.aside - more, up: start.up + Math.min(1, more / Math.tan(turned)), out: -2, free: start.free - more / 100 }] : []
-  return createSilk(SILK.open, 32, 'down', [...fixed, ...bend, { up: -BELOW_HEAD_MM, out: 0, free: 0 }], wide)
+  const at = (share: number) => {
+    const angle = turned * share
+    return { aside: radius * (Math.cos(angle) - 1), up: radius * Math.sin(angle) - BELOW_HEAD_MM, out: -0.5 * share, turned: angle, free: (-radius * angle) / 100 }
+  }
+  const start = at(1)
+  // Its end is out of sight between the pages and the spine.
+  const fixed = { ...start, aside: Math.min(start.aside - 0.5, -toSpine), out: -2 }
+  return createSilk(SILK.open, 32, 'down', [fixed, ...[8, 7, 6, 5, 4, 3, 2, 1, 0].map((step) => at(step / 8))], wide)
 }
-
-/** A ribbon on the ribbon card. The shader folds its glued end, and it bends the rest. */
-export const createCardRibbon = (): BufferGeometry => createSilk(SILK.card, 24, 'down')

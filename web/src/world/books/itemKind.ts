@@ -138,6 +138,8 @@ export interface ItemKind {
   /** A position that is `null` doesn't exist for an item of this size. */
   readonly positionsOf: (size: ItemSize) => PositionsOfKind
   readonly stack: StackOfKind | null
+  /** The ribbon with a free end, or `null`. Its length, and two values from 0 to 1 that belong to the edition and give its swing. */
+  readonly ribbon: { lengthOf: (item: BookView) => number; chancesOf: (item: BookView) => readonly [number, number] } | null
   /** A standing item can lean on the one beside it, and it swings when another one lands. */
   readonly canLean: boolean
   /** In the order of drawing. */

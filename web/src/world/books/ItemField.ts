@@ -10,7 +10,6 @@ import type { Motor } from '../springs.ts'
 import { Actor, AWAY_MM, firstLane, LANE_MM, type Area, type LiftSpace, type Gate, type Place, type Region, type RunningShuffle } from './Actor.ts'
 import { ItemInstances } from './ItemInstances.ts'
 import { PULLED_IN_MM } from './bookForm.ts'
-import { ribbonLength } from './bookStyle.ts'
 import { AREAS, Boards, isSamePlace, type Counter } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemKind, ItemSize } from './itemKind.ts'
@@ -1952,12 +1951,14 @@ export class ItemField {
    */
   private overhangOf(actor: Actor): number {
     const { place: { book, area }, position, rest } = actor
-    if (!book.ribbon) return 0
+    const { ribbon } = this.kind
+    if (!book.ribbon || !ribbon) return 0
     if (actor.keepsRibbonIn) return PULLED_IN_MM
     if (position !== 'lying') {
-      const top = this.racks.bookcase.opening.top + this.boards.positionOf('bookcase')
-      const isOverLabel = area === 'bookcase' && this.labels.some(({ x, y }) => Math.abs(y - (this.floorOf(actor.place) - top)) < tokens['size.plank'] && actor.place.x + actor.size.thickness > x - LABEL_HALF_MM && actor.place.x < x + LABEL_HALF_MM)
-      return isOverLabel ? Math.max(0, ribbonLength(book) + rest - OVER_LABEL_MM) : 0
+      const half = actor.size.thickness / 2
+      const [middle, floor] = [actor.place.x + half, this.floorOf(actor.place) - this.racks.bookcase.opening.top - this.boards.positionOf('bookcase')]
+      const isOverLabel = area === 'bookcase' && this.labels.some(({ x, y }) => Math.abs(y - floor) < tokens['size.plank'] && Math.abs(x - middle) < LABEL_HALF_MM + half)
+      return isOverLabel ? Math.max(0, ribbon.lengthOf(book) + rest - OVER_LABEL_MM) : 0
     }
     const own = belowOf(actor.place)
     const under = [...this.actors.values()].filter((other) => other.mode === 'shelf' && !other.isAway && isSameStack(other, actor) && belowOf(other.place) < own)
@@ -1972,8 +1973,6 @@ export class ItemField {
 
   /** The shelf labels have other places. The ribbons above them go in, and the others come out again. */
   followLabels(labels: readonly { x: number; y: number }[]) {
-    const { labels: before } = this
-    if (labels.length === before.length && labels.every(({ x, y }, index) => x === before[index]?.x && y === before[index].y)) return
     this.labels = labels
     for (const actor of this.actors.values()) if (actor.mode === 'shelf' && Math.abs(actor.overhang.target - this.overhangOf(actor)) > 0.01) this.wake(actor)
   }

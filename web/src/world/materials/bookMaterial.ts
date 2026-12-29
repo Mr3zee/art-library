@@ -172,41 +172,30 @@ const isFootSilk = `part.y > ${glsl(SILK.foot - 0.5)} && part.y < ${glsl(SILK.fo
  * - `hangSilk` gives the normal of the silk before its small waves. The width goes along the thickness of the book first, and it turns to the reader.
  */
 const silkVertexPars = /* glsl */ `
-  vec3 inX;
-  vec3 inY;
-  vec3 inZ;
-  float silkDrop;
-  float silkAbove;
-  float silkReach;
-  float silkLedge;
-  float silkLies;
-  float silkHangs;
-  vec3 axisOf(vec3 column, vec3 other) {
-    float size = length(column);
-    return size > 1e-4 ? column / size : other;
-  }
+  mat3 axes;
+  float silkDrop, silkAbove, silkReach, silkLedge, silkLies, silkHangs;
   void readSilk(float place) {
     mat4 inWorld = modelMatrix * instanceMatrix;
-    inX = axisOf(inWorld[0].xyz, vec3(1.0, 0.0, 0.0));
-    inY = axisOf(inWorld[1].xyz, vec3(0.0, 1.0, 0.0));
-    inZ = axisOf(inWorld[2].xyz, vec3(0.0, 0.0, 1.0));
-    silkLies = smoothstep(0.6, 0.98, abs(inX.y));
+    for (int i = 0; i < 3; i++) {
+      float size = length(inWorld[i].xyz);
+      axes[i] = size > 1e-4 ? inWorld[i].xyz / size : mat3(1.0)[i];
+    }
+    silkLies = smoothstep(0.6, 0.98, abs(axes[0].y));
     silkLedge = floor(traits.x) / 4.0 - 16.0;
     silkDrop = max(0.0, bookSize.y - max(0.0, silkLedge) * (1.0 - silkLies));
-    silkAbove = mod(traits.z, 4096.0) / 8.0 + place * inX.y;
+    silkAbove = mod(traits.z, 4096.0) / 8.0 + place * axes[0].y;
     silkReach = floor(traits.z / 4096.0) / 4.0 - 256.0 - inWorld[3].z;
   }
   float silkStep(float past, float soft) {
     return 0.5 * (past + sqrt(past * past + soft * soft));
   }
-  float layOn(float edge, float room, inout float fallen, inout float front) {
+  void layOn(float edge, float room, inout float fallen, inout float front) {
     float reach = max(0.0, room);
     float down = min(max(0.5, edge), 4.0 + 1.1 * reach);
     float slant = length(vec2(reach, down));
     float way = clamp((fallen - edge + down) / slant, 0.0, 1.0);
     fallen -= way * (slant - down);
-    front += reach * way * way * (3.0 - 2.0 * way);
-    return way;
+    front += reach * smoothstep(0.0, 1.0, way);
   }
   vec3 silkAt(float way, float place, float id) {
     float free = way / max(silkDrop, 0.1);
@@ -215,7 +204,7 @@ const silkVertexPars = /* glsl */ `
     float falls = way - out_;
     float curl = min(1.0, silkDrop / 18.0) * (1.2 + 2.6 * fract(id * 11.3)) * smoothstep(0.5, 1.15, free);
     float above = max(0.0, silkAbove);
-    float toEdge = max(0.0, silkReach + ${glsl(BEFORE_BOARD_MM)} - out_ * inZ.z);
+    float toEdge = max(0.0, silkReach + ${glsl(BEFORE_BOARD_MM)} - out_ * axes[2].z);
     float soft = min(2.0, 0.1 + 2.0 * above);
     float front = max(0.0, silkStep(falls - above, soft) - silkStep(-above, soft) - silkStep(falls - above - toEdge, 2.0) + silkStep(-above - toEdge, 2.0));
     float down = falls - front;
@@ -224,7 +213,7 @@ const silkVertexPars = /* glsl */ `
     front += curl * silkHangs;
     if (silkLies > 0.0) {
       float fallen = falls;
-      float ahead = out_ * inZ.z + curl;
+      float ahead = out_ * axes[2].z + curl;
       float before = ahead;
       layOn(place - 0.4, silkLedge - ahead, fallen, ahead);
       if (silkReach > ahead) layOn(silkAbove - 0.4, silkReach + ${glsl(BEFORE_BOARD_MM)} - ahead, fallen, ahead);
@@ -236,9 +225,7 @@ const silkVertexPars = /* glsl */ `
     float aside = silkDrop * (0.6 * swing + silkSlant(id) * free * (1.0 - 0.4 * silkLies));
     down *= 1.0 - 0.18 * swing * swing;
     vec3 point = vec3(0.0, ${glsl(LYING_FOOT_MM)} * silkLies * smoothstep(0.0, bow, way), out_);
-    point -= vec3(inX.y, inY.y, inZ.y) * down;
-    point += vec3(inX.z, inY.z, inZ.z) * front;
-    return point + vec3(inX.x, inY.x, inZ.x) * aside;
+    return point + vec3(aside, -down, front) * axes;
   }
   vec3 hangSilk(inout vec3 inBook) {
     float place = 100.0 * bookSize.z;
@@ -249,8 +236,8 @@ const silkVertexPars = /* glsl */ `
     vec3 middle = silkAt(way, place, id);
     float hangs = silkHangs;
     vec3 along = normalize(silkAt(way + 0.2, place, id) - middle);
-    vec3 level = normalize(vec3(inX.x + silkLies, 0.0, inX.z));
-    vec3 wide = normalize(mix(vec3(1.0, 0.0, 0.0), vec3(dot(level, inX), dot(level, inY), dot(level, inZ)), smoothstep(0.0, 6.0, way)));
+    vec3 level = normalize(vec3(axes[0].x + silkLies, 0.0, axes[0].z));
+    vec3 wide = normalize(mix(vec3(1.0, 0.0, 0.0), level * axes, smoothstep(0.0, 6.0, way)));
     vec3 facing = normalize(cross(along, wide));
     float twist = silkTwist(part.z, silkDrop, id) * hangs;
     wide = normalize(wide * cos(twist) + facing * sin(twist));

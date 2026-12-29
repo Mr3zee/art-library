@@ -2,7 +2,7 @@ import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, Instanced
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { tokens } from '../../design/design.ts'
 import { setItemReach } from '../books/ItemInstances.ts'
-import { createCardRibbon } from '../books/bookGeometry.ts'
+import { createCardRibbon } from '../books/silkGeometry.ts'
 import { smooth } from '../books/pose.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
