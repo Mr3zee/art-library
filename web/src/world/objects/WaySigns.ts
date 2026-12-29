@@ -51,22 +51,59 @@ const LIT = 1.5
 /** Before, the lamp burns low, so the arrow invites the reader also in the dark part of the wall. */
 const LOW = 0.1
 const LAMP_SECONDS = 0.35
+/** The space around the soft patch of the shadow, the width of its soft edge, and its way down, because the light comes from above. */
+const SHADE = { around: 9, soft: 16, down: 6 }
+/** The part of the patch that `createShadeMaterial` makes soft at each edge, on X and Y. */
+const SOFT_SHARE = [0.09, 0.07] as const
 /**
  * The sign on the wall hangs on two brass wires, which go up out of the view. So it comes down on them and goes up on them. `over` is the space above the
- * edge of the view, and `eye` is the radius of the rings on the upper edge of the sign.
+ * edge of the view. Each wire ends in a ring around a pin at the end of the sign, in the middle of its height. The sign turns on the two pins, so it
+ * never leaves its wires.
  */
-const WIRE = { radius: 0.8, length: 1600, inset: 16, z: 2, eye: 2.6, over: 14, takeMs: 180 }
+const WIRE = { radius: 0.8, length: 1620, eye: 1.9, over: 14, takeMs: 180 }
+/** `ring` is the place of the ring from the end of the sign, and `z` is the one of the axis from the back of the sign. */
+export const PIN = { radius: 1.1, ring: 2, length: 4.4, z: 2.5 }
+const HALF_MM = WALL_SIGN.width / 2 + RIM
+/** The middles of the two rings, from the middle of the sign. */
+export const RINGS = [-HALF_MM - PIN.ring, HALF_MM + PIN.ring] as const
 /** The sign swings a little when it stops: the speed of the push in radians in a second, and the height of the fixed end of the wires above it. */
 const SWAY = { push: 0.09, above: 600 }
 
 function addWires(brass: SolidBuilder) {
-  const top = WALL_SIGN.height / 2 + RIM
-  for (const x of [WIRE.inset - WALL_SIGN.width / 2, WALL_SIGN.width / 2 - WIRE.inset]) {
-    brass.add(new TorusGeometry(WIRE.eye, WIRE.radius, 8, 24), at(x, top + WIRE.eye, WIRE.z))
+  const thin = WIRE.radius * 0.75
+  // The sign hangs in the ring, so the ring touches the pin from below.
+  const middle = WIRE.eye - thin - PIN.radius
+  const top = middle + WIRE.eye
+  for (const x of RINGS) {
+    brass.add(new TorusGeometry(WIRE.eye, thin, 8, 24).rotateY(Math.PI / 2), at(x, middle, PIN.z))
     // The end of the wire is wound around itself above the ring.
-    for (let turn = 0; turn < 4; turn++) brass.add(new TorusGeometry(WIRE.radius, WIRE.radius * 0.6, 8, 16).rotateX(Math.PI / 2), at(x, top + 2 * WIRE.eye + 0.9 + turn, WIRE.z))
-    brass.add(new CylinderGeometry(WIRE.radius, WIRE.radius, WIRE.length, 10), at(x, top + 2 * WIRE.eye + WIRE.length / 2, WIRE.z))
+    for (let turn = 0; turn < 4; turn++) brass.add(new TorusGeometry(WIRE.radius, WIRE.radius * 0.6, 8, 16).rotateX(Math.PI / 2), at(x, top + 0.9 + turn, PIN.z))
+    brass.add(new CylinderGeometry(WIRE.radius, WIRE.radius, WIRE.length, 10), at(x, top + WIRE.length / 2, PIN.z))
   }
+}
+
+/** The pins at the two ends of the sign. A head at the end of each one keeps the ring on it. */
+function addPins(brass: SolidBuilder) {
+  for (const end of [-1, 1]) {
+    // It begins in the plate.
+    brass.add(new CylinderGeometry(PIN.radius, PIN.radius, PIN.length + 2, 12).rotateZ(Math.PI / 2), at(end * (HALF_MM + PIN.length / 2 - 1), 0, PIN.z))
+    brass.add(new CylinderGeometry(1.8, 1.8, 1, 16).rotateZ(Math.PI / 2), at(end * (HALF_MM + PIN.length), 0, PIN.z))
+  }
+}
+
+/** The dark place on the wall behind the sign. All edges are soft over the same width: a plane of one piece gets a hard edge above and below, because the sign is wide and low. */
+export function buildSignShade(): PlaneGeometry {
+  const [width, height] = [WALL_SIGN.width, WALL_SIGN.height].map((size) => size + 2 * (RIM + SHADE.around)) as [number, number]
+  const plane = new PlaneGeometry(width, height, 3, 3)
+  const [place, uv] = [plane.getAttribute('position'), plane.getAttribute('uv')]
+  const edge = (step: number, size: number, soft: number) => ([[-size / 2, 0], [SHADE.soft - size / 2, soft], [size / 2 - SHADE.soft, 1 - soft], [size / 2, 1]] as const)[step] ?? [0, 0]
+  for (let index = 0; index < place.count; index++) {
+    const [x, u] = edge(index % 4, width, SOFT_SHARE[0])
+    const [y, v] = edge(3 - Math.floor(index / 4), height, SOFT_SHARE[1])
+    place.setXYZ(index, x, y - SHADE.down, 0.5)
+    uv.setXY(index, u, v)
+  }
+  return plane
 }
 
 const strengthOf = (material: ShaderMaterial): { value: number } => material.uniforms['uStrength'] as { value: number }
@@ -116,13 +153,13 @@ interface Sign {
   face: Mesh
   /** The brass with the wires in one mesh, so a sign at rest needs no draw call for its wires. */
   hung: Mesh
-  /** The brass and the wires alone, for a sign that comes off the wires and turns. */
+  /** The brass and the wires alone, for a sign that turns on its pins between the wires. */
   plate: Mesh
   wires: Mesh
   reason: StayReason | null
   /** Its shadow on the wall, with a material of its own, because each sign has another distance from the wall. */
   shade: Mesh<PlaneGeometry, ShaderMaterial>
-  /** The place on X where the reader reads its back. `null`: the sign is on its wires, and gets the place when it leaves them. */
+  /** The place on X where the reader reads its back. `null`: the sign is at the wall, and gets the place when it leaves the wall. */
   turnedX: number | null
   /** The sign on the wall. It turns. */
   board: Group
@@ -224,14 +261,14 @@ export class WaySigns implements Body {
     }
     const hung = part((brass) => {
       this.addPlate(brass, WALL_SIGN)
+      addPins(brass)
       addWires(brass)
     })
     board.add(hung)
     const wires = part(addWires)
     wires.position.copy(rest)
     plate.visible = wires.visible = false
-    // The dark place on the wall below and beside the sign.
-    const shade = new Mesh(new PlaneGeometry(width + 34, height + 30).translate(-2, -4, 0.5), this.materials.shade.clone())
+    const shade = new Mesh(buildSignShade(), this.materials.shade.clone())
     shade.position.copy(rest)
     carrier.add(board, shade, wires)
     // The first step of the motion knows the edge of the view, and then the sign is above it.
@@ -285,6 +322,7 @@ export class WaySigns implements Body {
     enamel.plate({ x: -width / 2, y: -height / 2, z: 1, width, height, depth: DEPTH, bevel: 1.2, round: 3, corners: 4 })
     const brass = new SolidBuilder()
     this.addPlate(brass, size)
+    if (size === WALL_SIGN) addPins(brass)
     const arrow = new SolidBuilder()
     const out = side === 'left' ? -1 : 1
     arrow.add(buildArrow(), at(out * (width / 2 - ARROW_MM), 0, 0.6 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)))
@@ -414,20 +452,27 @@ export class WaySigns implements Body {
       if (near.isAtRest && near.value === 0) sign.reason = null
       isMoving = this.carry(sign, seconds) || isMoving
       const { value } = near
-      const isOffWires = value !== 0
+      const isNear = value !== 0
       // It keeps its place until it is back, also when the reader goes on.
-      if (!isOffWires) sign.turnedX = null
+      if (!isNear) sign.turnedX = null
       else sign.turnedX ??= turnedPlace(this.room, side, rest.x, (WALL_SIGN.width / 2 + RIM) * (1 + NEAR.scale), rest.z + NEAR.z, this.eye())
-      sign.hung.visible = !isOffWires
-      sign.plate.visible = sign.wires.visible = isOffWires
-      board.position.set(rest.x + ((sign.turnedX ?? rest.x) - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
-      board.scale.setScalar(1 + NEAR.scale * value)
+      sign.hung.visible = !isNear
+      sign.plate.visible = sign.wires.visible = isNear
+      const scale = 1 + NEAR.scale * value
+      const turn = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
+      // The wires go with the sign, and the sign turns around the pins in their rings.
+      sign.wires.position.set(rest.x + ((sign.turnedX ?? rest.x) - rest.x) * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
+      sign.wires.scale.setScalar(scale)
+      board.position.copy(sign.wires.position)
+      board.position.y += PIN.z * scale * Math.sin(turn)
+      board.position.z += PIN.z * scale * (1 - Math.cos(turn))
+      board.rotation.x = turn
+      board.scale.setScalar(scale)
       const away = MathUtils.clamp(value, 0, 1)
-      shade.position.set(board.position.x, board.position.y, rest.z)
+      shade.position.set(board.position.x, sign.wires.position.y, rest.z)
       shade.scale.set(1 + SHADE_GROWS * away, 1 + SHADE_GROWS * away, 1)
       setStrength(shade.material, this.materials.shade, (1 - away) ** 2)
       shade.visible = away < 1
-      board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
       const light = MathUtils.clamp(sign.light + (sign.isOpen ? 1 : -1) * (seconds / LAMP_SECONDS), 0, 1)
       isMoving ||= light !== sign.light
       sign.light = light
