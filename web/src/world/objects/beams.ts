@@ -36,8 +36,11 @@ const SOFT_END = 0.15
 /** The floor beside the room gets less help than the wall. The light falls flat on it, so a strong help would end in a hard edge. */
 const MOST_ON_FLOOR = 2.2
 
-/** The light on the trays of a wheel ends on the wood beside them, in this way to each side, above, and below. */
-const TRAY_SOFT = { side: 18, above: 24, below: 40 }
+/**
+ * The light on the trays of a wheel ends in this way to each side, above, and below. While the wheel turns, no tray covers the wall at the left end, so
+ * the light ends there softly, and not in a second edge beside the shadow of the wheel.
+ */
+const TRAY_SOFT = { left: 50, right: 18, above: 50, below: 40 }
 
 interface Beam {
   position: Vector3
@@ -93,12 +96,12 @@ export function lightOnTrays({ wheel, cart }: Pick<Room, 'wheel' | 'cart'>, from
   const [upper, lower] = [trayAt(wheel, 0, 0), trayAt(wheel, 1, 0)]
   const [left, right] = [cart.left + ACROSS.board, cart.left + ACROSS.board + ACROSS.boardWidth]
   const [bottom, top] = [lower.y - wheel.board.thickness, upper.y + wheel.back]
-  const { side, above, below } = TRAY_SOFT
+  const soft = TRAY_SOFT
   const shareOf = (direction: Vector3) => {
     if (direction.z >= 0) return 0
     const way = (upper.z - from.z) / direction.z
     const [x, y] = [from.x + direction.x * way, from.y + direction.y * way]
-    return MathUtils.smoothstep(x, left - side, left) * (1 - MathUtils.smoothstep(x, right, right + side)) * MathUtils.smoothstep(y, bottom - below, bottom) * (1 - MathUtils.smoothstep(y, top, top + above))
+    return MathUtils.smoothstep(x, left - soft.left, left) * (1 - MathUtils.smoothstep(x, right, right + soft.right)) * MathUtils.smoothstep(y, bottom - soft.below, bottom) * (1 - MathUtils.smoothstep(y, top, top + soft.above))
   }
   return { shareOf, part: ((from.z - upper.z) / from.z) ** 2 }
 }

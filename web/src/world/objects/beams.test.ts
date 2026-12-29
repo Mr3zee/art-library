@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { DataUtils, MathUtils, Vector3, type DataTexture } from 'three'
 import { parseDesign } from '../../design/validate.ts'
 import { createRoom } from '../room.ts'
-import { lampBeam, MOON_WIDE, moonBeam } from './beams.ts'
+import { lampBeam, lightOnTrays, MOON_WIDE, moonBeam } from './beams.ts'
 import { ACROSS, BOOK_WHEEL, FILM_WHEEL, trayAt } from './wheelPlan.ts'
 import { LIGHT_COMES_MM } from '../depths.ts'
 import { WALL_Z } from './parts.ts'
@@ -117,7 +117,27 @@ for (const [wheelName, wheel] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] 
       assertSame(place, z)
       for (const light of [beam, plain]) light.comeNear(0)
     }
-    // The bookcase, the crate, and the hooks on the wall keep their light.
-    for (const [x, y, z] of [[400, 500, 0], [900, 300, 0], [withWheel.crate.x, withWheel.floor + 100, 0], [withWheel.duster.x, withWheel.duster.y - 80, WALL_Z]] as const) assertSame([x, y, z], z)
+    // The bookcase and the crate keep their light.
+    for (const [x, y, z] of [[400, 500, 0], [900, 300, 0], [withWheel.crate.x, withWheel.floor + 100, 0]] as const) assertSame([x, y, z], z)
+    // The duster hangs beside the shadow of the wheel, where the weaker light ends softly.
+    const duster = [withWheel.duster.x, withWheel.duster.y - 80, WALL_Z] as const
+    assert.ok(lightAt(beam, duster, WALL_Z) / lightAt(plain, duster, WALL_Z) > 0.65, 'The duster is too dark.')
   })
 }
+
+void test('the weaker light on the trays has no edge on the wall at the left of the wheel and above it', () => {
+  const { position } = beams.lamp
+  const { shareOf, part } = lightOnTrays(room, position)
+  /** The light on the wall, as a part of the light without a wheel. */
+  const lightAt = (x: number, y: number) => 1 - shareOf(new Vector3(x, y, WALL_Z).sub(position).normalize()) * (1 - part)
+  const step = 5
+  let least = 1
+  const check = (from: readonly [number, number], to: readonly [number, number]) => {
+    least = Math.min(least, lightAt(...from), lightAt(...to))
+    assert.ok(Math.abs(lightAt(...from) - lightAt(...to)) < 0.04, `The light changes too much at ${from.join(', ')}.`)
+  }
+  for (let y = 100; y < room.height; y += 20) for (let x = room.cart.left - 300; x < room.cart.left; x += step) check([x, y], [x + step, y])
+  const middle = room.cart.left + ACROSS.board + ACROSS.boardWidth / 2
+  for (let y = room.wheel.axle.y; y < room.height; y += step) check([middle, y], [middle, y + step])
+  assert.ok(least < part + 0.01, 'The light never gets weaker, so this test checks nothing.')
+})
