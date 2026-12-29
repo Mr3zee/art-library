@@ -301,7 +301,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.key.tag.print(density)
     this.papers?.texture.dispose()
     const { texts } = this.ledger
-    this.papers = new TextSheet([...texts, ...this.sign.texts], density * SHARPNESS)
+    this.papers = new TextSheet([...texts, ...this.sign.texts], density * SHARPNESS, { hasGround: true })
     this.ledger.setPicture(this.papers)
     this.sign.setPicture(this.papers, texts.length)
     this.card.print(density)

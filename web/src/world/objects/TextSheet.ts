@@ -55,8 +55,12 @@ export class TextSheet {
   private readonly places: readonly Region[]
   private readonly density: number
 
-  /** @param density pixels for one millimeter */
-  constructor(texts: readonly PaperText[], density: number) {
+  /**
+   * @param density pixels for one millimeter
+   * @param hasGround also the places beside the papers have the color of paper, for a thing whose blank sides show the corner of the picture. After
+   *   papers of different heights, no paper is there. Without it, these places are clear: a paper with `isInkCentered` shows a row of them at its edge.
+   */
+  constructor(texts: readonly PaperText[], density: number, { hasGround = false } = {}) {
     const canvas = this.canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
     const { places, width: across, height: down } = placeInRows(texts.map(({ width, height }) => ({ width: Math.ceil(width * density) + GAP, height: Math.ceil(height * density) + GAP })), MAX_SIDE)
@@ -64,8 +68,7 @@ export class TextSheet {
     this.density = density
     canvas.width = Math.max(1, across)
     canvas.height = Math.min(MAX_SIDE, Math.max(1, down))
-    if (context) {
-      // Blank paper shows the corner of the picture. After papers of different heights, no paper is there.
+    if (context && hasGround) {
       context.fillStyle = tokens['color.leather.light']
       context.fillRect(0, 0, canvas.width, canvas.height)
     }
