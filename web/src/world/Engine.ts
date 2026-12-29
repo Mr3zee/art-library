@@ -1,6 +1,7 @@
 import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { tokens } from '../design/design.ts'
+import type { HasNewLetter } from './hasNewLetter.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
@@ -94,10 +95,15 @@ export interface RoomExtra {
   readonly isWaitingForDesk?: boolean
   /** Draws the texts again. @param density pixels for one millimeter */
   print?: (density: number) => void
+  /** See `Body.texts`. */
+  readonly texts?: readonly string[]
   /** The measured values for the tests. */
   probe?: () => unknown
   dispose: () => void
 }
+
+/** A thing with a print. */
+type Printed = Pick<RoomExtra, 'print' | 'texts'>
 
 export interface FrameWatcher {
   /** Called after the motions of each frame. */
@@ -269,6 +275,9 @@ export class Engine {
   frames = 0
   /** The number of the times that an object got its texts. */
   private prints = 0
+  /** The things without the letters that came later, see `renew`. */
+  private readonly oldPrints = new Set<Printed>()
+  private renewedAt = -1
   private quality: Quality | null = null
   private shelfListener: () => void = () => undefined
   private listeners: EngineListeners | null = null
@@ -1077,13 +1086,21 @@ export class Engine {
 
   /** Draws the texts of the objects. */
   private print() {
+    this.printBodies()
+    for (const extra of this.extras.values()) extra.print?.(this.density)
+    this.oldPrints.clear()
+  }
+
+  /** Draws the texts of the desk and of the objects that belong to the room. */
+  private printBodies() {
+    const extras = new Set<Printed>(this.extras.values())
+    for (const thing of this.oldPrints) if (!extras.has(thing)) this.oldPrints.delete(thing)
     const times = this.nearTimes
     this.nearTimes = 1
     for (const body of [...this.standing.bodies, this.desk]) {
       body.print?.(this.density)
       this.prints++
     }
-    for (const extra of this.extras.values()) extra.print?.(this.density)
     // The files of a font can come while the reader is near the ring.
     this.printNear(times)
   }
@@ -1098,6 +1115,7 @@ export class Engine {
     if (extra.group.visible) this.motor.redraw()
     return () => {
       this.extras.delete(name)
+      this.oldPrints.delete(extra)
       extra.group.removeFromParent()
       extra.dispose()
       this.changeShadows()
@@ -1533,7 +1551,8 @@ export class Engine {
     if (this.listeners) this.listen(this.listeners)
     this.listenToShelves(this.shelfListener)
     this.lightWell()
-    if (this.density > 0) this.print()
+    // The other things have their prints already. React replaces some of them in `onRoom`, and each new one prints when it comes.
+    if (this.density > 0) this.printBodies()
     this.field.changeLibrary(false)
     // The next room has another part of the library. React gives it in the same call.
     this.view = this.whole = this.shown = null
@@ -2136,15 +2155,36 @@ export class Engine {
     return index < 0 ? this.plan.sections.length - 1 : index
   }
 
-  /** The files for some letters came, maybe after the texts were drawn. So all pictures of texts are drawn again. */
-  fontsChanged() {
-    this.field.kind.edge.forget()
-    this.field.repaint()
-    this.covers.lettersChanged()
-    this.pulled.lettersChanged()
-    this.stamp.lettersChanged()
-    if (this.density > 0) this.print()
-    this.motor.redraw()
+  /** The files for some letters came, maybe after the texts were drawn. So each picture with one of these letters is drawn again. */
+  lettersChanged(hasNew: HasNewLetter) {
+    this.field.lettersChanged(hasNew)
+    this.covers.lettersChanged(hasNew)
+    this.pulled.lettersChanged(hasNew)
+    this.stamp.lettersChanged(hasNew)
+    const things: readonly Printed[] = [...this.standing.bodies, this.desk, ...this.extras.values()]
+    // Without a density, the things have no print yet.
+    if (this.density > 0) for (const thing of things) if (thing.print && hasNew(...(thing.texts ?? []))) this.oldPrints.add(thing)
+    this.motor.start(this.renew)
+  }
+
+  /** One frame draws some titles, or the words of one thing. All of them together are more than a frame can send to the graphics card. */
+  private readonly renew = (): boolean => {
+    const { motor, covers, oldPrints } = this
+    // A slow frame has several steps. Behind the shutter, the time of a frame doesn't matter.
+    if (!motor.isHurried && this.renewedAt === motor.frame) return true
+    this.renewedAt = motor.frame
+    // The spines come first, see `ItemField.paint`.
+    if (!motor.isHurried && this.atlas.hasUrgentWork) return true
+    if (covers.hasOldTitles) covers.renewTitles()
+    else {
+      const [thing] = oldPrints
+      if (!thing) return false
+      oldPrints.delete(thing)
+      const { spareLabel, lever } = this.objects
+      thing.print?.(this.density * (thing === spareLabel || thing === lever ? this.nearTimes : 1))
+      this.prints++
+    }
+    return covers.hasOldTitles || oldPrints.size > 0
   }
 
   dispose() {

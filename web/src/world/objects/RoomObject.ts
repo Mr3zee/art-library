@@ -34,6 +34,8 @@ export interface Body {
   onMove: () => void
   /** Draws the texts again. @param density pixels for one millimeter */
   print?: (density: number) => void
+  /** The words of the reader on it. A thing without them has only words of the app, and their letters come with the first files of the fonts. */
+  readonly texts?: readonly string[]
   dispose: () => void
 }
 

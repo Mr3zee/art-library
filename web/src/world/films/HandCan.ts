@@ -4,6 +4,7 @@ import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import { loadImage } from '../books/loadImage.ts'
 import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
 import { setPlainShadow } from '../objects/plainShadow.ts'
 import { PageText } from '../books/PageText.ts'
@@ -301,8 +302,9 @@ export class HandCan {
     return true
   }
 
-  lettersChanged() {
-    this.picture?.lettersChanged()
+  /** @returns `false` when no word on the picture has one of these letters */
+  lettersChanged(hasNew: HasNewLetter): boolean {
+    return this.picture?.lettersChanged(hasNew) ?? false
   }
 
   clear() {

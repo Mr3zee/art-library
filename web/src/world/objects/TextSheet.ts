@@ -54,6 +54,7 @@ export class TextSheet {
   private readonly rects: (readonly [number, number, number, number])[] = []
   private readonly places: readonly Region[]
   private readonly density: number
+  private readonly papers: PaperText[]
 
   /**
    * @param density pixels for one millimeter
@@ -66,6 +67,7 @@ export class TextSheet {
     const { places, width: across, height: down } = placeInRows(texts.map(({ width, height }) => ({ width: Math.ceil(width * density) + GAP, height: Math.ceil(height * density) + GAP })), MAX_SIDE)
     this.places = places
     this.density = density
+    this.papers = [...texts]
     canvas.width = Math.max(1, across)
     canvas.height = Math.min(MAX_SIDE, Math.max(1, down))
     if (context && hasGround) {
@@ -92,8 +94,14 @@ export class TextSheet {
   write(index: number, text: PaperText): Region | null {
     const [place, context] = [this.places[index], this.canvas.getContext('2d')]
     if (!place || !context) return null
+    this.papers[index] = text
     paintAt(context, place, this.density, text)
     return place
+  }
+
+  /** All words on it. */
+  get texts(): readonly string[] {
+    return this.papers.flatMap(({ text, below }) => [text, below?.text ?? ''])
   }
 
   /** How many papers it has. */

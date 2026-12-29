@@ -3,6 +3,7 @@ import { Group, Vector3, type Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import type { ItemField } from '../books/ItemField.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import type { ItemParts, OpenItem } from '../books/itemKind.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
@@ -146,7 +147,7 @@ export class OpenFilmItem implements OpenItem, LightTableHost {
 
   pullRibbon() { this.now.pullRibbon() }
   coversChanged() { this.now.coversChanged() }
-  lettersChanged() { this.now.lettersChanged() }
+  lettersChanged(hasNew: HasNewLetter) { this.now.lettersChanged(hasNew) }
   paintInk = (pages: HTMLElement, ratio: number) => { this.now.paintInk(pages, ratio) }
   setLayer = (layer: HTMLElement | null) => { this.now.setLayer(layer) }
   setCovered = (isCovered: boolean, isNoteCovered: boolean) => { this.now.setCovered(isCovered, isNoteCovered) }

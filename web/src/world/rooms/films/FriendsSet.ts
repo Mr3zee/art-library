@@ -717,8 +717,11 @@ export class FriendsSet implements Body, WordHost {
     if (this.density > 0) this.paintPrint()
   }
 
+  get texts(): readonly string[] {
+    return [...this.written, ...Object.values(this.plates)]
+  }
+
   print(density: number) {
-    if (this.density === density && this.picture) return
     this.density = density
     this.paintPrint()
   }

@@ -617,7 +617,7 @@ test('the drawers of the films keep the budgets in a large library, and no shade
   for (const { name, run } of MOTIONS) {
     const { frames } = await record(page, () => run(page), rest)
     const { textures } = await page.evaluate(() => window.room.stats)
-    expectFramesInBudgets(name, frames, budgets, 'drawers')
+    expectFramesInBudgets(name, frames, budgets)
     expect.soft(textures, `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
   }
 })

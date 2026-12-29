@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { Matrix4, Vector3, type Group, type Ray } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { spaceOfCounter, type LiftNeeds, type LiftPlace, type LiftRun } from '../objects/liftPlan.ts'
 import { playSound } from '../../sound/player.ts'
@@ -11,6 +12,7 @@ import { ItemInstances } from './ItemInstances.ts'
 import { AREAS, Boards, isSamePlace } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemKind, ItemSize } from './itemKind.ts'
+import { textsOf } from './textFit.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import { shareOver, type Pose } from './pose.ts'
 import { belowOf, frontOf, positionOf, spaceOf } from './positions.ts'
@@ -1577,9 +1579,10 @@ export class ItemField {
     this.printMoving()
   }
 
-  /** The fonts changed. */
-  repaint() {
-    this.atlas.repaint()
+  /** The texts with these letters are drawn again. */
+  lettersChanged(hasNew: HasNewLetter) {
+    this.kind.edge.forget()
+    this.atlas.repaint((book) => hasNew(...textsOf(book)))
     this.motor.start(this.paint)
   }
 

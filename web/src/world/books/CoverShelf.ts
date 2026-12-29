@@ -3,6 +3,8 @@ import { countDrawing } from '../picture/reach.ts'
 import type { PicturePart } from '../films/posterPicture.ts'
 import type { FrontFace } from './itemKind.ts'
 import { loadImage } from './loadImage.ts'
+import { textsOf } from './textFit.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { INSET_PX, limitVersions, WHOLE_PX } from './smallVersions.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
@@ -48,6 +50,8 @@ export class CoverShelf {
   private readonly entries = new Map<string, Entry>()
   private readonly queue = new Set<Entry>()
   private readonly painted: Entry[] = []
+  /** The drawn titles without the letters that came later, in the order of `renewTitles`. */
+  private readonly oldTitles = new Set<Entry>()
   private readonly face: FrontFace
   /** The number of the pictures beside each other in the texture. */
   private readonly columns: number
@@ -364,11 +368,23 @@ export class CoverShelf {
     }
   }
 
-  /** The drawn titles get the letters that are there now. */
-  lettersChanged() {
-    const titles = [...this.entries.values()].filter(({ title, state }) => title !== null && state === 'ready')
-    titles.forEach((entry, index) => {
-      this.paintEntry(entry, index === titles.length - 1)
+  /** The drawn titles with these letters get them in `renewTitles`, the ones near the view first. */
+  lettersChanged(hasNew: HasNewLetter) {
+    const titles = [...this.entries.values()].filter(({ title, state }) => title !== null && state === 'ready' && hasNew(...textsOf(title)))
+    for (const entry of titles.sort((one, other) => other.usedAt - one.usedAt)) this.oldTitles.add(entry)
+  }
+
+  get hasOldTitles(): boolean {
+    return this.oldTitles.size > 0
+  }
+
+  /** Draws some titles again with the letters that are there now. */
+  renewTitles(limit = 4) {
+    const next = [...this.oldTitles].slice(0, limit)
+    for (const entry of next) this.oldTitles.delete(entry)
+    const left = next.filter((entry) => this.entries.get(entry.key) === entry)
+    left.forEach((entry, index) => {
+      this.paintEntry(entry, index === left.length - 1)
     })
   }
 
@@ -395,6 +411,8 @@ export class CoverShelf {
     this.target.texture.generateMipmaps = hasMipmaps
     this.renderer.copyTextureToTexture(source, this.target.texture, region, this.place)
     this.target.texture.generateMipmaps = true
+    // Its item shows the old picture already.
+    if (entry.state === 'ready') countDrawing(this.target.texture)
     entry.state = 'ready'
   }
 

@@ -86,7 +86,7 @@ export class CrateObject implements Body {
   private words = t('crate.tag')
   private shownWords = this.words
   /** The texts in the picture of the tag. */
-  private texts: readonly string[] = []
+  texts: readonly string[] = []
   private density = 1
   readonly trap: Trapdoor
   private readonly boards: Mesh[]

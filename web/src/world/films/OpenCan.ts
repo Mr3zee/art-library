@@ -2,6 +2,7 @@ import type { BookView } from 'art-library-client'
 import { Color, Group, Vector3, type Mesh } from 'three'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { tokens } from '../../design/design.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { playSound } from '../../sound/player.ts'
 import { createTail } from '../books/caseGeometry.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
@@ -419,10 +420,11 @@ export class OpenCan implements OpenItem {
     if (hand.canvas) print?.paint(item, hand.canvas)
   }
 
-  lettersChanged() {
+  lettersChanged(hasNew: HasNewLetter) {
     const { item, hand, print } = this
-    hand.lettersChanged()
-    if (item && hand.canvas) print?.paint(item, hand.canvas)
+    const hasOther = hand.lettersChanged(hasNew)
+    // The film shows the picture of the lid, and only words of the app beside it.
+    if (item && hand.canvas && (hasOther || hasNew())) print?.paint(item, hand.canvas)
   }
 
   private clear() {

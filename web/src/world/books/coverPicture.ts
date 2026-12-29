@@ -1,7 +1,9 @@
 import type { BookView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three'
 import { drawCover } from './CoverShelf.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { drawTitle } from './drawTitle.ts'
+import { textsOf } from './textFit.ts'
 
 /** The picture on the front of the book in the hand: its image, or a frame with the title and the author. */
 export class CoverPicture {
@@ -32,9 +34,10 @@ export class CoverPicture {
     drawTitle(context, this.book, this.canvas.width, this.canvas.height)
   }
 
-  lettersChanged() {
-    if (this.image) this.paint(this.image)
-    else this.paintTitle()
+  /** Only a drawn title has letters. */
+  lettersChanged(hasNew: HasNewLetter) {
+    if (this.image || !hasNew(...textsOf(this.book))) return
+    this.paintTitle()
     this.texture.needsUpdate = true
   }
 

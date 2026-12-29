@@ -92,11 +92,12 @@ export function createReel(radius: number): BufferGeometry {
   const steel = new SolidBuilder()
   const [hub, groove, hole] = [REEL.hub * radius - 1.2, 0.195 * radius, REEL.hole * radius]
   const [web, low] = [-PRESSED - 0.02, -0.34]
-  steel.add(createPlate(radius), at(0, 0, 0.25 - FLANGE_MM))
+  const plate = createPlate(radius)
+  steel.add(plate.clone(), at(0, 0, 0.25 - FLANGE_MM))
   // A narrow turned ring covers the place where the lines of the spokes meet.
   steel.add(turnedPart([[REEL.hub * radius + 0.3, web - 0.2], [REEL.hub * radius + 0.2, web + 0.04], [hub - 0.1, web + 0.04]]), facing(0, 0, 0))
   const rear = -REEL_DEPTH
-  steel.add(createPlate(radius), at(0, 0, rear + 0.25))
+  steel.add(plate, at(0, 0, rear + 0.25))
   steel.add(turnedPart(rearRim(radius)), facing(0, 0, 0))
   steel.add(turnedPart(frontRim(radius)), facing(0, 0, 0))
   // The screws are in a shallow turned ring.

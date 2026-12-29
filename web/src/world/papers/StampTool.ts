@@ -1,5 +1,6 @@
 import { Group, Mesh, PlaneGeometry, type ShaderMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { createShadeMaterial } from '../materials/softMaterials.ts'
@@ -131,8 +132,8 @@ export class StampTool {
     this.wheel?.print()
   }
 
-  lettersChanged() {
-    this.wheel?.lettersChanged()
+  lettersChanged(hasNew: HasNewLetter) {
+    this.wheel?.lettersChanged(hasNew)
   }
 
   /** The stamp lies beside its pad while the reader writes a line. @param rest the middle of their place, or `null` without a pad */

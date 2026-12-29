@@ -22,6 +22,8 @@ export const compareFrames = (page: Page, every = 1, hasLateShadows = false) =>
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
+      // The next room goes to the graphics card, and the canvas keeps the picture of the old one until the way starts. So this is no frame.
+      if (Reflect.get(engine, 'isSending')) return
       if (++log.frames % every !== 0 || (hasLateShadows && engine.picture.keepsShadows)) return
       log.checked++
       const { count, most, place } = engine.comparePicture()

@@ -1,5 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three'
+import { textsOf } from '../books/textFit.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { POSTER } from './canForm.ts'
 
 /** A rectangle of a picture. All numbers are shares of the picture, and `top` counts from its upper edge. */
@@ -136,8 +138,11 @@ export class PosterPicture {
     this.texture.needsUpdate = true
   }
 
-  lettersChanged() {
-    if (!this.image) this.paintLabel()
+  /** @returns `false` when it shows an image, or when no word of the label has one of these letters */
+  lettersChanged(hasNew: HasNewLetter): boolean {
+    if (this.image || !hasNew(...textsOf(this.item))) return false
+    this.paintLabel()
+    return true
   }
 
   dispose() {

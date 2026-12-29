@@ -86,6 +86,10 @@ export class PinnedNote implements Body {
     return this.text !== null
   }
 
+  get texts(): readonly string[] {
+    return this.sheet?.texts ?? []
+  }
+
   print(density: number) {
     this.density = density
     if (this.words) this.write(this.words)

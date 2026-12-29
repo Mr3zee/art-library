@@ -4,6 +4,7 @@ import { PCFShadowMap } from 'three'
 import { onLetters, tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
+import { allLetters, oneOf } from './hasNewLetter.ts'
 import { EYE_TONE_MAPPING } from './materials/eye.ts'
 import type { Room, Shape } from './room.ts'
 import type { RoomDescription } from './rooms/RoomDescription.ts'
@@ -70,7 +71,7 @@ function EngineOwner({ description, shape, isSlow, onEngine, onLost }: EngineOwn
     const engine = new Engine(renderer, latest.current, shape, isSlow)
     exposeForTests(engine)
     onEngine(engine)
-    const stopLetters = onLetters(() => { engine.fontsChanged() })
+    const stopLetters = onLetters((letters) => { engine.lettersChanged(letters === null ? allLetters : oneOf(letters)) })
     return () => {
       stopLetters()
       onEngine(null)

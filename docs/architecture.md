@@ -1734,6 +1734,9 @@ Frames:
     - A known limit: the system gives the letters that our fonts don't have, for example emoji and the letters of Chinese, Japanese, Hebrew, and Arabic. The
       systems have different fonts, so these titles can break in other places. In a test library, that was the case for 78 of 641 books, 144 of 607 cans, and 6 of 28 cases.
     - The words that the browser sets on a page keep their real size: the layout of the address book and `inkPainter.ts` must count as the page does.
+  - A font file can come after the room drew a text. Then only a picture whose own text has one of the new letters is drawn again. A thing with words of the
+    reader names them in `texts` (see `Body`). A thing without `texts` has only words of the app, and it is drawn again only when the first files of all fonts
+    come late. The spines come first, then four drawn titles in a frame, and then one thing in a frame.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its

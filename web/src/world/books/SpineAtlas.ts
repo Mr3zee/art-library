@@ -310,9 +310,9 @@ export class SpineAtlas {
     return [...this.slots.values()].map(({ book }) => book)
   }
 
-  /** The fonts changed, so all texts are out of date. */
-  repaint() {
-    const slots = [...this.slots.values()]
+  /** Letters came, so some texts are out of date. They stay on their books until the new ones are painted. */
+  repaint(isOutOfDate: (book: BookView) => boolean = () => true) {
+    const slots = [...this.slots.values()].filter(({ book }) => isOutOfDate(book))
     for (const slot of slots) slot.sent = 0
     for (const slot of [...slots.filter((each) => each.isUrgent), ...slots.filter((each) => !each.isUrgent)]) this.queue.add(slot)
   }

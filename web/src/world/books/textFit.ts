@@ -1,4 +1,8 @@
+import type { BookView } from 'art-library-client'
 import { graphemes } from '../../texts/Formats.ts'
+
+/** The words of the reader on the outside of an item. */
+export const textsOf = ({ title, authors }: Pick<BookView, 'title' | 'authors'>): readonly string[] => [title, ...authors]
 
 /** The direction of a text is the direction of its first letter with a direction. */
 export function directionOf(text: string): 'ltr' | 'rtl' {

@@ -12,6 +12,7 @@ import {
   type Material,
 } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { playSound } from '../../sound/player.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
@@ -722,8 +723,8 @@ export class PulledBook {
   }
 
   /** The letters of some texts came after their pictures. */
-  lettersChanged() {
-    this.picture?.lettersChanged()
+  lettersChanged(hasNew: HasNewLetter) {
+    this.picture?.lettersChanged(hasNew)
   }
 
   private clear() {

@@ -5,7 +5,7 @@ import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { passHour } from './passHour.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
-import { expectInBudget, type KNOWN, RAISE } from './knownExcess.ts'
+import { expectInBudget, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, objectOf, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
@@ -67,7 +67,7 @@ interface MotionLimits {
   /** The motion ends at the front desk. The budget of the textures is for the room at rest, and the desk has a few pictures of its own. */
   isAtDesk?: boolean
   /** The entry of `KNOWN` with the motions that are over a budget today. */
-  test?: keyof typeof KNOWN
+  test?: string
 }
 
 /**

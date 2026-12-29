@@ -332,6 +332,10 @@ export class SignalBox {
     return [this.plate.map, this.sheet?.texture, this.glass.map].filter((picture) => picture != null)
   }
 
+  get texts(): readonly string[] {
+    return this.sheet?.texts ?? []
+  }
+
   /** @param density pixels for one millimeter */
   print(density: number) {
     dropPicture(this.plate)

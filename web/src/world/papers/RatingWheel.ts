@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGe
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lettersSoFar, tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { inkOfText, writeLabel } from '../letters.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -102,8 +103,8 @@ export class RatingWheel {
     this.texture.needsUpdate = true
   }
 
-  lettersChanged() {
-    if (this.printed !== null) this.print()
+  lettersChanged(hasNew: HasNewLetter) {
+    if (this.printed !== null && hasNew(...FACES)) this.print()
   }
 
   dispose() {

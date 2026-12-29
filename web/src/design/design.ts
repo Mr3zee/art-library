@@ -27,7 +27,7 @@ const FONT_TIMEOUT_MS = 2500
 /** Each font has the same weight in the pictures of the texts. */
 const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
 
-const listeners = new Set<() => void>()
+const listeners = new Set<(letters: string | null) => void>()
 let arrivals = 0
 
 /** Another number after each [loadLetters]. A picture of a text that has the same number has the same letters. */
@@ -37,18 +37,19 @@ export const lettersSoFar = () => arrivals
  * Runs `listener` each time the files of a [loadLetters] are there. WebKit has no `loadingdone` event for the fonts of a style sheet, so the app
  * tells it itself.
  *
+ * @param listener gets these letters, or `null` for the first files of all fonts
  * @returns ends it
  */
-export function onLetters(listener: () => void): () => void {
+export function onLetters(listener: (letters: string | null) => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
-/** Loads the files of all fonts for these letters. The promise never fails. @param more other files that the texts wait for */
-export async function loadLetters(letters: string, ...more: Promise<unknown>[]): Promise<void> {
-  await Promise.allSettled([...more, ...faces().map((face) => document.fonts.load(face, letters))])
+/** Loads the files of all fonts for these letters. The promise never fails. @param letters `null` for the first files @param more other files that the texts wait for */
+export async function loadLetters(letters: string | null, ...more: Promise<unknown>[]): Promise<void> {
+  await Promise.allSettled([...more, ...faces().map((face) => document.fonts.load(face, letters ?? SAMPLE_TEXT))])
   arrivals++
-  for (const listener of listeners) listener()
+  for (const listener of listeners) listener(letters)
 }
 
 /**
@@ -58,5 +59,5 @@ export async function loadLetters(letters: string, ...more: Promise<unknown>[]):
  * @param more other files that the texts wait for
  */
 export async function loadFonts(...more: Promise<unknown>[]): Promise<void> {
-  await Promise.race([loadLetters(SAMPLE_TEXT, ...more), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
+  await Promise.race([loadLetters(null, ...more), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }

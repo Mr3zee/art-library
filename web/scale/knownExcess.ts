@@ -27,11 +27,7 @@ export function expectInBudget(what: string, found: ReadonlyMap<string, number>,
  * The motions that are over a budget of a frame today, by the test that finds them. Each value is the highest one of Firefox and WebKit, and about 20 kB more: a small
  * change of another thing can come in the same frame.
  */
-export const KNOWN = {
-  drawers: {
-    'it turns back, and it is one of a film': { textureBytes: { debt: 'D-FIRSTCAN-6', most: 11_500_000 } },
-  },
-} satisfies Record<string, Record<string, Excesses>>
+const KNOWN: Readonly<Partial<Record<string, Partial<Record<string, Excesses>>>>> = {}
 
 /** @returns the known excesses of a motion */
-export const knownOf = (test: keyof typeof KNOWN, motion: string): Excesses => (KNOWN[test] as Partial<Record<string, Excesses>>)[motion] ?? {}
+export const knownOf = (test: string, motion: string): Excesses => KNOWN[test]?.[motion] ?? {}

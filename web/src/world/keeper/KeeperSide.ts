@@ -297,6 +297,10 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.sending.startAgain()
   }
 
+  get texts(): readonly string[] {
+    return [...(this.papers?.texts ?? []), ...this.card.texts, ...this.box.texts]
+  }
+
   print(density: number) {
     this.key.tag.print(density)
     this.papers?.texture.dispose()

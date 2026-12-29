@@ -1,11 +1,13 @@
 import type { BookView } from 'art-library-client'
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { HasNewLetter } from '../hasNewLetter.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import type { ItemField } from '../books/ItemField.ts'
 import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
+import { textsOf } from '../books/textFit.ts'
 import { smooth, type Pose } from '../books/pose.ts'
 import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
@@ -1084,16 +1086,17 @@ export class OpenCase implements OpenItem {
     this.showPart()
   }
 
-  /** The case, its labels, its cans, and the strip get the letters that are there now. */
-  lettersChanged() {
+  /** The case, its labels, its cans, and the strip get the letters that are there now, if their words have one of them. */
+  lettersChanged(hasNew: HasNewLetter) {
     const { item, shown } = this
     if (!item) return
+    this.hand.lettersChanged(hasNew)
+    if (!hasNew(...textsOf(item), JSON.stringify(shown?.print ?? ''))) return
     this.print?.dispose()
     this.print = null
     this.writeCase(item)
     if (this.cases.length > 1) this.writeOther(item)
     if (!shown) return
-    this.hand.lettersChanged()
     this.cans.paint(item, this.inActive(shown.cans))
     this.paintStrip()
   }

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { RoomBudgets } from '../src/world/rooms/RoomDescription.ts'
-import { expectInBudget, type KNOWN, knownOf } from './knownExcess.ts'
+import { expectInBudget, knownOf } from './knownExcess.ts'
 import { FRAME_BUDGETS, type FrameRecord } from './recorder.ts'
 
 /** Each room has its own values for these numbers, see `RoomBudgets`. */
@@ -24,7 +24,7 @@ export const mostOf = (frames: readonly FrameRecord[]) => Object.fromEntries(KEY
  *
  * @param test the entry of `KNOWN` with the motions that are over a budget today
  */
-export function expectFramesInBudgets(name: string, frames: readonly FrameRecord[], budgets: RoomBudgets, test?: keyof typeof KNOWN) {
+export function expectFramesInBudgets(name: string, frames: readonly FrameRecord[], budgets: RoomBudgets, test?: string) {
   // The preparation of a motion can be larger than all of its frames. With one number for both, a known excess of it would hide a frame that moves.
   const phases = [
     { phase: name, most: mostOf(frames), limits: limitsOf(budgets) },

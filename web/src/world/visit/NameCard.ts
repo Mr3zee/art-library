@@ -30,11 +30,13 @@ export class NameCard implements RoomExtra {
   private readonly paper: Mesh
   private texture: CanvasTexture | null = null
   private density = 0
+  private readonly words: readonly string[]
   private status: string | null = null
 
   /** @param isLoading the card has a line for the number of the loaded books */
   constructor(engine: Engine, name: string, address: string, isLoading: boolean) {
     this.engine = engine
+    this.words = [name, address]
     this.plan = planTent(name, address, isLoading, (text) => widthOfText(TYPED, text))
     const { room, materials } = engine
     const { width, height } = this.plan
@@ -51,6 +53,10 @@ export class NameCard implements RoomExtra {
     this.status = status
     if (this.density > 0) this.print(this.density)
     this.engine.motor.redraw()
+  }
+
+  get texts(): readonly string[] {
+    return [...this.words, this.status ?? '']
   }
 
   print(density: number) {

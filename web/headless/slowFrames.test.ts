@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { HeadlessRoom } from './HeadlessRoom.ts'
 
 const { createFilmRoom, createHeadlessRoom } = await import('./HeadlessRoom.ts')
+const { allLetters } = await import('../src/world/hasNewLetter.ts')
 const { isWhole } = await import('../src/world/objects/wheelPlan.ts')
 
 /** The times of a frame on slow computers, in seconds. The motor splits each of them into steps. */
@@ -65,7 +66,7 @@ for (const [id, create] of Object.entries(ROOMS)) for (const frame of SLOW_FRAME
       return paint(seconds)
     }
     // All texts are missing, as after a far travel.
-    engine.fontsChanged()
+    engine.lettersChanged(allLetters)
     await draw(room, frame, () => undefined)
     assert.ok(times.size > 1, 'No frame draws a text.')
     assert.equal(Math.max(...times.values()), 1)
