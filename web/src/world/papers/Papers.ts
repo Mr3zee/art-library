@@ -63,7 +63,7 @@ export interface PaperSpec {
     /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
     drift: () => { x: number; y: number }
   }
-  /** Nothing is in the way at the home of the paper. Until then, the paper waits there. */
+  /** Nothing is in the way at the home of the paper. Until then, the paper isn't in the room. */
   canCome?: () => boolean
   /** How far the paper is on its way across the window and in the depth, for a home between the furniture. Without it, both go together. */
   route?: (value: number) => { across: number; deep: number }
@@ -306,8 +306,9 @@ export class Paper {
 
   open() {
     this.onGone = null
-    this.setPace()
     this.way.aim(1)
+    this.place()
+    this.setPace()
     this.stage.motor.start(this.step)
   }
 
@@ -360,7 +361,7 @@ export class Paper {
   }
 
   private readonly step = (seconds: number): boolean => {
-    if (this.isWaiting || (this.way.target === 1 && this.way.value === 0 && (this.spec.stands?.canRise() === false || this.spec.canCome?.() === false))) {
+    if (this.isWaiting || (this.way.target === 1 && this.way.value === 0 && (this.spec.stands?.canRise() === false || this.isExpected))) {
       this.place()
       return true
     }
@@ -429,6 +430,11 @@ export class Paper {
     return this.way.value === 0 && this.way.velocity === 0
   }
 
+  /** Something moves at its home, so the paper comes later, see `PaperSpec.canCome`. */
+  private get isExpected(): boolean {
+    return this.way.target === 1 && this.way.value === 0 && this.spec.canCome?.() === false
+  }
+
   /** The card must stay where it is until the books are past it. */
   get isWaiting(): boolean {
     return this.isLow && !this.way.isAtRest && this.way.velocity === 0 && this.way.value === 1 - this.way.target && !this.row.canTravel()
@@ -464,7 +470,10 @@ export class Paper {
     const start = home()
     const { value } = this.way
     const { peek, behind } = start
-    this.isFromBehind = behind !== undefined
+    const isExpected = this.isExpected
+    this.group.visible = !isExpected
+    element.style.visibility = isExpected ? 'hidden' : ''
+    this.isFromBehind = behind !== undefined && !isExpected
     this.isOverCrate = start.over !== undefined && value < 1
     const isSliding = peek !== undefined && value < SLID
     const { across, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : peek === undefined ? value : isSliding ? 0 : value >= 1 ? value : smooth(SLID, 1, value), deep: null }

@@ -29,6 +29,8 @@ export interface Drawn {
   under: { y: number; z: number }
   /** A board stands right behind the sheet, up to `over`. So the lower part can't swing back, and the sheet tilts only when all of it is above the board. */
   hasBack?: boolean
+  /** The sheet tilts while these parts of its height come over the things, see `TILTS`. */
+  tilts?: { from: number; to: number }
   /** The sheet goes to the right only in front of this depth. Before it, the reading wheel stands beside its way. */
   free: number
   /** The eye of the reader. */
@@ -50,14 +52,14 @@ const UPRIGHT = 0.7
  *
  * @param value the part of the way, from 0 behind the things to 1 in front of the reader
  */
-export function drawnOut({ height, from, to, over, under, free, eye, hasBack = false }: Drawn, value: number): SheetPose {
+export function drawnOut({ height, from, to, over, under, free, eye, hasBack = false, tilts = TILTS }: Drawn, value: number): SheetPose {
   if (value >= 1) return { ...to, tilt: 0 }
   const most = Math.min(MOST_TILT, Math.atan2(under.z - from.z, Math.max(0.001, under.y - over)))
   /** The length of the sheet above the line: below 0, all of it is behind the things. */
   const first = from.y + height / 2 - over
   const last = height + (under.z - from.z) / Math.sin(most)
   const slide = (length: number): SheetPose => {
-    const tilt = most * (hasBack ? smooth(height, last, length) : smooth(TILTS.from * height, TILTS.to * height, length))
+    const tilt = most * (hasBack ? smooth(height, last, length) : smooth(tilts.from * height, tilts.to * height, length))
     const middle = length - height / 2
     return { x: from.x, y: over + middle * Math.cos(tilt), z: from.z + middle * Math.sin(tilt), tilt }
   }

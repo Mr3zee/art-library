@@ -43,6 +43,11 @@ export function stripDepth({ height, scale }: Framing): number {
 const AIR_MM = 1.5
 /** It is at least so far in front of the back of the crate. The case of a series leaves 1 mm there. */
 const LEAST_AIR_MM = 0.4
+/**
+ * In an empty crate, the strip stands so far in front of the back, and it tilts later than behind books. So its lower part swings back above the back
+ * board. More to the front, it stands on the bottom.
+ */
+const EMPTY = { air: 4, tilts: { from: 0.75, to: 1.15 } }
 /** The strip ends at this height above the floor. The upper board of the crate hides the edge from each place of the camera. */
 const END_MM = 58
 /** The strip has so much air above the books and below the lever. */
@@ -61,7 +66,8 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, n
   const { room, field } = engine
   const { box, z: front } = crateFront(room)
   const { middle, back } = field.behindCrated(itemId)
-  const z = Math.max(CRATE.back + CRATE.board + LEAST_AIR_MM, back - AIR_MM)
+  const board = CRATE.back + CRATE.board
+  const z = back === null ? board + EMPTY.air : Math.max(board + LEAST_AIR_MM, back - AIR_MM)
   const [here, there] = [z, nearZ].map((depth) => (engine.pointAt(1, 0, depth).x - engine.pointAt(0, 0, depth).x) / window.innerWidth) as [number, number]
   const scale = there / here
   const free = Math.max(0, SPACE_MM - rect.width * scale * here) / 2
@@ -79,6 +85,7 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, n
     // The trays of the wheel stand beside the crate, and far in front of it.
     free: VEIL_Z,
     eye: engine.rig.camera.position,
+    ...(back === null ? { tilts: EMPTY.tilts } : {}),
   }
   return {
     x: engine.project(x, box.top, z).x,

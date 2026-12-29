@@ -1028,11 +1028,11 @@ export class ItemField {
     return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
   }
 
-  /** The place for a paper behind the books of the crate: the middle of one book, or `null` when it isn't there, and the depth of the last back. */
-  behindCrated(itemId: string | null): { middle: number | null; back: number } {
+  /** The place for a paper behind the books of the crate: the middle of one book, or `null` when it isn't there, and the depth of the last back, or `null` for an empty crate. */
+  behindCrated(itemId: string | null): { middle: number | null; back: number | null } {
     const book = itemId === null ? undefined : this.actors.get(itemId)
     const backs = [...this.actors.values()].filter(({ isKept, mode, isGoingDown }) => (isKept && mode === 'crate') || isGoingDown).map(({ cratePose, width }) => cratePose.z - width)
-    return { middle: book?.isKept ? book.cratePose.x + book.size.thickness / 2 : null, back: Math.min(0, ...backs) }
+    return { middle: book?.isKept ? book.cratePose.x + book.size.thickness / 2 : null, back: backs.length > 0 ? Math.min(0, ...backs) : null }
   }
 
   /** The books near the view that don't wait for the lift. */
