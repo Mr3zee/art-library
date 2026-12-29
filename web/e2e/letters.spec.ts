@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, newReader, type Reader } from './api.ts'
-import { enter, ENGINE, expectOpen, object, press, test } from './story.ts'
+import { enter, ENGINE, expectOpen, isPlain, object, press, test } from './story.ts'
 
 /** Two readers of the same library ask for the friendship, and Robin the first asks first. */
 async function askTwice({ userName }: Reader) {
@@ -55,17 +55,20 @@ test('the television in the film room knows which letters another device opened'
   await enter(page)
   const television = object(page, 'friends')
   await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
-  await press(television)
-  const row = page.locator('.friends-set[data-open="true"] [data-card][aria-label^="Letter: "]')
-  await expect(row.first()).toHaveAccessibleName(/Robin the first/)
-  await press(row.first())
-  await expect.poll(() => openedLetters(device)).toHaveLength(1)
+  // The lists show no letter in the film room (D-CIBRANCHES-1), so only the name of the television tells about them there.
+  if (!isPlain) {
+    await press(television)
+    const row = page.locator('.friends-set[data-open="true"] [data-card][aria-label^="Letter: "]')
+    await expect(row.first()).toHaveAccessibleName(/Robin the first/)
+    await press(row.first())
+    await expect.poll(() => openedLetters(device)).toHaveLength(1)
 
-  await page.reload()
-  await expectOpen(page)
-  await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
-  await press(television)
-  await expect(row.first()).toHaveAccessibleName(/Robin the second/)
+    await page.reload()
+    await expectOpen(page)
+    await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
+    await press(television)
+    await expect(row.first()).toHaveAccessibleName(/Robin the second/)
+  }
 
   const { letters } = await device.send<{ letters: { id: string }[] }>('GET', 'friends')
   await device.send('POST', 'auth/opened-letters', { opened: letters.map(({ id }) => id) })

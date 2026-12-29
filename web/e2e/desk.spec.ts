@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, KEEPER, keeper, newReader, noteSecret } from './api.ts'
-import { announced, card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectQuestion, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, press, ringBell, test } from './story.ts'
+import { announced, card, cardNote, ENGINE, enter, expectAtDesk, expectOpen, expectQuestion, expectWelcome, FAILED_REQUESTS, handIn, item, line, object, openOther, press, ringBell, test } from './story.ts'
 
 test('the keeper writes an invite, and a new reader hands in a blank card with it', { tag: ENGINE }, async ({ page, browser, troubles, extraHTTPHeaders }) => {
   troubles.allowed = FAILED_REQUESTS
@@ -14,7 +14,7 @@ test('the keeper writes an invite, and a new reader hands in a blank card with i
   await card(page).getByRole('button', { name: 'Write an invite for one new reader' }).click()
   const code = await card(page).locator('.card-code').innerText()
 
-  const other = await (await browser.newContext({ ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}) })).newPage()
+  const other = await openOther(browser, extraHTTPHeaders)
   await other.goto('/')
   await expectOpen(other)
   const reader = newReader()
@@ -74,7 +74,7 @@ test('the keeper writes a link for a new password in the ledger, and the reader 
   troubles.allowed = FAILED_REQUESTS
   await api.library()
   await keeper()
-  const desk = await (await browser.newContext({ ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}) })).newPage()
+  const desk = await openOther(browser, extraHTTPHeaders)
   const link = await linkFromLedger(desk, reader.userName)
   await desk.context().close()
   const { pathname, hash } = new URL(link)
@@ -104,7 +104,7 @@ test('a reader without a room comes with a password link, and the question for t
   const api = await Api.create()
   await api.send('POST', 'auth/register', { ...reader, inviteCode: await invite() })
   await api.context.dispose()
-  const desk = await (await browser.newContext({ ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}) })).newPage()
+  const desk = await openOther(browser, extraHTTPHeaders)
   const { pathname, hash } = new URL(await linkFromLedger(desk, reader.userName))
   await desk.context().close()
   await page.goto(`${pathname}${hash}`)

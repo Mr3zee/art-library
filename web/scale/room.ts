@@ -2,7 +2,7 @@ import { expect, test as current, type Locator, type Page } from '@playwright/te
 import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
 import { within } from '../scripts/limits.ts'
 import type { RoomProbe } from '../src/world/testHook.ts'
-import { clockOf } from './silent.ts'
+import { clockOf, removeWebGl } from './silent.ts'
 
 declare global {
   interface Window {
@@ -114,12 +114,7 @@ export const holdObjects = (page: Page, ...names: (keyof RoomProbe['engine']['de
 
 /** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */
 export async function openWithoutScene(page: Page, address = '/') {
-  await page.addInitScript(() => {
-    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
-    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
-      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
-    })
-  })
+  await removeWebGl(page)
   await page.goto(address)
   await expect(page.locator('.world:not([inert])')).toBeVisible({ timeout: START_LIMIT })
 }

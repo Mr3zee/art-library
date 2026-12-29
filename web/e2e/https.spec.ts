@@ -33,7 +33,9 @@ test('behind a proxy with TLS, the cookie is only for HTTPS, and the library wor
   await expect(item(page, 'Matilda')).toBeAttached()
 })
 
-test('on the server itself, the address without TLS also keeps a session', async ({ page }) => {
+test('on the server itself, the address without TLS also keeps a session', async ({ page, browserName }) => {
+  // The cookie is `Secure` here. WebKit on Linux never sends such a cookie to `http://localhost`, and WebKit on macOS does.
+  test.skip(browserName === 'webkit' && process.platform === 'linux', 'WebKit on Linux keeps no Secure cookie for http://localhost.')
   const reader = newReader()
   const { Api } = await import('./api.ts')
   await (await Api.create()).register(reader, await invite())

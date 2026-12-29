@@ -94,7 +94,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   - `scale/ciTimes.json` has the time of each test on a runner of usual speed. A new test without a time counts as the average of its file, so
     new tests go to all parts.
   - `pnpm test:names` says how long a part needs. It fails when the longest part doesn't fit into the time limit of the job on the slowest
-    runner. Then add parts: to `matrix.part` and to `--shard` in `.github/workflows/ci.yml`. GitHub runs at most 20 jobs at the same time, and the
+    runner. Then add parts: to `matrix.part` and to `--shard` in `.github/workflows/ci.yml` and in `branch.yml`. GitHub runs at most 20 jobs at the same time, and the
     other jobs of a push need 6 of them.
   - `gh run view <run> --log > run.log` and `pnpm test:times run.log` add the times of a run. Do it when many tests have no time.
 - The runners are not equally fast. In 30 jobs of four runs, the slowest one needed 1.65 times as long as a usual one for the same tests, and
@@ -164,10 +164,12 @@ page, and the failures of the network.
 | `tools/e2e.sh --smoke` | Only the shortest story: sign in, add a book, open it, rate it, reload |
 | `tools/e2e.sh --keep` | Keeps the instance. Then `E2E_URL=<address> pnpm test:e2e books` runs one spec again. After a change of the app, start a new instance: the image has the built app. |
 | `tools/e2e.sh --services` | One container for each service, as on a server |
+| `tools/e2e.sh --plain` | The browsers have no WebGL, so the stories use the lists in place of the room. The runners of GitHub have no graphics card and need it. |
 
 - The instance can't reach the internet. `deploy/e2e/sources.mjs` stands in for Open Library, also for its covers.
 - All stories run in Firefox. A story with the tag `ENGINE` depends on the browser, for example on its cookies or uploads, so it also runs in WebKit
-  and Chromium. After the stories, `https.spec.ts` checks the same instance behind Caddy with TLS.
+  and Chromium. After the stories, `https.spec.ts` checks the same instance behind Caddy with TLS. On Linux, WebKit skips its story about
+  `http://localhost`, because it keeps no `Secure` cookie for that address.
 - The built app has no `window.room`. A story uses the room with the keyboard and the names of a screen reader, and then it asks the API what the
   server has.
 - Each story has a new reader, so the stories don't depend on each other. The helpers are in `e2e/story.ts` and `e2e/api.ts`.

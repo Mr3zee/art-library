@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Api, invite, newReader, type Reader } from './api.ts'
-import { announced, card, ENGINE, expectAtDesk, expectOpen, expectQuestion, handIn, line, object, press, ringBell, test } from './story.ts'
+import { announced, card, ENGINE, expectAtDesk, expectOpen, expectQuestion, handIn, isPlain, line, object, press, ringBell, test } from './story.ts'
 
 /** The rooms of the reader on the server, in their order. */
 const roomsOf = async (reader: Reader) => (await (await Api.signedIn(reader)).send<{ opened: string[] }>('GET', 'library/wings')).opened
@@ -61,5 +61,7 @@ test('a new reader signs out during the question, and the question comes again a
   await press(object(page, 'rooms-books'))
   await expect(announced(page)).toHaveText('You are in the room Books.')
   expect(await roomsOf(reader)).toEqual(['BOOKS'])
-  await expect(card(page)).toHaveAttribute('inert')
+  // The lists take the card away, and in the room it lies on the desk.
+  if (isPlain) await expect(card(page)).toHaveCount(0)
+  else await expect(card(page)).toHaveAttribute('inert')
 })

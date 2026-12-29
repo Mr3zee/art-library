@@ -1,9 +1,15 @@
-import { expect, type Locator, type Page } from '@playwright/test'
-import { test as base } from '../scale/silent.ts'
+import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test'
+import { removeWebGl, test as base } from '../scale/silent.ts'
 import { Api, invite, newAddress, newReader, noteSecret, type Reader } from './api.ts'
 
 /** The story depends on the browser engine, so it also runs in WebKit and Chromium. */
 export const ENGINE = '@engine'
+
+/**
+ * The pages have no WebGL, so they show the lists in place of the room, see `tools/e2e.sh --plain`. A computer without a graphics card needs up to a
+ * minute to open the room, and the waits of the stories are for a computer with one.
+ */
+export const isPlain = process.env['E2E_PLAIN'] === '1'
 
 declare global {
   interface Window {
@@ -28,6 +34,10 @@ interface Fixtures {
 
 /** All stories: the page breaks no rule of the policy, throws no error, and asks nobody else. */
 export const test = base.extend<Fixtures>({
+  context: async ({ context }, provide) => {
+    if (isPlain) await removeWebGl(context)
+    await provide(context)
+  },
   // Playwright needs a pattern here.
   // eslint-disable-next-line no-empty-pattern
   extraHTTPHeaders: async ({}, provide) => {
@@ -87,6 +97,13 @@ export async function enter(page: Page) {
   await expectOpen(page)
 }
 
+/** A page in another browser, which shares nothing with the first one. */
+export async function openOther(browser: Browser, extraHTTPHeaders: BrowserContextOptions['extraHTTPHeaders']): Promise<Page> {
+  const context = await browser.newContext(extraHTTPHeaders ? { extraHTTPHeaders } : {})
+  if (isPlain) await removeWebGl(context)
+  return context.newPage()
+}
+
 /** What a screen reader hears. */
 export const announced = (page: Page) => page.locator('[aria-live]').first()
 export const slip = (page: Page) => page.locator('.slip')
@@ -142,6 +159,12 @@ export const word = (page: Page, name: string) => catalogCard(page).getByRole('b
 export const ON_CART = 'On the wishlist wheel'
 export const ON_SHELF = 'On a shelf, unread'
 export async function openDrawer(page: Page) {
+  if (isPlain) {
+    // The lists have one button for all drawers. The pen goes to the first line in the next frame.
+    await press(object(page, 'drawer-0'))
+    await expect(catalogCard(page).getByLabel('ISBN, title, or author')).toBeFocused()
+    return
+  }
   await press(object(page, 'drawer-2'))
   await expect(catalogCard(page)).toHaveAttribute('data-still', 'true')
 }
