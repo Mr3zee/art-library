@@ -28,6 +28,7 @@ import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.github.mr3zee.artlibrary.sync.v1.ImportedRead as ProtoImportedRead
 import io.github.mr3zee.artlibrary.sync.v1.ListRunsRequest
 import io.github.mr3zee.artlibrary.sync.v1.OriginalValues as ProtoOriginalValues
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesRequest
 import io.github.mr3zee.artlibrary.sync.v1.RunEntry
 import io.github.mr3zee.artlibrary.sync.v1.RunResult as ProtoRunResult
 import io.github.mr3zee.artlibrary.sync.v1.SourceKind as ProtoSourceKind
@@ -90,6 +91,8 @@ class ImportServiceTest {
         }).toList().map { it.part }
         return assertIs<GetRunResponse.Part.Run>(parts.first()).value to parts.drop(1).map { assertIs<GetRunResponse.Part.Entry>(it).value }
     }
+
+    private suspend fun entries(account: Uuid) = service.readEntries(ReadEntriesRequest { accountId = account.toString() }).toList()
 
     private suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit) {
         assertEquals(code, assertFailsWith<GrpcStatusException> { call() }.status.statusCode)
@@ -207,6 +210,7 @@ class ImportServiceTest {
         assertStatus(GrpcStatusCode.NOT_FOUND) { run(other, run.id) }
         assertEquals(emptyList(), runs(other))
         assertEquals(0, deliver(other).deliveryIds.size)
+        assertEquals(0 to run.new, entries(other).size to entries(owner).size)
 
         val withoutRoom = library.register("service-no-room", opensBooks = false)
         for (account in listOf(Uuid.random(), withoutRoom)) {
@@ -214,6 +218,7 @@ class ImportServiceTest {
             assertStatus(GrpcStatusCode.NOT_FOUND) { runs(account) }
             assertStatus(GrpcStatusCode.NOT_FOUND) { run(account, run.id) }
             assertStatus(GrpcStatusCode.NOT_FOUND) { deliver(account) }
+            assertStatus(GrpcStatusCode.NOT_FOUND) { entries(account) }
         }
         for (id in listOf("", "x", Uuid.random().toString())) assertStatus(GrpcStatusCode.NOT_FOUND) { run(owner, id) }
         assertStatus(GrpcStatusCode.NOT_FOUND) { service.listRuns(ListRunsRequest { accountId = "x" }) }

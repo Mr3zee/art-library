@@ -19,6 +19,7 @@ private val fileTypes: Map<String, SerialDescriptor> = mapOf(
     "manifest.json" to ArchiveManifest.serializer().descriptor,
     "account.json" to ArchiveAccount.serializer().descriptor,
     "rooms/*.json" to ArchiveRoom.serializer().descriptor,
+    IMPORTS_FILE to ArchiveImports.serializer().descriptor,
     "records-without-item.json" to ArchiveLooseRecords.serializer().descriptor,
 )
 

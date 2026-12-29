@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.gateway.export
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.export.ArchiveImportRun
+import io.github.mr3zee.artlibrary.api.export.ArchiveImportedBook
 import io.github.mr3zee.artlibrary.api.export.ArchiveKey
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
@@ -24,6 +26,9 @@ import io.github.mr3zee.artlibrary.gateway.library.records
 import io.github.mr3zee.artlibrary.gateway.records.toApi
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.sync.v1.ListRunsRequest
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesRequest
+import io.github.mr3zee.artlibrary.sync.v1.invoke
 
 /**
  * Everything that the services have about one account, for its export. Each call has [accountId], and no function takes another account.
@@ -53,6 +58,20 @@ internal class OwnerData(private val backends: Backends, private val accountId: 
         val ids = grpcCall { backends.catalog.listManualRecords(ListManualRecordsRequest { accountId = account }) }.recordIds - used
         // Each service ignores the IDs of the other one.
         return backends.catalog.editions(ids).sortedBy { it.id } to backends.records.records(ids).map { it.toApi() }.sortedBy { it.id }
+    }
+
+    /** The files that the owner imported from other book services. */
+    suspend fun importRuns(): List<ArchiveImportRun> {
+        val account = accountId
+        return grpcCall { backends.imports.listRuns(ListRunsRequest { accountId = account }) }.runs.map { it.toArchive() }
+    }
+
+    /** The books of [importRuns], also the ones that aren't in the room. */
+    suspend fun readImportedBooks(use: suspend (ArchiveImportedBook) -> Unit) {
+        val account = accountId
+        grpcStream(backends.imports.readEntries(ReadEntriesRequest { accountId = account })) { next ->
+            while (true) use((next() ?: break).entry.toArchive())
+        }
     }
 
     /** @param cover from [covers]. A cover that another account uploaded can't be one. */

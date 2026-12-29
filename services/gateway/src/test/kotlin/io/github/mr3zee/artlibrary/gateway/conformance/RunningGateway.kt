@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.rpc.registerService
 
@@ -34,6 +35,7 @@ internal class RunningGateway(
     records: RecordService = unused(),
     sharing: SharingService = unused(),
     exports: ExportLimits = ExportLimits(),
+    imports: ImportService = unused(),
 ) : AutoCloseable {
     private val services = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
@@ -45,11 +47,12 @@ internal class RunningGateway(
             registerService<SharingService> { sharing }
             registerService<VisitService> { visits }
             registerService<FriendsService> { friends }
+            registerService<ImportService> { imports }
         }
     }.start()
     private val gateway = "$LOOPBACK:${services.port}".let { address ->
         val config = GatewayConfig(
-            LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies,
+            LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies, syncAddress = address,
         )
         Gateway.start(config, telemetry, limits, exports)
     }

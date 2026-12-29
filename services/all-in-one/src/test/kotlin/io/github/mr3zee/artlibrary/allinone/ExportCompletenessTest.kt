@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Each column of the two databases with the data of a reader is in the export, or [leftOut] has the reason. A migration that adds a column makes this test
+ * Each column of the three databases with the data of a reader is in the export, or [leftOut] has the reason. A migration that adds a column makes this test
  * fail until somebody decides.
  */
 class ExportCompletenessTest {
@@ -50,6 +50,14 @@ class ExportCompletenessTest {
         "catalog.game_edition" to "record_id platform case_family own_name own_code",
         "catalog.game_part" to "record_id part_kind name",
         "catalog.cover" to "width height dominant_colors",
+        "sync.source" to "kind",
+        "sync.run" to "started_at ended_at result is_encoding_guess",
+        "sync.run_skipped_row" to "row_number problem",
+        "sync.entry" to "source_key state",
+        "sync.entry_facts" to "title authors publisher pages year original_year binding isbn13 place status status_group format opinion_rating_quarters " +
+            "opinion_review private_notes read_count marks original_isbn10 original_isbn13 original_stars original_date_read original_shelf",
+        "sync.entry_read" to "date rating_quarters review",
+        "sync.entry_shelf" to "name place_on_shelf",
     ).flatMap { (table, columns) -> columns.split(' ').map { "$table.$it" } }.toSet()
 
     /** A table or a column that isn't in the JSON files, and why. */
@@ -145,6 +153,32 @@ class ExportCompletenessTest {
         "catalog.game_edition.position" to "the order of the list has it",
         "catalog.game_part.position" to "the order of the list has it",
         "catalog.flyway_schema_history" to "the version of the database",
+        "sync.source.id" to "nothing else in the archive names a source",
+        "sync.source.account_id" to "all rows of the export have one owner",
+        "sync.run.id" to "nothing else in the archive names a run",
+        "sync.run.source_id" to "the run has the name of the source",
+        "sync.run.sequence" to "the order of the list has it",
+        "sync.run.file_hash" to "work of the service: it finds the same file again",
+        "sync.run_skipped_row.run_id" to "the list of the run has the row",
+        "sync.run_skipped_row.position" to "the order of the list has it",
+        "sync.run_entry" to "work of the service. The run has the numbers of new, changed, and equal books",
+        "sync.entry.id" to "nothing else in the archive names a book of an import",
+        "sync.entry.source_id" to "the book has the name of the source",
+        "sync.entry.sequence" to "the order of the list has it",
+        "sync.entry.load_key" to "work of the service",
+        "sync.entry.delivery_id" to "nothing else in the archive names a delivery",
+        "sync.entry.line_id" to "nothing else in the archive names a line",
+        "sync.entry_facts.entry_id" to "the book has the values",
+        "sync.entry_facts.is_new" to "the names facts and newFacts have it",
+        "sync.entry_read.entry_id" to "the book has the read in its list",
+        "sync.entry_read.is_new" to "the names facts and newFacts have it",
+        "sync.entry_read.position" to "the order of the list has it",
+        "sync.entry_read.source_key" to "the date of the source is in the original values",
+        "sync.entry_shelf.entry_id" to "the book has the shelf in its list",
+        "sync.entry_shelf.is_new" to "the names facts and newFacts have it",
+        "sync.entry_shelf.position" to "the order of the list has it",
+        "sync.deleted_account" to "other accounts",
+        "sync.flyway_schema_history" to "the version of the database",
         "library.flyway_schema_history" to "the version of the database",
     )
 
@@ -157,6 +191,12 @@ class ExportCompletenessTest {
             val owner = stack.client()
             owner.registerReader("ann")
             owner.fillAccount(stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png"))
+            val account = stack.storedValues().getValue("library.account.id").single()
+            ImportClient(stack, account).use { imports ->
+                imports.import(
+                    ImportClient.row("101", "Imported", MATILDA_ISBN, "A review", "A note"), ImportClient.openRow("102", "Not read", "An opinion"), ",No ID" + ",".repeat(19),
+                )
+            }
             val file = ByteArrayOutputStream()
             owner.export.export(ExportRequest(privateNotes = true)) { file.write(it) }
             file.toByteArray().unzip()

@@ -44,6 +44,7 @@ The library can make a copy of everything that you have in it. The copy is one Z
 | `rooms` | Your shelves, wishlist, crate, own statuses, old labels, and each book with its reads, ratings, reviews, private notes, and crossed-out lines, as JSON |
 | `csv` | Your books and your reads as tables for a spreadsheet, without the crossed-out lines and the old labels |
 | `covers` | The pictures that you glued to your cards |
+| `imports.json` | The books of the files that you imported from another book service, also the ones that you didn't put on a shelf |
 | `records-without-item.json` | Books that you wrote by hand and don't have any more |
 | `README.txt`, `schema.json`, `manifest.json` | The description of the files. `manifest.json` is the last file: without it, the copy isn't complete. |
 

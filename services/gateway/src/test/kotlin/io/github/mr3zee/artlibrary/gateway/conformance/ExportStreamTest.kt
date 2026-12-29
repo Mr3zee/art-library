@@ -55,6 +55,7 @@ class ExportStreamTest {
         val exports = ExportLimits(pause = Duration.ZERO, maxRunning = 1)
         RunningGateway(
             fakes.Catalog(picture = stream), fakes.Library(), FakeSessions(), TimeLimits(export = limit), sharing = fakes.Sharing(), exports = exports,
+            imports = fakes.Imports(),
         ).use { gateway ->
             HttpClient.newHttpClient().use { client ->
                 val request = HttpRequest.newBuilder(URI("${gateway.url}/api/v1/library/export"))
@@ -180,6 +181,7 @@ class ExportStreamTest {
         }
         RunningGateway(
             fakes.Catalog(picture = picture), fakes.Library(), FakeSessions(), sharing = fakes.Sharing(), exports = ExportLimits(pause = Duration.ZERO),
+            imports = fakes.Imports(),
         ).use { gateway ->
             val body = """{"privateNotes":true}"""
             val request = "POST /api/v1/library/export HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\n" +

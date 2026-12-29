@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway.export
 
+import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
@@ -24,6 +25,21 @@ import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.sync.v1.BookFacts
+import io.github.mr3zee.artlibrary.sync.v1.EntryState
+import io.github.mr3zee.artlibrary.sync.v1.ImportEntry
+import io.github.mr3zee.artlibrary.sync.v1.ImportRun
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
+import io.github.mr3zee.artlibrary.sync.v1.ListRunsRequest
+import io.github.mr3zee.artlibrary.sync.v1.ListRunsResponse
+import io.github.mr3zee.artlibrary.sync.v1.OriginalValues
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesRequest
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesResponse
+import io.github.mr3zee.artlibrary.sync.v1.RunResult
+import io.github.mr3zee.artlibrary.sync.v1.SourceKind
+import io.github.mr3zee.artlibrary.sync.v1.SuggestedPlace
+import io.github.mr3zee.artlibrary.sync.v1.invoke
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.io.bytestring.ByteString
@@ -51,6 +67,40 @@ internal class ExportFakes(private val asked: MutableList<String> = mutableListO
                     )
                 }
             }
+        }
+    }
+
+    /** One book, or no imports. */
+    inner class Imports(private val hasBook: Boolean = true) : ImportService by unused() {
+        override suspend fun listRuns(message: ListRunsRequest): ListRunsResponse {
+            asked += message.accountId
+            return ListRunsResponse {
+                runs = if (!hasBook) emptyList() else listOf(
+                    ImportRun {
+                        source = SourceKind.GOODREADS
+                        startedAt = Instant.fromEpochSeconds(0).toTimestamp()
+                        endedAt = Instant.fromEpochSeconds(1).toTimestamp()
+                        result = RunResult.COMPLETE
+                        new = 1
+                    },
+                )
+            }
+        }
+
+        override fun readEntries(message: ReadEntriesRequest): Flow<ReadEntriesResponse> = flow {
+            asked += message.accountId
+            val book = ImportEntry {
+                source = SourceKind.GOODREADS
+                sourceKey = "101"
+                state = EntryState.MATCHING
+                facts = BookFacts {
+                    title = "$CANARY import"
+                    place = SuggestedPlace.SHELF
+                    privateNotes = "$CANARY note"
+                    original = OriginalValues {}
+                }
+            }
+            emit(ReadEntriesResponse { entry = book })
         }
     }
 

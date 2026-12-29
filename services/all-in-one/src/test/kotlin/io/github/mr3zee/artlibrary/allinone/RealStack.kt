@@ -69,6 +69,7 @@ class RealStack(
     private val libraryDatabase = postgres.createDatabase("library")
     private val federationDatabase = postgres.createDatabase("federation")
     private val syncDatabase = postgres.createDatabase("sync")
+    private val databases = mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase, "sync" to syncDatabase)
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(
@@ -221,15 +222,15 @@ class RealStack(
 
     /** Returns all rows of all tables in the four databases. */
     fun storedData(): Map<String, List<String>> =
-        mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase, "sync" to syncDatabase)
+        databases
             .flatMap { (name, database) -> database.connect { it.readTables() }.map { (table, rows) -> "$name.$table" to rows } }
             .toMap()
 
     /**
-     * Returns the values of each column in the databases of the catalog and the library, as `library.item.format`. A column without a value is there
+     * Returns the values of each column in the databases of the catalog, the library, and the imports, as `library.item.format`. A column without a value is there
      * too. An array has its elements.
      */
-    fun storedValues(): Map<String, Set<String>> = mapOf("catalog" to catalogDatabase, "library" to libraryDatabase).flatMap { (name, database) ->
+    fun storedValues(): Map<String, Set<String>> = databases.filterKeys { it != "federation" }.flatMap { (name, database) ->
         database.connect { connection ->
             connection.readTables().keys.flatMap { table -> connection.readColumns(table).map { (column, values) -> "$name.$table.$column" to values } }
         }

@@ -35,7 +35,8 @@ val archiveJson = Json {
 
 /**
  * Makes the files of one export, for the server and for the demo. Call [account], then [room] for each room in its order, then [end]. The caller
- * writes the pictures, and the file [HISTORY_FILE] from [historyStart] and [history].
+ * writes the pictures, the file [HISTORY_FILE] from [historyStart] and [history], and the file [IMPORTS_FILE] from [importsStart], [importedBook], and
+ * [IMPORTS_END].
  *
  * It decides what is in an export. It gets only answers that the owner of the session gets, and the pictures that the owner uploaded or copied from a friend.
  *
@@ -80,6 +81,14 @@ class Archive(
     /** The part of a room in [HISTORY_FILE], after [historyStart]. The file has all rooms, so a room must not stay in the memory for it. */
     fun history(library: Library): Sequence<String> = archiveRoom(library, keys = emptyMap()).historyRows()
 
+    /** The start of [IMPORTS_FILE], up to the first book. The books of an account can have many reviews, so they must not be in the memory together. */
+    fun importsStart(runs: List<ArchiveImportRun>): String = archiveJson.encodeToString(ArchiveImports(runs, books = emptyList())).removeSuffix(IMPORTS_END)
+
+    fun importedBook(book: ArchiveImportedBook, isFirst: Boolean): String {
+        val shown = if (request.privateNotes) book else book.withoutPrivateNotes()
+        return (if (isFirst) "" else ",") + archiveJson.encodeToString(shown)
+    }
+
     private fun archiveRoom(library: Library, keys: Map<String, List<ArchiveKey>>): ArchiveRoom {
         val shown = if (request.privateNotes) library else library.withoutPrivateNotes()
         return shown.toArchive(records(library.editions, library.records, keys))
@@ -112,6 +121,10 @@ const val HISTORY_FILE = "csv/history.csv"
 
 fun historyStart(): String = csvStart(historyColumns)
 
+const val IMPORTS_FILE = "imports.json"
+
+const val IMPORTS_END = "]}"
+
 /** The name of the ZIP file. It has no name of the user, because people send such files to others. */
 fun archiveName(now: Instant): String = "art-library-${now.toString().substringBefore('T')}.zip"
 
@@ -125,6 +138,8 @@ rooms/                       One file for each room: the shelves, the wishlist, 
                              labels, the lists of new books that wait for a place, and each item with its history,
                              ratings, reviews, copies, and crossed-out lines
 records-without-item.json    What you typed by hand, and what is in no room any more
+imports.json                 The files that you imported from other book services, and each book in them, also the ones
+                             that are in no room
 covers/                      The pictures that you uploaded, and the covers of books that you copied from a friend
 csv/                         The same for a spreadsheet: one file for each kind of item, history.csv with each read,
                              showing, and play, and seasons.csv. They don't have the crossed-out lines, the labels,

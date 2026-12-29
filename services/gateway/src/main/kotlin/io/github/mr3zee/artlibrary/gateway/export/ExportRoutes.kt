@@ -2,12 +2,16 @@ package io.github.mr3zee.artlibrary.gateway.export
 
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.export.Archive
+import io.github.mr3zee.artlibrary.api.export.ArchiveImportRun
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.export.HISTORY_FILE
+import io.github.mr3zee.artlibrary.api.export.IMPORTS_END
+import io.github.mr3zee.artlibrary.api.export.IMPORTS_FILE
 import io.github.mr3zee.artlibrary.api.export.archiveName
 import io.github.mr3zee.artlibrary.api.export.historyStart
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.catalog.v1.UploadedCover
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.Backends
 import io.github.mr3zee.artlibrary.gateway.auth.session
@@ -55,7 +59,9 @@ internal fun Route.exportRoutes(backends: Backends, limits: ExportLimits, librar
                 val sharing = data.sharing()
                 val covers = data.covers()
                 limits.checkSize(covers.sumOf { it.bytes })
-                call.respondZip(place) { zip -> writeExport(zip, request, owner, sharing, covers, data) }
+                // Only an account with the room of the books can have an import.
+                val importRuns = if (sharing.wings.any { it.wing == Wing.BOOKS }) data.importRuns() else emptyList()
+                call.respondZip(place) { zip -> writeExport(zip, request, owner, sharing, covers, importRuns, data) }
             }
         }
     }
@@ -63,7 +69,8 @@ internal fun Route.exportRoutes(backends: Backends, limits: ExportLimits, librar
 
 /** Has only one room, or a part of one picture, in the memory. So it reads each room a second time for the file with the history of all rooms. */
 private suspend fun writeExport(
-    zip: ZipAnswer, request: ExportRequest, owner: Account, sharing: SharingSettings, covers: List<UploadedCover>, data: OwnerData,
+    zip: ZipAnswer, request: ExportRequest, owner: Account, sharing: SharingSettings, covers: List<UploadedCover>,
+    importRuns: List<ArchiveImportRun>, data: OwnerData,
 ) {
     val archive = Archive(request, uploads = covers.associate { it.key to it.file }, softwareVersion, Clock.System.now())
     val wings = sharing.wings.map { it.wing }
@@ -83,9 +90,22 @@ private suspend fun writeExport(
         data.useLibrary(wing) { room -> archive.history(room.library).forEach(zip::addText) }
         zip.send()
     }
+    zip.start(IMPORTS_FILE)
+    zip.addText(archive.importsStart(importRuns))
+    if (importRuns.isNotEmpty()) {
+        var count = 0
+        data.readImportedBooks { book ->
+            zip.addText(archive.importedBook(book, isFirst = count == 0))
+            if (++count % BOOKS_IN_MEMORY == 0) zip.send()
+        }
+    }
+    zip.addText(IMPORTS_END)
     val (books, media) = data.typedRecords(used)
     archive.end(books, media).forEach(zip::add)
 }
+
+/** The number of imported books between two parts for the browser. */
+private const val BOOKS_IN_MEMORY = 100
 
 /** The catalog makes the key: the hash of the picture. It stores each picture as a JPEG. */
 private val UploadedCover.file: String get() = "covers/$key.jpg"

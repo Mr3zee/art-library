@@ -44,6 +44,9 @@ service ImportService {
   // - NOT_FOUND: also when the account has no run with this ID.
   rpc GetRun(GetRunRequest) returns (stream GetRunResponse);
 
+  // Returns all entries of the account, for the user's export of their own data. The entries of a source are in the order of their first import.
+  rpc ReadEntries(ReadEntriesRequest) returns (stream ReadEntriesResponse);
+
   // Makes deliveries for the porter's trolley from the books that have an ISBN and weren't in a delivery yet. `library` gets only the ISBNs. A book without
   // an ISBN stays in the state MATCHING.
   //
@@ -106,6 +109,14 @@ message GetRunResponse {
     ImportRun run = 1;
     RunEntry entry = 2;
   }
+}
+
+message ReadEntriesRequest {
+  string account_id = 1;
+}
+
+message ReadEntriesResponse {
+  ImportEntry entry = 1;
 }
 
 message DeliverBooksRequest {

@@ -549,6 +549,7 @@ file stays on the server. The code of the format is in `shared/api`, package `ap
 | `csv/seasons.csv` | One row for each season with a value of the reader. Absent when there is none. |
 | `covers/<key>.jpg` | The pictures that the reader uploaded, and the covers of books that the reader copied from a friend (P-196). They are JPEG files, as the library stores them. The key is the hash of the picture. |
 | `csv/history.csv` | One row for each read, showing, and play, of all rooms |
+| `imports.json` | The files that the reader imported from other book services, and each book in them, with its reads, reviews, and private notes. A book is here also when it is in no room. |
 | `records-without-item.json` | What the reader typed by hand, and what no room has any more |
 | `schema.json` | The JSON Schema of the JSON files, made from the types |
 | `README.txt` | What is in the file, and what isn't |

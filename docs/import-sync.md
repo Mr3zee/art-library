@@ -572,7 +572,8 @@ Reasons for a separate service:
 - Its work is slow, runs in the background, and fails often. The library must not wait for it.
 - Movies, games, and music need the same sources, journal, and crate later.
 - An instance without `sync` works. The gateway doesn't count it for its readiness, and the delivery book shows that the
-  function isn't available.
+  function isn't available. Two things wait for it: the deletion of an account doesn't complete, and an export of a reader
+  with a room of books fails, because it would miss the imports.
 
 A module in `library` has fewer parts, but it gives the library network access and tokens, and a later split needs a move
 between databases. A module in `catalog` mixes private data with data that all accounts share.
@@ -715,7 +716,7 @@ A failure never changes a book, the crate, or a slip that exists.
 
 | Variable | Default | Use |
 |---|---|---|
-| `SYNC_ADDRESS` | `127.0.0.1:8485` | The address for the gateway |
+| `SYNC_ADDRESS` | `127.0.0.1:8485` | The address for the gateway and for `federation` |
 | `SYNC_GRPC_HOST`, `SYNC_GRPC_PORT` | `127.0.0.1`, `8485` | |
 | `SYNC_DB_URL`, `SYNC_DB_USER`, `SYNC_DB_PASSWORD` | As for the other services | |
 | `SYNC_SECRET_KEY_FILE` or `SYNC_SECRET_KEY` | None. Without a key, only file imports work. | The key for the tokens: 32 random bytes |

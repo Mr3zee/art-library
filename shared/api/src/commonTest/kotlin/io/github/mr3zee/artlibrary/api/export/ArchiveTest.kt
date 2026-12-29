@@ -44,7 +44,7 @@ class ArchiveTest {
         assertEquals(
             listOf(
                 "rooms/books.json", "csv/books.csv", "rooms/video.json", "csv/films.csv", "csv/series.csv", "csv/seasons.csv", "rooms/games.json",
-                "csv/games.csv", "csv/history.csv", "records-without-item.json", "schema.json", "README.txt", "manifest.json",
+                "csv/games.csv", "csv/history.csv", "imports.json", "records-without-item.json", "schema.json", "README.txt", "manifest.json",
             ),
             files.keys.toList(),
         )
@@ -84,12 +84,20 @@ class ArchiveTest {
         val schema = Json.parseToJsonElement(files.getValue("schema.json")).jsonObject
         val types = schema.getValue("files").jsonObject
         val checked = (files + ("account.json" to account().text())).filterKeys { it.endsWith(".json") && it != "schema.json" }
-        assertEquals(6, checked.size)
+        assertEquals(7, checked.size)
         for ((name, text) in checked) {
             val type = types.getValue(if (name.startsWith("rooms/")) "rooms/*.json" else name)
             Validator(schema.getValue("\$defs").jsonObject).check(name, type.jsonObject, Json.parseToJsonElement(text))
         }
         for (name in listOf("books", "video", "games")) assertEquals(files["rooms/$name.json"], archiveJson.encodeToString(room(name)))
+    }
+
+    /** The server writes the file in parts. */
+    @Test
+    fun thePartsOfTheImportsAreOneFile() {
+        assertEquals(archiveJson.encodeToString(FullLibrary.imports), files["imports.json"])
+        val none = ArchiveImports(emptyList(), emptyList())
+        assertEquals(archiveJson.encodeToString(none), FullLibrary.export(privateNotes = true, imports = none)["imports.json"])
     }
 
     /** Knows only what `archiveSchema` writes. */
@@ -138,13 +146,15 @@ class ArchiveTest {
             )
         }
         val without = FullLibrary.export(privateNotes = false)
-        val expected = FullLibrary.export(privateNotes = true, neverHadNotes)
+        fun ArchiveImportedFacts.neverHadNotes() = copy(privateNotes = null, marks = marks.filter { it != ArchiveImportMark.PRIVATE_NOTES_TOO_LONG })
+        val books = FullLibrary.imports.books.map { it.copy(facts = it.facts.neverHadNotes(), newFacts = it.newFacts?.neverHadNotes()) }
+        val expected = FullLibrary.export(privateNotes = true, neverHadNotes, FullLibrary.imports.copy(books = books))
         assertEquals(expected - "manifest.json", without - "manifest.json")
         assertEquals(expected.getValue("manifest.json").replace("\"privateNotes\":true", "\"privateNotes\":false"), without["manifest.json"])
 
         assertTrue(without.values.none { "secret" in it })
         assertEquals(
-            setOf("rooms/books.json", "rooms/video.json", "csv/books.csv", "csv/seasons.csv"), files.filterValues { "secret" in it }.keys,
+            setOf("rooms/books.json", "rooms/video.json", "csv/books.csv", "csv/seasons.csv", "imports.json"), files.filterValues { "secret" in it }.keys,
             "The fixture needs a private note in each file that can have one.",
         )
     }

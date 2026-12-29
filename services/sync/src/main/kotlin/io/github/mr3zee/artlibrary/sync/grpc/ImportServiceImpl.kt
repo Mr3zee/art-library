@@ -15,6 +15,8 @@ import io.github.mr3zee.artlibrary.sync.v1.ImportFileResponse
 import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.github.mr3zee.artlibrary.sync.v1.ListRunsRequest
 import io.github.mr3zee.artlibrary.sync.v1.ListRunsResponse
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesRequest
+import io.github.mr3zee.artlibrary.sync.v1.ReadEntriesResponse
 import io.github.mr3zee.artlibrary.sync.v1.RunEntry
 import io.github.mr3zee.artlibrary.sync.v1.invoke
 import kotlin.uuid.Uuid
@@ -58,6 +60,12 @@ internal class ImportServiceImpl(private val imports: Imports) : ImportService {
                 entry = source.entries.getValue(sourceKey).toProto(source.kind)
             }
             emit(GetRunResponse { part = GetRunResponse.Part.Entry(runEntry) })
+        }
+    }
+
+    override fun readEntries(message: ReadEntriesRequest): Flow<ReadEntriesResponse> = flow {
+        for (source in imports.sources(accountOf(message.accountId))) {
+            for (next in source.entries.values) emit(ReadEntriesResponse { entry = next.toProto(source.kind) })
         }
     }
 

@@ -5,6 +5,8 @@ import io.github.mr3zee.artlibrary.api.export.Archive
 import io.github.mr3zee.artlibrary.api.export.ArchiveFile
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.export.HISTORY_FILE
+import io.github.mr3zee.artlibrary.api.export.IMPORTS_END
+import io.github.mr3zee.artlibrary.api.export.IMPORTS_FILE
 import io.github.mr3zee.artlibrary.api.export.archiveName
 import io.github.mr3zee.artlibrary.api.export.historyStart
 import io.github.mr3zee.artlibrary.client.export.ExportApi
@@ -42,6 +44,8 @@ internal class MemoryExportApi(
         }
         val history = rooms.flatMap(archive::history).joinToString("", prefix = historyStart())
         receive(zip.entry(HISTORY_FILE, history.encodeToByteArray()))
+        // The demo has no imports.
+        receive(zip.entry(IMPORTS_FILE, (archive.importsStart(emptyList()) + IMPORTS_END).encodeToByteArray()))
         val used = rooms.flatMapTo(mutableSetOf()) { room ->
             (room.items + room.crate.map { it.item }).map { it.recordId } + room.deliveries.flatMap { it.lines }.mapNotNull { it.recordId }
         }

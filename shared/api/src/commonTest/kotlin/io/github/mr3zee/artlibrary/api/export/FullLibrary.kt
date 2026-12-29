@@ -243,11 +243,35 @@ internal object FullLibrary {
     val uploads = coverKeys.associateWith { "covers/$it.jpg" }
 
     /** Each file of the export of these rooms by its name. */
-    fun export(privateNotes: Boolean, libraries: List<Library> = all): Map<String, String> {
+    private val importedFacts = ArchiveImportedFacts(
+        "Imported", listOf("Ida Fenn"), "Plum Press", 312, 2015, 1998, "Paperback", "9780000000019", ArchiveImportPlace.SHELF, BuiltInStatus.FINISHED,
+        "someday", BookFormat.PAPER, listOf(ArchiveSourceShelf("poetry", 1)), listOf(ArchiveImportedRead("2020-10-25", 32, "Good")),
+        ArchiveOpinion(30, "Fine"), "secret import", 2, listOf(ArchiveImportMark.MORE_READS, ArchiveImportMark.PRIVATE_NOTES_TOO_LONG),
+        ArchiveOriginalValues("0000000019", "9780000000019", "4", "2020/10/25", "read"),
+    )
+
+    val imports = ArchiveImports(
+        listOf(
+            ArchiveImportRun(
+                ArchiveImportSource.GOODREADS, day, day, ArchiveImportResult.COMPLETE, new = 2, changed = 0, equal = 0,
+                listOf(ArchiveSkippedRow(3, ArchiveRowProblem.NO_ID)), encodingIsAGuess = false,
+            ),
+        ),
+        listOf(
+            ArchiveImportedBook(
+                ArchiveImportSource.GOODREADS, "101", ArchiveImportState.PLACED, importedFacts, importedFacts.copy(privateNotes = "secret change"),
+            ),
+            ArchiveImportedBook(ArchiveImportSource.GOODREADS, "102", ArchiveImportState.MATCHING, importedFacts.copy(privateNotes = null, marks = emptyList())),
+        ),
+    )
+
+    fun export(privateNotes: Boolean, libraries: List<Library> = all, imports: ArchiveImports = this.imports): Map<String, String> {
         val archive = Archive(ExportRequest(privateNotes), uploads, software = "1.2.3", now = day)
         val keys = mapOf("record-4" to listOf(ArchiveKey("tmdb", "4242")))
         val files = libraries.flatMap { archive.room(it, keys) }.map { it.name to it.text() } +
             (HISTORY_FILE to historyStart() + libraries.flatMap(archive::history).joinToString("")) +
+            (IMPORTS_FILE to archive.importsStart(imports.runs) +
+                imports.books.withIndex().joinToString("") { (index, book) -> archive.importedBook(book, isFirst = index == 0) } + IMPORTS_END) +
             archive.end(emptyList(), emptyList()).map { it.name to it.text() }
         return files.toMap().also { check(it.size == files.size) }
     }

@@ -43,6 +43,7 @@ import io.ktor.server.routing.path
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.github.mr3zee.artlibrary.sync.v1.ImportService
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
@@ -105,6 +106,7 @@ internal fun testGateway(
     visits: VisitService = unused(),
     instanceSettings: InstanceSettingsService = unused(),
     accountAdministration: AccountAdministrationService = unused(),
+    imports: ImportService = unused(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     records: RecordService = unused(),
@@ -115,7 +117,7 @@ internal fun testGateway(
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        val backends = Backends(catalog, records, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
+        val backends = Backends(catalog, records, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, imports, health)
         gatewayModule(
             backends, config, telemetry, limits,
             publicRequests = publicRequests, recordRequests = recordRequests, coverUploads = coverUploads, exports = exports,
@@ -128,7 +130,7 @@ internal fun testGateway(
 /** Returns each route of the gateway as `METHOD path`. [parameter] is the value of each path parameter. */
 internal fun gatewayRoutes(parameter: String): List<String> {
     lateinit var nodes: List<RoutingNode>
-    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
+    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
     testApplication {
         application {
             gatewayModule(backends, testConfig, OpenTelemetry.noop())

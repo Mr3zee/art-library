@@ -179,7 +179,7 @@ private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
     null -> error("The library returned an item with an empty status.")
 }
 
-private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
+internal fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
     ProtoBuiltInStatus.NOT_STARTED -> BuiltInStatus.NOT_STARTED
     ProtoBuiltInStatus.IN_PROGRESS -> BuiltInStatus.IN_PROGRESS
     ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
@@ -190,7 +190,7 @@ private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> error("The library returned the status $this.")
 }
 
-private fun ProtoBookFormat.toApi(): BookFormat = when (this) {
+internal fun ProtoBookFormat.toApi(): BookFormat = when (this) {
     ProtoBookFormat.PAPER -> BookFormat.PAPER
     ProtoBookFormat.EBOOK -> BookFormat.EBOOK
     ProtoBookFormat.AUDIOBOOK -> BookFormat.AUDIOBOOK
