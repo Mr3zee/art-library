@@ -259,7 +259,7 @@ export class LabelRing implements Body {
 
   private createCase(seed: number): RingCase {
     const still = { ...tokens['motion.settle'], bounce: 0 }
-    const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.take'])
+    const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.tuck-take'])
     const createMesh = () => new Mesh(nothingYet(), this.materials.oldLabel)
     return {
       seed, isHung: false, isStub: false, tornSeed: 0, label: null, isExpected: false, isNew: false, comes: new Glide(1, COMES.seconds), onReady: null, onFree: null, torn: null, printed: '', tied: '',

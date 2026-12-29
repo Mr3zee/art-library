@@ -297,6 +297,9 @@ export const tokenSchema = {
   'motion.travel': spring,
   'motion.follow': spring,
   'motion.camera': spring,
+  /** The camera goes near to a thing on the wall, and back. Its target goes there in the time of `near-take`. */
+  'motion.near': spring,
+  'motion.near-take': number('ms', 200, 2000),
   /** The way from one room to the next one. */
   'motion.way': number('ms', 800, 4000),
   /** The heavy sliding door to the room of a friend, and the same way after a fast load. */
@@ -318,6 +321,7 @@ export const tokenSchema = {
   'motion.take': number('ms', 80, 500),
   /** An old label goes into its case, and the card with the question comes out of it. */
   'motion.tuck': spring,
+  'motion.tuck-take': number('ms', 200, 1500),
   /** The folded note comes out of its pocket and unfolds. */
   'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */

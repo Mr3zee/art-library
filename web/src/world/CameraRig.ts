@@ -1,7 +1,7 @@
 import { PerspectiveCamera } from 'three'
 import { tokens } from '../design/design.ts'
 import { nearestStop, type Framing } from './framing.ts'
-import { Spring, type Motor } from './springs.ts'
+import { SoftSpring, Spring, type Motor } from './springs.ts'
 import { viewOnWay, type View } from './ways.ts'
 
 /** A place of the camera near a thing on the wall. The camera doesn't turn: it is above the thing, and the shift of its lens looks down. */
@@ -33,6 +33,25 @@ const GLIDE = 0.4
 /** The tangent of a half of the angle of the lens. */
 export const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 
+/** A part of the place of the camera. It follows the reader at once, and it starts softly on the way to a near thing and back. */
+class CameraSpring extends SoftSpring {
+  constructor(precision: number) {
+    super(0, precision, tokens['motion.camera'], tokens['motion.near-take'])
+  }
+
+  override aim(target: number) {
+    this.configure(tokens['motion.camera'])
+    super.aim(target)
+    this.takeAtOnce()
+  }
+
+  /** The whole view changes on this way, so the target moves too, and the eye can follow. */
+  goSoftly(target: number) {
+    this.configure(tokens['motion.near'])
+    super.aim(target)
+  }
+}
+
 /**
  * The camera of the room. It looks straight at the bookcase with a long lens. A new size of the window and a move to
  * the side are moves of the camera, so nothing in the room changes.
@@ -40,14 +59,14 @@ export const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 export class CameraRig {
   /** `manual` stops React Three Fiber from changing the aspect ratio. */
   readonly camera = Object.assign(new PerspectiveCamera(tokens['scene.lens']), { manual: true })
-  private readonly x = new Spring(0, 0.1, tokens['motion.camera'])
-  private readonly y = new Spring(0, 0.1, tokens['motion.camera'])
+  private readonly x = new CameraSpring(0.1)
+  private readonly y = new CameraSpring(0.1)
   /** The height of the view in millimeters. */
-  private readonly size = new Spring(0, 0.1, tokens['motion.camera'])
+  private readonly size = new CameraSpring(0.1)
   /** How far the camera is above its place in front of the bookcase, for a look at the desk. */
-  private readonly rise = new Spring(0, 0.1, tokens['motion.camera'])
+  private readonly rise = new CameraSpring(0.1)
   /** The shift of the lens down, in halves of the window. It shows a lower part of the room without a turn of the camera. */
-  private readonly shift = new Spring(0, 0.0004, tokens['motion.camera'])
+  private readonly shift = new CameraSpring(0.0004)
   /** How far the reader leans back from the desk, in millimeters. The desk goes away, and the library stays. */
   private readonly back = new Spring(0, 0.1, tokens['motion.camera'])
   /** How far the desk comes up from its place below the window. */
@@ -221,7 +240,7 @@ export class CameraRig {
     this.isHeld = near !== null
     if (near) this.nearHeight = near.height
     const { x, y, height, rise, shift } = near ?? { x: nearestStop(framing, this.stopBefore), y: framing.y, height: framing.height / framing.scale, rise: 0, shift: 0 }
-    for (const [spring, value] of [[this.x, x], [this.y, y], [this.size, height], [this.rise, rise], [this.shift, shift]] as const) spring.aim(value)
+    for (const [spring, value] of [[this.x, x], [this.y, y], [this.size, height], [this.rise, rise], [this.shift, shift]] as const) spring.goSoftly(value)
     this.motor.start(this.step)
   }
 
