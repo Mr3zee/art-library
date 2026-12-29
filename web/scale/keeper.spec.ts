@@ -66,7 +66,7 @@ const tracesOf = (page: Page) =>
     window.room.engine.root.traverse(({ name }) => { if (name === 'keeper') meshes.push(name) })
     return {
       elements: document.querySelectorAll('[data-object^="keeper"], [data-group^="keeper"]').length,
-      words: words.filter((text) => /keeper|copy of the key|key refused|proxy|new readers/i.test(text)),
+      words: words.filter((text) => /keeper|key cabinet|copy of the key|key refused|proxy|new readers/i.test(text)),
       meshes,
       probe: window.desk.keeper,
       hasPlace: window.room.object('keeper-key') !== null || window.room.object('keeper-board') !== null,
@@ -189,7 +189,7 @@ test('the keyboard goes to the keeper’s side, Escape goes back step by step, a
   await rest(page)
   expect(await walkOf(page)).toBe(-900)
   // The key is in the group now, before the ledger, and it keeps the focus.
-  await expect(group(page).getByRole('button')).toHaveText(['Back to your card', 'Open the ledger with all readers', 'Signal box “Other libraries”', /^New readers: /, /^New readers: /, 'Take the card of the library “Demo library”'])
+  await expect(group(page).getByRole('button')).toHaveText(['Back to your card', 'Open the ledger with all readers', 'Signal box “Other libraries”', 'Key cabinet', /^New readers: /, /^New readers: /, 'Take the card of the library “Demo library”'])
   await expect(keyButton(page)).toBeFocused()
   await expect(keyButton(page)).toHaveAccessibleName('Back to your card')
   await page.keyboard.press('Escape')

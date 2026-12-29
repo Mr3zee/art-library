@@ -214,14 +214,16 @@ test('the figures of the rooms keep the budgets of a frame', async ({ page }) =>
 test.describe('with two pixels for one', () => {
   test.use({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2 })
 
-  test('the keeper’s side keeps the budgets of a frame', async ({ page }) => {
-    await page.goto('/?readers=5&domain=1')
+  for (const room of ['books', 'films']) test(`the keeper’s side keeps the budgets of a frame, in the room of the ${room}`, async ({ page }) => {
+    await page.goto(`/?readers=5&domain=1&room=${room}`)
     await page.waitForFunction(() => 'room' in window && window.room.engine.extras.has('keeper'), null, { timeout: START_LIMIT })
     await page.evaluate(() => document.fonts.ready)
     await rest(page)
     await installRecorder(page)
     const box = page.getByRole('group', { name: 'Other libraries', exact: true })
+    const cabinet = page.getByRole('group', { name: 'Key cabinet', exact: true })
     const escape = () => page.keyboard.press('Escape')
+    const onSlip = (name: string) => page.getByRole('group', { name: 'Slip at the key cabinet' }).getByRole('button', { name }).click()
     const motions: { name: string; start: () => Promise<void> }[] = [
       { name: 'the desk', start: () => press(page, 'desk-call') },
       { name: 'the walk', start: () => press(page, 'keeper-key') },
@@ -232,6 +234,16 @@ test.describe('with two pixels for one', () => {
       { name: 'the strip comes', start: () => box.getByRole('button', { name: 'Read the strip' }).click() },
       { name: 'the strip goes back', start: escape },
       { name: 'away from the signal box', start: escape },
+      { name: 'near to the key cabinet', start: () => press(page, 'keeper-cabinet') },
+      { name: 'the copy comes', start: () => cabinet.locator('[data-part="COPY"]').click() },
+      { name: 'the copy hangs', start: () => onSlip('I have the copy') },
+      { name: 'the key leaves its hook', start: () => cabinet.locator('[data-part="IN_USE"]').click() },
+      { name: 'the new key comes', start: () => onSlip('Make the new key') },
+      { name: 'the document comes', start: () => cabinet.locator('[data-part="DOCUMENT"]').click() },
+      { name: 'the document goes back', start: escape },
+      { name: 'the cloth comes', start: async () => { await page.evaluate(() => { window.room.failContact(true) }); await escape(); await press(page, 'keeper-cabinet'); await page.getByRole('alert').waitFor() } },
+      { name: 'the cloth goes', start: async () => { await page.evaluate(() => { window.room.failContact(false) }); await onSlip('Try again'); await cabinet.locator('[data-part="IN_USE"]').waitFor() } },
+      { name: 'away from the key cabinet', start: escape },
       { name: 'the ledger opens', start: () => press(page, 'keeper-ledger') },
       { name: 'the seal of an old link breaks', start: () => passHour(page) },
       { name: 'the ledger closes', start: escape },

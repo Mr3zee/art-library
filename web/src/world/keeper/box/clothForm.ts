@@ -5,15 +5,21 @@ import { createPaper } from '../../objects/paperSheet.ts'
 import { facing } from '../../objects/parts.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
+import { CABINET, DOOR } from '../cabinet/cabinetPlan.ts'
 import { BOX, CRANK, LEVER } from './boxPlan.ts'
 
-/** The linen cloth over the box, in millimeters. It lies on the lid, and its hem hangs in front of the lower bar. */
-export const CLOTH = { hem: 92, over: BOX.height + 1.4, half: BOX.width / 2 + 9, front: 13, back: -BOX.depth - 7, corner: 8, edge: 5 } as const
+/** The key cabinet beside the box, as the box sees it. */
+const BESIDE = CABINET.x - BOX.x
+/**
+ * The linen cloth over the box and over the key cabinet, in millimeters. Both have the same height and the same cause for the cloth, and they stand too near
+ * to each other for two cloths. It lies on their lids, and its hem hangs in front of the lower bar.
+ */
+export const CLOTH = { hem: 92, over: BOX.height + 1.4, left: -BOX.width / 2 - 9, right: BESIDE + CABINET.width / 2 + 12, front: 13, back: -BOX.depth - 7, corner: 8, edge: 5 } as const
 /** The paper on the cloth, with the words. `y` is its upper edge. */
 export const NOTICE = { width: 134, height: 40, y: 176, text: 10.5 } as const
 
-/** What stands out of the face pushes the cloth to the reader: the guard with the knob of the lever, and the crank. `top` is the height where it starts. */
-const BUMPS = [{ x: LEVER.x, half: 14, wide: 28, top: 191, out: 34 }, { x: CRANK.x, half: 12, wide: 24, top: 146, out: 13 }] as const
+/** What stands out of the face pushes the cloth to the reader: the guard with the knob of the lever, the crank, and the knob of the cabinet's door. `top` is the height where it starts. */
+const BUMPS = [{ x: LEVER.x, half: 14, wide: 28, top: 191, out: 34 }, { x: CRANK.x, half: 12, wide: 24, top: 146, out: 13 }, { x: BESIDE - CABINET.width / 2 + 4.8, half: 6, wide: 22, top: DOOR.glass + 11, out: 9 }] as const
 /** The cloth slopes from the lid to a bump on this height. */
 const SLOPE = 26
 /** The way from the front of the cloth to a bump, at a height. Below the bump, the cloth hangs down from it. */
@@ -23,14 +29,17 @@ export function pushOut(x: number, y: number): number {
 
 /** The pins are of dark steel. */
 const PIN_TINT = 0.22
-const [ROUND, DOWN, RINGS] = [180, 22, 6]
+const [ROUND, DOWN, RINGS] = [260, 22, 6]
+const MIDDLE = (CLOTH.left + CLOTH.right) / 2
+/** The folds count from the left end of the front, so the part over the cabinet changes none over the box. The way passes the width three times before it. */
+const FIRST_FOLD = 3 * MIDDLE
 /** This part of the hanging cloth is the round edge of the lid. */
 const ROUNDED = 0.12
 
 /** The outline of the lid from above, from the middle of its back to the right: a point, and the direction to the outside. */
 function outlineAt(share: number): { x: number; z: number; nx: number; nz: number; way: number } {
-  const { half, front, back, corner } = CLOTH
-  const [wide, deep] = [half - corner, (front - back) / 2 - corner]
+  const { left, right, front, back, corner } = CLOTH
+  const [wide, deep] = [(right - left) / 2 - corner, (front - back) / 2 - corner]
   const arc = (Math.PI / 2) * corner
   const sides = [wide, arc, 2 * deep, arc, 2 * wide, arc, 2 * deep, arc, wide]
   const way = share * sides.reduce((sum, side) => sum + side, 0)
@@ -42,10 +51,10 @@ function outlineAt(share: number): { x: number; z: number; nx: number; nz: numbe
   if (index % 2 === 1) {
     const turn = (index - 1) / 2 * (Math.PI / 2) + (rest / arc) * (Math.PI / 2)
     const [nx, nz] = [Math.sin(turn), -Math.cos(turn)]
-    return { x: cx * wide + nx * corner, z: middle + cz * deep + nz * corner, nx, nz, way }
+    return { x: MIDDLE + cx * wide + nx * corner, z: middle + cz * deep + nz * corner, nx, nz, way }
   }
   const along = index === 0 ? rest : index === 2 ? rest - deep : index === 4 ? wide - rest : index === 6 ? deep - rest : rest - wide
-  return cx === 0 ? { x: along, z: middle + cz * (deep + corner), nx: 0, nz: cz, way } : { x: cx * (wide + corner), z: middle + along, nx: cx, nz: 0, way }
+  return cx === 0 ? { x: MIDDLE + along, z: middle + cz * (deep + corner), nx: 0, nz: cz, way } : { x: MIDDLE + cx * (wide + corner), z: middle + along, nx: cx, nz: 0, way }
 }
 
 /** The folds of the hanging part: they start below the lid and get deeper to the hem. At the four corners, the cloth has too much width, so they are the deepest there. */
@@ -60,7 +69,7 @@ type OnOutline = ReturnType<typeof outlineAt>
 /** On the lid, the rings go to the line in its middle. @param share from 0 there to 1 at the edge */
 function onLid({ x, z, nx, nz }: OnOutline, share: number): Place {
   const middle = (CLOTH.front + CLOTH.back) / 2
-  const [across, along] = [(x - nx * CLOTH.edge) * share, middle + (z - middle - nz * CLOTH.edge) * share]
+  const [across, along] = [MIDDLE + (x - MIDDLE - nx * CLOTH.edge) * share, middle + (z - middle - nz * CLOTH.edge) * share]
   return [across, CLOTH.over + 0.5 * Math.sin(across / 23 + 1) * Math.sin(along / 17) * share, along]
 }
 
@@ -75,7 +84,7 @@ function hanging({ x, z, nx, nz }: OnOutline, way: number, down: number): Place 
   return [x + nx * aside, y, z + nz * aside + Math.max(0, nz) * pushOut(x, y)]
 }
 
-/** The cloth as it lies over the closed box: the part on the lid, the round edge, and the part that hangs. */
+/** The cloth as it lies over the closed box and the closed cabinet: the part on the lid, the round edge, and the part that hangs. */
 export function buildCloth(): BufferGeometry {
   const [positions, uvs, tints, indices]: [number[], number[], number[], number[]] = [[], [], [], []]
   const { over, hem, corner } = CLOTH
@@ -86,7 +95,7 @@ export function buildCloth(): BufferGeometry {
   for (const level of levels) {
     for (let step = 0; step <= ROUND; step++) {
       const at = outlineAt((step % ROUND) / ROUND)
-      const way = step === ROUND ? outlineAt(0.999999).way : at.way
+      const way = (step === ROUND ? outlineAt(0.999999).way : at.way) - FIRST_FOLD
       const [x, y, z] = level.inset > 0 ? onLid(at, 1 - level.inset) : hanging(at, way, level.down)
       positions.push(x, y, z)
       uvs.push(way / GRAIN_TILE.length, (level.inset > 0 ? level.inset * corner * 8 : -level.down * (over - hem)) / GRAIN_TILE.width)

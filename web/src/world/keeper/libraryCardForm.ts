@@ -42,7 +42,7 @@ const AIR = 7
 /** The folds of the cloth over the signal box go out so far. */
 const FOLDS = 4
 /** Between the sign and the signal box is no space for the card. So it goes over the arm of the sign, at the left of the box with its cloth. The ledger is lower. */
-const CLEAR = { x: BOX.x - CLOTH.half - FOLDS - AIR - LIBRARY_CARD.width / 2, y: ARM_TOP + AIR + LIBRARY_CARD.height / 2 } as const
+const CLEAR = { x: BOX.x + CLOTH.left - FOLDS - AIR - LIBRARY_CARD.width / 2, y: ARM_TOP + AIR + LIBRARY_CARD.height / 2 } as const
 /** The parts of the way: along the groove away from the box, up behind the sign, over its arm to the front, across the desk in front of the box, and then to its height in the hand. */
 const PARTS = { aside: 0.12, up: [0.02, 0.42], over: [0.34, 0.87], across: [0.48, 0.92], near: 0.7 } as const
 

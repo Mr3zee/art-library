@@ -37,6 +37,7 @@
     "friends.sharing": "use/friends#choose-what-friends-see",
     "friends.state": "use/friends#the-address-book",
     "keeper.box": "run/accounts#the-signal-box",
+    "keeper.cabinet": "run/accounts#the-key-cabinet",
     "keeper.card": "run/accounts#the-card-of-the-library",
     "keeper.envelope": "run/accounts#a-lost-password",
     "keeper.invite": "run/accounts#cancel-an-invite",
@@ -81,7 +82,6 @@
     "games": "next#a-room-for-games",
     "bag": "next#a-book-from-a-friend",
     "friends.bag": "next#a-book-from-a-friend",
-    "keeper.cabinet": "next#care-for-the-library-in-the-room",
     "desk.parcel": "next#a-copy-of-your-data-in-the-room",
     "help": "next#a-help-book",
     "desk.region": "next#other-languages"

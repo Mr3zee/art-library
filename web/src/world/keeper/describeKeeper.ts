@@ -5,6 +5,8 @@ import type { KeyTag } from './keyTag.ts'
 import type { LedgerState } from './useLedger.ts'
 import { modeAt } from './signTurn.ts'
 import { boxSpoken } from './box/boxWords.ts'
+import { cabinetLabel } from './cabinet/cabinetWords.ts'
+import type { KeyCabinetControls } from './cabinet/useKeyCabinet.ts'
 import type { SignalBoxControls } from './box/useSignalBox.ts'
 import type { LibraryCardState } from './useLibraryCard.ts'
 import type { NewReadersControls } from './useNewReaders.ts'
@@ -16,11 +18,11 @@ import { keyLabel, ledgerSpoken, libraryTake, sideLabel, speakHalf } from './wor
  *
  * @param side `null` without the 3D scene. The items are in a plain list then
  */
-export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls, 'view' | 'isKeeper' | 'isAtKeeper' | 'setAtKeeper'>, tag: KeyTag, ledger: Pick<LedgerState, 'isThere' | 'open'>, sign: Pick<NewReadersControls, 'view' | 'mode' | 'hasSlip' | 'isRunning' | 'turn' | 'goBack'>, card: Pick<LibraryCardState, 'isThere' | 'open' | 'whenHome'>, box: Pick<SignalBoxControls, 'isNear' | 'open'>): RoomItem[] {
+export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls, 'view' | 'isKeeper' | 'isAtKeeper' | 'setAtKeeper'>, tag: KeyTag, ledger: Pick<LedgerState, 'isThere' | 'open'>, sign: Pick<NewReadersControls, 'view' | 'mode' | 'hasSlip' | 'isRunning' | 'turn' | 'goBack'>, card: Pick<LibraryCardState, 'isThere' | 'open' | 'whenHome'>, box: Pick<SignalBoxControls, 'isNear' | 'open'>, cabinet: Pick<KeyCabinetControls, 'isNear' | 'open'>): RoomItem[] {
   const { view, isKeeper, isAtKeeper, setAtKeeper } = desk
   if (!isKeeper || view === 'library') return []
-  /** The ledger in the hand is in front of all other things, and near the signal box, they aren't in the view. So the pointer can't press them. The items stay, or the focus would have no end. */
-  const free = (spot: Hotspot | undefined) => (ledger.isThere || box.isNear ? null : spot ?? null)
+  /** The ledger in the hand is in front of all other things, and near the signal box or the key cabinet, they aren't in the view. So the pointer can't press them. The items stay, or the focus would have no end. */
+  const free = (spot: Hotspot | undefined) => (ledger.isThere || box.isNear || cabinet.isNear ? null : spot ?? null)
   const key: ButtonItem = {
     role: 'button',
     name: 'keeper-key',
@@ -68,6 +70,19 @@ export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls,
       })
     },
   }
+  const keyCabinet: ButtonItem = {
+    role: 'button',
+    name: 'keeper-cabinet',
+    label: cabinetLabel(),
+    hotspot: () => free(side?.cabinetSpot),
+    onFocus: () => side?.showCabinetPlace(),
+    use: () => {
+      card.whenHome(() => {
+        sign.goBack()
+        cabinet.open()
+      })
+    },
+  }
   const facts = sign.view.card
   const library: ButtonItem[] = facts ? [{
     role: 'button',
@@ -83,7 +98,7 @@ export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls,
     },
   }] : []
   return [
-    { role: 'group', name: 'keeper-side', label: sideLabel(), hasTabStops: true, items: [key, book, signalBox, ...halves, ...library] },
+    { role: 'group', name: 'keeper-side', label: sideLabel(), hasTabStops: true, items: [key, book, signalBox, keyCabinet, ...halves, ...library] },
     // The arrow keys do the same.
     {
       role: 'button',

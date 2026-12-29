@@ -18,10 +18,13 @@ export const KEY = {
   thickHalf: 2.75,
   /** The upper ring of the bow hangs on the hook: its middle, and the radius of its hole. */
   ring: { y: LENGTH / 2 - BOW.ring - BOW.wire, hole: BOW.ring - BOW.wire },
+  /** The three rings of the bow go around this height. `rings` are their angles, `away` is the way to their middles, and `radius` goes to their outer edge. */
+  joint: LENGTH / 2 - BOW.ring - BOW.wire - BOW.away,
+  bow: { rings: [0, BOW.angle, -BOW.angle], away: BOW.away, radius: BOW.ring + BOW.wire },
 } as const
 
 const TIP = -LENGTH / 2
-const JOINT = KEY.ring.y - BOW.away
+const JOINT = KEY.joint
 /** The bit is between two rings of the shaft. */
 const BIT = { bottom: TIP + 4.6, height: 11.6, web: 1.6, land: 2.9 }
 

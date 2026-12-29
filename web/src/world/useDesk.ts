@@ -47,6 +47,8 @@ export interface DeskControls {
   setDrawer: (isOpen: boolean) => void
   /** Goes along the desk to the keeper's side, or back to the card. */
   setAtKeeper: (isAtKeeper: boolean) => void
+  /** Calls the desk from the room, and goes along it to the keeper's side when nothing is in front of the reader any more. */
+  callAtKeeper: () => void
   /** Goes along the desk to the figures of the rooms, or back to the card. */
   setAtRooms: (isAtRooms: boolean) => void
   toggleSound: () => void
@@ -158,6 +160,13 @@ export function useDesk({ isRoomBusy, isThingLeaving, isFirst, isAsking, areRoom
     setWantsKeeper(isWanted)
     onHome('keeper-key')
   }
+  const callAtKeeper = () => {
+    if (!isKeeper || isOut || isCalled) return
+    setIsDrawerOpen(false)
+    setWantsRooms(false)
+    setIsCalled(true)
+    setWantsKeeper(true)
+  }
   const setAtRooms = (isWanted: boolean) => {
     if (isWanted && (!canWalk || newPassword.isHere)) return
     setIsDrawerOpen(false)
@@ -199,6 +208,7 @@ export function useDesk({ isRoomBusy, isThingLeaving, isFirst, isAsking, areRoom
     },
     setDrawer: setIsDrawerOpen,
     setAtKeeper,
+    callAtKeeper,
     setAtRooms,
     toggleSound,
   })

@@ -23,18 +23,20 @@ interface BoxPaperProps {
   ways?: ReactNode
   /** The way back gets the focus. */
   hasFocus?: boolean
+  /** The hand took the folded paper up, so it comes from there. */
+  isFromAbove?: boolean
   onPutBack: () => void
   onGone?: () => void
   children: ReactNode
 }
 
 /** A paper from one of the slots of the signal box, in the hand. Its words can be longer than the paper, and then they scroll. */
-export function BoxPaper({ engine, side, isOpen, rect, label, ways, hasFocus = true, onPutBack, onGone, children }: BoxPaperProps) {
+export function BoxPaper({ engine, side, isOpen, rect, label, ways, hasFocus = true, isFromAbove = false, onPutBack, onGone, children }: BoxPaperProps) {
   const { width, height } = rect
   const depth = () => side?.depthBeforeNear ?? SLIP_Z
   const build = useCallback((materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT), [width, height])
   return (
-    <PaperLayer engine={engine} className="slip box-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} depth={depth} home={() => ({ ...fromHand(rect)(), z: depth() })} build={build} onGone={onGone ?? (() => undefined)}>
+    <PaperLayer engine={engine} className="slip box-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} depth={depth} home={() => ({ ...fromHand(rect)(), ...(isFromAbove && { y: -rect.height }), z: depth() })} build={build} onGone={onGone ?? (() => undefined)}>
       <div className="box-strip-words" role="group" aria-label={label} onKeyDown={onlyOnce}>
         <div className="box-strip-list" tabIndex={-1}>{children}</div>
         <div className="slip-actions">

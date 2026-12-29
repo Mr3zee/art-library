@@ -595,6 +595,12 @@ export default function World() {
   const leaveLetter = () => {
     if (!letterPaper.current?.dismiss()) letters.leave()
   }
+  /** The letter goes back by itself. The desk comes when nothing is in front of the reader any more. */
+  const showCabinet = () => {
+    friends.close()
+    keeper.showCabinet()
+  }
+  const friendsBook = { ...friends, showCabinet }
   const { onDuster } = useLatest({
     // The duster goes over the front of the shelves, where the card stands.
     onDuster: () => {
@@ -947,9 +953,9 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {friends.isThere && <FriendsPapers ref={friendsPapers} engine={hasScene ? engine : null} book={friends} letters={letters} signature={card.account?.displayName ?? ''} screen={screen} announce={announce} onSlot={letters.setSlot} />}
+      {friends.isThere && <FriendsPapers ref={friendsPapers} engine={hasScene ? engine : null} book={friendsBook} letters={letters} signature={card.account?.displayName ?? ''} screen={screen} announce={announce} onSlot={letters.setSlot} />}
       {keeper.pages}
-      <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={friends} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
+      <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={friendsBook} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
       <ClaspSlip
         isAtSet={engine?.objects.friendsSet !== undefined}
         engine={hasScene ? engine : null}

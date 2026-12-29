@@ -82,6 +82,8 @@ export class SignalBox {
   private readonly lever = new Spring(0, 0.001, LEVER)
   private readonly crank = new Handled(0, 0.002, CRANK)
   private readonly speed = new Spring(0, 0.004, SWING)
+  /** The door of the key cabinet beside the box is shut, so the cloth can come over both. */
+  canCover = true
   /** From 0 above the window to 1 over the box. */
   private readonly cover = new Handled(0, 0.0004, COVER)
   /** Above the window, in millimeters over the box. */
@@ -141,14 +143,9 @@ export class SignalBox {
   show(look: BoxLook): boolean {
     const before = this.look
     this.look = look
-    const cover = Number(look.isCovered)
-    if (!before) this.cover.jump(cover)
+    if (!before) this.cover.jump(this.goalOfCover)
     // Nobody sees the box below the cloth, so its parts are at their places when the cloth goes up.
     const isHidden = this.cover.value === 1
-    if (this.cover.target !== cover) {
-      this.cover.aim(cover)
-      playSound('paper', { weight: 0.6 })
-    }
     if (!before || isHidden) {
       this.lever.jump(goalOfLever(look.mode, look.offered))
       this.guard.jump(Number(look.offered !== null))
@@ -165,6 +162,20 @@ export class SignalBox {
     if (look.offered !== before.offered || look.mode !== before.mode) playSound('slide-out', { weight: 0.3 })
     this.tag.aim(Number(look.isLocked))
     return this.isMoving
+  }
+
+  private get goalOfCover(): number {
+    return Number((this.look?.isCovered ?? false) && this.canCover)
+  }
+
+  /** The cloth is out of the view, and it stays there. */
+  get isBare(): boolean {
+    return this.cover.value === 0 && !this.look?.isCovered
+  }
+
+  /** The cloth is over the box and over the cabinet beside it. */
+  get isUnderCloth(): boolean {
+    return this.cover.value === 1
   }
 
   /** The guard is open from the first motion until the lever stands at a position again. */
@@ -192,7 +203,7 @@ export class SignalBox {
     const areLampsMoving = this.hasOldLamps || lamps.some(({ look: { flap }, light, drop }) => [light, drop].some((spring) => !spring.isAtRest || spring.value !== Number(flap !== null)))
     const isStripMoving = this.stripText !== this.wantedStrip || !printed.isAtRest || printed.value !== this.goalOfStrip
     const areListsMoving = LISTS.some((name) => !this.lists[name].isAtRest || this.lists[name].value !== this.goalOfList(name))
-    return areListsMoving || isLeverMoving || isTestMoving || areLampsMoving || isStripMoving || !tag.isAtRest || !this.cover.isAtRest
+    return areListsMoving || isLeverMoving || isTestMoving || areLampsMoving || isStripMoving || !tag.isAtRest || !this.cover.isAtRest || this.cover.target !== this.goalOfCover
   }
 
   step(seconds: number) {
@@ -209,6 +220,10 @@ export class SignalBox {
     speed.step(seconds)
     this.wheel += Math.max(0, speed.value) * WHEEL_SPEED * 2 * Math.PI * seconds
     this.tag.step(seconds)
+    if (this.cover.target !== this.goalOfCover) {
+      this.cover.aim(this.goalOfCover)
+      playSound('paper', { weight: 0.6 })
+    }
     this.cover.step(seconds)
     this.stepLamps(seconds)
     this.stepStrip(seconds)

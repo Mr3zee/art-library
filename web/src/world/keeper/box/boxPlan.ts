@@ -1,3 +1,5 @@
+import { unitOfPlace, type NearPlace } from '../nearPlace.ts'
+
 /**
  * The signal box "Other libraries", in millimeters. The point on the desk top below the middle of its brass face is the origin: X goes to the right, Y up,
  * and Z to the reader. The closed ledger lies in front of the box and hides everything below `foot`, so the box stands on a base, and all that the reader
@@ -8,6 +10,9 @@ export const BOX = { x: -884, z: -108, width: 256, foot: 86, height: 214, depth:
 export const FACE = { left: -118, right: 118, low: 96, high: 205, thick: 2 } as const
 /** The middle of what the reader looks at from near. */
 export const LOOK_AT = { x: BOX.x, y: (BOX.foot + BOX.height) / 2, z: BOX.z } as const
+/** The guard of the lever stands so far out of the box. */
+const GUARD_OUT = 44
+export const NEAR_BOX: NearPlace = { lookAt: LOOK_AT, width: BOX.width, height: BOX.height - BOX.foot, out: GUARD_OUT }
 
 export const LEVER_MODES = ['OFF', 'ALLOWLIST', 'OPEN'] as const
 export type LeverMode = (typeof LEVER_MODES)[number]
@@ -52,13 +57,11 @@ export type Slot = Readonly<Record<'x' | 'width', number>>
 export const SLOTS: Readonly<Record<BoxPaperName, Slot>> = { RULES: { x: -66.5, width: 62 }, STRIP: { x: 2, width: 62 }, KNOWN: { x: 57.5, width: 38 } }
 export const SLOT = { y: 102.5, height: 2.6 } as const
 
-const MARGIN_PX = 28
 /** The words on the face are engraved in this size. In the lowest window, it has 12 px from near. */
 export const LETTER = 5.1
 
 /** CSS pixels for one millimeter of the face, when the box fills the window. */
-export const unitFromNear = ({ width, height }: { width: number; height: number }): number =>
-  Math.min((width - 2 * MARGIN_PX) / BOX.width, (height - 2 * MARGIN_PX) / (BOX.height - BOX.foot))
+export const unitFromNear = (screen: { width: number; height: number }): number => unitOfPlace(NEAR_BOX, screen)
 
 /** A rectangle of the face on the window, in CSS pixels. The middle of the window is `LOOK_AT`. */
 export function onFace({ left, right, low, high }: { left: number; right: number; low: number; high: number }, screen: { width: number; height: number }) {

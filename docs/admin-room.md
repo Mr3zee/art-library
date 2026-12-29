@@ -426,6 +426,14 @@ The page forgets the tests when it closes. So an instance with a copy of its key
 
 A narrow wall cabinet with a glass door, which stands on the desk. It opens when the reader comes near.
 
+**The motions of the keys.** The library makes its keys itself, so a steel key comes out of a slot in the base, behind the sill, and an old one goes down into it. The copy is
+outside of the house, so the hand of the keeper brings the brass key from above, and it takes it away there. A key never changes its tag in the view: the old one goes first,
+and then the new one comes. The first motion of an action holds the key in front of its hook. The copy and the document move only while the door stands wide open.
+
+**The document.** The hand takes the folded sheet out of the door and up, and the open sheet comes from there.
+
+**The cloth.** The cabinet and the signal box stand too near to each other for two cloths, and both have the same cause. So one cloth covers both. It waits until the door is shut.
+
 | Part | Look | Source |
 |---|---|---|
 | Hook "In use" | A steel key with a tag: the key ID in groups of four characters | `InstanceKey.id` |
@@ -443,6 +451,7 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 - `rotateKey` can fail for several causes with the code `CONFLICT`. `ApiError.reason` tells them apart. See the
   [reasons](architecture.md#reasons-of-a-refusal).
 - `ownKeyRejected`: the key in use has a red tag: "All known libraries refuse this key. Maybe it is from an old backup. The guide is Repair the key."
+- While a new key waits, the key in use takes no press, because the server makes no second new key.
 - No motion destroys the key by itself. The rotation deletes the old key on the server, so it has two motions.
 
 **The letter in the rack** exists already in the view model. Its action opens the front desk, walks to the keeper's side, and opens the cabinet. The letter goes away with its cause.
@@ -604,7 +613,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
 | 4. The envelope and the card "New password". Both are **done**, without the corner behind the strip and the end of the hour. | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
-| 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
+| 6. The key cabinet. **Done.** | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
 | 7. The sign and the card of the library. **Done.** | The sign on its arm with its two motions, and the card behind it. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
 
 - Steps 1 and 2 start at the same time. After them, 3, 5, 6, and 7 are independent, because each one has its own files.

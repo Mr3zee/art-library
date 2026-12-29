@@ -38,6 +38,7 @@ export function LetterWords(props: LetterWordsProps) {
   const { letter, question, answer, isGone, problem, signature, onAsk, onAnswer, onWritten, onSink, onPutBack, onDismiss } = props
   const { address, newLock } = letter
   const tell = useCardTexts()
+  const { showCabinet } = props.book
   const isSending = !isGone && answer !== null && answer !== 'accept'
   return (
     <>
@@ -70,6 +71,15 @@ export function LetterWords(props: LetterWordsProps) {
               </>
             )}
             {letter.kind === 'NEW_LOCK' && newLock && <Word text={t('friends.card.lock.confirm')} onUse={() => { onAnswer('confirm') }} />}
+            {letter.kind === 'INSTANCE_KEY' && showCabinet && (
+              <Word
+                text={t('friends.letter.key.cabinet')}
+                onUse={() => {
+                  onPutBack()
+                  showCabinet()
+                }}
+              />
+            )}
             {letter.canPutAway && <Word text={t('friends.note.leave')} onUse={() => { onAnswer('put-away') }} />}
             {(letter.kind === 'NEW_LOCK' || (letter.kind === 'INVITE_USED' && letter.isFriend)) && <Word text={t(letter.isFriend ? 'friends.letter.remove' : 'friends.letter.cancel')} onUse={() => { onAsk('remove') }} />}
             <Word text={t('friends.letter.put-back')} isQuiet onUse={onPutBack} />

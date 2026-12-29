@@ -34,6 +34,8 @@ export class BrassKey {
   /** 0: outside of the view. 1: beside the card. */
   readonly way = new Spring(0, STILL, { duration: tokens['motion.way'] / 1600, bounce: 0 })
   readonly metal = new Group()
+  /** The keys in the cabinet have this form too. */
+  readonly form = withoutBack(buildKey())
   readonly board: KeyBoard
   /** How far the key and the tag swing around the place where they hang, in radians. The paper is light, so it swings longer. */
   private readonly keySwing = new Spring(0, STILL, tokens['motion.swing'])
@@ -45,7 +47,7 @@ export class BrassKey {
     this.tag = new KeyTagPaper(materials)
     this.board = new KeyBoard(materials)
     this.board.group.position.z = KEY_PLACE.z
-    const key = new Mesh(withoutBack(buildKey()), materials.keyBrass)
+    const key = new Mesh(this.form, materials.keyBrass)
     key.userData[SOLID] = true
     this.metal.add(key)
     this.board.body.add(this.metal, this.tag.group)

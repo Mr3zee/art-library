@@ -59,7 +59,7 @@ const LATE: Limits = {
   /** The delivery card, the trolley, and the packing slip. Only the first view of a reader with a delivery waits for them. */
   trolleyRoom: [46.2, 16.7],
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [168, 58.2],
+  keeperRoom: [193.5, 66.6],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
   figuresRoom: [36.5, 14.1],
 }

@@ -55,6 +55,15 @@ const writeRule = (pattern: string): Drive => async (page) => {
 const ruleThere: Drive = (page) => page.waitForSelector('.box-rule button')
 const onBoxSlip = (word: string): Drive => (page) => page.click(`.box-slip button:text-is("${word}")`)
 
+/** Near the key cabinet, with its door open. */
+const nearCabinet = inTurn(atKeeper, pressed('keeper-cabinet'), (page) => page.waitForSelector('.signal-box[data-still="true"] [data-part="IN_USE"]'))
+const onHook = (part: 'IN_USE' | 'COPY' | 'NEXT' | 'DOCUMENT'): Drive => (page) => page.click(`[data-part="${part}"]`)
+const copied = inTurn(nearCabinet, onHook('COPY'), onBoxSlip('I have the copy'), (page) => page.waitForSelector('[data-part="COPY"]', { state: 'detached' }))
+/** The demo never has these states, so the cabinet gets them directly. */
+const withKey = (look: { nextId: string | null; isRefused: boolean }): Drive => inTurn(nearCabinet, (page) => page.evaluate(({ nextId, isRefused }) => {
+  ;(window.room.engine.extras.get('keeper') as unknown as { showCabinet: (look: object) => void }).showCabinet({ key: { id: 'abcdefghijklmnopqrstuvwxyz', hasCopy: true, nextId }, isRefused, offered: null, isDocumentInHand: false })
+}, look))
+
 const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
 /** A word at the foot of the pages. */
 const inFoot = (word: string): Drive => (page) => page.click(`.ledger-side:not([inert]) .ledger-foot button:text-is("${word}")`)
@@ -213,6 +222,39 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'The strip goes back', how: 'Press "Put back".', before: inTurn(tested, readStrip), play: (page) => page.click('.box-strip button:text-is("Put back")') },
       { name: 'The pen writes a line into a list', how: 'Write a domain, and press "Write".', before: inTurn(nearBox, takePaper('RULES'), (page) => page.fill('.box-lists section:first-child input', '*.b.example')), play: (page) => page.click('.box-lists section:first-child button:text-is("Write")') },
       { name: 'The pen strikes a line out, and the paper closes', how: 'Press the line.', before: inTurn(nearBox, takePaper('RULES'), writeRule('*.b.example'), ruleThere), play: (page) => page.click('.box-rule button'), atNight: true },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-key-cabinet', isWide: true, name: 'Key cabinet', files: ['world/keeper/cabinet/KeyCabinet.ts', 'world/keeper/cabinet/cabinetForm.ts', 'world/keeper/cabinet/cabinetPlan.ts', 'world/keeper/cabinet/HangingKey.ts', 'world/keeper/cabinet/keyWay.ts', 'world/keeper/box/clothForm.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.cabinet', 'extras.keeper.box'],
+    context: 'The desk that it stands on, and the signal box beside it. Only an administrator has the cabinet.',
+    states: [
+      { name: 'From the desk, with a shut door', go: atKeeper },
+      { name: 'Without a copy', go: nearCabinet },
+      { name: 'With a copy', go: copied },
+      { name: 'A new key waits', go: withKey({ nextId: 'next', isRefused: false }) },
+      { name: 'All known libraries refuse the key', go: withKey({ nextId: null, isRefused: true }) },
+      { name: 'Without an address', url: '/', go: inTurn(atKeeper, pressed('keeper-cabinet'), (page) => page.waitForSelector('.signal-box[data-still="true"]')) },
+      { name: "Covered, because the contact service doesn't answer", url: '/?domain=1&contactFails=1', go: atKeeper },
+    ],
+    motions: [
+      { name: 'The desk comes to the reader, and the door opens', how: 'Press the key cabinet.', before: atKeeper, play: (page) => press(page, 'keeper-cabinet'), ...ON_DESK },
+      { name: 'The hand brings the copy', how: 'Press the painted outline.', before: nearCabinet, play: onHook('COPY'), atNight: true },
+      { name: 'The copy hangs on its hook', how: 'Press "I have the copy".', before: inTurn(nearCabinet, onHook('COPY')), play: onBoxSlip('I have the copy') },
+      { name: 'The key leaves its hook', how: 'Press the key in use.', before: copied, play: onHook('IN_USE') },
+      { name: 'The old key goes into the base, a new one comes out, and the copy goes away', how: 'Press "Make the new key".', before: inTurn(copied, onHook('IN_USE')), play: onBoxSlip('Make the new key'), atNight: true },
+    ],
+  },
+  {
+    ...DESK, id: 'desk-key-cabinet-papers', isWide: true, name: 'Slip and document of the key cabinet', files: ['world/keeper/cabinet/CabinetSlip.tsx', 'world/keeper/cabinet/DocumentInHand.tsx', 'world/keeper/cabinet/cabinetPapersPlace.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.cabinet', 'paper:.box-slip', 'paper:.box-strip'], fit: ['paper:.box-slip', 'paper:.box-strip'], papers: ['.box-slip', '.box-strip'],
+    context: 'The key cabinet behind them.',
+    states: [
+      { name: 'Slip before the copy', go: inTurn(nearCabinet, onHook('COPY')) },
+      { name: 'Slip before a new key', go: inTurn(nearCabinet, onHook('IN_USE')) },
+      { name: 'Document in the hand', go: inTurn(nearCabinet, onHook('DOCUMENT')) },
+    ],
+    motions: [
+      { name: 'The document comes to the reader', how: 'Press the paper in the door.', before: nearCabinet, play: onHook('DOCUMENT'), atNight: true },
+      { name: 'The document goes back', how: 'Press "Put back".', before: inTurn(nearCabinet, onHook('DOCUMENT')), play: (page) => page.click('.box-strip button:text-is("Put back")') },
     ],
   },
   {

@@ -35,7 +35,7 @@ A brass key hangs beside your reader's card, on a small board with a paper tag. 
 
 In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
 
-The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). Behind it at the left hangs the sign "New readers", see [Change who can register](#change-who-can-register). Behind the ledger stands the [signal box](#the-signal-box). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
+The ledger "Readers" lies there, see [The ledger with all readers](#the-ledger-with-all-readers). Behind it at the left hangs the sign "New readers", see [Change who can register](#change-who-can-register). Behind the ledger stands the [signal box](#the-signal-box), and at its right the [key cabinet](#the-key-cabinet). More objects come later, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key gets a red edge when something needs attention.
 
 | Tag | What to do |
 |---|---|
@@ -83,6 +83,23 @@ For a new domain, a strip shows the four steps in their safe order: keep a copy 
 - The box forgets the results when you close the page or move the lever.
 - Without a domain, a pin locks the lever. The tag says "No address yet". See [Your own server](server.md).
 - A cloth over the box means that the contact service doesn't answer. Look at the [log](troubleshooting.md).
+
+### The key cabinet
+
+The key of your library hangs in the cabinet at the right of the signal box. Other libraries know yours by this key. Press the cabinet to come near, and its door opens.
+
+| Place | What hangs there |
+|---|---|
+| In use | The key that the library uses now. Its tag has the ID of the key. A red tag means that all known libraries refuse the key, see [Troubleshooting](troubleshooting.md). |
+| Copy | A brass key when you have a copy. Without a copy, only the painted outline of a key. |
+| The third hook | Nothing, or a new key that waits for its document |
+
+- **Confirm a copy:** make a [backup](backup.md) first. Then press the outline and **I have the copy**.
+- **Make a new key:** press the key in use, and then **Make the new key**. Do this only when somebody else can have your key. All friends must load the new key, and the old backup is useless then. Make a new backup after it.
+- **End a change that waits:** the library couldn't load its own public document. Look at the document from another network. When it has the new key, press the key on the third hook and **The document has the new key**.
+- **Read the document:** press the folded paper in the door. Other libraries read this document at your address. **Copy** takes its text.
+
+"Leave it" and Escape take each action back before its second press. Without a domain, the cabinet has no key. When you have no copy, a letter in the rack leads to the cabinet.
 
 ### The ledger with all readers
 

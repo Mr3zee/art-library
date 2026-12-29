@@ -22,6 +22,8 @@ type SharingModel = ReturnType<typeof createSharingViewModel>
 
 /** The friends of the reader, and where the object for them is. All forms of the object have this same state. */
 export interface FriendsState {
+  /** Leads a keeper from the letter about the key to the key cabinet at the front desk. */
+  readonly showCabinet?: () => void
   readonly friends: ReturnType<FriendsModel['getSnapshot']>
   readonly friendsModel: FriendsModel
   readonly invites: ReturnType<InvitesModel['getSnapshot']>

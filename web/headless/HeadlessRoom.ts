@@ -210,7 +210,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       catalog: { openDrawers: card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(), delivery: { ...NO_DELIVERY, card: lastCard, isUnpacking: delivery.isUnpacking, slip: delivery.slip ?? null, open: () => { deliveryModel.open() } },
       desk: {
         view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isCardEdge: false, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, isAtRooms: false, hasForm: false, hasLostName: false, isPasswordSet: false, isArriving: false,
-        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, setAtRooms: none, toggleSound: none,
+        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, callAtKeeper: none, setAtRooms: none, toggleSound: none,
       },
       isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, friends: NO_FRIENDS,
       lastFocusedId: () => null,

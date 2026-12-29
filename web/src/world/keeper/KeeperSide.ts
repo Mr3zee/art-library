@@ -15,10 +15,12 @@ import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { BOARD, FOOT, SHOE } from './boardForm.ts'
-import { BOX, LOOK_AT, unitFromNear } from './box/boxPlan.ts'
+import { BOX, NEAR_BOX } from './box/boxPlan.ts'
 import type { BoxLook } from './box/boxLook.ts'
 import { SignalBox } from './box/SignalBox.ts'
 import { BrassKey } from './BrassKey.ts'
+import { KeyCabinet, type CabinetLook } from './cabinet/KeyCabinet.ts'
+import { CABINET, NEAR_CABINET } from './cabinet/cabinetPlan.ts'
 import { isOutOfView, KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
 import { Ledger } from './Ledger.ts'
@@ -28,6 +30,7 @@ import { LibraryCard } from './LibraryCard.ts'
 import { LIBRARY_CARD, type CardSpot } from './libraryCardForm.ts'
 import { linesOf } from './libraryCardText.ts'
 import { NewReadersSign } from './NewReadersSign.ts'
+import { unitOfPlace, type NearPlace } from './nearPlace.ts'
 import { RACK, STAMP } from './rackForm.ts'
 import { ARM_OUTLINES, REACH, SIGN } from './signForm.ts'
 import type { Half, Mode } from './signTurn.ts'
@@ -44,11 +47,12 @@ export interface KeeperState {
 /** A thing in the hand comes so near, in parts of the distance between the camera and the wall. The camera draws nothing in the last eighth of it. */
 const NEAREST = 0.84
 
-/** The way of the reader to the signal box and back. First they lift their head, so they look over the ledger, and then they go near. */
+/** The way of the reader to the signal box or to the key cabinet, and back. First they lift their head, so they look over the things in front, and then they go near. */
 const LEAN = { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 }
 const [HEAD_UP, FORWARD] = [[0, 0.75], [0.12, 1]] as const
-/** From near, a paper is in the middle between the nearest depth that the camera draws and the guard of the lever, which stands so far out of the box. */
-const GUARD_OUT = 44
+/** The things that the reader can come near to. */
+const NEAR = { box: NEAR_BOX, cabinet: NEAR_CABINET } as const
+export type NearThing = keyof typeof NEAR
 
 /** The arm of the sign and its chain, on the desk top. */
 const ARM_CORNERS = ARM_OUTLINES.map(({ left, right, low, high }) => [left, right].flatMap((x) => [low, high].map((y) => ({ x: SIGN.x + x, y, z: SIGN.z }))))
@@ -75,10 +79,17 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private readonly sign: NewReadersSign
   readonly card: LibraryCard
   readonly box: SignalBox
-  /** From 0 at the usual place of the reader to 1 near the signal box. */
+  readonly cabinet: KeyCabinet
+  /** Where the reader is near, or was the last time. */
+  private nearPlace: NearPlace = NEAR_BOX
+  /** From 0 at the usual place of the reader to 1 near `nearPlace`. */
   private readonly near = new Handled(0, 0.0004, LEAN)
+  /** The reader is near to the cabinet, or on the way there. */
+  private isAtCabinet = false
   private onNear: (() => void) | null = null
   private onGone: () => void = () => undefined
+  /** What the reader does at the end of the walk. */
+  private onThere: (() => void) | null = null
   private readonly engine: Engine
   /** The things beside the board come into the view with the walk, so their pictures go to the graphics card while the card goes down before it. */
   private readonly sending: PictureParts
@@ -101,7 +112,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.sign = new NewReadersSign(engine.materials, this.sending)
     this.card = new LibraryCard(engine.materials)
     this.box = new SignalBox(engine.materials, this.sending)
-    this.group.add(this.key.group, this.ledger.group, this.sign.group, this.card.mesh, this.box.group)
+    this.cabinet = new KeyCabinet(engine.materials, this.key.form, this.sending)
+    this.group.add(this.key.group, this.ledger.group, this.sign.group, this.card.mesh, this.box.group, this.cabinet.group)
   }
 
   private get desk() {
@@ -116,6 +128,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   join(onGone: () => void): () => void {
     this.onGone = onGone
     const leave = this.desk.addGuest(this)
+    // Its forms would come to the graphics card in one frame of the walk with the ones of the stand.
+    void this.engine.loadThing(this.cabinet.solids)
     return () => {
       leave()
       this.desk.releaseRail()
@@ -146,6 +160,13 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private walk(x: number) {
     if (prefersReducedMotion()) this.engine.fade()
     this.desk.walkTo(x, this.engine.isBeforeFirstPicture)
+  }
+
+  /** Does something when the reader stands at a stop of the keeper's side. Returns the function that forgets it. */
+  whenThere(act: () => void): () => void {
+    this.onThere = act
+    this.desk.wakeGuests()
+    return () => { this.onThere = null }
   }
 
   /** Goes to the next stop. @param step 1 is to the right, back to the card. Returns `false` at the last stop */
@@ -225,7 +246,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get isMoving(): boolean {
-    return this.holdsCards || this.isSending || this.key.isSwinging || this.ledger.isMoving || this.sign.isMoving || this.box.isMoving || !this.near.isAtRest
+    return this.holdsCards || this.isSending || this.key.isSwinging || this.ledger.isMoving || this.sign.isMoving || this.box.isMoving || this.cabinet.isMoving || !this.near.isAtRest
   }
 
   readonly step = (seconds: number) => {
@@ -254,7 +275,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.isSliding = moved !== 0
     this.ledger.step(seconds)
     this.sign.step(seconds)
+    this.cabinet.step(seconds)
+    this.box.canCover = this.cabinet.isShut
     this.box.step(seconds)
+    this.cabinet.setOpen(this.isAtCabinet && this.box.isBare)
+    this.cabinet.group.visible = !this.box.isUnderCloth
     this.near.step(seconds)
     if (this.near.value === 1) {
       this.onNear?.()
@@ -272,7 +297,13 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     // The words of the ledger need the place of the desk in this frame.
     this.group.position.copy(desk.group.position)
     this.box.setAbove(view.height)
+    this.cabinet.setAbove(view.height)
     this.ledger.place({ ...view, y: camera.position.y }, desk.group.position)
+    if (this.onThere && this.state.isAtKeeper && !desk.walk.isHome && !desk.walk.isMoving) {
+      const act = this.onThere
+      this.onThere = null
+      act()
+    }
     if (desk.walk.isHome && !this.wasAtCard) this.release()
     this.wasAtCard = desk.walk.isHome
     if (key.way.value > 0) desk.rail.carry({ left: key.boardX - KEY_PLACE.halfWidth, right: key.boardX + KEY_PLACE.halfWidth })
@@ -305,9 +336,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.key.tag.print(density)
     this.papers?.texture.dispose()
     const { texts } = this.ledger
-    this.papers = new TextSheet([...texts, ...this.sign.texts], density * SHARPNESS, { hasGround: true })
+    const ofSign = this.sign.texts
+    this.papers = new TextSheet([...texts, ...ofSign, ...this.cabinet.texts], density * SHARPNESS, { hasGround: true })
     this.ledger.setPicture(this.papers)
     this.sign.setPicture(this.papers, texts.length)
+    this.cabinet.setPicture(this.papers, texts.length + ofSign.length)
     this.card.print(density)
     this.box.print(density)
   }
@@ -366,9 +399,14 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     if (this.box.show(look)) this.desk.wakeGuests()
   }
 
-  /** The reader comes near to the signal box, or goes back to the usual place. @param onNear called when the box fills the window */
-  setNear(isNear: boolean, onNear?: () => void) {
+  /** The reader comes near to a thing, or goes back to the usual place with `null`. @param onNear called when the thing fills the window */
+  setNear(thing: NearThing | null, onNear?: () => void) {
     this.onNear = onNear ?? null
+    const isNear = thing !== null
+    if (isNear) this.nearPlace = NEAR[thing]
+    this.isAtCabinet = thing === 'cabinet'
+    this.cabinet.setOpen(this.isAtCabinet && this.box.isBare)
+    this.desk.wakeGuests()
     if (this.near.target === Number(isNear)) return
     if (prefersReducedMotion()) {
       this.engine.fade()
@@ -377,31 +415,49 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.desk.wakeGuests()
   }
 
-  /** The desk comes to the reader until the box fills the window. The room behind it stays where it is. */
+  /** The desk comes to the reader until the near thing fills the window. The room behind it stays where it is. */
   lean(usual: Readonly<Vector3>): Vector3 | null {
     const share = this.near.value
     if (share === 0) return null
     const { x, y } = this.engine.rig.camera.position
     const depth = this.engine.rig.view.distance - this.distanceFromNear
+    const { lookAt } = this.nearPlace
     const [up, forward] = [smooth(...HEAD_UP, share), smooth(...FORWARD, share)]
-    return new Vector3(usual.x + (x - LOOK_AT.x - usual.x) * up, usual.y + (y - LOOK_AT.y - usual.y) * up, usual.z + (depth - LOOK_AT.z - usual.z) * forward)
+    return new Vector3(usual.x + (x - lookAt.x - usual.x) * up, usual.y + (y - lookAt.y - usual.y) * up, usual.z + (depth - lookAt.z - usual.z) * forward)
   }
 
-  /** From the camera to the face of the box, when the box fills the window. */
+  /** From the camera to the front of the near thing, when it fills the window. */
   private get distanceFromNear(): number {
     const { distance, height } = this.engine.rig.view
-    return ((window.innerHeight / height) * distance) / unitFromNear({ width: window.innerWidth, height: window.innerHeight })
+    return ((window.innerHeight / height) * distance) / unitOfPlace(this.nearPlace, { width: window.innerWidth, height: window.innerHeight })
   }
 
-  /** The depth of a paper in front of the signal box. */
+  /** The depth of a paper before the near thing: in the middle between the nearest depth that the camera draws and what stands out of the thing. */
   get depthBeforeNear(): number {
     const { rig } = this.engine
-    return rig.view.distance - (rig.camera.near + this.distanceFromNear - GUARD_OUT) / 2
+    return rig.view.distance - (rig.camera.near + this.distanceFromNear - this.nearPlace.out) / 2
+  }
+
+  /** @param look what the server says about the key of this library */
+  showCabinet(look: CabinetLook) {
+    if (this.cabinet.show(look)) this.desk.wakeGuests()
   }
 
   /** The complete signal box above the ledger. */
   get boxSpot(): Hotspot {
     return this.spot(BOX.x - BOX.width / 2, BOX.foot, BOX.z - BOX.depth, BOX.width, BOX.height - BOX.foot, BOX.depth, 27)
+  }
+
+  /** The complete key cabinet at the right of the signal box. */
+  get cabinetSpot(): Hotspot {
+    return this.spot(CABINET.x - CABINET.width / 2, CABINET.foot, CABINET.z - CABINET.depth, CABINET.width, CABINET.height - CABINET.foot, CABINET.depth, 27)
+  }
+
+  /** The keyboard comes to the key cabinet, so the walk stops in front of it. */
+  showCabinetPlace() {
+    if (!this.state.isAtKeeper) return
+    const stop = nearestStop(this.stops, CABINET.x)
+    if (this.desk.walk.wanted !== stop) this.walk(stop)
   }
 
   /** The keyboard comes to the signal box, so the walk stops in front of it. */
@@ -482,10 +538,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   probe() {
     const { way, metal, boardX } = this.key
     const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
-    return { stops: this.stops, way: way.value, x: boardX, rail: this.desk.rail.probe(), isLedgerHome: this.ledger.isHome, near: this.near.value, box: this.box.probe(), front: new Box3().setFromObject(this.group).max.z, metal: { min: box.min.toArray(), max: box.max.toArray() } }
+    return { stops: this.stops, way: way.value, x: boardX, rail: this.desk.rail.probe(), isLedgerHome: this.ledger.isHome, near: this.near.value, box: this.box.probe(), cabinet: this.cabinet.probe(), front: new Box3().setFromObject(this.group).max.z, metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {
+    this.cabinet.dispose()
     this.key.dispose()
     this.ledger.dispose()
     this.sign.dispose()

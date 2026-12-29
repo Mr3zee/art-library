@@ -372,7 +372,7 @@ test('each kind of letter has its words, and only some of them can be put away',
     'Not valid': ['Put away', 'Put it back'],
     'You can have friends now': ['Put away', 'Put it back'],
     'A new password': ['Put away', 'Put it back'],
-    'The key of this library': ['Put it back'],
+    'The key of this library': ['To the key cabinet', 'Put it back'],
   })
 })
 

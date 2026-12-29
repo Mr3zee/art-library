@@ -1,6 +1,8 @@
 /** Everything that loads only for an administrator. */
 export { describeKeeper } from './describeKeeper.ts'
 export { SignalBoxFace } from './box/SignalBoxFace.tsx'
+export { KeyCabinetFace } from './cabinet/KeyCabinetFace.tsx'
+export { lookOfCabinet } from './cabinet/lookOfCabinet.ts'
 export { lookOfBox } from './box/lookOfBox.ts'
 export { KeeperSide } from './KeeperSide.ts'
 export { LedgerPages } from './papers/LedgerPages.tsx'

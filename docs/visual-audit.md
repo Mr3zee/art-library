@@ -164,6 +164,8 @@ How to write a row:
 | `desk-new-readers-slip` | Slip at the sign "New readers" | Not checked | | | |
 | `desk-signal-box` | Signal box "Other libraries" | Not checked | | | |
 | `desk-signal-box-papers` | Slip, printed strip, and lists of the signal box | Not checked | | | |
+| `desk-key-cabinet` | Key cabinet | Not checked | | | |
+| `desk-key-cabinet-papers` | Slip and document of the key cabinet | Not checked | | | |
 | `desk-ledger-pages` | Pages of the open ledger with the paper strips | Not checked | | | |
 | `desk-ledger-strip` | Paper strip of a reader in the hand | Not checked | | | |
 | `desk-ledger-invite` | Slip of an open invite in the ledger | Not checked | | | |

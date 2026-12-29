@@ -118,7 +118,7 @@ A test from inside can't prove that the internet reaches you. The answer has a c
 
 ## 7. Turn on the contact
 
-Until now, no other instance gets an answer. First confirm that you have the backup of the key. Then select a [mode](modes.md#internet). The lever of the signal box selects the mode too.
+Until now, no other instance gets an answer. First confirm that you have the backup of the key. Then select a [mode](modes.md#internet). The [key cabinet](accounts.md#the-key-cabinet) and the lever of the signal box do both in the room.
 
 ```sh
 key=$(curl --silent --cookie "$cookies" $api/admin/federation | jq --raw-output .key.id)

@@ -173,7 +173,7 @@ must be `OK`, except for `CAA_RECORD`. This table has the most common problems:
 
 ## 7. Turn on the contact with other instances
 
-Until now, no other instance gets an answer. First confirm the backup of the key, and then select a mode. The lever of the signal box selects the mode too:
+Until now, no other instance gets an answer. First confirm the backup of the key, and then select a mode. The key cabinet and the lever of the signal box do both in the room too:
 
 ```sh
 key=$(curl --cookie "$cookies" $api/admin/federation | jq --raw-output .key.id)

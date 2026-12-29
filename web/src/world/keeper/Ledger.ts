@@ -27,6 +27,8 @@ import { buildCardBlock, LIBRARY_CARD } from './libraryCardForm.ts'
 import { buildSignArm, buildSignShade, SIGN } from './signForm.ts'
 import { buildBoxBrass, buildBoxShade, buildBoxWood } from './box/boxForm.ts'
 import { BOX } from './box/boxPlan.ts'
+import { buildCabinetBrass, buildCabinetShade, buildCabinetWood } from './cabinet/cabinetForm.ts'
+import { CABINET } from './cabinet/cabinetPlan.ts'
 import { buildLedgerFace, buildLedgerWax, leafOfLedger, type LedgerFaces, type Rise } from './papers/ledgerFaces.ts'
 import { Letters } from './papers/Letters.ts'
 import { ledgerTitle } from './words.ts'
@@ -132,11 +134,11 @@ export class Ledger {
     this.bound = new BoundBook(LEDGER_BOOK, { cloth: this.cloth, paper: this.leafPaper, wax: this.waxInHand })
     this.title = new Mesh(new BufferGeometry(), this.paper)
     this.bound.cover.add(this.title)
-    const [stand, holder] = [new Mesh(together({ 'ledger stand': buildStand(), 'envelope rack': buildRack(), 'card block': buildCardBlock(), 'signal box': buildBoxWood() }), deskWood), new Mesh(together({ 'ledger stand': buildHolder().applyMatrix4(HOLDER), 'envelope rack': buildStampFoot(), 'sign arm': buildSignArm(), 'signal box': buildBoxBrass() }), deskBrass)]
+    const [stand, holder] = [new Mesh(together({ 'ledger stand': buildStand(), 'envelope rack': buildRack(), 'card block': buildCardBlock(), 'signal box': buildBoxWood(), 'key cabinet': buildCabinetWood() }), deskWood), new Mesh(together({ 'ledger stand': buildHolder().applyMatrix4(HOLDER), 'envelope rack': buildStampFoot(), 'sign arm': buildSignArm(), 'signal box': buildBoxBrass(), 'key cabinet': buildCabinetBrass() }), deskBrass)]
     const stick = new Mesh(buildWaxStick().applyMatrix4(BESIDE), this.wax)
     const solids = [stand, holder, this.cover, this.together, this.apart.book, this.apart.slip, stick]
     for (const mesh of solids) mesh.userData[SOLID] = true
-    this.meshes = [...solids, new Mesh(together({ 'ledger stand': buildStandShade(), 'envelope rack': buildRackShade(), 'sign arm': buildSignShade(), 'signal box': buildBoxShade() }), footShade)]
+    this.meshes = [...solids, new Mesh(together({ 'ledger stand': buildStandShade(), 'envelope rack': buildRackShade(), 'sign arm': buildSignShade(), 'signal box': buildBoxShade(), 'key cabinet': buildCabinetShade() }), footShade)]
     this.book.add(this.cover, this.apart.book, this.bound.group)
     this.group.add(...this.meshes.filter((mesh) => mesh.parent === null), this.book)
     this.group.position.set(STAND.x, 0, STAND.front)
@@ -376,6 +378,7 @@ const PLACES = {
   'sign arm': at(SIGN.x - STAND.x, 0, SIGN.z - STAND.front),
   'card block': at(LIBRARY_CARD.x - STAND.x, 0, LIBRARY_CARD.z - STAND.front),
   'signal box': at(BOX.x - STAND.x, 0, BOX.z - STAND.front),
+  'key cabinet': at(CABINET.x - STAND.x, 0, CABINET.z - STAND.front),
 } as const
 type Fixed = keyof typeof PLACES
 
