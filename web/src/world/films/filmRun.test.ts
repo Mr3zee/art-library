@@ -4,6 +4,9 @@ import { Vector3 } from 'three'
 import { planCan } from './canPlan.ts'
 import { FilmRun } from './filmRun.ts'
 import { LeaderWay, reelTurn } from './leaderPath.ts'
+import { LEADER_FROM } from './openCanPose.ts'
+import { Spring } from '../springs.ts'
+import design from '../../design/warm-study.design.json' with { type: 'json' }
 
 Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false, addEventListener: () => undefined }) } })
 
@@ -30,4 +33,21 @@ void test('from one picture to the next, the reel turns less than half of the wa
       assert.ok(most < SPOKES / 2, `${String(width)}x${String(height)}: ${most.toFixed(0)} degrees`)
     }
   }
+})
+
+void test('the lid and the card start on their way back before the film is home, and they reach its way only after that', () => {
+  const film = new FilmRun()
+  film.jump(1)
+  film.aim(0)
+  // As in `OpenCan`.
+  const cover = new Spring(1, 0.0004, { duration: (design.tokens['motion.open'] / 1000) * 1.7, bounce: 0 })
+  let isTogether = false
+  while (!film.isHome) {
+    if (film.isNearlyHome) cover.aim(0)
+    cover.step(1 / 60)
+    film.step(1 / 60)
+    isTogether ||= !film.isHome && cover.value < 1
+    if (!film.isHome) assert.ok(cover.value > LEADER_FROM, `The lid is at ${cover.value.toFixed(2)}.`)
+  }
+  assert.ok(isTogether, 'The lid waits for the film.')
 })
