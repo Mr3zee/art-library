@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, type HiddenLine } from './addressPages.ts'
-import { sidesOf } from './bookFaces.ts'
+import { sidesOf } from './pageSides.ts'
 import { BOOK, placeTab, planBook } from './bookPlan.ts'
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })

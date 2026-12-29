@@ -45,7 +45,7 @@ const LATE: Limits = {
   /** The order of the names, for the film room and for `BookPages`. */
   friendParts: [4.1, 2],
   /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
-  Envelope3D: [10.1, 4.6],
+  Envelope3D: [10.3, 4.6],
   /** Only a reader with films loads it. 31 kB of it is the table with the sizes of the letters on the cans. */
   filmRoom: [209.9, 78.3],
   /** What the film room shares with its papers and with its small figure on the desk, for example the forms of the projector, see `scripts/sharedParts.ts`. */

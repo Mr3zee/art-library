@@ -1,4 +1,4 @@
-import { sidesOf } from '../friends/bookFaces.ts'
+import { sidesOf } from '../friends/pageSides.ts'
 import type { Side } from '../friends/bookPlan.ts'
 import { LEDGER, placeStrip, TAB, type LedgerList } from './ledgerPlan.ts'
 
