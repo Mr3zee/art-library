@@ -50,11 +50,11 @@ sealed interface GoodreadsFile {
 /** LibraryThing has the first two columns too. */
 private val REQUIRED_COLUMNS = listOf("Book Id", "Title", "Exclusive Shelf")
 
-fun readGoodreadsFile(file: ByteArray): GoodreadsFile {
-    if (file.size > FileLimits.MAX_BYTES) return GoodreadsFile.Refused(FileProblem.TOO_LARGE)
+fun readGoodreadsFile(file: ByteArray, limits: FileLimits): GoodreadsFile {
+    if (file.size > limits.maxBytes) return GoodreadsFile.Refused(FileProblem.TOO_LARGE)
     if (isArchive(file)) return GoodreadsFile.Refused(FileProblem.NOT_TEXT)
     val content = decodeFile(file)
-    val rows = csvRows(content.text).iterator()
+    val rows = csvRows(content.text, limits.maxColumns).iterator()
     val header = if (rows.hasNext()) rows.next() else return GoodreadsFile.Refused(FileProblem.OTHER_FORMAT)
     if (header.problem == RowProblem.WRONG_COLUMN_COUNT) return GoodreadsFile.Refused(FileProblem.TOO_LARGE)
     val columns = Columns(header.cells)
@@ -64,7 +64,7 @@ fun readGoodreadsFile(file: ByteArray): GoodreadsFile {
     val skipped = mutableListOf<SkippedRow>()
     var count = 0
     for (row in rows) {
-        if (++count > FileLimits.MAX_ROWS) return GoodreadsFile.Refused(FileProblem.TOO_LARGE)
+        if (++count > limits.maxRows) return GoodreadsFile.Refused(FileProblem.TOO_LARGE)
         val problem = row.problem ?: RowProblem.WRONG_COLUMN_COUNT.takeIf { row.cells.size != header.cells.size }
         if (problem != null) {
             skipped += SkippedRow(row.number, problem)

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.sync
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsRow
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
@@ -77,7 +78,7 @@ class GoodreadsMappingTest {
             "Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes," +
             "Read Count,Owned Copies"
         val line = "7,Stone Rain,Ida Fenn,\"Fenn, Ida\",,=\"\",=\"\",3.7,Plum Press,Paperback,120,2001,2001,2020/10/25,2020/01/02,,,read,,,,1,0"
-        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile("$header\n$line\n".encodeToByteArray()))
+        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile("$header\n$line\n".encodeToByteArray(), FileLimits()))
         assertEquals(emptyList(), file.skipped)
         val facts = file.rows.single().toFacts()
         assertEquals("7.5" to "3.7", facts.reads.single().rating?.text to facts.original.stars)
@@ -200,7 +201,7 @@ class GoodreadsMappingTest {
 
     @Test
     fun keepsTheFactsForADraft() {
-        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv")))
+        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"), FileLimits()))
         val expected = BookDetails("The Glass Orchard (Orchard, #1)", listOf("Ida Fenn", "Tom Reed", "Ana Vale"), "Plum Press", 312, 2015, 1998, "Paperback")
         assertEquals(expected, file.rows.first().toFacts().details)
         assertTrue(file.rows.map { it.toFacts() }.none { FactMark.WRONG_RATING in it.marks || FactMark.WRONG_DATE in it.marks })

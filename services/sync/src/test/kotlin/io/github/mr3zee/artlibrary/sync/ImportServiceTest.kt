@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.sync.grpc.toProto
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.v1.BookFacts as ProtoBookFacts
 import io.github.mr3zee.artlibrary.sync.v1.DeleteAccountDataRequest
 import io.github.mr3zee.artlibrary.sync.v1.DeliverBooksRequest
@@ -58,7 +59,7 @@ class ImportServiceTest {
         private val library = LibraryForTest()
         private val database = TestPostgres.createDatabase("sync")
         private val sync = startSync(
-            SyncConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), library.address), OpenTelemetry.noop(),
+            SyncConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), library.address, FileLimits(maxRows = 500)), OpenTelemetry.noop(),
         )
         private val client = grpcClient("$LOOPBACK:${sync.port}", OpenTelemetry.noop())
         private val service = client.withService<ImportService>()
@@ -197,6 +198,10 @@ class ImportServiceTest {
     fun aRefusedFileHasItsReason() = runBlocking {
         val account = library.register("service-refused")
         assertEquals<ImportFileResponse.Result?>(ImportFileResponse.Result.Problem(ProtoFileProblem.OTHER_FORMAT), import(account, "x".toByteArray()).result)
+        // The limit of this instance.
+        val large = "Book Id,Title,Exclusive Shelf" + (1..501).joinToString("") { "\n$it,A,read" }
+        assertEquals<ImportFileResponse.Result?>(ImportFileResponse.Result.Problem(ProtoFileProblem.TOO_LARGE), import(account, large.toByteArray()).result)
+        assertEquals(emptyList(), runs(account))
         assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { import(account, testFile("goodreads.csv"), ProtoSourceKind.UNSPECIFIED) }
         assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { deliver(account, ProtoSourceKind.UNSPECIFIED) }
     }

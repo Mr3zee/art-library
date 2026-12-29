@@ -28,7 +28,7 @@ fun startSync(config: SyncConfig, telemetry: OpenTelemetry, clock: Clock = Clock
         lateinit var store: ImportStore
         val grpc = GrpcService.start("sync", config.grpc, telemetry) { database ->
             store = DatabaseImportStore(database)
-            val imports = Imports(GrpcOwnLibrary(client.withService<LibraryService>()), store, clock)
+            val imports = Imports(GrpcOwnLibrary(client.withService<LibraryService>()), store, clock, config.limits)
             registerService<ImportService> { ImportServiceImpl(imports) }
         }.also { resources += it }
         resources += DeletedAccounts(store, clock)

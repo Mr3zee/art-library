@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.sync
 
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
 import kotlin.test.Test
@@ -17,7 +18,7 @@ class ImportLogTest {
         val account = Uuid.random()
         val result = assertIs<ImportResult.Done>(Imports(FakeLibrary(), store).importGoodreads(account, testFile("goodreads.csv")))
         val source = checkNotNull(store.find(account, SourceKind.GOODREADS))
-        val rows = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"))).rows
+        val rows = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"), FileLimits())).rows
         val entries = source.entries.values
         val facts = entries.map { it.facts }
         val objects = listOf(result, result.run, source) + rows + entries + facts + facts.map { it.details } + facts.map { it.original } +

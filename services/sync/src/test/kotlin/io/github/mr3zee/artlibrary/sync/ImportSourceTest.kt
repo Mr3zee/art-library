@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.sync
 
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
 import kotlin.test.Test
@@ -10,7 +11,7 @@ import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 
 class ImportSourceTest {
-    private val rows = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"))).rows
+    private val rows = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"), FileLimits())).rows
     private val old = rows[0].toFacts()
     private val new = rows[0].copy(rating = "5").toFacts()
 

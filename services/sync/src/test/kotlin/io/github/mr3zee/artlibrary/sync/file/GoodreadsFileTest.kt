@@ -11,13 +11,13 @@ import kotlin.test.assertTrue
 class GoodreadsFileTest {
     private val header = "Book Id,Title,ISBN,ISBN13,Exclusive Shelf,My Review"
 
-    private fun books(text: String): GoodreadsFile.Books = assertIs(readGoodreadsFile(text.toByteArray()))
+    private fun books(text: String): GoodreadsFile.Books = assertIs(readGoodreadsFile(text.toByteArray(), FileLimits()))
 
-    private fun problemOf(file: ByteArray): FileProblem = assertIs<GoodreadsFile.Refused>(readGoodreadsFile(file)).problem
+    private fun problemOf(file: ByteArray): FileProblem = assertIs<GoodreadsFile.Refused>(readGoodreadsFile(file, FileLimits())).problem
 
     @Test
     fun readsAnExport() {
-        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv")))
+        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"), FileLimits()))
         assertEquals(emptyList(), file.skipped)
         assertFalse(file.isEncodingGuess)
         assertEquals(listOf("101", "102", "103"), file.rows.map { it.bookId })
@@ -85,11 +85,11 @@ class GoodreadsFileTest {
     fun readsOtherEncodings() {
         val text = "$header\n1,Brücken,,,read,"
         for (charset in listOf("UTF-8", "UTF-16")) {
-            val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(text.toByteArray(charset(charset))))
+            val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile(text.toByteArray(charset(charset)), FileLimits()))
             assertEquals("Brücken" to false, file.rows.single().title to file.isEncodingGuess, charset)
         }
         assertEquals("1", books("\uFEFF$text").rows.single().bookId)
-        val old = assertIs<GoodreadsFile.Books>(readGoodreadsFile(text.toByteArray(charset("windows-1252"))))
+        val old = assertIs<GoodreadsFile.Books>(readGoodreadsFile(text.toByteArray(charset("windows-1252")), FileLimits()))
         assertEquals("Brücken", old.rows.single().title)
         assertTrue(old.isEncodingGuess)
     }
@@ -106,10 +106,21 @@ class GoodreadsFileTest {
 
     @Test
     fun refusesAFileOverTheLimits() {
-        assertEquals(FileProblem.TOO_LARGE, problemOf(ByteArray(FileLimits.MAX_BYTES + 1) { 'x'.code.toByte() }))
+        assertEquals(FileProblem.TOO_LARGE, problemOf(ByteArray(FileLimits().maxBytes + 1) { 'x'.code.toByte() }))
         assertEquals(FileProblem.TOO_LARGE, problemOf(("$header," + ",".repeat(1_000_000)).toByteArray()))
         fun rows(count: Int) = header + (1..count).joinToString("") { "\n$it,A,,,read," }
-        assertEquals(FileLimits.MAX_ROWS, books(rows(FileLimits.MAX_ROWS)).rows.size)
-        assertEquals(FileProblem.TOO_LARGE, problemOf(rows(FileLimits.MAX_ROWS + 1).toByteArray()))
+        assertEquals(FileLimits().maxRows, books(rows(FileLimits().maxRows)).rows.size)
+        assertEquals(FileProblem.TOO_LARGE, problemOf(rows(FileLimits().maxRows + 1).toByteArray()))
+    }
+
+    @Test
+    fun theInstanceSetsTheLimits() {
+        val text = "$header\n1,A,,,read,\n2,B,,,read,"
+        val exact = FileLimits(maxBytes = text.length, maxRows = 2, maxColumns = header.split(',').size)
+        fun read(limits: FileLimits) = readGoodreadsFile(text.toByteArray(), limits)
+        assertEquals(2, assertIs<GoodreadsFile.Books>(read(exact)).rows.size)
+        for (smaller in listOf(exact.copy(maxBytes = exact.maxBytes - 1), exact.copy(maxRows = 1), exact.copy(maxColumns = exact.maxColumns - 1))) {
+            assertEquals(FileProblem.TOO_LARGE, assertIs<GoodreadsFile.Refused>(read(smaller)).problem, "$smaller")
+        }
     }
 }

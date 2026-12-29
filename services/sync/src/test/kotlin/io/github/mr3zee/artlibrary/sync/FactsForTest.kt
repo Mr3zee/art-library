@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
 
@@ -14,7 +15,7 @@ private fun date(year: Int, month: Int? = null, day: Int? = null): PartialDate =
 
 /** The books of the test file, and two more: one with a value in each property and one with as few values as possible. */
 fun factsForTest(): List<BookFacts> {
-    val ofFile = (readGoodreadsFile(testFile("goodreads.csv")) as GoodreadsFile.Books).rows.map { it.toFacts() }
+    val ofFile = (readGoodreadsFile(testFile("goodreads.csv"), FileLimits()) as GoodreadsFile.Books).rows.map { it.toFacts() }
     val full = BookFacts(
         details = BookDetails("Title \"of\"\n{a}, \\ book", listOf("Ä, B", "", "NULL", "C \"D\""), "Publisher", 1, -300, 0, "Binding"),
         isbn = ofFile.first().isbn,

@@ -169,6 +169,9 @@ The services read environment variables:
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
 | `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
+| `SYNC_MAX_FILE_MIB`: the largest file of an import, from 1 to 32 | `10` | sync, all-in-one |
+| `SYNC_MAX_FILE_ROWS`: the most rows of such a file, from 1 to 100,000 | `20000` | sync, all-in-one |
+| `SYNC_MAX_FILE_COLUMNS`: the most columns of such a file, from 50 to 1,000 | `200` | sync, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. Only for the first start: after that, an administrator [changes the mode](docs/run-an-instance.md#who-can-register). | `invite` | library, all-in-one |
 | `LIBRARY_OPEN_WINGS`: the rooms that this instance has, with commas between them: `books`, `video` for films and series, and `games`. `books` must be in the list. A reader chooses the first room and opens the second one at the front desk. **The games have no room in the web app yet.** With `books` alone, there is no choice, and the room of the books opens by itself. The other services ask `library` for the list. After a change, `federation` can need one minute. | `books,video` | library, all-in-one |

@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.sync
 
+import io.github.mr3zee.artlibrary.sync.file.FileLimits
 import io.github.mr3zee.artlibrary.sync.file.FileProblem
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
@@ -30,7 +31,12 @@ data class DeliveryResult(val deliveryIds: List<Uuid>, val waiting: Int)
  * Each function first asks the library if the account can add a book. An account that can't gets the error of the library, and the import reads and stores
  * nothing. The only exception is [deleteAccount]: the library doesn't know the account any more.
  */
-class Imports(private val library: OwnLibrary, private val store: ImportStore, private val clock: Clock = Clock.System) {
+class Imports(
+    private val library: OwnLibrary,
+    private val store: ImportStore,
+    private val clock: Clock = Clock.System,
+    private val limits: FileLimits = FileLimits(),
+) {
     /** Returns `null` before the first import. */
     suspend fun source(accountId: Uuid, kind: SourceKind): ImportSource? {
         library.checkCanAddBooks(accountId)
@@ -50,7 +56,7 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
     suspend fun importGoodreads(accountId: Uuid, file: ByteArray): ImportResult {
         library.checkCanAddBooks(accountId)
         val startedAt = clock.nowInMicros()
-        val content = when (val read = readGoodreadsFile(file)) {
+        val content = when (val read = readGoodreadsFile(file, limits)) {
             is GoodreadsFile.Refused -> return ImportResult.Refused(read.problem)
             is GoodreadsFile.Books -> read
         }

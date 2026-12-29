@@ -60,6 +60,18 @@ The database reads a password only when it creates its data. For a later change,
 |---|---|---|
 | `CATALOG_MAX_NEW_COVERS_PER_DAY` | `500` | How many pictures one user can add in 24 hours: 1 to 100,000. A cover copied from a friend counts too. |
 
+## Imports
+
+The service `sync` can already read an export file of Goodreads. The room has no object for it yet.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SYNC_MAX_FILE_MIB` | `10` | The largest file in MiB: 1 to 32 |
+| `SYNC_MAX_FILE_ROWS` | `20000` | The most rows of a file, one for each book: 1 to 100,000 |
+| `SYNC_MAX_FILE_COLUMNS` | `200` | The most columns of a file: 50 to 1,000 |
+
+A larger file is refused as a whole. With higher limits, the service needs more memory: raise `SYNC_MEMORY` too.
+
 ## Reverse proxy
 
 These settings are for `compose.server.yaml`. See [On a server](server.md) and [At home](home.md).

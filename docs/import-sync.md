@@ -719,6 +719,7 @@ A failure never changes a book, the crate, or a slip that exists.
 | `SYNC_ADDRESS` | `127.0.0.1:8485` | The address for the gateway and for `federation` |
 | `SYNC_GRPC_HOST`, `SYNC_GRPC_PORT` | `127.0.0.1`, `8485` | |
 | `SYNC_DB_URL`, `SYNC_DB_USER`, `SYNC_DB_PASSWORD` | As for the other services | |
+| `SYNC_MAX_FILE_MIB`, `SYNC_MAX_FILE_ROWS`, `SYNC_MAX_FILE_COLUMNS` | 10, 20,000, 200 | The limits of a file |
 | `SYNC_SECRET_KEY_FILE` or `SYNC_SECRET_KEY` | None. Without a key, only file imports work. | The key for the tokens: 32 random bytes |
 | `SYNC_HARDCOVER_CLIENT_ID` | None. Without it, there is no connection to Hardcover. | The client ID of the app that the owner of the instance registered |
 | `SYNC_USER_AGENT` | `ArtLibrary/<version>` | |
@@ -779,7 +780,7 @@ only fixed hosts and don't need it.
 
 | Risk | Rule |
 |---|---|
-| Large file | 10 MiB, 20,000 rows, 200 columns, 100,000 characters in a field. The parser reads row by row and stops at the limit. |
+| Large file | 10 MiB, 20,000 rows, and 200 columns, which the instance can change, and 100,000 characters in a field. The parser reads row by row and stops at the limit. |
 | Zip bomb | The first releases reject zip files and Excel files by their first bytes. A later zip source has limits: 100 files, 50 MiB unpacked, counted while reading, no nested zip, no file names used as paths. |
 | Encoding | UTF-8, or UTF-16 with a byte order mark. If the text isn't valid UTF-8, the parser uses Windows-1252, and the packing slip shows three titles for a check. |
 | Formula in a cell (CSV injection) | The import never evaluates a cell. It removes only the exact form `="…"` from ISBN columns. The text stays unchanged in the database. A future export of our data must [escape cells][owasp-csv] that start with `=`, `+`, `-`, `@`, a tab, or a line break. |

@@ -1,16 +1,17 @@
 package io.github.mr3zee.artlibrary.sync.file
 
-/** The limits of an uploaded file. */
-object FileLimits {
-    const val MAX_BYTES = 10 * 1024 * 1024
+/**
+ * The limits of an uploaded file. The defaults are the ones of a new instance.
+ *
+ * @property maxRows without the header
+ */
+data class FileLimits(val maxBytes: Int = 10 * 1024 * 1024, val maxRows: Int = 20_000, val maxColumns: Int = 200) {
+    companion object {
+        const val MAX_FIELD_LENGTH = 100_000
 
-    /** Without the header. */
-    const val MAX_ROWS = 20_000
-    const val MAX_COLUMNS = 200
-    const val MAX_FIELD_LENGTH = 100_000
-
-    /** Of the ID of a book. The ones of Goodreads have at most 10 digits. The index of the database can't have a very long one. */
-    const val MAX_ID_LENGTH = 200
+        /** Of the ID of a book. The ones of Goodreads have at most 10 digits. The index of the database can't have a very long one. */
+        const val MAX_ID_LENGTH = 200
+    }
 }
 
 /** Why a row of a file isn't in the import. */
@@ -41,8 +42,8 @@ internal class CsvRow(val number: Int, val cells: List<String>, val problem: Row
  * Reads the rows one by one, with the rules of RFC 4180. A quote in the middle of a field without quotes is a normal character, so `="0123456789"` stays as
  * it is. Skips empty lines. A row never holds more than the limits allow.
  */
-internal fun csvRows(text: String): Sequence<CsvRow> = sequence {
-    val reader = CsvReader(text)
+internal fun csvRows(text: String, maxColumns: Int): Sequence<CsvRow> = sequence {
+    val reader = CsvReader(text, maxColumns)
     var number = 0
     while (!reader.isAtEnd) {
         val row = reader.readRow(++number)
@@ -51,7 +52,7 @@ internal fun csvRows(text: String): Sequence<CsvRow> = sequence {
     }
 }
 
-private class CsvReader(private val text: String) {
+private class CsvReader(private val text: String, private val maxColumns: Int) {
     private var position = 0
     private var problem: RowProblem? = null
 
@@ -62,7 +63,7 @@ private class CsvReader(private val text: String) {
         val cells = mutableListOf<String>()
         do {
             val cell = readCell()
-            if (cells.size < FileLimits.MAX_COLUMNS) cells += cell else problem = problem ?: RowProblem.WRONG_COLUMN_COUNT
+            if (cells.size < maxColumns) cells += cell else problem = problem ?: RowProblem.WRONG_COLUMN_COUNT
         } while (skip(','))
         skipLineBreak()
         return CsvRow(number, cells, problem)
