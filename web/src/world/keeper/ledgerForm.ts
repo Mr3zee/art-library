@@ -4,9 +4,7 @@ import { joinGeometries } from '../objects/joinGeometries.ts'
 import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { LEDGER } from './ledgerPlan.ts'
-
-const COVER = LEDGER.width + LEDGER.over
+import { COVER, LEDGER } from './ledgerPlan.ts'
 
 /** The ledger as a bound book, with its title sheet on the cover. */
 export const LEDGER_BOOK: BookSize = { ...LEDGER, coverWidth: COVER, label: { width: 104, height: 34, top: 44, x: middleOfBoard(COVER), thick: 0.5, frame: 3 } }

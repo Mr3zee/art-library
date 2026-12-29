@@ -262,14 +262,14 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
 
     fun session(): MemoryAccount = signedIn ?: fail(401, ApiErrorCode.UNAUTHENTICATED, "Sign in first.")
 
-    fun createAccount(userName: String, password: String, displayName: String): MemoryAccount {
+    fun createAccount(userName: String, password: String, displayName: String, createdAt: Instant = clock.now()): MemoryAccount {
         val account = Account(
             id = nextId("account"),
             userName = userName,
             displayName = displayName,
             role = if (accounts.isEmpty()) AccountRole.ADMINISTRATOR else AccountRole.MEMBER,
         )
-        return MemoryAccount(this, account, password, clock.now()).also { accounts[userName] = it }
+        return MemoryAccount(this, account, password, createdAt).also { accounts[userName] = it }
     }
 
     fun openWing(account: MemoryAccount, wing: Wing): MemoryWing {

@@ -38,11 +38,12 @@ export function dayOf(millis: number): string {
 }
 
 /** The word on a strip that isn't the usual one. @param end the end of its password link, also of a link that is too old */
-export function stateWord({ isOwn, state, linkExpiresAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'>, end = linkExpiresAtMillis): string | null {
+export function stateWord({ isOwn, state, linkExpiresAtMillis, createdAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'> & Partial<Pick<ReaderStripView, 'createdAtMillis'>>, end = linkExpiresAtMillis): string | null {
   if (isOwn) return t('desk.card.stamp.keeper')
   if (state !== 'ACTIVE') return state === 'OFF' ? t('keeper.strip.off') : t('keeper.strip.unknown')
   // The server cancels the link of an account that is off.
-  return end == null ? null : t('keeper.strip.link', { time: timeOf(end) })
+  if (end != null) return t('keeper.strip.link', { time: timeOf(end) })
+  return createdAtMillis !== undefined && isNew({ createdAtMillis }) ? t('keeper.strip.new') : null
 }
 
 /** A strip for a screen reader: `ann, Ann Lee, since May 3, 2026, Off`. @param hasOldLink the pen struck the end of a link through */
@@ -51,6 +52,13 @@ export function speakStrip(reader: ReaderStripView, hasOldLink = false): string 
   const state = hasOldLink ? t('keeper.strip.old-link.spoken') : stateWord(reader)
   return state === null ? t('keeper.strip.spoken', parts) : t('keeper.strip.state.spoken', { ...parts, state })
 }
+
+/** A reader is new for so many days after the registration. */
+const NEW_DAYS = 7
+export const isNew = ({ createdAtMillis }: Pick<ReaderStripView, 'createdAtMillis'>): boolean => Date.now() - createdAtMillis < NEW_DAYS * 24 * 60 * 60 * 1000
+export const newReaders = (count: number): string => t('keeper.ledger.new', { count: formats().number(count) })
+export const speakTab = (letter: string): string => t('keeper.ledger.tab.spoken', { letter })
+export const invitesTab = (): string => t('keeper.ledger.tab.invites')
 
 /** The words on the slip when the list of the readers doesn't load. */
 export const slipText = (): string => t('keeper.ledger.failed')

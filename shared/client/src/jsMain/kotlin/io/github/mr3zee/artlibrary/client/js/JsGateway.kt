@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.memory.addLongNames
+import io.github.mr3zee.artlibrary.client.memory.addNamedReaders
 import io.github.mr3zee.artlibrary.client.session.SessionStore
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -284,6 +285,12 @@ fun failContact(gateway: JsGateway, isFailing: Boolean) {
 @JsExport
 fun addLongNames(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.addLongNames()
+}
+
+/** Adds readers whose names start with many letters. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun addNamedReaders(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.addNamedReaders()
 }
 
 /** Adds open invites for new readers. Only a gateway of [createInMemoryGateway] with a session can do it. */

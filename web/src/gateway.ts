@@ -1,4 +1,4 @@
-import { addDelivery, addInvites, addLongNames, createInMemoryGateway, failContact, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { addDelivery, addInvites, addLongNames, addNamedReaders, createInMemoryGateway, failContact, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { bringLetters, watchWriting } from './design/letters.ts'
 import { takeLinkFromAddress } from './passwordLink.ts'
@@ -33,6 +33,7 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?domain=1` has a domain also without friends, and `?domain=0` has none. The friends need a domain, so they win.
  * - `?readers=12` has this number of accounts, at most 1,000. The own account is the administrator.
  * - `?longNames=1` has two more readers with the longest names that the server allows. The second one can't sign in.
+ * - `?names=1` has 58 more readers whose names start with many letters. Each seventh one is new.
  * - `?invites=2` has this number of open invites for new readers, at most 40.
  * - `?newPassword=reader` opens a password link for the reader with this user name, as the path `/password` does. `?newPassword=old` opens one without an effect.
  * - `?readersFail=1` never loads the list of the accounts for the administrator.
@@ -81,6 +82,7 @@ function createDemoGateway(): Gateway {
   if (waiting + missing > 0) addDelivery(demo, Math.min(waiting, 500), Math.min(missing, 500))
   if (address.has('friendsFail')) failFriends(demo, true)
   if (address.has('longNames')) addLongNames(demo)
+  if (address.has('names')) addNamedReaders(demo)
   const invites = Number(address.get('invites'))
   if (Number.isInteger(invites) && invites > 0) addInvites(demo, Math.min(invites, 40))
   const forWhom = address.get('newPassword')

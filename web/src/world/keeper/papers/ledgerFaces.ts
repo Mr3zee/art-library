@@ -1,14 +1,16 @@
 import { pagesOfSpread } from '../../friends/addressPages.ts'
+import { sidesOf } from '../../friends/bookFaces.ts'
 import type { Side } from '../../friends/bookPlan.ts'
 import { shade } from '../../friends/paperShade.ts'
-import { slab, type Sheet } from '../../friends/paperSlab.ts'
+import { slab, tintOfTab, type Sheet } from '../../friends/paperSlab.ts'
 import type { LeafPapers } from '../../friends/TurningLeaf.ts'
 import { smooth } from '../../books/pose.ts'
 import { GUTTER, pageTint, PAPER_FINENESS } from '../../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../../objects/LiveForm.ts'
 import { hash } from '../../../design/noise.ts'
 import { letterAt, SEALED, type Letter } from './letterCorner.ts'
-import { LEDGER, PAGE, placeStrip, SLIP, STRIP, stripsOn } from '../ledgerPlan.ts'
+import { LEDGER, PAGE, placeStrip, SLIP, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
+import { INVITES, type LedgerTab } from '../ledgerTabs.ts'
 
 /** How the strip of a reader looks: white, on its gray side, or glued to the page. `SLIP` is the shorter one of an open invite. */
 export type StripLook = 'WHITE' | 'GRAY' | 'GLUED' | 'SLIP'
@@ -18,6 +20,9 @@ export const widthOf = (look: StripLook): number => (look === 'SLIP' ? SLIP.widt
 /** The strips on one side of a page, in millimeters from the fold and from the lower edge of the page. A strip that the reader took out left its slits. */
 export interface LedgerFace {
   strips: readonly { sheet: Sheet; look: StripLook; isOut: boolean; move?: StripMove; letter?: Letter }[]
+  /** The thumb tabs of the leaves on this side. */
+  tabs?: readonly LedgerTab[]
+  isLeftHand?: boolean
 }
 
 /** The strips after a deleted one move up by one place. `from` is the place that is free, and `value` goes from 0 to 1. */
@@ -115,7 +120,15 @@ function lettersOf({ strips }: LedgerFace, building: Building): { paper: Patch[]
   return { paper: all.flatMap(({ paper }) => paper), wax: all.flatMap(({ wax }) => wax) }
 }
 
-function patchesOf({ strips }: LedgerFace): Patch[] {
+/** A tab is pasted on the back of its leaf, so it comes out from under the edge. The one of the invites is from brown paper. */
+const tabOf = ({ name, top, height }: LedgerTab, index: number, isLeftHand: boolean): Patch[] => slab({
+  x: isLeftHand ? -LEDGER.width - TAB.out : LEDGER.width - 2, y: LEDGER.height - top - height, width: TAB.out + 2, height, z: -0.5, depth: 0.42,
+  tint: name === INVITES ? 0.7 : tintOfTab(index), round: isLeftHand ? [2, 0] : [0, 2], dark: (at) => 1 - 0.34 * Math.exp(-Math.max(0, Math.abs(at) - LEDGER.width) / 1.1),
+})
+
+const patchesOf = (face: LedgerFace): Patch[] => [...(face.tabs ?? []).flatMap((tab, index) => tabOf(tab, index, face.isLeftHand === true)), ...stripsOf(face)]
+
+function stripsOf({ strips }: LedgerFace): Patch[] {
   return strips.flatMap(({ sheet, look, isOut, move }) => {
     const { x, width } = sheet
     // The strip that leaves has the same slits as the one that comes.
@@ -176,9 +189,14 @@ function build(patchesFor: (building: Building) => Patch[]): LiveForm | null {
 }
 
 /** The strips on all sides. @param low the number of the left pair of pages, and `high` of the right one: they differ while a leaf turns between them */
-export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = []): LedgerFaces {
+export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = [], tabs: readonly LedgerTab[] = []): LedgerFaces {
+  const { hasTab } = sidesOf(low, high, hasTwoPages)
+  const withTabs = (side: Side, face: LedgerFace | null) => face && { ...face, tabs: tabs.filter(({ page }) => hasTab(side, page)), isLeftHand: side === 'left' || side === 'back' }
   const { left, right, front, back } = ledgerSides(low, high, hasTwoPages)
-  return { left: faceOfPage(left, looks, true, out, rise, letters), right: faceOfPage(right, looks, false, out, rise, letters), front: faceOfPage(front, looks, false, out, null, letters), back: faceOfPage(back, looks, true, out, null, letters) }
+  return {
+    left: withTabs('left', faceOfPage(left, looks, true, out, rise, letters)), right: withTabs('right', faceOfPage(right, looks, false, out, rise, letters)),
+    front: withTabs('front', faceOfPage(front, looks, false, out, null, letters)), back: withTabs('back', faceOfPage(back, looks, true, out, null, letters)),
+  }
 }
 
 /** The strips and the envelopes on both sides of the leaf that turns. @param building is done when the leaf has its form */

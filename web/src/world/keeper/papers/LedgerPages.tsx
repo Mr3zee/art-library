@@ -15,9 +15,11 @@ import { hideBelowRubber } from '../../papers/rubberMask.ts'
 import { useNight } from '../../useNight.ts'
 import type { Engine } from '../../Engine.ts'
 import type { KeeperSide } from '../KeeperSide.ts'
-import { countPages, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn } from '../ledgerPlan.ts'
+import { sidesOf } from '../../friends/bookFaces.ts'
+import { INVITES, tabsOf } from '../ledgerTabs.ts'
+import { countPages, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
 import type { LedgerState } from '../useLedger.ts'
-import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, ledgerTitle, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
+import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, invitesTab, isNew, ledgerTitle, newReaders, speakTab, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
 import { facesOfLedger, leavingStrip, ledgerSides, moveOf, widthOf, type Rise, type StripLook } from './ledgerFaces.ts'
 import { InviteInHand } from './InviteInHand.tsx'
 import type { EnvelopeHandle } from './EnvelopeInHand.tsx'
@@ -99,6 +101,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const wantsFocus = useRef<string | null>('')
 
   const looks = strips.map(lookOf).join(' ')
+  const tabs = useMemo(() => tabsOf(readers.strips.map(({ userName }) => userName), invites.slips?.length ?? 0, unit), [readers.strips, invites.slips, unit])
+  const fresh = strips.flatMap(({ reader }, index) => (reader && !reader.isOwn && isNew(reader) ? [index] : []))
   const hidden = next ?? (out < 0 ? null : out)
   /** The readers whose envelopes are out of the slits. */
   const senders = strips.flatMap(({ id, reader }, index) => (reader?.linkExpiresAtMillis != null && index !== hidden ? [id] : [])).join(' ')
@@ -142,9 +146,9 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   }, [book, side, senders, old, shownIds, next, takeNext, strike])
   const ids = strips.map(({ id }) => id).join(' ')
   useLayoutEffect(() => {
-    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise, ids.split(' ').map((id) => book.letters.of(id))), to / Math.max(1, last))
+    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise, ids.split(' ').map((id) => book.letters.of(id)), tabs), to / Math.max(1, last))
     side?.ledgerChanged()
-  }, [book, side, looks, ids, senders, low, high, to, last, hasTwoPages, out, rise])
+  }, [book, side, looks, ids, senders, low, high, to, last, hasTwoPages, out, rise, tabs])
   useLayoutEffect(() => {
     if (!book || !rise) return
     book.rise(rise, (value) => { root.current?.style.setProperty('--rise', value.toFixed(4)) }, () => {
@@ -276,6 +280,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     return { until, isStruck, isDry: dry.get(id) === until, onDry: () => { setDry((before) => new Map([...before, [id, until]])) } }
   }
   const sides = ledgerSides(low, high, hasTwoPages)
+  const { hasTab } = sidesOf(low, high, hasTwoPages)
   const sideOf = (each: Side) => {
     const index = sides[each]
     if (index === null) return null
@@ -299,6 +304,11 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
         style={{ width, height, ...(!engine && { left: isLeftHand ? plan.fold - width : plan.fold, top: plan.top }) }}
       >
         {index === 0 && <h2>{ledgerTitle()}</h2>}
+        {index === 0 && fresh.length > 0 && (
+          <button type="button" className="paper-word ledger-new" data-quiet onClick={() => { showStrip(fresh.find((at) => strips[at]?.id !== lastFound && at > strips.findIndex(({ id }) => id === lastFound)) ?? fresh[0] ?? 0) }}>
+            {newReaders(fresh.length)}
+          </button>
+        )}
         {([['reader', speakReaders(readers.strips.length)], ['slip', speakInvites(invites.slips?.length ?? 0)]] as const).map(([kind, name]) => {
           const own = shown.filter(({ entry }) => entry[kind])
           return own.length > 0 && (
@@ -311,6 +321,19 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
         {index === 0 && strips.length === 1 && !hasNoSlips && <p className="ledger-pencil" style={{ top: placeStrip(1).top * unit }}>{onlyReader()}</p>}
         {hasNoSlips && index === free.page && <p className="ledger-pencil" style={{ top: free.top * unit }}>{invitesFailed()}</p>}
         {index === pages - 1 && readers.unfinishedDeletions > 0 && <p className="ledger-pencil" data-low>{unfinishedText(readers.unfinishedDeletions)}</p>}
+        {tabs.map(({ name, index: first, page: at, top, height: high }) => hasTab(each, at) && (
+          <button
+            key={name}
+            type="button"
+            className="book-tab ledger-tab"
+            data-invites={name === INVITES}
+            aria-label={name === INVITES ? undefined : speakTab(name)}
+            style={{ top: top * unit, height: high * unit, width: TAB.out * unit, [isLeftHand ? 'right' : 'left']: width }}
+            onClick={() => { showStrip(first) }}
+          >
+            {name === INVITES ? invitesTab() : name}
+          </button>
+        ))}
         <div className="ledger-foot" data-hand={isLeftHand ? 'left' : 'right'}>
           <span>{hasBack && <button type="button" className="paper-word" data-quiet onClick={() => { goTo(spread - 1) }}>{previousWord()}</button>}</span>
           <span>{pageNumber(index + 1)}</span>

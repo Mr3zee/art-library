@@ -20,7 +20,7 @@ import type { PaperText, TextSheet } from '../objects/TextSheet.ts'
 import { BEFORE_DESK } from '../deskPlan.ts'
 import { SOLID } from '../solidMarks.ts'
 import { buildStand, buildStandShade, LEDGER_BOOK, LIP, onSlope, STAND, TITLE_MM } from './ledgerForm.ts'
-import { LEDGER, planLedger } from './ledgerPlan.ts'
+import { COVER, LEDGER, planLedger } from './ledgerPlan.ts'
 import { poseInHand, poseOnStand, poseOnWay, type RoomView } from './ledgerWay.ts'
 import { buildBlanks, buildRack, buildRackShade, buildStampFoot, buildWaxStick, RACK } from './rackForm.ts'
 import { buildCardBlock, LIBRARY_CARD } from './libraryCardForm.ts'
@@ -293,7 +293,7 @@ export class Ledger {
   }
 
   /** The corners of the closed book on its stand, in millimeters of the desk top. */
-  readonly corners = [0, LEDGER.width].flatMap((x) => [0, LEDGER.height].flatMap((y) => [0, LEDGER.thickness].map((z) => new Vector3(x, y, z).applyMatrix4(inBook(0, 0, 0)).add(new Vector3(STAND.x, 0, STAND.front)))))
+  readonly corners = [0, COVER].flatMap((x) => [0, LEDGER.height].flatMap((y) => [0, LEDGER.thickness].map((z) => new Vector3(x, y, z).applyMatrix4(inBook(0, 0, 0)).add(new Vector3(STAND.x, 0, STAND.front)))))
 
   /** A paper at this depth of the room is in front of all things on the desk. */
   get depthBeforeDesk(): number {
@@ -388,7 +388,7 @@ function together(things: Partial<Record<Fixed, BufferGeometry>>): BufferGeometr
 }
 
 /** The place of a point of the closed book on the stand. The lower end of the fold is the origin of the book. */
-const inBook = (x: number, y: number, z: number): Matrix4 => onSlope().multiply(at(x - LEDGER.width / 2, y, z))
+const inBook = (x: number, y: number, z: number): Matrix4 => onSlope().multiply(at(x - COVER / 2, y, z))
 
 /** All points of the geometry show their place in one part of the picture. */
 function withPicture(geometry: BufferGeometry, rect: readonly [number, number, number, number]): BufferGeometry {

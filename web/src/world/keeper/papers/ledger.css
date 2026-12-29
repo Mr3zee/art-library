@@ -29,6 +29,21 @@
   text-align: center;
 }
 
+/* The readers of the last days. Each press shows the strip of the next one. */
+.ledger-new {
+  position: absolute;
+  inset: calc(var(--mm) * 9) calc(var(--mm) * 14) auto auto;
+  color: var(--color-ink-stamp);
+  font-size: max(var(--least), 0.94em);
+}
+
+.ledger-tab[data-invites='true'] {
+  /* The small letters stand at the right of their line, so the word needs this much to be in the middle of the tab. */
+  padding-right: 0.3em;
+  font-size: max(var(--least), 0.88em);
+  writing-mode: vertical-rl;
+}
+
 .ledger-side ul {
   margin: 0;
   padding: 0;

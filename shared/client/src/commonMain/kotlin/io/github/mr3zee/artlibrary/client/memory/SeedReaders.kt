@@ -1,16 +1,35 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.domain.AccountLimits
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+
+private val NAMES = listOf(
+    "Ada", "Agnes", "Alma", "Anton", "Arthur", "Beatrice", "Bruno", "Carl", "Cecilia", "Clara", "Conrad", "Dora", "Edith", "Edmund", "Ella", "Emil", "Felix", "Flora", "Frida",
+    "George", "Greta", "Hanna", "Henry", "Hugo", "Ida", "Irene", "Jacob", "Johanna", "Julia", "Karl", "Laura", "Leo", "Louis", "Lydia", "Magnus", "Marta", "Matilda", "Max", "Mina",
+    "Nora", "Olga", "Oscar", "Otto", "Paula", "Peter", "Robert", "Rosa", "Ruth", "Selma", "Stella", "Theo", "Thomas", "Tilda", "Victor", "Vera", "Walter", "Wanda",
+)
 
 /** Adds accounts without a library until the instance has [count] accounts. The ledger of the administrator then has strips in each state. */
 internal fun InMemoryGateway.addManyReaders(count: Int) {
     for (number in state.accounts.size + 1..count) {
-        val reader = state.createAccount("reader$number", InMemoryGateway.DEMO_PASSWORD, "Reader $number")
-        if (number % 5 == 0) reader.isOff = true
-        else if (number % 4 == 0) reader.passwordLink = "demo-$number" to state.clock.now().withoutNanos() + 1.hours
-        if (number % 3 == 0) memoryFriends.disabledAccounts += reader.account.id
+        addReader(number, "reader$number", "Reader $number")
     }
+}
+
+/** Adds accounts without a library whose user names start with many letters. The last one starts with a digit. */
+internal fun InMemoryGateway.addNamedReaders() {
+    NAMES.forEachIndexed { index, name -> addReader(index + 2, name.lowercase(), name) }
+    addReader(NAMES.size + 2, "4th_floor", "Fourth Floor")
+}
+
+/** Each seventh reader is new. */
+private fun InMemoryGateway.addReader(number: Int, userName: String, displayName: String) {
+    val age = if (number % 7 == 0) 1.days else (30 + number).days
+    val reader = state.createAccount(userName, InMemoryGateway.DEMO_PASSWORD, displayName, state.clock.now() - age)
+    if (number % 5 == 0) reader.isOff = true
+    else if (number % 4 == 0) reader.passwordLink = "demo-$number" to state.clock.now().withoutNanos() + 1.hours
+    if (number % 3 == 0) memoryFriends.disabledAccounts += reader.account.id
 }
 
 /** Adds a reader who can sign in and one who can't. Both have the longest names that the server allows. */

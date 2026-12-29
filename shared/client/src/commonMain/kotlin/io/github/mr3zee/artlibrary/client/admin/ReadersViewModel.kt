@@ -42,7 +42,7 @@ data class ReaderStrip(
 )
 
 /**
- * @property strips the oldest account is first. Empty before the first answer.
+ * @property strips in the order of the user names, by the code of each character: `-`, digits, `_`, and then `a` to `z`. Empty before the first answer.
  * @property problem the last load failed. With [strips], they can be out of date.
  * @property unfinishedDeletions the deleted accounts whose data isn't gone everywhere yet
  */
@@ -91,7 +91,7 @@ class ReadersViewModel(
 
     override fun show() {
         val answer = store.accounts.state.value
-        val strips = answer.value?.accounts.orEmpty().map(::toStrip)
+        val strips = answer.value?.accounts.orEmpty().sortedBy { it.userName }.map(::toStrip)
         steps.keepOfferIf { step -> strips.any { it.id == step.readerId && step.action in it.actions } }
         mutableState.value = ReadersState(strips, answer.isLoading, answer.problem, answer.value?.unfinishedDeletions ?: 0, steps.state)
     }

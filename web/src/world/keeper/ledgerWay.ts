@@ -1,6 +1,6 @@
 import { BEFORE_DESK } from '../deskPlan.ts'
 import { STAND } from './ledgerForm.ts'
-import { LEDGER, type LedgerPlan } from './ledgerPlan.ts'
+import { COVER, LEDGER, type LedgerPlan } from './ledgerPlan.ts'
 
 /** The camera at the desk. The reader sits there, so it is lower than in front of the bookcase. */
 export interface RoomView {
@@ -32,7 +32,7 @@ const mix = (from: number, to: number, share: number) => from + (to - from) * sh
 
 /** The ledger on its stand. @param desk the middle of the desk top in the room */
 export const poseOnStand = (desk: { x: number; y: number; z: number }): LedgerPose => ({
-  x: desk.x + STAND.x - LEDGER.width / 2,
+  x: desk.x + STAND.x - COVER / 2,
   y: desk.y + STAND.low,
   z: desk.z + STAND.front - STAND.back,
   tilt: STAND.slope - Math.PI / 2,
@@ -56,7 +56,7 @@ export function poseInHand(plan: LedgerPlan, view: RoomView, window: { width: nu
   const pixels = (pixelsAtWall * view.distance) / (view.distance - front)
   const size = plan.unit / pixels
   // The closed ledger has its middle where the open one has its fold.
-  const left = plan.hasTwoPages ? plan.fold - (LEDGER.width / 2) * plan.unit * (1 - smooth(0, 1, opened)) : plan.fold
+  const left = plan.hasTwoPages ? plan.fold - (COVER / 2) * plan.unit * (1 - smooth(0, 1, opened)) : plan.fold
   return {
     x: view.x + (left - window.width / 2) / pixels,
     y: view.y - (plan.top + LEDGER.height * plan.unit - window.height / 2) / pixels,

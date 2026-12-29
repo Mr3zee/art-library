@@ -197,8 +197,34 @@ name in the first line, the display name in the second line, and the day of the 
 | 200 | 10 pairs of pages. A typed letter jumps to the next user name with this letter. |
 | Thousands | One answer has all accounts (D-A1-1). It works, but nobody made it for this number. |
 
-The order is the order of the server: the oldest account is first, as in a book that people sign one after the other. In a window below 700 px, one page is
-visible at a time.
+The strips are in the order of the user names (P-306). The slits are there so that a strip can go between two others. The day "since" stays on each strip. In a
+window below 700 px, one page is visible at a time.
+
+- **The order comes from the client**, from `ReadersViewModel`, so each client has the same one. The answer of the server keeps its order, the oldest account
+  first. With an `ORDER BY` for names, the order would depend on the collation of the database of each instance.
+- **The rule:** a user name has only `a` to `z`, digits, `_`, and `-` (`validateUserName`). So no other script and no upper case can come, and the order is
+  the one of the character codes: `-`, digits, `_`, and then `a` to `z`. All names without a letter at their start are together at the front.
+- The tabs and the typed letter use the same first character. A name in another script is a display name, and nothing is sorted by it.
+
+**The thumb index tabs (P-298).** They stand out of the edge of the leaves, as at the address book.
+
+| Question | Answer |
+|---|---|
+| Which letters have a tab? | Only the letters that have a reader. All names that start with a digit or a sign have one tab, "#". |
+| What does a press do? | The ledger opens at the page with the first strip of the letter, and this strip gets the focus. It is one turn of one leaf, also over many pages. |
+| Where is a tab? | On the leaf of its first strip. The tabs of the pages before this one are at the left edge, and the others are at the right edge. A tab goes over with its leaf. |
+| Where are the open invites? | Their slips are together after the last reader. Their own tab is the lowest one, from brown paper, with the word "Invites". It isn't there without an open invite. |
+| What if the edge is too short? | In a low window, a tab stands for the letters up to the next one, as at the address book. No tab is lower than its letter. |
+| What do the tabs do while a strip is in the hand? | They stay where they are and take no press, as the other strips. First, the strip goes back. |
+| What if the list changes while the ledger is open? | The tabs follow the strips. |
+| What about the closed ledger? | Its boards go over the tabs, so the cover is 8 mm wider. The ledger stays in the middle of its stand. |
+| How many draw calls? | None more. The tabs are in the paper mesh of their page, and they bend with the leaf. |
+| The keyboard | A typed letter goes to the next name with this letter, as before. The Tab key reaches the tabs after the strips of the page. |
+| Without the 3D scene | The tabs are buttons at the edge of the plain page, with the same places. |
+
+**Who is new?** A reader is new in the first 7 days after the registration. The strip then says "New" below its day, at the place of the word "Off". The
+first page has the words "3 new" beside the title, and each press shows the next one of them. The ledger stores nothing for it: a mark "since you last looked"
+would need a stored time for each administrator on the server, or it would be different on each device. It would also go away with the first look.
 
 **States of a strip:**
 
