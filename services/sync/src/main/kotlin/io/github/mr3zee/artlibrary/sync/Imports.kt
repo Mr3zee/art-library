@@ -14,13 +14,22 @@ sealed interface ImportResult {
     data class Refused(val problem: FileProblem) : ImportResult
 }
 
-/** The imports of all accounts. */
-class Imports(private val store: ImportStore, private val clock: Clock = Clock.System) {
+/**
+ * The imports of all accounts.
+ *
+ * Each function first asks the library if the account can add a book. An account that can't gets the error of the library, and the import reads and stores
+ * nothing.
+ */
+class Imports(private val library: OwnLibrary, private val store: ImportStore, private val clock: Clock = Clock.System) {
     /** Returns `null` before the first import. */
-    suspend fun source(accountId: Uuid, kind: SourceKind): ImportSource? = store.find(accountId, kind)
+    suspend fun source(accountId: Uuid, kind: SourceKind): ImportSource? {
+        library.checkCanAddBooks(accountId)
+        return store.find(accountId, kind)
+    }
 
     /** Reads an export file of Goodreads. The same file again changes nothing. */
     suspend fun importGoodreads(accountId: Uuid, file: ByteArray): ImportResult {
+        library.checkCanAddBooks(accountId)
         val startedAt = clock.now()
         val content = when (val read = readGoodreadsFile(file)) {
             is GoodreadsFile.Refused -> return ImportResult.Refused(read.problem)

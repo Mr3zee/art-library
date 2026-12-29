@@ -15,7 +15,7 @@ class ImportLogTest {
     fun noObjectShowsAValueOfTheUser() = runBlocking {
         val store = InMemoryImportStore()
         val account = Uuid.random()
-        val result = assertIs<ImportResult.Done>(Imports(store).importGoodreads(account, testFile("goodreads.csv")))
+        val result = assertIs<ImportResult.Done>(Imports({}, store).importGoodreads(account, testFile("goodreads.csv")))
         val source = checkNotNull(store.find(account, SourceKind.GOODREADS))
         val rows = assertIs<GoodreadsFile.Books>(readGoodreadsFile(testFile("goodreads.csv"))).rows
         val entries = source.entries.values
