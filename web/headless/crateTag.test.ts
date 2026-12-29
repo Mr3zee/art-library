@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 import { createPlayer } from './play.ts'
 
+const { behindBooks } = await import('../src/world/papers/stripRect.ts')
+
 // In the middle of its turn, an edge of the crate's tag stands higher than the crate. So the tag starts only when no book is on its way over the edge.
 
 /** The start of the second motion after the first one, in seconds. Without the rule, the two meet at one of these times or more. */
@@ -92,3 +94,28 @@ void test('the tag waits while a book goes into the crate', () =>
     crateModel.put(itemId)
     model.putBack()
   }))
+
+void test('the tag of the crate waits until the strip of paper is home', async () => {
+  const room = await createHeadlessRoom(0, 4)
+  const { engine } = room
+  const { crate } = engine.objects
+  await room.rest()
+  const rect = { left: 700, top: 300, width: 212, height: 140 }
+  const strip = engine.papers.add({ element: document.createElement('div'), rect, unit: 1, z: 1200, home: () => behindBooks(engine, null, rect, 1200, 400), parts: [], dispose: () => undefined })
+  strip.open()
+  await room.rest()
+  const words = crate.tagWords
+  let isHome = false
+  strip.close(() => {
+    isHome = true
+    engine.papers.remove(strip)
+  })
+  crate.refuse({ case: null })
+  while (!isHome) {
+    assert.equal(crate.tagWords, words)
+    await room.run(1 / 60)
+  }
+  await room.rest()
+  assert.notEqual(crate.tagWords, words)
+  await room.close()
+})
