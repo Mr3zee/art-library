@@ -230,9 +230,10 @@ window below 700 px, one page is visible at a time.
 - The first page has the words "3 new" beside the title. Each press goes to the next new reader, and after the last one to the first one again.
 - The marks stay during one complete look, also after a change of an account. When the ledger is shut and back on its stand, the app calls
   `PUT /admin/accounts/seen`. The next look has no old marks. When the call fails, the marks are there one more time.
-- `library` stores the time of this call for each administrator, in `account.accounts_seen_at`. So two administrators have their own marks, and all devices of
+- The call sends the time of the list that the keeper saw, `listedAt`. So a reader who registers after that list stays new. The server refuses a time
+  in the future. A time before the stored one changes nothing.
+- `library` stores this time for each administrator, in `account.accounts_seen_at`. So two administrators have their own marks, and all devices of
   one administrator have the same ones. Before the first look, all other accounts are new.
-- Limit: a reader who registers while the ledger is open isn't in its list, and the mark is gone at the next look. The strip is there.
 
 **States of a strip:**
 

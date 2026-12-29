@@ -16,7 +16,8 @@ import io.github.mr3zee.artlibrary.domain.PasswordLink
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 
-/** A deletion is complete at once, so `unfinishedDeletions` is always 0. */
+/** A deletion is complete at once, so `unfinishedDeletions` is always 0. */import kotlin.time.Instant
+
 internal class MemoryAccountAdminApi(
     private val state: MemoryState,
     private val friends: MemoryFriends,
@@ -41,8 +42,10 @@ internal class MemoryAccountAdminApi(
         list()
     }
 
-    override suspend fun markSeen(): ManagedAccountList = administrator { own ->
-        own.accountsSeenAt = state.clock.now()
+    override suspend fun markSeen(listedAt: Instant): ManagedAccountList = administrator { own ->
+        if (listedAt > state.clock.now()) badRequest("The time of the list is in the future.")
+        val stored = own.accountsSeenAt
+        if (stored == null || listedAt > stored) own.accountsSeenAt = listedAt
         list()
     }
 
@@ -121,7 +124,8 @@ internal class MemoryAccountAdminApi(
         val seenAt = own.accountsSeenAt
         val now = state.clock.now()
         return ManagedAccountList(
-            state.accounts.values.map {
+            listedAt = now,
+            accounts = state.accounts.values.map {
                 ManagedAccount(
                     id = it.account.id,
                     userName = it.account.userName,

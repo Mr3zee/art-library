@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.library
 
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.common.tablesWith
@@ -90,8 +92,13 @@ class AdministrationTest {
     private suspend fun TestServer.list(administrator: String) =
         administration.listManagedAccounts(ListManagedAccountsRequest { administratorId = administrator })
 
-    private suspend fun TestServer.markSeen(administrator: String) {
-        administration.markAccountsSeen(MarkAccountsSeenRequest { administratorId = administrator })
+    /** The end of a look: the list with [listedAt] is the one that the administrator saw. */
+    private suspend fun TestServer.markSeen(administrator: String, listedAt: Timestamp? = null) {
+        val time = listedAt ?: list(administrator).listedAt
+        administration.markAccountsSeen(MarkAccountsSeenRequest {
+            administratorId = administrator
+            seenAt = time
+        })
     }
 
     /** Accounts with the same time have a random order in the list. */
@@ -199,6 +206,25 @@ class AdministrationTest {
         setOff(ann, bob)
         assertEquals(AccountState.OFF, list(ann).accounts.last().state)
         assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
+    }
+
+    @Test
+    fun aReaderWhoComesAfterTheSeenListStaysNew() = test {
+        val ann = register("ann").account.id
+        val first = list(ann).listedAt
+        clock.advance(1.hours)
+        val _ = register("bob")
+        clock.advance(1.hours)
+        markSeen(ann, first)
+        assertEquals(listOf("bob"), newFor(ann))
+
+        markSeen(ann)
+        assertEquals(emptyList(), newFor(ann))
+        // A device with an older list doesn't take the time back.
+        markSeen(ann, first)
+        assertEquals(emptyList(), newFor(ann))
+        val future = (clock.now() + 1.hours).toTimestamp()
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { markSeen(ann, future) }
     }
 
     @Test

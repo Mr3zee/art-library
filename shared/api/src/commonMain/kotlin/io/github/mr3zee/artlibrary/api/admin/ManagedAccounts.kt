@@ -9,6 +9,8 @@ import kotlin.time.Instant
 @Serializable
 data class ManagedAccountList(
     val accounts: List<ManagedAccount>,
+    /** The time of this list on the server, for [SeenAccountsRequest]. */
+    val listedAt: Instant,
     /** The deleted accounts whose data in some services isn't gone yet. The server continues the work without a call. */
     val unfinishedDeletions: Int = 0,
 )
@@ -24,7 +26,7 @@ data class ManagedAccount(
     val createdAt: Instant,
     /** The end of the open password link, or `null` without one. */
     val passwordLinkExpiresAt: Instant? = null,
-    /** The account came after the last `PUT /api/v1/admin/accounts/seen` of the administrator who asks. The own account is never new. */
+    /** The account came after the [SeenAccountsRequest.seenAt] of the last `PUT /api/v1/admin/accounts/seen` of the administrator who asks. The own account is never new. */
     val isNew: Boolean = false,
 )
 
@@ -37,6 +39,15 @@ enum class AccountState {
     /** The user can't sign in, and the friends find a closed door. No data is lost. */
     OFF,
 }
+
+/**
+ * The body of `PUT /api/v1/admin/accounts/seen`.
+ *
+ * @property seenAt the [ManagedAccountList.listedAt] of the list that the administrator saw. A time in the future is invalid. A time before the
+ * stored one changes nothing.
+ */
+@Serializable
+data class SeenAccountsRequest(val seenAt: Instant)
 
 /** The body of `PUT /api/v1/admin/accounts/{accountId}/state`. */
 @Serializable

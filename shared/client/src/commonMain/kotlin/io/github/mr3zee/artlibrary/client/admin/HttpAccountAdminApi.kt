@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
 import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
+import io.github.mr3zee.artlibrary.api.admin.SeenAccountsRequest
 import io.github.mr3zee.artlibrary.api.admin.SetAccountStateRequest
 import io.github.mr3zee.artlibrary.api.admin.SetRegistrationModeRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
@@ -11,11 +12,13 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
+import kotlin.time.Instant
 
 internal class HttpAccountAdminApi(private val http: GatewayHttp) : AccountAdminApi {
     override suspend fun getAccounts(): ManagedAccountList = http.get(PATH)
 
-    override suspend fun markSeen(): ManagedAccountList = http.put("$PATH/seen")
+    override suspend fun markSeen(listedAt: Instant): ManagedAccountList =
+        http.put("$PATH/seen") { jsonBody(SeenAccountsRequest(listedAt)) }
 
     override suspend fun setState(accountId: String, state: AccountState): ManagedAccountList =
         http.put("${path(accountId)}/state") { jsonBody(SetAccountStateRequest(state)) }

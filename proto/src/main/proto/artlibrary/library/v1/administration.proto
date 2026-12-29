@@ -129,7 +129,7 @@ message ManagedAccount {
   google.protobuf.Timestamp created_at = 6;
   // The end of the open password link. Absent: no link is open.
   optional google.protobuf.Timestamp password_link_expires_at = 7;
-  // The account came after the last MarkAccountsSeen of the administrator who asks, or this administrator never called it. False for the own account.
+  // The account came after the seen_at of the last MarkAccountsSeen of the administrator who asks, or this administrator never called it. False for the own account.
   bool new = 8;
 }
 
@@ -141,10 +141,14 @@ message ListManagedAccountsResponse {
   repeated ManagedAccount accounts = 1;
   // The accounts that are gone, and whose data in the other services isn't.
   int32 unfinished_deletions = 2;
+  // The time of this list, for MarkAccountsSeen.
+  google.protobuf.Timestamp listed_at = 3;
 }
 
 message MarkAccountsSeenRequest {
   string administrator_id = 1;
+  // The listed_at of the list that the administrator saw. A time in the future is INVALID_ARGUMENT. A time before the stored one changes nothing.
+  google.protobuf.Timestamp seen_at = 2;
 }
 
 message MarkAccountsSeenResponse {}

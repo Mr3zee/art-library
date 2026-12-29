@@ -100,7 +100,8 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         fun ManagedAccountList.new() = accounts.filter { it.isNew }.map { it.userName }
         assertEquals(listOf("bob", "cat"), accounts.getAccounts().new())
         assertEquals(listOf("bob", "cat"), accounts.setState(id("bob"), AccountState.OFF).new())
-        assertEquals(emptyList(), accounts.markSeen().new())
+        val listedAt = accounts.getAccounts().listedAt
+        assertEquals(emptyList(), accounts.markSeen(listedAt).new())
         assertEquals(emptyList(), accounts.getAccounts().new())
     }
 
@@ -111,7 +112,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         signIn("bob")
         val calls = listOf<suspend () -> Unit>(
             { accounts.getAccounts() },
-            { accounts.markSeen() },
+            { accounts.markSeen(before.listedAt) },
             { accounts.setState(cat, AccountState.OFF) },
             { accounts.delete(cat) },
             { accounts.createPasswordLink(cat) },

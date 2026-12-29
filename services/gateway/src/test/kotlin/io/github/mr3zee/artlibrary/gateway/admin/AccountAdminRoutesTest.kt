@@ -74,6 +74,7 @@ class AccountAdminRoutesTest {
             message.administratorId,
             listOf("list"),
             ListManagedAccountsResponse {
+                listedAt = time.toTimestamp()
                 accounts = listOf(
                     ProtoManagedAccount {
                         id = "b"
@@ -114,6 +115,7 @@ class AccountAdminRoutesTest {
 
     private val list = ManagedAccountList(
         listOf(ManagedAccount("b", "bob", "Bob", state = AccountState.OFF, createdAt = time, passwordLinkExpiresAt = time, isNew = true)),
+        listedAt = time,
         unfinishedDeletions = 2,
     )
 
@@ -141,7 +143,7 @@ class AccountAdminRoutesTest {
         testGateway(accounts = Administrator(), accountAdministration = service) {
             assertEquals(list, client.send("GET", "").read())
             val changes = mapOf(
-                listOf("seen") to client.send("PUT", "/seen"),
+                listOf("seen") to client.send("PUT", "/seen", """{"seenAt":"2026-01-01T00:00:00Z"}"""),
                 listOf("off", "b", true) to client.send("PUT", "/b/state", """{"state":"OFF"}"""),
                 listOf("off", "b", false) to client.send("PUT", "/b/state", """{"state":"ACTIVE"}"""),
                 listOf("delete", "b") to client.send("DELETE", "/b"),
@@ -182,7 +184,8 @@ class AccountAdminRoutesTest {
         )
         testGateway(accounts = Administrator(), accountAdministration = service) {
             for ((method, path) in listOf("GET" to "", "PUT" to "/seen", "DELETE" to "/b", "POST" to "/b/password-link", "DELETE" to "/b/password-link")) {
-                assertErrors(errors, { service.failure = it }) { client.send(method, path) }
+                val body = if (path == "/seen") """{"seenAt":"2026-01-01T00:00:00Z"}""" else null
+                assertErrors(errors, { service.failure = it }) { client.send(method, path, body) }
             }
         }
     }

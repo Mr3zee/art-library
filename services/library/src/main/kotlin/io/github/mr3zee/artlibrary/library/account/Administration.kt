@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.library.ReservedUserNameTable
 import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.findAccount
+import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.nowInMicros
@@ -55,7 +56,8 @@ class ManagedAccount(
 )
 
 /** @property unfinishedDeletions the deleted accounts whose data in the other services isn't gone yet */
-class ManagedAccounts(val accounts: List<ManagedAccount>, val unfinishedDeletions: Int)
+/** @property listedAt the time of this list, for [Administration.markSeen] */
+class ManagedAccounts(val accounts: List<ManagedAccount>, val unfinishedDeletions: Int, val listedAt: Instant)
 
 /** The [code] is a secret, and the database has only its hash. */
 class PasswordLink(val code: String, val expiresAt: Instant)
@@ -82,6 +84,8 @@ class Administration(
 ) {
     suspend fun list(administratorId: String): ManagedAccounts = database.query {
         val administrator = requireAdministrator(administratorId)
+        // Before the accounts are read, so an account that comes during the reading is new at the next look.
+        val listedAt = clock.nowInMicros()
         val seenAt = administrator[AccountTable.accountsSeenAt]?.toKotlin()
         val links = PasswordLinkTable.selectAll().where { PasswordLinkTable.expiresAt greater clock.now().toSql() }
             .associate { it[PasswordLinkTable.accountId] to it[PasswordLinkTable.expiresAt].toKotlin() }
@@ -101,14 +105,23 @@ class Administration(
                 isNew = it[AccountTable.id] != administrator[AccountTable.id] && (seenAt == null || createdAt > seenAt),
             )
         }
-        ManagedAccounts(accounts, AccountDeletionTable.selectAll().count().toInt())
+        ManagedAccounts(accounts, AccountDeletionTable.selectAll().count().toInt(), listedAt)
     }
 
-    /** From now on, only the accounts that come later are new for this administrator. It changes nothing for the others, so it writes no log line. */
-    suspend fun markSeen(administratorId: String) {
+    /**
+     * From now on, only the accounts that came after [seenAt] are new for this administrator. It changes nothing for the others, so it writes no log
+     * line.
+     *
+     * @param seenAt the time of the list that the administrator saw. A time in the future is invalid. A time before the stored one changes nothing:
+     * another device of the administrator saw a later list.
+     */
+    suspend fun markSeen(administratorId: String, seenAt: Instant) {
         administer(administratorId) { administrator ->
+            if (seenAt > clock.now()) invalid("The time of the list is in the future.")
+            val stored = administrator[AccountTable.accountsSeenAt]?.toKotlin()
+            if (stored != null && seenAt <= stored) return@administer
             val id = administrator[AccountTable.id]
-            val _ = AccountTable.update({ AccountTable.id eq id }) { it[accountsSeenAt] = clock.now().toSql() }
+            val _ = AccountTable.update({ AccountTable.id eq id }) { it[accountsSeenAt] = seenAt.toSql() }
         }
     }
 

@@ -78,9 +78,13 @@ class ReadersViewModel(
     /** The way back from the first motion. It also puts the problem away. */
     fun goBack() = steps.goBack()
 
-    /** The administrator shut the ledger, so nobody in it is new at the next look. After an error, the marks stay. */
+    /**
+     * The administrator shut the ledger, so nobody in the list that it showed is new at the next look. A reader who came after that list stays new.
+     * After an error, the marks stay.
+     */
     fun markSeen() {
-        scope.launch { val _ = store.accounts.change { accounts.markSeen() } }
+        val listedAt = store.accounts.value?.listedAt ?: return
+        scope.launch { val _ = store.accounts.change { accounts.markSeen(listedAt) } }
     }
 
     private fun isPossible(step: ReaderStep): Boolean =

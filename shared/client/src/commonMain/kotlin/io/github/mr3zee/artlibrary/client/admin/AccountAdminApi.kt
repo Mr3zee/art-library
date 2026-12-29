@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
 import io.github.mr3zee.artlibrary.api.admin.OpenInviteList
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import kotlin.time.Instant
 
 /**
  * The accounts of the instance and the registration, for the administrator. Each function fails with [ApiErrorCode.FORBIDDEN] for another account. Each
@@ -15,8 +16,12 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 interface AccountAdminApi {
     suspend fun getAccounts(): ManagedAccountList
 
-    /** The administrator looked at all accounts. From now on, only the accounts that come later are new for them. */
-    suspend fun markSeen(): ManagedAccountList
+    /**
+     * The administrator looked at the list of [listedAt]. From now on, only the accounts that came after that time are new for them.
+     *
+     * @param listedAt the [ManagedAccountList.listedAt] of the list
+     */
+    suspend fun markSeen(listedAt: Instant): ManagedAccountList
 
     /** Off ends all sessions of the account and closes its room for the friends. Active opens everything again, except the sessions. */
     suspend fun setState(accountId: String, state: AccountState): ManagedAccountList

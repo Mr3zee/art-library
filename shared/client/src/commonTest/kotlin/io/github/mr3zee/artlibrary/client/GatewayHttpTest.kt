@@ -36,6 +36,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -403,14 +404,14 @@ class GatewayHttpTest {
 
                 path.endsWith("/opened-letters") -> """{"ids":["b"]}"""
                 "admin/invites" in path -> """{"invites":[]}"""
-                else -> """{"accounts":[]}"""
+                else -> """{"accounts":[],"listedAt":"1970-01-01T00:00:00Z"}"""
             }
             if (path.endsWith("auth/password-link")) respond("", HttpStatusCode.NoContent) else respond(body, HttpStatusCode.OK, jsonHeaders)
         }
         val gateway = GatewayClient("http://gateway", engine)
         gateway.accounts.run {
             getAccounts()
-            markSeen()
+            markSeen(Instant.fromEpochSeconds(0))
             setState("a/b", AccountState.OFF)
             delete("a/b")
             createPasswordLink("a/b")
@@ -424,7 +425,7 @@ class GatewayHttpTest {
         gateway.auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("b"), listOf("a")))
         assertEquals(
             listOf(
-                "GET admin/accounts ", "PUT admin/accounts/seen ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
+                "GET admin/accounts ", """PUT admin/accounts/seen {"seenAt":"1970-01-01T00:00:00Z"}""", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
                 "POST admin/accounts/a%2Fb/password-link ", "DELETE admin/accounts/a%2Fb/password-link ",
                 "GET admin/invites ", "DELETE admin/invites/a%2Fb ",
                 """POST auth/password-link {"code":"c","newPassword":"p"}""", "DELETE auth/password-letter ",

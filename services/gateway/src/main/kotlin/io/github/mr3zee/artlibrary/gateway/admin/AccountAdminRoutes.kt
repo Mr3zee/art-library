@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.gateway.admin
 
 import com.google.protobuf.kotlin.toInstant
+import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
+import io.github.mr3zee.artlibrary.api.admin.SeenAccountsRequest
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
 import io.github.mr3zee.artlibrary.api.admin.SetAccountStateRequest
 import io.github.mr3zee.artlibrary.domain.PasswordLink
@@ -42,7 +44,15 @@ internal fun Route.accountAdminRoutes(administration: AccountAdministrationServi
         withAdministrator {
             get { call.respondAccounts(administration) }
             put("/seen") {
-                grpcCall { administration.markAccountsSeen(MarkAccountsSeenRequest { administratorId = call.accountId }) }
+                val time = call.receiveJson<SeenAccountsRequest>().seenAt
+                grpcCall {
+                    administration.markAccountsSeen(
+                        MarkAccountsSeenRequest {
+                            administratorId = call.accountId
+                            seenAt = time.toTimestamp()
+                        },
+                    )
+                }
                 call.respondAccounts(administration)
             }
             put("/{accountId}/state") {
@@ -105,7 +115,7 @@ private val ApplicationCall.managedId: String get() = parameters.getOrFail("acco
 
 private suspend fun ApplicationCall.respondAccounts(administration: AccountAdministrationService) {
     val response = grpcCall { administration.listManagedAccounts(ListManagedAccountsRequest { administratorId = accountId }) }
-    respond(ManagedAccountList(response.accounts.map { it.toApi() }, response.unfinishedDeletions))
+    respond(ManagedAccountList(response.accounts.map { it.toApi() }, response.listedAt.toInstant(), response.unfinishedDeletions))
 }
 
 private fun ProtoManagedAccount.toApi() = ManagedAccount(

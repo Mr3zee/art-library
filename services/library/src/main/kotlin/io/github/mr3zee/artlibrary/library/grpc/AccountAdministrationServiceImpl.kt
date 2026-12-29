@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import com.google.protobuf.kotlin.toInstant
+import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.library.account.Administration
 import io.github.mr3zee.artlibrary.library.account.AccountRole
 import io.github.mr3zee.artlibrary.library.account.ManagedAccount
@@ -43,11 +45,12 @@ internal class AccountAdministrationServiceImpl(private val administration: Admi
         ListManagedAccountsResponse {
             accounts = all.accounts.map { it.toProto() }
             unfinishedDeletions = all.unfinishedDeletions
+            listedAt = all.listedAt.toTimestamp()
         }
     }
 
     override suspend fun markAccountsSeen(message: MarkAccountsSeenRequest): MarkAccountsSeenResponse = answer {
-        administration.markSeen(message.administratorId)
+        administration.markSeen(message.administratorId, message.seenAt.toInstant())
         MarkAccountsSeenResponse {}
     }
 

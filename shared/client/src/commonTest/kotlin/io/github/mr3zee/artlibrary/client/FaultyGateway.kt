@@ -50,6 +50,7 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -301,7 +302,7 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
     override val accounts = object : AccountAdminApi {
         private val api = this@FaultyGateway.api.accounts
         override suspend fun getAccounts() = call("getAccounts") { api.getAccounts() }
-        override suspend fun markSeen() = call("markSeen") { api.markSeen() }
+        override suspend fun markSeen(listedAt: Instant) = call("markSeen") { api.markSeen(listedAt) }
         override suspend fun setState(accountId: String, state: AccountState) = call("setState") { api.setState(accountId, state) }
         override suspend fun delete(accountId: String) = call("delete") { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = call("createPasswordLink") { api.createPasswordLink(accountId) }

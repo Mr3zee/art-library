@@ -47,6 +47,7 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
+import kotlin.time.Instant
 
 /** True: the gateway doesn't know the session of the call. A wrong password at sign-in isn't such an error. */
 internal val GatewayException.isSessionEnd: Boolean
@@ -281,7 +282,7 @@ internal class WatchedGateway(
     /** The gateway checks the role, and an administrator can't change the own account here. So another account of the cookie changes nothing wrong. Only [markSeen] is about the own account. */
     private inner class WatchedAccounts(private val api: AccountAdminApi) : AccountAdminApi {
         override suspend fun getAccounts() = watch { api.getAccounts() }
-        override suspend fun markSeen() = watchVerified { api.markSeen() }
+        override suspend fun markSeen(listedAt: Instant) = watchVerified { api.markSeen(listedAt) }
         override suspend fun setState(accountId: String, state: AccountState) = watch { api.setState(accountId, state) }
         override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }

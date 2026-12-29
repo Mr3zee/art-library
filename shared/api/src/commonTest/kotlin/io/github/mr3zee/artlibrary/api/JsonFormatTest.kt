@@ -243,7 +243,7 @@ class JsonFormatTest {
     @Test
     fun managedAccountHasOnlyTheKnownFields() {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
-        assertEquals(setOf("accounts", "unfinishedDeletions"), names(ManagedAccountList.serializer()))
+        assertEquals(setOf("accounts", "listedAt", "unfinishedDeletions"), names(ManagedAccountList.serializer()))
         assertEquals(
             setOf("id", "userName", "displayName", "role", "state", "createdAt", "passwordLinkExpiresAt", "isNew"),
             names(ManagedAccount.serializer()),

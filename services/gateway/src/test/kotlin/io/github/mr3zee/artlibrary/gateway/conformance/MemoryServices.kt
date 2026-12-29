@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
+import com.google.protobuf.kotlin.toInstant
 import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
@@ -408,12 +409,13 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             ListManagedAccountsResponse {
                 accounts = list.accounts.map { it.toProto() }
                 unfinishedDeletions = list.unfinishedDeletions
+                listedAt = list.listedAt.toTimestamp()
             }
         }
 
         override suspend fun markAccountsSeen(message: MarkAccountsSeenRequest) = call {
             checkAccount(message.administratorId)
-            val _ = api.markSeen()
+            val _ = api.markSeen(message.seenAt.toInstant())
             MarkAccountsSeenResponse {}
         }
 
