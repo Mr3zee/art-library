@@ -78,6 +78,7 @@ export function behindBooks(engine: Engine, itemId: string | null, rect: Rect, n
     under: { y: lever.y - lever.below - FREE_MM, z: LEVER_FRONT_Z },
     // The trays of the wheel stand beside the crate, and far in front of it.
     free: VEIL_Z,
+    eye: engine.rig.camera.position,
   }
   return {
     x: engine.project(x, box.top, z).x,

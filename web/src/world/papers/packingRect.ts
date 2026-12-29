@@ -64,7 +64,7 @@ export function inSlot(engine: Engine, place: TrolleyPlace, rect: Rect, nearZ: n
   const height = rect.height * there
   const from = slipHome(place, height)
   const over = Math.max(place.top + TROLLEY.sheet.high + TROLLEY.sheet.tube, booksTop) + FREE_MM
-  const drawn = { height, from, over, under: { y: over + FORWARD_MM, z: from.z + FORWARD_MM }, free: VEIL_Z, hasBack: true }
+  const drawn = { height, from, over, under: { y: over + FORWARD_MM, z: from.z + FORWARD_MM }, free: VEIL_Z, eye: engine.rig.camera.position, hasBack: true }
   const home = engine.project(from.x, from.y, from.z)
   const scale = there / millimetersAt(engine, from.z)
   return {

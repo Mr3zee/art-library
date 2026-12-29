@@ -57,7 +57,7 @@ void test('the strip of the crate turns over the edge of a case without a touch,
   // The places of the strip and a case in the room of the films.
   const [height, over] = [130, 309.7]
   const strip = (value: number) => {
-    const { y, z, tilt } = drawnOut({ height, from: { x: 0, y: 54.8, z: -116.6 }, to: { x: 0, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357 }, value)
+    const { y, z, tilt } = drawnOut({ height, from: { x: 0, y: 54.8, z: -116.6 }, to: { x: 0, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357, eye: { x: 0, z: 3000 } }, value)
     return box(new Matrix4().makeRotationX(tilt).setPosition(0, y, z).elements, [-80, -height / 2, 0], [80, height / 2, 0.2])
   }
   /** The deepest contact that the check sees between two samples. The strip turns by up to 12 degrees there. */
