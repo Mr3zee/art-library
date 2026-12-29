@@ -254,15 +254,17 @@ export interface CaseFilling {
   label: Rect | null
   hasCard: boolean
   part?: Part
+  /** The line of the tear, see `tearAt`. */
+  tear?: number
 }
 
 /** The case with the things in it. A torn case is two of them: the `stub` on the twine, and the `body` that falls. */
-export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: number, { label, hasCard, part = 'whole' }: CaseFilling): BufferGeometry {
+export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: number, { label, hasCard, part = 'whole', tear = seed }: CaseFilling): BufferGeometry {
   const paper = new PaperBuilder(seed)
   const tone = TONE + 0.05 * Math.sin(seed * 2.3)
   paper.color = card
-  addLayer(paper, { front: -CASE.layer - CASE.gap, tone: tone * 0.9, seed, part, hasWindow: false, isCovered: label !== null })
-  addLayer(paper, { front: 0, tone, seed, part, hasWindow: true })
+  addLayer(paper, { front: -CASE.layer - CASE.gap, tone: tone * 0.9, seed: tear, part, hasWindow: false, isCovered: label !== null })
+  addLayer(paper, { front: 0, tone, seed: tear, part, hasWindow: true })
   if (part === 'whole') {
     // The cut edge of the window: its lower side has the light, and its upper side is dark.
     const [wide, window] = [[...windowOf(0.3)].reverse(), [...windowOf(0)].reverse()]
@@ -275,7 +277,7 @@ export function buildCase(strip: PaperSize, { card, blank }: CaseColors, seed: n
   }
   // The rim around the hole.
   if (part !== 'body') paper.band(circle(CASE.hole + 0.7), circle(CASE.hole), [0.02, 0.02], (nx, ny) => tone * (0.62 + 0.3 * lit(-nx, -ny)), 0)
-  if (label) addLabel(paper, strip, label, seed, part)
+  if (label) addLabel(paper, strip, label, tear, part)
   paper.color = blank
   if (hasCard && part !== 'stub') addCardEnd(paper)
   return paper.build()

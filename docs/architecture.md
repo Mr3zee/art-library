@@ -2008,6 +2008,9 @@ Papers in front of the reader:
   one, a new case comes down from above the room, goes back over the wire, and hangs itself on the ring (`comingFrom` in `caseMoves.ts`). The other cases make space
   only when the new one goes between them. The label starts when its case hangs (`LabelRing.expect`), so one thing moves at a time. The books of the shelf start in
   this time, and the label then waits for them too. `Glide` (`springs.ts`) gives these ways a fixed time. Only one label comes to the ring at a time.
+- `tearing.ts` has the tear of an old label and of a letter: the hands bend the paper, the tear runs from one edge to the other one, the pieces turn away from each other,
+  and then they fall. `finePaper.ts` cuts the flat paper into small triangles, and the processor moves its points, so no shader is new. The ID of the paper gives the line
+  of the tear. A card with words on the page tears flat (`fallOf` in `tornFall.ts`), because its words can't bend.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.

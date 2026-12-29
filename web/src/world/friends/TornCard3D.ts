@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Material, type Object3D } from 'three'
+import { BufferAttribute, BufferGeometry, Group, MathUtils, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Material, type Object3D } from 'three'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -8,7 +8,9 @@ import { within, type Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solidMarks.ts'
 import type { Motor } from '../springs.ts'
 import { halfOf, tearLine } from '../papers/tearLine.ts'
-import { fallOf, type HalfPlace } from './tornFall.ts'
+import { BentPaper, finePaper } from '../papers/finePaper.ts'
+import { tearAfter, tornPoint, type Piece } from '../papers/tearing.ts'
+import { fallOf, partOf, type HalfPlace } from './tornFall.ts'
 
 const TILE = { width: 1300, height: 325 }
 /** The torn edge: the light fibers of the paper stand out of it, and the sheet in an envelope tears beside its envelope. */
@@ -90,6 +92,13 @@ function fibersOf(line: readonly Point[], side: 'left' | 'right', width: number,
   return geometry
 }
 
+/** Two hands rip the paper: the left hand pulls to the reader, and the right hand holds against it. In units and radians. */
+const HANDS = { left: { opens: 0.1, bow: 17, pull: 24 }, right: { opens: 0.1, bow: 17, pull: 6 } } as const
+/** A paper that bends has no longer edge than this. */
+const FINE = 8
+/** See `BentPaper.update`. The layers are 0.01 units apart, and a triangle is up to 0.1 units beside the bend. */
+const LAYERS_APART = 17
+
 /** A card of two halves. They lie side by side as one sheet until the reader tears it. */
 export class TornCard3D {
   readonly parts: Object3D[]
@@ -105,10 +114,16 @@ export class TornCard3D {
   private onGone: (() => void) | null = null
   private onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
   private depth = 0
+  private readonly width: number
+  /** The pieces are free, and they fall. */
+  private isFree = false
+  /** The forms of a paper that two hands rip. */
+  private bent: { side: 'left' | 'right'; paper: BentPaper }[] = []
 
   constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number, { layers = ONE_SHEET, material = materials.indexCard, hasSheet = false }: TornOptions = {}) {
     this.motor = motor
     this.height = height
+    this.width = width
     this.line = tearLine(seed)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.5), materials.shade)
     const half = (side: 'left' | 'right') => {
@@ -160,13 +175,54 @@ export class TornCard3D {
     this.motor.start(this.step)
   }
 
+  /** Two hands bend the paper and rip it from its upper edge to the lower one. The parameters are the ones of `tear`. */
+  rip(depth: number, onHalves: (left: HalfPlace, right: HalfPlace) => void, onGone: () => void) {
+    if (!prefersReducedMotion()) {
+      for (const side of ['left', 'right'] as const) for (const child of this.halves[side].children) {
+        if (!(child instanceof Mesh)) continue
+        const mesh = child as Mesh
+        const fine = finePaper(mesh.geometry, FINE)
+        mesh.geometry.dispose()
+        mesh.geometry = fine
+        this.bent.push({ side, paper: new BentPaper(fine) })
+      }
+    }
+    this.tear(depth, onHalves, onGone)
+  }
+
+  /** The tear on its way through the paper. */
+  private bend() {
+    const { width, height, line } = this
+    // The pieces are flat again, so they keep their form in the air.
+    if (this.isFree) return
+    const tear = tearAfter(this.time)
+    const lineAt = (along: number) => {
+      const place = Math.max(0, Math.min(1, along / height)) * (line.length - 1)
+      const [from, to] = [line[Math.floor(place)], line[Math.ceil(place)]]
+      return (MathUtils.lerp(from?.x ?? 0.5, to?.x ?? 0.5, place % 1) - 0.5) * width
+    }
+    this.isFree = tear.held === 0
+    for (const { side, paper } of this.bent) {
+      const sign = side === 'left' ? -1 : 1
+      const piece: Piece = { length: height, wide: width / 2, ...HANDS[side] }
+      paper.update((x, y) => {
+        const middle = lineAt(height / 2 - y)
+        const { away, along, near } = tornPoint(piece, tear, sign * (x - middle), height / 2 - y, x)
+        return { x: middle + sign * away, y: height / 2 - along, z: near }
+      }, 1 + LAYERS_APART * tear.bend)
+    }
+  }
+
   private readonly step = (seconds: number): boolean => {
     this.time = prefersReducedMotion() ? Infinity : this.time + seconds
-    const place = (side: 'left' | 'right'): HalfPlace => (this.time === Infinity ? { x: 0, y: this.depth, angle: 0 } : fallOf(side, this.time, this.height))
+    const isRipped = this.bent.length > 0
+    if (isRipped && this.time !== Infinity) this.bend()
+    const place = (side: 'left' | 'right'): HalfPlace & { turn?: number } => (this.time === Infinity ? { x: 0, y: this.depth, angle: 0 } : (isRipped ? partOf : fallOf)(side, this.time, this.height))
     const [left, right] = [place('left'), place('right')]
-    for (const [group, { x, y, angle }] of [[this.halves.left, left], [this.halves.right, right]] as const) {
+    for (const [group, { x, y, angle, turn = 0 }, sign] of [[this.halves.left, left, 1], [this.halves.right, right, -1]] as const) {
       group.position.set(x, -y, 0)
-      group.rotation.z = -angle
+      // First around its upright line, and then in the plane of the window.
+      group.rotation.set(0, sign * turn, -angle, 'ZYX')
     }
     this.onHalves(left, right)
     if (Math.min(left.y, right.y) < this.depth) return true

@@ -13,6 +13,7 @@ import { useArrivedFonts } from '../useArrivedFonts.ts'
 import { useNight } from '../useNight.ts'
 import { fitLabel } from './fitLabel.ts'
 import { noticeText } from './noticeText.ts'
+import { RIP_FROM } from './tearing.ts'
 import './papers.css'
 
 /** The words come out of the paper on this part of the way of the camera, in parts of their size from near. */
@@ -189,9 +190,9 @@ function Ring({ engine, words, isOpen, view, model, screen, onHangUp, onClose, o
   })
   useEffect(() => {
     if (tearNumber === lastTear) return
-    playSound('tear')
+    playSound('tear', { delay: engine ? RIP_FROM : 0 })
     if (say.current.name !== undefined) say.current.announce(t('ring.throw.done', { name: say.current.name }))
-  }, [tearNumber, lastTear])
+  }, [engine, tearNumber, lastTear])
   // Without the 3D scene, no empty ring leaves.
   const isEmpty = things.length === 0
   useEffect(() => {

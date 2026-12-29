@@ -4,6 +4,9 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solidMarks.ts'
 import { HAND_Z, type Room } from '../room.ts'
+import { BentPaper, finePaper } from '../papers/finePaper.ts'
+import { tearAfter, tornPoint, RIP_FROM, RIP_TO, type Piece } from '../papers/tearing.ts'
+import { seedOf } from '../papers/tearLine.ts'
 import { Glide, SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
@@ -19,7 +22,7 @@ import { planCases, RING_CASES, RING_LOW, RING_MIDDLE } from './ringPlan.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 import { buildHook, buildHookShadow, buildRing, buildRingShadow, buildTwine, twineLength } from './tagRing.ts'
-import { RIP_SECONDS, tornPose } from './tornTag.ts'
+import { tornPose } from './tornTag.ts'
 
 /** The label goes to the side and down when it is in front of the crate and its tag, and back only this near to its place. */
 const FREE_Z = CRATE.back + CRATE.depth + 6
@@ -58,6 +61,15 @@ const DRAG_MM = 9
 /** One step of a case starts when the step before it is so near to its end. The reader sees no rest between them. */
 const ALMOST = 0.03
 const NOWHERE: Rect = [0, 0, 0, 0]
+/**
+ * One hand holds the upper end of the level case at its twine, and the other one pulls at the long part. The tear goes from the upper edge to the lower one, and
+ * the long part turns down around the end of the tear by its weight.
+ */
+const PULLED: Piece = { length: CASE.width, wide: 90, opens: 0.17, bow: 7, pull: 5 }
+/** The middle height of its tear, from the middle of the long part. */
+const BODY_TOP = BODY_MIDDLE - CASE_END
+/** A torn case bends, so it has no longer edge than this. */
+const FINE = 8
 /** The card with the question has another part of the paper than all labels. */
 const CARD_SEED = 41
 
@@ -76,6 +88,8 @@ interface TornPart {
   seconds: number
   group: Group
   body: Mesh
+  /** The two forms of the body bend: the one of the picture and the one of its shadow. */
+  paper: BentPaper | null
   /** The place of the middle of the part when it came off. */
   from: Pose
   /** The card with the question was out of the case, and it falls with it. This is its place from the middle of the part. */
@@ -89,6 +103,8 @@ interface RingCase {
   isHung: boolean
   /** The reader tore the case off, and its upper end is still on the ring. */
   isStub: boolean
+  /** The line of its last tear. It comes from the ID of the label. */
+  tornSeed: number
   /** The label in the case. */
   label: OldLabel | null
   /** A label is on its way to this case. */
@@ -246,7 +262,7 @@ export class LabelRing implements Body {
     const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.take'])
     const createMesh = () => new Mesh(nothingYet(), this.materials.oldLabel)
     return {
-      seed, isHung: false, isStub: false, label: null, isExpected: false, isNew: false, comes: new Glide(1, COMES.seconds), onReady: null, onFree: null, torn: null, printed: '', tied: '',
+      seed, isHung: false, isStub: false, tornSeed: 0, label: null, isExpected: false, isNew: false, comes: new Glide(1, COMES.seconds), onReady: null, onFree: null, torn: null, printed: '', tied: '',
       rest: { x: new Spring(0, 0.05, tokens['motion.settle']), y: new Spring(0, 0.05, tokens['motion.settle']), z: new Spring(0, 0.05, still), turn: new Spring(0, 0.002, still) },
       on: new Spring(0, 0.02, still),
       sway: new Spring(0, 0.002, tokens['motion.swing']),
@@ -488,7 +504,7 @@ export class LabelRing implements Body {
       card = { x: x - from.x, y: y - from.y, z: z - from.z, turn }
       group.add(this.card)
     }
-    Object.assign(one, { label: null, onFree: null, isStub: true, torn: { label, seconds: 0, group, body, from, card } })
+    Object.assign(one, { label: null, onFree: null, isStub: true, tornSeed: seedOf(label.id), torn: { label, seconds: 0, group, body, paper: null, from, card } })
     this.placeTorn(one)
     this.motor.start(this.step)
   }
@@ -527,10 +543,12 @@ export class LabelRing implements Body {
     if (oldLabel.map !== spareLabel.map) Object.assign(oldLabel, { map: spareLabel.map, needsUpdate: true })
     for (const one of this.cases) {
       one.printed = one.tied = ''
-      if (one.torn) replace(one.torn.body, printed(
-        buildCase(labelPaper(), this.colors, one.seed, { label: this.rectOf(one.torn.label.name), hasCard: one.torn.card === null, part: 'body' }).translate(0, -BODY_MIDDLE, 0),
-        buildCaseShadow(one.seed, 'body').translate(0, -BODY_MIDDLE, 0),
-      ))
+      if (!one.torn) continue
+      const { torn: { body, label, card }, seed, tornSeed: tear } = one
+      const [seen, shadow] = [buildCase(labelPaper(), this.colors, seed, { label: this.rectOf(label.name), hasCard: card === null, part: 'body', tear }), buildCaseShadow(tear, 'body')]
+      replace(body, printed(finePaper(seen, FINE).translate(0, -BODY_MIDDLE, 0), finePaper(shadow, FINE).translate(0, -BODY_MIDDLE, 0)))
+      for (const part of [seen, shadow]) part.dispose()
+      one.torn.paper = new BentPaper(body.geometry)
     }
     // The two leaves lie on each other in the case, with the words between them.
     const { blank } = this.colors
@@ -552,8 +570,8 @@ export class LabelRing implements Body {
     if (key !== one.printed) {
       one.printed = key
       // The words of a label are never at its end, so the part in the stub is blank.
-      const filling = isStub ? { label: this.colors.blank, hasCard: false, part: 'stub' as const } : { label: isIn ? this.rectOf(label.name) : null, hasCard }
-      replace(one.mesh, printed(buildCase(labelPaper(), this.colors, seed, filling), buildCaseShadow(seed, isStub ? 'stub' : 'whole')))
+      const filling = isStub ? { label: this.colors.blank, hasCard: false, part: 'stub' as const, tear: one.tornSeed } : { label: isIn ? this.rectOf(label.name) : null, hasCard }
+      replace(one.mesh, printed(buildCase(labelPaper(), this.colors, seed, filling), buildCaseShadow(one.tornSeed, isStub ? 'stub' : 'whole')))
     }
     const rect = label && !isIn && !isExpected ? this.rectOf(label.name) : null
     one.strip.visible = rect !== null
@@ -724,16 +742,25 @@ export class LabelRing implements Body {
     this.leaf.rotation.y = Math.PI * (1 - open)
   }
 
-  private placeTorn({ torn, seed }: RingCase) {
+  private placeTorn({ torn, seed, tornSeed }: RingCase) {
     if (!torn) return
-    const { from, group, card, seconds } = torn
-    const { x, y, z, angle, tilt } = tornPose(seconds, seed % 2 === 0 ? 1 : -1)
-    group.position.set(from.x + x, from.y + y, from.z + z)
-    group.rotation.set(tilt, 0, angle, 'ZXY')
+    const { from, group, card, seconds, paper } = torn
+    const fall = tornPose(seconds, seed % 2 === 0 ? 1 : -1)
+    group.position.set(from.x + fall.x, from.y + fall.y, from.z + fall.z)
+    group.rotation.set(fall.tilt, 0, fall.angle, 'ZXY')
+    const tear = tearAfter(seconds)
+    const half = CASE.width / 2
+    paper?.update((x, y) => {
+      const edge = tearAt(tornSeed, x) - BODY_MIDDLE
+      const { away, along, near } = tornPoint(PULLED, tear, edge - y, half - x, BODY_TOP - y)
+      return { x: half - along, y: edge - away, z: near }
+    })
     if (!card) return
-    this.card.position.set(card.x, card.y, card.z)
-    this.card.rotation.z = card.turn
-    this.openCard(Math.max(0, 1 - seconds / RIP_SECONDS))
+    // The card goes with the long part of the case. The hand shuts it before the tear starts.
+    const [end, angle] = [new Vector3(half - tear.tip * CASE.width, tearAt(tornSeed, half - tear.tip * CASE.width) - BODY_MIDDLE, 0).applyAxisAngle(FORWARD, from.turn), -PULLED.opens * tear.tip]
+    this.card.position.set(card.x, card.y, card.z).sub(end).applyAxisAngle(FORWARD, angle).add(end)
+    this.card.rotation.z = card.turn + angle
+    this.openCard(Math.max(0, 1 - seconds / RIP_FROM))
   }
 
   /** Makes one drawing of all cases with their twine. */
@@ -816,7 +843,7 @@ export class LabelRing implements Body {
   get fallen(): readonly (readonly Vector3[])[] {
     this.group.updateWorldMatrix(true, true)
     const half = CASE.width / 2
-    return this.cases.flatMap(({ torn, seed }) => (torn ? [([[-half, CASE_END], [half, CASE_END], [half, tearAt(seed, half)], [-half, tearAt(seed, -half)]] as const).map(([x, y]) => torn.body.localToWorld(new Vector3(x, y - BODY_MIDDLE, 0)))] : []))
+    return this.cases.flatMap(({ torn, tornSeed }) => (torn ? [([[-half, CASE_END], [half, CASE_END], [half, tearAt(tornSeed, half)], [-half, tearAt(tornSeed, -half)]] as const).map(([x, y]) => torn.body.localToWorld(new Vector3(x, y - BODY_MIDDLE, 0)))] : []))
   }
 
   /** A label starts its way to a shelf. @param place where it is now */
@@ -964,7 +991,7 @@ export class LabelRing implements Body {
     const mustLeave = label !== null && !isExpected && (isInHand || onFree !== null)
     const isChosen = label !== null && !isExpected && label.id === this.chosenId
     // The hand holds the case until the tear is through.
-    const isHeld = torn !== null && torn.seconds < RIP_SECONDS
+    const isHeld = torn !== null && torn.seconds < RIP_TO
     const isWanted = isHeld || (isHung && !isStub && comes.value < 1) || shown.value > ALMOST || (!isStub && (isExpected || mustLeave || isChosen || out.value > 0))
     front.aim(isWanted && (front.value > 0 || (isReady && this.isFrontFree(one))) ? 1 : 0)
     if (one.isNew && front.target === 0) {
@@ -996,10 +1023,10 @@ export class LabelRing implements Body {
   private stepTorn(one: RingCase, seconds: number): boolean {
     const { torn, sway, seed } = one
     if (!torn) return false
-    const wasHeld = torn.seconds < RIP_SECONDS
+    const wasHeld = torn.seconds < RIP_TO
     torn.seconds += seconds
     // The stub springs up when the paper lets it go.
-    if (wasHeld && torn.seconds >= RIP_SECONDS) sway.push(1.6 * (seed % 2 === 0 ? 1 : -1))
+    if (wasHeld && torn.seconds >= RIP_TO) sway.push(1.6 * (seed % 2 === 0 ? 1 : -1))
     if (torn.from.y + tornPose(torn.seconds, 1).y > -GONE_MM) return true
     if (torn.card) this.swinging.add(this.card)
     this.swinging.remove(torn.group)
@@ -1018,6 +1045,7 @@ export class LabelRing implements Body {
   }
 }
 
+const FORWARD = new Vector3(0, 0, 1)
 const NO_POSE: Pose = { x: 0, y: 0, z: 0, turn: 0 }
 
 /**

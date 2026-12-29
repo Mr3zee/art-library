@@ -1,6 +1,7 @@
 import type { LetterView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { say, t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
@@ -14,6 +15,8 @@ import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { fromWall } from '../papers/route.ts'
 import { hideBelowRubber } from '../papers/rubberMask.ts'
+import { RIP_FROM } from '../papers/tearing.ts'
+import { seedOf } from '../papers/tearLine.ts'
 import { LETTER_Z, POCKET_CARD_Z } from '../depths.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, heightFor, MARGIN } from './Envelope3D.ts'
@@ -193,9 +196,9 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
   useEffect(() => {
     const envelope = envelopeOf(paper.current)
     if (!isTearing || !envelope || !engine) return
-    playSound('tear')
+    playSound('tear', { delay: prefersReducedMotion() ? 0 : RIP_FROM })
     const depth = depthOf(rect)
-    envelope.tear((half) => {
+    envelope.rip((half) => {
       engine.objects.letters?.bringNear(Math.max(0, 1 - half.y / depth))
       engine.changeShadows()
     }, () => {
@@ -249,7 +252,7 @@ function Sheet({ ref, engine, screen, letters, book, signature, announce, held, 
       width: width / UNIT,
       height: height / UNIT,
       style: styleOf(form),
-      seed: form.length + (form.codePointAt(form.length - 1) ?? 0),
+      seed: seedOf(letter.id),
       isSealed: engine.objects.letters?.isSealed(letter.id) ?? true,
       depth: () => depthOf(rect),
       onShow: (outline) => {

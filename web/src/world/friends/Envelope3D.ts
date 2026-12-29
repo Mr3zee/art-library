@@ -203,11 +203,21 @@ export class Envelope3D {
     this.spec.motor.start(this.step)
   }
 
-  /** Tears the shut envelope with its sheet. */
+  /** Two hands rip the shut envelope with its sheet. Without words on it, it can bend. */
+  rip(onHalves: (left: HalfPlace, right: HalfPlace) => void, onGone: () => void) {
+    this.showHalves()
+    this.torn.rip(this.spec.depth(), onHalves, onGone)
+  }
+
+  /** Tears the shut envelope with its sheet. Each half stays flat, so the words on it go with it. */
   tear(onHalves: (left: HalfPlace, right: HalfPlace) => void, onGone: () => void) {
+    this.showHalves()
+    this.torn.tear(this.spec.depth(), onHalves, onGone)
+  }
+
+  private showHalves() {
     for (const part of [this.shade, this.sheet, this.envelope]) part.visible = false
     for (const part of this.torn.parts) part.visible = true
-    this.torn.tear(this.spec.depth(), onHalves, onGone)
   }
 
   /** For the tests: from 0 for a shut envelope to 1 for a sheet without its envelope. */
