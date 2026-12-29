@@ -50,10 +50,19 @@ const watchWay = (page: Page, isCompared: boolean) => page.evaluate((isCompared)
   const frames: Frame[] = []
   Object.assign(window, { wayFrames: frames })
   const draw = engine.draw.bind(engine)
+  // While the next room goes to the graphics card, the canvas keeps the picture of the old one. The way begins with the first frame that draws.
+  let pictures = 0
+  const { picture } = engine
+  const paint = picture.draw.bind(picture)
+  picture.draw = (...values: Parameters<typeof paint>) => {
+    pictures++
+    paint(...values)
+  }
   engine.draw = () => {
+    const before = pictures
     draw()
     const { rig, room, renderer: { info } } = engine
-    if (rig.wayTime === null) return
+    if (rig.wayTime === null || pictures === before) return
     const { calls, triangles } = info.render
     // The cabinet of the room that leaves is at the other side of the two extensions and the column.
     const old = Reflect.get(engine.picture, 'beside') as { children: { position: { x: number } }[] } | null

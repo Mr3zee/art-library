@@ -106,6 +106,11 @@ export class Picture {
     throwAway(parcel)
   }
 
+  /** The canvas has the same size as the last picture, so it still shows it. */
+  get isOnCanvas(): boolean {
+    return this.renderer.getDrawingBufferSize(this.next).equals(this.size)
+  }
+
   /**
    * Draws the parts that changed.
    *

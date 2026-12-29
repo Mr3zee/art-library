@@ -55,7 +55,7 @@ test('no motion goes over the budgets of a frame, and the room at rest keeps its
     const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     if (await expectNoFrames(page, motion.name, frames)) continue
-    expectFramesInBudgets(motion.name, frames, budgets, 'room')
+    expectFramesInBudgets(motion.name, frames, budgets)
     if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
     if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
@@ -130,7 +130,20 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
     { name: 'a door that stays shut', start: async () => { await goTo(page, 'lee'); await refused(page) } },
     { name: 'home from the shut door', start: () => goHome(page) },
   ]
-  for (const { name, start } of motions) await expectInBudgets(page, name, start, { test: 'visit' })
+  for (const { name, start } of motions) await expectInBudgets(page, name, start)
+})
+
+test('the way to another room keeps the budgets of a frame, also for a reader who wants less motion', async ({ page }) => {
+  await open(page, BOOKS)
+  await installRecorder(page)
+  const ways = MOTIONS.filter(({ name }) => name === 'to the films' || name === 'back to the books')
+  for (const isCalm of [true, false]) {
+    await page.emulateMedia({ reducedMotion: isCalm ? 'reduce' : 'no-preference' })
+    for (const { name, prepare, start } of ways) {
+      await prepare?.(page)
+      await expectInBudgets(page, isCalm ? `${name}, in a fade` : name, () => start(page))
+    }
+  }
 })
 
 /** The hand takes the figure of the films over the one of the books. The wall changes, and the way sign hangs at the other side then. */

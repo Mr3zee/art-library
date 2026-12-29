@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh } from 'three'
-import { formsOf, PART_BYTES, partsOf, pointsOf, trianglesOf } from './FormLoader.ts'
+import { formsOf, newOf, PART_BYTES, partsOf, pointsOf, trianglesOf } from './FormLoader.ts'
 
 const form = (points: number, corners = 0) => {
   const geometry = new BufferGeometry()
@@ -23,4 +23,15 @@ void test('hidden things count too, and a form of two things comes one time', ()
   hidden.visible = false
   group.add(new Mesh(shared), hidden)
   assert.deepEqual(formsOf([group, new Mesh(shared)]), [shared, hidden.geometry])
+})
+
+void test('the graphics card gets only what it does not have, and a changed list of numbers goes again alone', () => {
+  const geometry = form(10, 30)
+  const steps = [...pointsOf([geometry]), ...trianglesOf([geometry])]
+  const { position, normal } = geometry.attributes
+  const sent = new WeakMap<object, number>([[position, 0], [normal, 0], [geometry, 0]])
+  assert.deepEqual(newOf(steps, new WeakMap()), steps)
+  assert.deepEqual(newOf(steps, sent), [])
+  normal.needsUpdate = true
+  assert.deepEqual(newOf(steps, sent).map(({ numbers }) => numbers), [normal])
 })

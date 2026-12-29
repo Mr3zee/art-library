@@ -31,9 +31,14 @@ export interface FrameRecord {
   share: number
   /** The pictures of the shadows that this frame drew again. */
   shadows: number
-  /** The bytes that the page gave to the graphics card for the buffers and for the textures. */
+  /** The bytes that the page gave to the graphics card for the buffers and for the textures, in this frame or in the motion since the last one. */
   bufferBytes: number
   textureBytes: number
+  /**
+   * The largest task since the last frame while nothing moved, or the largest frame that drew nothing. The last frame has the tasks after it too. The picture
+   * stands still then, but an input waits for the end of the task.
+   */
+  still: { bufferBytes: number; textureBytes: number; compiles: number }
   /** The commits of React since the frame before. */
   commits: number
   /** The shaders that compiled for this frame. */
@@ -44,9 +49,9 @@ export interface FrameRecord {
 
 export interface Recording {
   frames: FrameRecord[]
-  /** The time from the first input event to the end of the first frame after it, or `null` without an input. */
+  /** The time from the first input event to the end of the first frame that draws after it, or `null` without an input. */
   inputDelay: number | null
-  /** What the page did between the input and that frame. The numbers don't depend on the speed of the computer. */
+  /** What the page did between the input and the first frame after it, also one that keeps the picture. The numbers don't depend on the speed of the computer. */
   beforeAnswer: { commits: number; layoutReads: number } | null
   /** The times of the graphics card for the frames that it answered, in milliseconds. */
   graphics: number[]
@@ -130,7 +135,7 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
     let graphics: number[] = []
     /**
      * The work for the graphics card. While something moves, the frame waits for all work since the last one. At rest, the page answers between two
-     * tasks, so each task counts for itself, and the next frame has the largest one.
+     * tasks, so each task counts for itself. `still` has the largest one, and the next frame gets it.
      */
     const nothing = () => ({ bufferBytes: 0, textureBytes: 0, compiles: 0 })
     type Work = ReturnType<typeof nothing>
@@ -151,9 +156,9 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       isTask = true
       return task
     }
-    const takeWork = (): Work => {
+    const takeWork = (): Work & { still: Work } => {
       endTask()
-      const all = larger(work, largest)
+      const all = { ...work, still: largest }
       work = nothing()
       largest = nothing()
       return all
@@ -219,6 +224,19 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       tick(seconds)
       shadows = 0
     }
+    const endAnswer = () => {
+      if (input !== null) beforeAnswer ??= { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
+    }
+    // The engine can keep the picture in a frame. The reader sees a still room, and the frame still has all work since the last one.
+    const drawRoom = engine.draw.bind(engine)
+    engine.draw = () => {
+      drawRoom()
+      if (start === 0) return
+      endAnswer()
+      largest = larger(largest, work)
+      work = nothing()
+      start = 0
+    }
     const { picture } = engine
     const draw = picture.draw.bind(picture)
     picture.draw = (...values: Parameters<typeof draw>) => {
@@ -230,10 +248,8 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       const { cost } = picture
       shadows += cost.shadows
       const end = performance.now()
-      if (input !== null && inputDelay === null) {
-        inputDelay = end - input
-        beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
-      }
+      if (input !== null) inputDelay ??= end - input
+      endAnswer()
       if (start === 0) return
       frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, commits: hook.commits - commits, ...takeWork(), ratio: renderer.getPixelRatio() })
       last = engine.motor.isMoving ? time : null
@@ -261,7 +277,7 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
           // The work that comes at rest after the motion.
           const last = frames.at(-1)
           const late = takeWork()
-          if (last) Object.assign(last, larger(last, late))
+          if (last) Object.assign(last, larger(last, late), { still: larger(last.still, late.still) })
           return { frames, graphics, inputDelay, beforeAnswer }
         },
       },

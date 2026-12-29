@@ -12,7 +12,23 @@ interface Step {
   geometry: BufferGeometry
 }
 
+/** The version of everything that a loader gave to the graphics card. The same version doesn't go there again. */
+export type SentForms = WeakMap<object, number>
+
 const bytesOf = (numbers: Numbers) => ('data' in numbers ? numbers.data.array : numbers.array).byteLength
+
+const versionOf = ({ numbers, geometry }: Step): readonly [thing: object, version: number] => {
+  if (!numbers) return [geometry, geometry.index?.version ?? 0]
+  const own = 'data' in numbers ? numbers.data : numbers
+  return [own, own.version]
+}
+
+/** The steps that the graphics card doesn't have yet. */
+export const newOf = (steps: readonly Step[], sent: SentForms): Step[] =>
+  steps.filter((step) => {
+    const [thing, version] = versionOf(step)
+    return sent.get(thing) !== version
+  })
 
 /** The points of the forms. They need no shader. */
 export const pointsOf = (forms: readonly BufferGeometry[]): Step[] =>
@@ -73,10 +89,15 @@ export class FormLoader {
   /** It has the points of other forms for a moment. */
   private readonly probe = new BufferGeometry()
   private readonly mesh: Mesh
+  private readonly sent: SentForms
 
-  /** @param room the scene that the shaders of the room are for */
-  constructor(renderer: WebGLRenderer, room: Object3D) {
+  /**
+   * @param room the scene that the shaders of the room are for
+   * @param sent what the loaders before this one sent. This one adds its own forms.
+   */
+  constructor(renderer: WebGLRenderer, room: Object3D, sent: SentForms) {
     this.renderer = renderer
+    this.sent = sent
     this.probe.boundingSphere = new Sphere()
     this.mesh = new Mesh(this.probe, this.material)
     this.mesh.frustumCulled = false
@@ -93,7 +114,7 @@ export class FormLoader {
    */
   async load(listForms: () => readonly BufferGeometry[], shaders: Promise<void>, pause: () => Promise<boolean>) {
     const send = async (steps: readonly Step[]) => {
-      for (const part of partsOf(steps)) {
+      for (const part of partsOf(newOf(steps, this.sent))) {
         if (!(await pause())) return false
         // A form that the room gave up meanwhile would stay on the graphics card.
         const forms = new Set(listForms())
@@ -115,7 +136,10 @@ export class FormLoader {
     this.render()
     for (const name of Object.keys(probe.attributes)) probe.deleteAttribute(name)
     material.visible = true
-    for (const { numbers, geometry } of part) if (!numbers) this.sendTriangles(geometry)
+    for (const step of part) {
+      if (!step.numbers) this.sendTriangles(step.geometry)
+      this.sent.set(...versionOf(step))
+    }
   }
 
   private sendTriangles(geometry: BufferGeometry) {

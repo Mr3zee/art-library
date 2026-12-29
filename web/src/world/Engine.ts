@@ -34,7 +34,7 @@ import { outlineOf } from './papers/cutOut.ts'
 import { Papers, type Paper } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
-import { FormLoader, formsOf } from './picture/FormLoader.ts'
+import { FormLoader, formsOf, type SentForms } from './picture/FormLoader.ts'
 import { Picture } from './picture/Picture.ts'
 import { PicturesAhead } from './picture/PicturesAhead.ts'
 import type { Quality } from './quality.ts'
@@ -251,7 +251,7 @@ export class Engine {
   private wasMoving = false
   private hasLateScripts = false
   private readonly picturesAhead: PicturesAhead
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], () => this.picturesAhead.sendOne(this.standing.group), (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], () => this.picturesAhead.send(this.standing.group), (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
@@ -275,7 +275,9 @@ export class Engine {
   /** Another room is on its way, see `enterRoom` and `goTo`. */
   private isChanging = false
   /** The next room is there, and the camera didn't start on its way. */
-  private isWarming = false
+  /** The camera waits for the pictures and the forms of another room, so the canvas keeps its picture until all of them are there. */
+  private isSending = false
+  private readonly sentForms: SentForms = new WeakMap()
   /** The IDs of the rooms of the reader, from the left to the right. */
   private row: readonly string[] = []
   /** The room that the reader enters next. It is complete, and it isn't in the scene. */
@@ -654,7 +656,7 @@ export class Engine {
     if (!this.wasMoving) this.friends.settle()
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
-    this.covers.wait(this.wasMoving && !this.motor.isHurried && !this.isWarming)
+    this.covers.wait(this.wasMoving && !this.motor.isHurried && !this.isSending)
     this.picture.keepsShadows = this.wasMoving && this.frames % this.shadowEvery > 0
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
@@ -1025,6 +1027,7 @@ export class Engine {
     const { stage } = this
     if (this.isPreparing || !stage) return
     if (this.ratio > 0) this.applyRatio()
+    if (this.isSending && this.picture.isOnCanvas) return
     this.pulled.showText(this.renderer.getPixelRatio())
     this.picture.draw(stage, this.rig.camera, true)
   }
@@ -1054,7 +1057,7 @@ export class Engine {
   /** Draws what `tick` changed. */
   draw() {
     const { stage } = this
-    if (!this.isPreparing && stage) this.picture.draw(stage, this.rig.camera)
+    if (!this.isPreparing && !this.isSending && stage) this.picture.draw(stage, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */
@@ -1108,7 +1111,7 @@ export class Engine {
     }
     const compiler = new PatientCompiler(this.renderer)
     compiler.add(object, this.rig.camera, { scene: this.stage })
-    await compiler.finish(() => undefined)
+    await compiler.finish()
   }
 
   /** Nothing is in front of the room, no change waits, and the floor below the crate is shut, so another room can come. */
@@ -1294,6 +1297,8 @@ export class Engine {
     }
     const compiler = new PatientCompiler(this.renderer)
     const room = this.build(description, this.standing.shape, compiler, this.standing)
+    // Later, the new walls would go to the graphics card while the camera moves.
+    room.setWays(waysOf(this.row, description.id))
     const ahead = { id: description.id, room, isReady: false, whenReady: this.finishRoom(room, compiler) }
     this.ahead = ahead
     const result = await ahead.whenReady
@@ -1307,7 +1312,7 @@ export class Engine {
     scene.add(room.group)
     this.lightDesk(scene)
     const target = this.compile(compiler, room, scene)
-    const shaders = compiler.finish(() => undefined)
+    const shaders = compiler.finish()
     const forms = this.loadForms(room.group, room, scene, shaders)
     await shaders
     target.dispose()
@@ -1328,7 +1333,7 @@ export class Engine {
   private async loadForms(things: Object3D, { items }: StandingRoom, scene: Scene, shaders: Promise<void>): Promise<boolean> {
     let hasShaders = false
     void shaders.then(() => { hasShaders = true })
-    await new FormLoader(this.renderer, scene).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
+    await new FormLoader(this.renderer, scene, this.sentForms).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
       if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
       else if (!hasShaders) await nextTask()
       return !this.isDisposed
@@ -1385,14 +1390,19 @@ export class Engine {
       const step = stepTo(old.room, next.room, side)
       const isCalm = prefersReducedMotion()
       if (!isCalm) this.putBeside(old, -step)
+      next.items.field.comeInParts()
+      this.isSending = true
       this.replaceRoom(old, next)
       if (isCalm) {
+        if (!(await this.sendRoom())) return false
         this.fade()
+        this.renderNow()
         return true
       }
       // A narrow window comes to the bay beside the column first.
       this.rig.goTo(side === 'right' ? 0 : next.room.width)
       this.rig.startWay({ x: from.x - step, y: from.y, height: from.height })
+      if (!(await this.sendRoom())) return false
       await this.warm()
       if (this.isDisposed) return false
       const now = performance.now()
@@ -1401,6 +1411,7 @@ export class Engine {
       this.arrivedAt = performance.now()
       return true
     } finally {
+      this.isSending = false
       this.picture.setBeside(null)
       old?.dispose()
       this.isChanging = false
@@ -1435,18 +1446,31 @@ export class Engine {
     this.picture.setBeside(scene)
   }
 
-  /** Draws the whole way before the motion, so no picture and no form comes to the graphics card during it. */
-  private async warm() {
-    const end = performance.now() + LONGEST_WARM_MS
+  /**
+   * Gives the new room to the graphics card in parts. Until all of it is there, the canvas keeps the picture of the old one.
+   *
+   * @returns `false` when the room is gone
+   */
+  private async sendRoom(): Promise<boolean> {
+    const end = performance.now() + LONGEST_SEND_MS
+    const { standing, stage, field } = this
     // The camera stands still, so the images of the covers can load.
-    this.isWarming = true
     this.covers.wait(false)
-    // The texts and the covers of the visible things.
-    while (this.field.isWithoutTexts || this.field.isWaitingForCovers) {
-      if (this.isDisposed || performance.now() > end) break
-      await nextFrame()
-    }
-    this.isWarming = false
+    const loadForms = async () => { if (stage) await this.loadForms(standing.group, standing, stage, Promise.resolve()) }
+    const forms = loadForms()
+    // The texts and the covers of the visible things. Only the network can be too slow.
+    while (!this.isDisposed && (field.isWithoutTexts || (field.isWaitingForCovers && performance.now() < end))) await nextFrame()
+    await forms
+    field.endParts()
+    // The texts changed some of the forms.
+    await loadForms()
+    while (!this.isDisposed && this.picturesAhead.send(standing.group, WORDS_IN_A_FRAME)) await nextFrame()
+    this.isSending = false
+    return !this.isDisposed
+  }
+
+  /** Draws the whole way before the motion, so no shader waits for its first picture during it. */
+  private async warm() {
     this.renderNow()
     const { stage, picture, rig } = this
     if (stage) for (const time of [0.5, 1]) rig.lookAhead(time, () => { picture.warm(stage, rig.camera) })
@@ -2132,9 +2156,11 @@ const besideEdge = (framing: Framing): Framing => ({
 const AGAIN_MS = 8000
 const AGAIN_SHARE = 0.7
 /** The motions of a room end in this time, or the reader stays. */
+/** The bytes of the pictures with words that go to the graphics card in one frame before the way to another room. */
+const WORDS_IN_A_FRAME = 3_500_000
 const LONGEST_REST_MS = 4000
 /** The way doesn't wait longer for the covers of the next room. */
-const LONGEST_WARM_MS = 800
+const LONGEST_SEND_MS = 800
 
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
 const nextTask = () => new Promise((resolve) => { setTimeout(resolve) })

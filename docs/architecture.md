@@ -1662,8 +1662,10 @@ The app calls it when the account doesn't have the room in the view: behind the 
 2. The motions of the current room come to rest. Then the next room takes the place of the current one (`replaceRoom`), and React gives it the
    view models of its wing in the same frame.
 3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.
-4. `warm` draws the start, the middle, and the end of the way without showing them. So no picture and no form goes to the graphics card in the motion.
-   Before this, it waits for the covers of the visible things, at most 0.8 s.
+4. `sendRoom` gives the new room to the graphics card, in parts of a frame each: the texts and the covers of the books (`ItemField.comeInParts`), the
+   forms, and the words on the things. Until all of it is there, the canvas keeps its picture, and no text comes in slowly later. It waits for covers from the
+   network at most 0.8 s. A reader who wants less motion sees a short fade now, and the steps 3 and 5 are not for them. For the other ones, `warm` draws the start,
+   the middle, and the end of the way without showing them. So the motion sends nothing.
 5. `CameraRig` moves the camera on `viewOnWay` (`ways.ts`). A wide window comes nearer in the middle, so two cabinets are never in the view together.
 6. The old room releases everything. The kept picture is drawn again, and the room is at rest.
 
@@ -1794,12 +1796,13 @@ First picture (P-102):
 - The page names all scripts of the first view, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
   React, and the Kotlin client have their own files. Their names change only with their content.
 - `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
-  waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
+  waits for a shader. `PatientCompiler` in `materials/patience.ts` gives at most three programs at a time to the graphics card, and asks
   later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
+  After the start, for example for the next room, each program has a task for itself, so the page can answer an input between two of them.
 - The forms of a room go to the graphics card before the reader sees them (`picture/FormLoader.ts`), also the ones outside the window and the ones of an open book or can.
   Without this, three.js sends a form in the first frame that shows it. The points go in parts of about 350 kB while the shaders compile, and then the triangles. The room
-  opens as early as before. For the room beside the current one, each part has a frame of a motion for itself.
-- `picture/PicturesAhead.ts` does the same for the words on the things outside the window, one picture in each part of the idle time. A hidden thing keeps its picture for itself,
+  opens as early as before. For the room beside the current one, each part has a frame of a motion for itself. A form that is there already doesn't go again.
+- `picture/PicturesAhead.ts` does the same for the words on the things outside the window, one picture in each part of the idle time. Before the way to another room, several of them go in one frame. A hidden thing keeps its picture for itself,
   because the pictures have a budget.
 - Meanwhile, the library comes, and `ItemField` draws the first texts of the spines in parts of about 30 ms. The shutter
   waits for the last part.
@@ -2213,7 +2216,9 @@ belong to the room, and they are in its description (`RoomBudgets`):
 
 Each test of a motion gives its frames to `expectFramesInBudgets` in `scale/frameBudgets.ts`, which checks all numbers of a frame together and prints them with `BUDGET_LOG=1`.
 
-- While something moves, a frame has all work for the graphics card since the last frame. At rest, the page answers between two tasks, so each task counts for itself.
+- While something moves, a frame has all work for the graphics card since the last frame.
+- At rest, the page answers between two tasks, so each task counts for itself. A frame that draws nothing counts like a task, because the canvas keeps its picture.
+  These tasks have an entry of their own, "…, while nothing moves", with the same budgets for the bytes. One of them can compile one shader, and a frame that moves none.
 - No frame is left out, also not the first one, and not one before the way to another room.
 - `KNOWN` in `scale/knownExcess.ts` has the motions that are over a budget today, each with its row in `docs/tech-debt.md` and the highest value. A higher value fails. A repaired
   motion fails too, until its entry is gone.

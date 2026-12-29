@@ -7,6 +7,16 @@ const PAUSE = 6
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE))
 
+/** Lets the page answer an input. A timer would wait for 4 ms each time. */
+const nextTask = () => new Promise<void>((resolve) => {
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    port1.close()
+    resolve()
+  }
+  port2.postMessage(null)
+})
+
 /** Asks until the answer is yes. After a loss of the graphics card, it doesn't wait. */
 async function until(gl: WebGL2RenderingContext, isDone: () => boolean) {
   while (!gl.isContextLost() && !isDone()) await pause()
@@ -62,17 +72,23 @@ export class PatientCompiler {
     this.jobs.push({ object, camera, material, scene, target })
   }
 
-  /** @param onPart gets the part of the shaders that are ready, from 0 to 1 */
-  async finish(onPart: (share: number) => void) {
+  /**
+   * @param onPart gets the part of the shaders that are ready, from 0 to 1. The page at its start has it, and no input to answer, so its first shaders start in
+   *   one task. Without it, the reader uses the page, and each shader has a task for itself.
+   */
+  async finish(onPart?: (share: number) => void) {
     const { gl, jobs } = this
     const waiting: (() => boolean)[] = []
     for (const [index, job] of jobs.entries()) {
       const isReady = this.start(job)
-      if (isReady) waiting.push(isReady)
+      if (isReady) {
+        waiting.push(isReady)
+        if (!onPart) await nextTask()
+      }
       while (waiting.length > (index === jobs.length - 1 ? 0 : IN_FLIGHT - 1)) {
         await until(gl, waiting[0] ?? (() => true))
         waiting.shift()
-        onPart((index + 1 - waiting.length) / jobs.length)
+        onPart?.((index + 1 - waiting.length) / jobs.length)
       }
       if (gl.isContextLost()) return
     }

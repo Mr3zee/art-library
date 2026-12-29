@@ -4,7 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { t } from '../../texts/texts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
-import { createSolidMaterial } from '../materials/solidMaterial.ts'
+import { createSolidMaterial, dropPicture } from '../materials/solidMaterial.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { SLIP_REST, slipPose } from './slipFall.ts'
 import { createPaper } from '../objects/paperSheet.ts'
@@ -249,7 +249,7 @@ export class RoomFigures {
 
   /** @param density pixels for one millimeter */
   print(density: number) {
-    this.paint.map?.dispose()
+    dropPicture(this.paint)
     this.paint.map = paintFigures({ books: roomName('books'), films: roomName('films'), closed: t('rooms.closed'), sign: t('rooms.sign') })
     this.paint.needsUpdate = true
     this.sheet?.texture.dispose()
@@ -264,7 +264,7 @@ export class RoomFigures {
 
   /** The desk is out of the view, so the graphics card needs none of these pictures. The next frame with the figures loads them again. */
   release() {
-    this.paint.map?.dispose()
+    dropPicture(this.paint)
     this.sheet?.texture.dispose()
   }
 
@@ -291,7 +291,7 @@ export class RoomFigures {
   dispose() {
     disposeAll(this.group)
     for (const { wood, brass, painted, slip } of this.forms.values()) for (const geometry of [...wood, ...brass, ...painted, slip]) geometry.dispose()
-    this.paint.map?.dispose()
+    dropPicture(this.paint)
     this.sheet?.texture.dispose()
     for (const material of [this.paint, this.wood, this.paper]) material.dispose()
   }

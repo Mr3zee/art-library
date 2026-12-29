@@ -25,7 +25,15 @@ export const mostOf = (frames: readonly FrameRecord[]) => Object.fromEntries(KEY
  * @param test the entry of `KNOWN` with the motions that are over a budget today
  */
 export function expectFramesInBudgets(name: string, frames: readonly FrameRecord[], budgets: RoomBudgets, test?: keyof typeof KNOWN) {
-  const [most, limits, known] = [mostOf(frames), limitsOf(budgets), test ? knownOf(test, name) : {}]
-  if (process.env['BUDGET_LOG']) console.log('budget', name, ...KEYS.map((key) => `${key}=${String(most[key])}`))
-  for (const key of KEYS) expectInBudget(key, new Map([[name, most[key]]]), limits[key], known[key])
+  // The preparation of a motion can be larger than all of its frames. With one number for both, a known excess of it would hide a frame that moves.
+  const phases = [
+    { phase: name, most: mostOf(frames), limits: limitsOf(budgets) },
+    // A room that comes needs its shaders, so a task can compile one while nothing moves.
+    { phase: `${name}, while nothing moves`, most: mostOf(frames.map((frame) => ({ ...frame, drawCalls: 0, triangles: 0, shadows: 0, ...frame.still }))), limits: { ...limitsOf(budgets), compiles: 1 } },
+  ]
+  for (const { phase, most, limits } of phases) {
+    const known = test ? knownOf(test, phase) : {}
+    if (process.env['BUDGET_LOG']) console.log('budget', phase, ...KEYS.map((key) => `${key}=${String(most[key])}`))
+    for (const key of KEYS) expectInBudget(key, new Map([[phase, most[key]]]), limits[key], known[key])
+  }
 }

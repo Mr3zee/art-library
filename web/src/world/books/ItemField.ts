@@ -188,6 +188,8 @@ export class ItemField {
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
   private isInParts = false
+  /** The camera waits for the first pictures of the room, so they come in parts, and nothing else prints a cover meanwhile. */
+  private comesInParts = false
   private isDisposed = false
   /** Another library came while something covered the room. Its texts can come in parts until the room is visible. */
   private isCovered = false
@@ -1313,11 +1315,11 @@ export class ItemField {
     }
     if (visible.length + hidden.length === 0) return
     this.atlas.request(visible, hidden, passing)
-    if (this.isTextMissing) {
-      this.isTextMissing = false
-      if (!this.motor.isHurried) this.atlas.paint(Infinity)
-      else if (!this.isCovered) void this.paintInParts()
-    }
+    const isFirst = this.isTextMissing
+    this.isTextMissing = false
+    if (this.comesInParts) void this.paintInParts(({ place, mode, isAway }) => mode !== 'shelf' || isAway || this.boards.isInView(place))
+    else if (isFirst && !this.motor.isHurried) this.atlas.paint(Infinity)
+    else if (isFirst && !this.isCovered) void this.paintInParts()
     if (this.atlas.hasUrgentWork && !this.isInParts) {
       this.isPaintLater = true
       this.motor.start(this.paint)
@@ -1327,19 +1329,52 @@ export class ItemField {
     if (this.atlas.hasWork) this.onHiddenTexts()
   }
 
-  /** Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter waits for the last one. */
-  private async paintInParts() {
+  /** The next library comes before the camera goes to this room. The way waits for `isWithoutTexts`. */
+  comeInParts() {
+    this.comesInParts = true
+  }
+
+  /** All pictures are there, and the camera starts. */
+  endParts() {
+    this.comesInParts = false
+    this.printMoving()
+  }
+
+  /**
+   * Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter or the camera waits for the last one.
+   *
+   * @param needsPrint the items that need their print now
+   */
+  private async paintInParts(needsPrint: (actor: Actor) => boolean = () => true) {
     if (this.isInParts) return
     this.isInParts = true
-    while (this.atlas.hasUrgentWork && !this.isDisposed) {
-      this.atlas.paint(PART_SECONDS)
-      await new Promise((resolve) => setTimeout(resolve))
+    while (!this.isDisposed && this.paintPart(needsPrint)) {
+      // The camera waits, and two parts stay below the budget of a frame.
+      if (this.comesInParts && this.paintPart(needsPrint)) await nextFrame()
+      else await nextTask()
     }
-    while (!this.isDisposed && this.print(this.withoutPrint().slice(0, TITLES_IN_A_PART))) await new Promise((resolve) => setTimeout(resolve))
-    this.isInParts = false
     if (this.isDisposed) return
+    // Nobody saw the items without their texts, so no text comes in slowly.
     this.showTexts()
+    this.isInParts = false
     this.motor.redraw()
+  }
+
+  /**
+   * One part of the first texts and covers. The texts come first, because a change of the stop can ask for more of them meanwhile.
+   *
+   * @returns `false` when all of them are there
+   */
+  private paintPart(needsPrint: (actor: Actor) => boolean): boolean {
+    if (this.atlas.hasUrgentWork) {
+      this.atlas.paint(PART_SECONDS)
+      return true
+    }
+    if (this.comesInParts && this.covers.hasWork) {
+      if (this.covers.paint(COVERS_IN_A_FRAME)) this.dressAll()
+      return true
+    }
+    return this.print(this.withoutPrint().filter(needsPrint).slice(0, TITLES_IN_A_PART))
   }
 
   /** The first texts aren't complete. */
@@ -1401,7 +1436,7 @@ export class ItemField {
    * print no more. It is a motion, so the room isn't at rest before the last one of them is on the screen.
    */
   private readonly printSome = (): boolean => {
-    if (this.motor.isHurried) return false
+    if (this.motor.isHurried || this.comesInParts) return false
     const { frame } = this.motor
     if (this.printedFrame !== frame) {
       this.printedFrame = frame
@@ -1421,7 +1456,7 @@ export class ItemField {
    * together make a frame of a motion long. Behind the shutter, the reader sees none, and a picture can still come.
    */
   private printMoving() {
-    if (this.motor.isHurried) return
+    if (this.motor.isHurried || this.comesInParts) return
     this.print([...this.actors.values()].filter((actor) => actor.picture === null && (actor.mode !== 'shelf' || actor.isAway)))
     if (this.isPrintMissing) this.motor.start(this.printSome)
   }
@@ -1449,7 +1484,7 @@ export class ItemField {
     for (const actor of this.actors.values()) {
       const target = this.atlas.find(actor.printed)?.isPainted ? 1 : 0
       if (actor.text.target !== target) {
-        if (target === 1 && this.boards.isInView(actor.place)) {
+        if (target === 1 && !this.comesInParts && !this.isInParts && this.boards.isInView(actor.place)) {
           actor.text.aim(1)
           this.wake(actor)
         } else actor.text.jump(target)
@@ -1528,6 +1563,7 @@ export class ItemField {
 
   /** The shutter is about to lift. Each picture that arrived until now is on its book in the first frame. */
   reveal() {
+    if (this.comesInParts) return
     if (this.covers.hasWork) {
       this.covers.paint(Infinity)
       this.dressAll()
@@ -1624,7 +1660,7 @@ export class ItemField {
     this.runShuffle(seconds)
     this.shiftCrate()
     this.liftStacks()
-    if (!this.motor.isHurried) this.print([...this.moving].filter(({ mode, picture }) => mode !== 'shelf' && picture === null))
+    if (!this.motor.isHurried && !this.comesInParts) this.print([...this.moving].filter(({ mode, picture }) => mode !== 'shelf' && picture === null))
     const rows = new Set<Place>()
     const states = new Map<Actor, ReturnType<Actor['step']>>()
     // The books in front of the shelf move first. The ones on the boards then see which space is free.
@@ -2424,6 +2460,8 @@ export class ItemField {
 
 /** The covers for one frame behind the shut door. */
 const COVERS_IN_A_FRAME = 8
+const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
+const nextTask = () => new Promise((resolve) => { setTimeout(resolve) })
 /** Many books play the same motion faster. */
 const speedFor = (count: number) => Math.min(MOST_SPEED, Math.max(1, count / CALM_BOOKS))
 

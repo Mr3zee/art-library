@@ -13,23 +13,29 @@ export class PicturesAhead {
   }
 
   /**
-   * Sends one picture. A hidden thing keeps its picture for itself, because the graphics card has a limited number of them.
+   * Sends the next picture, and more of them up to a limit. A hidden thing keeps its picture for itself, because the graphics card has a limited number of them.
    *
+   * @param most the bytes of all pictures of this call together
    * @returns `false` when the graphics card has the pictures of all visible things
    */
-  sendOne(room: Object3D): boolean {
+  send(room: Object3D, most = 0): boolean {
     const { renderer, known } = this
     const { memory } = renderer.info
-    let hasSent = false
+    let sent = 0
+    let isFull = false
     room.traverseVisible((part) => {
-      if (hasSent || !(part instanceof Mesh)) return
+      if (isFull || !(part instanceof Mesh)) return
       const { map } = part.material as Material & { map?: Texture | null }
       if (!map || !(map instanceof CanvasTexture) || known.has(map as Texture)) return
+      const { width, height } = map.image as HTMLCanvasElement
+      const bytes = width * height * 4
+      isFull = sent > 0 && sent + bytes > most
+      if (isFull) return
       known.add(map as Texture)
       const before = memory.textures
       renderer.initTexture(map as Texture)
-      hasSent = memory.textures > before
+      if (memory.textures > before) sent += bytes
     })
-    return hasSent
+    return sent > 0
   }
 }

@@ -2,7 +2,7 @@ import { Color, Group, Mesh, type Material, Sphere, Vector2, Vector3, type Buffe
 import { tokens } from '../../../design/design.ts'
 import { playSound } from '../../../sound/player.ts'
 import type { SharedMaterials } from '../../materials/materials.ts'
-import { createSolidMaterial } from '../../materials/solidMaterial.ts'
+import { createSolidMaterial, dropPicture } from '../../materials/solidMaterial.ts'
 import { Handled } from '../../objects/handled.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at } from '../../objects/parts.ts'
@@ -334,7 +334,7 @@ export class SignalBox {
 
   /** @param density pixels for one millimeter */
   print(density: number) {
-    this.plate.map?.dispose()
+    dropPicture(this.plate)
     this.plate.map = engraveFace(faceWords(), faceLines(), density * SHARPNESS)
     this.plate.needsUpdate = true
     this.sheet?.texture.dispose()
@@ -380,7 +380,8 @@ export class SignalBox {
 
   /** Frees the pictures on the graphics card. The next drawing uploads them again. */
   release() {
-    for (const picture of [this.sheet?.texture, this.plate.map, this.glass.map]) picture?.dispose()
+    dropPicture(this.plate)
+    for (const picture of [this.sheet?.texture, this.glass.map]) picture?.dispose()
   }
 
   /** For the tests. */

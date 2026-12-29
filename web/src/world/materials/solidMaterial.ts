@@ -361,6 +361,11 @@ const varnish = /* glsl */ `
 export const blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
 blank.needsUpdate = true
 
+/** Takes the own picture of a material from the graphics card. Before its first picture, the material has the one that all plain materials share, and that one stays. */
+export function dropPicture({ map }: MeshStandardMaterial) {
+  if (map !== blank) map?.dispose()
+}
+
 /** All things are in front of this depth of the room. */
 export const NO_END = 1e6
 

@@ -127,7 +127,7 @@ export class SlidingDoor implements RoomExtra {
       if (object instanceof Mesh) compiler.add(object, rig.camera, { scene })
     })
     this.group.visible = this.isInView
-    await compiler.finish(() => undefined)
+    await compiler.finish()
     this.isReady = true
     this.start()
   }
