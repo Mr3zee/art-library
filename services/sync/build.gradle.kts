@@ -5,4 +5,5 @@ plugins {
 
 dependencies {
     implementation(projects.shared.domain)
+    implementation(libs.kotlinx.coroutines.core)
 }
