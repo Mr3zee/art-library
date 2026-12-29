@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.sync
 
+import io.github.mr3zee.artlibrary.common.callBackend
 import io.github.mr3zee.artlibrary.common.refusal
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.library.v1.CreateDeliveryRequest
@@ -35,18 +36,20 @@ data class CreatedDelivery(val id: Uuid, val lines: List<Line>) {
 
 class GrpcOwnLibrary(private val library: LibraryService) : OwnLibrary {
     override suspend fun checkCanAddBooks(accountId: Uuid) {
-        val opened = library.listWings(ListWingsRequest { this.accountId = accountId.toString() }).wings
+        val opened = callBackend(GrpcStatusCode.NOT_FOUND) { library.listWings(ListWingsRequest { this.accountId = accountId.toString() }) }.wings
         if (opened.none { it.wing == Wing.BOOKS }) throw GrpcStatusCode.NOT_FOUND.asException("The account didn't open this wing.")
     }
 
     override suspend fun createDelivery(accountId: Uuid, key: String, isbns: List<Isbn13>): CreatedDelivery? {
         val response = try {
-            library.createDelivery(CreateDeliveryRequest {
-                this.accountId = accountId.toString()
-                wing = Wing.BOOKS
-                this.key = key
-                lines = isbns.map { it.value }
-            })
+            callBackend(GrpcStatusCode.NOT_FOUND, GrpcStatusCode.RESOURCE_EXHAUSTED) {
+                library.createDelivery(CreateDeliveryRequest {
+                    this.accountId = accountId.toString()
+                    wing = Wing.BOOKS
+                    this.key = key
+                    lines = isbns.map { it.value }
+                })
+            }
         } catch (e: GrpcStatusException) {
             // The refusal has the limit of the lines. Without it, the call failed for another reason.
             if (e.status.statusCode == GrpcStatusCode.RESOURCE_EXHAUSTED && e.refusal.max != null) return null

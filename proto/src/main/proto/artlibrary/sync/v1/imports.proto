@@ -1,0 +1,287 @@
+syntax = "proto3";
+
+package artlibrary.sync.v1;
+
+import "artlibrary/library/v1/library.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_package = "io.github.mr3zee.artlibrary.sync.v1";
+
+// The imports from other book services. `docs/import-sync.md` has the model: a source has runs and entries, and an entry is one book at the source.
+//
+// Everything here is private data of one account, also the title of a book that isn't in the room. Only the owner gets it. No type of `sharing.proto`,
+// `artlibrary.friends`, or `artlibrary.federation` can have a type of this file, and `PrivateNotesContractTest` checks it. No log and no error has a value
+// of an entry.
+//
+// Rules for all calls:
+// - `account_id` is the account of the session. Each call reads and changes only the imports of this account. The run of another account is an unknown
+//   ID.
+// - NOT_FOUND: no account has the ID, or the account can't add a book, because it didn't open the room of the books. This is the rule of
+//   LibraryService.AddItem. The service asks `library` in each call, before it reads or stores something.
+// - UNAVAILABLE: the database or `library` isn't available.
+// - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
+service ImportService {
+  // Starts a run with an export file, and returns after its end. The service keeps the entries and the hash of the file, and not the file.
+  //
+  // - The same file again changes nothing. Its run has the result SAME_FILE.
+  // - A book of an earlier file that isn't in this file stays.
+  // - For a book in the room, the new values wait in `ImportEntry.new_facts`.
+  // - A file that isn't an export of the source, or that is over a limit of the instance, gives a `problem`. Then nothing is stored.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the kind of the source is unknown.
+  rpc ImportFile(ImportFileRequest) returns (ImportFileResponse);
+
+  // Returns the runs of all sources of the account. The newest is first.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+
+  // Returns a run and its entries. The first message is `run`. All other messages are `entry`, in the order of the file. An entry has its state and its
+  // values of now, and not the ones of the run. A run with the result SAME_FILE has no entries.
+  //
+  // Errors:
+  // - NOT_FOUND: also when the account has no run with this ID.
+  rpc GetRun(GetRunRequest) returns (stream GetRunResponse);
+
+  // Makes deliveries for the porter's trolley from the books that have an ISBN and weren't in a delivery yet. `library` gets only the ISBNs. A book without
+  // an ISBN stays in the state MATCHING.
+  //
+  // A second call, also after an error, makes no delivery two times.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the kind of the source is unknown.
+  rpc DeliverBooks(DeliverBooksRequest) returns (DeliverBooksResponse);
+}
+
+enum SourceKind {
+  SOURCE_KIND_UNSPECIFIED = 0;
+  SOURCE_KIND_GOODREADS = 1;
+}
+
+message ImportFileRequest {
+  string account_id = 1;
+  SourceKind source = 2;
+  // Private: the complete file of the user.
+  bytes file = 3;
+}
+
+message ImportFileResponse {
+  oneof result {
+    ImportRun run = 1;
+    FileProblem problem = 2;
+  }
+}
+
+// Why the service takes nothing from a file.
+enum FileProblem {
+  FILE_PROBLEM_UNSPECIFIED = 0;
+  // The file, its number of rows, or its number of columns is over the limit of the instance.
+  FILE_PROBLEM_TOO_LARGE = 1;
+  // A zip file or an Excel file, also with another name.
+  FILE_PROBLEM_NOT_TEXT = 2;
+  // The file doesn't have the columns of an export of this source.
+  FILE_PROBLEM_OTHER_FORMAT = 3;
+}
+
+message ListRunsRequest {
+  string account_id = 1;
+}
+
+message ListRunsResponse {
+  repeated ImportRun runs = 1;
+}
+
+message GetRunRequest {
+  string account_id = 1;
+  string run_id = 2;
+}
+
+message GetRunResponse {
+  oneof part {
+    ImportRun run = 1;
+    RunEntry entry = 2;
+  }
+}
+
+message DeliverBooksRequest {
+  string account_id = 1;
+  SourceKind source = 2;
+}
+
+message DeliverBooksResponse {
+  // The deliveries that this call made, or that an earlier call made without an answer.
+  repeated string delivery_ids = 1;
+  // The number of books with an ISBN that found no space. The user unpacks a delivery first.
+  int32 waiting = 2;
+}
+
+// One line of the journal.
+message ImportRun {
+  string id = 1;
+  SourceKind source = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp ended_at = 4;
+  RunResult result = 5;
+  // The numbers of entries.
+  int32 new = 6;
+  int32 changed = 7;
+  int32 equal = 8;
+  // The rows that the service can't read. The other rows are in the run.
+  repeated SkippedRow skipped = 9;
+  // The bytes of the file aren't valid UTF-8, so letters with accents can be wrong. The user checks some titles.
+  bool is_encoding_guess = 10;
+}
+
+enum RunResult {
+  RUN_RESULT_UNSPECIFIED = 0;
+  RUN_RESULT_COMPLETE = 1;
+  // An earlier run had exactly this file, so nothing changed.
+  RUN_RESULT_SAME_FILE = 2;
+}
+
+message SkippedRow {
+  // The number that a spreadsheet shows. The header has the number 1.
+  int32 number = 1;
+  RowProblem problem = 2;
+}
+
+enum RowProblem {
+  ROW_PROBLEM_UNSPECIFIED = 0;
+  // A field starts with a quote, and the file ends before the closing quote.
+  ROW_PROBLEM_OPEN_QUOTE = 1;
+  ROW_PROBLEM_FIELD_TOO_LONG = 2;
+  // The row has more or fewer fields than the header.
+  ROW_PROBLEM_WRONG_COLUMN_COUNT = 3;
+  // The row has no ID of the book.
+  ROW_PROBLEM_NO_ID = 4;
+  // A row above has the same ID, and its values differ.
+  ROW_PROBLEM_ID_TWICE = 5;
+}
+
+message RunEntry {
+  EntryChange change = 1;
+  ImportEntry entry = 2;
+}
+
+// What a run says about an entry.
+enum EntryChange {
+  ENTRY_CHANGE_UNSPECIFIED = 0;
+  ENTRY_CHANGE_NEW = 1;
+  ENTRY_CHANGE_CHANGED = 2;
+  ENTRY_CHANGE_EQUAL = 3;
+}
+
+// One book at the source. Private: only the owner gets it.
+message ImportEntry {
+  string id = 1;
+  SourceKind source = 2;
+  // The ID of the book at the source.
+  string source_key = 3;
+  EntryState state = 4;
+  // The last values that the user has, or can have, in the room.
+  BookFacts facts = 5;
+  // Only for a book in the room: newer values of the source that the user didn't answer yet.
+  optional BookFacts new_facts = 6;
+  // The delivery of `library` that brings the book, and its line. Both are absent before the delivery exists.
+  optional string delivery_id = 7;
+  optional string line_id = 8;
+}
+
+enum EntryState {
+  ENTRY_STATE_UNSPECIFIED = 0;
+  // The catalog didn't find the edition yet.
+  ENTRY_STATE_MATCHING = 1;
+  // The book waits on the porter's trolley for the user.
+  ENTRY_STATE_IN_CRATE = 2;
+  // The book is in the library or on the cart.
+  ENTRY_STATE_PLACED = 3;
+  // The user doesn't want the book.
+  ENTRY_STATE_LEFT_OUT = 4;
+  // The user removed the book from the room after the import.
+  ENTRY_STATE_REMOVED_HERE = 5;
+}
+
+// All that a source knows about one book. Private: only the owner gets it.
+message BookFacts {
+  string title = 1;
+  repeated string authors = 2;
+  optional string publisher = 3;
+  optional int32 pages = 4;
+  optional int32 year = 5;
+  // The year of the first publication.
+  optional int32 original_year = 6;
+  // The text of the source, for example `Paperback`.
+  optional string binding = 7;
+  // ISBN-13 without hyphens.
+  optional string isbn = 8;
+  SuggestedPlace place = 9;
+  // Absent on the cart, and for a shelf that the service doesn't know. Then `status_group` can have the name of the shelf.
+  optional artlibrary.library.v1.BuiltInStatus status = 10;
+  optional string status_group = 11;
+  optional artlibrary.library.v1.BookFormat format = 12;
+  // The other shelves of the source, in its order.
+  repeated SourceShelf shelves = 13;
+  // The latest one is first.
+  repeated ImportedRead reads = 14;
+  // The rating and the review of a book without a finished read. `opinion_rating_quarters` is 4 to 40: the rating times 4.
+  optional int32 opinion_rating_quarters = 15;
+  // Private: only the owner gets it before the book is on a shelf. Don't write it into a log.
+  optional string opinion_review = 16;
+  // As `Item.private_notes` in library.proto. Only the owner ever gets them, also for a book in the room. Don't add them to a type for a friend, and don't
+  // write them into a log.
+  optional string private_notes = 17;
+  // As the source counts.
+  optional int32 read_count = 18;
+  repeated FactMark marks = 19;
+  // The texts of the source for the values that the service converts.
+  OriginalValues original = 20;
+}
+
+// Where the import proposes to put a book. The user decides.
+enum SuggestedPlace {
+  SUGGESTED_PLACE_UNSPECIFIED = 0;
+  SUGGESTED_PLACE_CART = 1;
+  SUGGESTED_PLACE_SHELF = 2;
+}
+
+message SourceShelf {
+  string name = 1;
+  // The place of the book on this shelf at the source. Absent when the source doesn't say it.
+  optional int32 position = 2;
+}
+
+message ImportedRead {
+  // `2015`, `2015-03`, or `2015-03-14`. Absent: the user finished the book, and the date isn't known.
+  optional string date = 1;
+  // 4 to 40: the rating times 4.
+  optional int32 rating_quarters = 2;
+  // Private: only the owner gets it before the book is on a shelf. Don't write it into a log.
+  optional string review = 3;
+}
+
+// What the packing slip tells the user about one book.
+enum FactMark {
+  FACT_MARK_UNSPECIFIED = 0;
+  // The source has an ISBN with a mistake. It counts as missing.
+  FACT_MARK_WRONG_ISBN = 1;
+  // The rating is outside the scale of the source. It counts as missing.
+  FACT_MARK_WRONG_RATING = 2;
+  // The service can't read the date. The read has no date.
+  FACT_MARK_WRONG_DATE = 3;
+  // The source can write January 1 for a date with only a year.
+  FACT_MARK_JANUARY_1 = 4;
+  // The source counts more reads than it has dates.
+  FACT_MARK_MORE_READS = 5;
+  // The user shortens the text before the library can take it. The text here is complete.
+  FACT_MARK_REVIEW_TOO_LONG = 6;
+  FACT_MARK_PRIVATE_NOTES_TOO_LONG = 7;
+  // A book on the cart has no reads, no rating, and no review. The entry keeps them until the book goes to a shelf.
+  FACT_MARK_WAITS_FOR_A_SHELF = 8;
+}
+
+message OriginalValues {
+  string isbn10 = 1;
+  string isbn13 = 2;
+  string stars = 3;
+  string date_read = 4;
+  string exclusive_shelf = 5;
+}

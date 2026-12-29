@@ -25,7 +25,8 @@ class LibraryForTest(maxDeliveryLines: Int = LibraryLimits.MAX_DELIVERY_LINES) :
         maxDeliveryLines = maxDeliveryLines,
     )
     private val service = startLibrary(config, OpenTelemetry.noop())
-    private val client = grpcClient("$LOOPBACK:${service.port}", OpenTelemetry.noop())
+    val address = "$LOOPBACK:${service.port}"
+    private val client = grpcClient(address, OpenTelemetry.noop())
     private val accounts = client.withService<AccountService>()
     val library = client.withService<LibraryService>()
 

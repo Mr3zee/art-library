@@ -37,6 +37,12 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
         return store.find(accountId, kind)
     }
 
+    /** Without the ones that have no import yet. */
+    suspend fun sources(accountId: Uuid): List<ImportSource> {
+        library.checkCanAddBooks(accountId)
+        return SourceKind.entries.mapNotNull { store.find(accountId, it) }
+    }
+
     /** Reads an export file of Goodreads. The same file again changes nothing. */
     suspend fun importGoodreads(accountId: Uuid, file: ByteArray): ImportResult {
         library.checkCanAddBooks(accountId)
