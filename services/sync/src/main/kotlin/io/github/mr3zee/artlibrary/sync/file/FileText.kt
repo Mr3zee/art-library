@@ -30,8 +30,10 @@ private val ZIP_RECORDS = setOf(3 to 4, 5 to 6, 7 to 8)
 internal fun isArchive(file: ByteArray): Boolean =
     file.startsWith(OLD_EXCEL) || file.startsWith(ZIP) && file.size >= 4 && (file[2].toInt() to file[3].toInt()) in ZIP_RECORDS
 
-/** UTF-8, or UTF-16 with a byte order mark. Anything else is Windows-1252. */
-internal fun decodeFile(file: ByteArray): FileText {
+/** UTF-8, or UTF-16 with a byte order mark. Anything else is Windows-1252. The text has no character with the code 0: Postgres can't store it. */
+internal fun decodeFile(file: ByteArray): FileText = decode(file).let { FileText(it.text.replace("\u0000", ""), it.isGuess) }
+
+private fun decode(file: ByteArray): FileText {
     if (file.startsWith(UTF_16_LE) || file.startsWith(UTF_16_BE)) return FileText(String(file, Charsets.UTF_16), isGuess = false)
     return try {
         FileText(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file)).toString().removePrefix("\uFEFF"), isGuess = false)

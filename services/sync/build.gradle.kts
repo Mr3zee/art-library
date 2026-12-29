@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(projects.services.common)
     implementation(projects.shared.domain)
+    implementation(libs.exposed.java.time)
 
     testImplementation(testFixtures(projects.services.common))
     testImplementation(projects.services.library)

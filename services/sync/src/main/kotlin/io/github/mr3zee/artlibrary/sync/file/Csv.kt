@@ -8,6 +8,9 @@ object FileLimits {
     const val MAX_ROWS = 20_000
     const val MAX_COLUMNS = 200
     const val MAX_FIELD_LENGTH = 100_000
+
+    /** Of the ID of a book. The ones of Goodreads have at most 10 digits. The index of the database can't have a very long one. */
+    const val MAX_ID_LENGTH = 200
 }
 
 /** Why a row of a file isn't in the import. */

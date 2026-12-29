@@ -74,6 +74,7 @@ fun readGoodreadsFile(file: ByteArray): GoodreadsFile {
         val sameId = books[book.bookId]
         when {
             book.bookId.isEmpty() -> skipped += SkippedRow(row.number, RowProblem.NO_ID)
+            book.bookId.length > FileLimits.MAX_ID_LENGTH -> skipped += SkippedRow(row.number, RowProblem.FIELD_TOO_LONG)
             sameId == null -> books[book.bookId] = book
             sameId.copy(number = book.number) != book -> skipped += SkippedRow(row.number, RowProblem.ID_TWICE)
         }

@@ -4,7 +4,11 @@ import io.github.mr3zee.artlibrary.sync.file.FileProblem
 import io.github.mr3zee.artlibrary.sync.file.GoodreadsFile
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
 import java.security.MessageDigest
+import java.time.temporal.ChronoUnit
 import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
 
 sealed interface ImportResult {
@@ -36,7 +40,7 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
     /** Reads an export file of Goodreads. The same file again changes nothing. */
     suspend fun importGoodreads(accountId: Uuid, file: ByteArray): ImportResult {
         library.checkCanAddBooks(accountId)
-        val startedAt = clock.now()
+        val startedAt = clock.nowInMicros()
         val content = when (val read = readGoodreadsFile(file)) {
             is GoodreadsFile.Refused -> return ImportResult.Refused(read.problem)
             is GoodreadsFile.Books -> read
@@ -49,7 +53,7 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
             val run = ImportRun(
                 id = Uuid.random(),
                 startedAt = startedAt,
-                endedAt = clock.now(),
+                endedAt = clock.nowInMicros(),
                 fileHash = hash,
                 result = if (isSameFile) RunResult.SAME_FILE else RunResult.COMPLETE,
                 changes = comparison.changes,
@@ -80,3 +84,6 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
         return DeliveryResult(deliveryIds, waiting = source.entries.values.count { it.isReadyForDelivery })
     }
 }
+
+/** The current time with the precision of Postgres, so that a stored time and a returned time are equal. */
+private fun Clock.nowInMicros(): Instant = now().toJavaInstant().truncatedTo(ChronoUnit.MICROS).toKotlinInstant()

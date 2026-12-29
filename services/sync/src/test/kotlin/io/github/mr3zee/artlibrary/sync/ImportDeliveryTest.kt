@@ -23,12 +23,31 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+
+class ImportDeliveryInMemoryTest : ImportDeliveryTest(InMemoryImportStore())
+
+class ImportDeliveryInDatabaseTest : ImportDeliveryTest(database.store) {
+    companion object {
+        private val database = StoreForTest()
+
+        @AfterAll
+        @JvmStatic
+        fun stopDatabase() = database.close()
+    }
+}
 
 /** From a file to the list on the porter's trolley, with the real library service. */
-class ImportDeliveryTest {
+abstract class ImportDeliveryTest(private val store: ImportStore) {
     companion object {
-        private val server = LibraryForTest(maxDeliveryLines = 1_100)
+        private lateinit var server: LibraryForTest
         private val accounts = AtomicInteger()
+
+        @BeforeAll
+        @JvmStatic
+        fun start() {
+            server = LibraryForTest(maxDeliveryLines = 1_100)
+        }
 
         @AfterAll
         @JvmStatic
@@ -40,7 +59,7 @@ class ImportDeliveryTest {
 
     private fun test(library: OwnLibrary = GrpcOwnLibrary(server.library), block: suspend () -> Unit) = runBlocking {
         account = server.register("delivery-${accounts.incrementAndGet()}")
-        imports = Imports(library, InMemoryImportStore())
+        imports = Imports(library, store)
         block()
     }
 

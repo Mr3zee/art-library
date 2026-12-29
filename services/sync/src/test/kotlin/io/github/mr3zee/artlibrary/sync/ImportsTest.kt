@@ -5,18 +5,35 @@ import io.github.mr3zee.artlibrary.sync.file.RowProblem
 import io.github.mr3zee.artlibrary.sync.file.SkippedRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.jupiter.api.AfterAll
 
-class ImportsTest {
+class ImportsInMemoryTest : ImportsTest(InMemoryImportStore())
+
+class ImportsInDatabaseTest : ImportsTest(database.store) {
+    companion object {
+        private val database = StoreForTest()
+
+        @AfterAll
+        @JvmStatic
+        fun stop() = database.close()
+    }
+}
+
+/** The rules of the runs and the entries. Each store has to keep them. */
+abstract class ImportsTest(private val store: ImportStore) {
     private val account = Uuid.random()
-    private val imports = Imports(FakeLibrary(), InMemoryImportStore())
+    private val imports = Imports(FakeLibrary(), store)
     private val header = "Book Id,Title,My Rating,Exclusive Shelf"
 
     private suspend fun run(text: String, accountId: Uuid = account): ImportRun =
@@ -95,5 +112,47 @@ class ImportsTest {
         val runs = withContext(Dispatchers.Default) { List(20) { index -> async { run("1,A,4,read\n${index + 2},B,0,read") } }.awaitAll() }
         assertEquals(1, runs.count { it.changes["1"] == EntryChange.NEW })
         assertEquals(21 to 20, source().entries.size to source().runs.size)
+    }
+
+    /** Each property of the model with a value and without one. */
+    @Test
+    fun theStoreReturnsWhatItGot() = runBlocking {
+        val facts = factsForTest()
+        val entries = facts.mapIndexed { index, value ->
+            val load = listOf(null, Load("key"), Load("key", Uuid.random(), Uuid.random()))[index % 3]
+            ImportEntry(Uuid.random(), "id-$index", value, facts[(index + 1) % facts.size].takeIf { index % 2 == 0 }, EntryState.entries[index % 5], load)
+        }
+        val now = Instant.parse("2026-12-29T10:00:00.123456Z")
+        val run = ImportRun(
+            Uuid.random(), now, now + 1.seconds, "0".repeat(64), RunResult.COMPLETE, entries.associate { it.sourceId to EntryChange.CHANGED },
+            RowProblem.entries.mapIndexed { index, problem -> SkippedRow(index + 2, problem) }, isEncodingGuess = true,
+        )
+        val stored = store.change(account, SourceKind.GOODREADS) { it.copy(runs = listOf(run), entries = entries.associateBy { entry -> entry.sourceId }) }
+        assertEquals(stored, store.find(account, SourceKind.GOODREADS))
+
+        // A change of an entry replaces its old values.
+        val changed = entries.mapIndexed { index, entry -> entry.copy(facts = facts[(index + 2) % facts.size], newFacts = null, load = null) }
+        val again = store.change(account, SourceKind.GOODREADS) { it.copy(entries = changed.associateBy { entry -> entry.sourceId }) }
+        assertEquals(again, store.find(account, SourceKind.GOODREADS))
+        assertEquals(changed, again.entries.values.toList())
+    }
+
+    @Test
+    fun aFailedChangeStoresNothing() = runBlocking {
+        assertFailsWith<IllegalStateException> { store.change(account, SourceKind.GOODREADS) { error("stop") } }
+        assertNull(store.find(account, SourceKind.GOODREADS))
+    }
+
+    @Test
+    fun aCharacterThatADatabaseCantStoreStopsNoImport() = runBlocking {
+        assertEquals(1, run("1,A\u0000B,4,read").count(EntryChange.NEW))
+        assertEquals("AB", source().entries.getValue("1").facts.details.title)
+    }
+
+    @Test
+    fun aRowWithAnImpossibleIdStopsNoImport() = runBlocking {
+        val run = run("${"9".repeat(5_000)},A,4,read\n2,B,4,read")
+        assertEquals(listOf(SkippedRow(2, RowProblem.FIELD_TOO_LONG)), run.skipped)
+        assertEquals(listOf("2"), source().entries.keys.toList())
     }
 }
