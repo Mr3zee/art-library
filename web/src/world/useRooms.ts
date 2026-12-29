@@ -10,6 +10,7 @@ import { isCovered } from './first/shutter.ts'
 import type { WayControls } from './objects/RoomObject.ts'
 import { roomName, stayText, type StayReason } from './objects/WaySigns.ts'
 import { modelsOf } from './roomModels.ts'
+import { useCanPrepareAhead } from './roomAhead.ts'
 import type { RoomDescription } from './rooms/RoomDescription.ts'
 import { idOfWing, ROOMS } from './rooms/rooms.ts'
 import { FIGURES, type FigureName } from './figures/figurePlan.ts'
@@ -256,6 +257,14 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
     const next = ways[side]
     return next !== null && (engine?.isRoomReady(next) ?? true)
   }, [ways, engine])
+
+  // A phone waits until the reader wants the room.
+  const canPrepareAhead = useCanPrepareAhead()
+  const nextId = isMisplaced || isGoing ? null : (ways.right ?? ways.left)
+  useEffect(() => {
+    if (!engine || !canPrepareAhead || nextId === null) return
+    return engine.prepareAhead(() => loadRoom(nextId))
+  }, [engine, canPrepareAhead, nextId])
 
   /** The scripts of the rooms beside this one. They load at rest, after the first view. */
   const neighbors = SIDES.flatMap((side) => ways[side] ?? [])

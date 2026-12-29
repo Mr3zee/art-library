@@ -20,6 +20,7 @@ import type { Framing } from './framing.ts'
 import { isMovingWithKeyboard } from './keyboard.ts'
 import { createSharedMaterials, type Materials } from './materials/materials.ts'
 import { graphicsDone, PatientCompiler } from './materials/patience.ts'
+import { RestGate } from './roomAhead.ts'
 import { NO_END } from './materials/solidMaterial.ts'
 import { DeskObject } from './objects/DeskObject.ts'
 import { joinGeometries } from './objects/joinGeometries.ts'
@@ -295,7 +296,7 @@ export class Engine {
   /** The IDs of the rooms of the reader, from the left to the right. */
   private row: readonly string[] = []
   /** The room that the reader enters next. It is complete, and it isn't in the scene. */
-  private ahead: { id: string; room: StandingRoom; isReady: boolean; whenReady: Promise<StandingRoom | null> } | null = null
+  private ahead: { id: string; room: StandingRoom; isReady: boolean; whenReady: Promise<StandingRoom | null>; gate: RestGate } | null = null
   private onAhead: () => void = () => undefined
   /** When the reader came to this room. */
   private arrivedAt = -Infinity
@@ -1477,6 +1478,7 @@ export class Engine {
   }
 
   private forgetAhead() {
+    this.ahead?.gate.close()
     this.ahead?.room.dispose()
     this.ahead = null
   }
@@ -1495,11 +1497,14 @@ export class Engine {
   /**
    * Builds another room, with all its shaders and pictures. Nobody sees it, and nothing in the current room moves. The room waits until the
    * reader goes there.
+   *
+   * The reader wants this room now. For a room that nobody asked for, see `prepareAhead`.
    */
   async prepareRoom(description: RoomDescription): Promise<StandingRoom | null> {
     if (this.preparation) await this.preparation
     if (this.isDisposed) return null
     const known = this.ahead
+    known?.gate.hurry()
     if (known?.room.description === description) return known.whenReady
     // A room that isn't ready yet can't go away in the middle of the work.
     if (known) {
@@ -1507,11 +1512,43 @@ export class Engine {
       if (this.ahead === known) this.forgetAhead()
       return this.prepareRoom(description)
     }
+    const gate = new RestGate(() => this.isIdle)
+    gate.hurry()
+    return this.startAhead(description, gate)
+  }
+
+  /**
+   * Prepares the room beside this one before the reader asks for it (P-316). The work waits until the room in the view is at rest for some seconds, and it
+   * stops between two parts while the reader does something. It draws no frame. Only the lamp of the sign moves at its end.
+   *
+   * @param load brings the description of the room
+   * @returns stops the wait. A preparation that started goes on.
+   */
+  prepareAhead(load: () => Promise<RoomDescription | null>): () => void {
+    const gate = new RestGate(() => this.isIdle)
+    let hasStarted = false
+    const start = async () => {
+      if (!(await gate.settle())) return
+      const description = await load()
+      if (!description || !(await gate.pass()) || this.isDisposed || this.ahead || !this.row.includes(description.id)) return
+      hasStarted = true
+      await this.startAhead(description, gate)
+    }
+    void start()
+    return () => { if (!hasStarted) gate.close() }
+  }
+
+  /** The room is at rest and complete, and the reader does nothing in it. */
+  private get isIdle(): boolean {
+    return this.canGo && this.canLeaveRoom && this.isSettled && this.isStartComplete && this.rowWatch.isFree() && !this.rowWatch.isHidden()
+  }
+
+  private async startAhead(description: RoomDescription, gate: RestGate): Promise<StandingRoom | null> {
     const compiler = new PatientCompiler(this.renderer)
     const room = this.build(description, this.standing.shape, compiler, this.standing)
     // Later, the new walls would go to the graphics card while the camera moves.
     room.setWays(waysOf(this.row, description.id))
-    const ahead = { id: description.id, room, isReady: false, whenReady: this.finishRoom(room, compiler) }
+    const ahead = { id: description.id, room, isReady: false, whenReady: this.finishRoom(room, compiler, gate), gate }
     this.ahead = ahead
     const result = await ahead.whenReady
     ahead.isReady = result !== null
@@ -1519,16 +1556,16 @@ export class Engine {
     return result
   }
 
-  private async finishRoom(room: StandingRoom, compiler: PatientCompiler): Promise<StandingRoom | null> {
+  private async finishRoom(room: StandingRoom, compiler: PatientCompiler, gate: RestGate): Promise<StandingRoom | null> {
     const scene = new Scene()
     scene.add(room.group)
     this.lightDesk(scene)
     const target = this.compile(compiler, room, scene)
-    const shaders = compiler.finish()
-    const forms = this.loadForms(room.group, room, scene, shaders)
+    const shaders = compiler.finish(undefined, () => gate.pass())
+    const forms = this.loadForms(room.group, room, scene, shaders, gate)
     await shaders
     target.dispose()
-    if (this.isDisposed) return null
+    if (!(await gate.pass()) || this.isDisposed) return null
     room.finish()
     if (!(await forms)) return null
     await graphicsDone(this.renderer)
@@ -1542,13 +1579,14 @@ export class Engine {
    *
    * @returns `false` when the room is gone
    */
-  private async loadForms(things: Object3D, { items }: StandingRoom, scene: Scene, shaders: Promise<void>): Promise<boolean> {
+  private async loadForms(things: Object3D, { items }: StandingRoom, scene: Scene, shaders: Promise<void>, gate?: RestGate): Promise<boolean> {
     let hasShaders = false
     void shaders.then(() => { hasShaders = true })
     await new FormLoader(this.renderer, scene, this.sentForms).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
-      if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
+      if (gate?.isPatient) await nextFrame()
+      else if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
       else if (!hasShaders) await nextTask()
-      return !this.isDisposed
+      return (gate === undefined || (await gate.pass())) && !this.isDisposed
     })
     return !this.isDisposed
   }
@@ -2357,6 +2395,7 @@ export class Engine {
 
   dispose() {
     this.isDisposed = true
+    this.ahead?.gate.close()
     this.linesAhead.stop()
     for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, ...(this.ahead ? [this.ahead.room] : []), this.desk, this.shared]) each.dispose()
     for (const { geometry } of [this.focusLine, this.veil]) geometry.dispose()

@@ -75,11 +75,13 @@ export class PatientCompiler {
   /**
    * @param onPart gets the part of the shaders that are ready, from 0 to 1. The page at its start has it, and no input to answer, so its first shaders start in
    *   one task. Without it, the reader uses the page, and each shader has a task for itself.
+   * @param canGoOn waits before each shader, and returns `false` when nobody needs the shaders any more
    */
-  async finish(onPart?: (share: number) => void) {
+  async finish(onPart?: (share: number) => void, canGoOn?: () => Promise<boolean>) {
     const { gl, jobs } = this
     const waiting: (() => boolean)[] = []
     for (const [index, job] of jobs.entries()) {
+      if (canGoOn && !(await canGoOn())) return
       const isReady = this.start(job)
       if (isReady) {
         waiting.push(isReady)

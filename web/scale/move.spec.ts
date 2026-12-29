@@ -663,3 +663,87 @@ for (const [id, side] of [['books', 'right'], ['films', 'left']] as const) {
     })
   })
 }
+
+test.describe('on a laptop', () => {
+  test.use({ preparesAhead: true })
+
+  /** The next room is ready without an input. */
+  const waitForNext = async (page: Page) => {
+    await page.waitForFunction((id) => ['books', 'films'].some((next) => next !== id && window.room.engine.isRoomReady(next)), await roomOf(page), { timeout: START_LIMIT })
+    await rest(page)
+  }
+
+  test('the next room gets ready without an input, its parts keep the budgets, and then the room draws no frames', async ({ page }) => {
+    await openRoom(page)
+    await installRecorder(page)
+    const { frames } = await record(page, () => waitForNext(page), rest)
+    expectFramesInBudgets('the lamp of the next room', frames, await budgetsOf(page))
+    expect(await page.evaluate(() => window.room.engine.materials.wayLamp.right.emissiveIntensity)).toBeGreaterThan(0)
+    const drawn = await page.evaluate(() => window.room.frames)
+    await pass(page, 10_000)
+    expect(await page.evaluate(() => window.room.frames), 'A room at rest draws nothing.').toBe(drawn)
+
+    // The way begins at once: nothing of the next room is built after the press.
+    await page.evaluate(() => {
+      const { engine } = window.room
+      const build = Reflect.get(engine, 'build') as (...values: unknown[]) => unknown
+      Object.assign(window, { builds: 0 })
+      Reflect.set(engine, 'build', (...values: unknown[]) => {
+        Object.assign(window, { builds: Number(Reflect.get(window, 'builds')) + 1 })
+        return build.apply(engine, values)
+      })
+    })
+    const builds = () => page.evaluate(() => Number(Reflect.get(window, 'builds')))
+    await page.keyboard.press(keyOf.right)
+    await page.waitForFunction(() => window.room.engine.rig.wayTime !== null || window.room.engine.description.id === 'films')
+    expect(await builds(), 'The press builds a room.').toBe(0)
+    await arrive(page, 'films')
+    await waitForNext(page)
+    expect(await builds(), 'The room of the books gets ready for the way back.').toBe(1)
+  })
+
+  test('the work for the next room stops while a book is in the hand', async ({ page }) => {
+    await openRoom(page)
+    // The graphics card doesn't get ready with the next room until the test lets it.
+    await page.evaluate(() => {
+      const gl = window.room.engine.renderer.getContext() as WebGL2RenderingContext
+      const own = gl.getSyncParameter.bind(gl)
+      gl.getSyncParameter = () => gl.UNSIGNALED
+      const ask = gl.getProgramParameter.bind(gl)
+      // The name of KHR_parallel_shader_compile for the question whether a program is ready.
+      gl.getProgramParameter = (program: WebGLProgram, name: number) => (name === 0x91b1 ? false : ask(program, name)) as unknown
+      Object.assign(window, { letGraphicsGo: () => { Object.assign(gl, { getSyncParameter: own, getProgramParameter: ask }) } })
+    })
+    await page.waitForFunction(() => Reflect.get(window.room.engine, 'ahead') !== null, null, { timeout: START_LIMIT })
+    const { x, y } = await someBook(page)
+    await page.mouse.click(x, y)
+    await page.waitForFunction(() => window.room.engine.stayReason !== null)
+    await page.evaluate(() => { (Reflect.get(window, 'letGraphicsGo') as () => void)() })
+    await pass(page, 5000)
+    expect(await page.evaluate(() => window.room.engine.isRoomReady('films')), 'The work goes on behind the book.').toBe(false)
+    await page.keyboard.press('Escape')
+    await waitForNext(page)
+    expect(await page.evaluate(() => window.room.engine.isRoomReady('films'))).toBe(true)
+  })
+})
+
+test.describe('on a phone', () => {
+  // Only the size of the window says that it is a phone.
+  test.use({ preparesAhead: true, viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('nothing gets ready before the reader wants the next room', async ({ page }) => {
+    await openRoom(page)
+    await pass(page, 10_000)
+    expect(await page.evaluate(() => Reflect.get(window.room.engine, 'ahead') as unknown)).toBeNull()
+    await signOf(page, 'right').focus()
+    await page.waitForFunction(() => window.room.engine.isRoomReady('films'), null, { timeout: START_LIMIT })
+  })
+})
+
+test.describe('with one room', () => {
+  test.use({ preparesAhead: true })
+  test('a laptop prepares no other room', async ({ page }) => {
+    await openRoom(page, 'wings=BOOKS')
+    await pass(page, 10_000)
+    expect(await page.evaluate(() => Reflect.get(window.room.engine, 'ahead') as unknown)).toBeNull()
+  })
+})

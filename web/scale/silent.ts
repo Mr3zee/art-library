@@ -22,6 +22,14 @@ function silence() {
   })
 }
 
+/**
+ * The app reads the memory of the device in gigabytes, see `canPrepareAhead`. With little memory, no second room gets ready in the background, so the lamp of the
+ * way sign and the numbers of the graphics card change only with an input of the test.
+ */
+function setMemory(memory: number) {
+  Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => memory, configurable: true })
+}
+
 const LOCAL = ['localhost', '127.0.0.1']
 const isOutside = ({ protocol, hostname }: URL) => /^(?:https?|wss?):$/.test(protocol) && !LOCAL.includes(hostname)
 
@@ -30,7 +38,8 @@ const isOutside = ({ protocol, hostname }: URL) => /^(?:https?|wss?):$/.test(pro
  * Its pages are silent, and each request to another host than this computer fails. The books of the demo have the addresses of
  * real covers, so without this rule a page asks a public server for them.
  */
-export async function prepare(context: BrowserContext, { allowOtherHosts = false } = {}): Promise<BrowserContext> {
+export async function prepare(context: BrowserContext, { allowOtherHosts = false, preparesAhead = false } = {}): Promise<BrowserContext> {
+  await context.addInitScript(setMemory, preparesAhead ? 8 : 2)
   await context.addInitScript(silence)
   // The CI has no graphics card. A person would see a note in place of the room.
   await context.addInitScript((name) => { Object.assign(window, { [name]: true }) }, ROOM_WITHOUT_CARD)
@@ -81,12 +90,15 @@ const COUNTED_FRAME = process.env['CI'] ? 50 : SCREEN_FRAME
  * `clock`: the CI and `pnpm test:scale` have the real clock in place of the `fast` one. A test that compares times or steps of a motion takes the
  * `counted` one: there too, each frame has the same time for the page, so a slow computer changes nothing. A long `pass` needs it too.
  *
+ * `preparesAhead`: the next room gets ready in the background, as on a laptop. Without it, it gets ready with an input, as on a device with little memory.
+ *
  * A test with `holdClock` and `stepClock` also takes the `counted` clock, because the real one has neither. A step is a frame of a screen, also in the CI.
  */
-export const test = base.extend<{ clock: Clock }>({
+export const test = base.extend<{ clock: Clock; preparesAhead: boolean }>({
   clock: ['fast', { option: true }],
-  context: async ({ context, clock }, provide, { tags }) => {
-    await prepare(context)
+  preparesAhead: [false, { option: true }],
+  context: async ({ context, clock, preparesAhead }, provide, { tags }) => {
+    await prepare(context, { preparesAhead })
     clocks.set(context, clock)
     // A test with the tag `ALONE` of `room.ts` measures.
     const isFast = clock === 'fast' && !tags.includes('@alone') && SPEED > 1

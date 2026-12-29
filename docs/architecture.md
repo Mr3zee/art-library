@@ -1663,6 +1663,7 @@ The app calls it when the account doesn't have the room in the view: behind the 
 
 1. `prepareRoom` builds the next room and compiles its shaders. It starts when the hand or the focus is on a sign, or with the press. The arrow of the sign
    has a lamp, and it is on when the room is ready.
+   On a laptop or a desktop (`canPrepareAhead`), it also starts without an input, 3 seconds after the room came to rest, and its parts wait while the reader does something (`RestGate`).
 2. The motions of the current room come to rest. Then the next room takes the place of the current one (`replaceRoom`), and React gives it the
    view models of its wing in the same frame.
 3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.
