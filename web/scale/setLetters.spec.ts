@@ -280,20 +280,64 @@ test('no letter passes through another thing on its way to the hand and back', a
   })
 })
 
-test.describe('in a narrow window', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+/** Notes in each frame how far the sheet is from its place, in pixels, and the turn of its second leaf in radians. */
+const watchSheet = (page: Page) => page.evaluate(() => {
+  const seen: { away: number; turn: number }[] = []
+  Object.assign(window, { seen })
+  const look = () => {
+    const paper = window.room.engine.papers.all.find(({ element }) => element.querySelector('.folded-words'))
+    const leaf = paper?.group.children[2]
+    const [now, place] = paper?.covered ?? []
+    const last = Reflect.get(window, 'place') as typeof place
+    if (place) Object.assign(window, { place })
+    const goal = place ?? last
+    if (leaf && now && goal) seen.push({ away: Math.abs(now.left - goal.left) + Math.abs(now.top - goal.top), turn: Math.max(Math.abs(leaf.rotation.x), Math.abs(leaf.rotation.y)) })
+    requestAnimationFrame(look)
+  }
+  look()
+})
+/** The noted frames, and an empty list for the next ones. */
+const seenSheet = (page: Page) => page.evaluate(() => (Reflect.get(window, 'seen') as { away: number; turn: number }[]).splice(0))
 
-  test('the leaflet and a folded sheet leave their case at its top and touch nothing', async ({ page }) => {
-    await openHome(page, 'room=films')
-    await expectSolid(page, 'the leaflet', () => toSet(page))
-    await expectSolid(page, 'a folded sheet', async () => {
+for (const [name, viewport] of Object.entries({ 'a wide window': { width: 1280, height: 800 }, 'a narrow window': { width: 390, height: 844 } })) {
+  for (const isCalm of [false, true]) test.describe(`${name}${isCalm ? ' with calm motion' : ''}`, () => {
+    test.use({ viewport, contextOptions: { reducedMotion: isCalm ? 'reduce' : 'no-preference' } })
+
+    test('a sheet leaves its case folded, unfolds in the hand, and folds before it goes back', async ({ page }) => {
+      await openSet(page)
+      await watchSheet(page)
+      const expectFolds = (frames: { away: number; turn: number }[]) => {
+        const folded = Math.PI - 1e-6
+        expect(frames.filter(({ away, turn }) => away > 8 && turn < folded), 'The sheet is folded while it is on its way.').toEqual([])
+        expect(frames.filter(({ turn }) => turn > 0.1 && turn < 3).length, 'The sheet unfolds or folds in several pictures.').toBeGreaterThan(2)
+      }
       await take(page, 'Letter: A new lock')
-      // The words on the case, and the sheet above it.
-      await expect(page.locator('.friend-card:not([inert])')).toHaveCount(2)
+      const out = await seenSheet(page)
+      expectFolds(out)
+      expect(out.at(-1)?.turn).toBeCloseTo(0)
+      await expect(page.locator('.leaf-words')).toHaveCount(0)
       await putBack(page)
+      const back = await seenSheet(page)
+      expectFolds(back)
+      expect(back.at(-1)?.turn).toBeCloseTo(Math.PI)
     })
   })
-})
+
+  test.describe(name, () => {
+    test.use({ viewport })
+
+    test('the leaflet and a folded sheet touch nothing on their way and while they unfold', async ({ page }) => {
+      await openHome(page, 'room=films')
+      await expectSolid(page, 'the leaflet', () => toSet(page))
+      await expectSolid(page, 'a folded sheet', async () => {
+        await take(page, 'Letter: A new lock')
+        // The words on the case, and the sheet beside it or above it.
+        await expect(page.locator('.friend-card:not([inert])')).toHaveCount(2)
+        await putBack(page)
+      })
+    })
+  })
+}
 
 test('a letter waits until the cartridge of a refused visit is out of the slot', async ({ page }) => {
   await openSet(page)
@@ -356,6 +400,27 @@ test('the letters are the same after the reader answers one in the other room', 
   await expect.poll(() => page.evaluate(() => window.room.engine.objects.friendsSet !== undefined)).toBe(true)
   await rest(page)
   await expect.poll(async () => (await row(page)).length).toBe(9)
+})
+
+test('a letter that the reader answers at the set is gone from the rack in the room of the books', async ({ page }) => {
+  await openSet(page)
+  const letters = await row(page)
+  await take(page, 'Letter: Oskar Lind')
+  await word(page, 'Decline').click()
+  await paper(page).locator('.friend-ways button').first().click()
+  await rest(page)
+  // The row changes when the server has the answer.
+  await expect.poll(async () => (await row(page)).length).toBe(letters.length - 1)
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await press(page, 'way-left')
+  await expect.poll(() => page.evaluate(() => window.room.engine.objects.friendsSet === undefined)).toBe(true)
+  await rest(page)
+  expect(await page.evaluate(() => window.room.letters.standing.length)).toBe(letters.length - 1)
+  await press(page, 'letters')
+  await rest(page)
+  await expect(page.locator('.letter-text:not([inert])')).not.toContainText(OSKAR)
 })
 
 for (const [name, size] of Object.entries({ 'a wide window': { width: 1440, height: 900 }, 'a phone': { width: 390, height: 844 }, 'a low window': { width: 844, height: 390 } })) {

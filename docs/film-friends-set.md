@@ -291,6 +291,7 @@ The stakeholder chose this form and these words from a sketch on pictures of the
 - The band is a little narrower than the front of the case, so the gray shows at both edges (P-296). It is also free of the edges of the broad sides, and the label throws a narrow shadow on it. The coral band has the same form, because at night the bands of two requests also looked like one strip.
 - The band goes around the case and not only over the top of the label. In the light of the lamp, a white stripe on a cream label is almost invisible.
 - The folded sheet has the form and the motion of the leaflet of "You". Only the two letters with key IDs have it. Its answers are on the sheet, below the two locks.
+- Both sheets have three leaves. A sheet leaves its case folded, and unfolds in the hand when it is clear of the case. On its way back, it folds first. It unfolds in 0.6 seconds, and with calm motion in 0.2 seconds (`foldPlan.ts`).
 - `friends.letter.exist.text` names "the address book beside this rack". The film room gets its own words for this letter, about the leaflet of "You".
 
 ### Opened letters on the server (P-263)

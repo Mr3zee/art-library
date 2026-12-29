@@ -2042,6 +2042,8 @@ Television set:
   to the labels, so the cases keep their color by night.
 - `TubePicture` draws the glass: the line, the room of the friend, the snow with the reason, and the dot. `tube.ts` has the times.
 - `SetPapers` is a late script (`setScript.ts`). It puts a button on each cartridge and has the hand, the leaflet, and the slip. `CartridgeInHand` has the words on the broad side.
+- `FoldedSheet` is the leaflet of "You" and the sheet of a letter: three leaves that unfold when they are clear of the case (`foldPlan.ts`). Its words are one HTML element. Until the sheet is flat,
+  this element shows only the first leaf, and inert copies show the other two.
 - `HolderContext` lets `FriendCard`, `EmptyCard`, and `CallingCard` work in both rooms: the thing in the hand is a sheet of card or a cartridge, and `useCardTexts` gives the words
   that fit to it.
 - `waitSign.ts` says who shows the wait of a visit. The set shows it until the first answer, and the door comes after that. A refusal before the door is snow on the glass.

@@ -11,7 +11,7 @@ const LEAFLET = { width: 440, height: 580 }
 const LEAST_WIDTH = 340
 const MARGIN = 12
 /** The edge of the leaflet that stays in the cartridge. */
-const INSIDE = 8
+export const INSIDE = 8
 /** The least part of the cartridge in the window: it has the name. */
 const LEAST = 76
 

@@ -66,6 +66,18 @@
   gap: 0.2em 1em;
 }
 
+.folded-words {
+  position: absolute;
+  inset: 0;
+}
+
+/* The words of a leaf while its sheet isn't flat. */
+.folded-words > .leaf-words {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
 .leaflet-page.book-page {
   position: static;
   flex: 1;

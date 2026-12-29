@@ -4,11 +4,11 @@ import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
-import { PaperLayer } from '../papers/PaperLayer.tsx'
-import type { Paper } from '../papers/Papers.ts'
+import { PaperLayer, type PaperParts } from '../papers/PaperLayer.tsx'
+import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { hideBelowRubber } from '../papers/rubberMask.ts'
-import { homeInCase, homeOf } from './cardPlace.ts'
+import { homeOf } from './cardPlace.ts'
 import { HolderContext } from './holder.ts'
 import { RubberPaperContext, useIsRubbing } from './inkRubber.ts'
 import { RubberPaper } from './RubberPaper.tsx'
@@ -36,6 +36,12 @@ export interface CardHandle {
   turnOver: (onSide: () => void) => void
 }
 
+/** A sheet with a form and a home of its own. */
+export interface FoldedCard {
+  build: (materials: Materials) => PaperParts
+  home: (z: number) => ScreenPose
+}
+
 export interface CardInHandProps {
   ref?: Ref<CardHandle>
   engine: Engine | null
@@ -51,8 +57,10 @@ export interface CardInHandProps {
   isTorn?: boolean
   /** A torn card has the same edge for the same number. */
   seed?: number
-  /** The card comes out of a narrow case and not out of slits. It stays between the two sides of the case, so it doesn't lean back on its way. */
-  isInCase?: boolean
+  /** The card is a folded sheet that comes out of a case and not out of slits. */
+  folded?: FoldedCard
+  /** The folded sheet has to fold again before it can go. */
+  isUnfolded?: boolean
   /** The pen, or the first word, gets the focus each time that this changes. */
   focusKey: string
   onGone: () => void
@@ -60,18 +68,18 @@ export interface CardInHandProps {
 }
 
 /** A card that the reader took out of the address book. It can go back into its slits, or tear into two halves. */
-export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted = false, isTorn = false, seed = 7, isInCase = false, focusKey, onGone, children }: CardInHandProps) {
+export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted = false, isTorn = false, seed = 7, folded, isUnfolded = false, focusKey, onGone, children }: CardInHandProps) {
   const rect = { ...place, top: Math.max(4, place.top - (isLifted ? LIFT : 0)) }
   const { width, height } = place
   const { z } = useContext(HolderContext)
   const paper = useRef<Paper | null>(null)
   const halves = useRef<Record<'left' | 'right', HTMLDivElement | null>>({ left: null, right: null })
   const [tool] = useState<Tool>(() => ({ outline: null }))
-  const [build, setBuild] = useState(() => builder(engine, width, height, seed, tool, isInCase))
+  const [build, setBuild] = useState(() => builder(engine, width, height, seed, tool))
   const [size, setSize] = useState({ width, height })
   if (size.width !== width || size.height !== height) {
     setSize({ width, height })
-    setBuild(() => builder(engine, width, height, seed, tool, isInCase))
+    setBuild(() => builder(engine, width, height, seed, tool))
   }
   const text = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -131,18 +139,21 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
     })
   }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
+  const words = (
+    <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn || (isUnfolded && !isOpen)}>
+      {isTorn
+        ? (['left', 'right'] as const).map((side) => (
+            <div key={side} className="friend-card-half" aria-hidden ref={(half) => { halves.current[side] = half }} style={{ clipPath: toPolygon(halfOf(line, side)) }}>
+              {children}
+            </div>
+          ))
+        : children}
+    </div>
+  )
   return (
-    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld} rect={rect} unit={UNIT} z={z} home={() => (isInCase ? homeInCase : homeOf)(slot, width, height, z)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen || isHeld || isUnfolded} rect={rect} unit={UNIT} z={z} home={() => folded?.home(z) ?? homeOf(slot, width, height, z)} build={folded?.build ?? build} handleRef={paper} onGone={() => { latestGone.current() }}>
       <RubberPaper engine={engine} unit={bookUnit} z={z} waits={false} onPlace={cover}>
-      <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn}>
-        {isTorn
-          ? (['left', 'right'] as const).map((side) => (
-              <div key={side} className="friend-card-half" aria-hidden ref={(half) => { halves.current[side] = half }} style={{ clipPath: toPolygon(halfOf(line, side)) }}>
-                {children}
-              </div>
-            ))
-          : children}
-      </div>
+        {folded ? <div className="folded-words">{words}</div> : words}
       </RubberPaper>
     </PaperLayer>
   )
@@ -156,13 +167,12 @@ const toPolygon = (points: readonly Point[]) => `polygon(${points.map(({ x, y })
 const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, y: top }, { x: left + width, y: top }, { x: left, y: top + height }, { x: left + width, y: top + height }])
 
 /** The words of the pages have a hole where the card is, because all words are over the whole 3D scene. */
-const builder = (engine: Engine | null, width: number, height: number, seed: number, tool: Tool, isLevel: boolean) => (materials: Materials) => {
+const builder = (engine: Engine | null, width: number, height: number, seed: number, tool: Tool) => (materials: Materials) => {
   if (!engine) return { parts: [], dispose: () => undefined }
   const sheet = new TornCard3D(materials, engine.motor, width / UNIT, height / UNIT, seed)
   const own = () => engine.papers.all.find(({ group }) => group === sheet.parts[0]?.parent)
   return {
     parts: sheet.parts,
-    isLevel,
     onPeek: (share: number) => { sheet.peek(share) },
     dispose: () => {
       sheet.dispose()

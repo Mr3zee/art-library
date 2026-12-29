@@ -38,7 +38,7 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [28.3, 11.1],
   /** The words of the cartridges at the television set. Only a reader who goes near to the set loads them. */
-  SetPapers: [22.8, 8.4],
+  SetPapers: [28.4, 10.7],
   /** The papers that `BookPages` and `SetPapers` share. */
   friendPapers: [40.6, 13.5],
   /** The order of the names, for the film room and for `BookPages`. */

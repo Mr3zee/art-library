@@ -7,7 +7,9 @@ const LABEL = '.cartridge-side:not([inert])'
 const LEAFLET = '.friend-card:not([inert]):has(.leaflet-page)'
 const FLAT = { items: [], room: 'films', zone: 'Friends', url: HOME, parts: SET, papers: [] } as const
 /** From near, the paper of a leaflet is in front of the set, and the words of the label are HTML. */
-const NEAR = { parts: SET, papers: [LABEL], isWide: true, turn: null } as const
+const NEAR = { parts: SET, papers: ['.cartridge-side'], isWide: true, turn: null } as const
+/** The words stay on a sheet on its way back, when nobody can press them. */
+const SHEET = { ...NEAR, papers: [...NEAR.papers, '.friend-card:not(.cartridge-side)'], parts: [...SET, 'paper:.friend-card'] } as const
 
 /** The set with the cabinet that it stands on. */
 const ON_CABINET = { parts: [...SET, 'piece:bookcase', 'piece:bookcase boards'], fit: SET } as const
@@ -21,7 +23,8 @@ const pressWheel: Drive = async (page) => {
   if (!box) throw new Error('The rack has no thumb wheel in the view.')
   await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2)
 }
-const namedCartridge = (label: string) => `.friends-set [data-card][aria-label^="${label}"]`
+/** @param label the start of its name for a screen reader, and after a star any other part of it */
+const namedCartridge = (label: string) => `.friends-set [data-card][aria-label${label.startsWith('*') ? '*' : '^'}="${label.replace('*', '')}"]`
 /** Turns the thumb wheel until the cartridge is in the view. The letters are the first ones in the row, so some friends are out of the view. */
 const toNamed = (label: string): Drive => async (page) => {
   const cartridge = page.locator(namedCartridge(label)).first()
@@ -38,6 +41,9 @@ const takeNamed = (label: string): Drive => (page) => page.locator(namedCartridg
 const cartridgeOf = (label: string): Drive => inTurn(atSet, toNamed(label), takeNamed(label))
 const KIM = cartridgeOf('Kim')
 const BLANK = cartridgeOf('New friend')
+const WRITTEN = inTurn(BLANK, word('Invite', LABEL), word('Write a link', LABEL))
+/** The invites of the demo: one is open, and somebody used the other one. The ends of their links are different each time. */
+const [OPEN_INVITE, USED_INVITE] = ['*, until ', '*Somebody used it.']
 /** Lee's library doesn't answer, so the cartridge comes out by a half. */
 const refusedVisit: Drive = inTurn(cartridgeOf('Lee'), word('Visit', LABEL), async (page) => {
   await page.getByRole('button', { name: 'Knock again at Lee' }).waitFor()
@@ -46,8 +52,6 @@ const refusedVisit: Drive = inTurn(cartridgeOf('Lee'), word('Visit', LABEL), asy
 
 /** One friend, and one letter that is there from the start. */
 const QUIET = '/?room=films&friends=1&each=0'
-const LETTER = '.friend-card:not([inert]):has(.letter-text)'
-const SHEET = { ...NEAR, papers: [LABEL, LETTER], parts: [...SET, 'paper:.friend-card'] } as const
 const letterOf = (label: string): Drive => cartridgeOf(`Letter: ${label}`)
 const askOne: Drive = async (page) => {
   await page.evaluate(() => {
@@ -84,7 +88,7 @@ export const FRIENDS_SET: readonly WorldElement[] = [
     ...FLAT, id: 'films-cartridge', name: 'Cartridge of a friend', files: ['world/rooms/films/set/CartridgeInHand.tsx', 'world/rooms/films/set/OwnCartridge.tsx', 'world/rooms/films/handWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
     states: [
       { ...NEAR, name: 'A friend', go: KIM }, { ...NEAR, name: 'A new lock', go: cartridgeOf('Noor') }, { ...NEAR, name: 'A sent request in pencil', go: cartridgeOf('Request to ada') },
-      { ...NEAR, name: 'You', go: cartridgeOf('You') }, { ...NEAR, name: 'Blank', go: BLANK }, { ...NEAR, name: 'An invite with a link', go: inTurn(BLANK, word('Invite', LABEL), word('Write a link', LABEL)) },
+      { ...NEAR, name: 'You', go: cartridgeOf('You') }, { ...NEAR, name: 'Blank', go: BLANK }, { ...NEAR, name: 'An invite with a link', go: WRITTEN },
     ],
     motions: [
       { ...NEAR, name: 'Comes to the hand', how: 'Press a cartridge.', before: inTurn(atSet, toNamed('Kim')), play: takeNamed('Kim') },
@@ -94,7 +98,17 @@ export const FRIENDS_SET: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'films-letter-cartridge', name: 'Gray cartridge of a letter', files: ['world/rooms/films/set/LetterCartridge.tsx', 'world/rooms/films/set/CaseSheet.tsx', 'world/rooms/films/slotWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
+    ...FLAT, id: 'films-friends-mailer', name: 'Cartridge of an invite', files: ['world/rooms/films/set/CartridgeInHand.tsx', 'world/rooms/films/set/setTexts.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
+    states: [
+      { ...NEAR, name: 'The invites in the row', near: [0.7, 0.5], go: inTurn(atSet, toNamed(USED_INVITE)) }, { ...NEAR, name: 'An open invite', go: cartridgeOf(OPEN_INVITE) }, { ...NEAR, name: 'A used invite', go: cartridgeOf(USED_INVITE) },
+    ],
+    motions: [
+      { ...NEAR, name: 'A new invite goes into the row', how: 'Press "Put away" after the link is written.', before: WRITTEN, play: word('Put away', LABEL), frames: 260 },
+      { ...NEAR, name: 'The second pull takes it back', how: 'Press "Take it back" and then "Pull again".', before: inTurn(cartridgeOf(OPEN_INVITE), word('Take it back', LABEL)), play: word('Pull again', LABEL), frames: 200 },
+    ],
+  },
+  {
+    ...FLAT, id: 'films-letter-cartridge', name: 'Gray cartridge of a letter', files: ['world/rooms/films/set/LetterCartridge.tsx', 'world/rooms/films/set/CaseSheet.tsx', 'world/rooms/films/set/FoldedSheet.ts', 'world/rooms/films/slotWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
     states: [
       { ...NEAR, name: 'The letters in the row', near: [0.7, 0.5], go: atSet }, { ...NEAR, name: 'A request', go: letterOf('Oskar Lind') }, { ...SHEET, name: 'A new lock', go: letterOf('A new lock') },
       { ...NEAR, name: 'The key of the instance', url: QUIET, go: letterOf('The key of this library') },
@@ -118,10 +132,10 @@ export const FRIENDS_SET: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'films-friends-leaflet', name: 'Leaflet in the cartridge "You"', files: ['world/rooms/films/set/Leaflet.tsx', 'world/rooms/films/set/leafletPlan.ts', 'world/rooms/films/set/SharingNote.tsx'], ground: 'air', parts: [...SET, 'paper:.friend-card'],
-    states: [{ ...NEAR, name: 'What friends see', papers: [LABEL, LEAFLET], parts: [...SET, 'paper:.friend-card'], near: [0.75, 0.4], go: withLeaflet }, { ...NEAR, name: 'Not welcome', papers: [LABEL, LEAFLET], parts: [...SET, 'paper:.friend-card'], near: [0.75, 0.4], go: inTurn(withLeaflet, word('Not welcome', LEAFLET)) }],
+    states: [{ ...SHEET, name: 'What friends see', near: [0.75, 0.4], go: withLeaflet }, { ...SHEET, name: 'Not welcome', near: [0.75, 0.4], go: inTurn(withLeaflet, word('Not welcome', LEAFLET)) }],
     motions: [
-      { ...NEAR, name: 'Comes out of the cartridge', how: 'Press "What friends see" on the cartridge "You".', papers: [LABEL, LEAFLET], parts: [...SET, 'paper:.friend-card'], before: cartridgeOf('You'), play: word('What friends see', LABEL) },
-      { ...NEAR, name: 'Goes into the cartridge', how: 'Press "Put back" on the leaflet.', papers: [LABEL, LEAFLET], parts: [...SET, 'paper:.friend-card'], before: withLeaflet, play: word('Put back', LEAFLET) },
+      { ...SHEET, name: 'Comes out of the cartridge', how: 'Press "What friends see" on the cartridge "You".', before: cartridgeOf('You'), play: word('What friends see', LABEL) },
+      { ...SHEET, name: 'Goes into the cartridge', how: 'Press "Put back" on the leaflet.', before: withLeaflet, play: word('Put back', LEAFLET) },
     ],
   },
   {

@@ -365,7 +365,7 @@
   --row: 1.22em;
 }
 
-.friend-card-text[inert] {
+.friend-card-text:has(> .friend-card-half) {
   padding: 0;
 }
 

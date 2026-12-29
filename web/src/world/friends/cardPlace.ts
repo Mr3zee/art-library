@@ -1,7 +1,6 @@
 import type { ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { READING_Z } from '../depths.ts'
-import { IN_CASE } from './caseSpace.ts'
 
 const MARGIN = 12
 
@@ -18,11 +17,3 @@ export const middleOf = ({ left, top, width, height }: Rect) => ({ x: left + wid
 
 /** The pose of a card in its slits. A card in the hand is higher than its slits, so its lower part is still behind the page. Its depth in the slits is in front of the paper of the pocket. */
 export const homeOf = (slot: Rect, width: number, height: number, z: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: Math.min(READING_Z + 12.5, z), peek: Math.min(1, slot.height / ((slot.width / width) * height)) })
-
-/** The pose of a card in the middle of a flat case, at the depth `z` that it keeps on its way. One that is higher than the case comes out of its top, and any other one goes straight to its place. */
-export function homeInCase(slot: Rect, width: number, height: number, z: number): ScreenPose {
-  const scale = Math.min(1, (slot.width * IN_CASE) / width)
-  const pose = { ...middleOf(slot), scale, angle: 0, z }
-  const high = slot.height * IN_CASE
-  return scale * height > high ? { ...pose, peek: high / (scale * height) } : pose
-}

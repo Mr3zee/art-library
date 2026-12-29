@@ -13,7 +13,8 @@ export function setForm(set: Public<FriendsSet>): FriendsForm {
     connect: (links) => { ({ nearShare } = links) },
     place: () => { set.place(nearShare()) },
     setSlip: () => undefined,
-    cover: (outlines) => { set.cover(outlines) },
+    // Its cards are sheets of a case, and they cut their own words.
+    cover: () => undefined,
     coverWithRubber: (outline) => { set.coverWithRubber(outline) },
     settle: () => undefined,
   }

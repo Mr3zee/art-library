@@ -39,8 +39,6 @@ interface SetListener {
    * @param corners in millimeters of the room, in the order of a `Quad`, or `null` when no cartridge is in the hand
    */
   onSide?: (corners: readonly { x: number; y: number; z: number }[] | null, isStill: boolean) => void
-  /** The leaflet of the taken cartridge moved. @param outlines on the window, and empty when it is gone */
-  onCover?: (outlines: readonly (readonly Point[])[]) => void
   /** The rubber on the leaflet moved. @param outline on the window, or `null` when it is away */
   onRubber?: (outline: readonly Point[] | null) => void
 }
@@ -177,7 +175,6 @@ export class FriendsSet implements Body, WordHost {
   private isRowKnown = false
   /** The last row that it got, see `setRow`. */
   private looks = ''
-  private covers: readonly (readonly Point[])[] = []
   private readonly matrix = new Matrix4()
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -364,17 +361,8 @@ export class FriendsSet implements Body, WordHost {
     this.sendOut()
   }
 
-  cover(outlines: readonly (readonly Point[])[]) {
-    this.covers = outlines
-    this.tellCover()
-  }
-
   coverWithRubber(outline: readonly Point[] | null) {
     for (const listener of this.listeners) listener.onRubber?.(outline)
-  }
-
-  tellCover() {
-    for (const listener of this.listeners) listener.onCover?.(this.covers)
   }
 
   /** Moves the cartridge in the hand aside, for the leaflet that comes out of it. */
