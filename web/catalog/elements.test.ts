@@ -122,3 +122,11 @@ void test('the state of an element agrees with its findings', () => {
   const wrong = [...readAudit().values()].filter(({ state, findings }) => hasOpenFindings(state) !== findings.length > 0)
   assert.deepEqual(wrong.map(({ id, state }) => `${id}: ${state}`), [], 'Only an element with open findings has findings in its row.')
 })
+
+void test('no picture has an empty signal box or an empty key cabinet', () => {
+  // The mesh of the ledger also has their wooden bodies.
+  const together = ['extras.keeper.ledger', 'extras.keeper.box', 'extras.keeper.cabinet']
+  const halves = ELEMENTS.flatMap(({ id, parts, states, motions }) => [parts, ...[...states, ...motions].map((shown) => shown.parts ?? [])]
+    .filter((chosen) => together.some((part) => chosen.includes(part)) && !together.every((part) => chosen.includes(part))).map(() => id))
+  assert.deepEqual(halves, [])
+})
