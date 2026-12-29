@@ -30,7 +30,7 @@ const TAPE = { ground: colors.enamel, ink: colors.ink }
  * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back, see `turnedPlace`. A larger sign
  * has no space between the phone of the film room and the edge of a narrow window.
  */
-const NEAR = { scale: 0.64, z: 78, down: 12, turnFrom: 0.3 }
+const NEAR = { scale: 0.64, z: 66, down: 12, turnFrom: 0.3 }
 /**
  * The soft dark patch on the wall is the shadow of the sign beside it. It gets wider by this part, and paler, while the sign leaves the wall. In front of
  * the reader, the sign is too far away for it.
@@ -38,6 +38,8 @@ const NEAR = { scale: 0.64, z: 78, down: 12, turnFrom: 0.3 }
 const SHADE_GROWS = 0.6
 /** The least space above the picture rail. */
 const ABOVE_RAIL_MM = 21
+/** The sign and its wires hang in front of the picture rail, which is 11 mm deep. */
+const OFF_WALL_MM = 12
 const DEPTH = 3
 /** The width of the brass around the enamel. */
 const RIM = 2.4
@@ -247,7 +249,7 @@ export class WaySigns implements Body {
     const { room } = this
     const { width, height } = WALL_SIGN
     const x = side === 'left' ? room.bookcase.left + FROM_LEFT_MM + width / 2 : room.width - FROM_RIGHT_MM - width / 2
-    const rest = behind(room, x, (room.bookcase.top + room.height) / 2 + ABOVE_RAIL_MM, WALL_Z)
+    const rest = behind(room, x, (room.bookcase.top + room.height) / 2 + ABOVE_RAIL_MM, WALL_Z + OFF_WALL_MM)
     const carrier = new Group()
     const { board, face, plate } = this.build(side, WALL_SIGN)
     board.position.copy(rest)
@@ -269,7 +271,7 @@ export class WaySigns implements Body {
     wires.position.copy(rest)
     plate.visible = wires.visible = false
     const shade = new Mesh(buildSignShade(), this.materials.shade.clone())
-    shade.position.copy(rest)
+    shade.position.set(rest.x, rest.y, WALL_Z)
     carrier.add(board, shade, wires)
     // The first step of the motion knows the edge of the view, and then the sign is above it.
     carrier.visible = !comesDown
@@ -469,7 +471,7 @@ export class WaySigns implements Body {
       board.rotation.x = turn
       board.scale.setScalar(scale)
       const away = MathUtils.clamp(value, 0, 1)
-      shade.position.set(board.position.x, sign.wires.position.y, rest.z)
+      shade.position.set(board.position.x, sign.wires.position.y, WALL_Z)
       shade.scale.set(1 + SHADE_GROWS * away, 1 + SHADE_GROWS * away, 1)
       setStrength(shade.material, this.materials.shade, (1 - away) ** 2)
       shade.visible = away < 1
