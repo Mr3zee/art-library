@@ -352,7 +352,10 @@ export class Actor {
   private stepFold(seconds: number): boolean {
     if (!this.isFolding) return false
     if (this.isClear && !this.isRising && !this.isOverCrateYet && !this.isAtCrate) {
+      const before = this.fold.value
       this.fold.step(seconds)
+      // Beside a wheel, a wide item unfolds only as far as it goes away from it.
+      if (this.fold.value > before && this.besideFurniture(this.pose.x + this.fold.value - before, this.pose.y, Math.abs(this.pose.yaw)) > 0) this.fold.hold(before, 0)
       this.measured = { ...this.measured, size: { ...this.measured.size, thickness: this.fold.value } }
       this.hasNewSize = true
       this.endWidePrint()

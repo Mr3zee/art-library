@@ -23,7 +23,7 @@ data class CrateShape(
     val betweenPostsMm: Int = 168,
     val postMm: Double = 10.0,
     val tallBookMm: Int = 243,
-    val tallBookStartMm: Double = 17.0,
+    val tallBookStartMm: Double = 21.0,
 ) {
     /**
      * Puts the books side by side from the right wall to the left, so the free space is one piece at the left end.

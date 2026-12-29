@@ -117,3 +117,36 @@ void test('the hand lifts the low corner of a leaning thing over the rim of the 
   await player.release()
   await room.close()
 })
+
+/** A contact with the wheel can be so short that only samples as dense as this see it. */
+const DENSE_SECONDS = 1 / 960
+
+for (const [name, createRoom] of [['a book', createHeadlessRoom], ['a can or a case', createFilmRoom]] as const) {
+  void test(`${name} goes into the crate and out of it past the wheel, with air`, async () => {
+    const room = await createRoom(0)
+    const { engine, crateModel, model } = room
+    room.takeSlip()
+    await room.rest()
+    const { crate, cart, wheel, floor } = engine.room
+    // The right side of a leaning thing touches the edge of the crate's wall, and it goes up along this line.
+    const wall = { x: crate.x + tokens['size.crate-width'] / 2 - CRATE.board, y: floor + tokens['size.crate-height'] }
+    const axle = { left: cart.left - 4, top: wheel.axle.y + 9 }
+    const air = axle.left - wall.x - (axle.top - wall.y) * Math.tan(-LEAN)
+    assert.ok(air > 1.5, `The tallest thing has ${air.toFixed(1)} mm to the axle.`)
+    const things = model.getSnapshot().shelves.flatMap(({ books }) => books.map(({ book }) => book)).filter(({ itemId }) => crateModel.fits(itemId))
+    const most = (sizeOf: (thing: (typeof things)[number]) => number) => things.reduce((one, other) => (sizeOf(other) > sizeOf(one) ? other : one))
+    for (const { itemId, title } of new Set([most(({ heightMm }) => heightMm), most(({ thicknessMm }) => thicknessMm)])) {
+      crateModel.put(itemId)
+      await room.run(0.1)
+      assert.notEqual(await room.rest(), Infinity)
+      const check = room.watch()
+      for (const act of [() => { model.pickUp(itemId) }, () => { model.putBack() }, () => { crateModel.takeBack(itemId) }]) {
+        act()
+        await room.run(1, DENSE_SECONDS)
+        assert.notEqual(await room.rest(), Infinity)
+      }
+      assert.deepEqual(check.stop().collisions, [], title)
+    }
+    await room.close()
+  })
+}

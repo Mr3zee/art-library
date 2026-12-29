@@ -89,7 +89,7 @@ A thing that stands alone must not look as if it could fall:
 | Crank | None | On the front, at the right end, with a radius of 13 |
 
 **The sketch needs one correction.** It has the counter at X 717. The sixth drawer ends at X 722, so it would slide out into the counter. The table moves the
-counter 13 to the right. Then 5 mm are free beside the drawer and 21 mm beside the crate, which starts at X 978.
+counter 13 to the right. Then 5 mm are free beside the drawer and 17 mm beside the crate, which starts at X 974.
 
 The letters come from `rangeOf` in `drawerLetters.ts`. With 6 drawers it gives **A–D, E–H, I–M, N–Q, R–U, V–Z** without a change.
 

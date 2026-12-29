@@ -88,8 +88,8 @@ class CrateLayoutTest {
         assertTrue(shape.arrange(emptyList()).fits(book("x", 80, 262)))
         // The place of the next book ends at 165.9 - 30.3 - 30.3 = 105.3.
         val layout = shape.arrange(books(30, 30, 25))
-        assertTrue(layout.fits(book("x", 63, 243)))
-        assertFalse(layout.fits(book("x", 64, 243)))
+        assertTrue(layout.fits(book("x", 59, 243)))
+        assertFalse(layout.fits(book("x", 60, 243)))
         assertTrue(layout.fits(book("x", 79, 242)))
         assertFalse(layout.fits(book("x", 80, 242)))
     }

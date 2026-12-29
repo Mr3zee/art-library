@@ -151,7 +151,8 @@ export function createRoom(shape: Shape, tokens: Tokens, wheel: WheelSize): Room
     spare: { x: aisle + 7, y: floor + 364.5 },
     // The middle of the free wall, right below the holders.
     ring: { x: aisle - 21, y: floor + 337.5 },
-    crate: { x: aisle + 1 },
+    // The things in it lean to the right. A tall one that comes out leans over its wall, and it passes the axle of the wheel there.
+    crate: { x: aisle - 3 },
     lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1, below: 64 },
     lamp: { x: boardLeft + shape.cartBoardMm / 2, top: height + 150, rim: Math.max(height - LAMP_MM, topOf(wheel) + LAMP_OVER_TRAY_MM) },
   }
