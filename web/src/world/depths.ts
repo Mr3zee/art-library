@@ -1,13 +1,14 @@
 import { BEFORE_CRATE_MM } from './books/shuffle.ts'
 
 /**
- * The depths in front of the furniture, from the back to the reader. The trays of a reading wheel stand furthest in front: at rest up to 319, and up
- * to 381 while the wheel turns. The wheel doesn't turn while something is open in front of the reader.
+ * The depths in front of the furniture, from the back to the reader. The reading wheel of the films stands furthest in front: at rest, its trays come up to
+ * 326, and the teeth of its rim up to 352. `wheelForm.test.ts` compares both wheels with these planes. In a turn, the trays come up to 389. The wheel
+ * doesn't turn while something is open in front of the reader.
  */
-const TRAYS_MM = 319
+const WHEEL_MM = 352
 
 /** The shade that makes the room dark behind an open thing. */
-export const VEIL_Z = TRAYS_MM + 5
+export const VEIL_Z = WHEEL_MM + 5
 /** The back of an open thing. */
 export const TABLE_Z = VEIL_Z + 6
 /** The pages of the open book, and the front of an open case or can. The thickest things fit between this plane and `TABLE_Z`. */

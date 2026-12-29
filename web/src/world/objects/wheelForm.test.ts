@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { Box3, BufferGeometry } from 'three'
 import { boxesOf } from './plainShadow.ts'
 import { buildCrank, buildPinion, buildStand, buildTray, buildWheels, CRANK, pinionAt, PINION_TEETH, pinionPitchOf, pitchOf, RIM_TEETH, STAND, TOOTH_MM } from './wheelForm.ts'
+import { VEIL_Z } from '../depths.ts'
 import { ACROSS, BOOK_WHEEL, FILM_WHEEL, reachOf, trayAt, type WheelSize } from './wheelPlan.ts'
 
 const FLOOR = 34
@@ -37,6 +38,13 @@ for (const [name, size] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as [st
     assert.ok(gearBox && foot.length > 0 && foot.every((piece) => !piece.intersectsBox(gearBox)), 'the box is not in the foot')
     const gear = boxOf(buildPinion(size))
     assert.ok(gear.min.x > ACROSS.board + ACROSS.boardWidth + ACROSS.end + ACROSS.wing + AIR_MM && gear.max.x < ACROSS.rightLeg, 'the small gear is between the trays and the leg')
+  })
+
+  void test(`the shade behind an open thing is in front of the complete wheel at rest: ${name}`, () => {
+    // A part in front of the shade stays bright in the dark room, and an open thing goes through it on its way.
+    const tray = trayAt(size, 0, 0).z + Math.max(...Object.values(buildTray(size)).flat().map((part) => boxOf(part).max.z))
+    const wheels = size.axle.z + Math.max(...Object.values(buildWheels(size)).flat().map((part) => boxOf(part).max.z))
+    assert.ok(Math.max(tray, wheels) < VEIL_Z - 2, `a tray comes to ${tray.toFixed(1)}, and the wheels to ${wheels.toFixed(1)}`)
   })
 
   void test(`the plain shadow of the wheels is inside of them, and each spoke has its own: ${name}`, () => {

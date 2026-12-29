@@ -101,13 +101,13 @@ I calculated the way of each tray with its largest load as solid boxes.
 | Board of a tray | 186 × 200, 21 thick | 186 × 200, 10 thick | The same, with the groove for cans |
 | Largest load | 262 and 200 high | 262: the tallest book | 200: a travel case |
 | Radius of the pins | None | 210 | 218 |
-| Axle | None | Y 391, Z 71 | Y 368, Z 71 |
-| Outer radius of a wheel | None | 216 | 278, see [The long pile](#the-long-pile) |
+| Axle | None | Y 391, Z 71 | Y 365, Z 71 |
+| Outer radius of a wheel | None | 216 | 276, see [The long pile](#the-long-pile) |
 | Back of a tray over its board | None | 268 | 214 |
 | Top of the two front trays | Y 91 and 380; 91 and 317 | Y 80 and 444 | Y 114 and 410 |
-| Front edge at rest | Z 0 | Z 276 | Z 319 |
-| Front edge while it turns | Z 0 | Z 381 | Z 381 |
-| Depth from the wall, at rest | 262 | 538 | 581 |
+| Front edge at rest | Z 0 | Z 276 | Z 326; the teeth of the rim Z 352 |
+| Front edge while it turns | Z 0 | Z 381 | Z 389 |
+| Depth from the wall, at rest | 262 | 554 | 614 |
 | Highest load while it turns | Y 667 and 541 | Y 734 | Y 672 |
 | Lowest tray, above the floor | 57 | 8 | 8 |
 | Left end of the furniture | X 1167 and 1179 | The same | The same |
@@ -140,23 +140,23 @@ One turn of the crank is one tray in both rooms. The gears that make this ratio 
 
 #### The depths of the papers and of an open thing
 
-A tray reaches Z 276 at rest and Z 381 in a turn, and in the film room Z 319 at rest. Before the wheels, the papers and the open book were nearer to the wall than that, so a tray
+A tray reaches Z 276 at rest and Z 381 in a turn. In the film room, a tray reaches Z 326 at rest, and the teeth of the rim Z 352. Before the wheels, the papers and the open book were nearer to the wall than that, so a tray
 would go through them. They come nearer to the reader now. Each one keeps its size in the picture, because its size follows its depth. All of them are in `web/src/world/depths.ts`.
 
 | Thing | Z before | Z now | Reason |
 |---|---|---|---|
-| Veil behind an open thing | 96 | 324 | It covers the front trays at rest, also the ones of the film room. |
-| Card on the table, before it comes near | 104 | 330 | In front of the veil |
-| Open book, can, and case, and the open address book | 250 | 494 | A page or a lid that turns goes behind this plane, and it stays in front of the veil and of the wheel. |
-| Page, stamp, eraser, and ink pad | 258 | 502 | 8 in front of the open book, as before |
-| Card of the ribbons | 263 | 507 | 13 in front of the open book, as before |
-| Card of a friend, card in the pocket, and clasp | 330 | 574 | 80 in front of the open book, as before |
-| Editor of a label | 150 | 340 | In front of the veil |
-| Lamp's light and moon's light on the fronts, while a thing is open | As far away as always | 244 nearer to the reader | An open thing gets the same light as before the wheels. At its usual place, the light is so near that the edge of its picture crosses the thing. |
+| Veil behind an open thing | 96 | 357 | It is in front of the complete wheel at rest, also of the rims of the film room. A part in front of it would stay bright. |
+| Card on the table, before it comes near | 104 | 363 | In front of the veil |
+| Open book, can, and case, and the open address book | 250 | 527 | A page or a lid that turns goes behind this plane, and it stays in front of the veil and of the wheel. |
+| Page, stamp, eraser, and ink pad | 258 | 535 | 8 in front of the open book, as before |
+| Card of the ribbons | 263 | 540 | 13 in front of the open book, as before |
+| Card of a friend, card in the pocket, and clasp | 330 | 607 | 80 in front of the open book, as before |
+| Editor of a label | 150 | 373 | In front of the veil |
+| Lamp's light and moon's light on the fronts, while a thing is open | As far away as always | 277 nearer to the reader | An open thing gets the same light as before the wheels. At its usual place, the light is so near that the edge of its picture crosses the thing. |
 | Slip about a problem | 1,180 | 1,180 | It is in front of all things. |
 | Cards of the index | 34 | 34 | They are beside the wheel and never in front of it. A card of the last drawer ends 3 beside it. |
 | Label in the hand: of a shelf, or an old one from the ring | 82 | 82, and in front of the wheel 408 | It comes out to the reader beside the wheel, and then it goes in front of it, as the duster does. |
-| Strip of the crate | Up to 1,180 | The same way out | It goes to the side only from Z 324 on, in front of the trays. |
+| Strip of the crate | Up to 1,180 | The same way out | It goes to the side only from Z 357 on, in front of the wheel. |
 
 The wheels don't turn while a thing is open.
 
