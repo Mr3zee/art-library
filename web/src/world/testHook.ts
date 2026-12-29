@@ -305,7 +305,7 @@ function createProbe(engine: Engine) {
     /**
      * Draws the frame with and without the ribbon of the open book, and compares the pixels along the middle of the ribbon.
      *
-     * @returns its upper and its lower end on the screen, and the places where something covers it, from 0 (head) to 1 (free end)
+     * @returns the head of the pages and the lower end of the ribbon on the screen, and the places where something covers it, from 0 (head) to 1 (free end)
      */
     findRibbonGaps(): { top: number; bottom: number; gaps: number[] } | null {
       const { renderer, pulled, materials } = engine
@@ -339,7 +339,8 @@ function createProbe(engine: Engine) {
       // A pale label behind the ribbon can have its color by night. Then this place looks like the nearest one where the ribbon is certain.
       const nearest = (at: number) => seen.reduce((best, each) => (Math.abs(each - at) < Math.abs(best - at) ? each : best), seen[0] ?? -1)
       const gaps = places.filter((_, at) => !seen.includes(at) && (seen.length === 0 || differ(shown[at], shown[nearest(at)]))).map(({ share }) => share)
-      return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
+      point.set(size.getX(0) / 2, 0, 0).applyMatrix4(ribbon.matrixWorld)
+      return { top: toScreen(point.x, point.y, point.z).y, bottom: places.at(-1)?.y ?? 0, gaps }
     },
     /** The solid things between the reader and an object of the room. It looks only at places where the reader would see the object, not at the free corners around it. */
     coversOf(name: keyof Engine['objects']): string[] {
