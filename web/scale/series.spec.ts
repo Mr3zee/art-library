@@ -4,7 +4,7 @@ import { PICTURE } from '../src/world/films/travelCaseForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
-import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { announced, FILM_LETTERS_PX, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The travel cases of the series in the room of the films. */
@@ -96,7 +96,7 @@ test('the front of a case has the title, the seasons, and the year in letters of
   expect(fronts.length).toBeGreaterThan(150)
   const smallest = Math.min(...fronts.flatMap(({ texts }) => texts.map(({ pixels }) => pixels)))
   if (process.env['BUDGET_LOG']) console.log(`the smallest letters of ${String(fronts.length)} cases have ${smallest.toFixed(2)} px, and ${String(fronts.filter(({ texts }) => texts.some(({ text }) => text.endsWith('…'))).length)} titles are cut`)
-  expect(smallest).toBeGreaterThan(10.95)
+  expect(smallest).toBeGreaterThan(FILM_LETTERS_PX)
   for (const { title, year, hasRating, texts } of fronts) {
     expect.soft(texts.length, title).toBeGreaterThan(1)
     if (year !== null) expect.soft(texts.map(({ text }) => text), title).toContain(String(year))

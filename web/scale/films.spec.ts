@@ -5,7 +5,7 @@ import { FILM_WHEEL, trayAt } from '../src/world/objects/wheelPlan.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { installRecorder, record } from './recorder.ts'
-import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { FILM_LETTERS_PX, findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The film cans in their room. Only the demo has its address, see `src/world/rooms/rooms.ts`. */
@@ -353,8 +353,8 @@ test('each title, each year, and each rating in a library of 2,000 films has let
   const wrong = bands.filter((band) => {
     const { lines, inner, year, yearText, yearLength, yearPixels, ratingPixels } = band
     const height = lines.length * Math.max(...lines.map(({ pixels }) => pixels))
-    return lines.length < 1 || lines.length > 2 || height === 0 || lines.some(({ pixels, length }) => pixels < 10.95 || length > longest) || yearText !== year || (year !== null && yearPixels < 10.95)
-      || yearLength > inner || (ratingPixels !== undefined && ratingPixels < 10.95) || (isCut(band) && !lines.some(({ text }) => text.endsWith('…')))
+    return lines.length < 1 || lines.length > 2 || height === 0 || lines.some(({ pixels, length }) => pixels < FILM_LETTERS_PX || length > longest) || yearText !== year || (year !== null && yearPixels < FILM_LETTERS_PX)
+      || yearLength > inner || (ratingPixels !== undefined && ratingPixels < FILM_LETTERS_PX) || (isCut(band) && !lines.some(({ text }) => text.endsWith('…')))
   })
   expect(wrong.slice(0, 5)).toEqual([])
   // A title of up to 17 Latin letters is always complete.
@@ -364,7 +364,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
 test('the ink of a title is complete on its band, and no line touches another one', async ({ page }) => {
   await openFilms(page)
   // The Cyrillic letters have a font of their own, and it comes with the first text that needs it.
-  const bands = await page.evaluate(async (LIP_MM) => {
+  const bands = await page.evaluate(async ({ LIP_MM, FILM_LETTERS_PX }) => {
     const { engine } = window.room
     const { kind } = engine.field
     const { shelves, cart } = Reflect.get(engine, 'whole') as BookcaseView
@@ -382,7 +382,7 @@ test('the ink of a title is complete on its band, and no line touches another on
     let drawn: Line[] = []
     const isWrong = ({ width, lines }: { width: number; lines: readonly Line[] }) => lines.length === 0 || lines.some(({ top, bottom, pixels }, index) =>
       // The paper is between the two lips.
-      top > width - LIP_MM || bottom < LIP_MM || pixels < 10.95 || (index > 0 && top > (lines[index - 1]?.bottom ?? 0) - 0.9))
+      top > width - LIP_MM || bottom < LIP_MM || pixels < FILM_LETTERS_PX || (index > 0 && top > (lines[index - 1]?.bottom ?? 0) - 0.9))
     // Chromium on Linux says that the letters are up to a pixel higher than it draws them. So a band that looks wrong is measured again by its pixels.
     let isByPixels = false
     const FINE = 4
@@ -431,7 +431,7 @@ test('the ink of a title is complete on its band, and no line touches another on
       return { ...band, isWrong: isWrong(band) }
     }
     return { all: films.map(bandOf), chosen: Object.fromEntries(Object.entries(chosen).map(([name, film]) => [name, bandOf(film)])) }
-  }, LIP_MM)
+  }, { LIP_MM, FILM_LETTERS_PX })
   expect(bands.all.length).toBeGreaterThan(1900)
   expect(bands.all.filter(({ lines }) => lines.length === 2).length).toBeGreaterThan(900)
   expect([...bands.all, ...Object.values(bands.chosen)].filter(({ isWrong }) => isWrong).slice(0, 5)).toEqual([])

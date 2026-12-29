@@ -73,6 +73,9 @@ export async function pass(page: Page, milliseconds: number) {
 /** The room can take this time to start and to come to rest. The first frames of a room take about 50 seconds on a runner of the CI. */
 export const START_LIMIT = within(90_000, 300)
 
+/** The smallest letters on the cans and series cases of the film room at 1150×650, in px of the window (P-308). */
+export const FILM_LETTERS_PX = 10.4
+
 /**
  * Waits until the shutter is gone, the start is complete, and the canvas has the size of the window and its last picture, and draws no frames anymore.
  * A script that loads late can still give the room a new object, and the library of the next room renders the app again.
