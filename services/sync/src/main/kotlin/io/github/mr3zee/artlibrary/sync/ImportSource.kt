@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.sync
 
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.sync.file.SkippedRow
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -41,9 +42,20 @@ enum class EntryChange { NEW, CHANGED, EQUAL }
  *
  * @property sourceId the ID at the source. An account has one entry for each source and ID, so a second import makes no second book.
  * @property facts the last values that the user has, or can have, in the room
+ * @property load the delivery that brings the book, or will bring it
  * @property newFacts only for a book in the room: newer values of the source that the user didn't answer yet. The import never changes such a book itself.
  */
-data class ImportEntry(val id: Uuid, val sourceId: String, val facts: BookFacts, val newFacts: BookFacts? = null, val state: EntryState = EntryState.MATCHING) {
+data class ImportEntry(
+    val id: Uuid,
+    val sourceId: String,
+    val facts: BookFacts,
+    val newFacts: BookFacts? = null,
+    val state: EntryState = EntryState.MATCHING,
+    val load: Load? = null,
+) {
+    /** The book has an ISBN and waits for its delivery. */
+    val isReadyForDelivery: Boolean get() = state == EntryState.MATCHING && facts.isbn != null
+
     fun movedTo(next: EntryState): ImportEntry {
         check(state.canBecome(next)) { "An entry can't go from $state to $next" }
         return copy(state = next)
@@ -62,6 +74,14 @@ data class ImportEntry(val id: Uuid, val sourceId: String, val facts: BookFacts,
     /** The ID at the source names the book, so it isn't here. */
     override fun toString(): String = "ImportEntry($id, $state)"
 }
+
+/**
+ * The place of an entry in a delivery of the library service.
+ *
+ * @property key the entry has it before the delivery exists, so a second try after a lost answer finds the delivery of the first one
+ * @property lineId the item on the shelf gets this ID later. `null` until the library answered.
+ */
+data class Load(val key: String, val deliveryId: Uuid? = null, val lineId: Uuid? = null)
 
 /** A single read stays the same read when its date changes. */
 private fun BookFacts.withReadIdsOf(old: BookFacts): BookFacts {
@@ -127,6 +147,32 @@ data class ImportSource(val id: Uuid, val kind: SourceKind, val runs: List<Impor
             }
         }
         return Comparison(merged, changes)
+    }
+
+    /** Gives a load to each book that is ready for a delivery and has none. A load has as many books as one delivery can have. */
+    fun withLoads(): ImportSource {
+        val loads = entries.values.filter { it.isReadyForDelivery && it.load == null }.chunked(LibraryLimits.MAX_LINES_OF_LIST)
+            .flatMap { entries -> Load(Uuid.random().toHexString()).let { load -> entries.map { it.copy(load = load) } } }
+        return copy(entries = entries + loads.associateBy { it.sourceId })
+    }
+
+    /**
+     * Puts the books of a load into the crate.
+     *
+     * An entry without a line in the delivery stays, and the next delivery brings it. This happens after a lost answer, when the ISBN changed or the user
+     * took the line away in the meantime. A book on the list two times is better than a book that is lost.
+     *
+     * @param sent the entries of the load, with the ISBNs that the library got
+     */
+    fun withDelivery(sent: List<ImportEntry>, delivery: CreatedDelivery): ImportSource {
+        val lines = delivery.lines.groupByTo(mutableMapOf(), { it.text }, { it.id })
+        val updated = sent.mapNotNull { old ->
+            // Another call was faster.
+            val entry = entries.getValue(old.sourceId).takeIf { it.state == EntryState.MATCHING && it.load == old.load } ?: return@mapNotNull null
+            val lineId = lines[old.facts.isbn?.value]?.removeFirstOrNull() ?: return@mapNotNull entry.copy(load = null)
+            entry.movedTo(EntryState.IN_CRATE).copy(load = entry.load?.copy(deliveryId = delivery.id, lineId = lineId))
+        }
+        return copy(entries = entries + updated.associateBy { it.sourceId })
     }
 
     override fun toString(): String = "ImportSource($id, $kind)"

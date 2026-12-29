@@ -30,6 +30,7 @@ class ImportAccessTest {
         val calls = listOf<suspend () -> Unit>(
             { imports.importGoodreads(accountId, testFile("goodreads.csv")) },
             { imports.source(accountId, SourceKind.GOODREADS) },
+            { imports.deliver(accountId, SourceKind.GOODREADS) },
         )
         for (call in calls) assertEquals(GrpcStatusCode.NOT_FOUND, assertFailsWith<GrpcStatusException> { call() }.status.statusCode)
         assertNull(store.find(accountId, SourceKind.GOODREADS))

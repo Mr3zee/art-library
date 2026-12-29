@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.startLibrary
@@ -18,9 +19,10 @@ import kotlin.uuid.Uuid
 import kotlinx.rpc.withService
 
 /** A real library service with an empty database. */
-class LibraryForTest : AutoCloseable {
+class LibraryForTest(maxDeliveryLines: Int = LibraryLimits.MAX_DELIVERY_LINES) : AutoCloseable {
     private val config = LibraryConfig(
         GrpcServiceConfig(LOOPBACK, port = 0, TestPostgres.createDatabase("library")), firstRegistrationMode = RegistrationMode.OPEN,
+        maxDeliveryLines = maxDeliveryLines,
     )
     private val service = startLibrary(config, OpenTelemetry.noop())
     private val client = grpcClient("$LOOPBACK:${service.port}", OpenTelemetry.noop())

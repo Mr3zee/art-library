@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 class ImportsTest {
     private val account = Uuid.random()
-    private val imports = Imports({}, InMemoryImportStore())
+    private val imports = Imports(FakeLibrary(), InMemoryImportStore())
     private val header = "Book Id,Title,My Rating,Exclusive Shelf"
 
     private suspend fun run(text: String, accountId: Uuid = account): ImportRun =

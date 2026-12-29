@@ -15,6 +15,12 @@ sealed interface ImportResult {
 }
 
 /**
+ * @property deliveryIds the deliveries that this call made, or that an earlier call made without an answer
+ * @property waiting the number of books with an ISBN that found no space. The user unpacks a delivery first.
+ */
+data class DeliveryResult(val deliveryIds: List<Uuid>, val waiting: Int)
+
+/**
  * The imports of all accounts.
  *
  * Each function first asks the library if the account can add a book. An account that can't gets the error of the library, and the import reads and stores
@@ -53,5 +59,24 @@ class Imports(private val library: OwnLibrary, private val store: ImportStore, p
             source.copy(runs = source.runs + run, entries = comparison.entries)
         }
         return ImportResult.Done(source.runs.last())
+    }
+
+    /**
+     * Makes deliveries for the porter's trolley from the books that have an ISBN and weren't in a delivery yet. A book without an ISBN stays in its state.
+     *
+     * When a call to the library fails, the books that no delivery brings yet stay too. The next call goes on with them, and makes no delivery two times.
+     */
+    suspend fun deliver(accountId: Uuid, kind: SourceKind): DeliveryResult {
+        library.checkCanAddBooks(accountId)
+        if (store.find(accountId, kind) == null) return DeliveryResult(emptyList(), waiting = 0)
+        var source = store.change(accountId, kind) { it.withLoads() }
+        val deliveryIds = mutableListOf<Uuid>()
+        val loads = source.entries.values.filter { it.isReadyForDelivery }.groupBy { checkNotNull(it.load).key }
+        for ((key, entries) in loads) {
+            val delivery = library.createDelivery(accountId, key, entries.mapNotNull { it.facts.isbn }) ?: break
+            source = store.change(accountId, kind) { it.withDelivery(entries, delivery) }
+            deliveryIds += delivery.id
+        }
+        return DeliveryResult(deliveryIds, waiting = source.entries.values.count { it.isReadyForDelivery })
     }
 }

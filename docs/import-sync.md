@@ -845,6 +845,20 @@ of the [roadmap](roadmap.md) have these parts:
 - Kindle, Audible, Apple Books, Google Play Books, Libby, and Literal have no package. Each one needs a real file or a
   user who asks for it.
 
+A part of S4 exists in `services/sync`, as a module without a server. No route and no image has it yet:
+
+| Part | Code | What it does |
+|---|---|---|
+| Parser | `file/GoodreadsFile.kt` | Reads the export file with the limits of [Files](#files) |
+| Mapping | `GoodreadsMapping.kt` | The tables of [Mapping](#mapping). What the packing slip has to say is a mark on the facts of the book. |
+| Runs and entries | `ImportSource.kt`, `Imports.kt` | Compares a file with the entries, and writes the journal |
+| Store | `ImportStore.kt` | In memory. The database of `sync` takes its place. |
+| Deliveries | `Imports.deliver`, `OwnLibrary.kt` | Each entry with an ISBN becomes a line of a delivery of `library`, with at most 500 lines for each delivery. An entry without an ISBN stays in the state "Matching". `library` gets only the ISBNs. |
+| Access | `OwnLibrary.checkCanAddBooks` | An account that can't add a book can't import |
+
+An entry gets the key of its delivery before the call to `library`. So a second try after a lost answer finds the same delivery. When the waiting
+deliveries of the account have no space, the entry stays in the state "Matching", and the next call goes on with it.
+
 Before S4 starts, the project needs one real export file of Goodreads and one of StoryGraph, to confirm:
 
 - the date of a read with only a year or a month
