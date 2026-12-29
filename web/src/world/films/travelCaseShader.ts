@@ -78,8 +78,9 @@ export const casePars = /* glsl */ `
  * - The metal has fine lines of the brush and cloudy tarnish. At the end, `detail.r` has these lines and no more the grain of the leather, because the
  *   reflection of the metal reads it, see `metalReflection` in `bookMaterial.ts`.
  * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
- * - `printed` is the width of the paper with the print. The cell in the atlas has its proportions. A case that folds is less wide than its paper, and
- *   the panel shows the left part of the paper then. So the print keeps its size.
+ * - `printed` is the width of the paper with the print. The cell in the atlas has its proportions. A case that folds is less wide than its paper. Then
+ *   all words are smaller by the same share (`small`), and the poster gets a narrower strip. So the edge of the panel cuts no word. Below a picture, the
+ *   words stay at the lower edge.
  * - Panel: the poster is 2 wide and 3 high. A folded case shows all of it, with the paper of the panel around it. The other cases show as much of it as fits, and more of its upper part. It is a paper of its own: its cut edge is pale and
  *   throws a soft shadow, so the picture ends also on a paper of the same color. The frame
  *   is a thin round wire.
@@ -103,7 +104,8 @@ export const caseColor = /* glsl */ `
     float panelWidth = vBookSize.x - ${glsl(2 * PANEL.side)};
     float printed = vAtlas.w == 0.0 ? panelWidth : abs(vAtlas.z * atlasSize.x / (vAtlas.w * atlasSize.y)) * ${glsl(PANEL.to - PANEL.from)};
     printed = abs(printed - panelWidth) < 0.5 ? panelWidth : printed;
-    vec2 perMm = vAtlas.zw / vec2(printed, ${glsl(PANEL.from - PANEL.to)});
+    float small = min(1.0, panelWidth / printed);
+    vec2 perMm = vAtlas.zw / vec2(printed, ${glsl(PANEL.from - PANEL.to)}) / small;
     vec2 toRight = dFdx(vInBook.xy) * perMm;
     vec2 toTop = dFdy(vInBook.xy) * perMm;
     bare = 1.0;
@@ -116,7 +118,7 @@ export const caseColor = /* glsl */ `
       bool isWide = printed >= ${glsl(PICTURE.middle.below)};
       if (vShares.x > 1.5) {
         bool isWhole = vTraits.y > 1.5 && printed < ${glsl(PICTURE.folded.below)};
-        vec2 place = isWhole ? vec2(${glsl(PICTURE.folded.width)}, ${glsl(PICTURE.folded.height)}) : isWide ? vec2(printed * ${glsl(PICTURE.wide.share)}, whole.y) : vec2(printed, printed < ${glsl(PICTURE.narrow.below)} ? ${glsl(PICTURE.narrow.height)} : ${glsl(PICTURE.middle.height)});
+        vec2 place = isWhole ? vec2(${glsl(PICTURE.folded.width)}, ${glsl(PICTURE.folded.height)}) : isWide ? vec2(printed * small * ${glsl(PICTURE.wide.share)}, whole.y) : vec2(printed * small, printed < ${glsl(PICTURE.narrow.below)} ? ${glsl(PICTURE.narrow.height)} : ${glsl(PICTURE.middle.height)});
         vec2 onPicture = isWhole ? at - vec2(0.5 * (printed - place.x), ${glsl(PICTURE.folded.top)}) : at;
         float across = min(1.0, place.x / place.y * 1.5);
         float down = min(1.0, place.y / place.x / 1.5);
@@ -131,7 +133,9 @@ export const caseColor = /* glsl */ `
         paper = mix(paper, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPicture * image.a);
         paper = mix(paper, vec3(0.74, 0.69, 0.58), 0.7 * cut * isPicture * (1.0 - smoothstep(0.35, 0.35 + line, toCut)));
       }
-      vec2 inAtlas = vAtlas.xy + clamp(at / vec2(printed, whole.y), 0.0, 1.0) * vAtlas.zw;
+      float still = isWide ? 0.5 * whole.y : whole.y;
+      vec2 onText = vec2(at.x / small, still + (at.y - still) / small);
+      vec2 inAtlas = vAtlas.xy + clamp(onText / vec2(printed, whole.y), 0.0, 1.0) * vAtlas.zw;
       vec4 text = readCell(uAtlas, inAtlas, toRight, toTop, prepareCell(uAtlas, vAtlas, fwidth(vPart) > 0.001, inAtlas, toRight, toTop));
       paper = mix(paper, toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0)), text.a * vShares.y * isOnPrint);
       float toFrame = min(min(at.x, whole.x - at.x), min(at.y, whole.y - at.y));
