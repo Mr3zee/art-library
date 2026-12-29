@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, Vector3, type BufferGeometry } from 'three'
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, Vector3, type BufferGeometry, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { HasNewLetter } from '../hasNewLetter.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -15,6 +15,7 @@ import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
 import { castFrom } from '../objects/plainShadow.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
+import { PictureParts } from '../PictureParts.ts'
 import { Spring } from '../springs.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { SERIES_NOTE } from './filmSheets.ts'
@@ -48,6 +49,8 @@ const { top: STRIP_TOP_MM, left: STRIP_SIDE_MM, sides: STRIP_SIDES_MM } = STRIP_
 const NEARLY = 0.02
 /** The most time of the punch in one frame, in seconds. A slow frame doesn't skip its holes. */
 const LONGEST_FRAME = 0.1
+/** The bytes of one part of the pictures in the case, with one pixel for one. A frame of its way also sends the places of the items, 0.26 MB. */
+const CASE_PART_BYTES = 1_000_000
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 /** The card of a season passes this far in front of the strip. The bar and its arrow are behind it. */
@@ -186,6 +189,10 @@ export class OpenCase implements OpenItem {
   /** The upper edge of the rows, and the place of the orange tips, in millimeters. */
   private readonly run: Spring
   private readonly tip: Spring
+  /** Sends the pictures in the case while it is shut, see `sendPictures`. */
+  private readonly sending: PictureParts
+  /** The frame of the last part: a slow frame has several steps, and it sends one part. */
+  private sentAt = -1
   private picture: StripPicture | null = null
   private pictureKey = ''
   private item: BookView | null = null
@@ -234,6 +241,7 @@ export class OpenCase implements OpenItem {
     this.beside.add(this.closed.mesh, this.stickers[1].mesh, this.tags.meshes[1])
     this.beside.visible = false
     this.cans = new SeasonCans(own.season, own.seasonPrint, parts)
+    this.sending = new PictureParts(parts.renderer)
     this.face = solidPiece(this.paper, own.strip)
     this.back = solidPiece(this.paper, own.stripBack, false)
     this.face.frustumCulled = this.back.frustumCulled = false
@@ -494,6 +502,31 @@ export class OpenCase implements OpenItem {
     this.onRead(isReading)
   }
 
+  /** The strip, the print of the cans, and the poster. The shut case hides all of them. */
+  private get inside(): Texture[] {
+    return [this.picture?.texture, this.cans.picture, this.hand.picture?.texture].filter((picture) => picture !== null && picture !== undefined)
+  }
+
+  /** The front wall can open. Beside the light table, the poster is in the view, so it goes to the graphics card as each other picture does. */
+  private get hasPictures(): boolean {
+    const { springs: { wall, out, gone }, isBeside } = this
+    return wall.value > 0 || out.value > 0 || gone.value > 0 || isBeside || this.sending.areThere(this.inside)
+  }
+
+  /**
+   * Sends the next part of the pictures in the shut case. All of them together have 3.4 MB in a usual window, too much for the frame in which the front wall
+   * starts to open. The way of the case has about 55 frames, and the pictures need 5 of them. With two pixels for one, a part is
+   * twice as large, and they need about 13.
+   */
+  private sendPictures() {
+    const { sending, parts: { motor } } = this
+    if (!this.isOpen || !this.shown || this.hasPictures) return
+    // Nobody sees a hidden room.
+    if (motor.isHurried) sending.finish(this.inside)
+    else if (this.sentAt !== motor.frame) sending.sendNext(this.inside, CASE_PART_BYTES * Math.min(2, window.devicePixelRatio))
+    this.sentAt = motor.frame
+  }
+
   /** Each motion waits for the one before it, in the order of the table in `docs/media-rooms.md`. */
   private aimAll(item: BookView) {
     const { springs: { way, wall, out, strip, cover, whole, room, swap }, field, shown, isOpen } = this
@@ -527,9 +560,11 @@ export class OpenCase implements OpenItem {
       return
     }
     if (isOpen) {
-      if (way.value > 0 || field.isPulledFree(home, false)) way.aim(1)
-      // The papers say which can comes out, so the case waits for them.
-      if (isAt(way, 1) && shown && wall.target !== 1) {
+      // With reduced motion, the way has no frames for the pictures, so the case waits for its papers and for them on its board.
+      const isWaiting = way.value === 0 && prefersReducedMotion() && !(shown && this.hasPictures)
+      if (!isWaiting && (way.value > 0 || field.isPulledFree(home, false))) way.aim(1)
+      // The papers say which can comes out, so the case waits for them. The parts of a picture that isn't complete are empty.
+      if (isAt(way, 1) && shown && wall.target !== 1 && this.hasPictures) {
         wall.aim(1)
         playSound('open', { weight: weightOf(item) })
       }
@@ -603,6 +638,7 @@ export class OpenCase implements OpenItem {
   private readonly step = (seconds: number): boolean => {
     const { item, springs, run, tip, field } = this
     if (!item) return false
+    this.sendPictures()
     this.aimAll(item)
     if (this.punch) this.punch.seconds += Math.min(seconds, LONGEST_FRAME)
     for (const each of Object.values(springs)) each.step(seconds)
@@ -1132,6 +1168,7 @@ export class OpenCase implements OpenItem {
 
   dispose() {
     this.parts.motor.stop(this.step)
+    this.sending.dispose()
     if (this.item) this.clear()
     this.cans.dispose()
     this.tags.dispose()

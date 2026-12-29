@@ -370,14 +370,17 @@ for (const room of ['books', 'films']) {
 
 /** The moments of the opening in which the lamp changes: 0 is the first frame, 1 is a thing in front of the reader, and 2 is an open one. */
 const MOMENTS = [0, 1] as const
-/** `seasons`: a series with so many seasons, or `null` for a book or a film. */
-const OPENED: { room: string; thing: string; seasons: number | null }[] = [
+/**
+ * `seasons`: a series with so many seasons, or `null` for a book or a film. `pictureBytes`: the most bytes of pictures in one frame, when the thing has a
+ * lower limit than `FRAME_BUDGETS`. The strip, the cans, and the poster of a case go to the graphics card in parts, see `sendPictures` in `OpenCase.ts`.
+ */
+const OPENED: { room: string; thing: string; seasons: number | null; pictureBytes?: number }[] = [
   { room: 'books', thing: 'a book', seasons: null },
   { room: 'films', thing: 'a can', seasons: null },
-  { room: 'films', thing: 'a long series', seasons: 40 },
+  { room: 'films', thing: 'a long series', seasons: 40, pictureBytes: 1_500_000 },
 ]
 
-for (const { room, thing, seasons } of OPENED) {
+for (const { room, thing, seasons, pictureBytes } of OPENED) {
   test(`the lamp that changes while ${thing} opens keeps the budgets of a frame`, { tag: NIGHTLY }, async ({ page }) => {
     await page.goto(`/?room=${room}&books=2000`)
     await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
@@ -411,6 +414,7 @@ for (const { room, thing, seasons } of OPENED) {
         }, { itemId, moment }), rest)
         const name = `the lamp goes ${change} at ${String(moment)}`
         expectFramesInBudgets(name, frames, budgets)
+        if (pictureBytes) expect.soft(Math.max(...frames.map(({ textureBytes }) => textureBytes)), `${name}: the bytes of the pictures in one frame`).toBeLessThanOrEqual(pictureBytes)
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
         await rest(page)

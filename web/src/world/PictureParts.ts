@@ -7,7 +7,7 @@ export const PART_BYTES = 2_000_000
 export interface Region { left: number; top: number; width: number; height: number }
 
 /** The number of rows in one part of a picture. */
-export const rowsOfPart = (width: number): number => Math.max(1, Math.floor(PART_BYTES / (width * 4)))
+export const rowsOfPart = (width: number, most = PART_BYTES): number => Math.max(1, Math.floor(most / (width * 4)))
 
 /**
  * Sends large pictures to the graphics card before the reader sees them, one part in each frame. With two pixels for one, the pictures of the keeper's
@@ -30,19 +30,27 @@ export class PictureParts {
   }
 
   private isThere(picture: Texture): boolean {
-    const { __version } = this.renderer.properties.get(picture) as { __version?: number }
-    return __version === picture.version && !this.next.has(picture)
+    return this.versionOf(picture) === picture.version && !this.next.has(picture)
   }
 
-  /** Sends one more part of the first picture that isn't complete. */
-  sendNext(pictures: readonly Texture[]) {
+  /** @returns `undefined` when the graphics card has no space for the picture, also after a new size */
+  private versionOf(picture: Texture): number | undefined {
+    return (this.renderer.properties.get(picture) as { __version?: number }).__version
+  }
+
+  /**
+   * Sends one more part of the first picture that isn't complete.
+   *
+   * @param most the bytes of the part, for a frame that has other work too
+   */
+  sendNext(pictures: readonly Texture[], most = PART_BYTES) {
     // A new print replaced its picture on the way.
     for (const old of this.next.keys()) if (!pictures.includes(old)) this.next.delete(old)
     const picture = pictures.find((each) => !this.isThere(each))
     if (!picture) return
     const { width, height } = picture.image as HTMLCanvasElement
-    const top = this.next.get(picture) ?? this.makeSpace(picture)
-    const rows = Math.min(height - top, rowsOfPart(width))
+    const top = (this.versionOf(picture) === undefined ? undefined : this.next.get(picture)) ?? this.makeSpace(picture)
+    const rows = Math.min(height - top, rowsOfPart(width, most))
     const isLast = top + rows >= height
     if (isLast) this.next.delete(picture)
     else this.next.set(picture, top + rows)
@@ -80,11 +88,12 @@ export class PictureParts {
     canvas.width = width
     canvas.height = height
     canvas.getContext('2d')?.drawImage(whole, left, top, width, height, 0, 0, width, height)
+    const { generateMipmaps } = picture
     // The small versions of the picture come from the complete one.
-    picture.generateMipmaps = isLast
-    // A canvas starts at its upper edge, and a picture of the graphics card at its lower one.
-    this.renderer.copyTextureToTexture(this.strip, picture, null, new Vector2(left, whole.height - top - height))
-    picture.generateMipmaps = true
+    picture.generateMipmaps = generateMipmaps && isLast
+    // A canvas starts at its upper edge, and a picture of the graphics card at its lower one, if it isn't turned (`flipY`).
+    this.renderer.copyTextureToTexture(this.strip, picture, null, new Vector2(left, picture.flipY ? whole.height - top - height : top))
+    picture.generateMipmaps = generateMipmaps
   }
 
   dispose() {

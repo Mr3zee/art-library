@@ -1647,6 +1647,7 @@ The travel case of a series (`films/`):
   The cases of a series move together.
 - A case is one instance of an own mesh, and the shader of the items has a branch for it (`travelCaseShader.ts`). `OpenFilmItem` gives the item in the hand to `OpenCan` or to `OpenCase`.
 - `OpenCase` has one spring for each part of a motion. `step` starts a spring only when the parts in its way are at rest, so the motions follow each other in both directions.
+- The shut case hides its strip, the print of its cans, and the poster. `sendPictures` sends them with `PictureParts`, one part of 1 MB in each frame of the way to the reader, or of 2 MB with two pixels for one. The front wall opens only when all of them are there. With reduced motion, the way has no frames, so the case waits for them on its board.
 - The strip is one mesh with folds (`stripGeometry.ts`) and one texture (`paintStrip.ts`). The rows run by the coordinates of the texture. The cans of the seasons are one mesh.
 - `SeriesOnTable` connects the case with the DOM: `show` says what is on the table, and `listen` says which part is at rest. `SeriesTable.tsx` has the state of the papers: the can that is out, and the card.
 - The buttons lie over the strip in the DOM. `stripPlan.ts` gives the places for them and for the painter.

@@ -26,10 +26,10 @@ function createCard() {
     },
   } as unknown as WebGLRenderer
   Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: () => undefined }) }) } })
-  return { parts: new PictureParts(renderer), sent }
+  return { parts: new PictureParts(renderer), sent, forget: (texture: Texture) => { versions.delete(texture) } }
 }
 
-const createPicture = (width: number, height: number) => ({ version: 1, generateMipmaps: true, image: { width, height }, source: { dataReady: true } }) as unknown as Texture
+const createPicture = (width: number, height: number) => ({ version: 1, generateMipmaps: true, flipY: true, image: { width, height }, source: { dataReady: true } }) as unknown as Texture
 
 void test('a large picture goes to the graphics card in parts, from its upper edge to its lower one', () => {
   const { parts, sent } = createCard()
@@ -74,4 +74,23 @@ void test('a new print in the place of a picture on its way goes completely', ()
   parts.sendNext([old])
   parts.finish([fresh])
   assert.equal(sent.length, 1 + Math.ceil(1100 / rowsOfPart(2400)))
+})
+
+void test('a picture that starts at its upper edge gets each part at its own place, and no small versions when it has none', () => {
+  const { parts, sent } = createCard()
+  const picture = Object.assign(createPicture(100, 250), { flipY: false, generateMipmaps: false })
+  while (!parts.areThere([picture])) parts.sendNext([picture], 40_000)
+  assert.deepEqual(sent.map(({ bottom, height }) => [bottom, height]), [[0, 100], [100, 100], [200, 50]])
+  assert.ok(sent.every(({ hasSmallVersions }) => !hasSmallVersions))
+  assert.equal(picture.generateMipmaps, false)
+})
+
+void test('a picture that leaves the graphics card on its way goes there again from its start', () => {
+  const { parts, sent, forget } = createCard()
+  const picture = createPicture(100, 250)
+  parts.sendNext([picture], 40_000)
+  forget(picture)
+  sent.length = 0
+  while (!parts.areThere([picture])) parts.sendNext([picture], 40_000)
+  assert.deepEqual(sent.map(({ bottom, height }) => [bottom, height]), [[150, 100], [50, 100], [0, 50]])
 })

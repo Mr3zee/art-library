@@ -51,6 +51,11 @@ export class SeasonCans {
     this.attributes = attributes
   }
 
+  /** The picture with the texts on the rims, or `null` without cans. */
+  get picture(): Texture | null {
+    return this.texture
+  }
+
   /** The width of the print in millimeters. */
   private get across(): number {
     return this.count * SEASON_CAN.thickness + Math.ceil(this.count / NUMBERS_IN_COLUMN) * NUMBER_MM
