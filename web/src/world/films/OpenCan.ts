@@ -25,7 +25,8 @@ import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
 import { LeaderGeometry } from './leaderGeometry.ts'
 import { LeaderWay, reelTurn } from './leaderPath.ts'
 import { LeaderPicture } from './leaderPicture.ts'
-import { cardOnReel, openCanPose, type OpenCanPose } from './openCanPose.ts'
+import { FilmRun } from './filmRun.ts'
+import { cardOnReel, LEADER_FROM, openCanPose, type OpenCanPose } from './openCanPose.ts'
 import { bandColors } from './paintBand.ts'
 import { createSingle, type Single } from './singleItem.ts'
 import { clearInTurn, READING_Z, TABLE_Z } from '../depths.ts'
@@ -78,6 +79,8 @@ export class OpenCan implements OpenItem {
   private print: LeaderPicture | null = null
   private readonly way = new Spring(0, 0.0004, { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 })
   private readonly cover = new Spring(0, 0.0004, { duration: (tokens['motion.open'] / 1000) * 1.7, bounce: 0 })
+  /** The leader comes when the lid and the card are out of its way, and it is on the reel again before they come back. */
+  private readonly filmRun = new FilmRun()
   /** How far the leader is out while its status changes: the old one goes back onto the reel, and the new one comes. */
   private readonly run = new Spring(1, 0.0008, { duration: tokens['motion.open'] / 1000, bounce: 0 })
   /** 1 while the papers are out. They go back into the can for the light table. */
@@ -164,8 +167,9 @@ export class OpenCan implements OpenItem {
 
   /** The parts of the can that come back or go away for the light table. @returns `true` when the can is beside its lid with all its papers */
   private stepBeside(seconds: number): boolean {
-    const { papers, gone, isBeside } = this
-    papers.aim(isBeside || gone.value > 0 ? 0 : 1)
+    const { papers, gone, isBeside, filmRun } = this
+    if (!isBeside && gone.value === 0) papers.aim(1)
+    else if (papers.target === 0 || filmRun.isNearlyHome) papers.aim(0)
     gone.aim(Number(isBeside && papers.value === 0))
     for (const spring of [papers, gone]) spring.step(seconds)
     return !isBeside && papers.value === 1 && gone.value === 0
@@ -202,6 +206,7 @@ export class OpenCan implements OpenItem {
       this.field.setAway(item.itemId)
       this.way.jump(0)
       this.cover.jump(0)
+      this.filmRun.jump(0)
       this.run.jump(1)
       this.papers.jump(1)
       this.gone.jump(0)
@@ -248,7 +253,7 @@ export class OpenCan implements OpenItem {
   }
 
   private readonly step = (seconds: number): boolean => {
-    const { item, way, cover, run, field, papers, gone } = this
+    const { item, way, cover, run, field, papers, gone, filmRun } = this
     if (!item) return false
     const isWhole = this.stepBeside(seconds)
     if (this.isOpen) {
@@ -258,7 +263,8 @@ export class OpenCan implements OpenItem {
         playSound('open', { weight: weightOf(item) })
       }
     } else if (isWhole) {
-      cover.aim(0)
+      // Before the can is completely open, the lid is too near to start before the film is home.
+      if (cover.target === 0 || filmRun.isHome || (cover.value > 0.99 && filmRun.isNearlyHome)) cover.aim(0)
       if (this.isEntering) way.aim(0)
       else if (cover.value < NEARLY) {
         way.aim(0)
@@ -271,13 +277,15 @@ export class OpenCan implements OpenItem {
     }
     way.step(seconds)
     cover.step(seconds)
+    filmRun.aim(this.isOpen && !this.isBeside && gone.value === 0 && this.cleared >= LEADER_FROM ? 1 : 0)
+    filmRun.step(seconds)
     run.step(seconds)
     if (run.target === 0 && run.value < 0.02) {
       if (this.hand.canvas) this.print?.paint(item, this.hand.canvas)
       run.aim(1)
       playSound('ribbon')
     }
-    if (this.isOpen && isWhole && cover.value > 0.992) this.setReading(true)
+    if (this.isOpen && isWhole && cover.value > 0.992 && filmRun.isOut) this.setReading(true)
     if (!this.isOpen && way.target === 0) {
       if (way.value < UP_WAY && !this.isLanding) {
         this.isLanding = true
@@ -295,7 +303,12 @@ export class OpenCan implements OpenItem {
     }
     this.place()
     this.onChange()
-    return !this.isOpen || [way, cover, run].some((each) => !each.isAtRest || each.target !== 1) || [papers, gone].some((each) => !each.isAtRest || each.value !== each.target) || isWhole === this.isBeside || (this.isBeside && gone.value !== 1)
+    return !this.isOpen || !filmRun.isAtRest || [way, cover, run].some((each) => !each.isAtRest || each.target !== 1) || [papers, gone].some((each) => !each.isAtRest || each.value !== each.target) || isWhole === this.isBeside || (this.isBeside && gone.value !== 1)
+  }
+
+  /** How far the card is on its way, also when the papers go back for the light table. As the value of `openCanPose`. */
+  private get cleared(): number {
+    return Math.min(1, Math.max(0, this.cover.value), mix(PAPERS_HOME, 1, this.papers.value))
   }
 
   /** Moves all parts to their places between the board and the reader. A new size of the window calls it too. */
@@ -308,7 +321,7 @@ export class OpenCan implements OpenItem {
     const plan = planCan(window.innerWidth, window.innerHeight)
     const open = Math.min(1, Math.max(0, this.cover.value))
     // For the light table, the papers go back into the can, and the lid stays open.
-    const [lid, pose] = [openCanPose(open), openCanPose(Math.min(open, mix(PAPERS_HOME, 1, this.papers.value)))]
+    const [lid, pose] = [openCanPose(open), openCanPose(this.cleared)]
     const gone = this.gone.value
     const way = this.way.value
     const place = field.placeOf(item.itemId)
@@ -344,7 +357,7 @@ export class OpenCan implements OpenItem {
     hand.showCan(gone < 1)
     can.updateMatrixWorld()
     this.placeCard(plan, pose, thick)
-    this.placeLeader(plan, pose)
+    this.placeLeader(plan)
     const { left, right, bottom: board, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
     const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && can.position.z - hand.reach(1, 1) < field.ledgeOf(place).z) || !this.isOpen)
     field.setPulled({
@@ -372,8 +385,8 @@ export class OpenCan implements OpenItem {
   }
 
   /** The film goes along its way, and the reel turns with it. */
-  private placeLeader(plan: CanPlan, pose: OpenCanPose) {
-    const share = pose.leader * this.run.value
+  private placeLeader(plan: CanPlan) {
+    const share = this.filmRun.share * this.run.value
     this.leader.visible = share > 0.002
     if (share <= 0) return
     const { hand: { can: { position, scale }, reel }, size: { thickness, height } } = this
