@@ -39,9 +39,9 @@ const SPEED = 8
 const DATE = Date.UTC(2026, 11, 1, 10)
 
 const MOTION = { width: 480, density: 2, heights: [270, 480], mask: 0.5 } as const
-/** One picture for each 3 frames of the product: 20 in a second. A long motion has fewer. */
+/** One picture for each 3 frames of the product: 20 in a second. A long motion has the same rate, or it looks as if the product were slow. */
 const FRAMES_IN_PICTURE = 3
-const MOST_PICTURES = 64
+const PICTURE_MS = (FRAMES_IN_PICTURE * 1000) / 60
 /** A motion that takes longer than this never ends. */
 const LONGEST_FRAMES = 60 * 17
 /** The longest time without a step in the action of a motion. It is longer than the waits of Playwright, which have better words. */
@@ -464,7 +464,6 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const seen = inWindow(all, isInWindow ? 0 : undefined)
   const wanted = frame(seen.right > seen.left && seen.bottom > seen.top ? seen : all, MOTION.width, MOTION.heights)
   const view = isInWindow ? stayInWindow(wanted) : wanted
-  const every = Math.max(FRAMES_IN_PICTURE, Math.ceil(length / MOST_PICTURES))
   const pictures: Buffer[] = []
   const masks: Bits[] = []
   const page = await startMotion(browser, server, element, motion, light)
@@ -475,11 +474,11 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
     await play(page, { ...motion, frames: length }, async () => {
       pictures.push(await crop(page, view, MOTION.density, hasPapers, null))
       masks.push(await takeMask(page, MOTION.mask))
-    }, every)
+    }, FRAMES_IN_PICTURE)
   } finally {
     await page.context().close()
   }
-  await save(desk, motion, light, pictures, { width: view.width * MOTION.density, height: view.height * MOTION.density }, every, length, shots, masks)
+  await save(desk, motion, light, pictures, { width: view.width * MOTION.density, height: view.height * MOTION.density }, length, shots, masks)
 }
 
 /** The pixels of the shutter itself, and not the ones of the room behind it: they are the same on a white and on a black page. */
@@ -534,20 +533,20 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
   let first = 0
   while (first + 2 < pictures.length && pictures[first + 1]?.equals(pictures[first] ?? Buffer.alloc(0))) first++
   const seen = pictures.slice(first)
-  await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, FRAMES_IN_PICTURE, seen.length * FRAMES_IN_PICTURE, shots, masks.slice(first))
+  await save(desk, motion, 'day', seen, { width: MOTION.width * MOTION.density, height: Math.round((MOTION.width * MOTION.density * WINDOW.height) / WINDOW.width) }, seen.length * FRAMES_IN_PICTURE, shots, masks.slice(first))
 }
 
 /** Joins the pictures of a motion to the sheet of its frames. */
-async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots, masks: readonly Bits[] = []) {
+async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, length: number, shots: Shots, masks: readonly Bits[] = []) {
   // The product can be busy for longer than the reader sees a change.
   const end = recorded.at(-1)
   const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
   if (pictures.length < 2) throw new Error(`${motion.name}: nothing changes in the picture. The action doesn't reach the element.`)
-  const { file, frames } = await drawFrames(desk, pictures.map(urlOf), size, Math.round((every * 1000) / 60), PAUSE_MS)
+  const { file, frames } = await drawFrames(desk, pictures.map(urlOf), size, PICTURE_MS, PAUSE_MS)
   const name = `${slug(motion.name)}-${light}`
   shots.files.set(`frames-${name}.webp`, file)
   const mask = saveMasks(shots, `frames-${name}.mask`, masks.slice(0, pictures.length))
-  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, ...size, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60), mask: mask && { ...mask, every: Math.round((every * 1000) / 60) } })
+  shots.motions.push({ motion: motion.name, how: motion.how, light, sheet: `frames-${name}.webp`, frames, ...size, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * FRAMES_IN_PICTURE) * 1000) / 60), mask: mask && { ...mask, every: PICTURE_MS } })
 }
 
 /** All pictures of one element. A part that fails is an error in the result, and the other parts go on. */
