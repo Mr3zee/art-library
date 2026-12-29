@@ -1,7 +1,8 @@
-import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, removeShelves, takePointerAway, word, written } from '../drives.ts'
+import { clicked, drag, failing, filled, giveAway, hovered, inTurn, labelOf, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, removeShelves, takePointerAway, word, written } from '../drives.ts'
 import { inCrate, neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
+const BOOK = 'Good Omens'
 const FLAT = { items: [], ground: 'air', turn: null, room: 'books' } as const
 const writeLine: Drive = (page) => page.locator('.page').getByRole('button', { name: 'Write a line' }).click()
 const rate: Drive = (page) => page.locator('.page').getByRole('button', { name: '8 of 10', exact: true }).click()
@@ -115,9 +116,10 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-crate-strip', isWide: true, name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
-    states: [{ name: 'About one book', go: pressedInCrate }, { name: 'Above the open floor', go: pressed('crate-ring') }],
+    states: [{ name: 'About one book', go: pressedInCrate }, { name: 'Above the open floor', go: pressed('crate-ring') }, { name: 'About a change that failed', go: inTurn(failing, giveAway(BOOK)) }],
     motions: [
       { name: 'Comes', how: 'Press a book in the crate.', parts: STRIP, items: inCrate(4), play: pressedInCrate },
+      { name: 'Says that a change failed', how: 'Drop a book into the crate. The library can\'t save it.', parts: STRIP, items: titled(BOOK), before: failing, play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } },
       { name: 'Goes back', how: 'Press the wall.', parts: STRIP, items: inCrate(4), before: pressedInCrate, play: pressedBeside },
       { name: 'The floor shuts', how: 'Press "Close the floor".', parts: STRIP, items: inCrate(4), before: pressed('crate-ring'), play: word('Close the floor', '.crate-strip') },
       { name: 'Comes from behind cans and a case', how: 'Press a can in the crate.', url: '/?room=films&crate=4', parts: STRIP, items: inCrate(3), play: pressedInCrate },

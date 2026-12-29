@@ -287,7 +287,7 @@ test('the crate looks as on the server after a change on another device', async 
   })
 })
 
-test('a fall that the server doesn’t save: the books stay, and the note says it', async ({ page }) => {
+test('a fall that the server doesn’t save: the books stay, and the strip says it', async ({ page }) => {
   await openCrate(page, 3)
   const before = await idsOf(page)
   await press(page, 'crate-ring')
@@ -297,12 +297,12 @@ test('a fall that the server doesn’t save: the books stay, and the note says i
   expect(await idsOf(page)).toEqual(before)
   expect(await page.evaluate(() => window.room.crate)).toMatchObject({ isShut: true, ring: 0 })
   await expect(announced(page)).toContainText('3 books are still in the crate.')
-  await press(page, 'note')
-  await rest(page)
   await expect(page.locator('[data-object="note"]')).toHaveCount(0)
+  await strip(page).getByRole('button', { name: 'Put away' }).click()
+  await expect(strip(page)).toHaveCount(0)
 })
 
-test('the shelves refuse nothing that the crate has space for: a failed removal brings the book back', async ({ page }) => {
+test('a failed removal brings the book back, and the strip at the crate says it', async ({ page }) => {
   await open(page, 0)
   const book = await someBook(page)
   const row = await rowOf(page, book.itemId)
@@ -310,7 +310,12 @@ test('the shelves refuse nothing that the crate has space for: a failed removal 
   await expectSolid(page, 'the book comes back', () => giveByHand(page, book))
   expect(await rowOf(page, book.itemId)).toEqual(row)
   expect(await idsOf(page)).toEqual([])
-  await expect(page.locator('[data-object="note"]')).toHaveCount(1)
+  // The reader looks at the crate then, and not at the wall over the bookcase.
+  const [paper, crate] = [await strip(page).boundingBox(), await page.locator('[data-object="crate-ring"]').boundingBox()]
+  if (!paper || !crate) throw new Error('There is no strip or no crate.')
+  expect(paper.y + paper.height).toBeLessThan(crate.y)
+  expect(Math.abs(paper.x + paper.width / 2 - crate.x - crate.width / 2)).toBeLessThan(paper.width)
+  await expect(page.locator('[data-object="note"]')).toHaveCount(0)
 })
 
 test('a book goes into the last free space of a crate, and it touches no other one', async ({ page }) => {

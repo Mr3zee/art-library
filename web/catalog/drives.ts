@@ -111,6 +111,16 @@ export const giveAway = (...titles: string[]): Drive => inTurn(...titles.map((ti
   await page.mouse.up()
 }))
 
+/** Carries an item to the place of another one. */
+export const carriedTo = (title: string, other: string): Drive => async (page) => {
+  const [from, to] = [await pointOf(page, title), await pointOf(page, other)]
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 10 })
+  await rest(page)
+  await page.mouse.up()
+}
+
 export const openBook = (title: string): Drive => (page) => takeBook(page, title)
 
 /** Presses an item that the reader sees. */

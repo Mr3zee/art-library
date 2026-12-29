@@ -28,7 +28,7 @@ interface CrateStripProps {
   onStill: () => void
 }
 
-/** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device. */
+/** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device or one that failed. */
 type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } | { kind: 'floor'; count: number; things: string } | { kind: 'news'; text: string }
 
 const UNIT = tokens['size.slip-grain']

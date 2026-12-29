@@ -189,7 +189,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     }
     const raise = (itemId: string | null) => { act(() => { crateModel.closeFloor(); raisedId = itemId }) }
     return {
-      words: description.crateWords, nameThings: (itemIds) => thingsOf(description.crateWords, itemIds, books), books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
+      words: description.crateWords, nameThings: (itemIds) => thingsOf(description.crateWords, itemIds, books), books, isFull, raisedId, gap, news: null, raise, letFall: none,
       read: (itemId) => { act(() => { raise(null); openBook(itemId) }) },
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },

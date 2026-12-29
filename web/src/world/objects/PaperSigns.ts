@@ -215,8 +215,7 @@ export const note = defineObject({
   },
 })
 
-/** What went wrong with the shelves or the crate, or `null`. The sign of the cart says the messages of the cart. */
-function newsOf({ view: { notice }, model, crate }: RoomState): { text: string; takeAway: () => void } | null {
-  if (notice && !notice.isFromCart) return { text: say(notice.message), takeAway: () => { model.dismissNotice() } }
-  return crate.problem
+/** What went wrong with the shelves, or `null`. The sign of the cart says the messages of the cart, and the strip of the crate the ones of the crate. */
+function newsOf({ view: { notice }, model }: RoomState): { text: string; takeAway: () => void } | null {
+  return notice && !notice.isFromCart ? { text: say(notice.message), takeAway: () => { model.dismissNotice() } } : null
 }

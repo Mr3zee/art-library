@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test'
-import { chooseShelf, drag, failing, filled, fromElsewhere, giveAway, glide, hangWaySign, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, stopsOnLift, takeWaySign, turned, turnedTimes, type Point, wheeled, word } from '../drives.ts'
+import { carriedTo, chooseShelf, drag, failing, filled, fromElsewhere, glide, hangWaySign, hovered, hoveredItem, inTurn, labelOf as label, objectOf, openBook, openLabel, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, removeShelves, rest, stopsOnLift, takeWaySign, turned, turnedTimes, type Point, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick, type ShownItem } from '../pick.ts'
 import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, Step, WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
+/** Another book of the bookcase, for a new place. */
+const BESIDE = 'Dune'
 /** All books of the first board with many books. The reader sees the board below it too. */
 const FULL_BOARD: Pick = (items) => {
   const full = items.map(({ board }) => items.filter((each) => each.board === board)).find((row) => row.length > 10)
@@ -284,7 +286,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-note', name: 'Note on a pin in the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/PaperSigns.ts', 'world/papers/noticeText.ts'], url: '/', parts: ['objects.note'], ground: 'wall',
-    states: [{ name: 'With a problem', near: [0.4, 0.3], go: problemNote }], motions: [{ name: 'Comes', how: 'Drop a book into the crate. The library can\'t save it.', parts: ['objects.note', 'objects.crate'], items: titled(BOOK), before: failing, play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } }],
+    states: [{ name: 'With a problem', near: [0.4, 0.3], go: problemNote }], motions: [{ name: 'Comes', how: 'Give a book another place. The library can\'t save it.', items: titled(BOOK), before: failing, play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, BESIDE), 50) } }],
   },
   {
     ...NO_WORDS, id: 'books-spare-label', name: 'Spare label holders on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: '/', parts: ['objects.spareLabel'], ground: 'wall',
@@ -403,8 +405,8 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
 ]
 
-/** A book falls into the crate, and the server refuses it. */
+/** A book gets another place, and the server refuses it. */
 async function problemNote(page: Parameters<typeof failing>[0]) {
   await failing(page)
-  await giveAway(BOOK)(page)
+  await carriedTo(BOOK, BESIDE)(page)
 }

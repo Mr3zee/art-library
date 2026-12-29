@@ -24,10 +24,8 @@ export interface CrateControls {
   /** The book that stands higher and shows its strip. */
   raisedId: string | null
   gap: CrateGap | null
-  /** Another device changed the crate, and the reader didn't put the strip away that says it. */
+  /** Another device changed the crate, or the server didn't save the last change. The reader didn't put the strip away that says it. */
   news: string | null
-  /** The server didn't save the last change, or `null`. The note over the bookcase says it. */
-  problem: { text: string; takeAway: () => void } | null
   /** The book stands higher and shows its strip. */
   raise: (itemId: string) => void
   /** Closes the floor, lets the raised book down, or puts the news away. @returns `false` when there was nothing to close */
@@ -108,7 +106,7 @@ export function useCrate({ words, engine, view, model, isElsewhere, announce, fo
     wasFinal.current = isFinal
   }, [kind, text, isFinal, latest])
 
-  const news = kind === 'CHANGED_ELSEWHERE' && !isElsewhere ? (text ?? null) : null
+  const news = (kind === 'CHANGED_ELSEWHERE' || kind === 'NOT_SAVED') && !isElsewhere ? (text ?? null) : null
   const openFloor = (itemIds: readonly string[], open: () => void) => {
     open()
     announce(t('crate.will-fall.spoken', { count: itemIds.length, things: nameThings(itemIds) }))
@@ -123,7 +121,6 @@ export function useCrate({ words, engine, view, model, isElsewhere, announce, fo
     raisedId,
     gap,
     news,
-    problem: kind === 'NOT_SAVED' && text !== undefined ? { text, takeAway: () => { model.dismissNotice() } } : null,
     raise: (itemId) => {
       if (isFinal) return
       model.closeFloor()

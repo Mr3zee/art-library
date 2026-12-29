@@ -1,4 +1,4 @@
-import { clicked, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, wheeled, word } from '../drives.ts'
+import { carriedTo, clicked, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
 import type { Drive, Motion, WorldElement } from '../types.ts'
 
@@ -185,7 +185,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-note', name: 'Note on a pin in the wall of the films', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/PaperSigns.ts'], url: ROOM, parts: ['objects.note'], ground: 'wall',
     states: [{ name: 'With a problem', near: [0.4, 0.3], go: async (page) => {
       await failing(page)
-      await giveAway(FILM)(page)
+      await carriedTo(FILM, 'Goodnight, Velvet Tractor')(page)
     } }], motions: [],
   },
   {
