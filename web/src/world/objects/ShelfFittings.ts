@@ -432,6 +432,11 @@ export class ShelfLabels implements Body {
     this.motor.start(this.step)
   }
 
+  /** The places of the labels that are at their boards or go there, in the scrolled boards. */
+  get places(): { x: number; y: number }[] {
+    return [...this.labels.values()].filter((label) => !label.isLeaving && !label.origin && label.shelfId !== this.dragged).map(({ x, y }) => ({ x: x.target, y: y.target }))
+  }
+
   /**
    * The place of the label of a shelf in the scrolled boards.
    *

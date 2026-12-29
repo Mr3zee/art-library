@@ -35,7 +35,7 @@ export const BANDS = [0.1, 0.2, 0.8, 0.9] as const
 export const FAN_MM = 0.4
 
 /** The forms of the silk ribbon, as the second number of the attribute `part`. The other cloths have 1 there. */
-export const SILK = { head: 2, open: 3 } as const
+export const SILK = { foot: 2, open: 3, card: 4 } as const
 
 /** The second number of the attribute `part` for the case of a book: its distances through the thickness get smaller for a thin book. */
 export const CASE = -1
@@ -85,7 +85,7 @@ export function createBox(part: number): BufferGeometry {
   return toGeometry(anchors, offsets, normals, parts, indices)
 }
 
-/** The free end of the ribbon in the open book: a flat strip that hangs from the fold. */
+/** The leader of a film: a flat strip that hangs down. */
 export function createTail(): BufferGeometry {
   const anchors: number[] = []
   const offsets: number[] = []

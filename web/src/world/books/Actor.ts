@@ -4,8 +4,11 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { Spring } from '../springs.ts'
 import type { ItemKind, ItemSize, Position, PositionOfKind } from './itemKind.ts'
 import type { DrawnPart } from './ItemInstances.ts'
+import type { RibbonGround } from './bookForm.ts'
+import { chance } from './bookStyle.ts'
 import { createPose, mixPose, smooth, type Pose } from './pose.ts'
 import { belowOf, frontOf, poseAt, positionOf, rulesOf, spaceOf, standing, type Unit } from './positions.ts'
+import { RibbonSwing } from './RibbonSwing.ts'
 import type { RowBook } from './rowSpace.ts'
 import type { Ledge } from '../objects/wheelPlan.ts'
 import { BEFORE_CRATE_MM, FRONT_MM, IN_SECONDS, moveOnTrack, type Shuffle, type Track } from './shuffle.ts'
@@ -207,9 +210,9 @@ export class Actor {
   picture: string | null = null
   /** How much of the text on the spine is visible. */
   readonly text: Spring
-  /** The swing of the cloth that shows the status. */
-  readonly cloth: Spring
-  /** How far the book below it in its stack stands out to the reader, for the ribbon that hangs over it. */
+  /** The swing of the ribbon that shows the status. */
+  readonly cloth: RibbonSwing
+  /** The ribbon of a lying book: how far the book below it in its stack stands out to the reader. Of another one: how far the ribbon is pulled in. */
   readonly overhang: Spring
   /** The way from its foot down to its board. */
   aboveBoard = 0
@@ -273,8 +276,6 @@ export class Actor {
   private flight: Flight | null = null
   private ride: Ride | null = null
   private before = { x: 0, lean: 0 }
-  private lastX = 0
-  private swing = 0
   private readonly goal = createPose()
   private readonly stop = createPose()
   private crateTop = 0
@@ -317,7 +318,7 @@ export class Actor {
     this.standX = new Spring(0, 0.05, tokens['motion.shelf'])
     this.standY = new Spring(0, 0.05, tokens['motion.shelf'])
     this.text = new Spring(0, 0.01, FADE)
-    this.cloth = new Spring(0, 0.015, tokens['motion.ribbon'])
+    this.cloth = new RibbonSwing(tokens['motion.ribbon'], [chance(place.book, 21), chance(place.book, 22)])
     this.overhang = new Spring(0, 0.05, tokens['motion.settle'])
     this.level = new Spring(0, 0.05, tokens['motion.shelf'])
     this.settle()
@@ -445,7 +446,7 @@ export class Actor {
     this.before = { x: this.x.value, lean: this.lean.value }
     this.readShelf()
     this.aboveBoard = belowOf(this.place)
-    this.lastX = this.pose.x
+    this.cloth.jumpTo(this.pose.x)
   }
 
   /** The board of the book has another place. */
@@ -1338,28 +1339,31 @@ export class Actor {
     mixPose(pose, from, stop, soft)
   }
 
+  /** The board or the deck below the book, for its ribbon. */
+  get ribbonGround(): RibbonGround {
+    const isComingToDeck = this.isGoingToDeck && this.flight?.legs[0]?.name === 'stand'
+    if (this.mode === 'deck') return { above: this.standY.value, front: this.deckFront ?? 0 }
+    if (isComingToDeck || this.deckFront !== null) return { above: this.pose.y - this.deck.y, front: isComingToDeck ? this.deckFrontAtEnd : (this.deckFront ?? 0) }
+    return { above: this.aboveBoard, front: this.ledge.z }
+  }
+
+  /** The book has something below its foot that isn't a board, so its ribbon stays between the pages. */
+  get keepsRibbonIn(): boolean {
+    return this.isAtCrate || this.isOnLift
+  }
+
   get hasCloth(): boolean {
     return this.drawn.some(({ rules }) => rules.isCloth)
   }
 
-  /** The cloth is a small pendulum on the head of the item. */
   private stepCloth(seconds: number): boolean {
     if (!this.hasCloth) return false
-    const x = this.pose.x - this.pose.lean * this.size.height
-    const speed = seconds > 0 ? (x - this.lastX) / Math.max(seconds, 1 / 240) : 0
-    this.lastX = x
-    const change = speed - this.swing
-    this.swing = speed
-    if (Math.abs(change) > 0.5) this.cloth.push(-change * RIBBON_PUSH)
-    this.cloth.value = Math.max(-MAX_SWING, Math.min(MAX_SWING, this.cloth.value))
     const isShifting = this.overhang.step(seconds)
-    return this.cloth.step(seconds) || isShifting
+    return this.cloth.step(this.pose.x, seconds) || isShifting
   }
 }
 
 /** An item has the width of its place before it goes there. */
 const FOLDED_BEFORE: ReadonlySet<LegName> = new Set(['in', 'back'])
-const RIBBON_PUSH = 0.012
-const MAX_SWING = 0.7
 /** No ribbon is as long as this. */
 const MOST_ABOVE_MM = 400

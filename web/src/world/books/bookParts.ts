@@ -3,8 +3,8 @@ import { Color, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { bindingOf, boardsBehind, chance, clothColor, ribbonColor, ribbonLength, wearOf } from './bookStyle.ts'
-import { AROUND_HEAD, aroundHead, FRONT_MARKS } from './bookForm.ts'
-import { createBlock, createCase, createHeadRibbon, TRIANGLES } from './bookGeometry.ts'
+import { AROUND_FOOT, aroundFoot, FRONT_MARKS } from './bookForm.ts'
+import { createBlock, createCase, createFootRibbon, TRIANGLES } from './bookGeometry.ts'
 import { boardOf, CURVE, OVERHANG_MM, type Binding } from './caseGeometry.ts'
 import type { PartOfKind } from './itemKind.ts'
 import { FRONT_STICKER_MM, frontSticker, type FrontMarks } from './frontMarks.ts'
@@ -14,7 +14,7 @@ const variationOf = ({ variation }: BookView) => variation / 10_000
 
 export const ribbonWidth = (book: BookView): number => Math.min(tokens['size.ribbon'], book.thicknessMm * 0.5)
 
-/** The place of the ribbon on the head of the spine. */
+/** The place of the ribbon at the foot of the spine. */
 export const ribbonPlace = (book: BookView): number => (book.thicknessMm - ribbonWidth(book)) * (0.5 + (chance(book, 8) - 0.5) * 0.3)
 
 /** The space below the ribbon of a lying book, for `bookSize.z` of the ribbon: it is less than 1, because the shader and the check of the picture know a ribbon by it. */
@@ -23,18 +23,15 @@ const roomBelow = (book: BookView): number => Math.min(0.99, Math.max(0.01, ribb
 /** The ribbon goes over the raised bands of a leather spine. */
 export const ribbonOut = (book: BookView): number => (bindingOf(book) === 'LEATHER' ? 1.1 : 0)
 
-/** The instance of the ribbon on the spine. */
-export const headRibbon = (book: BookView) => ({ size: [ribbonWidth(book), ribbonLength(book), roomBelow(book)] as const, threads: variationOf(book) })
+/** The instance of the ribbon of a shut book. */
+export const footRibbon = (book: BookView) => ({ size: [ribbonWidth(book), ribbonLength(book), roomBelow(book)] as const, threads: variationOf(book) })
 
-/** The marks of the user on the case, for their shadows, see `createCoverMaterial`. The ribbon is on the spine. */
-export const marksOnCase = (book: BookView): readonly [number, number] => [(book.ribbon ? ribbonPlace(book) : 0) + (book.shelfRating ? 100 : 0), book.ribbon ? ribbonLength(book) : 0]
+/** The sticker on the case, for its shadow, see `createCoverMaterial`. */
+export const marksOnCase = (book: BookView): readonly [number, number] => [book.shelfRating ? 100 : 0, 0]
 
-/** The same marks while the ribbon goes around the head. The second number has the length in its last 256 millimeters, and the turn above them. */
-export const turnedMarks = ([place, length]: readonly [number, number], turned: number): readonly [number, number] => [place, length > 0 ? length + 256 * Math.round(turned * 1000) : 0]
-
-/** The place of the ribbon of a book, see `aroundHead`. */
+/** The place of the ribbon of a book, see `aroundFoot`. */
 export const ribbonAround = (book: BookView, turned: number) =>
-  aroundHead({ thickness: book.thicknessMm, wide: ribbonWidth(book), place: ribbonPlace(book), out: ribbonOut(book), back: boardsBehind(book) }, turned)
+  aroundFoot({ thickness: book.thicknessMm, wide: ribbonWidth(book), place: ribbonPlace(book), out: ribbonOut(book), back: boardsBehind(book) }, turned)
 
 const caseOf = (binding: Binding, triangles: number, materialOf: (materials: Materials) => Material): PartOfKind => ({
   name: `case ${binding}`,
@@ -42,7 +39,6 @@ const caseOf = (binding: Binding, triangles: number, materialOf: (materials: Mat
   triangles,
   materialOf,
   hasPictures: true,
-  sharesAt: ({ shares = [0, 0] }, turned) => turnedMarks(shares, turned),
   of: (book, { thickness, height, depth }) => bindingOf(book) !== binding ? null : {
     size: [thickness, height, depth],
     offset: [0, 0, 0],
@@ -56,9 +52,9 @@ const { fromEdge: FROM_EDGE_MM } = FRONT_MARKS
 
 /** The marks on the front of a book that shows it. */
 export const frontMarks: FrontMarks = {
-  cloth: (book, { thickness, height }) => {
-    const edge = -boardsBehind(book) - AROUND_HEAD.onFront
-    return [[thickness, height - ribbonLength(book), edge - ribbonWidth(book)], [thickness + 0.7, height + 0.6, edge]]
+  cloth: (book, { thickness }) => {
+    const edge = -boardsBehind(book) - AROUND_FOOT.onFront
+    return [[thickness, -ribbonLength(book), edge - ribbonWidth(book)], [thickness + ribbonLength(book), 0, edge]]
   },
   sticker: (_, { depth }) => ({ y: FRONT_MARKS.foot, across: depth - FROM_EDGE_MM - FRONT_STICKER_MM }),
   printed: stickerOf,
@@ -87,16 +83,15 @@ export const bookParts: readonly PartOfKind[] = [
   },
   {
     name: 'ribbon',
-    createGeometry: createHeadRibbon,
-    triangles: TRIANGLES.headRibbon,
+    createGeometry: createFootRibbon,
+    triangles: TRIANGLES.footRibbon,
     materialOf: ({ ribbon }) => ribbon,
     isCloth: true,
-    isShadowDrawn: true,
     around: ribbonAround,
-    of: (book, { height }) => {
+    of: (book) => {
       const color = ribbonColor(book, new Color())
-      const { size, threads } = headRibbon(book)
-      return color && { size, offset: [ribbonPlace(book), height, ribbonOut(book)], color, traits: [threads, 0, 0] }
+      const { size, threads } = footRibbon(book)
+      return color && { size, offset: [ribbonPlace(book), 0, ribbonOut(book)], color, traits: [threads, 0, 0] }
     },
   },
   frontSticker(frontMarks),

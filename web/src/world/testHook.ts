@@ -310,12 +310,15 @@ function createProbe(engine: Engine) {
       const { renderer, pulled, materials } = engine
       const scene = engine.stage
       const ribbons = pulled.group.children.filter((each): each is InstancedMesh => each instanceof InstancedMesh && each.material === materials.ribbon && each.visible)
-      // The first ribbon hangs over the head of the spine, and the last one lies on the page.
+      // The first ribbon hangs from the foot of the shut book, and the last one lies on the page.
       const ribbon = ribbons.at(-1)
       if (!(scene instanceof Scene) || !ribbon) return null
       const size = ribbon.geometry.getAttribute('bookSize')
+      const traits = ribbon.geometry.getAttribute('traits')
+      const page = size.getZ(0)
+      const slant = 0.3 * (((traits.getX(0) * 17.3) % 1) - 0.5)
       const places = Array.from({ length: RIBBON_STEPS }, (_, step) => (step + 0.5) / RIBBON_STEPS).map((share) => {
-        point.set(size.getX(0) / 2, -share * size.getY(0), 0).applyMatrix4(ribbon.matrixWorld)
+        point.set(size.getX(0) / 2 + Math.max(0, share - page) * size.getY(0) * slant, -share * size.getY(0), 0).applyMatrix4(ribbon.matrixWorld)
         return { share, ...toScreen(point.x, point.y, point.z) }
       })
       const context = renderer.getContext()

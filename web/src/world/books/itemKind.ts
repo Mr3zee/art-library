@@ -59,23 +59,16 @@ export interface PartOfKind {
   readonly materialOf: (materials: Materials) => Material
   /** The part has the text and the front cover. Each item has exactly one part with pictures. */
   readonly hasPictures?: true
-  /** The part is a cloth that hangs down and swings with the item. */
+  /** The part is a cloth that hangs out at the foot of the item, lies on the board, and swings with the item. */
   readonly isCloth?: true
   /** The part is there only while the item shows its front, and it unfolds while the item turns. */
   readonly shownOn?: 'front'
   /** The part is there only while the item shows its front or turns, always with its full size. Nobody sees it on the other items. */
   readonly isOnlyWithFront?: true
-  /**
-   * The cover draws the soft shadow of this part, so the part casts none. A thin thing that lies almost on the cover has only spots in the picture of
-   * the shadows, where it is a little away from the cover.
-   */
-  readonly isShadowDrawn?: true
   /** The part has plain forms for its shadow. Both numbers are corners of its triangles, see `castFrom`. */
   readonly shadow?: { readonly cast: number; readonly seen: number }
-  /** The part goes around the head of the item while the item turns its front to the reader. @param turned how far it is turned, from 0 to 1 */
+  /** The part goes around the corner of the item while the item turns its front to the reader. @param turned how far it is turned, from 0 to 1 */
   readonly around?: (item: BookView, turned: number) => { x: number; z: number; angle: number; deep: number }
-  /** The last two numbers of the attribute `shares` when they change with the turn. */
-  readonly sharesAt?: (look: PartOfItem, turned: number) => readonly [number, number]
   /** The item stands on this part while it shows its front. */
   readonly isStand?: true
   /** The part shows this place of the print on the edge, in millimeters from its left upper corner. */

@@ -2,7 +2,7 @@ import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, Instanced
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { tokens } from '../../design/design.ts'
 import { setItemReach } from '../books/ItemInstances.ts'
-import { createTail } from '../books/caseGeometry.ts'
+import { createCardRibbon } from '../books/bookGeometry.ts'
 import { smooth } from '../books/pose.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -61,7 +61,7 @@ export class CardRibbons {
 
   constructor(materials: Materials, motor: Motor) {
     this.motor = motor
-    const strip = createTail()
+    const strip = createCardRibbon()
     strip.setAttribute('bookSize', this.sizes)
     strip.setAttribute('traits', this.traits)
     this.strips = this.mesh(strip, materials.ribbon)
@@ -137,7 +137,7 @@ export class CardRibbons {
       this.strips.setColorAt(count, new Color(color))
       this.sizes.setXYZ(count, wide, length, 1)
       // No two strips lie equally flat.
-      this.traits.setXYZW(count, 2.4, (((count * 7) % 5) - 2) * 0.012, 0.05, FREE)
+      this.traits.setXYZW(count, (count * 0.618) % 1, (((count * 7) % 5) - 2) * 0.012, 0, FREE)
       count++
     }
     const lay = (strip: Strip, base: Matrix4) => {

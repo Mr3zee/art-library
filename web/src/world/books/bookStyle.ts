@@ -47,7 +47,10 @@ export function ribbonColor(book: BookView, target: Color): Color | null {
   return target.set(ribbon.color ?? (tokens[name as `color.ribbon.${BuiltInStatus}`]))
 }
 
-/** The length of the ribbon in front of the spine. An unread book shows only a short end. */
+/** The length of the ribbon that hangs out at the foot of a shut book. No two ribbons are cut at the same place. An unread book shows only a short end. */
 export function ribbonLength(book: BookView): number {
-  return book.ribbon?.status === 'NOT_STARTED' ? tokens['size.ribbon-drop'] * 0.22 : tokens['size.ribbon-drop']
+  return wholeRibbon(book) * (book.ribbon?.status === 'NOT_STARTED' ? 0.36 : 1)
 }
+
+/** The length of the end of the ribbon in the open book. */
+export const wholeRibbon = (book: BookView): number => tokens['size.ribbon-drop'] * (0.84 + 0.16 * chance(book, 9))

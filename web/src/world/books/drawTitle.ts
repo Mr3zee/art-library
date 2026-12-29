@@ -23,8 +23,8 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   context.scale(pixelWidth / width, pixelHeight / height)
   context.strokeStyle = ink
   context.fillStyle = ink
-  // The frame is in the middle of the board that the reader sees, beside the round spine and the ribbon.
-  const aside = printStart(boardsBehind(book), tokens['size.ribbon']) - 8
+  // The frame is in the middle of the board that the reader sees, beside the round spine and the joint.
+  const aside = printStart(boardsBehind(book)) - 8
   for (const [inset, line] of [[8, 0.9], [10.4, 0.35]] as const) {
     context.lineWidth = line
     context.strokeRect(inset + aside, inset, width - 2 * inset - aside, height - 2 * inset)

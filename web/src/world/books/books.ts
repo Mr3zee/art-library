@@ -36,11 +36,11 @@ export const books: ItemKind = {
   boxesOf: wholeBox,
   marksOf: (book, size, position) => {
     if (position === 'face-out') return frontMarksOf(book, size, frontMarks)
-    const { thickness, height } = size
+    const { thickness } = size
     const place = ribbonPlace(book)
     const sticker = book.shelfRating ? stickerOf(book) : null
     return {
-      status: book.ribbon ? [[place, height - ribbonLength(book), 0], [place + ribbonWidth(book), height, 2]] : null,
+      status: book.ribbon ? [[place, -ribbonLength(book), 0], [place + ribbonWidth(book), 0, ribbonLength(book)]] : null,
       rating: sticker && [[(thickness - sticker.width) / 2, sticker.bottom, 0], [(thickness + sticker.width) / 2, sticker.bottom + sticker.height, 0]],
     }
   },

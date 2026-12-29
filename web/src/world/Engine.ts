@@ -551,6 +551,10 @@ export class Engine {
       isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
     })
     for (const body of this.standing.bodies) body.onMove = this.changeShadows
+    labels.onMove = () => {
+      this.changeShadows()
+      this.field.followLabels(labels.places)
+    }
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
     }

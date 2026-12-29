@@ -9,6 +9,8 @@ import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
 import { Actor, AWAY_MM, firstLane, LANE_MM, type Area, type LiftSpace, type Gate, type Place, type Region, type RunningShuffle } from './Actor.ts'
 import { ItemInstances } from './ItemInstances.ts'
+import { PULLED_IN_MM } from './bookForm.ts'
+import { ribbonLength } from './bookStyle.ts'
 import { AREAS, Boards, isSamePlace, type Counter } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemKind, ItemSize } from './itemKind.ts'
@@ -162,6 +164,8 @@ export class ItemField {
   areDoorsStill: () => boolean = () => true
   /** No label is between two boards, where the books come out and go in. */
   areLabelsStill: () => boolean = () => true
+  /** The places of the shelf labels in the scrolled boards. */
+  private labels: readonly { x: number; y: number }[] = []
   /** A label from the hand waits in front of the shelves. It goes to its board before a group of books starts. */
   isLabelBefore: () => boolean = () => false
   /** The duster is on its hook, or in front of books that go up to this depth. */
@@ -1942,9 +1946,19 @@ export class ItemField {
     return away !== undefined && isSameStack(away, actor) && belowOf(away.place) < own ? own - away.size.thickness : own
   }
 
-  /** How far the item below this one in its stack stands out to the reader, with its own ribbon, or 0 on a board. */
+  /**
+   * What the ribbon of an item needs, see `Actor.overhang`. For a lying one: how far the item below it stands out to the reader, with its own ribbon, or 0
+   * on a board. For the others: how far the ribbon is pulled in, so that it doesn't cover the words of a shelf label.
+   */
   private overhangOf(actor: Actor): number {
-    if (!actor.place.book.ribbon || actor.position !== 'lying') return 0
+    const { place: { book, area }, position, rest } = actor
+    if (!book.ribbon) return 0
+    if (actor.keepsRibbonIn) return PULLED_IN_MM
+    if (position !== 'lying') {
+      const top = this.racks.bookcase.opening.top + this.boards.positionOf('bookcase')
+      const isOverLabel = area === 'bookcase' && this.labels.some(({ x, y }) => Math.abs(y - (this.floorOf(actor.place) - top)) < tokens['size.plank'] && actor.place.x + actor.size.thickness > x - LABEL_HALF_MM && actor.place.x < x + LABEL_HALF_MM)
+      return isOverLabel ? Math.max(0, ribbonLength(book) + rest - OVER_LABEL_MM) : 0
+    }
     const own = belowOf(actor.place)
     const under = [...this.actors.values()].filter((other) => other.mode === 'shelf' && !other.isAway && isSameStack(other, actor) && belowOf(other.place) < own)
     const next = under.sort((one, other) => belowOf(other.place) - belowOf(one.place))[0]
@@ -1956,10 +1970,17 @@ export class ItemField {
     for (const actor of this.actors.values()) if (!this.moving.has(actor)) actor.overhang.jump(this.overhangOf(actor))
   }
 
+  /** The shelf labels have other places. The ribbons above them go in, and the others come out again. */
+  followLabels(labels: readonly { x: number; y: number }[]) {
+    const { labels: before } = this
+    if (labels.length === before.length && labels.every(({ x, y }, index) => x === before[index]?.x && y === before[index].y)) return
+    this.labels = labels
+    for (const actor of this.actors.values()) if (actor.mode === 'shelf' && Math.abs(actor.overhang.target - this.overhangOf(actor)) > 0.01) this.wake(actor)
+  }
+
   /** What the ribbon of an item hangs over, for the item in front of the reader. */
-  ribbonRest(itemId: string): { ledge: number; aboveBoard: number } {
-    const actor = this.actors.get(itemId)
-    return { ledge: actor?.overhang.value ?? 0, aboveBoard: actor?.aboveBoard ?? 0 }
+  ribbonRest(itemId: string): number {
+    return this.actors.get(itemId)?.overhang.value ?? 0
   }
 
   /**
@@ -2603,6 +2624,10 @@ function isMeeting(first: Region, second: Region): boolean {
 
 /** How far the ribbon of a lying book comes from its spine. A ribbon from above hangs in front of it. */
 const RIBBON_OUT_MM = 6
+/** A half of the width of a shelf label. */
+const LABEL_HALF_MM = tokens['size.label-width'] / 2 + 9
+/** Over a label, a ribbon ends so far in front of the resting place of its book: on the frame of the label, above its words. */
+const OVER_LABEL_MM = 8.5
 const isSameStack = (first: Actor | null, second: Actor) => first?.place.stack !== undefined && first.place.stack.id === second.place.stack?.id
 
 /** The items of a stack have one place in their row, so their heights tell their order. It is much less than the distance of two items. */

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { aroundHead, gutterAt, printStart } from './bookForm.ts'
-import { createBlock, createCase, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, TRIANGLES } from './bookGeometry.ts'
+import { aroundFoot, gutterAt, printStart, ribbonTraits } from './bookForm.ts'
+import { createBlock, createCase, createFootRibbon, createOpenBlock, createOpenRibbon, createPages, TRIANGLES } from './bookGeometry.ts'
 import { BOARD_MM, boardOf, OVERHANG_MM, PART, SHOULDER_MM } from './caseGeometry.ts'
 import { createSheet } from './sheetGeometry.ts'
 
@@ -54,7 +54,7 @@ void test('the faces of a book look to the outside', () => {
   }
   for (const pages of [createPages(), createBlock(), createOpenBlock(130)]) assert.equal(wrongShare(pages, pointsOf(pages)), 0)
   // The shader bends the free part, so here only its first form counts.
-  for (const [name, ribbon] of Object.entries({ head: createHeadRibbon(), open: createOpenRibbon() })) {
+  for (const [name, ribbon] of Object.entries({ foot: createFootRibbon(), open: createOpenRibbon(5, 9, 20), thin: createOpenRibbon(5, 5, 3) })) {
     assert.equal(wrongShare(ribbon, pointsOf(ribbon)), 0, name)
   }
 })
@@ -62,7 +62,7 @@ void test('the faces of a book look to the outside', () => {
 void test('the numbers of triangles are the ones of the parts of a book', () => {
   const geometries = {
     CLOTH: createCase('CLOTH', 'whole'), PAPER: createCase('PAPER', 'whole'), LEATHER: createCase('LEATHER', 'whole'),
-    block: createBlock(), headRibbon: createHeadRibbon(),
+    block: createBlock(), footRibbon: createFootRibbon(),
   }
   const counts = Object.fromEntries(Object.entries(geometries).map(([name, geometry]) => [name, (geometry.getIndex()?.count ?? 0) / 3]))
   assert.deepEqual(counts, TRIANGLES)
@@ -143,18 +143,43 @@ function pathOf(ribbon: BufferGeometry) {
   return Array.from({ length: offset.count / 2 }, (_, index) => ({ up: offset.getY(index * 2), out: offset.getZ(index * 2), free: part.getZ(index * 2) }))
 }
 
-void test('a ribbon comes out of the pages and goes around the edge without a corner', () => {
-  const path = pathOf(createHeadRibbon())
+void test('the ribbon of a shut book comes out at the foot, under the end of the spine, and nothing of it is at the head', () => {
+  const path = pathOf(createFootRibbon())
   const [first] = path
-  assert.ok(first.up < -4 && first.out < -3, 'it starts between the pages')
-  assert.ok(Math.max(...path.map(({ up }) => up)) < 1, 'it lies on the edge')
+  assert.ok(first && first.up > 4 && first.out < -8, 'it starts between the pages')
   const around = path.filter(({ free }) => free === 0)
-  const ways = around.slice(1).map(({ up, out }, index) => Math.atan2(up - (around[index]?.up ?? 0), out - (around[index]?.out ?? 0)))
-  const turns = ways.slice(1).map((way, index) => Math.abs(way - (ways[index] ?? 0)))
-  assert.ok(Math.max(...turns) < 0.8, turns.map((turn) => turn.toFixed(2)).join(', '))
+  assert.ok(around.every(({ up }, index) => index === 0 || up <= (around[index - 1]?.up ?? 0)), 'it goes only down')
+  const last = around.at(-1)
+  assert.ok(last && last.up > 0 && last.up < 0.5 && last.out <= 0, 'it lies between the foot of the book and the board')
+  const ribbon = createFootRibbon().getAttribute('anchor')
+  assert.ok(Array.from({ length: ribbon.count }, (_, index) => ribbon.getY(index)).every((share) => share === 0), 'it is fixed at the foot and not at the head')
 })
 
-void test('the ribbon goes around the head from the spine to the joint of the front, without a jump and never through the book', () => {
+void test('the ribbon of the open book is fixed between the spine and the pages, and it never stands off their head', () => {
+  for (const [toSpine, depth] of [[9, 20], [4.5, 30], [5, 3]] as const) {
+    const path = pathOf(createOpenRibbon(5, toSpine, depth)).filter(({ free }) => free === 0)
+    const position = createOpenRibbon(5, toSpine, depth).getAttribute('position')
+    assert.ok((path[0]?.up ?? 0) < -5, 'its end is below the head, in the book')
+    assert.ok(Math.abs(position.getX(0) + toSpine) < 1e-6, 'it is glued at the spine')
+    assert.ok(Math.max(...path.map(({ up }) => up)) < 1, 'it lies on the head')
+    const last = path.at(-1)
+    assert.ok(last && last.up <= 0 && last.out >= 0, 'it goes on in front of the page')
+  }
+})
+
+void test('the numbers of a ribbon keep the place of the board in a 32-bit float', () => {
+  for (const above of [0, 0.5, 123.25, 400]) {
+    for (const front of [-120, 0, 37.5, 400]) {
+      const [first, , third] = ribbonTraits(0.4321, 0.2, 11, { above, front }).map(Math.fround)
+      assert.equal((third ?? 0) % 4096 / 8, above)
+      assert.equal(Math.floor((third ?? 0) / 4096) / 4 - 256, front)
+      assert.equal(Math.floor(first ?? 0) / 4 - 16, 11)
+      assert.ok(Math.abs((first ?? 0) % 1 - 0.4321) < 1e-4)
+    }
+  }
+})
+
+void test('the ribbon goes around the corner from the spine to the joint of the front, without a jump and never through the book', () => {
   for (const [thickness, wide, place, curve] of [[60, 5, 22, 0.19], [60, 5, 22, 0], [24, 5, 7, 0.15], [8, 4, 2, 0.15]] as const) {
     const steps = 200
     const back = curve * thickness
@@ -162,10 +187,10 @@ void test('the ribbon goes around the head from the spine to the joint of the fr
     // The front of the spine at a place, see `createCase`.
     const radius = back > 0 ? (thickness ** 2 / 4 + back ** 2) / (2 * back) : Infinity
     const spineAt = (x: number) => (back > 0 ? Math.sqrt(radius ** 2 - (x - thickness / 2) ** 2) - radius : 0)
-    let before = aroundHead(form, 0)
+    let before = aroundFoot(form, 0)
     assert.deepEqual([before.x, before.z, before.angle].map((value) => Math.round(value * 1000) / 1000 + 0), [place, 0, 0])
     for (let step = 1; step <= steps; step++) {
-      const now = aroundHead(form, step / steps)
+      const now = aroundFoot(form, step / steps)
       const [end, endBefore] = [now, before].map(({ x, z, angle }) => ({ x: x + Math.cos(angle) * wide, z: z - Math.sin(angle) * wide }))
       // Both edges of the ribbon are in front of the spine or beside the front.
       for (const { x, z } of [now, end]) assert.ok(x >= thickness - 1e-6 || z >= spineAt(x) - 1e-6, `${String(thickness)} mm, step ${String(step)}: ${x.toFixed(2)} ${z.toFixed(2)}`)
@@ -177,7 +202,7 @@ void test('the ribbon goes around the head from the spine to the joint of the fr
     }
     assert.ok(Math.abs(before.x - thickness) < 1e-6 && Math.abs(before.angle - Math.PI / 2) < 1e-6)
     // On the front, it is on the board and beside the print.
-    assert.ok(before.z < -back && before.z - wide > -printStart(back, wide) + 1)
+    assert.ok(before.z < -back && before.z - wide > -printStart(back) + 1)
   }
 })
 

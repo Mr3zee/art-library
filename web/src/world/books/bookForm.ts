@@ -16,18 +16,39 @@ export const ACROSS_PAGE = [0, 0.012, 0.03, 0.06, 0.1, 0.16, 0.26, 0.5, 1] as co
 /** The height of an open page below its flat part, this far from the fold. */
 export const gutterAt = (fromFold: number): number => GUTTER.depth * Math.exp(-Math.max(0, fromFold) / GUTTER.reach)
 
-/**
- * The numbers of the ribbon on a spine for the shader, see `hangSilk` in `bookMaterial.ts`.
- *
- * @param ledge how far the lower book of the stack stands out to the reader
- * @param aboveBoard the way from the foot of a lying book to its board
- * @param turned how far the ribbon is around the head, see `aroundHead`
- */
-export const ribbonTraits = (threads: number, swing: number, ledge: number, aboveBoard: number, turned = 0) =>
-  [threads + Math.round((Math.max(-15, Math.min(15, ledge)) + 16) * 8) + 256 * Math.round(turned * 60), swing, aboveBoard] as const
+/** Where the ribbon comes out below a shut book: this high over the foot, and this far from the surface of the spine. */
+export const FOOT_EXIT = { up: 0.25, out: -0.5 } as const
 
-/** The way of a ribbon around the head of its book. The shader of the covers has the same numbers for the shadow. */
-export const AROUND_HEAD = {
+/** The ribbon hangs this far in front of the edge of its board, because the holder of a shelf label is 2 mm thick. */
+export const BEFORE_BOARD_MM = 3
+
+/** The middle of the ribbon of a lying book is this far from its foot. So the ribbon is beside the sticker, and not in front of the next book. */
+export const LYING_FOOT_MM = 2.4
+
+/** The ribbon of a book in the crate or on the lift is pulled in so far that nothing of it hangs out. */
+export const PULLED_IN_MM = 40
+
+/** The place of the board below a book. */
+export interface RibbonGround {
+  /** The way from the foot of the book down to the board. */
+  above: number
+  /** The depth of the front edge of the board. */
+  front: number
+}
+
+const between = (low: number, value: number, high: number) => Math.max(low, Math.min(high, value))
+
+/**
+ * The numbers of the ribbon of a shut book for the shader, see `readSilk` in `bookMaterial.ts`. The third one has two numbers, and it is always an integer
+ * below 2^24, so a 32-bit float keeps it.
+ *
+ * @param ledge for a lying book, how far the lower book of the stack stands out to the reader; for the others, how far the ribbon is pulled in
+ */
+export const ribbonTraits = (threads: number, swing: number, ledge: number, { above, front }: RibbonGround) =>
+  [threads + Math.round((between(-15, ledge, PULLED_IN_MM) + 16) * 4), swing, Math.round(between(0, above, 511) * 8) + 4096 * Math.round((between(-250, front, 760) + 256) * 4)] as const
+
+/** The way of a ribbon around the corner of its book, from the spine to the joint of the front. */
+export const AROUND_FOOT = {
   /** On the front, the ribbon lies beside the spine, this far from the edge of the board. */
   onFront: 1.5,
   /** The way around the corner, in parts of the width of the ribbon. */
@@ -38,15 +59,14 @@ export const AROUND_HEAD = {
 const FIXED_MM = { deep: 10, boards: 2.5 }
 
 /**
- * The place on a front where its print begins, in millimeters from the middle of the spine. The ribbon hangs before it, so it never covers the print.
+ * The place on a front where its print begins, in millimeters from the middle of the spine. The joint of the board is before it.
  *
- * @param back see `aroundHead`
- * @param ribbon the width of a ribbon
+ * @param back see `aroundFoot`
  */
-export const printStart = (back: number, ribbon: number): number => Math.max(13, back + AROUND_HEAD.onFront + ribbon + 2.5)
+export const printStart = (back: number): number => Math.max(13, back + 9)
 
 /**
- * The place of a ribbon on the head of its book. It comes out of the pages, and while the book turns its front to the reader, the ribbon goes along the
+ * The place of a ribbon at the foot of its book. It comes out of the pages, and while the book turns its front to the reader, the ribbon goes along the
  * spine, around the corner, and to the joint of the front. It has one length and one width on the whole way.
  *
  * @param wide the width of the ribbon
@@ -56,10 +76,10 @@ export const printStart = (back: number, ribbon: number): number => Math.max(13,
  * @param turned how far the book shows its front, from 0 to 1
  * @returns the left end of the ribbon in the book, its angle around the upright axis, and how deep it goes into the pages, in parts of its usual depth
  */
-export function aroundHead({ thickness, wide, place, out, back }: { thickness: number; wide: number; place: number; out: number; back: number }, turned: number): { x: number; z: number; angle: number; deep: number } {
+export function aroundFoot({ thickness, wide, place, out, back }: { thickness: number; wide: number; place: number; out: number; back: number }, turned: number): { x: number; z: number; angle: number; deep: number } {
   const onSpine = thickness - wide - place
-  const corner = AROUND_HEAD.corner * wide
-  const way = turned * (onSpine + corner + AROUND_HEAD.onFront)
+  const corner = AROUND_FOOT.corner * wide
+  const way = turned * (onSpine + corner + AROUND_FOOT.onFront)
   const share = Math.max(0, Math.min(1, (way - onSpine) / corner))
   const angle = (share * Math.PI) / 2
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
