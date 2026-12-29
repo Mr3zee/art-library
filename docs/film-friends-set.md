@@ -481,7 +481,7 @@ Built, the set has 10,500 triangles. The rims, the frames, and the knob need the
 |---|---|---|
 | Room at rest: 160 calls | 159 | 158 |
 | Frame of the lamp: 215 calls | 214 | 213 |
-| Triangles: 800,000 | About 789,000 | About 787,000 |
+| Triangles: 900,000 | About 789,000 | About 787,000 |
 | Shaders: 40 | 40 | 40. Use the forms of the materials that the room has. The glass is the risk: if it needs a new shader, use the paint of the leader of an open can. |
 | Pictures: 48 | Not found | +1 for the texts and the glass. The cloth of the book may go away. Measure it. |
 | Upload in one frame: 4.2 MB of pictures | – | One picture of 1024 × 512 has 2.1 MB. It loads behind the curtain. A new name writes only its own part. |

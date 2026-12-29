@@ -1755,6 +1755,7 @@ Frames:
   - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
   - While the lamp changes, the lamp and the moon both draw all shadows. So the parts of one thing that never move against each other throw one shadow, in one call and in a
     coarser form (`shareShadow` in `objects/plainShadow.ts`, and `StandingRoom.addAll` for the furniture). A thin part needs a small `shadowCell`, or its shadow gets narrower.
+    The projector and the toothed band of the film wheel throw their exact shadows (P-309): `shadowCell: 0`, and `hasToothedShadow` in `objects/wheelForm.ts`.
     Don't leave out one of the two pictures in a frame: a cover that turns is then in its own old shadow, and the whole inside of the cover flickers (up to 162 of 255).
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.

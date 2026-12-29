@@ -1,22 +1,19 @@
-import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Matrix4, Path, PlaneGeometry, Shape, TorusGeometry, Vector2, type BufferGeometry, type Material } from 'three'
+import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, type BufferGeometry, type Material } from 'three'
 import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { at, facing } from '../../objects/parts.ts'
-import { coarseForm } from '../../objects/plainShadow.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import type { Extension, Piece } from '../RoomDescription.ts'
 import { filmStrip, filmWay, GATE, REEL, ribbonOnRim, ROLLER, TOOTHED } from './filmWay.ts'
 import { CABLE_RADIUS, contactShade, floorCable, PLUG, SOCKET } from './floorCable.ts'
-import { addSoftBlock, BRASS_SHADOW_CELL, drilledDisc, farFacets, farTurned, plain, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
+import { addSoftBlock, drilledDisc, farFacets, farTurned, plain, softPlate, woundFilm, type SoftPlateForm } from './forms.ts'
 import { paintOf } from './paints.ts'
 
 /** The table: the height of its upper side, its size, and the places of its legs. */
 const TABLE = { height: 262, width: 330, depth: 200, back: -236, legs: [[-138, -56], [138, -56], [-138, -214], [138, -214]] } as const
 /** The front of the body of the projector. */
 export const FRONT = -66
-/** The shadow of the body doesn't show details that are smaller than this. */
-const BODY_SHADOW_CELL = 4
 /** The front of a reel. The film between its two discs is in line with the wheels. */
 const REEL_Z = FRONT + 19.4
 /** The arms of the reels start here. */
@@ -40,16 +37,8 @@ export class Parts {
   readonly steel = new SolidBuilder()
   readonly ivory = new SolidBuilder()
   readonly orange = new SolidBuilder()
-  /** The film in front of the plate, from reel to reel. */
+  /** The film on the two reels, and in front of the plate from reel to reel. */
   readonly film = new SolidBuilder()
-  /** The film on the two reels. */
-  readonly rolls = new SolidBuilder()
-  /** The two discs of each reel and the cans on the lower board, of steel. */
-  readonly discs = new SolidBuilder()
-  /** The black tube of the lens. */
-  readonly tube = new SolidBuilder()
-  /** The plain forms of `discs`, `rolls`, and `tube`, for the shadow. */
-  readonly plain = { discs: [] as BufferGeometry[], rolls: [] as BufferGeometry[], tube: [] as BufferGeometry[] }
   readonly glass = new SolidBuilder()
 }
 
@@ -62,9 +51,8 @@ const NUMBERS = {
 } as const
 
 /** A can of tinned steel for a reel: the lid goes over the body, and a paper label is on its rim. */
-function addCan({ discs, ivory, dark, plain: shadows }: Parts, place: Matrix4, radius: number, turn: number, number: keyof typeof NUMBERS) {
-  discs.add(farTurned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]]), place)
-  shadows.discs.push(plain(new CylinderGeometry(radius, radius - 1, 12, 40).translate(0, 6.1, 0)).applyMatrix4(place))
+function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, turn: number, number: keyof typeof NUMBERS) {
+  steel.add(farTurned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]]), place)
   // The label lies around the rim of the lid: the number of the reel, and a line for a title that nobody wrote.
   const [out, wide] = [radius + 1.25, 0.72]
   ivory.add(new CylinderGeometry(out, out, 4.6, 24, 1, true, turn - wide / 2, wide).translate(0, 9.2, 0), place)
@@ -91,34 +79,18 @@ function addTable(parts: Parts, place: Matrix4, middle: number, floor: number) {
   addCan(parts, chain(place, at(-42, 98.4, -136)), 70, -0.2, 1)
 }
 
-/** A plain disc of a reel for its shadow, with the same windows. It is inside of the real disc and its round edge: the front is at z = 0, and the disc goes back by 1.6 mm. */
-function plainDisc(radius: number, holes: { reach: number; radius: number; first: number; step: number; count: number }): BufferGeometry {
-  const shape = new Shape().absarc(0, 0, radius, 0, Math.PI * 2)
-  // The corners of a window are outside of the real circle, so its straight sides don't go into the window.
-  const wide = holes.radius / Math.cos(Math.PI / (2 * WINDOW_SIDES))
-  for (let hole = 0; hole < holes.count; hole++) {
-    const angle = holes.first + hole * holes.step
-    shape.holes.push(new Path().absarc(Math.cos(angle) * holes.reach, Math.sin(angle) * holes.reach, wide, 0, Math.PI * 2, true))
-  }
-  return plain(new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: WINDOW_SIDES }).translate(0, 0, -1.3))
-}
-/** Each round line of `plainDisc` has two times so many sides. */
-const WINDOW_SIDES = 12
-
 /** Two flanges with windows, the film between them, and the hub. */
-function addReel({ steel, rolls, discs, dark, plain: shadows }: Parts, place: Matrix4, full: number) {
+function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   const { radius } = REEL
   const holes = { reach: radius * 0.6, radius: radius * 0.255, first: 0.31, step: (Math.PI * 2) / 5, count: 5 }
   // The front is pressed sheet, so a line of light goes over it.
   const crown = 0.22
   for (const z of [0, -17]) {
-    discs.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 40 : 28, around: farFacets(radius), isBehind: z !== 0 }), chain(place, at(0, 0, z - 1.6)))
-    discs.add(ring(radius - 0.8, 1.5), chain(place, at(0, 0, z - 0.8)))
-    shadows.discs.push(plainDisc(radius, holes).applyMatrix4(chain(place, at(0, 0, z))))
+    steel.add(drilledDisc({ radius, inner: 7.4, depth: 1.6, holes, bevel: 0.5, crown, parts: z === 0 ? 40 : 28, around: farFacets(radius), isBehind: z !== 0 }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(ring(radius - 0.8, 1.5), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.
-  rolls.add(woundFilm(radius * 0.26, radius * full, 14), chain(place, facing(0, 0, -9.4)), (x, _, z) => 0.62 + hash(Math.round(Math.hypot(x, z) / 1.3), 2, 9) * 0.76)
-  shadows.rolls.push(plain(new CylinderGeometry(radius * full - 0.4, radius * full - 0.4, 13, 36)).applyMatrix4(chain(place, facing(0, 0, -9.4))))
+  film.add(woundFilm(radius * 0.26, radius * full, 14), chain(place, facing(0, 0, -9.4)), (x, _, z) => 0.62 + hash(Math.round(Math.hypot(x, z) / 1.3), 2, 9) * 0.76)
   steel.add(rod(radius * 0.27, 17.4), chain(place, facing(0, 0, -9)))
   for (let screw = 0; screw < 3; screw++) dark.add(farTurned([[1.7, 0], [1.5, 0.7], [0, 0.9]]), chain(place, turnZ((screw * Math.PI * 2) / 3 + 0.9), facing(13.4, 0, 0)))
   steel.add(farTurned([[9, 0], [8.6, 2.4], [7.6, 3.4], [4.8, 4.4], [3.6, 6], [3.4, 8.2], [2.6, 9], [0, 9.2]]), chain(place, facing(0, 0, 0)))
@@ -135,7 +107,7 @@ const axleCap = (radius: number, high: number) => farTurned([[radius, 0], [radiu
 
 /** The body with its film side to the reader, the lamp house with its slots, and the lens. */
 export function addBody(parts: Parts, place: Matrix4) {
-  const { sage, graphite, dark, steel, ivory, orange, tube, glass, plain: shadows } = parts
+  const { sage, graphite, dark, steel, ivory, orange, glass } = parts
   const add = (to: SolidBuilder, geometry: BufferGeometry, step: Matrix4, tint = 1) => { to.add(geometry, chain(place, step), tint) }
   for (const x of [-98, 88]) for (const z of [FRONT - 12, FRONT - 106]) add(dark, farTurned([[0, 0], [9, 0], [10, 3], [8, 8], [0, 8]]), at(x, 0, z))
   // The base of hammered enamel has a line of chrome around its front.
@@ -151,9 +123,7 @@ export function addBody(parts: Parts, place: Matrix4) {
 
   // The lens looks to the left: a barrel with rings, a deep black mouth, and the glass in it.
   const lens = [-66, 116, FRONT - 42] as const
-  add(tube, farTurned([[0, 0], [27, 0], [27, 12], [21, 15], [21, 34], [24, 36], [24, 52], [21.4, 54], [21.4, 62], [25, 65], [26, 82], [24.6, 85], [23.2, 85], [22.4, 84], [21.8, 79], [20.6, 78.6], [20, 73], [0, 73]]), toLeft(...lens))
-  const plainTube = [[0, 0.3], [26.7, 0.3], [26.7, 11.8], [20.7, 14.8], [20.7, 34], [23.7, 36], [23.7, 52], [21.1, 54], [21.1, 62], [24.7, 65], [25.7, 82], [23, 84.6], [0, 74]] as const
-  shadows.tube.push(plain(new LatheGeometry(plainTube.map(([radius, high]) => new Vector2(radius, high)), 20)).applyMatrix4(chain(place, toLeft(...lens))))
+  add(dark, farTurned([[0, 0], [27, 0], [27, 12], [21, 15], [21, 34], [24, 36], [24, 52], [21.4, 54], [21.4, 62], [25, 65], [26, 82], [24.6, 85], [23.2, 85], [22.4, 84], [21.8, 79], [20.6, 78.6], [20, 73], [0, 73]]), toLeft(...lens))
   for (let ridge = 0; ridge < 30; ridge++) {
     const angle = (ridge / 30) * Math.PI * 2
     // The barrel hides the ridges at the back.
@@ -243,28 +213,20 @@ export const projector: Extension = {
     addCable(parts, at(middle, floor, 0))
     const table = new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(0, 0.35, -136)
     const shade: Piece = { geometry: joinGeometries([table, contactShade()]).translate(middle, floor, 0), material: materials.footShade, of: 'projector', castsShadow: false, receivesShadow: false }
-    const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, rolls, discs, tube, glass, plain: shadows } = parts
-    const pieceOf = (builder: SolidBuilder, material: Material, shadowCell: number): Piece => ({ geometry: builder.build(), material, name: 'projector', shadowCell })
-    /** A piece whose large round parts have plain forms in the shadow. */
-    const joined = (builder: SolidBuilder, large: SolidBuilder, material: Material, plains: readonly BufferGeometry[]): Piece => {
-      const small = builder.build()
-      return { geometry: joinGeometries([small, large.build()]), material, name: 'projector', shadow: joinGeometries([coarseForm(small, BODY_SHADOW_CELL), ...plains]) }
-    }
+    const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
+    /** Each part throws its exact shadow. So the wood and the brass are not in one piece with the cabinet, which has a coarser shadow. */
+    const pieceOf = (builder: SolidBuilder, material: Material): Piece => ({ geometry: builder.build(), material, name: 'projector', shadowCell: 0 })
     return [
-      // The wood and the brass are in one piece with the cabinet, see `StandingRoom.surround`.
-      { geometry: wood.build(), material: materials.wood, name: 'projector', order: DRAW_ORDER.bookcase },
-      { ...pieceOf(brass, materials.brass, BRASS_SHADOW_CELL), order: DRAW_ORDER.bookcase },
-      // The body stands free, so its shadow doesn't show the small parts.
-      pieceOf(sage, paintOf(materials, 'sage'), BODY_SHADOW_CELL),
-      pieceOf(graphite, paintOf(materials, 'graphite'), BODY_SHADOW_CELL),
-      joined(dark, tube, paintOf(materials, 'black'), shadows.tube),
-      joined(steel, discs, paintOf(materials, 'chrome'), shadows.discs),
-      pieceOf(ivory, paintOf(materials, 'ivory'), BODY_SHADOW_CELL),
-      pieceOf(orange, paintOf(materials, 'orange'), BODY_SHADOW_CELL),
-      { geometry: rolls.build(), material: paintOf(materials, 'stock'), name: 'projector', shadow: joinGeometries(shadows.rolls) },
-      // The film is near to the front plate, and its holes show in its shadow, so it keeps its form. The glass is thin.
-      pieceOf(film, paintOf(materials, 'stock'), 0),
-      pieceOf(glass, paintOf(materials, 'glass'), 0),
+      { ...pieceOf(wood, materials.wood), order: DRAW_ORDER.bookcase },
+      { ...pieceOf(brass, materials.brass), order: DRAW_ORDER.bookcase },
+      pieceOf(sage, paintOf(materials, 'sage')),
+      pieceOf(graphite, paintOf(materials, 'graphite')),
+      pieceOf(dark, paintOf(materials, 'black')),
+      pieceOf(steel, paintOf(materials, 'chrome')),
+      pieceOf(ivory, paintOf(materials, 'ivory')),
+      pieceOf(orange, paintOf(materials, 'orange')),
+      pieceOf(film, paintOf(materials, 'stock')),
+      pieceOf(glass, paintOf(materials, 'glass')),
       shade,
     ]
   },

@@ -62,6 +62,18 @@ for (const [name, size] of [['books', BOOK_WHEEL], ['films', FILM_WHEEL]] as [st
     for (const [y = 0, z = 0] of thrown) assert.ok(seen.some(([otherY = 0, otherZ = 0]) => Math.hypot(y - otherY, z - otherZ) < 6), 'the shadow of a spoke is beside it')
   })
 
+  void test(`the shadow of the band has each tooth where the room asks for it: ${name}`, () => {
+    // The points of the outline: near the teeth, on the side of the crank.
+    const radiiOf = (forms: BufferGeometry[]) => forms.flatMap((form) => {
+      const at = form.getAttribute('position')
+      return Array.from({ length: at.count }, (_, index) => Math.hypot(at.getY(index), at.getZ(index))).filter((radius) => radius > size.rim + TOOTH_MM / 2)
+    })
+    const { brass, shadows } = buildWheels(size, { hasToothedShadow: true })
+    assert.ok(radiiOf(shadows).length >= RIM_TEETH * 2, 'a tooth has no shadow')
+    assert.ok(Math.abs(Math.max(...radiiOf(shadows)) - Math.max(...radiiOf([brass]))) < 0.01, 'the teeth of the shadow have another height')
+    assert.equal(radiiOf(buildWheels(size).shadows).length, 0)
+  })
+
   void test(`nothing is in the circle of the crank: ${name}`, () => {
     const parts = Object.values(buildCrank())
     const corners = parts.flatMap((part) => { const at = part.getAttribute('position'); return Array.from({ length: at.count }, (_, index) => Math.hypot(at.getX(index), at.getY(index))) })

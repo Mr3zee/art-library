@@ -19,7 +19,7 @@ const { NameCard } = await import('../src/world/visit/NameCard.ts')
  */
 const FLAT = ['wainscot', 'wood', 'shade', 'footShade', 'focus', 'veil', 'MeshStandardMaterial']
 /** The check reads the parts of the furniture by these names. */
-const FIXED = ['wall', 'floor', 'bookcase', 'cart', 'bookcase boards']
+const FIXED = ['wall', 'floor', 'bookcase', 'cart', 'bookcase boards', 'projector']
 
 function materialName(engine: Engine, material: Material | Material[]): string {
   return Object.entries(engine.materials).find(([, each]) => each === material)?.[0] ?? [material].flat()[0]?.type ?? ''

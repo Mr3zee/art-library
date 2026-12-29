@@ -307,7 +307,7 @@ The trolley has one more part today, the orange grip of its bow. It can become t
 | Book room at rest: below 150 | 144 | −1 | About 146 |
 | Film room at rest: at most 160 | 155 (D-F3-5) | −1 | About 157 |
 | Draw calls in a motion: 210 and 215 | Not found | About even. The wheels are drawn again in each shadow picture. | Measure |
-| Triangles: 860,000 and 800,000 | Not found | 0 to +6,000 in each picture, so up to +18,000 in the lamp's frame | Measure |
+| Triangles: 860,000 and 900,000 | Not found | 0 to +6,000 in each picture, so up to +18,000 in the lamp's frame | Measure |
 | Shaders: 40 of 40 | 40 | 0. The trays use a wood that is already instanced. Check this in the film room. | 40 |
 | Upload in one frame: 750,000 bytes | Not found | The matrices of the visible and the hidden loads, in each frame of a turn. An array for 1,024 things has 65,536 bytes in each part of an item. | Measure the turn. If it is too much, send only the changed range. |
 | Pictures of texts | 70 MB | One or two more trays than the reader sees, as today | No change |

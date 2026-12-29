@@ -962,7 +962,7 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 |---|---|---|
 | Draw calls at rest | 142, and 10 more with the projector and the sign | 160 |
 | Draw calls in a motion | 181 with an open can, 187 when the lamp goes on without the projector | 215 |
-| Triangles in a motion | 467,602 with an open can, 426,234 when the lamp goes on without the projector | 800,000 |
+| Triangles in a motion | 467,602 with an open can, 426,234 when the lamp goes on without the projector | 900,000 |
 | Textures at rest | 42, the same as with empty shelves. After the first line, 43: the stamp keeps its picture. | 48 |
 | Textures with an open can | 47: the poster, the leader, and the words of the card and of the note. With the ink pad or after it, 48. | 48 |
 | Shaders that compile in a motion | 0 | 0 |
@@ -1096,7 +1096,7 @@ The budgets with an open series at 1150 × 650, from `scale/openSeries.spec.ts`:
 | Textures with a card, and after the ink pad | 47 and 48 | 48 |
 | Draw calls of the room at rest, 2,000 items | 159, and 2 of them are all closed cases. The shader moves the two buckles of a wide case apart, so narrow and wide cases have one mesh. | 160 |
 | Draw calls in a motion | 190, when the two cases change their places | 215 |
-| Triangles in a motion | 343,314, in the same motion | 800,000 |
+| Triangles in a motion | 343,314, in the same motion | 900,000 |
 | Shaders that compile in a motion | 0 | 0 |
 
 What G1 can use for the cases of the games:

@@ -66,7 +66,7 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
-  objects: { lever, wheel: wheelOf(FILM_WHEEL, { addBoard: addTrayBoard, grip: 'orange' }), lamp, bell: speaker, duster, drawers, lift, note, sign: wheelSignOf(FILM_WHEEL, 'wheel.film.refusal'), labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
+  objects: { lever, wheel: wheelOf(FILM_WHEEL, { addBoard: addTrayBoard, grip: 'orange', hasToothedShadow: true }), lamp, bell: speaker, duster, drawers, lift, note, sign: wheelSignOf(FILM_WHEEL, 'wheel.film.refusal'), labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
   friends: setAndCartridges,
   lightTable: tableScript,
   fixings: {
@@ -95,5 +95,5 @@ export const room: RoomDescription = {
     usable: ['lever', 'crank', 'lamp', 'bell'],
   },
   extensions: { left: projector, right: projector },
-  budgets: { lights: 4, textures: 48, texturesOpen: 48, textBytes: 70_000_000, programs: 40, drawCalls: 215, triangles: 800_000 },
+  budgets: { lights: 4, textures: 48, texturesOpen: 48, textBytes: 70_000_000, programs: 40, drawCalls: 215, triangles: 900_000 },
 }

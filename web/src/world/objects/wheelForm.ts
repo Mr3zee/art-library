@@ -2,7 +2,7 @@ import { BufferAttribute, CylinderGeometry, LatheGeometry, Matrix4, Shape, Shape
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { addScrew, at, facing } from './parts.ts'
 import { joinGeometries } from './joinGeometries.ts'
-import { barShadows } from './plainShadow.ts'
+import { barShadows, onePointEach } from './plainShadow.ts'
 import { extrude } from './shapes.ts'
 import { turned } from './turned.ts'
 import { ACROSS, angleOf, endHeightAt, type WheelSize } from './wheelPlan.ts'
@@ -62,11 +62,12 @@ function withGrain(geometry: BufferGeometry, angle: number): BufferGeometry {
 }
 
 /** Two wheels as one piece that turns around X. The origin is on the axle, at the left side of the stand. The tray 0 is at the angle of the turn 0. */
-export function buildWheels(size: WheelSize) {
+export function buildWheels(size: WheelSize, { hasToothedShadow = false }: WheelLook = {}) {
   const [wood, brass] = [new SolidBuilder(), new SolidBuilder()]
   const spokes = size.trays * 2
   const { inner, outer } = { inner: size.rim - RIM_MM, outer: size.rim }
   const { wheel } = ACROSS
+  let toothed: BufferGeometry | undefined
   ACROSS.wheels.forEach((left, side) => {
     wood.addTurned(turned(RIM.map(([up, across]) => [inner + up * (outer - inner), across * wheel] as const).toReversed()), alongX(left, 0, 0), 611 + side)
     if (side === 0) {
@@ -76,7 +77,9 @@ export function buildWheels(size: WheelSize) {
       const teeth = gear(pitchOf(size), RIM_TEETH)
       teeth.holes.push(circle(outer - 0.6))
       // The rim hides the inner edge of the brass.
-      brass.add(extrude(teeth, 5.6, 0.4, 1, 72), intoWheel(left + 3.2))
+      const [band, place] = [extrude(teeth, 5.6, 0.4, 1, 72), intoWheel(left + 3.2)]
+      if (hasToothedShadow) toothed = onePointEach(band).applyMatrix4(place)
+      brass.add(band, place)
     }
     wood.addTurned(turned(HUB), alongX(left + wheel / 2 - 6.4, 0, 0), 613 + side)
     for (const end of [0, 1]) brass.add(turned([[AXLE_MM, 0], [9.4, 0], [9.2, 0.8], [7.4, 1.3], [AXLE_MM, 1.4]]), alongX(left + wheel / 2 + (end ? 6.1 : -6.1), 0, 0).multiply(new Matrix4().makeRotationZ(end ? 0 : Math.PI)))
@@ -91,7 +94,7 @@ export function buildWheels(size: WheelSize) {
     }
     if (side === 0) addPanels(wood, size, left + wheel / 2 - PANEL_MM / 2, inner)
   })
-  return { wood: wood.build(), brass: brass.build(), shadows: ACROSS.wheels.flatMap((left, side) => wheelShadow(size, left, side === 0)) }
+  return { wood: wood.build(), brass: brass.build(), shadows: ACROSS.wheels.flatMap((left, side) => wheelShadow(size, left, side === 0, side === 0 ? undefined : toothed)) }
 }
 
 /** The facets of the shadow of a wheel. With so many, its outline is at most 0.6 mm inside the real one. */
@@ -100,10 +103,11 @@ const SHADOW_FACETS = 48
 const INSIDE_MM = 0.3
 
 /**
- * The plain forms for the shadow of one wheel: its rim, the band of brass on it, its hub, its spokes, and the panels as one disc. The teeth are too small
- * for a shadow.
+ * The plain forms for the shadow of one wheel: its rim, the band of brass on it, its hub, its spokes, and the panels as one disc.
+ *
+ * @param toothed the exact form of the band with its teeth. Without it, the band has a plain form, and its shadow has no teeth.
  */
-function wheelShadow(size: WheelSize, left: number, hasPanels: boolean): BufferGeometry[] {
+function wheelShadow(size: WheelSize, left: number, hasPanels: boolean, toothed?: BufferGeometry): BufferGeometry[] {
   const { wheel } = ACROSS
   const [inner, outer, middle] = [size.rim - RIM_MM + 2 * INSIDE_MM, size.rim - INSIDE_MM, left + wheel / 2]
   const step = inner + 0.42 * RIM_MM - 3 * INSIDE_MM
@@ -112,7 +116,7 @@ function wheelShadow(size: WheelSize, left: number, hasPanels: boolean): BufferG
   const [wide, narrow] = [wheel / 2 - 3 * INSIDE_MM, wheel * 0.41 - INSIDE_MM]
   const spokes = size.trays * 2
   return [
-    ring(inner, step, wide), ring(step - 1, outer, narrow), ring(outer - 1, outer + 2, 2.4),
+    ring(inner, step, wide), ring(step - 1, outer, narrow), toothed ?? ring(outer - 1, outer + 2, 2.4),
     lathe([[0, -6], [HUB_MM - 1, -3.6], [HUB_MM - 1, 3.6], [0, 6]], middle, 20),
     ...(hasPanels ? [lathe([[0, -0.9], [inner + 1, -0.9], [inner + 1, 0.9], [0, 0.9]], middle)] : []),
     ...Array.from({ length: spokes }, (_, spoke) => new CylinderGeometry(3.2, 3.2, inner - HUB_MM + 2, 6, 1, true)
@@ -162,6 +166,8 @@ export interface WheelLook {
   addBoard?: (wood: SolidBuilder, place: { width: number; back: number; front: number; thickness: number }) => void
   /** The paint of the grip of the crank. Without it, the grip is of the wood of the room. */
   grip?: string
+  /** The band with the teeth throws its exact shadow, see `wheelShadow`. */
+  hasToothedShadow?: boolean
 }
 
 /** One tray. The origin is at the left end of the front edge of its board, on the upper side. */

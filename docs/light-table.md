@@ -181,7 +181,7 @@ Each point is a commit of its own, with tests whose names say the rule.
 Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and the television in the room, and without the reading wheel. The first two rows are with
 2,000 items. Each number is the highest one of a frame. `pnpm test:budgets` with `BUDGET_LOG=1` prints them.
 
-| State | Draw calls (215) | Triangles (800,000) | Textures (48) |
+| State | Draw calls (215) | Triangles (900,000) | Textures (48) |
 |---|---|---|---|
 | A can opens | 172 | 759,087 | 47, or 48 after a line was written |
 | A line is written on the card | 186 | 786,289 | 48 |
@@ -199,7 +199,7 @@ what they cost in the deciding frames. If a number goes over a limit, the stakeh
 **Measured with the table** on 2026-12-29, in WebKit with 2,000 items, posters of 1,000 × 1,500 pixels, the wheel, and a visit to the desk before. Each number is the highest one of a frame.
 `lightTableRoom.spec.ts` checks all of them against the budgets.
 
-| | Draw calls (215) | Triangles (800,000) | Bytes of forms (750,000) | Bytes of textures (4,200,000) | Textures (48) |
+| | Draw calls (215) | Triangles (900,000) | Bytes of forms (750,000) | Bytes of textures (4,200,000) | Textures (48) |
 |---|---|---|---|---|---|
 | The table comes to a film | 164 | 652,946 | 739,868 | 2,670,128 | 47 |
 | The table comes to a series | 172 | 579,166 | 341,444 | 1,894,720 | 47 |

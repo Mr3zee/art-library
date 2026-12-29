@@ -6,7 +6,6 @@ import { createRenderer } from './fakeBrowser.ts'
 const { Mesh } = await import('three')
 const { Engine } = await import('../src/world/Engine.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
-const { paintNamed } = await import('../src/world/materials/paintNamed.ts')
 
 const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
 
@@ -28,7 +27,7 @@ for (const { id, load } of ROOMS) {
   })
 }
 
-void test('the film and the glass of the projector are in its shadow with each of their points', async () => {
+void test('each part of the projector is in its shadow with each of its points', async () => {
   const films = ROOMS.find(({ id }) => id === 'FILM' || id === 'films')
   assert.ok(films)
   const { room: description } = await films.load()
@@ -38,15 +37,16 @@ void test('the film and the glass of the projector are in its shadow with each o
   const parts = standing.group.children.filter((object): object is MeshOf => object instanceof Mesh && object.name === 'projector' && !(object as MeshOf).geometry.userData['pieces'])
   const [caster] = parts.filter(({ castShadow }) => castShadow)
   assert.ok(caster)
-  // The film is near to the front plate. In a coarser form, its holes went away, and its thin shadow changed by a fifth of the light.
+  // The stakeholder chose the exact shadow (P-309).
   const key = (geometry: MeshOf['geometry'], index: number) => ['X', 'Y', 'Z'].map((axis) => geometry.getAttribute('position')[`get${axis as 'X'}`](index).toFixed(2)).join()
   const thrown = new Set<string>()
   const { index, drawRange } = caster.geometry
   for (let corner = drawRange.count; index && corner < index.count; corner++) thrown.add(key(caster.geometry, index.getX(corner)))
-  for (const name of ['stock', 'glass']) {
-    // The rolls of film on the reels have the same paint and a plain shadow. The film between them has the exact one.
-    const missing = parts.filter(({ material }) => material === paintNamed(engine.materials, name))
-      .map(({ geometry }) => Array.from({ length: geometry.getAttribute('position').count }, (_, point) => key(geometry, point)).filter((point) => !thrown.has(point)).length)
-    assert.ok(missing.includes(0), `${name}: ${missing.join(' and ')} points aren't in the shadow`)
+  assert.ok(parts.length > 8, 'the projector has too few parts')
+  for (const { geometry, material } of parts) {
+    // The first points are the ones of the picture. The caster has the points of the shadow after them.
+    const count: number = geometry === caster.geometry ? new Set(geometry.index?.array.slice(0, drawRange.count)).size : geometry.getAttribute('position').count
+    const missing: number = Array.from({ length: count }, (_, point) => key(geometry, point)).filter((point) => !thrown.has(point)).length
+    assert.equal(missing, 0, `${(material as { name?: string }).name ?? ''}: ${String(missing)} of ${String(count)} points aren't in the shadow`)
   }
 })

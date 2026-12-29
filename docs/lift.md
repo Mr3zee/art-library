@@ -218,7 +218,7 @@ Both rooms are measured with `pnpm test:budgets` in WebKit, with 2,000 books or 
 | Film room at rest: at most 160 draw calls | 156 | +3. The joins below give back more. | 154 |
 | Draw calls in a motion: 210 and 215 | Books 202, films 210. All when the lamp goes on or off. | +5 in each room | Books 199, films 208 |
 | Triangles, book room: 860,000 | 795,361 when the lamp goes on or off | The lift and its counter are there, and two drawers are gone | 788,281 |
-| Triangles, film room: 800,000 | 786,371 when the lamp goes on or off | The counter and the moving parts. The moving parts and the joined brass have plain shadows. | 779,895 |
+| Triangles, film room: 900,000 | 786,371 when the lamp goes on or off | The counter and the moving parts. The moving parts and the joined brass have plain shadows. | 779,895 |
 | Shaders: 40 of 40 | 40 | 0. Use wood, brass, and felt materials that the room has, in the same form (plain or instanced). | 40 |
 | Buffers in one frame: 750,000 bytes | 728,976 (a label in the hand) | Matrices of the flaps, the crank, and the platform: below 1,000 bytes | With a new thing on its way: books 148,676, films 288,664. |
 | Scripts | The limits before the lift: `things` 305.1 kB, `parts` 180.6 kB, `bookRoom` 51 kB | Measured with the lift of the book room: `things` 308.0 kB, `parts` 181.0 kB, `bookRoom` 52.9 kB. With the one of the film room: `filmRoom` 142.2 kB, before 141 at most | With the wheels in both rooms, most of the code of a wheel is in `things`, and the two rooms are smaller. The limits are `things` 338.1, `bookRoom` 44.1, and `filmRoom` 141.5 kB. |

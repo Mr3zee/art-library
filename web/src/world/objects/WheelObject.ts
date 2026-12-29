@@ -111,7 +111,7 @@ export class WheelObject implements Body {
     const { left } = room.cart
     const { wood, brass, rubber, tires } = buildStand(size, left, room.floor)
     const stand = [new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), new Mesh(rubber, materials.rubber)]
-    const wheels = buildWheels(size)
+    const wheels = buildWheels(size, look)
     this.wheels.position.set(left, size.axle.y, size.axle.z)
     const rims = new Mesh(wheels.brass, materials.brass)
     // The collision check still finds it. The plain forms of the wood throw its shadow.

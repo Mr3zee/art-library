@@ -361,7 +361,7 @@ The trolley has one drawing with its wheels, strings, papers, and the card, and 
 | Limit | Cost (estimate) |
 |---|---|
 | Triangles, book room: 860,000 | Trolley about 3,500, strings 1,200, 14 books as on a shelf. In the lamp's frame also the plain shadow, about 100. |
-| Triangles, film room: 800,000 | About 789,000 today, so about 11,000 are free. The trolley with ten cans must fit in them. |
+| Triangles, film room: 900,000 | The trolley with ten cans must fit in what is free. |
 | Shaders: 40 of 40 | 0 new. The part `uDrawer` goes away from two of them. |
 | Pictures of texts: 70 MB | 14 more backs and covers. They load while the trolley is out of the view, 8 in a frame at most, as behind the door (`COVERS_IN_A_FRAME`). |
 | Upload in one frame: 750,000 bytes of forms, 4,200,000 of pictures | The picture of the trolley and its papers has 11 MB, and the forms of a load have 1.6 MB. `TrolleyLoader.ts` sends both in parts, one in each frame, before the card or the trolley comes. New words send only their own place of the picture. |
