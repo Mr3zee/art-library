@@ -277,7 +277,7 @@ export class Engine {
   private wasMoving = false
   private hasLateScripts = false
   private readonly picturesAhead: PicturesAhead
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], () => this.picturesAhead.send(this.standing.group), (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
+  private readonly linesAhead = new LinesAhead(() => this.motor.isMoving, [() => { this.stamp.prepare() }], () => this.picturesAhead.send(this.standing.group), (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0

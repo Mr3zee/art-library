@@ -17,18 +17,21 @@ export class LinesAhead {
   private readonly context = document.createElement('canvas').getContext('2d')
   private books: BookView[] = []
   private cancel: (() => void) | null = null
+  private readonly isMoving: () => boolean
   private readonly chores: (() => void)[]
   private readonly send: () => boolean
   private readonly paint: (end: number) => boolean
   private readonly plan: (context: CanvasRenderingContext2D, book: BookView) => void
 
   /**
+   * @param isMoving a motion has started, also when its first frame is still to come
    * @param chores work that a first motion needs one time. It comes before the lines.
    * @param send gives one picture to the graphics card, and returns `false` when it has all of them. A picture can be large, so each one has a part for itself.
    * @param paint draws texts of the boards next to the view until the time `end`, and returns `false` when none is missing
    * @param plan finds the lines of one book
    */
-  constructor(chores: (() => void)[], send: () => boolean, paint: (end: number) => boolean, plan: (context: CanvasRenderingContext2D, book: BookView) => void) {
+  constructor(isMoving: () => boolean, chores: (() => void)[], send: () => boolean, paint: (end: number) => boolean, plan: (context: CanvasRenderingContext2D, book: BookView) => void) {
+    this.isMoving = isMoving
     this.chores = chores
     this.send = send
     this.paint = paint
@@ -60,7 +63,8 @@ export class LinesAhead {
   private work() {
     this.cancel = null
     const { context } = this
-    if (!context) return
+    // The first frame after a press can be late. It would get the pictures of each part before it. The room starts the work again at its next rest.
+    if (!context || this.isMoving()) return
     if (this.send()) {
       this.cancel = this.wait()
       return
