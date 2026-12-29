@@ -30,10 +30,10 @@ function shorten(message: string): string[] {
 }
 
 /**
- * The end of a run: each failed test with its place, its time, and its first lines of each error, and then the slowest tests.
- * Without a test, it is empty.
+ * The end of a run: each failed test with its place, its time, and its first lines of each error, and then the slowest tests if
+ * `withSlowest` is set. Without a line, it is empty.
  */
-export function report(specs: readonly Spec[]): string {
+export function report(specs: readonly Spec[], withSlowest = true): string {
   const runs = specs.flatMap((spec) => spec.tests.flatMap(({ projectName, results }) => results.map((result) => ({ ...spec, projectName, result }))))
   const failed = runs.filter(({ result }) => !['passed', 'skipped'].includes(result.status))
   const lines = failed.flatMap(({ file, line, title, projectName, result }) => [
@@ -44,6 +44,6 @@ export function report(specs: readonly Spec[]): string {
     ]),
   ])
   const slowest = [...runs].sort((a, b) => b.result.duration - a.result.duration).slice(0, SLOWEST)
-  if (slowest.length > 1) lines.push('The slowest tests:', ...slowest.map(({ file, title, projectName, result }) => `  ${seconds(result.duration).padStart(8)}  ${file}  ${title}  [${projectName}]`))
+  if (withSlowest && slowest.length > 1) lines.push('The slowest tests:', ...slowest.map(({ file, title, projectName, result }) => `  ${seconds(result.duration).padStart(8)}  ${file}  ${title}  [${projectName}]`))
   return lines.join('\n')
 }

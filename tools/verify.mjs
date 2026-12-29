@@ -154,7 +154,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 function run([command, ...rest], cwd, log) {
   return new Promise((resolve) => {
     log.write(`\n$ ${[command, ...rest].join(' ')}\n`)
-    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...environment, ...slotsEnv, FORCE_COLOR: '0' } })
+    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...environment, ...slotsEnv, FORCE_COLOR: '0', REPORTER: 'list' } })
     running.add(child)
     for (const stream of [child.stdout, child.stderr]) stream.pipe(log, { end: false })
     child.once('error', (error) => {

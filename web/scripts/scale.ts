@@ -8,6 +8,7 @@ import { serveRoom } from './serveRoom.ts'
 import { COUNTS } from '../scale/counts.ts'
 import { ENGINES } from '../scale/engines.ts'
 import { NOT_IN_CI } from '../scale/notInCi.ts'
+import { printsEachTest } from '../scale/reporters.ts'
 import { findListProblem, patternOf } from '../scale/titles.ts'
 
 const HELP = `Runs the browser tests of the room. Each run uses its own free port. The app is built only when its code is new on this machine.
@@ -30,6 +31,7 @@ const HELP = `Runs the browser tests of the room. Each run uses its own free por
   pnpm test:repeat <spec> [-g <title>] [--times <n>] [--browser <name>] [--workers <n>]
       Repeats tests, 10 times by default, and prints how often each test passed.
 
+A run prints its failures, one line for each skipped or flaky test, and its counts. REPORTER=list prints one line for each test, as in the CI.
 Other options go to Playwright, for example: -g <title>, --project=webkit, --shard=1/3.
 Each run takes slots from the budget of this machine, and it waits when none is free, see tools/slots.sh. It runs as many tests at the same time as
 it has slots.
@@ -272,7 +274,7 @@ for (const part of parts) {
     ...(frameMs > 0 ? { SCALE_FRAME_MS: String(frameMs * part.workers) } : {}),
   }
   if (existsSync(results)) unlinkSync(results)
-  const run = await playwright([...options, `--workers=${String(part.workers)}`, '--reporter=list,json'], env, 'inherit')
+  const run = await playwright([...options, `--workers=${String(part.workers)}`, `--reporter=${printsEachTest ? 'list,json' : 'dot,json,./scale/quiet.ts'}`], env, 'inherit')
   status = Math.max(status, run.status)
   if (existsSync(results)) ran.push(...specsOf(JSON.parse(readFileSync(results, 'utf8')) as Suite))
 }
@@ -292,7 +294,7 @@ if (mode === 'repeat') {
   for (const [name, { passed, count }] of rates) console.log(`  ${String(passed)} of ${String(count)} (${String(Math.round((passed / count) * 100))}%)  ${name}`)
 }
 server?.stop()
-const text = report(ran)
+const text = report(ran, printsEachTest)
 if (text) console.log(`\n${text}`)
 const summary = process.env['GITHUB_STEP_SUMMARY']
 if (summary && text) appendFileSync(summary, `### Room tests\n\n\`\`\`\n${text}\n\`\`\`\n`)

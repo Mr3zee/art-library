@@ -14,7 +14,7 @@
     "lint": "node scripts/messages.ts && eslint . --max-warnings 0",
     "lint:shrink": "node scripts/messages.ts && eslint . --prune-suppressions",
     "typecheck": "node scripts/messages.ts && tsc -b",
-    "test": "node scripts/messages.ts && ../tools/slots.sh run --slots 4 --name 'unit tests' -- node --test --test-concurrency={slots} \"src/**/*.test.ts\" \"scripts/**/*.test.{ts,js}\" \"headless/**/*.test.ts\" \"catalog/**/*.test.ts\" \"*.test.ts\"",
+    "test": "node scripts/messages.ts && ../tools/slots.sh run --slots 4 --name 'unit tests' -- node --test --test-reporter=./scripts/quietTests.ts --test-concurrency={slots} \"src/**/*.test.ts\" \"scripts/**/*.test.{ts,js}\" \"headless/**/*.test.ts\" \"catalog/**/*.test.ts\" \"*.test.ts\"",
     "test:stress": "STRESS_SEEDS=1-10 STRESS_ROUNDS=12 ../tools/slots.sh run --name 'stress test' -- node --test headless/stress.test.ts headless/stressAtOnce.test.ts headless/heldStress.test.ts",
     "test:quick": "node scripts/scale.ts quick",
     "test:budgets": "node scripts/scale.ts budgets",

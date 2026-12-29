@@ -48,6 +48,9 @@ Other parameters start the demo at the front desk:
 | `pnpm frames` | No check: the times of the frames of each motion. It waits for other heavy runs, and it refuses when the load of the machine is high. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
 
+A run of the browser tests prints its failures, one line for each skipped or flaky test, and its counts. `REPORTER=list` prints one line
+for each test. The CI and `tools/verify.sh` print each test, because they read these lines.
+
 ### Browsers without a window
 
 No command opens a browser window. `launchOptions` in `scripts/browserArgs.ts` has the options for all tests and scripts, and a script starts

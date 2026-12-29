@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { launchOptions, refuseWindows } from '../scripts/browserArgs.ts'
 import { grantedSlots } from '../scripts/slots.ts'
+import { printsEachTest } from '../scale/reporters.ts'
 
 refuseWindows()
 
@@ -31,7 +32,7 @@ export default defineConfig({
   // A flaky story is a failure. Find its cause.
   retries: 0,
   forbidOnly: isSoftware,
-  reporter: 'list',
+  reporter: printsEachTest ? 'list' : [['dot'], ['../scale/quiet.ts']],
   use: { actionTimeout: 20_000, baseURL: url, viewport: { width: 1150, height: 650 }, trace: 'retain-on-failure' },
   projects: https
     ? [
