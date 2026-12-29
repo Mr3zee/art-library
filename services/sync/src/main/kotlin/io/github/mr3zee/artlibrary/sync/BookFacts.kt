@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 
+// The classes here hold private data. So `toString` has only the name of the class, and no log and no exception can get a text of the user.
+
 /** Where the import proposes to put a book. The user decides. */
 enum class SuggestedPlace { CART, SHELF }
 
@@ -43,22 +45,32 @@ data class BookDetails(
     val year: Int?,
     val originalYear: Int?,
     val binding: String?,
-)
+) {
+    override fun toString(): String = "BookDetails"
+}
 
 /** @property position `null` when the source doesn't say it */
-data class SourceShelf(val name: String, val position: Int?)
+data class SourceShelf(val name: String, val position: Int?) {
+    override fun toString(): String = "SourceShelf"
+}
 
 /**
  * @property id the date at the source, or an empty text. When a book has one read before and after a change of the date, the read keeps its ID.
  * @property date `null`: the user finished the book, and the date isn't known
  */
-data class ImportedRead(val id: String, val date: PartialDate?, val rating: Rating?, val review: String?)
+data class ImportedRead(val id: String, val date: PartialDate?, val rating: Rating?, val review: String?) {
+    override fun toString(): String = "ImportedRead"
+}
 
 /** The rating and the review of a book without a finished read. At least one of them isn't `null`. */
-data class ImportedOpinion(val rating: Rating?, val review: String?)
+data class ImportedOpinion(val rating: Rating?, val review: String?) {
+    override fun toString(): String = "ImportedOpinion"
+}
 
 /** The texts of the source for the values that the import converts. So a conversion never looks like a change at the source. */
-data class OriginalValues(val isbn10: String, val isbn13: String, val stars: String, val dateRead: String, val exclusiveShelf: String)
+data class OriginalValues(val isbn10: String, val isbn13: String, val stars: String, val dateRead: String, val exclusiveShelf: String) {
+    override fun toString(): String = "OriginalValues"
+}
 
 /**
  * All that a source knows about one book, in the terms of the library.
@@ -84,4 +96,6 @@ data class BookFacts(
     val readCount: Int?,
     val marks: Set<FactMark>,
     val original: OriginalValues,
-)
+) {
+    override fun toString(): String = "BookFacts"
+}

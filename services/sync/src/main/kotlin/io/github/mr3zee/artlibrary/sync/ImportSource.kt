@@ -58,6 +58,9 @@ data class ImportEntry(val id: Uuid, val sourceId: String, val facts: BookFacts,
             else -> copy(newFacts = known)
         }
     }
+
+    /** The ID at the source names the book, so it isn't here. */
+    override fun toString(): String = "ImportEntry($id, $state)"
 }
 
 /** A single read stays the same read when its date changes. */
@@ -93,6 +96,8 @@ data class ImportRun(
     val isEncodingGuess: Boolean,
 ) {
     fun count(change: EntryChange): Int = changes.values.count { it == change }
+
+    override fun toString(): String = "ImportRun($id, $result)"
 }
 
 /**
@@ -123,6 +128,8 @@ data class ImportSource(val id: Uuid, val kind: SourceKind, val runs: List<Impor
         }
         return Comparison(merged, changes)
     }
+
+    override fun toString(): String = "ImportSource($id, $kind)"
 
     class Comparison(val entries: Map<String, ImportEntry>, val changes: Map<String, EntryChange>)
 }

@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.sync.file
 
 /**
- * One row of the export, with the texts of the file. A missing column is an empty text.
+ * One row of the export, with the texts of the file. A missing column is an empty text. [toString] has no text of the user, so no log can get one.
  *
  * The file also has the date added, the person who recommended the book, and facts about the purchase and the condition. The import doesn't read them.
  *
@@ -33,7 +33,9 @@ data class GoodreadsRow(
     val privateNotes: String,
     val readCount: String,
     val ownedCopies: String,
-)
+) {
+    override fun toString(): String = "GoodreadsRow($number)"
+}
 
 /** @property number see [CsvRow.number] */
 data class SkippedRow(val number: Int, val problem: RowProblem)

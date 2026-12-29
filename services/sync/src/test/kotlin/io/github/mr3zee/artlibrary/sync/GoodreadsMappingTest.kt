@@ -8,7 +8,6 @@ import io.github.mr3zee.artlibrary.sync.file.GoodreadsRow
 import io.github.mr3zee.artlibrary.sync.file.readGoodreadsFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -166,7 +165,8 @@ class GoodreadsMappingTest {
         val facts = row.copy(review = "public", privateNotes = "<b>secret</b>").toFacts()
         assertEquals("secret", facts.privateNotes)
         assertEquals("public", facts.reads.single().review)
-        assertFalse("secret" in facts.copy(privateNotes = null).toString())
+        // Nothing else in the facts knows the notes.
+        assertEquals(row.copy(review = "public").toFacts(), facts.copy(privateNotes = null))
         // Without a review, the notes don't become one.
         val alone = row.copy(exclusiveShelf = "dnf", privateNotes = "secret").toFacts()
         assertNull(alone.opinion)
