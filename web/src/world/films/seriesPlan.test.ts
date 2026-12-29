@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SEASON_PICTURE, SLOT_MM } from './canForm.ts'
-import { seasonNumber } from './canShader.ts'
-import { CANS_OF_CASE, planSeries, posterOnRim, SEASON_CAN, shapeOf, slotOf, wholeWidth } from './seriesPlan.ts'
+import { CANS_OF_CASE, planSeries, posterGroup, SEASON_CAN, shapeOf, slotOf, wholeWidth } from './seriesPlan.ts'
 import { foldsAt, foldStrip } from './stripGeometry.ts'
 import { CASE_WALL_MM } from './travelCaseForm.ts'
 import { farthestRun, planStrip, ringsOf, rowPlace, runTo, STRIP_PLACE } from './stripPlan.ts'
@@ -86,11 +85,11 @@ void test('the strip folds into its lid, and comes out without a hole to its com
 
 void test('no group of cans shows a cut piece of the poster beside the whole one: the groups differ by one can, and each has the width of the picture', () => {
   for (let cans = 1; cans <= CANS_OF_CASE; cans++) {
-    const numbers = Array.from({ length: cans }, (_, index) => posterOnRim(index, cans))
+    const places = Array.from({ length: cans }, (_, index) => posterGroup(index, cans))
     const groups: number[] = []
     for (let first = 0; first < cans; first += groups.at(-1) ?? 1) {
-      const size = Array.from({ length: cans }, (_, count) => count + 1).find((count) => seasonNumber(0, count) === numbers[first]) ?? assert.fail(`A group starts in its middle: ${numbers.join()}`)
-      assert.deepEqual(numbers.slice(first, first + size), Array.from({ length: size }, (_, index) => seasonNumber(index, size)))
+      const size = places[first]?.count ?? 0
+      assert.deepEqual(places.slice(first, first + size), Array.from({ length: size }, (_, index) => ({ index, count: size })))
       groups.push(size)
     }
     assert.ok(Math.max(...groups) - Math.min(...groups) <= 1, `${String(cans)} cans: ${groups.join()}`)

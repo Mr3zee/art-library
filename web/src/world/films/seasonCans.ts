@@ -5,9 +5,10 @@ import { lettersSoFar, tokens } from '../../design/design.ts'
 import type { ItemParts } from '../books/itemKind.ts'
 import { fade } from '../books/spineColors.ts'
 import { createShelfCan } from './canGeometry.ts'
+import { seasonNumber } from './canShader.ts'
 import { bandColors, familyOf } from './paintBand.ts'
 import { paintRating, writeFit } from './paintStrip.ts'
-import { CAN_IN_CASE, posterOnRim, SEASON_CAN, slotOf } from './seriesPlan.ts'
+import { CAN_IN_CASE, posterGroup, SEASON_CAN, slotOf } from './seriesPlan.ts'
 import { createItems, FREE } from './singleItem.ts'
 
 /** What the rim of the can of a season shows. */
@@ -25,6 +26,12 @@ const NUMBERS_IN_COLUMN = Math.floor(SEASON_CAN.height / NUMBER_MM)
 /** The places on the rim, in millimeters below its upper end. */
 const RIM = { rule: 101.5, sticker: 114, dot: 131, rating: 147, end: 165 } as const
 const STICKER_RADIUS = 7.4
+/** The second number of the look of a can: which part of the poster its rim has, see `canShader.ts`. */
+export function posterOnRim(can: number, cans: number): number {
+  const { index, count } = posterGroup(can, cans)
+  return seasonNumber(index, count)
+}
+
 /** The cans of the seasons in the open case. They have the shape and the shader of a film can, and their own print on the rims. */
 export class SeasonCans {
   readonly mesh: InstancedMesh

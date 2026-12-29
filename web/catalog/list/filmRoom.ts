@@ -243,7 +243,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     motions: [{ name: 'Comes out and opens', how: 'Turn a can with a rating until its lid is to the front, and press it.', url: ROOM, items: titled(SEEN), parts: ['pulled'], papers: CAN_PAPERS, before: lidToFront, play: pressedItem(SEEN) }],
   },
   {
-    id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenFilmItem.ts', 'world/films/HandCan.ts', 'world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
+    id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenFilmItem.ts', 'world/films/HandCan.ts', 'world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/filmRun.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
     states: [
       { name: 'A film with two reads', turn: [24, 16], near: [0.3, 0.4], go: openCan(SEEN) },
       { name: 'In the crate, only to read', turn: null, url: '/?room=films&crate=4', go: inTurn(pressedInCrate, word('Open it', '.crate-strip')) },
