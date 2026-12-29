@@ -62,7 +62,7 @@ const CATALOG: readonly Term[] = [
   { name: 'Stakeholder', text: 'You. You decide how the product is and looks.' },
   { name: 'Review mark', also: ['mark', 'Mark as reviewed', 'Reviewed'], text: 'Your own mark on an element: you looked at these pictures. It doesn\'t change the state of the audit.' },
   { name: 'Needs re-review', also: ['re-review'], text: 'Your mark is older than a change: the element looks different now, or it has a new state or motion. A line below the mark names the change.' },
-  { name: 'Look rule', text: 'The rule for "Needs re-review". Only the element itself counts, and not the ground, its shadow, or the things around it. Very small differences don\'t count.' },
+  { name: 'Look rule', text: 'The rule for "Needs re-review". The element, its ground, its shadow, and the things around it count. The gray wall far behind a thing in the air and very small differences don\'t.' },
   { name: 'Stamp of the pictures', also: ['picture stamp'], text: 'The commit and the time of the pictures of an element. It changes only when the element looks different.' },
   { name: 'Shoot', also: ['new shoot'], text: 'The making of all pictures for this page, by the product itself. It needs the computer for a long time.' },
   { name: 'Stand', also: ['photo stand', 'staging'], text: 'The place where an element gets its pictures. It is the real room with its light, without the other things, and with a gray ground.', shownIn: ['books-lever'], picture: { of: 'books-lever', state: 'At rest' } },

@@ -87,8 +87,8 @@ export const FRIENDS_SET: readonly WorldElement[] = [
   {
     ...FLAT, id: 'films-cartridge', name: 'Cartridge of a friend', files: ['world/rooms/films/set/CartridgeInHand.tsx', 'world/rooms/films/set/OwnCartridge.tsx', 'world/rooms/films/handWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
     states: [
-      { ...NEAR, name: 'A friend', go: KIM }, { ...NEAR, name: 'A new lock', go: cartridgeOf('Noor') }, { ...NEAR, name: 'A sent request in pencil', go: cartridgeOf('Request to ada') },
-      { ...NEAR, name: 'You', go: cartridgeOf('You') }, { ...NEAR, name: 'Blank', go: BLANK }, { ...NEAR, name: 'An invite with a link', go: WRITTEN },
+      { ...NEAR, name: 'A friend', near: [0.5, 0.17], go: KIM }, { ...NEAR, name: 'A new lock', near: [0.5, 0.17], go: cartridgeOf('Noor') }, { ...NEAR, name: 'A sent request in pencil', near: [0.5, 0.17], go: cartridgeOf('Request to ada') },
+      { ...NEAR, name: 'You', near: [0.5, 0.17], go: cartridgeOf('You') }, { ...NEAR, name: 'Blank', near: [0.5, 0.17], go: BLANK }, { ...NEAR, name: 'An invite with a link', near: [0.5, 0.17], go: WRITTEN },
     ],
     motions: [
       { ...NEAR, name: 'Comes to the hand', how: 'Press a cartridge.', before: inTurn(atSet, toNamed('Kim')), play: takeNamed('Kim') },
@@ -100,7 +100,7 @@ export const FRIENDS_SET: readonly WorldElement[] = [
   {
     ...FLAT, id: 'films-friends-mailer', name: 'Cartridge of an invite', files: ['world/rooms/films/set/CartridgeInHand.tsx', 'world/rooms/films/set/setTexts.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
     states: [
-      { ...NEAR, name: 'The invites in the row', near: [0.7, 0.5], go: inTurn(atSet, toNamed(USED_INVITE)) }, { ...NEAR, name: 'An open invite', go: cartridgeOf(OPEN_INVITE) }, { ...NEAR, name: 'A used invite', go: cartridgeOf(USED_INVITE) },
+      { ...NEAR, name: 'The invites in the row', near: [0.7, 0.5], go: inTurn(atSet, toNamed(USED_INVITE)) }, { ...NEAR, name: 'An open invite', near: [0.5, 0.17], go: cartridgeOf(OPEN_INVITE) }, { ...NEAR, name: 'A used invite', near: [0.5, 0.17], go: cartridgeOf(USED_INVITE) },
     ],
     motions: [
       { ...NEAR, name: 'A new invite goes into the row', how: 'Press "Put away" after the link is written.', before: WRITTEN, play: word('Put away', LABEL), frames: 260 },
@@ -110,8 +110,8 @@ export const FRIENDS_SET: readonly WorldElement[] = [
   {
     ...FLAT, id: 'films-letter-cartridge', name: 'Gray cartridge of a letter', files: ['world/rooms/films/set/LetterCartridge.tsx', 'world/rooms/films/set/CaseSheet.tsx', 'world/rooms/films/set/FoldedSheet.ts', 'world/rooms/films/slotWay.ts', 'world/rooms/films/rowLooks.ts'], ground: 'air',
     states: [
-      { ...NEAR, name: 'The letters in the row', near: [0.7, 0.5], go: atSet }, { ...NEAR, name: 'A request', go: letterOf('Oskar Lind') }, { ...SHEET, name: 'A new lock', go: letterOf('A new lock') },
-      { ...NEAR, name: 'The key of the instance', url: QUIET, go: letterOf('The key of this library') },
+      { ...NEAR, name: 'The letters in the row', near: [0.7, 0.5], go: atSet }, { ...NEAR, name: 'A request', near: [0.5, 0.17], go: letterOf('Oskar Lind') }, { ...SHEET, name: 'A new lock', near: [0.5, 0.17], go: letterOf('A new lock') },
+      { ...NEAR, name: 'The key of the instance', near: [0.5, 0.17], url: QUIET, go: letterOf('The key of this library') },
     ],
     motions: [
       { name: 'Comes out of the slot into the row', how: 'A request comes while the room is at rest.', url: QUIET, play: askOne, frames: 260 },
@@ -124,7 +124,7 @@ export const FRIENDS_SET: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'films-cartridge-film', name: 'Film that a pull draws out of a cartridge', files: ['world/rooms/films/drawnFilm.ts'], ground: 'air',
-    states: [{ ...NEAR, name: 'After the first pull', go: inTurn(KIM, word('Remove', LABEL)) }],
+    states: [{ ...NEAR, name: 'After the first pull', near: [0.2, 0.8], go: inTurn(KIM, word('Remove', LABEL)) }],
     motions: [
       { ...NEAR, name: 'The first pull', how: 'Press "Remove".', before: KIM, play: word('Remove', LABEL) },
       { ...NEAR, name: 'The second pull', how: 'Press "Pull again".', before: inTurn(KIM, word('Remove', LABEL)), play: word('Pull again', LABEL), frames: 200 },

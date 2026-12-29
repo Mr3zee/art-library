@@ -271,6 +271,35 @@ test('the shade on the floor is the one of the room, or the one of the stand for
   expect(await page.evaluate(() => window.stand.hasContact)).toBe(false)
 })
 
+test('all pieces of an element are in its picture, also when the room draws them together', async ({ page }) => {
+  const cabinet = find('games-cabinet')
+  const [shut] = cabinet.states
+  await open(page, cabinet)
+  await shut?.go?.(page)
+  await rest(page)
+  await select(page, cabinet, {})
+  const complete = await take(page, cabinet)
+  await select(page, cabinet, { parts: [...cabinet.parts].reverse() })
+  expect((await take(page, cabinet)).equals(complete), 'No piece is there only because it is the first one.').toBe(true)
+  await select(page, cabinet, { parts: ['piece:cabinet'] })
+  expect((await take(page, cabinet)).equals(complete), 'The doors are in the picture.').toBe(false)
+})
+
+test('the box of an element has no space for doors that the cabinet hides, or for cartridges that are not there', async ({ page }) => {
+  for (const [id, parts] of [['films-doors', ['objects.doors']], ['films-cartridge', find('films-cartridge').parts]] as const) {
+    const element = find(id)
+    const [state] = element.states
+    await open(page, element)
+    await state?.go?.(page)
+    await rest(page)
+    await select(page, element, { parts })
+    const { bounds, room } = await page.evaluate(() => ({ bounds: window.stand.bounds, room: { top: window.room.engine.room.opening.top, right: window.room.engine.room.bookcase.right } }))
+    if (!bounds) throw new Error(`${id} isn't there.`)
+    if (id === 'films-doors') expect(bounds.max[1], 'The opening ends here.').toBeLessThan(room.top + 1)
+    else expect(bounds.max[0], 'The set stands on the cabinet, left of its edge.').toBeLessThan(room.right - 10)
+  }
+})
+
 test('the weaker light on the trays is only in a picture with the wheel', async ({ page }) => {
   const [label, wheel] = [find('books-spare-label'), find('books-wheel')]
   await open(page, label)

@@ -7,6 +7,7 @@ import { DRAW_ORDER } from '../src/world/drawOrder.ts'
 import { rangesOf, shadesOf } from '../src/world/joinPieces.ts'
 import type { ShadedThing } from '../src/world/rooms/RoomDescription.ts'
 import { BeamLight } from '../src/world/objects/beams.ts'
+import type { SolidPart } from '../src/world/objects/SolidBuilder.ts'
 import { COLUMN_DEPTH } from '../src/world/objects/column.ts'
 import { WALL_Z } from '../src/world/objects/parts.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
@@ -249,7 +250,7 @@ export class Stand {
     return this.boxes.flat()
   }
 
-  /** The eight corners of each box around a part of the element, in millimeters of the room. */
+  /** The eight corners of each box around a part of the element, in millimeters of the room. For parts that move in one geometry, all their points. */
   private get boxes(): Vector3[][] {
     return [...this.boxesOf(this.parts), ...this.itemBoxes]
   }
@@ -266,14 +267,17 @@ export class Stand {
     const boxes: Vector3[][] = []
     const box = new Box3()
     const matrix = new Matrix4()
-    const add = (own: Box3, world: Matrix4, range?: readonly [bottom: number, top: number]) => {
+    const add = (own: Box3, world: Matrix4, range?: readonly [bottom: number, top: number] | null) => {
       if (own.isEmpty()) return
       const corners: Vector3[] = []
       for (const x of [own.min.x, own.max.x]) for (const y of [own.min.y, own.max.y]) for (const z of [own.min.z, own.max.z]) {
-        const corner = new Vector3(x, y, z).applyMatrix4(world)
-        // The furniture cuts the boards that are out of its opening.
-        if (range) corner.y = Math.min(range[1], Math.max(range[0], corner.y))
-        corners.push(corner)
+        corners.push(new Vector3(x, y, z).applyMatrix4(world))
+      }
+      if (range) {
+        // The furniture cuts the things that are out of its opening.
+        const [bottom, top] = range
+        if (corners.every(({ y }) => y <= bottom) || corners.every(({ y }) => y >= top)) return
+        for (const corner of corners) corner.y = Math.min(top, Math.max(bottom, corner.y))
       }
       boxes.push(corners)
     }
@@ -283,6 +287,10 @@ export class Stand {
       // A shade and a halo of light are no edge of the element.
       if (mesh.material instanceof ShaderMaterial || (hasBook && isBelow(mesh, books))) continue
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
+      if (hasMovingParts(mesh.geometry)) {
+        boxes.push(pointsOfParts(mesh))
+        continue
+      }
       if (!(mesh instanceof InstancedMesh)) {
         add(boxOfPiece(mesh.geometry, piece), mesh.matrixWorld, reach?.range?.value)
         continue
@@ -290,13 +298,14 @@ export class Stand {
       const many = mesh as InstancedMesh
       for (let at = 0; at < many.count; at++) {
         if (index !== null && index !== at) continue
+        const range = reach?.rangeOf ? reach.rangeOf(many, at) : reach?.range?.value
         if (reach?.boxOf) reach.boxOf(many, at, box)
         else {
           if (!many.geometry.boundingBox) many.geometry.computeBoundingBox()
           box.copy(many.geometry.boundingBox ?? new Box3())
         }
         many.getMatrixAt(at, matrix)
-        if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), reach?.range?.value)
+        if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), range)
       }
     }
     if (hasBook) {
@@ -669,12 +678,13 @@ export class Stand {
       else object.layers.mask = 0
     })
     changed.push(() => { for (const [object, mask] of before) object.layers.mask = mask })
+    const { meshes } = this
     const seen = new Set<Mesh>()
-    for (const { mesh, index, piece } of this.meshes) {
+    for (const { mesh, index } of meshes) {
       if (seen.has(mesh)) continue
       seen.add(mesh)
       lift(mesh)
-      changed.push(drawOnly(mesh, piece))
+      changed.push(drawOnly(mesh, meshes.flatMap((each) => (each.mesh === mesh ? each.piece : []))))
       if (index !== null && mesh instanceof InstancedMesh) changed.push(keepOnly(mesh as InstancedMesh, index))
     }
     if (itemIds.size > 0) {
@@ -786,6 +796,16 @@ function rangeOfPiece(geometry: BufferGeometry, name: string): { start: number; 
   return { start: Math.min(...ranges.map(({ start }) => start)), end: Math.max(...ranges.map(({ start, count }) => start + count)) }
 }
 
+/** The parts of the geometry move by themselves, see `PartsMesh`. One box around all of them would have much empty space in it. */
+const hasMovingParts = ({ userData }: BufferGeometry): boolean =>
+  ((userData['parts'] as readonly SolidPart[] | undefined) ?? []).some(({ moving }) => moving !== undefined)
+
+/** The points of the parts that are there, in millimeters of the room. All points of a part that isn't there are at the origin of the mesh. */
+function pointsOfParts({ geometry, matrixWorld }: Mesh): Vector3[] {
+  const points = geometry.getAttribute('position')
+  return Array.from({ length: points.count }, (_, at) => new Vector3().fromBufferAttribute(points, at)).filter((point) => point.lengthSq() > 0).map((point) => point.applyMatrix4(matrixWorld))
+}
+
 function boxOfPiece(geometry: BufferGeometry, name: string): Box3 {
   const range = rangeOfPiece(geometry, name)
   const box = new Box3()
@@ -799,14 +819,21 @@ function boxOfPiece(geometry: BufferGeometry, name: string): Box3 {
   return box
 }
 
-/** Leaves out the other pieces of a joined geometry, and their shadows. @returns puts them back */
-function drawOnly(mesh: Mesh, name: string): () => void {
+/**
+ * Leaves out the other pieces of a joined geometry, and their shadows.
+ *
+ * @param names the pieces that stay. An empty name is the complete mesh.
+ * @returns puts them back
+ */
+function drawOnly(mesh: Mesh, names: readonly string[]): () => void {
   const { geometry } = mesh
   const hooks = { onBeforeShadow: mesh.onBeforeShadow.bind(mesh), onAfterShadow: mesh.onAfterShadow.bind(mesh) }
-  const range = rangeOfPiece(geometry, name)
-  if (!range) return () => undefined
+  const ranges = names.map((name) => rangeOfPiece(geometry, name))
+  const all = ranges.flatMap((range) => range ?? [])
+  if (all.length === 0 || all.length < ranges.length) return () => undefined
   const { start, count } = geometry.drawRange
-  geometry.setDrawRange(range.start, range.end - range.start)
+  const first = Math.min(...all.map((range) => range.start))
+  geometry.setDrawRange(first, Math.max(...all.map(({ end }) => end)) - first)
   // A plain shadow is of all pieces together, and it would bring them back after its turn. So this one piece throws the shadow of its own form.
   mesh.onBeforeShadow = mesh.onAfterShadow = () => undefined
   return () => {

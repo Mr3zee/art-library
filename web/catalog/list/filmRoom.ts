@@ -147,7 +147,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     } }],
   },
   {
-    ...NO_WORDS, id: 'films-wheel-crank', name: 'Crank, scale, and counter of the wheel', room: 'films', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts'], url: '/?room=films&books=300', parts: ['objects.wheel.driving'], ground: 'air', states: [{ name: 'At rest', near: [0.4, 0.86] }],
+    ...NO_WORDS, id: 'films-wheel-crank', name: 'Crank, scale, and counter of the wheel', room: 'films', zone: 'Wishlist wheel', files: ['world/objects/WheelObject.ts', 'world/objects/wheelForm.ts'], url: '/?room=films&books=300', context: 'The wheel, because the crank turns it with the small gear on its toothed rim.', parts: ['objects.wheel'], fit: ['objects.wheel.driving'], ground: 'floor', states: [{ name: 'At rest', near: [0.4, 0.86] }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the crank down, and let it go.', play: (page, step) => pull(page, step, 'crank', { x: 0, y: 45 }) }],
   },
   {
