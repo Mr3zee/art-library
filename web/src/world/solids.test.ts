@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BoxGeometry, CylinderGeometry, Matrix4, PlaneGeometry } from 'three'
 import type { SolidPart } from './objects/SolidBuilder.ts'
+import { drawnOut } from './papers/drawnOut.ts'
 import { BENT, type BentSheet } from './solidMarks.ts'
-import { box, depthBetween, pairParts, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
+import { bendBetween, between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, type Piece } from './solids.ts'
 
 const place = (x: number, y = 0, z = 0, turn = 0) => new Matrix4().makeRotationZ(turn).setPosition(x, y, z).elements
 
@@ -50,6 +51,27 @@ void test('a disc ends at its rim, also in the corner of its box and with anothe
   const flat = solidOf(new Matrix4().makeScale(1, 1, 0.5).elements, disc)
   assert.ok(depthBetween(flat, pin(250, 125)) < 0)
   assert.ok(depthBetween(flat, pin(200, 100)) > 5)
+})
+
+void test('the strip of the crate turns over the edge of a case without a touch, and the check finds it when the case is higher', () => {
+  // The places of the strip and a case in the room of the films.
+  const [height, over] = [130, 309.7]
+  const strip = (value: number) => {
+    const { y, z, tilt } = drawnOut({ height, from: { x: 0, y: 54.8, z: -116.6 }, to: { x: 0, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357 }, value)
+    return box(new Matrix4().makeRotationX(tilt).setPosition(0, y, z).elements, [-80, -height / 2, 0], [80, height / 2, 0.2])
+  }
+  /** The deepest contact that the check sees between two samples. */
+  const deepest = (top: number) => {
+    const thing = box(place(0), [-55, 0, -116], [55, top, 70])
+    let deep = -Infinity
+    for (let value = 0.6; value > 0.06; value -= 0.005) {
+      const [from, to] = [strip(value), strip(value - 0.055)]
+      for (let look = 1; look < 20; look++) deep = Math.max(deep, depthBetween(thing, between(from, to, look / 20)) - bendBetween(from, to))
+    }
+    return deep
+  }
+  assert.ok(deepest(over - 3) <= 0.1, `the case has 3 mm of air: ${String(deepest(over - 3))}`)
+  assert.ok(deepest(over + 6) > 1, `the case is 6 mm too high: ${String(deepest(over + 6))}`)
 })
 
 void test('a part that fills its box has no more sides', () => {

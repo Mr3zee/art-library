@@ -268,6 +268,18 @@ export function wayBetween(from: Solid, to: Solid): number {
   return Math.max(...([0, 1, 2] as const).map((axis) => Math.max(Math.abs(to.min[axis] - from.min[axis]), Math.abs(to.max[axis] - from.max[axis])))) * Math.sqrt(3)
 }
 
+/** The way between two samples is straight in the check, but a thing on a turning wheel or board goes on an arc. No arc of such a large thing is smaller than this. */
+const BEND_MM = 200
+
+/** The largest distance of a corner between its straight way from {@link between} and its real way. A thing that turns goes on an arc: the more it turns on the same way, the rounder is the arc. */
+export function bendBetween(from: Solid, to: Solid): number {
+  const way = wayBetween(from, to)
+  const turns = [0, 3, 6].map((axis) => Math.hypot(...[0, 1, 2].map((at) => (to.axes[axis + at] ?? 0) - (from.axes[axis + at] ?? 0))))
+  /** The angle between the two places of the axis that turned the most. The ends of an axis are so far from each other. */
+  const angle = 2 * Math.asin(Math.min(1, Math.max(...turns) / 2))
+  return Math.max(way ** 2 / (8 * BEND_MM), (way / 2) * Math.tan(angle / 4))
+}
+
 /** The least size of a solid. */
 export function thicknessOf({ half }: Solid): number {
   const thin = 2 * Math.min(...half)

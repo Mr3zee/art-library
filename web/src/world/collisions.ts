@@ -6,7 +6,7 @@ import type { Body } from './objects/RoomObject.ts'
 import { ShelfInstances } from './objects/ShelfInstances.ts'
 import type { Picture } from './picture/Picture.ts'
 import { SOLID } from './solidMarks.ts'
-import { between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
+import { bendBetween, between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -42,8 +42,6 @@ export const TOLERANCE_MM = 0.5
 const STEP = 1 / 120
 /** The way of two things to each other between two looks. */
 const LOOK_MM = 4
-/** The way between two samples is straight here, but a thing on a turning wheel or board goes on an arc. No arc in the room is smaller than this. */
-const BEND_MM = 200
 /** A longer way in one step is a jump and not a motion. */
 const JUMP_MM = 160
 /** Two sheets of paper in one plane are only as deep in each other as the thinner one is thick. This part of it counts, but nothing below the least contact. */
@@ -270,7 +268,7 @@ export class CollisionCheck {
     if (fromA === a && fromB === b) return
     const ways = [wayBetween(fromA, a), wayBetween(fromB, b)] as const
     const looks = Math.ceil((ways[0] + ways[1]) / LOOK_MM)
-    const bend = Math.max(...ways) ** 2 / (8 * BEND_MM)
+    const bend = Math.max(bendBetween(fromA, a), bendBetween(fromB, b))
     for (let look = 1; look < looks; look++) yield { solids: [between(fromA, a, look / looks), between(fromB, b, look / looks)], bend, isPassage: false }
     const level = passage(fromA, a, fromB, b)
     if (level) yield { solids: level, bend: 0, isPassage: true }
