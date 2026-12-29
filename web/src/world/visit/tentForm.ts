@@ -25,13 +25,23 @@ type PictureRect = readonly [x: number, y: number, width: number, height: number
  *
  * The words are a print on this sheet, so the card is one paper with one material. The picture begins at the front foot. Above its end, the paper
  * has the color of the upper edge of the picture, so this edge has to be blank.
- *
- * @param picture the place of the picture in the texture, and the part of the card that it covers, in millimeters from the front foot
  */
-export function buildTent(width: number, height: number, picture: { rect: PictureRect; length: number } = { rect: [0, 0, 1, 1], length: height }): BufferGeometry {
-  const lean = leanOf(height)
-  /** The middle of the round fold. */
-  const top = height * Math.cos(lean) - FOLD * Math.sin(lean)
+export function buildTent(width: number, height: number, picture?: Print): BufferGeometry {
+  return foldingTent(width, height, picture).geometry
+}
+
+/** The place of the picture in the texture, and the part of the card that it covers, in millimeters from the front foot. */
+interface Print {
+  rect: PictureRect
+  length: number
+}
+
+/** The same card as a sheet that is open or folded. `fold` gets the angle of each half to the vertical: a quarter turn is the flat sheet. */
+export function foldingTent(width: number, height: number, picture: Print = { rect: [0, 0, 1, 1], length: height }): { geometry: BufferGeometry; fold: (lean: number) => void } {
+  const stands = leanOf(height)
+  let lean = stands
+  /** The middle of the round fold. The feet of the standing card are at y = 0. */
+  const top = height * Math.cos(stands) - FOLD * Math.sin(stands)
   const last = ROUND + 1
   /** The way over the card. @param inside how far the line is below the outer side */
   const over = (row: number, inside: number) => {
@@ -39,8 +49,9 @@ export function buildTent(width: number, height: number, picture: { rect: Pictur
     const turn = lean + (Math.PI - 2 * lean) * (Math.min(ROUND - 1, Math.max(0, row - 1)) / (ROUND - 1))
     const [y, z] = [top + radius * Math.sin(turn), radius * Math.cos(turn)]
     if (row > 0 && row < last) return { y, z }
-    // From the end of the fold, straight down to the foot.
-    return { y: 0, z: z + Math.sign(z) * y * Math.tan(lean) }
+    // From the end of the fold, straight down to the foot. The edge of the standing card lies flat on the wood.
+    const long = lean === stands ? y / Math.cos(lean) : height
+    return { y: y - long * Math.cos(lean), z: z + Math.sign(z) * long * Math.sin(lean) }
   }
   /** The paper is pressed where the fold begins, and the round top catches the light. */
   const creased = (row: number) => (row < 2 ? 1 : row === 2 ? 0.93 : 1.05)
@@ -52,15 +63,23 @@ export function buildTent(width: number, height: number, picture: { rect: Pictur
     columns: last + 1, rows: 2, out: [x, 0, 0],
     at: (column, row, spot) => Object.assign(spot, { x: (x * width) / 2, ...over(column, row * THICKNESS), tint: 0.84 }),
   })
-  const { geometry } = new LiveForm([side(0, 1, 1), side(THICKNESS, 0.72, -1), cut(-1), cut(1)])
+  const form = new LiveForm([side(0, 1, 1), side(THICKNESS, 0.72, -1), cut(-1), cut(1)])
+  const { geometry } = form
   const { rect: [left, low, wide, high], length } = picture
   const inOuterSide = 2 * (last + 1)
   // Each point has its own place in the picture, so the pattern of the paper keeps its size. The inner side and the cut edges are blank.
   const places = Array.from({ length: geometry.getAttribute('position').count }, (_, index) => {
     const row = Math.floor(index / 2)
-    const way = row === 0 ? 0 : height + FOLD * (Math.PI - 2 * lean) * (Math.min(ROUND - 1, row - 1) / (ROUND - 1))
+    const way = row === 0 ? 0 : height + FOLD * (Math.PI - 2 * stands) * (Math.min(ROUND - 1, row - 1) / (ROUND - 1))
     return index < inOuterSide ? [left + (index % 2) * wide, low + Math.min(BLANK, way / length) * high, 0, 0] : [left + wide / 2, low + BLANK * high, 0, 0]
   })
   geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(places.flat()), 4))
-  return geometry
+  return {
+    geometry,
+    fold: (next) => {
+      if (next === lean) return
+      lean = next
+      form.update()
+    },
+  }
 }

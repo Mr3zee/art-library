@@ -206,7 +206,6 @@ result by strips of pictures.
 - One thing needs about 2.8 s in place of 2.1 s. The flaps shut while the thing is on its way across, so nothing waits for them.
 - In a list, the platform goes down while the last book crosses the room. So the next book comes after about 1.6 s, which is inside the 2.1 s for each book that
   `flights.spec.ts` and `catalog.spec.ts` allow.
-- `speedFor` plays the same motions faster when many books wait (P-103). It applies to the platform too.
 
 ## 5. Costs against the limits
 
@@ -284,7 +283,7 @@ Each step also updates the documents and the pages of the site, and the rows of 
 
 ## 7. Questions for the stakeholder
 
-Answered on 2026-12-27 (P-233): question 1 is B, questions 2, 3 and 5 are A, and question 4 is A by the coordinator. With B for question 1, a list of new books doesn't use the lift. Since P-239, the delivery of a list is a porter's trolley. Until it is built, the books of a list come out of the drawer.
+Answered on 2026-12-27 (P-233): question 1 is B, questions 2, 3 and 5 are A, and question 4 is A by the coordinator. With B for question 1, a list of new books doesn't use the lift. Since P-239, the delivery of a list is a porter's trolley. It is built for the book room, so no book comes out of a drawer any more.
 
 **1. How does a list of several new books look?** A list can have 40 books and more.
 

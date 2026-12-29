@@ -531,7 +531,7 @@ For progress, the default is the larger number, because both sides only count up
 
 ### Waiting for a place
 
-An imported item waits in the delivery crate of its wing (P-095). It belongs to `sync` until the user gives it a place.
+An imported item waits for the porter's trolley of its wing (P-239). It belongs to `sync` until the user gives it a place.
 So a waiting item isn't in `library`, and a friend can't see it. The planned table `entry` in `sync` gets `kind` and `wing`.
 
 ### Export

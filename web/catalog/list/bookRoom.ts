@@ -19,6 +19,34 @@ const WHEEL = ['objects.wheel', 'objects.sign'] as const
 const LONG_WISHLIST = '/?books=300'
 /** The ISBN of a book that the catalog of the demo knows and the library doesn't have. */
 const NEW_BOOK = '9780142410370'
+/** A list of 20 found books waits, with 3 lines that the catalog didn't find. */
+const DELIVERY = '/?books=300&delivery=20&missing=3'
+const LIST_OF_TWO = '9780142410370\n9780141439846'
+/** The books of "All to …" are at their places. */
+const unpacked: Drive = async (page: Page) => {
+  await page.waitForFunction(() => (window.room.engine as unknown as { porter: { isEmpty: boolean } | null }).porter?.isEmpty === true)
+}
+/** Gives up the delivery that waits. The room keeps the script of the card, which comes only with the first delivery. */
+const sentBack: Drive = inTurn(pressed('delivery-card', 'trolley-label'), word('Send it back', '.packing-slip'), word('Really send it back?', '.packing-slip'), async (page) => {
+  await page.waitForFunction(() => window.room.engine.objects.trolley?.isAway === true && window.room.engine.objects.delivery?.group.visible === false)
+})
+/** Orders the list, and plays the room until the search ends and the card is at its place. */
+const ordered = async (page: Page, step: Step) => {
+  await word('Order them', '.catalog-card')(page)
+  const isThere = () => page.evaluate(() => window.room.engine.objects.delivery?.isThere === true)
+  for (let waits = 0; waits < 200 && !(await isThere()); waits++) await step(5)
+  if (!(await isThere())) throw new Error('The delivery card did not come.')
+}
+/** Asks for the place of the first book on the trolley. */
+const firstOnDeck: Drive = async (page: Page) => {
+  const place = await page.evaluate(() => {
+    const [first] = window.room.engine.field.waiting
+    const found = window.room.books.find(({ itemId }) => itemId === first)
+    return found && { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+  })
+  if (!place) throw new Error('No book is on the trolley.')
+  await page.mouse.click(place.x, place.y)
+}
 const ON_CART = 'On the wishlist wheel'
 /**
  * An unread book of the library, and the place before the first book of the wheel. The wheel takes no book that the reader has read.
@@ -279,6 +307,40 @@ export const BOOK_ROOM: readonly WorldElement[] = [
       { name: 'The floor shuts', how: 'Press "Close the floor" on the strip of paper.', url: '/?crate=4', items: inCrate(4), ground: 'air', parts: ['objects.crate', 'paper:.crate-strip'], papers: ['.crate-strip'], before: pressed('crate-ring'), play: (page) => word('Close the floor', '.crate-strip')(page) },
       { name: 'The books fall', how: 'Pull the ring a second time.', url: '/?crate=4', items: inCrate(4), ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
     ],
+  },
+  {
+    ...NO_WORDS, id: 'books-delivery-card', name: 'Delivery card', room: 'books', zone: 'Bookcase', files: ['world/objects/DeliveryCard.ts', 'world/objects/cardWay.ts', 'world/objects/deliveryCardPlan.ts'], url: DELIVERY, parts: ['objects.delivery'], ground: 'floor',
+    states: [{ name: '20 books', near: [0.5, 0.5] }, { name: '1 book', url: '/?books=300&delivery=1' }, { name: 'Nothing found', url: '/?books=300&missing=3' }],
+    motions: [
+      { name: 'It comes out of its drawer', how: 'Write a list on the card "A list", and press "Order them".', url: '/?books=300&delivery=2', parts: ['objects.delivery', 'objects.drawers'], ground: 'air', before: inTurn(sentBack, pressed('drawer-2'), word('A list'), filled('ISBNs, one on each line', LIST_OF_TWO, '.catalog-card')), play: ordered },
+      { name: 'It falls onto the empty trolley', how: 'Send all books to the wheel, press the label of the trolley, and then "Later".', url: '/?books=300&delivery=2', parts: ['objects.delivery', 'objects.trolley'], ground: 'air', before: inTurn(pressed('delivery-card', 'trolley-label'), word('All to the wheel', '.packing-slip'), unpacked, pressed('trolley-label')), play: word('Later', '.packing-slip') },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'books-trolley', name: "Porter's trolley", room: 'books', zone: 'Floor', files: ['world/objects/TrolleyObject.ts', 'world/objects/TrolleyPicture.ts', 'world/objects/trolleyForm.ts', 'world/objects/trolleyPlan.ts'], url: DELIVERY, parts: ['objects.trolley'], context: 'The delivery card, because the trolley draws it while it is in the room.', ground: 'floor',
+    states: [{ name: 'With a load', near: [0.2, 0.9], go: pressed('delivery-card') }, { name: 'Handle and high back', near: [0.2, 0.15], go: pressed('delivery-card') }, { name: 'One bundle', url: '/?books=300&delivery=2', go: pressed('delivery-card') }, { name: 'Only the slip', url: '/?books=300&missing=3', go: pressed('delivery-card') }],
+    motions: [
+      { name: 'It rolls in', how: 'Press the delivery card.', play: (page) => press(page, 'delivery-card') },
+      { name: 'It rolls out', how: 'Press the label of the trolley, and then "Later" on the packing slip.', before: inTurn(pressed('delivery-card'), pressed('trolley-label')), play: word('Later', '.packing-slip') },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'books-trolley-string', name: 'String around a bundle on the trolley', room: 'books', zone: 'Floor', files: ['world/objects/TrolleyObject.ts', 'world/objects/trolleyForm.ts'], url: DELIVERY, parts: ['objects.trolley'], context: 'The trolley and its books, because the string is around them.', ground: 'floor',
+    states: [{ name: 'Tied', near: [0.25, 0.6], go: pressed('delivery-card') }, { name: 'On the deck', near: [0.25, 0.85], go: pressed('delivery-card', 'trolley-bow left') }],
+    motions: [{ name: 'It opens', how: 'Press the bow of a bundle.', before: pressed('delivery-card'), play: (page) => press(page, 'trolley-bow left') }],
+  },
+  {
+    ...NO_WORDS, id: 'books-trolley-unpack', name: 'Books on their way from the trolley', room: 'books', zone: 'Floor', files: ['world/objects/Porter.ts', 'world/books/Actor.ts', 'world/books/ItemField.ts'], url: '/?books=300&delivery=5', parts: ['objects.trolley'], context: 'The trolley, because the books stand on it.', ground: 'floor',
+    states: [{ name: 'All strings open', go: pressed('delivery-card', 'trolley-bow left') }],
+    motions: [
+      { name: 'All to the wheel', how: 'Press the label of the trolley, and then "All to the wheel".', parts: ['objects.trolley', ...WHEEL], itemsOf: ['cart'], ground: 'air', before: pressed('delivery-card', 'trolley-label'), play: word('All to the wheel', '.packing-slip') },
+      { name: 'One book to the shelf behind the trolley', how: 'Press a book on the trolley, and then the name of the shelf behind it.', parts: ['objects.trolley', 'piece:bookcase', 'piece:bookcase boards'], itemsOf: ['bookcase'], ground: 'air', before: inTurn(pressed('delivery-card'), firstOnDeck), play: word('Shelf 3', '.packing-slip') },
+    ],
+  },
+  {
+    ...NO_WORDS, id: 'books-trolley-slip', name: 'Packing slip', room: 'books', zone: 'Papers of the room', files: ['world/papers/PackingSlip.tsx', 'world/papers/packingRect.ts'], url: DELIVERY, parts: ['objects.trolley', 'paper:.packing-slip'], papers: ['.packing-slip'], context: 'The trolley, because the slip stands in a slot of its deck.', ground: 'air',
+    states: [{ name: 'With lines that were not found', near: [0.3, 0.3], go: inTurn(pressed('delivery-card'), pressed('trolley-label')) }, { name: 'Only the counts', url: '/?books=300&delivery=20', go: inTurn(pressed('delivery-card'), pressed('trolley-label')) }],
+    motions: [{ name: 'It comes to the reader', how: 'Press the label of the trolley.', before: pressed('delivery-card'), play: (page) => press(page, 'trolley-label') }],
   },
   {
     ...NO_WORDS, id: 'books-chair', name: 'Reading chair', room: 'books', zone: 'Floor', files: ['world/rooms/books/readingChair.ts'], url: '/', parts: ['piece:chair'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.3] }], motions: [],

@@ -61,7 +61,7 @@
   },
   "src/world/papers/CatalogCard.tsx": {
     "texts/catalog-only": {
-      "count": 4
+      "count": 3
     }
   },
   "src/world/papers/FindSide.tsx": {
@@ -92,11 +92,6 @@
   "src/world/papers/LibraryCard.tsx": {
     "texts/catalog-only": {
       "count": 1
-    }
-  },
-  "src/world/papers/ListSide.tsx": {
-    "texts/catalog-only": {
-      "count": 38
     }
   },
   "src/world/papers/RatingStamp.ts": {

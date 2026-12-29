@@ -1,4 +1,4 @@
-import type { BookView, CardCatalogView, CardCatalogViewModel, IsbnListView, RecordCatalogView, RecordCatalogViewModel } from 'art-library-client'
+import type { BookView, CardCatalogView, CardCatalogViewModel, RecordCatalogView, RecordCatalogViewModel } from 'art-library-client'
 import { formats, say, t } from '../../texts/texts.ts'
 import type { LetterRange } from '../objects/drawerLetters.ts'
 
@@ -45,14 +45,13 @@ export interface CatalogState {
   hand: CatalogHand | null
   /** The number is different for each new item. */
   lastPlaced: { itemId: string; number: number } | null
-  list: IsbnListView | null
   listText: string
   /** A failure for the slip. The card shows the other ones. */
   problem: CatalogProblem | null
 }
 
 /** What the drawers and the common cards do with a catalog. */
-export interface CatalogModel extends Pick<CardCatalogViewModel, 'type' | 'choose' | 'putAway' | 'placeOnShelf' | 'placeOnCart' | 'writeByHand' | 'forgetList' | 'addList'> {
+export interface CatalogModel extends Pick<CardCatalogViewModel, 'type' | 'choose' | 'putAway' | 'placeOnShelf' | 'placeOnCart' | 'writeByHand'> {
   subscribe: (onChange: () => void) => () => void
   /** The newest value, also before the next render. */
   lastPlaced: () => CatalogState['lastPlaced']
@@ -66,11 +65,11 @@ export interface CatalogModel extends Pick<CardCatalogViewModel, 'type' | 'choos
 
 const factsOf = (parts: readonly (string | number | null | undefined)[], separator: string) => parts.filter((part) => !!part).join(separator)
 
-export function catalogOfBooks({ text, isBusy, cards, manual, inHand, lastPlaced, list, listText }: CardCatalogView): CatalogState {
+export function catalogOfBooks({ text, isBusy, cards, manual, inHand, lastPlaced, listText }: CardCatalogView): CatalogState {
   return {
     text,
     isBusy,
-    cards: cards.map((each) => ({ title: each.title, facts: factsOf([each.authors.join(', '), each.publishYear, say(each.owned?.message)], ' · '), id: each.isbn13 ?? '' })),
+    cards: cards.map((each) => ({ title: each.title, facts: factsOf([each.authors.join(', '), each.publishYear, each.isInDelivery ? t('catalog.waits') : say(each.owned?.message)], ' · '), id: each.isbn13 ?? '' })),
     hasManual: !!manual,
     correctedId: manual?.itemId ?? null,
     hand: inHand ? {
@@ -78,11 +77,10 @@ export function catalogOfBooks({ text, isBusy, cards, manual, inHand, lastPlaced
       owned: inHand.owned ? { itemId: inHand.owned.itemId, text: say(inHand.owned.message) } : null,
       isPlacing: inHand.isPlacing,
       problem: say(inHand.problem?.message),
-      facts: factsOf([inHand.book.publisher, inHand.book.publishDate?.slice(0, 4), inHand.book.pageCount ? t('book.pages', { count: inHand.book.pageCount }) : null], ', '),
+      facts: inHand.isInDelivery ? t('catalog.waits') : factsOf([inHand.book.publisher, inHand.book.publishDate?.slice(0, 4), inHand.book.pageCount ? t('book.pages', { count: inHand.book.pageCount }) : null], ', '),
       canCorrect: false,
     } : null,
     lastPlaced: lastPlaced ?? null,
-    list: list ?? null,
     listText,
     problem: null,
   }
@@ -100,8 +98,6 @@ export const modelOfBooks = (model: CardCatalogViewModel): CatalogModel => ({
   placeOnShelf: (id) => { model.placeOnShelf(id) },
   placeOnCart: () => { model.placeOnCart() },
   writeByHand: () => { model.writeByHand() },
-  forgetList: () => { model.forgetList() },
-  addList: (text, rowId) => { model.addList(text, rowId) },
   correct: (itemId) => { model.correctManual(itemId) },
   look: nothing,
   tryAgain: nothing,
@@ -127,7 +123,6 @@ export function catalogOfRecords({ text, isBusy, cards, manual, inHand, lastPlac
       canCorrect: !!inHand.owned && inHand.record.isManual,
     } : null,
     lastPlaced: lastPlaced ?? null,
-    list: null,
     listText: '',
     problem: failed ? { text: say(failed.message), canTryAgain } : null,
   }
@@ -143,8 +138,6 @@ export const modelOfRecords = (model: RecordCatalogViewModel): CatalogModel => (
   placeOnCart: () => { model.placeOnCart() },
   writeByHand: () => { model.writeByHand() },
   // Only the books have a number that a list can name.
-  forgetList: nothing,
-  addList: nothing,
   correct: (itemId) => { model.openCard(itemId) },
   look: (letters) => {
     // Another drawer has its own cards, and not the ones of the last search. A new film stays in the hand until it has a place.

@@ -68,7 +68,12 @@ Every function of the app is an object in the room (P-006, P-021):
 | Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the wheel or a shelf. The crank of the low counter beside the drawers turns, its two flaps open, and the book comes up on the platform of the lift and goes to its place. An unwanted book goes into the crate. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
 | Correct a book added by hand | The words "Correct the record" on the title page | The book goes back, and its filled card comes out of the drawer. "Write it down" saves the changes, and "Leave it" keeps the record as it was. |
-| Add many books | The card "A list" in the drawer | Write one ISBN on each line. "Stop here" ends the list. Each unwanted book goes into the crate. The books will arrive in the delivery crate (P-095). Until the crate exists, they come out of the drawer and go to their places one by one. |
+| Add many books | The card "A list" in the drawer | Write one ISBN on each line, and press "Order them". "Stop here" ends the list. The books come with the porter's trolley. |
+| New books wait | Folded card "Delivery" on the bookcase | It comes out of the drawer when the app found the books of a list, and it says how many wait. Press it to call the trolley. |
+| Unpack new books | Porter's trolley | It brings the books in loads. Drag a book to a shelf, to the wheel, or into the crate, or press it and choose a place. The trolley goes out of the way of the shelf behind it. |
+| Open a bundle | Strings around the books on the trolley | Pull a bow. The string opens and sinks to the deck. A pull on a book opens it too. |
+| The list of the delivery | Printed label of the porter's trolley | It says how many books came, and which load this is. Press it to take the packing slip out. |
+| All new books at once, and lines without a book | Packing slip on the porter's trolley | "All to the wheel", "All to one shelf", and "Bring them back". Correct a line without a book, or strike it out. "Later" sends the trolley away with its books, and "Send it back" gives up the list. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. Drag it back to take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |

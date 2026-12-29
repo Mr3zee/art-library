@@ -3,7 +3,7 @@ import { at, facing } from '../../../objects/parts.ts'
 import { SolidBuilder } from '../../../objects/SolidBuilder.ts'
 import { turned } from '../../../objects/turned.ts'
 import { loft, softPlate } from '../forms.ts'
-import type { PartPiece } from '../PartsMesh.ts'
+import type { PartPiece } from '../../../objects/PartsMesh.ts'
 import { FOOT, HANDLE, pictureSize, TABLE, type Gate } from './tablePlan.ts'
 
 const SIDES = [-1, 1] as const

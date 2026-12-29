@@ -1,4 +1,4 @@
-import type { BookcaseView, createBookcaseViewModel, KeptThingsView, KeptThingsViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
+import type { BookcaseView, createBookcaseViewModel, DeliveryView, DeliveryViewModel, KeptThingsView, KeptThingsViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { say } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
@@ -26,10 +26,12 @@ interface Sources {
   sharing: SharingView
   sharingModel: SharingViewModel
   oldLabels: { view: KeptThingsView; model: KeptThingsViewModel; isInFront: boolean }
+  delivery: DeliveryView
+  deliveryModel: DeliveryViewModel
 }
 
 /** The failure that the slip of paper shows now. The next one comes after the user answered it. */
-export function useProblem({ item, catalog, shelves, shelvesModel, sharing, sharingModel, bookcase, bookcaseModel, oldLabels }: Sources, announce: (text: string) => void) {
+export function useProblem({ item, catalog, shelves, shelvesModel, sharing, sharingModel, bookcase, bookcaseModel, oldLabels, delivery, deliveryModel }: Sources, announce: (text: string) => void) {
   // The label itself shows the problem of its text, and the ring in front of the reader shows its own one.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const ringNotice = oldLabels.isInFront ? null : oldLabels.view.notice
@@ -41,6 +43,8 @@ export function useProblem({ item, catalog, shelves, shelvesModel, sharing, shar
   else if (catalog) problem = { text: catalog.text, canTryAgain: catalog.canTryAgain, isForLetters: false }
   else if (shelfProblem) problem = { text: say(shelfProblem.message), canTryAgain: shelves.canTryAgain, isForLetters: false }
   else if (bookcase.problem) problem = { text: say(bookcase.problem.message), canTryAgain: bookcase.canTryAgain, isForLetters: false }
+  // The book is on the deck again, so the reader gives it its place again. The slip has nothing to repeat.
+  else if (delivery.notice) problem = { text: say(delivery.notice.message), canTryAgain: false, isForLetters: false }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true, isForLetters: false }
 
   const latest = useLatest({
@@ -59,6 +63,7 @@ export function useProblem({ item, catalog, shelves, shelvesModel, sharing, shar
       else if (catalog) catalog.leave()
       else if (shelfProblem) shelvesModel.dismissProblem()
       else if (bookcase.problem) bookcaseModel.dismissProblem()
+      else if (delivery.notice) deliveryModel.dismissNotice()
       else oldLabels.model.dismissNotice()
     },
   })

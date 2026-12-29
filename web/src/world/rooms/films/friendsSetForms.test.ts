@@ -5,7 +5,7 @@ import { boxesOf } from '../../objects/plainShadow.ts'
 import { piecesOf } from '../../solids.ts'
 import { buildCartridge, buildGlass, buildKnob, buildLetterBands, buildMetal, buildPrinted, buildReel, buildWood, KNOB, WHEEL } from './friendsSetForms.ts'
 import { CARTRIDGE, FRONT_Z, LANE_Z, PLACES, placeX, planStep, RACK, SET, SLOT, type LanePoint } from './friendsSetPlan.ts'
-import { PartsMesh } from './PartsMesh.ts'
+import { PartsMesh } from '../../objects/PartsMesh.ts'
 
 const trianglesOf = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
 const wood = buildWood()

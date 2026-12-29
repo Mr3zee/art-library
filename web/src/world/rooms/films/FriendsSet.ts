@@ -16,7 +16,7 @@ import { buildCartridge, buildGlass, buildKnob, buildLeafletTip, buildLetterBand
 import { planBlankWay, planHandWay, planPostWay, planPushWay, sideCorners, type HandPoint, type TurningWay } from './handWay.ts'
 import { smooth } from '../../books/pose.ts'
 import { nearOf, paintOf } from './paints.ts'
-import { PartsMesh } from './PartsMesh.ts'
+import { PartsMesh } from '../../objects/PartsMesh.ts'
 import { FriendsRow, type RowPart } from './rowChange.ts'
 import { LOOP_BODIES, RowLoop } from './rowLoop.ts'
 import { CASES, type CaseColor, type CartridgeLook } from './rowLooks.ts'

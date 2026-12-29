@@ -43,7 +43,7 @@ These need no special way back.
 | Move a shelf | Slip | Drag its label back, or "Earlier" and "Later" | A mark on the old holder: noise for a rare mistake |
 | Make a new shelf | None | "Take the shelf away" | – |
 | Add a book: by ISBN, by title, or by hand | Slip | Drag it to the right place, or into the crate. The announcement names its shelf. | Push it back into the drawer: two places for unwanted books |
-| Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. Each unwanted book goes into the crate, one by one. Later, in the delivery crate (P-095), it goes on the lid and stays on the packing list. | The whole list into the crate: a list is larger than the crate |
+| Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. The found books wait for the porter's trolley. "Send it back" on the packing slip gives up the list, and "Bring them back" takes back "All to …". A line without a book can be struck out. | The whole list into the crate: a list is larger than the crate |
 | Change the status, or change the format | None | Do the opposite on the ribbon or the stamp | – |
 | Hide a film from friends | None | Turn the label on the card of the open can over again. The label has no time limit. | A slip: the label itself shows the state |
 | Hide a book from friends | None | Turn the bookplate over again, or press "Show again" on the page "Only for you" of the address book. The plate has no time limit. | A slip: the plate itself shows the state |
@@ -392,7 +392,7 @@ comes with the first label (P-038).
 ### New books, moved shelves, and copies
 
 - **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma" when the library has the book. There is no paper.
-- **List:** the room announces "On the shelf Poetry: 24 new books." when the last book left the drawer. The card says how many books are in, and it keeps the lines without a book. It doesn't show the place of each book (`D-WB7-1`). Nothing blocks the next book.
+- **List:** after "All to …", the room announces "24 books are on Poetry." The packing slip offers "Bring them back" until the trolley leaves, and it keeps the lines without a book. Nothing blocks the next book.
 - **Moved shelf:** the announcement names the shelf before the old place: "Poetry is now after Travel. It was after History." The first place has its own words: "It was the first shelf." The words are the same for a drag and for "Earlier" and "Later".
 - **Moved book:** the announcement names the old place: "Emma is on Poetry, position 2 of 9. It was on Travel, position 4 of 7." This replaces a mark for a keyboard user.
 - **Copy from a friend:** a press on a copy in the bag will take it out and call `RemoveItem`. `CopyViewModel.takeBack` is ready for it. The server refuses the call for a book with a read, an opinion, a note, a crossed-out line, or a place on a shelf.
@@ -421,7 +421,7 @@ comes with the first label (P-038).
 | Loss | Is the new way enough? |
 |---|---|
 | One press for a wrong move of a shelf | Yes: Escape cancels a drag that isn't finished, and the announcement has the old place. |
-| One press for a whole wrong list | No, until the delivery crate exists. The user carries the books into the crate, about 7 at a time. A list on a new, empty shelf makes this easier. |
+| One press for a whole wrong list | Yes: "Bring them back" on the packing slip, and then "Send it back" (P-269). |
 | A quick "oops" beside the hand | The way back is now at the object. It takes a little longer, but it never goes away. |
 | A card without old lines | The user rubs lines out by hand |
 
@@ -455,7 +455,7 @@ Step 8, the clean-up of the catalog after a fall, went away with P-128.
 | **The books in the crate change on another device** | The room sees it at the next load (`catchUp`). Books that fell sink, and books that returned fly to their places. |
 | **An unknown result of the second pull** | The library loads again. The app never sends the call a second time by itself. |
 | **The size of a book grows in the crate**, for example after a new lookup | The books can need more space than the crate has. The crate is then "Full", and the last book lies across the heads of the others until one leaves. |
-| **An import** | It never puts a book into this crate. It has its own delivery crate (P-072). |
+| **An import** | It never puts a book into this crate. It has the porter's trolley (P-239). |
 | **The session ends with a full crate** | Nothing happens. The books are on the server. The next sign-in shows them. |
 | **A shared computer** | The next reader doesn't see the crate. The room clears it with the library. |
 | **The page closes** | A removal is sent at once, so the 8 seconds in which a removal could get lost are gone |

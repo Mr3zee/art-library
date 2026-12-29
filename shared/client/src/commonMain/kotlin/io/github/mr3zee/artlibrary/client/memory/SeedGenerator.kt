@@ -44,6 +44,16 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
     }
 }
 
+/** Generated books that nobody has, for a list that waits. Their numbers come after the ones of the source, and their scripts are mixed. */
+internal fun waitingEditions(count: Int): List<BookEdition> = List(count) { index ->
+    val number = GENERATED_WAITING + index
+    val isbn = generatedIsbn(number)
+    generatedEdition("edition-$isbn", number, Script.entries[index % Script.entries.size], Random(number)).copy(isbn13 = isbn)
+}
+
+/** The number of the first book of [waitingEditions]. */
+private const val GENERATED_WAITING = 80_000_000
+
 /** Opens the wing of the films with as many difficult films and series on its shelves as [addGeneratedAccount] has books. */
 internal fun MemoryState.addGeneratedFilms(account: MemoryAccount, filmCount: Int) {
     fun kindOf(number: Int) = if (number % SERIES_SHARE == 4) ItemKind.SERIES else ItemKind.FILM

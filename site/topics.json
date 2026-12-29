@@ -7,6 +7,7 @@
     "catalog": "use/add-books#find-one-book",
     "crate": "use/room#the-crate",
     "date": "use/library-card#write-down-a-read",
+    "delivery": "use/add-books#unpack-a-delivery",
     "desk.arrive": "use/room#your-readers-card",
     "desk.bell": "use/room#the-bell-of-the-front-desk",
     "desk.card": "use/room#your-readers-card",
@@ -45,6 +46,7 @@
     "keeper.sign": "run/accounts#change-who-can-register",
     "keeper.strip": "run/accounts#the-ledger-with-all-readers",
     "keeper.tag": "run/accounts#the-keepers-side-of-the-desk",
+    "list": "use/add-books#add-many-books",
     "no-card": "use/questions#the-library-needs-a-graphics-card",
     "note": "use/library-card#the-private-note",
     "page": "use/library-card#open-a-book",
@@ -82,7 +84,6 @@
     "keeper.cabinet": "next#care-for-the-library-in-the-room",
     "desk.parcel": "next#a-copy-of-your-data-in-the-room",
     "help": "next#a-help-book",
-    "delivery": "next#new-books-in-a-crate-and-lists-from-other-services",
     "desk.region": "next#other-languages"
   },
   "ignored": {

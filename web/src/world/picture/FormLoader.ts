@@ -128,6 +128,13 @@ export class FormLoader {
     this.dispose()
   }
 
+  /**
+   * The work for forms that come later, when the shaders are there. The caller does one part in each frame, and then calls `dispose`.
+   */
+  partsFor(forms: readonly BufferGeometry[]): (() => void)[] {
+    return [...partsOf(pointsOf(forms)), ...partsOf(trianglesOf(forms))].map((part) => () => { this.send(part) })
+  }
+
   private send(part: readonly Step[]) {
     const { probe, material, mesh } = this
     material.visible = false
@@ -172,7 +179,7 @@ export class FormLoader {
   }
 
   /** The probe has no points of a form now, so the forms stay on the graphics card. */
-  private dispose() {
+  dispose() {
     for (const each of [this.probe, this.material, this.target]) each.dispose()
   }
 }

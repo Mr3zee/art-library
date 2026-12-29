@@ -8,6 +8,10 @@ import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.library.Delivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
+import io.github.mr3zee.artlibrary.api.library.DeliverySource
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
@@ -21,6 +25,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.days
@@ -133,6 +138,22 @@ class InMemoryGateway(
             val hidden = (first + others + items).distinct().take(maxOf(count, first.size + others.size))
             room.apply(MemoryChange(items = hidden.map { it.copy(hidden = true) }))
         }
+    }
+
+    /**
+     * A list of books that the catalog found already, so the delivery card stands in the room of the books. For the demo and for tests of the UI.
+     *
+     * @param books the lines with a book
+     * @param linesWithoutBook lines that the catalog didn't find, after the books
+     */
+    fun addDelivery(books: Int, linesWithoutBook: Int = 0) {
+        val session = state.session().wing(Wing.BOOKS)
+        val editions = waitingEditions(books)
+        editions.forEach { state.editions[it.id] = StoredEdition(it) }
+        val found = editions.map { DeliveryLine(state.nextId("line"), it.isbn13.orEmpty(), DeliveryLineState.FOUND, ItemKind.BOOK, it.id) }
+        val others = List(linesWithoutBook) { DeliveryLine(state.nextId("line"), generatedIsbn(UNKNOWN_ISBNS + it), DeliveryLineState.NOT_FOUND) }
+        val delivery = Delivery(state.nextId("delivery"), DeliverySource.LIST, ready = true, state.clock.now(), found + others)
+        session.apply(MemoryChange(deliveries = session.library.deliveries + delivery, editions = editions))
     }
 
     /** The libraries of these rooms fail to load with the HTTP status 503. For tests of the UI. */
@@ -290,3 +311,6 @@ internal class MemoryCalls(private val delay: Duration) {
         return mutex.withLock { call() }
     }
 }
+
+/** The numbers of generated ISBNs that no catalog has, see [InMemoryGateway.addDelivery]. */
+private const val UNKNOWN_ISBNS = 85_000_000

@@ -1393,6 +1393,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val delivery = readyDelivery(3)
         take(delivery, shelf(), canComeBack = true)
         val (a, b, c) = delivery(delivery.id).lines.map { assertNotNull(it.itemId) }
+        assertEquals(delivery.lines.map { it.id }, listOf(a, b, c))
         assertEquals(listOf(a, b, c, old), itemsOf(firstShelf()))
         // The reader changed this one, so it stays.
         library.setStatus(b, read).applied()

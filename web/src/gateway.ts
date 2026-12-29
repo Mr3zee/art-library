@@ -1,4 +1,4 @@
-import { addInvites, addLongNames, createInMemoryGateway, failContact, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { addDelivery, addInvites, addLongNames, createInMemoryGateway, failContact, failFriends, failReaders, getHttpGateway, getRoomGateway, hideSomeItems, keepOpened, makePasswordLink, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { bringLetters, watchWriting } from './design/letters.ts'
 import { takeLinkFromAddress } from './passwordLink.ts'
@@ -28,6 +28,7 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two or three own items of
  *   each room from them, and `?hidden=300` this number.
+ * - `?delivery=20` has a list with this number of new books that wait, at most 500, and `?missing=3` this number of lines without a book after them.
  * - `?letters=20` has requests of 20 more people, at most 100 with all others.
  * - `?domain=1` has a domain also without friends, and `?domain=0` has none. The friends need a domain, so they win.
  * - `?readers=12` has this number of accounts, at most 1,000. The own account is the administrator.
@@ -76,6 +77,8 @@ function createDemoGateway(): Gateway {
   if (address.has('hidden')) hideSomeItems(demo, Number(address.get('hidden')) || 0)
   const letters = Number(address.get('letters'))
   if (hasFriends && Number.isInteger(letters) && letters > 0) requestFromMany(demo, Math.min(letters, 200))
+  const [waiting, missing] = [address.get('delivery'), address.get('missing')].map((value) => Math.max(0, Math.floor(Number(value)) || 0)) as [number, number]
+  if (waiting + missing > 0) addDelivery(demo, Math.min(waiting, 500), Math.min(missing, 500))
   if (address.has('friendsFail')) failFriends(demo, true)
   if (address.has('longNames')) addLongNames(demo)
   const invites = Number(address.get('invites'))

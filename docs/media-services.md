@@ -1,7 +1,7 @@
 # Outside services for films, series, and video games
 
 Status: proposal for the exploration MG0 of the [roadmap](roadmap.md). A row with an ID of the [decision log](DECISIONS.md) is decided. All other
-text is a proposal. The note uses the terms of [Import and sync from other book services](import-sync.md): source, entry, delivery crate, slip.
+text is a proposal. The note uses the terms of [Import and sync from other book services](import-sync.md): source, entry, porter's trolley, slip.
 
 The pages were read on 2026-12-24. The [sources](#sources) list each URL and how it was read. **Not verified** marks a claim without a readable official
 page. This note isn't legal advice.
@@ -573,7 +573,7 @@ The catalog keeps two kinds of data apart:
 
 - `Const` is the IMDb ID, so the match is sure.
 - `Date Rated` isn't a watch date (MQ8). On the watchlist, `Created` isn't a watch date either.
-- A video game in the ratings goes to the games, with its title and year. Music videos and podcasts are left out, and the packing list shows their number.
+- A video game in the ratings goes to the games, with its title and year. Music videos and podcasts are left out, and the packing slip shows their number.
 - The importer finds the columns by their name, not by their place.
 - IMDb forbids robots and scraping, so a URL of a public list isn't an import.
 
@@ -724,7 +724,7 @@ The scale here is 1 to 10 in steps of 0.25 (P-067). A value between two steps go
 | IMDb, Kinopoisk, Trakt, Simkl, MyAnimeList | 1 to 10, whole | Same value. 0 means no rating. | 8 → 8 |
 | TMDB file | 0.5 to 10, half steps | Same value, at least 1 | 7.5 → 7.5 |
 | HowLongToBeat | 0 to 100 | ÷ 10, up to the next quarter. 0 means no rating. | 83 → 8.5 |
-| Netflix | Thumbs | Not imported. The packing list shows them. | |
+| Netflix | Thumbs | Not imported. The packing slip shows them. | |
 | Steam | Recommended or not | Not imported | |
 
 The entry keeps the original value, so a later sync never makes a slip because of the conversion.
@@ -751,7 +751,7 @@ The entry keeps the original value, so a later sync never makes a slip because o
 
 - **Series:** the entry in the crate is the series, never one box for each episode. The episodes travel inside the entry.
 - A series is "watched" only when the source says so, or when all released episodes are watched. A new season never removes the status.
-- A rating of an episode or a season needs a place in the model. Without one, the packing list shows the number of such ratings.
+- A rating of an episode or a season needs a place in the model. Without one, the packing slip shows the number of such ratings.
 - The exploration of the model decides if a season is an item of its own. The import works with both answers, because the entry keeps the episodes.
 
 ## Matching
@@ -779,11 +779,11 @@ Special rules:
 | Remake, remaster | Different games. The year and the ID decide. The title alone is never "sure". |
 | Edition such as "Game of the Year" | The entry links to the main game. The name of the edition stays as a text. |
 | Bundle | One entry. The import doesn't split it. |
-| Add-on, soundtrack, demo, tool | Left out by default. The packing list shows the number and brings them back. |
+| Add-on, soundtrack, demo, tool | Left out by default. The packing slip shows the number and brings them back. |
 | Regional title | The matcher compares all names of the title. The room shows the title of the user's language, and the original title is on the card. |
 | Movie or series with the same name | The kind must be equal. Without a kind, the match is unsure. |
 | A mini-series or a special that one source calls a movie | The IMDb ID decides. Without it, the match is unsure. |
-| Episode numbers differ between sources | The ID of the episode wins, then the air date, then the number. Episodes without a match stay in the entry, and the packing list names them. |
+| Episode numbers differ between sources | The ID of the episode wins, then the air date, then the number. Episodes without a match stay in the entry, and the packing slip names them. |
 | Anime seasons that are separate titles at the source | Unsure, until a map of IDs exists |
 | The same game in two stores | One item. It lists both stores, and the minutes stay apart for each store. |
 | The same game on two platforms | One item with two platforms, when the model permits it. Otherwise a strip: "You have this game on another platform." |
@@ -800,7 +800,7 @@ The steps are those of [the book import](import-sync.md#steps-of-a-run). The `sy
 2. The parser makes entries with a common header (ID, title, year, people, dates, rating, lists) and a part for the medium.
 3. `sync` compares them with the last run.
 4. `catalog` matches in a background job, as the job for ISBNs does. A lookup of a user goes first.
-5. The entries wait in a delivery crate with the name of the service as text (P-072, P-095).
+5. The entries wait on a porter's trolley with the name of the service as text (P-072, P-095).
 6. The user moves them. Only then does the library have them (P-037).
 7. A later change is a slip. A value of the user is never overwritten (P-073).
 
@@ -812,7 +812,7 @@ Changes against the book design:
 | Crates | One crate for each source. Steam with 1,000 games uses the top layer of at most 40 items. |
 | Dividers for Steam | "Played" and "Never started" |
 | Hours | A higher number of minutes is applied at once and makes no slip, because the user doesn't type this number. |
-| New episodes watched | They are applied without a slip when the series is in the room and the user changed none of these episodes. The packing list shows them. |
+| New episodes watched | They are applied without a slip when the series is in the room and the user changed none of these episodes. The packing slip shows them. |
 
 The last two rows add to P-073. They belong to the defaults MQ4 and MQ5.
 

@@ -13,10 +13,10 @@ import type { FriendsForm } from './objects/FriendsForm.ts'
 import { roomObjectsOf } from './objects/index.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import { WheelWay } from './objects/wheelPlan.ts'
-import type { Bodies, Role } from './objects/roles.ts'
+import type { Bodies, LateRole, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
 import { coarsenShadow, setPlainShadow, shareShadow } from './objects/plainShadow.ts'
-import type { Body, BodyParts } from './objects/RoomObject.ts'
+import type { Body, BodyParts, RoomObject } from './objects/RoomObject.ts'
 import { VisibleRows } from './objects/VisibleRows.ts'
 import type { Piece, RoomDescription, ShadedThing } from './rooms/RoomDescription.ts'
 import type { Room, Shape } from './room.ts'
@@ -80,6 +80,10 @@ export class StandingRoom {
   private next: { ways: Ways; group: Group; work: Generator<Mesh[], void>; meshes: Mesh[] } | null = null
   private isGuest = false
   private readonly geometries = new Set<BufferGeometry>()
+  /** What each object of the room is built from. */
+  private readonly parts: BodyParts
+  /** The objects whose scripts came after the room. */
+  readonly late = new Map<LateRole, RoomObject>()
   private readonly sets: { finish?: () => void; dispose: () => void }[]
   private boards: { mesh: Mesh; rows: number } | null = null
   private visible: VisibleRows | null = null
@@ -99,6 +103,7 @@ export class StandingRoom {
     this.way = new WheelWay(room.wheel)
     this.travels = { bookcase: createTravel('bookcase', null), cart: createTravel('cart', this.way) }
     const parts: BodyParts = { materials, room, crateWords: description.crateWords, look: description.look, sizeOf: description.items.sizeOf, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
+    this.parts = parts
     const own = Object.entries(roomObjectsOf(description)).map(([name, object]) => [name, object.create(parts)] as const)
     this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
     this.friends = description.friends.formOf(this.objects)
@@ -119,7 +124,17 @@ export class StandingRoom {
   }
 
   private get roles(): Role[] {
-    return Object.keys(roomObjectsOf(this.description)) as Role[]
+    return [...(Object.keys(roomObjectsOf(this.description)) as Role[]), ...this.late.keys()]
+  }
+
+  /** Puts an object into the room whose script came later. */
+  addLate<Name extends LateRole>(name: Name, object: RoomObject<NonNullable<Bodies[Name]>>) {
+    if (this.late.has(name)) return
+    const body = object.create(this.parts)
+    this.late.set(name, object)
+    this.objects[name] = body
+    body.group.name = name
+    if (!this.isGuest || !this.description.visit.hidden.includes(name)) this.group.add(body.group)
   }
 
   private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, shadowCell, shadow, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {

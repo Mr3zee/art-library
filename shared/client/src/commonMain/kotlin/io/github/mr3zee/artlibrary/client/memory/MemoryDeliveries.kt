@@ -152,7 +152,7 @@ internal class MemoryDeliveries(private val state: MemoryState, private val call
         val taken = lineIds.map { waiting[it] ?: deliveryChanged() }.withIndex().filter { it.value.id !in here }
         val items = taken.map { (_, line) ->
             LibraryItem(
-                id = state.nextId("item"),
+                id = line.id,
                 kind = checkNotNull(line.kind),
                 recordId = checkNotNull(line.recordId),
                 place = place,
@@ -160,10 +160,9 @@ internal class MemoryDeliveries(private val state: MemoryState, private val call
                 addedAt = state.clock.now(),
             )
         }
-        val itemIds = taken.map { it.value.id }.zip(items.map { it.id }).toMap()
+        val itemIds = items.map { it.id }
         val lines = delivery.lines.mapNotNull { line ->
-            val item = itemIds[line.id]
-            if (item == null) line else if (request.canComeBack) line.copy(state = DeliveryLineState.TAKEN, itemId = item) else null
+            if (line.id !in itemIds) line else if (request.canComeBack) line.copy(state = DeliveryLineState.TAKEN, itemId = line.id) else null
         }
         val change = when {
             items.isEmpty() -> MemoryChange()
@@ -174,8 +173,8 @@ internal class MemoryDeliveries(private val state: MemoryState, private val call
             else -> {
                 val before = library.idsAt(place)
                 val index = target.index.coerceAtMost(before.size)
-                val order = before.take(index) + items.map { it.id } + before.drop(index)
-                val trays = if (place == ItemPlace.Cart) library.traysWith(request, order, items.map { it.id }, taken.map { it.index }) else null
+                val order = before.take(index) + itemIds + before.drop(index)
+                val trays = if (place == ItemPlace.Cart) library.traysWith(request, order, itemIds, taken.map { it.index }) else null
                 library.changeLists(mapOf(place to order), items).copy(cartTrays = trays)
             }
         }

@@ -26,14 +26,12 @@ for (const [name, room] of rooms) {
       const distance = height / framing.scale / 2 / LENS
       for (const [drawer, { x, width: wide }] of room.drawers.entries()) {
         const stop = nearestStop(framing, x + wide / 2)
-        for (const isList of [false, true]) for (const target of [null, 200, 700, 1300]) {
-          const { rect, tilt } = placeCard(framing, room, drawer, isList, target)
-          const right = rect.left + rect.width + (Math.abs(Math.sin(tilt)) * rect.height) / 2
-          const end = stop + (((right - width / 2) / framing.scale) * (distance - CARD_Z)) / distance
-          const place = `drawer ${String(drawer)}, ${String(width)}x${String(height)}, target ${String(target)}`
-          assert.ok(end < room.cart.left - 2, `${place}: the card ends ${(end - room.cart.left).toFixed(1)} mm behind the left side of the wheel`)
-          assert.ok(rect.left >= tokens['size.near-margin'] - 0.01, `${place}: the card is in the window`)
-        }
+        const { rect, tilt } = placeCard(framing, room, drawer)
+        const right = rect.left + rect.width + (Math.abs(Math.sin(tilt)) * rect.height) / 2
+        const end = stop + (((right - width / 2) / framing.scale) * (distance - CARD_Z)) / distance
+        const place = `drawer ${String(drawer)}, ${String(width)}x${String(height)}`
+        assert.ok(end < room.cart.left - 2, `${place}: the card ends ${(end - room.cart.left).toFixed(1)} mm behind the left side of the wheel`)
+        assert.ok(rect.left >= tokens['size.near-margin'] - 0.01, `${place}: the card is in the window`)
       }
     }
   })

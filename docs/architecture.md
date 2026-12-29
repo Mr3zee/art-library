@@ -980,7 +980,7 @@ notes of a season count too. It is for a copy that the reader takes out of the b
 ### Deliveries
 
 A delivery is a list of new things that waits until the user gives each thing its place (P-239). [The porter's trolley](delivery-trolley.md#3-the-state-a-book-waits-for-a-place) has
-the plan, and `library.proto` has the rules of each call. Nothing in the room shows a delivery yet.
+the plan, and `library.proto` has the rules of each call. In the book room, a card on the bookcase stands for the lists that wait, and the trolley brings their books. The film room shows no delivery yet.
 
 - A waiting thing is a line of `Library.deliveries` and no item. So no rule for items needs an exception for it.
 - `Delivery.ready` is false until the first search is complete or the user stops it (P-271). Before that, nothing can get a place.
@@ -1166,9 +1166,9 @@ Rules for the modules:
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
 | `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
-| `DeliveryViewModel` | None yet: the porter's trolley and its card | The lists that wait, their search, the sum for the card, the packing slip, the loads of the trolley |
+| `DeliveryViewModel` | The porter's trolley, its card on the bookcase, and the packing slip | The lists that wait, their search, the sum for the card, the packing slip, the loads of the trolley |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
-| `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
+| `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, the text of a list of ISBNs until the user orders it |
 | `OpenFilmViewModel` | Open film can | The card of a film, the place of each showing, the stamps of the copies |
 | `OpenSeriesViewModel` | Open case of a series | The strip with the episodes of each season, the card of the series, the card of each season |
 | `OpenGameViewModel` | Open case of a game | The card with the plays and their hours, the total, the copies, the additions |
@@ -1454,6 +1454,7 @@ The files are in `web/src/design`:
 |---|---|
 | `warm-study.design.json` | The default design: a name and a value for each token |
 | `films.colors.json` | The colors that only the room of the films has |
+| `trolley.colors.json` | The colors of the porter's trolley. They come with its late script. |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
 | `contrast.ts` | The contrast of two colors, for the validation and for the spines |
@@ -1696,8 +1697,9 @@ Scripts:
 | `SetPapers` | The near view of the television set | At rest after the lift in the room of the films, or with the first press on the set |
 | `friendPapers` | What `BookPages` and `SetPapers` share: the card in the hand, the empty card, the calling card, and what friends see | With the first of these two scripts |
 | `friendParts` | The order of the names, for the film room and for `BookPages` | Together with `filmRoom` or `BookPages` |
-| `filmParts` | What the film room shares only with its late scripts: the plans of the can, the case, the strip, and the television set | Together with `filmRoom` |
+| `filmParts` | What the film room shares only with late scripts: the plans of the can, the case, the strip, and the television set, and `PartsMesh`, which the trolley has too | Together with `filmRoom` |
 | `filmPapers` | The papers of an open film can and of an open series, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
+| `trolleyRoom` | The delivery card, the porter's trolley, and the packing slip | At rest after the lift in the room of the books. When a delivery waits already, at once: the shutter waits for the script, so the room begins with the card. |
 | `lightPapers` | The window and the words of the light table, also as a plain page without WebGL | With the first press on "Move the picture" |
 | `roomLightTable` | The light table as a thing of the film room | Together with `lightPapers`, only with a graphics card |
 | `keeperRoom` | The objects and the words of the keeper's side of the front desk (`world/keeper/`) | At rest after the lift, only for an account with the role `ADMINISTRATOR`. Another reader never loads it. |
@@ -1843,7 +1845,14 @@ Ways of the books (P-089):
   cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
 - The duster goes to its hook or leaves it only while no book is in the hand. A book opens only while the duster is on its
   hook.
-- The doors of the hidden boards open for a new shelf only after each new book has left its drawer or the lift.
+- The doors of the hidden boards open for a new shelf only after each new book has left the lift.
+- The porter's trolley comes only while nothing is in front of the bookcase: no paper, no open drawer, no open door, no thing in the hand (`Engine.isFrontFreeForTrolley`).
+  The delivery card waits for the same things on each of its ways, because it passes at the depth of a label in the hand (`CardGates.areHandsEmpty`).
+  While it stands, a thing that needs the space behind it asks `Porter.makeWay`. The trolley then rolls out, and it comes back when the way is free again.
+  The things in front of the shelves pass its deck and its books, as they pass the counter of the lift (`ItemField.setTrolley`).
+- "All to …" gives each book its place in the library at once. `Porter.arrange` holds the books back that are still on the deck or in a later load, so each one
+  makes its way from the deck.
+- A load changes only while the trolley is out of the view. The trolley ends the frame at each stop (`Motor.endFrame`), so also a slow computer draws the stop.
 - When the user moves the shelves away from the place of a new book, the shelves show this place until the book is there,
   and then they go back (`Engine.detours`).
 - An index card on its drawer stays at its place in the room while the camera goes down to the front desk.

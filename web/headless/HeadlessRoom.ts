@@ -6,11 +6,15 @@ import type { CrateControls } from '../src/world/useCrate.ts'
 import { thingsOf } from '../src/world/objects/crateWords.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createRecordCatalogViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange, getRoomGateway } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createDeliveryViewModel, createInMemoryGateway, createOldShelvesViewModel, createRecordCatalogViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange, getRoomGateway } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
 const { Engine } = await import('../src/world/Engine.ts')
+const { cardOf, isUnpacked, orderOf, waitingBooks } = await import('../src/world/deliveryOrder.ts')
+const { deliveryCard } = await import('../src/world/objects/DeliveryCard.ts')
+const { trolley } = await import('../src/world/objects/TrolleyObject.ts')
+const { Porter } = await import('../src/world/objects/Porter.ts')
 const { frameRoom } = await import('../src/world/framing.ts')
 const { describeItems, updateBodies } = await import('../src/world/objects/index.ts')
 const { CARD_Z, placeCard } = await import('../src/world/papers/catalogRect.ts')
@@ -41,6 +45,9 @@ const NO_FRIENDS = {
  * @param crated the number of books in the crate at the start
  * @param change makes another room from the first one
  */
+/** No list of new books waits. */
+const NO_DELIVERY: RoomState['delivery'] = { card: null, cardDrawer: null, isUnpacking: false, slip: null, page: null, openSlip: () => undefined, askFor: () => undefined, turnTo: () => undefined, closeSlip: () => undefined, open: () => undefined, later: () => undefined, stepAside: () => undefined }
+
 export async function createHeadlessRoom(books: number, crated = 0, change: (first: RoomDescription) => RoomDescription = (room) => room) {
   const description = change(first)
   const { wing } = description
@@ -55,7 +62,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   const settingsModel = createSettingsViewModel()
   const catalogModel = createCardCatalogViewModel(library, 'DAY_FIRST')
   const recordModel = createRecordCatalogViewModel(gateway, isOfBooks ? 'VIDEO' : wing)
-  const viewModels = [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel, ...(isOfBooks ? [] : [recordModel])]
+  const deliveryModel = createDeliveryViewModel(library)
+  const viewModels = [deliveryModel, model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel, ...(isOfBooks ? [] : [recordModel])]
   let hasNews = true
   const news = () => { hasNews = true }
   for (const each of viewModels) each.subscribe(news)
@@ -84,7 +92,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     // A press on the room leaves the desk first.
     if (isAtDesk) ring()
     if (!card) {
-      const place = placeCard(framing, room, DRAWER, false, null)
+      const place = placeCard(framing, room, DRAWER)
       const sheet = new Mesh(new BoxGeometry(place.rect.width / UNIT, place.rect.height / UNIT, 0.5))
       sheet.castShadow = true
       const element = document.createElement('div')
@@ -113,7 +121,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   /** The book of the crate that stands higher. */
   let raisedId: string | null = null
   let state: RoomState
-  let [placing, isListRunning, isDrawerInUse] = [null as BookView | null, false, false]
+  let placing: BookView | null = null
   const none = () => undefined
   /** The reader is at the front desk. */
   let isAtDesk = false
@@ -123,17 +131,41 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   let isOut = false
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
-    const { inHand: newBook, list } = catalogModel.getSnapshot()
+    const { inHand: newBook } = catalogModel.getSnapshot()
     const inHand = isOfBooks ? newBook : recordModel.getSnapshot().inHand
     const next = inHand?.isPlacing ? (inHand.book ?? null) : null
-    if (next !== placing) {
-      placing = next
-      engine.expectBook(placing)
+    if (next === placing) return
+    placing = next
+    engine.expectBook(placing)
+  }
+  /** As behind the shutter. */
+  let isCovered = true
+  let lastCard = cardOf(deliveryModel.getSnapshot(), null)
+  let porter: InstanceType<typeof Porter> | null = null
+  /** The number of books when the trolley came. */
+  let total = 0
+  /** The shelves or the cart for the lists that the reader unpacks in one go. */
+  const goals: string[] = []
+  /** The trolley, as in `useDelivery`. */
+  const followDelivery = () => {
+    const view = deliveryModel.getSnapshot()
+    if (view.card || view.isUnpacking) porter ??= engine.addTrolley({ deliveryCard, trolley, Porter }, isCovered)
+    if (!porter) return
+    porter.onChange = news
+    total = view.isUnpacking ? Math.max(total, waitingBooks(view)) : 0
+    porter.update(orderOf(view, total))
+    if (view.isUnpacking && (isAtDesk || isUnpacked(view, porter))) deliveryModel.stepAside()
+    const [goal] = goals
+    if (goal === undefined || view.isChanging) return
+    if (!view.isUnpacking) {
+      if (view.card && !reading && !card && !isAtDesk && !state.view.heldItemId && !state.view.isDusterInHand) deliveryModel.open()
+    } else if (waitingBooks(view) > 0) {
+      if (goal === model.getSnapshot().cart.id) deliveryModel.takeAllToWishlist()
+      else deliveryModel.takeAllToShelf(goal)
+    } else if (porter.isEmpty) {
+      goals.shift()
+      deliveryModel.later()
     }
-    if ((list?.isRunning === true) === isListRunning) return
-    isListRunning = !isListRunning
-    engine.expectList(isListRunning ? DRAWER : null)
-    isDrawerInUse = isListRunning || engine.hasBooksInDrawer
   }
   /** The things in front of the reader need the fonts and the pictures of a browser in the room of the films, so nothing opens there. */
   const openBook = (itemId: string) => {
@@ -170,10 +202,12 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     // Nothing of the library changes for a reader who is away.
     if (isOut || isElsewhere) return
     const view = model.getSnapshot()
+    const delivery = deliveryModel.getSnapshot()
+    lastCard = cardOf(delivery, lastCard)
     state = {
       engine, hasScene: true, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
-      catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
+      catalog: { openDrawers: card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(), delivery: { ...NO_DELIVERY, card: lastCard, isUnpacking: delivery.isUnpacking, slip: delivery.slip ?? null, open: () => { deliveryModel.open() } },
       desk: {
         view: isAtDesk ? 'desk' : 'library', isCalled: isAtDesk, isOut, isCardUp: isAtDesk, isCardEdge: false, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, isAtRooms: false, hasForm: false, hasLostName: false, isPasswordSet: false, isArriving: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, setAtRooms: none, toggleSound: none,
@@ -182,17 +216,17 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       lastFocusedId: () => null,
       way: { ways: { left: null, right: null }, isReady: () => false, prepare: none, go: none },
     }
+    followDelivery()
     engine.arrange(view, crateModel.getSnapshot().books)
     followCatalog()
-    engine.setItems(describeItems(description, state))
+    engine.setItems([...describeItems(description, state), ...(deliveryCard.describe?.(engine.objects.delivery ?? null, state) ?? []), ...(trolley.describe?.(engine.objects.trolley ?? null, state) ?? [])])
     updateBodies(engine, state)
+    if (engine.objects.delivery) deliveryCard.update?.(engine.objects.delivery, state)
+    isCovered = false
     if (view.isDusterInHand) closeCard()
     if (!pointer.isDragging) engine.holdInFront(view.heldItemId ?? null)
   }
-  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onSwitch: none, onDrawerFree: () => {
-    isDrawerInUse = isListRunning
-    hasNews = true
-  } })
+  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onSwitch: none })
   const pointer = new PointerControl(engine, {
     go: none,
     prepare: none,
@@ -242,11 +276,13 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   const run = async (seconds: number, frame = FRAME) => {
     for (let time = 0; time < seconds; time += frame) {
       await advance(frame * 1000)
+      // The page draws a frame after each render.
+      const isNew = hasNews
       if (hasNews) {
         hasNews = false
         render()
       }
-      if (engine.motor.isMoving) engine.tick(frame)
+      if (isNew || engine.motor.isMoving) engine.tick(frame)
     }
   }
   render()
@@ -278,6 +314,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       return other
     },
     get isReading() { return reading !== null },
+    openBook,
+    closeBook: () => { engine.close() },
     /** Puts a new book into the hand of the reader of the card. It goes nowhere when the library doesn't find it. @param rowId a shelf, or `null` for the cart */
     addBook: async (isbn: string, rowId: string | null) => {
       if (engine.isSwitching) return false
@@ -293,10 +331,18 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     },
     /** Another device puts new books into the library, and this room gets them in one change. @param rowId a shelf, or `null` for the wheel */
     addElsewhere: async (isbns: readonly string[], rowId: string | null) => {
-      const other = createCardCatalogViewModel(library, 'DAY_FIRST')
-      other.addList(isbns.join('\n'), rowId ?? model.getSnapshot().cart.id)
+      const other = createDeliveryViewModel(library)
+      other.subscribe(none)
+      other.order(isbns.join('\n'))
       isElsewhere = true
-      while (other.getSnapshot().list?.isRunning) await advance(20)
+      while (!other.getSnapshot().card) await advance(20)
+      other.open()
+      if (rowId === null) other.takeAllToWishlist()
+      else other.takeAllToShelf(rowId)
+      while (other.getSnapshot().isChanging) await advance(20)
+      other.leave()
+      while (other.getSnapshot().isChanging) await advance(20)
+      other.close()
       isElsewhere = false
       hasNews = true
     },
@@ -333,12 +379,15 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       else recordModel.placeOnShelf(rowId)
       return true
     },
-    /** The card of the list stays until Escape. */
-    addList: async (isbns: readonly string[], rowId: string) => {
+    deliveryModel,
+    get porter() { return porter },
+    /** The reader orders a list, calls the trolley, and sends all books to one place. @param rowId a shelf or the cart */
+    addList: (isbns: readonly string[], rowId: string) => {
       if (engine.isSwitching) return
-      await openCard()
-      if (!isListRunning) catalogModel.addList(isbns.join('\n'), rowId)
+      goals.push(rowId)
+      deliveryModel.order(isbns.join('\n'))
     },
+    openCard,
     ring,
     /** The reader leaves with the shelves of the library, and comes again. @param isFast before the shelves are gone */
     changeReader: async (isFast: boolean) => {
@@ -371,7 +420,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       let still = 0
       for (let time = 0; time < most; time += 0.1) {
         await run(0.1)
-        still = engine.motor.isMoving || engine.hasWaitingChange || hasNews ? 0 : still + 1
+        still = engine.motor.isMoving || engine.hasWaitingChange || engine.objects.delivery?.isAtRest === false || hasNews ? 0 : still + 1
         if (still === 3) return time
       }
       return Infinity
@@ -381,6 +430,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       const { shelves } = model.getSnapshot()
       shelvesModel.removeShelf(shelves.at(-1)?.id ?? '', shelves[0]?.id ?? null)
     },
+    moveShelf: (shelfId: string, index: number) => { shelvesModel.moveShelf(shelfId, index) },
     watch: () => new CollisionCheck(engine),
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),

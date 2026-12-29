@@ -60,7 +60,6 @@ export function createItemMaterials({ surfaces }: SharedMaterials, tokens: Token
     uAtlas: { value: null },
     uAtlasTexel: { value: [0, 0] },
     uClip: { value: [0, 0, 0, 0] },
-    uDrawer: { value: 0 },
     uSpace: { value: 1 },
     uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
   }

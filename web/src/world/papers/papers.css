@@ -130,6 +130,68 @@
   line-height: 1.2;
 }
 
+/* The packing slip on the trolley: the counts are typed below the title, and the words are at the foot. */
+.packing-slip p {
+  flex: none;
+}
+
+.packing-slip ul {
+  flex: none;
+  height: calc(var(--row) * var(--rows));
+  margin: 0.5em 0 0;
+  padding: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: inherit;
+  line-height: var(--row);
+  list-style: none;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+}
+
+.packing-slip li {
+  height: var(--row);
+  scroll-snap-align: start;
+}
+
+.packing-slip li .paper-word {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.packing-slip .slip-actions {
+  margin-top: auto;
+}
+
+/* A line with the pen of the reader. */
+.packing-slip form {
+  display: contents;
+}
+
+.slip-line {
+  flex: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-paper-rule);
+  background: none;
+  color: var(--color-ink-pen);
+  font-family: var(--font-typewriter);
+  font-size: inherit;
+}
+
+.slip-note {
+  margin-top: 0.5em;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+}
+
+/* What the reader wrote, and the catalog didn't find it. */
+.packing-slip li[data-line] .paper-word {
+  padding-inline-start: 1.2em;
+  color: var(--color-ink-pen);
+}
+
 .ribbon-card-text {
   position: relative;
   height: 100%;
@@ -1038,28 +1100,6 @@
   text-overflow: ellipsis;
 }
 
-.catalog-failed {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.catalog-failed li {
-  display: grid;
-  grid-template: var(--line) calc(var(--size-card-line) * 0.682) / 1fr auto;
-}
-
-.catalog-failed span {
-  grid-column: 1 / 3;
-  overflow: hidden;
-  color: var(--color-ink-pencil);
-  font-family: var(--font-print);
-  font-size: calc(var(--size-card-line) * 0.568);
-  line-height: calc(var(--size-card-line) * 0.636);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* The pile of cards lies on the printed lines, and the text is over the 3D scene. So the lines have a gap there. */
 .catalog-text:has(.catalog-count) {
   --rules: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--color-paper-rule) calc(var(--line) - 1px) var(--line));
@@ -1070,11 +1110,3 @@
     var(--rules) 0 calc(var(--head) + var(--line) * 4) / 100% calc(var(--line) * 3) no-repeat;
 }
 
-/* The lines with their reasons don't stand on the printed lines. */
-.catalog-text:has(.catalog-failed) {
-  background-size: 100% calc(var(--size-card-line) * 0.068), 100% var(--line);
-}
-
-.catalog-failed input {
-  border-bottom: 1px solid var(--color-paper-rule);
-}

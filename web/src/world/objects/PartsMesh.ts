@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix3, Matrix4, Vector3, type Mesh } from 'three'
-import { addGrain } from '../../objects/paperSheet.ts'
-import type { MovingPiece, SolidPart } from '../../objects/SolidBuilder.ts'
+import { addGrain } from './paperSheet.ts'
+import type { MovingPiece, SolidPart } from './SolidBuilder.ts'
 
 /** A place in a picture: the left lower corner and the size, from 0 to 1. */
 export type PictureRect = readonly [left: number, bottom: number, width: number, height: number]

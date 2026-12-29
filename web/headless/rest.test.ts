@@ -45,7 +45,7 @@ void test('a dropped book and a turned one each get the shelves in the view, als
   const check = room.watch()
   const [shelf] = model.getSnapshot().shelves
   assert.ok(shelf)
-  await room.addList([0, 1, 2].map(isbnOf), shelf.id)
+  room.addList([0, 1, 2].map(isbnOf), shelf.id)
   model.pickUp(dropped)
   await room.run(0.05)
   model.putBack()

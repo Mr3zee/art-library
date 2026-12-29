@@ -110,7 +110,7 @@ internal suspend fun Libraries.postponeDelivery(accountId: String, deliveryId: S
 }
 
 /**
- * Makes an item of each line, in the order of [lineIds].
+ * Makes an item of each line, in the order of [lineIds]. The item has the ID of its line, so a client knows it before the answer.
  *
  * @param target one line can have a tray, and it follows the rules of an item that is added alone
  * @param trays the tray of each line, or empty. Only for the wishlist, and only behind its last item, so no other item changes its tray (P-235).
@@ -137,22 +137,21 @@ internal suspend fun Libraries.takeFromDelivery(
         val own = ownRecordsOf(delivery)
         skipped = lines.filter { it.recordId in own }.map { it.id }
         val taken = lines.withIndex().filter { it.value.recordId !in own }
-        val itemIds = taken.associate { it.value.id to Uuid.random() }
+        val newIds = taken.map { it.value.id }
 
         val before = itemIds(place)
         if (place == Place.Crate) checkSpaceInCrate(before.size + taken.size)
         val index = if (place == Place.Crate) before.size else target.index.coerceAtMost(before.size)
-        val order = before.take(index) + itemIds.values + before.drop(index)
+        val order = before.take(index) + newIds + before.drop(index)
         val allTrays = when {
             place != Place.Cart || taken.isEmpty() -> emptyMap()
-            trays.isEmpty() -> traysOf(this, target.tray, order, itemIds.values.toList())
-            else -> traysBehind(before, target.index, taken.associate { itemIds.getValue(it.value.id) to trays[it.index] })
+            trays.isEmpty() -> traysOf(this, target.tray, order, newIds)
+            else -> traysBehind(before, target.index, taken.associate { it.value.id to trays[it.index] })
         }
         val now = clock.nowInMicros()
         val items = taken.map { (_, line) ->
-            val id = itemIds.getValue(line.id)
             Item(
-                id = id,
+                id = line.id,
                 kind = checkNotNull(line.kind),
                 recordId = checkNotNull(line.recordId),
                 place = place,
@@ -161,7 +160,7 @@ internal suspend fun Libraries.takeFromDelivery(
                 experiences = emptyList(),
                 addedAt = now,
                 hidden = false,
-                tray = allTrays[id],
+                tray = allTrays[line.id],
             )
         }
         val positions = order.withIndex().associate { (position, id) -> id to position }
@@ -171,7 +170,7 @@ internal suspend fun Libraries.takeFromDelivery(
         if (items.isNotEmpty()) forgetHandOrder(place)
 
         if (canComeBack) {
-            for ((_, line) in taken) deliveries.update(delivery.id, line.copy(state = DeliveryLineState.TAKEN, itemId = itemIds.getValue(line.id)))
+            for ((_, line) in taken) deliveries.update(delivery.id, line.copy(state = DeliveryLineState.TAKEN, itemId = line.id))
         } else deliveries.delete(delivery.id, taken.map { it.value })
         // The items in the crate are only in the list of the crate.
         changeOf(place, items = if (place == Place.Crate) emptyList() else items)

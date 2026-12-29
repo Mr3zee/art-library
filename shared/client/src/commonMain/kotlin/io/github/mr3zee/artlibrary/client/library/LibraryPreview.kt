@@ -1,13 +1,18 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.Delivery
+import io.github.mr3zee.artlibrary.api.library.DeliveryLine
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.linesHereAlready
 import io.github.mr3zee.artlibrary.api.library.toApi
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemStatus
 
 /** Doesn't find a book in the crate, because it isn't in the library. */
@@ -68,6 +73,33 @@ private fun Library.posed(item: LibraryItem, pose: ItemPose?, ids: List<String>)
         // The server refuses the move then, so the item only keeps what it has.
         if (stack == null) item else item.copy(stackId = stack, faceOut = false)
     }
+}
+
+/** A line of a delivery that waits for a place, as the item that it becomes. The item keeps the ID of the line. */
+internal fun Delivery.waitingItem(line: DeliveryLine): LibraryItem =
+    LibraryItem(line.id, checkNotNull(line.kind), checkNotNull(line.recordId), ItemPlace.Cart, addedAt = createdAt)
+
+/** The delivery that has this waiting line, or `null` when the book has a place, or when its search still runs. */
+internal fun Library.deliveryOfWaiting(lineId: String): Delivery? = deliveries.find { delivery ->
+    delivery.ready && delivery.lines.any { it.id == lineId && it.state == DeliveryLineState.FOUND } && lineId !in linesHereAlready(delivery)
+}
+
+/** Adds a waiting book to the items, but to no shelf. Then the user can hold it as any other book. */
+internal fun Library.withWaitingItem(lineId: String): Library {
+    val delivery = deliveryOfWaiting(lineId) ?: return this
+    return copy(items = items + delivery.waitingItem(delivery.lines.first { it.id == lineId }))
+}
+
+/** Returns the library after [DeliveryApi.takeFromDelivery] for one line, or the same library when the line doesn't wait any more. */
+internal fun Library.withTakenBook(lineId: String, target: ItemTarget): Library {
+    val delivery = deliveryOfWaiting(lineId) ?: return this
+    if (itemIds(target.place) == null) return this
+    val placed = if (target.place == ItemPlace.Crate) {
+        val item = delivery.waitingItem(delivery.lines.first { it.id == lineId })
+        copy(crate = crate + CratedBook(item.copy(place = ItemPlace.Crate, status = StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED))))
+    } else withWaitingItem(lineId).withMovedItem(lineId, target)
+    // The delivery stays without its last line, because only the server ends it.
+    return placed.copy(deliveries = deliveries.map { if (it.id == delivery.id) it.copy(lines = it.lines.filter { line -> line.id != lineId }) else it })
 }
 
 /** Returns the library after [LibraryApi.putInCrate], or the same library when the item isn't in the library any more. */

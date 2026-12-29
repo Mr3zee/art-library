@@ -131,21 +131,6 @@ void test('several single new books come up one after the other', async () => {
   await room.close()
 })
 
-void test('the books of a list still come out of the drawer, and the lift stays shut', async () => {
-  const room = await createHeadlessRoom(300)
-  await room.rest()
-  const check = room.watch()
-  await room.addList([isbnOf(20), isbnOf(21)], shelfOf(room, 'Shelf 3'))
-  let isShut = true
-  for (let time = 0; time < 20; time += 0.1) {
-    await room.run(0.1)
-    isShut &&= liftOf(room).run.isShut
-  }
-  assert.ok(isShut)
-  assert.deepEqual(check.stop().collisions, [])
-  await room.close()
-})
-
 /** The book of the lowest row in the view that stands behind the left flap when this flap is up. */
 function bookBehindFlap(room: HeadlessRoom) {
   const { region, place: { hole } } = liftOf(room)
@@ -228,13 +213,12 @@ void test('the boards can still start when the new book is already up on the pla
 })
 
 void test('a single book and a list for other boards don\'t wait for each other', async () => {
-  // At the first two moments, the book on the platform and a book from the drawer wait for two boards at the same time. In the last case, a shelf label
-  // goes down past the counter.
+  // The book on the platform and the books from the trolley go to different boards at the same time.
   for (const [wait, list, single] of [[3.8, null, null], [8, null, null], [1, 'Shelf 3', 'Shelf 20']] as const) {
     const room = await createHeadlessRoom(300)
     await room.rest()
     const check = room.watch()
-    await room.addList(Array.from({ length: 40 }, (_, index) => isbnOf(index)), list ? shelfOf(room, list) : 'cart')
+    room.addList(Array.from({ length: 40 }, (_, index) => isbnOf(index)), list ? shelfOf(room, list) : 'cart')
     await room.run(wait)
     assert.ok(await room.addBook(isbnOf(200), single && shelfOf(room, single)))
     assert.ok((await room.rest(70)) < Infinity, `The room never comes to rest with a book after ${String(wait)} s.`)
@@ -380,7 +364,7 @@ void test('a thing from another device waits for the open book and for the card'
   assert.ok(!room.engine.motor.isMoving, 'The room rests while the thing waits.')
   await player.escape()
   assert.equal((await follow(room)).lifted, 1)
-  await room.addList([], shelf)
+  await room.openCard()
   await room.addElsewhere([isbnOf(421)], null)
   await room.run(8)
   assert.ok(liftOf(room).run.isShut, 'The lift stays shut while a card is out.')

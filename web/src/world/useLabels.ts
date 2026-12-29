@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
+import type { Engine } from './Engine.ts'
 import type { LabelActions } from './objects/RoomObject.ts'
 
 /** The actions of the labels. A press on another label saves the open one first, so the next one waits for the server. */
-export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewModel, announce: (text: string) => void): LabelActions {
+export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewModel, announce: (text: string) => void, engine: Engine | null): LabelActions {
   const [next, setNext] = useState<(() => void) | null>(null)
   const isSaving = draft?.isSaving === true
   const { run, move } = useLatest({
@@ -36,8 +37,12 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
     () => ({
       edit: (shelfId) => {
         run(() => {
-          playSound('label')
-          model.editLabel(shelfId)
+          const edit = () => {
+            playSound('label')
+            model.editLabel(shelfId)
+          }
+          if (engine) engine.bringLabelNear(shelfId, edit)
+          else edit()
         })
       },
       add: () => {
@@ -47,7 +52,7 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
       },
       move,
     }),
-    [model, run, move],
+    [engine, model, run, move],
   )
 }
 

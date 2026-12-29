@@ -47,6 +47,8 @@ export class Boards implements Ground {
   readonly sides: Record<Area, readonly Sides[]>
   /** The low counter in front of the furniture, or `null`. */
   counter: Counter | null = null
+  /** The porter's trolley with its way to the left, or `null` while it is out of the room. */
+  trolley: Counter | null = null
 
   /**
    * @param row the height of a board with its items
@@ -179,17 +181,19 @@ export class Boards implements Ground {
     return this.racks[area].boardAt(place, this.scrolls[area])
   }
 
+  private get low(): Counter[] {
+    return [this.counter, this.trolley].filter((each) => each !== null)
+  }
+
   clearAt(left: number, right: number, bottom = Infinity): number {
-    const { counter } = this
-    const before = counter && bottom < counter.top && left - BESIDE_MM < counter.right && counter.left < right + BESIDE_MM ? counter.front : 0
+    const before = this.low.filter((counter) => bottom < counter.top && left - BESIDE_MM < counter.right && counter.left < right + BESIDE_MM).map(({ front }) => front)
     const fronts = AREAS.map((area) => this.racks[area].reach).filter((reach) => reach.left < right && left < reach.right).map(({ front }) => front)
-    return Math.max(before, FRONT_MM + Math.max(0, ...fronts))
+    return Math.max(...before, FRONT_MM + Math.max(0, ...fronts))
   }
 
   besideAt(left: number, right: number, depth: number, bottom = Infinity): number {
-    const { counter } = this
     const deeper: Sides[] = AREAS.map((area) => this.racks[area].reach).filter(({ front }) => FRONT_MM + front > depth)
-    if (counter && bottom < counter.top && counter.front > depth) deeper.push({ left: counter.left - BESIDE_MM, right: counter.right + BESIDE_MM })
+    for (const counter of this.low) if (bottom < counter.top && counter.front > depth) deeper.push({ left: counter.left - BESIDE_MM, right: counter.right + BESIDE_MM })
     return Math.max(0, ...deeper.map((reach) => Math.min(right - reach.left, reach.right - left)))
   }
 

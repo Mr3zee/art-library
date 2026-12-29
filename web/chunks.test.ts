@@ -13,23 +13,23 @@ type Limits = Record<string, [raw: number, gzip: number]>
 const FIRST: Limits = {
   /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
   index: [9.4, 4.5],
-  design: [23.9, 7.9],
+  design: [23.9, 8],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [440.7, 155.7],
+  World: [446.3, 158.9],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [230.5, 88.7],
+  parts: [230.6, 88.7],
   /** The objects that more than one room has. */
   things: [324, 108.4],
   /** The room that the reader sees first. */
-  bookRoom: [44.1, 17.5],
-  client: [2028.6, 547.2],
+  bookRoom: [45.1, 17.8],
+  client: [2082, 560],
   three: [954.9, 249.1],
   react: [222.2, 68.5],
   'rolldown-runtime': [2, 1],
   /** The measures of the desk and of the figures on it. The engine, the keeper's side, and the figures of the rooms share them. */
   withoutBack: [3.3, 1.8],
   /** The texts of all rooms. The ones of the keeper's side are in `keeperRoom`, see D-TXT-1. */
-  texts: [81.3, 19.2],
+  texts: [84.7, 20],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -56,6 +56,8 @@ const LATE: Limits = {
   lightPapers: [10.7, 4.1],
   /** The light table itself, only for a browser with a graphics card. It loads at the same time. */
   roomLightTable: [15.4, 6],
+  /** The delivery card, the trolley, and the packing slip. Only the first view of a reader with a delivery waits for them. */
+  trolleyRoom: [43.2, 15.6],
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [168, 58.2],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */

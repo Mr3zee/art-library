@@ -71,7 +71,7 @@ export function createPlayer(room: HeadlessRoom, books: number, isOfFilms = fals
       const rowId = to === 'cart' ? cart.id : (shelves[count % Math.min(shelves.length, 3)]?.id ?? cart.id)
       // The films have no list. A film, a short series, and a series with a long case take turns.
       if (isOfFilms) await room.addFilm(`New item ${String(first)}`, [0, 3, 0, 20][first % 4] ?? 0, to === 'cart' ? null : rowId)
-      else if (number > 1) await room.addList(isbns, rowId)
+      else if (number > 1) room.addList(isbns, rowId)
       else await room.addBook(isbns[0] ?? '', to === 'cart' ? null : rowId)
       await room.run(0.1)
     },

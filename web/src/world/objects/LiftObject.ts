@@ -4,7 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { SOLID } from '../solidMarks.ts'
 import type { Motor } from '../springs.ts'
 import { buildCords, buildCrank, buildFlap, buildPlatform, cordTop } from './liftForm.ts'
-import type { DrawerSpace, Platform, Region } from '../books/Actor.ts'
+import type { LiftSpace, Platform, Region } from '../books/Actor.ts'
 import { flapAngle, liftRegion, LiftRun, pinOf, platformShare, restFront, type LiftGoal, type LiftNeeds, type LiftPlace } from './liftPlan.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { withPlainShadow } from './plainShadow.ts'
@@ -22,7 +22,7 @@ export class LiftObject implements Body, Platform {
   readonly run = new LiftRun(WAY_SECONDS)
   readonly region: Region
   /** Where a new thing starts its way, as an open drawer is for the things of a list. */
-  readonly space: DrawerSpace
+  readonly space: LiftSpace
   /** The field of the things sets it. */
   needs: () => LiftNeeds = () => ({ isCrossed: false, hasNext: false })
   onMove: () => void = () => undefined

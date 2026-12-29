@@ -7,7 +7,7 @@ import { widthOfText, writeLabel, type Letters } from '../../letters.ts'
 import { fitName, NAME, placeLines } from './nameFit.ts'
 import type { TextSheet } from '../../objects/TextSheet.ts'
 import { placeGuests, type GuestPlace } from './guestPlaces.ts'
-import type { PictureRect } from './PartsMesh.ts'
+import type { PictureRect } from '../../objects/PartsMesh.ts'
 import { TAPE } from './paints.ts'
 import { CASES, type CaseColor } from './rowLooks.ts'
 

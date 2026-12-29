@@ -8,7 +8,7 @@ import { turned } from '../../objects/turned.ts'
 import { hoop, plain, softPlate } from './forms.ts'
 import { CARTRIDGE, DIVIDER, FRONT_Z, GLASS, LETTER_WAITS, OPENING, placeX, RACK, SET, SLOT } from './friendsSetPlan.ts'
 import { NAME } from './nameFit.ts'
-import type { PartPiece } from './PartsMesh.ts'
+import type { PartPiece } from '../../objects/PartsMesh.ts'
 
 /** The bent strip around the set. */
 const CASE = { wall: 5, round: 11, bevel: 1.6, corners: 7 } as const

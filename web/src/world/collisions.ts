@@ -55,7 +55,6 @@ const THIN = { share: 0.5, least: 0.1 }
 const MAX_STEPS = 24
 const PICTURE = { width: 820, height: 464 }
 const FREE = 2
-const DRAWER = 3
 
 type Kind = 'fixed' | 'thing' | 'mover' | 'book' | 'paper' | 'stamp'
 
@@ -321,7 +320,7 @@ export class CollisionCheck {
     for (const child of engine.shelves.children) {
       if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: 'bookcase', clip: inOpening }
     }
-    for (const [name, { isMover = false }] of objectsOf(engine.description)) {
+    for (const [name, { isMover = false }] of [...objectsOf(engine.description), ...engine.lateObjects]) {
       const body = engine.objects[name] as Body
       if (!body.group.parent) continue
       const range = body.isOnBoards ? inOpening : none
@@ -407,7 +406,6 @@ export class CollisionCheck {
 
   private addBooks(target: Volume[]) {
     const { field, room, cart } = this.engine
-    const drawerBottom = this.engine.materials.book.uDrawer.value
     for (const { place, mode, isAway, matrix, boxes, stand, cut, isSinking, phase } of field.visible) {
       const id = place.book.itemId
       const key = `book ${id}`
@@ -416,7 +414,7 @@ export class CollisionCheck {
         continue
       }
       // A book that goes into the crate or out of it is out of sight below the bottom of the crate.
-      const clip: Bounds | null = isSinking ? [room.floor + CRATE_BOTTOM_MM, Infinity] : cut === FREE ? null : cut === DRAWER ? [drawerBottom, Infinity] : cut === 0 ? [room.opening.bottom, room.opening.top] : [cart.bottom, cart.top]
+      const clip: Bounds | null = isSinking ? [room.floor + CRATE_BOTTOM_MM, Infinity] : cut === FREE ? null : cut === 0 ? [room.opening.bottom, room.opening.top] : [cart.bottom, cart.top]
       const mark = `${matrix.join()} ${String(cut)} ${mode}`
       const wasThere = this.wasThere(key)
       const old = this.cache.get(key)

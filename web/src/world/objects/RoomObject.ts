@@ -8,6 +8,7 @@ import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { CrateControls } from '../useCrate.ts'
+import type { DeliveryControls } from '../useDelivery.ts'
 import type { Travel } from '../Travel.ts'
 import type { Side, Ways } from '../ways.ts'
 import type { DeskControls } from '../useDesk.ts'
@@ -109,6 +110,7 @@ export interface RoomState {
   oldLabels: OldLabelsControls
   catalog: CatalogDrawer
   crate: CrateControls
+  delivery: DeliveryControls
   desk: DeskControls
   /** The object for friends. */
   friends: FriendsState

@@ -20,12 +20,14 @@ import io.github.mr3zee.artlibrary.domain.validateManualEdition
 /**
  * @property checked the fields that can show a problem
  * @property editionId the edition that the card corrects, or `null` for a new one
+ * @property lineId the line of a delivery that gets the book, or `null`
  */
 internal data class ManualInput(
     val dateOrder: DateOrder,
     val texts: Map<ManualField, String> = emptyMap(),
     val checked: Set<ManualField> = emptySet(),
     val editionId: String? = null,
+    val lineId: String? = null,
 ) {
     fun problems(): Map<ManualField, Message> =
         ManualField.entries.mapNotNull { field -> problemOf(field)?.let { field to it } }.toMap()

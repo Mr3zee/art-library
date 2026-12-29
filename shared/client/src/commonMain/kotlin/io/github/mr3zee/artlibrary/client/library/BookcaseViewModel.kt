@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.ItemTray
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.ViewModel
@@ -34,10 +35,16 @@ class BookcaseViewModel(
     private val drafts: Drafts = Drafts(dispatcher),
 ) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
     private val own = drafts.ofRoom(store)
+    private var stored: Library? = null
+
+    /** The library of the store. A held book from the trolley is one of its items too, but on no shelf. */
     private var library: Library? = null
 
     /** The held book when it comes from the crate. */
     private var cratedId: String? = null
+
+    /** The held book when it comes from the trolley. */
+    private var waitingId: String? = null
     private val rows = BookcaseRows(shape)
     private val faces get() = rows.faces
 
@@ -57,12 +64,17 @@ class BookcaseViewModel(
     }
 
     /**
-     * Takes a book from a shelf, from the cart, or out of the crate. A book from the crate first aims at its old place. Without this place, it has
-     * no target until the user carries it to a shelf.
+     * Takes a book from a shelf, from the cart, out of the crate, or from the trolley. A book from the crate first aims at its old place. Without this
+     * place, it has no target until the user carries it to a shelf. A book from the trolley has no target either.
      */
     fun pickUp(itemId: String) {
         val library = library ?: return
         if (state.value.held != null) return
+        library.deliveryOfWaiting(itemId)?.let { delivery ->
+            val face = library.bookFace(delivery.waitingItem(delivery.lines.first { it.id == itemId }), shape)
+            update { it.copy(held = HeldBook(face, origin = null, target = null), duster = Duster.OnHook, notice = null) }
+            return
+        }
         val crated = library.cratedBook(itemId)
         val item = library.item(itemId) ?: crated?.item ?: return
         val tray = if (item.place == ItemPlace.Cart) library.trays?.get(itemId)?.let { ItemTray(it) } else null
@@ -108,9 +120,9 @@ class BookcaseViewModel(
         val from = when {
             held.isRefused -> ItemTarget(ItemPlace.Cart, index = 0)
             held.target != null -> held.target
-            held.origin.place != ItemPlace.Crate -> held.origin
+            held.origin != null && held.origin.place != ItemPlace.Crate -> held.origin
             else -> {
-                // The first step out of the crate goes to a shelf. The next one moves the book from there.
+                // The first step out of the crate or from the trolley goes to a shelf. The next one moves the book from there.
                 val home = library?.cratedBook(held.face.itemId)?.from ?: state.value.shelves.firstOrNull()?.let { ItemTarget(it.place, index = 0) }
                 home?.let { aim(it.place, Landing(it.index.coerceAtMost(library?.sizeOf(it.place) ?: 0))) }
                 return
@@ -297,13 +309,28 @@ class BookcaseViewModel(
             return
         }
         val itemId = held.face.itemId
+        if (held.origin == null) {
+            take(itemId, target)
+            store.markPlaced(itemId)
+            release(notice)
+            return
+        }
         // The preview starts before the hand opens. Otherwise the book is at its old place for a moment.
         change({ it.withMovedItem(itemId, target) }) { moveItem(itemId, target) }
         store.markPlaced(itemId)
         release(notice)
     }
 
-    /** Puts the held book back to the place where the user took it. A book from the crate goes back there. */
+    /** A new item stands (see [TakeFromDeliveryRequest]). When the user put it on a stack or turned it in the hand, a second change follows. */
+    private fun take(lineId: String, target: ItemTarget) {
+        val deliveryId = stored?.deliveryOfWaiting(lineId)?.id ?: return
+        change(
+            preview = { it.withTakenBook(lineId, target) },
+            onSaved = { if (target.pose != null) change({ it.withMovedItem(lineId, target) }) { moveItem(lineId, target) } },
+        ) { takeFromDelivery(deliveryId, TakeFromDeliveryRequest(listOf(lineId), target.copy(pose = null))).change }
+    }
+
+    /** Puts the held book back to the place where the user took it. A book from the crate or from the trolley goes back there. */
     fun putBack() {
         if (state.value.held != null) release(notice = null)
     }
@@ -384,6 +411,7 @@ class BookcaseViewModel(
                     ApiErrorCode.ITEM_HAS_READS, ApiErrorCode.SHELF_CHANGED, ApiErrorCode.NOT_FOUND ->
                         ClientMessages.problemChangedElsewhere()
 
+                    ApiErrorCode.DELIVERY_CHANGED -> ClientMessages.refusalDeliveryChanged()
                     else -> result.message
                 }
             }
@@ -400,13 +428,20 @@ class BookcaseViewModel(
     private fun update(change: (BookcaseState) -> BookcaseState) {
         val stored = store.state.value
         val changed = change(state.value)
-        // The hand is empty when another action or another device moved the held book into the crate or out of it.
-        val wanted = changed.held?.takeIf { (it.origin.place == ItemPlace.Crate) == (stored.library?.cratedBook(it.face.itemId) != null) }
-        val nextCratedId = wanted?.face?.itemId?.takeIf { wanted.origin.place == ItemPlace.Crate }
-        if (stored.library !== library || nextCratedId != cratedId) {
-            library = stored.library
+        // The hand is empty when another action or another device moved the held book into the crate or out of it, or gave a waiting book its place.
+        val wanted = changed.held?.takeIf {
+            val id = it.face.itemId
+            if (it.origin == null) stored.library?.deliveryOfWaiting(id) != null
+            else (it.origin.place == ItemPlace.Crate) == (stored.library?.cratedBook(id) != null)
+        }
+        val nextCratedId = wanted?.face?.itemId?.takeIf { wanted.origin?.place == ItemPlace.Crate }
+        val nextWaitingId = wanted?.face?.itemId?.takeIf { wanted.origin == null }
+        if (stored.library !== this.stored || nextCratedId != cratedId || nextWaitingId != waitingId) {
+            this.stored = stored.library
+            library = if (nextWaitingId == null) stored.library else stored.library?.withWaitingItem(nextWaitingId)
             cratedId = nextCratedId
-            rows.updateFaces(stored.library, nextCratedId)
+            waitingId = nextWaitingId
+            rows.updateFaces(library, nextCratedId)
         }
         val held = wanted?.let(rows::refreshed)
         val next = changed.copy(loading = stored.loading, held = held, libraryNumber = stored.number, problem = own.turnProblem, canTryAgain = own.turnRetry != null)

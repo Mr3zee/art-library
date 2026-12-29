@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { callTrolley, deliveryCard, openSlip, orderList, placeAll, slipWord } from './deliveries.ts'
 import { removeShelves } from '../catalog/drives.ts'
 import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
@@ -686,15 +687,21 @@ const actions: { name: string; prepare?: (page: Page) => Promise<void>; act: (pa
   {
     name: 'a list of new books',
     act: async (page) => {
-      await press(page, 'drawer-2')
-      await page.getByRole('button', { name: 'A list' }).click()
-      await card(page).getByRole('textbox').fill([MATILDA, DRACULA].join('\n'))
-      await card(page).getByRole('button', { name: 'On the wishlist wheel' }).click()
-      await expect(announced(page)).toHaveText('On the wishlist wheel: 2 new books.')
+      await orderList(page, [MATILDA, DRACULA])
+      await callTrolley(page)
+      await placeAll(page, 2)
+      await expect(announced(page)).toHaveText('2 books are on the wishlist wheel.')
     },
     back: async (page) => {
-      await giveAway(page, 'Matilda')
-      await giveAway(page, 'Dracula')
+      await openSlip(page)
+      await slipWord(page, 'Bring them back').click()
+      await page.waitForFunction(() => window.room.engine.field.waiting.length === 2)
+      await rest(page)
+      await openSlip(page)
+      await slipWord(page, 'Send it back').click()
+      await slipWord(page, 'Really send it back?').click()
+      await expect(deliveryCard(page)).toHaveCount(0)
+      await rest(page)
     },
   },
   {

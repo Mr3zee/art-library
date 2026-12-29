@@ -1,15 +1,13 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { Box3, BufferGeometry, Float32BufferAttribute, Mesh, Raycaster, Vector3, type InstancedMesh } from 'three'
-import { LIST_FRAMES, within } from '../scripts/limits.ts'
-import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { callTrolley, orderList, placeAll } from './deliveries.ts'
 import { expectFaster } from './measure.ts'
 import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, openWithoutScene, press, rest, START_LIMIT, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
-const ULYSSES = '9780141182803'
 const DUNE = '9780441172719'
 const UNKNOWN = '9780306406157'
 
@@ -19,7 +17,6 @@ const cards = (page: Page) => page.locator('.catalog-card')
 const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
 const CART = 'On the wishlist wheel'
 const SHELF = 'On a shelf, unread'
-const SHELF_OF_LIST = 'On a shelf, as unread books'
 const word = (page: Page, name: string) => card(page).getByRole('button', { name })
 const line = (page: Page) => card(page).getByLabel('ISBN, title, or author')
 
@@ -34,11 +31,14 @@ async function closeDrawer(page: Page, drawer = 2) {
   await expect(cards(page)).toHaveCount(0)
 }
 
-/** Writes down where each new book is in the first frame in which the room has it, and how many of them fly together. */
+/**
+ * Writes down where each new book is in the first frame in which the room has it, and how many of them fly together. A book on a board below the opening of
+ * the bookcase didn't pop in, because nobody sees it.
+ */
 async function watchNewBooks(page: Page) {
   await page.evaluate(() => {
     const known = new Set(window.room.boards.keys())
-    const seen = new Map<string, { mode: string; x: number; y: number }>()
+    const seen = new Map<string, { mode: string; x: number; y: number; isHidden: boolean }>()
     const watch = { seen, flying: 0, frames: [] as number[] }
     Object.assign(window, { watch })
     let last = performance.now()
@@ -47,7 +47,12 @@ async function watchNewBooks(page: Page) {
       watch.frames.push(now - last)
       last = now
       const fresh = window.room.books.filter(({ itemId }) => !known.has(itemId))
-      for (const { itemId, mode, x, y } of fresh) if (!seen.has(itemId)) seen.set(itemId, { mode, x, y })
+      for (const { itemId, mode, x, y } of fresh) {
+        if (seen.has(itemId)) continue
+        const { field, room: { opening } } = window.room.engine
+        const book = field.bookOf(itemId)
+        seen.set(itemId, { mode, x, y, isHidden: mode === 'shelf' && book !== undefined && y + field.sizeOf(book).height <= opening.bottom })
+      }
       watch.flying = Math.max(watch.flying, fresh.filter(({ mode }) => mode === 'flight').length)
       requestAnimationFrame(look)
     }
@@ -55,11 +60,11 @@ async function watchNewBooks(page: Page) {
   })
   return () =>
     page.evaluate(() => {
-      const { seen, flying, frames } = (window as unknown as { watch: { seen: Map<string, { mode: string; x: number; y: number }>; flying: number; frames: number[] } }).watch
+      const { seen, flying, frames } = (window as unknown as { watch: { seen: Map<string, { mode: string; x: number; y: number; isHidden: boolean }>; flying: number; frames: number[] } }).watch
       const { drawers, lift } = window.room.engine.objects
       const top = Math.max(drawers.spaceOf(0).top, lift.place.counter.top)
       const sorted = [...frames].sort((a, b) => a - b)
-      return { count: seen.size, popped: [...seen.values()].filter(({ mode, y }) => mode !== 'flight' || y > top).length, flying, slow: sorted[Math.floor(sorted.length * 0.95)] ?? 0 }
+      return { count: seen.size, popped: [...seen.values()].filter(({ mode, y, isHidden }) => mode !== 'deck' && !isHidden && (mode !== 'flight' || y > top)).length, flying, slow: sorted[Math.floor(sorted.length * 0.95)] ?? 0 }
     })
 }
 
@@ -432,77 +437,34 @@ test('the card comes back when the library does not save the book', async ({ pag
   await expect(cards(page)).toHaveCount(0)
 })
 
-test('a list brings its books, and the lines without a book wait for a correction', async ({ page }) => {
-  await open(page, 0)
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  const lines = card(page).getByRole('textbox')
-  await expect(lines).toBeFocused()
-  await lines.fill([MATILDA, UNKNOWN, ULYSSES, 'a title', DUNE].join('\n'))
-  await expect(card(page)).toContainText('5 lines.')
-  const result = await watchNewBooks(page)
-  await word(page, CART).click()
-  await expect(card(page)).toContainText('of 5 books are in')
-  await expect(page.locator('.catalog-pile')).toBeAttached()
-  await expect(card(page)).toContainText('2 books are in. 1 book is here already.')
-  const failed = card(page).getByRole('list', { name: 'Lines without a book' }).getByRole('textbox')
-  await expect(failed).toHaveCount(2)
-  await rest(page)
-  expect(await result()).toMatchObject({ count: 2, popped: 0 })
-  await failed.nth(0).fill(DRACULA)
-  await failed.nth(1).fill('')
-  await word(page, 'Look again').click()
-  await expect(card(page)).toContainText('1 book is in.')
-  await expect(failed).toHaveCount(0)
-  await expect(item(page, 'Dracula')).toBeAttached()
-  await word(page, 'Another list').click()
-  await expect(card(page).getByRole('textbox')).toBeFocused()
-  await closeDrawer(page)
-  await expectStill(page)
-})
-
-test('a list goes on without its card, and the user can stop it', async ({ page }) => {
+test('a list goes into its drawer, and the reader can stop its search', async ({ page }) => {
   await open(page, 300)
+  await orderList(page, Array.from({ length: 200 }, (_, index) => isbnOf(index)))
+  await expect(cards(page)).toHaveCount(0)
   await openDrawer(page)
-  await tab(page, 'A list').click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 60 }, (_, index) => isbnOf(index)).join('\n'))
-  await word(page, CART).click()
-  await expect(card(page)).toContainText('of 60 books are in')
-  await closeDrawer(page)
-  const count = () => page.evaluate(() => window.room.boards.size)
-  const before = await count()
-  await expect.poll(count).toBeGreaterThan(before + 3)
-  await openDrawer(page)
+  await expect(card(page)).toContainText('of 200')
+  await expect(page.locator('.catalog-pile')).toBeAttached()
   await word(page, 'Stop here').click()
-  await expect(word(page, 'Go on')).toBeVisible()
-  await rest(page)
-  const stopped = await count()
-  // Nothing comes while the user does something else.
-  await closeDrawer(page)
-  await openDrawer(page)
-  await rest(page)
-  expect(await count()).toBe(stopped)
-  await word(page, 'Go on').click()
-  await expect(card(page)).toContainText('60 books are in.', { timeout: within(60_000, LIST_FRAMES) })
+  // The card of the search goes back, and the delivery card comes with the books that the search found.
+  await expect(cards(page)).toHaveCount(0)
+  await callTrolley(page)
+  await expectStill(page)
 })
 
 /** Brings a list of 200 books into a large library, and returns what `watchNewBooks` saw. */
 async function bringManyBooks(page: Page) {
   await open(page)
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 200 }, (_, index) => isbnOf(index)).join('\n'))
-  await word(page, SHELF_OF_LIST).click()
+  await orderList(page, Array.from({ length: 200 }, (_, index) => isbnOf(index)))
+  await callTrolley(page)
   const result = await watchNewBooks(page)
-  await card(page).getByRole('button', { name: 'Shelf 3', exact: true }).click()
-  await expect(card(page)).toContainText('200 books are in.', { timeout: within(120_000, LIST_FRAMES) })
-  await rest(page)
+  await placeAll(page, 200, 'Shelf 3')
   return result()
 }
 
 test('200 books at once fly into a large library, and none of them pops in', { tag: NIGHTLY }, async ({ page }) => {
   const { count, popped, flying } = await bringManyBooks(page)
-  expect(count).toBe(200)
+  // The reader sees the first loads go. The other books go to their shelf while it is out of the view (P-240).
+  expect(count).toBeGreaterThan(30)
   expect(popped).toBe(0)
   expect(flying).toBeLessThan(60)
   expect(await page.evaluate(() => window.room.boards.size)).toBe(BOOKS + BOOKS * 3 / 40 + 200)
@@ -515,7 +477,7 @@ test('200 books at once stay smooth in a large library', { tag: [NIGHTLY, ALONE]
   expectFaster('a slow frame', slow, 50)
 })
 
-test('the shelves go to the place of a new book, but a list does not pull them away from the user', async ({ page }) => {
+test('the shelves go to the place of a new book', async ({ page }) => {
   await open(page)
   await openDrawer(page)
   await page.keyboard.type(isbnOf(3))
@@ -527,21 +489,6 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   const scroll = () => page.evaluate(() => window.room.engine.travels.bookcase.target)
   expect(await scroll()).toBeGreaterThan(0)
   expect(await findProblems(page)).toEqual([])
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index + 10)).join('\n'))
-  await word(page, SHELF_OF_LIST).click()
-  const before = await scroll()
-  await card(page).getByRole('button', { name: 'Shelf 20', exact: true }).click()
-  await expect(card(page)).toContainText(/[1-9]\d* of 40 books are in/)
-  // The shelves go to the first book of the list.
-  await expect.poll(scroll).not.toBe(before)
-  const followed = await scroll()
-  await page.keyboard.press('PageUp')
-  await expect.poll(scroll).toBeLessThan(followed)
-  const place = await scroll()
-  await expect(card(page)).toContainText('40 books are in.', { timeout: within(60_000, LIST_FRAMES) })
-  expect(await scroll()).toBe(place)
 })
 
 test('the card stays in the window, and a resize makes no pictures', async ({ page }) => {
@@ -590,11 +537,12 @@ test('the words on the card are easy to read, also at night', { tag: NIGHTLY }, 
     await word(page, 'Tear it up').click()
     await tab(page, 'A list').click()
     await card(page).getByRole('textbox').fill(UNKNOWN)
-    await word(page, CART).click()
-    await expect(word(page, 'Look again')).toBeVisible()
     await rest(page)
     problems.push(...(await findPaleWords(page, `${light}, list`)))
-    await word(page, 'Tear it up').click()
+    await card(page).getByRole('textbox').fill('')
+    await tab(page, 'One book').click()
+    // The cards pass in front of the drawer.
+    await rest(page)
     await closeDrawer(page)
     await rest(page)
     // The first drawer is the farthest from the lamp.
@@ -669,46 +617,6 @@ test('the pen stays on the line that the user takes at once', async ({ page }) =
   await expect(card(page).getByLabel('Authors')).toBeFocused()
 })
 
-test('the words of a list on its way stay on the card with each title', async ({ page }) => {
-  await open(page, 300)
-  await openDrawer(page)
-  await page.getByRole('button', { name: /a list/i }).first().click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
-  await card(page).getByRole('button', { name: /on the (wishlist )?wheel/i }).click()
-  const stop = card(page).getByRole('button', { name: /stop here/i })
-  await expect(stop).toBeVisible()
-  await expect(card(page)).toHaveAttribute('data-still', 'true')
-  // The page itself looks at each frame, so a slow computer misses no title.
-  const { lost, titles } = await page.evaluate(async (look) => {
-    const lost = new Set<string>()
-    const titles = new Set<string>()
-    const stop = () => document.querySelector('.catalog-card:not([inert]) [aria-label^="Stop here"]')
-    while (stop()) {
-      for (const name of look()) lost.add(name)
-      titles.add(document.querySelector('.catalog-card:not([inert]) .card-line')?.textContent ?? '')
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-    }
-    return { lost: [...lost], titles: titles.size }
-  }, await page.evaluateHandle<typeof lostWords>(`(${lostWords.toString()})`))
-  expect(titles).toBeGreaterThan(20)
-  // The card turns over at the end, and it has no words to press then.
-  expect(lost.filter((name) => name !== 'There is no card.')).toEqual([])
-})
-
-test('1,000 lines without a book stay on their cards', async ({ page }) => {
-  await open(page, 0)
-  await openDrawer(page)
-  await page.getByRole('button', { name: /a list/i }).first().click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 1000 }, (_, index) => `not an ISBN ${String(index)} ${LONG}`).join('\n'))
-  await card(page).getByRole('button', { name: /on the (wishlist )?wheel/i }).click()
-  await expect(card(page).getByRole('button', { name: /look again/i })).toBeVisible()
-  await rest(page)
-  expect(await findLostWords(page)).toEqual([])
-  await word(page, 'Next card, 1 of 334').click()
-  await expect(card(page).getByRole('textbox').first()).toHaveValue(/not an ISBN 3 /)
-  expect(await findLostWords(page)).toEqual([])
-})
-
 test('the card stands on its open drawer, also when its book goes to a shelf far away', async ({ page }) => {
   await open(page)
   await openDrawer(page)
@@ -756,35 +664,6 @@ test('no way to close the card forgets a text, and Escape first turns the card b
   await tab(page, 'By hand').click()
   await word(page, 'Turn it over').click()
   await expect(card(page).getByLabel('Subtitle')).toHaveValue('Found again')
-})
-
-/** The longest time for 40 books that come one after the other. Each one needs `motion.emerge`. */
-const LIST_MS = 40 * design.tokens['motion.emerge']
-
-test('one book comes while a list is on its way, and one more after lines without a book', async ({ page }) => {
-  await open(page, 300)
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  await card(page).getByRole('textbox').fill(['no number', ...Array.from({ length: 40 }, (_, index) => isbnOf(index))].join('\n'))
-  await word(page, CART).click()
-  await expect(card(page)).toContainText(/[1-9]\d* of 41 books are in/)
-  await tab(page, 'One book').click()
-  await line(page).fill(isbnOf(200))
-  await word(page, CART).click()
-  await expect(announced(page)).toContainText('On the wishlist wheel: ')
-  await expect(cards(page)).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(LIST_MS, LIST_FRAMES) }).toBe(false)
-  await openDrawer(page)
-  await expect(card(page)).toContainText('40 books are in.', { timeout: within(LIST_MS, LIST_FRAMES) })
-  await word(page, 'Write the card by hand for line 1').click()
-  await expect(card(page).getByLabel('Title', { exact: true })).toBeVisible()
-  await word(page, 'Tear it up').click()
-  await tab(page, 'One book').click()
-  await line(page).fill(isbnOf(201))
-  await word(page, CART).click()
-  await expect(announced(page)).toContainText('On the wishlist wheel: ')
-  await rest(page)
-  expect(await findProblems(page)).toEqual([])
 })
 
 /** A blue picture. The room ignores a cover with only a few pixels, because some sources send one when they have none. */

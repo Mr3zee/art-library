@@ -89,6 +89,13 @@ export async function advance(milliseconds: number) {
   for (const run of ready.values()) run()
 }
 
-/** A renderer that draws nothing. */
-export const createRenderer = () =>
-  anything({ coordinateSystem: 2000, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, autoClear: true, toneMapping: 0, xr: { enabled: false }, shadowMap: { autoUpdate: false, needsUpdate: false }, capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 8192, isWebGL2: true }, getPixelRatio: () => 1, info: { programs: [], render: {}, memory: {} } })
+/** A renderer that draws nothing. It knows which pictures it has, because some things wait for theirs. */
+export function createRenderer() {
+  const known = new WeakMap<object, { __version?: number }>()
+  const get = (thing: object) => {
+    const found = known.get(thing) ?? (anything({ __version: undefined }) as { __version?: number })
+    known.set(thing, found)
+    return found
+  }
+  return anything({ properties: { get }, initTexture: (picture: { version: number }) => { get(picture).__version = picture.version }, coordinateSystem: 2000, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, autoClear: true, toneMapping: 0, xr: { enabled: false }, shadowMap: { autoUpdate: false, needsUpdate: false }, capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 8192, isWebGL2: true }, getPixelRatio: () => 1, info: { programs: [], render: {}, memory: {} } })
+}

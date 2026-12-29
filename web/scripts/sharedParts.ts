@@ -7,8 +7,10 @@ const WORLD = /\/src\/world\/World\.tsx$/
 const ROOM = /\/src\/world\/rooms\/\w+\/(\w+)Room\.ts$/
 /** The late papers of each form of the friends. */
 const FRIENDS = [/\/friends\/BookPages\.tsx$/, /\/films\/set\/SetPapers\.tsx$/]
-/** The engine and almost each late script need this small module. Without a place of its own, it is a script that the first view has to ask for. */
-const EVERYWHERE = /\/src\/world\/useArrivedFonts\.ts$/
+/**
+ * Several late scripts need these small modules, and the engine the first one too. Without a place of their own, each is a script more that the page has to ask for.
+ */
+const EVERYWHERE = /\/src\/world\/(?:useArrivedFonts|PictureParts)\.ts$/
 /** The first view loads this room. */
 const FIRST_ROOM = 'book'
 /** The texts and the design have their own scripts, because the page without the 3D scene needs them too. */

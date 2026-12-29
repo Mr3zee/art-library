@@ -243,6 +243,12 @@ fun hideSomeItems(gateway: JsGateway, count: Int) {
     (gateway.api as? InMemoryGateway)?.hideSomeItems(count)
 }
 
+/** A list of new books waits in the room of the books. See `InMemoryGateway.addDelivery`. Only a gateway of [createInMemoryGateway] with a session can do it. */
+@JsExport
+fun addDelivery(gateway: JsGateway, books: Int, linesWithoutBook: Int) {
+    (gateway.api as? InMemoryGateway)?.addDelivery(books, linesWithoutBook)
+}
+
 /** The library of the room of [gateway] doesn't load, or it loads again. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failRoom(gateway: JsGateway, isFailing: Boolean) {

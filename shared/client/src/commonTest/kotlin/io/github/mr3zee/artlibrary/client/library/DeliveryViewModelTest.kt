@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -9,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.generatedIsbn
@@ -43,7 +46,7 @@ class DeliveryViewModelTest {
     private val clock = TestClock()
 
     /** @param perBook the time of the search for one book */
-    private inner class Room(private val scope: TestScope, perBook: Duration, generated: Int) {
+    private inner class Room(val scope: TestScope, perBook: Duration, generated: Int) {
         val server = InMemoryGateway(clock = clock, batchDelay = perBook, generatedBooks = generated)
         val api = FaultyGateway(server)
         val store = LibraryStore(api.library)
@@ -133,9 +136,10 @@ class DeliveryViewModelTest {
         val (first, second, third) = state.slip!!.linesWithoutBook.map { it.lineId }
         model.correct(first, " $MATILDA ")
         assertEquals(listOf<String?>(MATILDA), waiting)
-        model.fill(second, server.books.createManual(ManualBookRequest("By hand")).id)
+        assertNull(store.fillLine(second, server.books.createManual(ManualBookRequest("By hand")).id))
         assertEquals("By hand", state.slip!!.books.last().title)
         model.drop(listOf(third))
+        assertNotNull(store.fillLine(third, "any"))
         assertEquals(DeliveryCard(books = 2, linesWithoutBook = 0, lists = 1), state.card)
     }
 
@@ -154,6 +158,24 @@ class DeliveryViewModelTest {
         assertEquals(2, state.card?.books)
     }
 
+    /** P-268. */
+    @Test
+    fun aListThatStepsAsideStaysTheFirstOne() = test {
+        model.order(MATILDA)
+        model.order(ULYSSES)
+        model.open()
+        model.stepAside()
+        assertFalse(state.isUnpacking)
+        assertEquals(2, state.card?.books)
+        assertEquals(listOf<String?>(MATILDA), waiting)
+        model.open()
+        model.takeAllToShelf(shelf())
+        // Nothing of this list waits any more, so it can't come again.
+        model.stepAside()
+        assertEquals(listOf<String?>(ULYSSES), waiting)
+        assertEquals(1, library.deliveries.size)
+    }
+
     @Test
     fun aBookGoesToItsPlaceAndTheCardGoesWithTheLastOne() = test {
         model.order("$MATILDA\n$ULYSSES")
@@ -168,6 +190,97 @@ class DeliveryViewModelTest {
         assertEquals(ItemPlace.Cart, placeOf(ULYSSES))
         assertEquals(things + 1, library.cart.size)
         assertEquals(DeliveryState(), state)
+    }
+
+    @Test
+    fun theHandTakesABookFromTheTrolley() = test {
+        model.order("$MATILDA\n$ULYSSES")
+        model.open()
+        val hand = BookcaseViewModel(store, UnconfinedTestDispatcher(scope.testScheduler)).apply { subscribe {} }
+        val (first, second) = state.slip!!.books.map { it.itemId }
+        val place = ItemPlace.OnShelf(shelf())
+        val before = library.shelves.first().itemIds
+        hand.pickUp(first)
+        assertNull(hand.state.value.held!!.origin)
+        assertNull(hand.state.value.held!!.target)
+        // The hand doesn't change the slip: the book is only on its way.
+        assertEquals(2, state.slip!!.books.size)
+        hand.putBack()
+        assertEquals(before, library.shelves.first().itemIds)
+
+        hand.pickUp(first)
+        hand.carryOver(place, board = 0, offsetMm = 0.0)
+        assertEquals(first, hand.state.value.row(place)!!.books.first().face.itemId)
+        hand.drop()
+        assertNull(hand.state.value.held)
+        assertEquals(place, placeOf(MATILDA))
+        val item = library.shelves.first().itemIds.first()
+        assertEquals(first, item)
+        assertEquals(item, hand.state.value.lastPlaced?.itemId)
+        assertEquals(1, hand.state.value.lastPlaced?.number)
+        assertEquals(listOf<String?>(ULYSSES), waiting)
+
+        // The keyboard carries it to the first shelf, and the user lays it down.
+        hand.pickUp(second)
+        hand.carry(CarryDirection.RIGHT)
+        assertEquals(place, hand.state.value.held!!.target?.place)
+        hand.turn(second)
+        hand.drop()
+        val placed = library.items.single { it.id !in before && it.id != item && it.place == place }
+        assertEquals(ItemPosition.LYING, placed.position)
+        assertFalse(state.isUnpacking)
+        assertNull(hand.state.value.notice)
+    }
+
+    @Test
+    fun aRefusedBookGoesBackToTheTrolley() = test {
+        model.order(MATILDA)
+        model.open()
+        val hand = BookcaseViewModel(store, UnconfinedTestDispatcher(scope.testScheduler)).apply { subscribe {} }
+        val line = state.slip!!.books.single().itemId
+        val before = library.shelves.first().itemIds
+        api.reject("takeFromDelivery", noConnection)
+        hand.pickUp(line)
+        hand.carryOver(ItemPlace.OnShelf(shelf()), board = 0, offsetMm = 0.0)
+        hand.drop()
+        assertNotNull(hand.state.value.notice)
+        assertEquals(before, library.shelves.first().itemIds)
+        assertEquals(listOf<String?>(MATILDA), waiting)
+        assertTrue(state.isUnpacking)
+        // It can go again.
+        hand.pickUp(line)
+        assertNotNull(hand.state.value.held)
+        // Another device was faster, so the hand is empty.
+        server.library.dropDeliveryLines(state.slip!!.deliveryId, listOf(line))
+        store.refresh()
+        assertNull(hand.state.value.held)
+    }
+
+    @Test
+    fun theLoadStaysUntilItsLastBookHasAPlace() = test(generated = 20) {
+        model.order((0 until 20).joinToString("\n") { generatedIsbn(it) })
+        val planned = state.slip!!.trips
+        assertTrue(planned.size > 1)
+        model.open()
+        assertEquals(planned, state.slip!!.trips)
+        val load = planned.first().books.map { it.itemId }
+        for (line in load.dropLast(1)) model.take(line, ItemTarget(ItemPlace.OnShelf(shelf()), 0))
+        val left = state.slip!!
+        assertEquals(load.takeLast(1), left.trips.first().books.map { it.itemId })
+        assertEquals(planned.first().bundles.size, left.trips.first().bundles.size)
+        assertEquals(planned.drop(1), left.trips.drop(1))
+        assertEquals(0, left.tripsDone)
+        model.take(load.last(), ItemTarget(ItemPlace.OnShelf(shelf()), 0))
+        assertEquals(planned.drop(1), state.slip!!.trips)
+        assertEquals(1, state.slip!!.tripsDone)
+
+        // "Bring them back" returns the same load.
+        val second = state.slip!!.trips
+        model.takeAllToShelf(shelf())
+        assertEquals(emptyList(), state.slip!!.trips)
+        model.bringBack()
+        assertEquals(second, state.slip!!.trips)
+        assertEquals(1, state.slip!!.tripsDone)
     }
 
     @Test
@@ -287,4 +400,38 @@ class DeliveryViewModelTest {
         assertEquals(emptyList(), library.deliveries)
         assertEquals(DeliveryState(), state)
     }
+
+    @Test
+    fun theRoomGetsTheCoversThatComeLater() = test {
+        val late = LateCovers(server.books)
+        fun cover() = library.editions.find { it.isbn13 == MATILDA }?.cover?.key
+        val page = DeliveryViewModel(late, store, UnconfinedTestDispatcher(scope.testScheduler)).apply { subscribe {} }
+        model.close()
+        page.order(MATILDA)
+        pass(10.seconds)
+        assertEquals("cover-$MATILDA", cover())
+        late.isThere = true
+        pass(10.seconds)
+        assertEquals("late", cover())
+        val calls = late.calls
+        pass(60.seconds)
+        assertEquals(calls, late.calls)
+    }
+}
+
+/** The books of a batch get another cover after [isThere]. */
+private class LateCovers(private val api: BooksApi) : BooksApi by api {
+    var isThere = false
+    var calls = 0
+
+    override suspend fun startBatch(isbns: List<String>, key: String?) = api.startBatch(isbns, key).copy(coversSettled = false)
+
+    override suspend fun getBatch(batchId: String, cursor: String?): BookBatch {
+        calls++
+        if (!isThere) return api.getBatch(batchId, cursor).copy(coversSettled = false)
+        val batch = api.getBatch(batchId)
+        return batch.copy(results = batch.results.map { it.copy(edition = it.edition?.withLateCover()) })
+    }
+
+    private fun BookEdition.withLateCover() = copy(cover = cover?.copy(key = "late"))
 }

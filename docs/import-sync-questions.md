@@ -31,7 +31,7 @@ Many imported books are "read" without a date. Today a read needs a date, and th
 | **A. Double the stars and round half up** | 4 stars become 8, and 3.75 stars become 8. 4.75 and 5 stars both become 10. |
 | B. Double the stars and round down | 4.75 stars become 9, so 10 stays for 5 stars only. 3.75 stars become 7. |
 | C. Stretch the scale | 1 star becomes 1, and 3 stars become 6. The numbers don't look like the stars. |
-| D. The user selects A or B for each source | Exact, with one more choice on the packing list |
+| D. The user selects A or B for each source | Exact, with one more choice on the packing slip |
 
 ## Q4. Where do "to-read" books go?
 
@@ -88,7 +88,7 @@ Other services permit a rating for a dropped book. Here, only a read has a ratin
 
 | Option | Consequence |
 |---|---|
-| **A. The packing list shows them, and the library doesn't get them** | The model stays simple. The user can add a read by hand. |
+| **A. The packing slip shows them, and the library doesn't get them** | The model stays simple. The user can add a read by hand. |
 | B. The import creates a read for the dropped book | The rating is visible, but the card shows a finished book |
 | C. A library book can have a rating and a review without a read | The correct model for dropped books. A larger change in the library, the card, and the sticker. |
 

@@ -54,8 +54,34 @@ Use this for a book that the catalog doesn't know.
 
 1. Press a drawer, and then the tab "A list".
 2. Write or paste one ISBN on each line. The list takes no titles.
-3. Choose the wishlist wheel or a shelf. All books of the list go to the same place.
+3. Press "Order them". The card goes back into its drawer, and the library looks for the books.
 
-The books come out of the drawer one after the other. A large list needs some minutes, because the catalog on the internet answers slowly on purpose. You can close the drawer in the meantime. "Stop here" ends the list. A book that you don't want goes into the crate, like each other book.
+A large list needs some minutes, because the catalog on the internet answers slowly on purpose. Open the drawer again to see how many lines are done. "Stop here" ends the search, and you get the books that it found.
 
-At the end, the card shows the lines without a book. Correct a number and press "Look again", or write that card by hand.
+Then the card comes out, folds, and stands on the bookcase: "Delivery, 20 books". The books wait there for as long as you like. You see the card on each of your devices, and your friends don't see it.
+
+## Unpack a delivery {objects: Folded card "Delivery" on the bookcase; Porter's trolley; Strings around the books on the trolley}
+
+Press the card "Delivery". A trolley rolls in from the left with up to 14 books. A longer list needs more trips.
+
+1. Pull the bow of a string. The string falls, and the books are free.
+2. Drag a book to a shelf, to the wishlist wheel, or into the crate. A press on a book opens a slip that asks "Where does it go?".
+3. When the trolley is empty, it leaves and brings the next books.
+
+With the keyboard, go to the books with Tab and the arrow keys. Enter asks for the place, and Space takes the book into your hand.
+
+The trolley stands in front of a part of the bookcase. When you put a book there or open a drawer, it rolls out of the way by itself.
+
+## The packing slip {objects: Printed label of the porter's trolley; Packing slip on the porter's trolley}
+
+Press the printed label on the trolley. The packing slip says how many books came, and which lines have no book.
+
+| Words | What happens |
+|---|---|
+| All to the wheel | All books of the list go to your wishlist |
+| All to one shelf | You choose the shelf, and all books go there |
+| Bring them back | After "All to …", the books come back to the trolley. This works until the trolley leaves. |
+| Later | The trolley leaves, and the books wait. When you have more lists, the next one comes first. |
+| Send it back | Gives up the rest of the list. You press it two times. |
+
+Press a line without a book to correct its number and look again, to write its card by hand, or to strike it out.

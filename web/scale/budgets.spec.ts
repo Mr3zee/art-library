@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { callTrolley, openSlip, orderList, placeAll, sendAway, slipWord } from './deliveries.ts'
 import { visitDesk } from './deskVisit.ts'
 import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
 import { expectFaster, NOT_MEASURED } from './measure.ts'
@@ -8,7 +9,7 @@ import { budgetsOf, expectFramesInBudgets } from './frameBudgets.ts'
 import { expectInBudget, RAISE } from './knownExcess.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, BOOKS, MOST_DIFFERENT, NIGHTLY, objectOf, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
+import { ALONE, BOOKS, isbnOf, MOST_DIFFERENT, NIGHTLY, objectOf, open, press, rest, someBook, START_LIMIT, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
@@ -144,6 +145,40 @@ test('the way to another room keeps the budgets of a frame, also for a reader wh
       await expectInBudgets(page, isCalm ? `${name}, in a fade` : name, () => start(page))
     }
   }
+})
+
+/** The room with the trolley at rest, with its shadows. */
+const MAX_WITH_TROLLEY = 150
+
+test("the porter's trolley keeps the budgets of its room", { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(countCommits)
+  await page.addInitScript(countPrograms)
+  await open(page, BOOKS, 'full')
+  await installRecorder(page)
+  const lines = Array.from({ length: 30 }, (_, index) => isbnOf(index))
+  await expectInBudgets(page, 'the card of a list comes', async () => { await orderList(page, lines); await page.waitForFunction(() => window.room.engine.objects.delivery?.isThere === true) })
+  await expectInBudgets(page, 'the trolley comes', () => callTrolley(page))
+  const { drawCalls } = await page.evaluate(() => {
+    window.room.engine.takePicture()
+    return window.room.stats
+  })
+  if (process.env['BUDGET_LOG']) console.log('the trolley at rest', drawCalls)
+  expect.soft(drawCalls, 'The room with the trolley at rest draws too much.').toBeLessThan(MAX_WITH_TROLLEY)
+  const motions: { name: string; start: () => Promise<void> }[] = [
+    // The lamp swings after each pull, so its shadows are new in each frame.
+    { name: 'the lamp goes out over the trolley', start: () => press(page, 'lamp') },
+    { name: 'the lamp comes on over the trolley', start: () => press(page, 'lamp') },
+    { name: 'a string opens', start: () => page.locator('[data-object^="trolley-bow"]').first().press('Enter') },
+    { name: 'the packing slip comes', start: () => openSlip(page) },
+    { name: 'the packing slip goes back', start: () => page.keyboard.press('Escape') },
+    { name: 'all books go to a shelf', start: () => placeAll(page, lines.length, 'Shelf 3') },
+    { name: 'the books come back', start: async () => { await openSlip(page); await slipWord(page, 'Bring them back').click(); await page.waitForFunction(() => window.room.engine.field.waiting.length > 0) } },
+    { name: 'the trolley leaves', start: () => sendAway(page) },
+  ]
+  for (const { name, start } of motions) await expectInBudgets(page, name, start)
+  const programs = await page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
+  if (process.env['BUDGET_LOG']) console.log('shaders with the trolley', programs)
+  expect.soft(programs, `The trolley needs more shaders than the budget of its room. ${RAISE}`).toBeLessThanOrEqual((await budgetsOf(page)).programs)
 })
 
 /** The hand takes the figure of the films over the one of the books. The wall changes, and the way sign hangs at the other side then. */

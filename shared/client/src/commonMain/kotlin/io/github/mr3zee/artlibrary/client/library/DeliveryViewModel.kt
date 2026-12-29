@@ -10,11 +10,11 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
-import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.LineResult
 import io.github.mr3zee.artlibrary.api.library.SettledLine
 import io.github.mr3zee.artlibrary.api.library.TakeFromDeliveryRequest
 import io.github.mr3zee.artlibrary.api.library.linesHereAlready
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -69,6 +69,10 @@ class DeliveryViewModel(
 
     /** The list on the trolley. */
     private var openId: String? = null
+
+    /** The lines of each bundle in the room. A book that gets its place must not bring another one to the deck. */
+    private var load: List<List<String>> = emptyList()
+    private var tripsDone = 0
 
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
@@ -256,20 +260,19 @@ class DeliveryViewModel(
         change { postponeDelivery(id) }
     }
 
+    /** The room needs the place of the trolley, for example for a drawer behind it (P-268). The list stays the first one, and it waits for [open]. */
+    fun stepAside() {
+        val id = openId ?: return
+        if (deliveries().none { it.id == id && store.state.value.library?.needsUser(it) == true }) return leave()
+        openId = null
+        update { it.copy(isUnpacking = false) }
+    }
+
     /** Looks for a line again, with another text or with the same one. */
     fun correct(lineId: String, text: String) {
         val id = state.value.slip?.deliveryId ?: return
         val line = text.asLine().ifEmpty { return }
-        change({ settleDelivery(id, listOf(SettledLine(lineId, correctedText = line))) }) { searchAgain() }
-    }
-
-    /** The user wrote the card of a line by hand. */
-    fun fill(lineId: String, editionId: String) {
-        val slip = state.value.slip ?: return
-        val text = slip.linesWithoutBook.find { it.lineId == lineId }?.text ?: return
-        val result = LineResult(text, DeliveryLineState.FOUND, editionId)
-        // The correction opens the line, so that the result has an effect.
-        change { settleDelivery(slip.deliveryId, listOf(SettledLine(lineId, correctedText = text, result = result))) }
+        change(afterwards = ::searchAgain) { settleDelivery(id, listOf(SettledLine(lineId, correctedText = line))) }
     }
 
     /** Strikes out lines without a book, or gives up books. */
@@ -303,9 +306,10 @@ class DeliveryViewModel(
                 return
             }
         }
-        change({ current ->
+        change(preview = { it.withTakenBook(lineId, it.withTray(target, book, shape)) }) { current ->
             takeFromDelivery(slip.deliveryId, TakeFromDeliveryRequest(listOf(lineId), current.withTray(target, book, shape))).change
-        }) { change -> change.items.singleOrNull()?.let { store.markPlaced(it.id) } }
+        }
+        store.markPlaced(lineId)
     }
 
     /** "All to the wheel" (P-240): each book that waits, behind the last thing of the wishlist. */
@@ -319,10 +323,10 @@ class DeliveryViewModel(
         val books = slip.books
         if (books.isEmpty()) return
         openId = slip.deliveryId
-        change({ current ->
+        change { current ->
             val (target, trays) = targetOf(current, books)
             takeFromDelivery(slip.deliveryId, TakeFromDeliveryRequest(books.map { it.itemId }, target, trays, canComeBack = true)).change
-        })
+        }
     }
 
     /** "Bring them back" (P-269). A book that the user changed since then stays in the library. */
@@ -331,16 +335,14 @@ class DeliveryViewModel(
         if (slip.canBringBack > 0) change { bringBackDelivery(slip.deliveryId) }
     }
 
-    private fun change(send: suspend LibraryApi.(Library) -> LibraryChange) = change(send) {}
-
-    private fun change(send: suspend LibraryApi.(Library) -> LibraryChange, afterwards: (LibraryChange) -> Unit) {
+    private fun change(preview: (Library) -> Library = { it }, afterwards: () -> Unit = {}, send: suspend LibraryApi.(Library) -> LibraryChange) {
         val account = account
         startChange()
         scope.launch {
-            val result = store.change(preview = { it }, send)
+            val result = store.change(preview, send)
             if (account != this@DeliveryViewModel.account) return@launch
             endChange { it.copy(notice = result.toNotice()) }
-            if (result is ChangeResult.Saved) afterwards(result.change)
+            if (result is ChangeResult.Saved) afterwards()
         }
     }
 
@@ -386,6 +388,11 @@ class DeliveryViewModel(
         val opened = deliveries.find { it.id == openId }
         // The last book of the list has its place.
         if (opened == null) openId = null
+        val isUnpacking = state.isUnpacking && opened != null
+        if (!isUnpacking) {
+            load = emptyList()
+            tripsDone = 0
+        }
         mutableState.value = state.copy(
             searches = deliveries.filter { !it.ready }.map { DeliverySearch(it.id, it.lines.size - it.openLines().size, it.lines.size) },
             card = if (library == null || waiting.isEmpty()) null else DeliveryCard(
@@ -393,8 +400,8 @@ class DeliveryViewModel(
                 linesWithoutBook = waiting.sumOf { it.linesWithoutBook().size },
                 lists = waiting.size,
             ),
-            slip = (opened ?: waiting.firstOrNull())?.let { library?.slipOf(it) },
-            isUnpacking = state.isUnpacking && opened != null,
+            slip = (opened ?: waiting.firstOrNull())?.let { library?.slipOf(it, isUnpacking) },
+            isUnpacking = isUnpacking,
         )
     }
 
@@ -409,22 +416,34 @@ class DeliveryViewModel(
     /** A list that is only in the library already, or that has its places, needs no card. */
     private fun Library.needsUser(delivery: Delivery): Boolean = waitingLines(delivery).isNotEmpty() || delivery.linesWithoutBook().isNotEmpty()
 
-    private fun Library.slipOf(delivery: Delivery): PackingSlip {
+    private fun Library.slipOf(delivery: Delivery, isUnpacking: Boolean): PackingSlip {
         val waiting = waitingLines(delivery)
         // A page can have 2,000 waiting books.
         val editions = editions.associateBy { it.id }
         val faces = waiting.map { line ->
-            val item = LibraryItem(line.id, checkNotNull(line.kind), checkNotNull(line.recordId), ItemPlace.Cart, addedAt = delivery.createdAt)
-            copy(editions = listOfNotNull(editions[line.recordId])).bookFace(item, shape)
+            copy(editions = listOfNotNull(editions[line.recordId])).bookFace(delivery.waitingItem(line), shape)
         }
         return PackingSlip(
             deliveryId = delivery.id,
-            trips = planTrips(faces, trolley),
+            trips = if (isUnpacking) tripsWithLoad(faces) else planTrips(faces, trolley),
+            tripsDone = tripsDone,
             hereAlready = linesHereAlready(delivery).size,
             twice = delivery.lines.count { it.state == DeliveryLineState.TWICE },
             linesWithoutBook = delivery.linesWithoutBook().map { LineWithoutBook(it.id, it.text, it.state) },
             canBringBack = delivery.lines.count { it.state == DeliveryLineState.TAKEN },
         )
+    }
+
+    /** The load in the room stays the first trip until its last book has a place. Then the trolley brings the next one. */
+    private fun tripsWithLoad(faces: List<BookFace>): List<Trip> {
+        if (faces.isEmpty()) return emptyList()
+        val waiting = faces.associateBy { it.itemId }
+        if (load.flatten().none { it in waiting }) {
+            if (load.isNotEmpty()) tripsDone++
+            load = planTrips(faces, trolley).first().bundles.map { bundle -> bundle.map { it.itemId } }
+        }
+        val loaded = load.flatten().toSet()
+        return listOf(Trip(load.map { bundle -> bundle.mapNotNull(waiting::get) })) + planTrips(faces.filter { it.itemId !in loaded }, trolley)
     }
 
     private companion object {
@@ -438,3 +457,14 @@ class DeliveryViewModel(
 /** The server refuses a list with one line that is too long. No ISBN is so long, so the start of the text is enough to find the line again. */
 private fun String.asLine(): String =
     filter { !it.isISOControl() }.trim().take(LibraryLimits.DELIVERY_LINE_MAX_LENGTH).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.trim()
+
+/** The user wrote the card of a line by hand. The list doesn't have to be the first one, because the card can wait for days. */
+internal suspend fun LibraryStore.fillLine(lineId: String, editionId: String): Problem? {
+    val delivery = state.value.library?.deliveries.orEmpty().find { delivery -> delivery.lines.any { it.id == lineId } }
+    // Another device struck the line out, or gave it a book.
+    val line = delivery?.lines?.find { it.id == lineId && it.recordId == null }
+        ?: return Problem(ProblemKind.REJECTED, ClientMessages.refusalDeliveryChanged())
+    // The correction opens the line, so that the result has an effect.
+    val settled = SettledLine(lineId, correctedText = line.text, result = LineResult(line.text, DeliveryLineState.FOUND, editionId))
+    return change(preview = { it }) { settleDelivery(delivery.id, listOf(settled)) }.toProblem()
+}

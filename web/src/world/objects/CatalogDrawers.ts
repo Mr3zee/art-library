@@ -1,7 +1,6 @@
 import { Box3, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import { t } from '../../texts/texts.ts'
-import type { DrawerSpace } from '../books/Actor.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -72,6 +71,9 @@ export class CatalogDrawers implements Body {
   private density = 0
   private isBlank = false
   onMove: () => void = () => undefined
+  /** Nothing stands in front of the drawers. Until then, a drawer that has to open stays shut. */
+  canOpen: () => boolean = () => true
+  private isWaiting = false
 
   constructor({ materials, room, look, motor }: BodyParts, form: DrawerForm) {
     this.motor = motor
@@ -159,9 +161,14 @@ export class CatalogDrawers implements Body {
     if (!isNew && indexes.length === this.opened.size) return
     this.opened.clear()
     for (const index of indexes) this.opened.add(index)
-    if (isNew) playSound('slide-out', { weight: 0.6 })
-    else playSound('put-back', { weight: 0.5 })
     this.settle()
+    if (isNew && !this.isWaiting) playSound('slide-out', { weight: 0.6 })
+    else if (!isNew) playSound('put-back', { weight: 0.5 })
+  }
+
+  /** Nothing of a drawer is in front of the bookcase. The one under the pointer is out a little. */
+  get isShut(): boolean {
+    return this.opened.size === 0 && this.slides.every(({ value }) => value <= PEEK_MM + 1)
   }
 
   /** The drawer still slides back, also when it turns around next. */
@@ -174,21 +181,24 @@ export class CatalogDrawers implements Body {
     return OPEN_MM - (this.slides[index]?.value ?? 0)
   }
 
-  /** The drawer with this space is open completely. */
-  isOut({ x, top }: Pick<DrawerSpace, 'x' | 'top'>): boolean {
-    const index = this.places.findIndex((place) => Math.abs(place.x + place.width / 2 - x) < 1 && Math.abs(place.y + place.height - top) < 1)
-    return this.restOf(index) < 1
-  }
-
-  /** The free space of a drawer when it is open. */
-  spaceOf(index: number): DrawerSpace {
+  /** The free space of a drawer when it is open, in front of its index cards. */
+  spaceOf(index: number): { x: number; back: number; front: number; width: number; bottom: number; top: number } {
     const { x, y, width, height } = this.places[index] ?? { x: 0, y: 0, width: 1, height: 1 }
     return { x: x + width / 2, back: OPEN_MM - this.form.frontMm - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - this.form.frontMm - 1, width: width - 14, bottom: y + 4, top: y + height }
   }
 
+  /** The engine calls it in each frame after the motions. */
+  check() {
+    if (!this.isWaiting || !this.canOpen()) return
+    this.settle()
+    playSound('slide-out', { weight: 0.6 })
+  }
+
   private settle() {
+    this.isWaiting = this.opened.size > 0 && !this.canOpen()
     this.slides.forEach((slide, index) => {
-      slide.aim(this.opened.has(index) ? OPEN_MM : index === this.hovered ? PEEK_MM : 0)
+      const isOut = slide.value > PEEK_MM + 1
+      slide.aim(this.opened.has(index) && (isOut || !this.isWaiting) ? OPEN_MM : index === this.hovered ? PEEK_MM : 0)
     })
     this.motor.start(this.step)
   }

@@ -34,9 +34,9 @@ The library can already make [a copy of your data](use/privacy.md#take-your-data
 
 A real book on the front desk will explain the room, one object on each page.
 
-## New books in a crate, and lists from other services
+## Lists from other book services
 
-New books will arrive in a delivery crate, and you put them on the shelves. Then you will also be able to bring your list from another book service.
+You will be able to bring your list from another book service. Its books will come on the [porter's trolley](use/add-books.md#unpack-a-delivery), as the books of your own lists do.
 
 ## Other languages
 

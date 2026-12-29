@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
@@ -19,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.fillLine
 import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
@@ -27,19 +27,16 @@ import io.github.mr3zee.artlibrary.client.library.withTray
 import io.github.mr3zee.artlibrary.client.toMessage
 import io.github.mr3zee.artlibrary.client.toPictureProblem
 import io.github.mr3zee.artlibrary.client.toProblem
-import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.readCatalogText
-import io.github.mr3zee.artlibrary.domain.readIsbnLines
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,18 +46,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The drawer of the card catalog, where the user adds a book.
  *
  * The user writes an ISBN or a title on an index card, or writes the whole card by hand. The result is a book in the
- * hand, and [placeOnShelf] or [placeOnCart] puts it into the room. [addList] adds many ISBNs.
+ * hand, and [placeOnShelf] or [placeOnCart] puts it into the room. `DeliveryViewModel` adds many ISBNs.
  *
  * @param pause the time without typing before the search starts
  * @param shape the bookcase of the room. A new book has the same size in the hand and on its board.
@@ -78,16 +72,9 @@ class CardCatalogViewModel(
     /** The search, the lookup, or the import. A new one cancels the old one, so an old answer never shows. */
     private var work: Job? = null
 
-    /**
-     * The searches and the list of the current reader. The subscriptions are in [scope], and the work that saves a card is
-     * in [Drafts.scope].
-     */
+    /** The searches of the current reader. The subscriptions are in [scope], and the work that saves a card is in [Drafts.scope]. */
     private var readerScope = newReaderScope()
 
-    private val isListStopping = MutableStateFlow(false)
-
-    /** The job of the server for the list, or `null` before its start and after its end. */
-    private var job: BatchJob? = null
     private var draftOwner = drafts.owner
 
     init {
@@ -118,7 +105,6 @@ class CardCatalogViewModel(
         draftOwner = drafts.owner
         readerScope.cancel()
         readerScope = newReaderScope()
-        job = null
         mutableState.value = CardCatalogState()
     }
 
@@ -292,16 +278,16 @@ class CardCatalogViewModel(
     }
 
     /**
-     * Opens a card by hand for a line without a book. An unfinished card stays, and it says so. The line is done when the
-     * library has the ISBN.
+     * Opens a card by hand for a line of a delivery that has no book. An unfinished card stays, and it says so. The saved book comes with the trolley,
+     * and not into the hand.
+     *
+     * @param text the line
      */
-    fun writeLineByHand(index: Int) {
-        val line = state.value.list?.lines?.getOrNull(index)?.takeIf { it.state == LineState.FAILED } ?: return
+    fun writeLineByHand(lineId: String, text: String) {
         if (isPlacing()) return
         val hasOther = drafts.manual?.texts?.values?.any { it.isNotBlank() } == true || drafts.picture != null
-        val card = newManual(line.correction ?: line.text)
-        val isSame = drafts.manual?.texts?.get(ManualField.ISBN)?.let { it == card.texts[ManualField.ISBN] } == true
-        if (!hasOther) drafts.manual = card
+        val isSame = drafts.manual?.lineId == lineId
+        if (!hasOther) drafts.manual = newManual(text).copy(lineId = lineId)
         writeByHand()
         if (hasOther && !isSame) {
             drafts.manualProblem = Problem(ProblemKind.REJECTED, ClientMessages.catalogBookFinishCardFirst())
@@ -443,8 +429,21 @@ class CardCatalogViewModel(
         try {
             val edition = if (input.editionId == null) books.createManual(request) else books.updateManual(input.editionId, request)
             currentCoroutineContext().ensureActive()
+            if (input.lineId != null) {
+                val problem = store.fillLine(input.lineId, edition.id)
+                if (problem != null) {
+                    // The next try saves the same edition again, and not a second one.
+                    drafts.manual = input.copy(editionId = edition.id)
+                    drafts.manualProblem = problem
+                    return
+                }
+            }
             drafts.forgetManual()
-            if (input.editionId == null) drafts.finishedManual = edition else store.replaceEditions(listOf(edition))
+            when {
+                input.lineId != null -> {}
+                input.editionId == null -> drafts.finishedManual = edition
+                else -> store.replaceEditions(listOf(edition))
+            }
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
             if (e.error?.code == ApiErrorCode.COVER_NOT_FOUND) {
@@ -459,221 +458,10 @@ class CardCatalogViewModel(
         return drafts.manual?.takeUnless { drafts.isManualSaving }
     }
 
-    /**
-     * Adds many books. The text has one ISBN in each line, or commas or semicolons between the ISBNs. The server looks for
-     * all of them in one job, and each found book goes to its place, one after the other. The list stops when the server
-     * doesn't answer, and [continueList] goes on.
-     */
-    fun addList(text: String, place: ItemPlace) {
-        if (state.value.list?.isRunning == true) return
-        val lines = readIsbnLines(text).map { ListLine(it) }
-        if (lines.isEmpty()) return
-        job = null
-        drafts.listText = ""
-        update { it.copy(list = IsbnList(lines, place, isRunning = false)) }
-        continueList()
-    }
-
     /** Writes on the list. The text stays when the card goes away. */
     fun typeList(text: String) {
         drafts.listText = text
         update { it }
-    }
-
-    /** Writes over a line without a book. */
-    fun correctLine(index: Int, text: String) = changeList { list ->
-        list.copy(lines = list.lines.mapIndexed { i, line ->
-            if (i == index && line.state == LineState.FAILED) line.copy(correction = text) else line
-        })
-    }
-
-    /** Looks again for the lines without a book, with their corrections. A line without a text is gone. */
-    fun lookAgain() {
-        val list = state.value.list ?: return
-        if (list.isRunning) return
-        val text = list.lines.filter { it.state == LineState.FAILED }.joinToString("\n") { it.correction ?: it.text }
-        if (text.isBlank()) return forgetList()
-        val written = drafts.listText
-        addList(text, list.place)
-        drafts.listText = written
-        update { it }
-    }
-
-    fun continueList() {
-        val list = state.value.list ?: return
-        isListStopping.value = false
-        if (list.isRunning || list.lines.none { it.state == LineState.WAITING }) return
-        update { it.copy(list = list.copy(isRunning = true, problem = null)) }
-        readerScope.launch {
-            checkLines()
-            var problem: Problem? = null
-            while (problem == null && !isListStopping.value && openIsbns().isNotEmpty()) problem = runJob(list.place)
-            if (isListStopping.value) cancelJob()
-            changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.WAITING) else it }
-            changeList { it.copy(isRunning = false, problem = problem) }
-        }
-    }
-
-    /** Stops the list after the book that goes to its place now. */
-    fun stopList() {
-        isListStopping.value = true
-    }
-
-    fun forgetList() {
-        if (state.value.list?.isRunning == true) return
-        job = null
-        update { it.copy(list = null) }
-    }
-
-    /** The lines that need no lookup get their results. */
-    private fun checkLines() = changeLines { line ->
-        if (line.state != LineState.WAITING) return@changeLines line
-        when (val meaning = readCatalogText(line.text)) {
-            is CatalogText.Isbn -> store.state.value.library?.ownedBook { it.isbn13 == meaning.isbn.value }
-                ?.let { line.copy(state = LineState.OWNED, note = it.message) } ?: line
-
-            is CatalogText.WrongIsbn -> line.copy(state = LineState.FAILED, note = meaning.error.toMessage())
-            else -> line.copy(state = LineState.FAILED, note = ClientMessages.catalogBookOnlyIsbn())
-        }
-    }
-
-    private fun ListLine.isbn(): String? = (readCatalogText(text) as? CatalogText.Isbn)?.isbn?.value
-
-    private fun openIsbns(): List<String> = state.value.list?.lines.orEmpty()
-        .filter { it.state == LineState.WAITING || it.state == LineState.RUNNING }.mapNotNull { it.isbn() }.distinct()
-
-    /**
-     * Follows one job of the server until its end. After a failure, the next call goes on with the same job: the key finds
-     * it also when the answer to its start is lost.
-     *
-     * @return the reason to stop the list, or `null` when the next job can start
-     */
-    private suspend fun runJob(place: ItemPlace): Problem? {
-        val current = job ?: BatchJob(openIsbns().take(BookLimits.BATCH_MAX_ISBNS)).also { job = it }
-        val isbns = current.isbns.toSet()
-        try {
-            if (current.id == null) current.receive(books.startBatch(current.isbns, current.key))
-            changeLines { if (it.state == LineState.WAITING && it.isbn() in isbns) it.copy(state = LineState.RUNNING) else it }
-            while (!isListStopping.value) {
-                addFound(current, place)?.let { return it }
-                if (isListStopping.value) break
-                if (!current.isRunning) {
-                    // A newer server can have results that this client doesn't know.
-                    changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.FAILED, note = ClientMessages.catalogBookSourcesSkipped()) else it }
-                    job = null
-                    if (!current.coversSettled) readerScope.launch { followCovers(current) }
-                    break
-                }
-                withTimeoutOrNull(BATCH_PAUSE) { isListStopping.first { it } }
-                if (!isListStopping.value) current.receive(books.getBatch(checkNotNull(current.id), current.cursor))
-            }
-            return null
-        } catch (e: GatewayException) {
-            currentCoroutineContext().ensureActive()
-            val problem = e.toSourceProblem(ClientMessages.catalogBookIsbnNotFound())
-            // The server forgets a job after a day. A new one finds the rest.
-            if (problem.kind != ProblemKind.NOT_FOUND || current.id == null) return problem
-            job = null
-            return null
-        }
-    }
-
-    private suspend fun cancelJob() {
-        val current = job
-        job = null
-        val id = current?.id ?: return
-        try {
-            current.receive(books.cancelBatch(id))
-            // The covers of the books that are in the room already can still come.
-            if (!current.coversSettled) readerScope.launch { followCovers(current) }
-        } catch (_: GatewayException) {
-            // The job ends by itself, and nobody reads its results.
-        }
-    }
-
-    /** Adds the found books in the order of their lines. Returns the reason to stop the list, or `null`. */
-    private suspend fun addFound(job: BatchJob, place: ItemPlace): Problem? {
-        for (index in state.value.list?.lines.orEmpty().indices) {
-            if (isListStopping.value) return null
-            val line = state.value.list?.lines?.getOrNull(index) ?: return null
-            if (line.state != LineState.RUNNING) continue
-            val result = line.isbn()?.let { job.results[it] } ?: continue
-            val edition = result.edition
-            when {
-                result.state == BookBatchResultState.FOUND && edition != null ->
-                    addEdition(index, edition, place)?.let { return it }
-
-                result.state == BookBatchResultState.NOT_FOUND -> finishLine(index, LineState.FAILED, ClientMessages.catalogBookIsbnNotFound())
-                result.state == BookBatchResultState.UNAVAILABLE -> finishLine(index, LineState.FAILED, ClientMessages.catalogBookSourcesSkipped())
-            }
-        }
-        return null
-    }
-
-    /** Returns the reason to stop the list, or `null` when the next book can come. */
-    private suspend fun addEdition(index: Int, edition: BookEdition, place: ItemPlace): Problem? {
-        fun owned(): OwnedBook? = store.state.value.library?.owned { it == edition.id }
-        owned()?.let { book ->
-            val isTwice = state.value.list?.lines.orEmpty().any { it.itemId == book.itemId }
-            if (isTwice) finishLine(index, LineState.TWICE, ClientMessages.catalogBookTwice()) else finishLine(index, LineState.OWNED, book.message)
-            return null
-        }
-        if (isListStopping.value) return null
-        val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
-        if (problem == null) {
-            finishLine(index, LineState.ADDED, note = null, edition.title, owned()?.itemId)
-            return null
-        }
-        // Another device can have added the book since the last load.
-        owned()?.let {
-            finishLine(index, LineState.OWNED, it.message)
-            return null
-        }
-        // A problem with the services stops the list, and the line waits. Another problem ends only the line.
-        if (problem.kind in STOPS_LIST || problem.message == ClientMessages.catalogShelfIsGone()) return problem
-        finishLine(index, LineState.FAILED, problem.message)
-        return null
-    }
-
-    /** The covers of a job come long after its books. The room gets each new cover without a new load of the library. */
-    private suspend fun followCovers(job: BatchJob) {
-        var failures = 0
-        while (!job.coversSettled && failures < MAX_COVER_FAILURES) {
-            delay(COVER_PAUSE)
-            try {
-                val batch = books.getBatch(checkNotNull(job.id), job.cursor)
-                job.receive(batch)
-                store.replaceEditions(batch.results.mapNotNull { it.edition })
-                failures = 0
-            } catch (e: GatewayException) {
-                currentCoroutineContext().ensureActive()
-                if (e.toProblem().kind == ProblemKind.NOT_FOUND) return
-                failures++
-            }
-        }
-    }
-
-    private fun finishLine(index: Int, state: LineState, note: Message?, title: String? = null, itemId: String? = null) = changeList { list ->
-        list.copy(lines = list.lines.mapIndexed { i, line ->
-            if (i == index) line.copy(state = state, note = note, title = title, itemId = itemId) else line
-        })
-    }
-
-    /** The user wrote the card of a failed line by hand, or added its book in another way. */
-    private fun IsbnList.withOwned(library: Library): IsbnList {
-        if (lines.none { it.state == LineState.FAILED }) return this
-        val known = library.editions.mapNotNullTo(mutableSetOf()) { it.isbn13 }
-        return copy(lines = lines.map { line ->
-            val isbn = line.takeIf { it.state == LineState.FAILED }?.isbn()?.takeIf { it in known }
-            val owned = isbn?.let { library.ownedBook { edition -> edition.isbn13 == it } }
-            if (owned == null) line else line.copy(state = LineState.OWNED, note = owned.message)
-        })
-    }
-
-    private fun changeLines(change: (ListLine) -> ListLine) = changeList { it.copy(lines = it.lines.map(change)) }
-
-    private fun changeList(change: (IsbnList) -> IsbnList) {
-        update { state -> state.copy(list = state.list?.let(change)) }
     }
 
     /** Changes the state and computes the parts that come from the library and from the drafts. */
@@ -694,14 +482,17 @@ class CardCatalogViewModel(
             next.copy(
                 cards = next.cards.map { card ->
                     val isbn = card.candidate.isbn13
-                    card.copy(owned = isbn?.let { library?.ownedBook { edition -> edition.isbn13 == isbn } })
+                    val owned = isbn?.let { library?.ownedBook { edition -> edition.isbn13 == isbn } }
+                    val editionId = isbn?.let { library?.editions?.find { edition -> edition.isbn13 == isbn }?.id }
+                    card.copy(owned = owned, isInDelivery = owned == null && editionId != null && library?.isInDelivery { it == editionId } == true)
                 },
                 inHand = drafts.inHand?.let { book ->
                     // The new item is in the library a moment before the hand is empty.
-                    if (book.isPlacing) book else book.copy(owned = library?.owned { it == book.edition.id })
+                    val owned = library?.owned { it == book.edition.id }
+                    if (book.isPlacing) book
+                    else book.copy(owned = owned, isInDelivery = owned == null && library?.isInDelivery { it == book.edition.id } == true)
                 },
                 lastPlaced = drafts.lastPlaced,
-                list = next.list?.let { list -> library?.let { list.withOwned(it) } ?: list },
                 listText = drafts.listText,
             ),
         )
@@ -727,16 +518,7 @@ class CardCatalogViewModel(
         /** [submit] also searches for a shorter text. */
         const val MIN_SEARCH_LENGTH = 3
 
-        /** The contract of `getBatch` asks for these pauses. */
-        private val BATCH_PAUSE = 2.seconds
-        private val COVER_PAUSE = 10.seconds
-        private const val MAX_COVER_FAILURES = 5
-
         private val MANUAL_HELPS = setOf(ProblemKind.NOT_FOUND, ProblemKind.UNAVAILABLE, ProblemKind.TOO_MANY_REQUESTS)
-        private val STOPS_LIST = setOf(
-            ProblemKind.UNAVAILABLE, ProblemKind.TOO_MANY_REQUESTS, ProblemKind.NO_CONNECTION, ProblemKind.SIGNED_OUT,
-            ProblemKind.UNCONFIRMED,
-        )
     }
 }
 

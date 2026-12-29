@@ -2,13 +2,10 @@
 
 package io.github.mr3zee.artlibrary.client.js.books
 
-import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.books.BookInHand
 import io.github.mr3zee.artlibrary.client.books.CardCatalogState
 import io.github.mr3zee.artlibrary.client.books.CardCatalogViewModel
 import io.github.mr3zee.artlibrary.client.books.CoverState
-import io.github.mr3zee.artlibrary.client.books.IsbnList
-import io.github.mr3zee.artlibrary.client.books.ListLine
 import io.github.mr3zee.artlibrary.client.books.ManualCard
 import io.github.mr3zee.artlibrary.client.books.ManualField
 import io.github.mr3zee.artlibrary.client.books.NewItem
@@ -117,39 +114,16 @@ class JsCardCatalogViewModel internal constructor(private val model: CardCatalog
         model.saveManual()
     }
 
-    /** @param rowId the ID of a shelf, or [getCartRowId] */
-    fun addList(text: String, rowId: String) {
-        model.addList(text, if (rowId == getCartRowId()) ItemPlace.Cart else ItemPlace.OnShelf(rowId))
-    }
-
     fun typeList(text: String) {
         model.typeList(text)
     }
 
-    /** @param index the position in [IsbnListView.lines] */
-    fun correctLine(index: Int, text: String) {
-        model.correctLine(index, text)
-    }
-
-    /** @param index the position in [IsbnListView.lines] */
-    fun writeLineByHand(index: Int) {
-        model.writeLineByHand(index)
-    }
-
-    fun lookAgain() {
-        model.lookAgain()
-    }
-
-    fun continueList() {
-        model.continueList()
-    }
-
-    fun stopList() {
-        model.stopList()
-    }
-
-    fun forgetList() {
-        model.forgetList()
+    /**
+     * @param lineId the line of a delivery that has no book
+     * @param text the text of the line
+     */
+    fun writeLineByHand(lineId: String, text: String) {
+        model.writeLineByHand(lineId, text)
     }
 }
 
@@ -185,11 +159,13 @@ class CardCatalogView internal constructor(state: CardCatalogState, bookInHand: 
     val manual: ManualCardView? = state.manual?.let(::ManualCardView)
     val inHand: BookInHandView? = state.inHand?.let { hand -> bookInHand?.let { BookInHandView(hand, it) } }
     val lastPlaced: NewItemView? = state.lastPlaced?.let(::NewItemView)
-    val list: IsbnListView? = state.list?.let(::IsbnListView)
     val listText: String = state.listText
 }
 
-/** @property owned the place of the book when the library has it, or `null` */
+/**
+ * @property owned the place of the book when the library has it, or `null`
+ * @property isInDelivery the book waits in a list of new books
+ */
 @JsExport
 class ResultCardView internal constructor(card: ResultCard) {
     val title: String = card.candidate.title
@@ -198,6 +174,7 @@ class ResultCardView internal constructor(card: ResultCard) {
     val publisher: String? = card.candidate.publisher
     val isbn13: String? = card.candidate.isbn13
     val owned: OwnedBookView? = card.owned?.let(::OwnedBookView)
+    val isInDelivery: Boolean = card.isInDelivery
 }
 
 /**
@@ -215,6 +192,7 @@ class OwnedBookView internal constructor(owned: OwnedBook) {
 @JsExport
 class BookInHandView internal constructor(hand: BookInHand, val book: BookView) {
     val owned: OwnedBookView? = hand.owned?.let(::OwnedBookView)
+    val isInDelivery: Boolean = hand.isInDelivery
     val isPlacing: Boolean = hand.isPlacing
     val problem: ProblemView? = hand.problem?.let(::ProblemView)
 }
@@ -271,30 +249,4 @@ class CoverStateView internal constructor(cover: CoverState) {
     val coverUrl: String? = (cover as? CoverState.Ready)?.cover?.coverUrl
     val problem: MessageView? = (cover as? CoverState.Failed)?.message?.let(::MessageView)
     val canRetry: Boolean = (cover as? CoverState.Failed)?.canRetry == true
-}
-
-/**
- * @property rowId the ID of the shelf that gets the books, or [getCartRowId]
- */
-@JsExport
-class IsbnListView internal constructor(list: IsbnList) {
-    val lines: Array<ListLineView> = list.lines.map(::ListLineView).toTypedArray()
-    val rowId: String = list.place.rowId
-    val isRunning: Boolean = list.isRunning
-    val problem: ProblemView? = list.problem?.let(::ProblemView)
-}
-
-/**
- * @property state `WAITING`, `RUNNING`, `ADDED`, `OWNED`, `TWICE`, or `FAILED`
- * @property title the title of the new book, or `null`
- * @property note the reason why the line has no new book, or `null`
- */
-@JsExport
-class ListLineView internal constructor(line: ListLine) {
-    val text: String = line.text
-    val state: String = line.state.name
-    val title: String? = line.title
-    val note: MessageView? = line.note?.let(::MessageView)
-    val itemId: String? = line.itemId
-    val correction: String? = line.correction
 }

@@ -1,6 +1,7 @@
 import type { RowView } from 'art-library-client'
 import { Group, Matrix4, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { Region } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
 import { HAND_Z, type Room } from '../room.ts'
 import type { DoorLook, LabelLook } from '../rooms/RoomDescription.ts'
@@ -96,6 +97,8 @@ export class ShelfLabels implements Body {
   onMove: () => void = () => undefined
   /** No door turns, and none is at the new places. */
   canMove: () => boolean = () => true
+  /** The trolley isn't in front of this part of the furniture. Otherwise it rolls out. */
+  isTrolleyAside: (region: Region) => boolean = () => true
   /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
   onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
   /** The depth in front of the furniture between two places. The low counter counts only for a thing that is lower than its top. */
@@ -250,7 +253,7 @@ export class ShelfLabels implements Body {
       label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
       if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
       else if (label.isFromHand) {
-        label.z.aim(this.beforeDoors + DOOR_GAP_MM)
+        label.z.aim(Math.max(this.beforeDoors + DOOR_GAP_MM, this.handDepth(label, { x: label.x.value, y: label.y.value })))
         isMoving = label.z.step(seconds) || isMoving
       }
       if (label.isLeaving && label.in.isAtRest) {
@@ -285,11 +288,22 @@ export class ShelfLabels implements Body {
     return height + half < bottom || height - half > top
   }
 
+  /** The part of the furniture between the place of a label and its new place, as far as the reader sees it. */
+  private wayOf({ x, y }: Label): Region {
+    const { width, height } = labelSize()
+    const { opening } = this.room
+    const above = this.group.matrixWorld.elements[13]
+    const inView = (at: number) => Math.min(opening.top, Math.max(opening.bottom, at))
+    const [bottom, top] = [inView(Math.min(y.value, y.target) + above - height / 2), inView(Math.max(y.value, y.target) + above + height / 2)]
+    // A label on a hidden board has no way in the view.
+    return { left: Math.min(x.value, x.target) - width / 2, right: Math.max(x.value, x.target) + width / 2, bottom: top > bottom ? bottom : Infinity, top }
+  }
+
   /** The labels that go away leave first, then the other ones move, and then the new ones come, also the ones from the ring. */
   private isWayFree(label: Label): boolean {
     const others = [...this.labels.values()].filter((other) => other !== label)
     const isNew = ({ in: size, origin }: Label) => size.value === 0 || origin !== null
-    return this.canMove() && others.every((other) => !other.isLeaving && (!isNew(label) || isNew(other) || (isPlaced(other) && other.z.isAtRest)))
+    return this.canMove() && this.isTrolleyAside(this.wayOf(label)) && others.every((other) => !other.isLeaving && (!isNew(label) || isNew(other) || (isPlaced(other) && other.z.isAtRest)))
   }
 
   /** Lifts the label from its board, moves it to the new place, and puts it there. */
@@ -391,6 +405,11 @@ export class ShelfLabels implements Body {
   /** A label is off its board, so no book can go through the front edge of a row. A new label comes straight to its board. */
   get isCrossing(): boolean {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, isWaiting }) => !isWaiting && ![x, y, z].every(({ isAtRest }) => isAtRest))
+  }
+
+  /** A label is with the reader, who writes on it, and its place is empty. */
+  get isWithReader(): boolean {
+    return this.hidden.length > 0
   }
 
   get isWaiting(): boolean {
@@ -568,6 +587,11 @@ export class CabinetDoors implements Body {
     }
     this.hasPlan = true
     this.motor.start(this.step)
+  }
+
+  /** The bays whose doors wait until they can turn. */
+  get waitingBays(): number[] {
+    return [...this.cabinets.values()].flatMap(({ bay, isWaiting }) => (isWaiting ? [bay] : []))
   }
 
   /** A door turns in front of the shelves, or it must open before a book goes in. */

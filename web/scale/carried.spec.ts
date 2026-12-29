@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { callTrolley, isTrolleyHere } from './deliveries.ts'
 import { labelOf, lift, NIGHTLY, objectOf, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
@@ -17,9 +18,9 @@ const RING = '[data-object="old-labels"]'
 
 const strip = (page: Page) => page.locator('.crate-strip')
 
-/** The demo with friends has the most furniture. @param crated the things in the crate */
-async function openRoom(page: Page, room: RoomName, crated = 3) {
-  await page.goto(`/?room=${room}&friends=1&crate=${String(crated)}`)
+/** The demo with friends has the most furniture. @param crated the things in the crate @param more more words of the address */
+async function openRoom(page: Page, room: RoomName, crated = 3, more = '') {
+  await page.goto(`/?room=${room}&friends=1&crate=${String(crated)}${more}`)
   await page.waitForFunction((crated) => 'room' in window && window.room.books.length > 0 && window.room.books.filter(({ mode }) => mode === 'crate').length >= Math.min(1, crated), crated, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -349,6 +350,69 @@ test('a book and a letter touch nothing on their whole way', { tag: NIGHTLY }, a
     await rest(page)
     await page.keyboard.press('Escape')
     await expect(page.locator('.letter-text:not([inert])')).toHaveCount(0)
+  })
+})
+
+test("each thing for the hand passes the porter's trolley, and a book from its deck touches nothing", { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page, 'books', 3, '&delivery=14')
+  await callTrolley(page)
+  const first = (await furnitureOf(page)).find(({ name }) => name.startsWith('label '))
+  if (!first) throw new Error('No label is in the view.')
+  await expectSolid(page, 'a label past the trolley', async () => {
+    await take(page, first)
+    await carryPastAll(page, first, () => hasLabel(page))
+    await page.mouse.up()
+  })
+  const hook = await objectOf(page, 'duster')
+  await expectSolid(page, 'the duster past the trolley', async () => {
+    await press(page, 'duster')
+    await carryPastAll(page, hook, () => hasDuster(page))
+    await page.keyboard.press('Escape')
+  })
+  await expectSolid(page, 'a label goes to the ring behind the trolley', async () => {
+    await page.locator(`[data-object="${await labelOf(page, REMOVED.books)}"]`).press('Enter')
+    await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    await page.locator('.targets').getByRole('button').first().press('Enter')
+    await expect(page.locator('.label-editor')).toHaveCount(0)
+  })
+  const ring = await objectOf(page, 'old-labels')
+  await expectSolid(page, 'an old label past the trolley', async () => {
+    await take(page, ring)
+    await carryPastAll(page, ring, () => hasOldLabel(page))
+    await page.mouse.up()
+  })
+  expect(await isTrolleyHere(page)).toBe(true)
+  const deck = await page.evaluate(() => {
+    const [itemId] = window.room.engine.field.waiting
+    const found = window.room.books.find((each) => each.itemId === itemId)
+    return found && { itemId: found.itemId, x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+  })
+  if (!deck) throw new Error('No book is on the trolley.')
+  await expectSolid(page, 'a string opens', async () => { await page.locator('[data-object="trolley-bow left"]').press('Enter') })
+  await expectSolid(page, 'a book from the deck', async () => {
+    await lift(page, deck)
+    await carryPastAll(page, deck, () => hasItem(page, deck.itemId))
+    await page.mouse.up()
+  })
+  /** A place on the shelf behind the trolley, above the books of the deck. */
+  const covered = await page.evaluate(() => {
+    const { room, objects } = window.room.engine
+    const { trolley } = objects
+    if (!trolley) return null
+    const { x, y } = window.room.engine.project(trolley.place.x + 100, room.opening.bottom + room.row * 0.5, 0)
+    return { x, y }
+  })
+  if (!covered) throw new Error('No trolley is in the room.')
+  const wished = await page.evaluate(() => {
+    const found = window.room.books.find(({ itemId }) => window.room.engine.field.places.some(({ book, area }) => book.itemId === itemId && area === 'cart'))
+    return found && { itemId: found.itemId, x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+  })
+  if (!wished) throw new Error('No book is on the wheel.')
+  await expectSolid(page, 'a book from the wheel to the shelf behind the trolley', async () => {
+    await lift(page, wished)
+    await page.mouse.move(covered.x, covered.y, { steps: 20 })
+    await rest(page)
+    await page.mouse.up()
   })
 })
 

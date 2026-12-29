@@ -19,6 +19,7 @@ export const COUNTS = [
   'the lamp that changes while',
   'the desk leaves no picture behind',
   'the figures of the rooms keep the budgets of a frame',
+  'the porter\'s trolley keeps the budgets of its room',
   'what a window shows for the first time',
   'an open book keeps its limit of pictures',
 ] as const

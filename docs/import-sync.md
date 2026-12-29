@@ -11,7 +11,7 @@ The IDs in parentheses point to the [decision log](DECISIONS.md). All facts abou
 - A user brings books, reads, ratings, and reviews from another service into Art Library.
 - There are two levels: an **import** of a file that the user exported, and a **connection** that the instance checks
   on a schedule. Both use the same steps after the first one.
-- Imported books arrive in a delivery crate at the door of the room (P-072). A book moves to a shelf or to the cart only
+- Imported books arrive on a porter's trolley that comes from the left of the room (P-072). A book moves to a shelf or to the cart only
   when the user moves it (P-037).
 - A later change at the service becomes a slip in the book. The user accepts or declines it. A sync never overwrites a
   value that the user changed here (P-073).
@@ -227,7 +227,7 @@ terms of Goodreads don't permit this, so this design doesn't use it.
 | Source | One service for one account: a series of files, or one connection |
 | Entry | One book at the source, with all its facts |
 | Delivery | The result of one run: new entries and changed entries |
-| Delivery crate | The entries of one source that the user didn't shelve yet. In this document, "crate" without another word is the delivery crate. |
+| Porter's trolley | The entries of one source that the user didn't shelve yet come on it, load by load. It is [the trolley of a list of ISBNs](delivery-trolley.md). In this document, "crate" without another word is this trolley. |
 | Slip | One proposed change to a book that is already in the room |
 
 ### Steps of a run
@@ -376,8 +376,8 @@ goes up to the next step (P-070).
 - The rating of NeoDB has the scale 1 to 10 already, so the import doesn't double it.
 - The formula for the stored number of quarters is `max(4, ceil(stars × 8))`. The parser computes it from the decimal text,
   not from a binary fraction. Otherwise a value on a step can go up by one step.
-- A value outside the scale of the source counts as no rating, and the packing list shows it.
-- The packing list shows the rule before the user shelves the first book.
+- A value outside the scale of the source counts as no rating, and the packing slip shows it.
+- The packing slip shows the rule before the user shelves the first book.
 - The entry keeps the original value. A later sync compares the original values, so the conversion never makes a slip.
 
 ### Reads and dates
@@ -388,7 +388,7 @@ goes up to the next step (P-070).
 | Finish date with a month or a year | A read with the same precision (P-024) |
 | Read, without a date | A read without a date (P-069) |
 | Several reads with dates | One read for each. The rating and the review go to the latest one. |
-| Read count higher than the number of dates | One read for each date. The packing list shows the number. The import invents no reads. |
+| Read count higher than the number of dates | One read for each date. The packing slip shows the number. The import invents no reads. |
 | Start date | Not imported. A read has only the finish date. |
 | Date added | Not imported. It is never a read date. |
 
@@ -396,7 +396,7 @@ A read without a date is common: both sample files of StoryGraph and Goodreads h
 [Library model 2](library-model-2.md#reads-without-a-date) has the order of these reads.
 
 It isn't confirmed how Goodreads writes a date with only a year. If the file has `2015/01/01`, the import can't see the
-difference. Then the packing list marks all dates on January 1, and one action changes them to years.
+difference. Then the packing slip marks all dates on January 1, and one action changes them to years.
 
 ### Reviews and private data
 
@@ -415,7 +415,7 @@ A service has one rating and one review for a book. Their place depends on the b
 |---|---|
 | It has at least one finished read | The latest read, also when the book is dropped now |
 | It has no finished read, and it goes to a shelf, for example a dropped book | The opinion of the book (P-076) |
-| It has no finished read, and it goes to the cart | They stay in the entry, and the packing list shows them. A wishlist book has no rating. When the user puts the book from the crate on a shelf, they become the opinion. |
+| It has no finished read, and it goes to the cart | They stay in the entry, and the packing slip shows them. A wishlist book has no rating. When the user puts the book from the crate on a shelf, they become the opinion. |
 
 - The private notes and the review are two fields in each layer. A private note must never become a part of a review,
   because friends see the reviews (P-043).
@@ -428,16 +428,16 @@ A service has one rating and one review for a book. Their place depends on the b
 | Function | Object | Action |
 |---|---|---|
 | Start an import, connect a service, see the history | Delivery book on the desk, with one page for each source | Put a file on an empty page, or write a connection card. The page lists the deliveries. |
-| New books | Delivery crate at the door, with a delivery label: the name of the service and the date | Pull a book out and put it on a shelf or on the cart |
+| New books | Porter's trolley at the door, with a delivery label: the name of the service and the date | Pull a book out and put it on a shelf or on the cart |
 | Shelves of the source | Card dividers in the crate, with the names of the shelves | Pull a divider to the bookcase. Its books become a new named shelf. |
-| Summary and rules | Packing list in a pocket of the crate | Read the numbers and the rules for ratings and statuses. Change a group. Press a stamp for a bulk action. |
+| Summary and rules | Packing slip in the slot of the trolley | Read the numbers and the rules for ratings and statuses. Change a group. Press a stamp for a bulk action. |
 | Question about a book | Paper strip around the book | Answer it, or select an index card |
 | Change at the source | Slip in the pocket of the book, at the right side | Stamp "Accept" or "Decline" |
-| A book that the user doesn't want | Lid of the crate | Put the book on the lid. It stays on the packing list under "Left out". |
+| A book that the user doesn't want | Packing slip | Strike the book out. It stays on the packing slip under "Left out". |
 
 The room has two crates, and the user must not confuse them (P-063, P-072):
 
-| | Delivery crate | "Give away" crate |
+| | Porter's trolley | "Give away" crate |
 |---|---|---|
 | Meaning | Books come in | Books go out |
 | Place | At the door, on the side away from the letters | Between the bookcase and the cart |
@@ -446,7 +446,7 @@ The room has two crates, and the user must not confuse them (P-063, P-072):
 | Text | White printed delivery label with a frame, on the front | Paper tag: "Give away" |
 | Drag | The user pulls books out | The user puts books in |
 
-- The delivery crate takes no book of the room. The "Give away" crate takes no book of a delivery: the lid is the place for
+- The porter's trolley takes no book of the room. The "Give away" crate takes no book of a delivery: the packing slip is the place for
   it.
 - The label uses the name of the service as text, without its logo.
 - The letters of the friends lie under the mail slot (P-048). The crate never covers them.
@@ -471,7 +471,7 @@ The room has two crates, and the user must not confuse them (P-063, P-072):
 - Each bulk action shows a list of its results first: the names of the new shelves and the number of books.
 - The books of a new shelf have the order of the source, or author order when the source has none.
 - No action changes the order of an existing shelf. Books only join at the end.
-- A shelf name above 60 characters is cut on the packing list, where the user can edit it.
+- A shelf name above 60 characters is cut on the packing slip, where the user can edit it.
 - After a bulk action, "Undo" returns to the crate all books that the user didn't change since.
 - Nothing happens when the user ignores the crate. The books in it aren't in the library, the search, or the numbers.
 
@@ -504,7 +504,7 @@ the source (`new`), and the value in the library (`here`).
   book to friends without the user.
 - A slip never moves a book. When the source changes "want to read" to "read", the book on the cart gets a strip: "Read
   on Hardcover. Put it on a shelf." When the user moves it, the status and the read come with it.
-- The packing list has a stamp "Accept all slips" with the list of changes.
+- The packing slip has a stamp "Accept all slips" with the list of changes.
 
 ## Identity and conflicts
 
@@ -536,9 +536,9 @@ the source (`new`), and the value in the library (`here`).
 
 | Case | Rule |
 |---|---|
-| The source deleted the book | The book here stays. The packing list marks it "No longer on Hardcover". A book in the crate gets the same mark. |
+| The source deleted the book | The book here stays. The packing slip marks it "No longer on Hardcover". A book in the crate gets the same mark. |
 | A book isn't in a new file | Nothing. A user can export a part of the library. |
-| The user removed the book here | The entry becomes "removed here" at the next run. Later runs don't bring the book back. The packing list lists it, and the user can take it back. |
+| The user removed the book here | The entry becomes "removed here" at the next run. Later runs don't bring the book back. The packing slip lists it, and the user can take it back. |
 | The user deleted a read or a review here | The deletion is the value of `here`. The import doesn't restore it. |
 | Two sources know the same book | Both entries link to one item. The first one creates it. The second one makes slips only for different values, with its name on the slip. |
 | Two sources have the same read | Reads with the same finish date are one read. A year or a month matches a day inside it, and the more precise date wins. |
@@ -700,8 +700,8 @@ Before S8, someone with a Hardcover account does the registration, and the guide
 | Failure | Reaction | In the room |
 |---|---|---|
 | Unknown file format | Nothing stored | A note on the page: "This isn't an export of Goodreads." with the steps to get one |
-| Some rows can't be read | The other rows are imported | The packing list has the row numbers and the reasons |
-| Open Library isn't available | The matching waits and continues | The crate is there. Books without a match have plain paper, and the packing list says "Still looking". |
+| Some rows can't be read | The other rows are imported | The packing slip has the row numbers and the reasons |
+| Open Library isn't available | The matching waits and continues | The crate is there. Books without a match have plain paper, and the packing slip says "Still looking". |
 | The service answers 429 | Wait as long as `Retry-After` | Nothing |
 | The service isn't available | Try again after 15 minutes, then with double delays up to 24 hours | After 24 hours, a note on the page with the last success |
 | The token isn't valid | The connection stops | The page has a loose connection card: "Connect again" |
@@ -779,7 +779,7 @@ only fixed hosts and don't need it.
 |---|---|
 | Large file | 10 MiB, 20,000 rows, 200 columns, 100,000 characters in a field. The parser reads row by row and stops at the limit. |
 | Zip bomb | The first releases reject zip files and Excel files by their first bytes. A later zip source has limits: 100 files, 50 MiB unpacked, counted while reading, no nested zip, no file names used as paths. |
-| Encoding | UTF-8, or UTF-16 with a byte order mark. If the text isn't valid UTF-8, the parser uses Windows-1252, and the packing list shows three titles for a check. |
+| Encoding | UTF-8, or UTF-16 with a byte order mark. If the text isn't valid UTF-8, the parser uses Windows-1252, and the packing slip shows three titles for a check. |
 | Formula in a cell (CSV injection) | The import never evaluates a cell. It removes only the exact form `="…"` from ISBN columns. The text stays unchanged in the database. A future export of our data must [escape cells][owasp-csv] that start with `=`, `+`, `-`, `@`, a tab, or a line break. |
 | HTML in a review | Changed to plain text. The web app never renders it as HTML. |
 | Wrong type | The content decides, not the name or the content type of the upload |
@@ -799,7 +799,7 @@ only fixed hosts and don't need it.
 | Receiver | Data |
 |---|---|
 | The connected service | The token and the queries for the own data. No data from the library here. |
-| Open Library, Google Books | ISBNs, titles, and authors of the imported books, from the address of the server. No user name. The packing list says so, because an import sends the whole collection in a short time. |
+| Open Library, Google Books | ISBNs, titles, and authors of the imported books, from the address of the server. No user name. The packing slip says so, because an import sends the whole collection in a short time. |
 | Others | Nothing |
 
 ### What friends see
@@ -809,7 +809,7 @@ only fixed hosts and don't need it.
 - The crate, the slips, the delivery book, and the names of the connected services are never part of the library that a
   friend reads. `SharedLibrary` gets no field for them.
 - A shelved book follows the rules of all books: hidden books and the switches for ratings, dates, and reviews.
-- Friends see an imported review as soon as the book is on a shelf. The packing list says so before the first shelving.
+- Friends see an imported review as soon as the book is on a shelf. The packing slip says so before the first shelving.
 - A rating and a review without a read follow the switches for ratings and reviews.
 - An entry that is private at the source arrives hidden (P-075).
 
@@ -829,7 +829,7 @@ of the [roadmap](roadmap.md) have these parts:
 | S2 | **Done.** `catalog`: batch lookup, background queue, slow cover download. See [Batches of ISBNs](architecture.md#batches-of-isbns). | | M | The bulk list of ISBNs in the card catalog is fast |
 | S3 | Contracts: `.proto` of `sync`, gateway types, client interface with an in-memory implementation, `PlaceImported` and `UndoImported` in `library` | L1 | M | The web work can start |
 | S4 | `sync` service with the Goodreads file: parser, matching, crate, journal, routes | S2, S3 | L | An import through the API |
-| S5 | Web: delivery book, delivery crate, dividers, packing list, bulk actions, undo | S3, L2, F5, WP5b-2 | L | **Release 1:** import from Goodreads |
+| S5 | Web: delivery book, porter's trolley, dividers, packing slip, bulk actions, undo | S3, L2, F5, WP5b-2 | L | **Release 1:** import from Goodreads |
 | S6 | Repeated imports: comparison, slips, `GetImportState`, `ApplyImported` | S4, S5 | M | **Release 2:** a new Goodreads file updates the room |
 | S7 | StoryGraph file | S4 | S | Import from StoryGraph |
 | S8 | Hardcover connection: app of the instance owner, tokens, device flow, schedule, failures, connection card, setup guide | S6 | L | **Release 3:** the first continuous sync |
@@ -838,7 +838,7 @@ of the [roadmap](roadmap.md) have these parts:
 | S11 | User-supplied hosts from a list of the administrator (P-056): safe client, NeoDB | S8, F2 | M | The first source for all art forms |
 | S12 | Calibre on the local network | S8 | M | Local e-books |
 
-- S5 needs F5, because F5 builds the door, and the delivery crate stands at the door.
+- S5 needs F5, because F5 builds the door, and the porter's trolley stands at the door.
 - S5 needs L2, because an imported book shows its undated reads, its opinion, and its private notes in the room.
 - S4 doesn't need L2 or F5. After S3, S4 and S5 can run at the same time.
 - S7 and S9 need no web work, except for a page in the delivery book.
@@ -883,7 +883,7 @@ Sections in the other documents:
 
 | Document | Change |
 |---|---|
-| `product.md` | A new section "Import", and the delivery book, the delivery crate, the packing list, and the slip in "World objects" |
+| `product.md` | A new section "Import", and the delivery book, the porter's trolley, the packing slip, and the slip in "World objects" |
 | `architecture.md` | "Services", "Data", "Configuration", "Time limits", and "HTTP API" change with the work packages. The upload of a file needs its own body limit. |
 | `roadmap.md` | A table with S3 to S12 for I1 and I2 |
 

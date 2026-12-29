@@ -62,7 +62,8 @@ function createPlayer(page: Page, books: number): Player {
           await page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name: 'A list' }).click({ timeout: PATIENCE })
           await card.getByRole('textbox').first().fill(isbns.join('\n'), { timeout: PATIENCE })
         } else await card.getByLabel('ISBN, title, or author').fill(isbns[0] ?? '', { timeout: PATIENCE })
-        await card.getByRole('button', { name: to === 'cart' ? /^On the wishlist wheel/ : /^On a shelf, (as )?unread/ }).click({ timeout: PATIENCE })
+        if (number > 1) await card.getByRole('button', { name: 'Order them' }).click({ timeout: PATIENCE })
+        else await card.getByRole('button', { name: to === 'cart' ? /^On the wishlist wheel/ : /^On a shelf, unread/ }).click({ timeout: PATIENCE })
       })())
       // The library can have the book already, and another action can take the card away.
       if (!isPlaced) await page.keyboard.press('Escape')

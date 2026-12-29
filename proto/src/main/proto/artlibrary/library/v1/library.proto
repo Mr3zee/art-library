@@ -1535,7 +1535,7 @@ message PostponeDeliveryResponse {
 message TakeFromDeliveryRequest {
   string account_id = 1;
   string delivery_id = 2;
-  // At least one.
+  // At least one. The item of a line has the ID of the line.
   repeated string line_ids = 3;
   // Without a pose. Only one line can have a `tray`. For the crate, the index has no effect.
   Target target = 4;

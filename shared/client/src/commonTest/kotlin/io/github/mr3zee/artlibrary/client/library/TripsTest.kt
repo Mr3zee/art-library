@@ -21,7 +21,7 @@ class TripsTest {
             assertTrue(trip.bundles.size in 1..shape.spacesMm.size)
             trip.bundles.forEachIndexed { space, bundle ->
                 assertTrue(bundle.size in 1..shape.bundleSize)
-                assertTrue(bundle.size == 1 || bundle.sumOf { it.folded.widthMm(ItemPosition.STANDING) } <= shape.spacesMm[space])
+                assertTrue(bundle.size == 1 || bundle.sumOf { it.folded.widthMm(ItemPosition.STANDING) } + shape.airMm <= shape.spacesMm[space])
             }
         }
     }
@@ -39,6 +39,13 @@ class TripsTest {
         assertEquals(listOf(listOf(2, 2), listOf(1)), plan(books(5, thickest)).map { trip -> trip.bundles.map { it.size } })
         // The number of the thinnest books in a bundle has the same limit.
         assertEquals(listOf(7, 7), plan(books(14, BookLook.THICKNESS_MM.first)).single().bundles.map { it.size })
+    }
+
+    @Test
+    fun theAirBetweenTheBooksHasSpaceToo() {
+        val shape = TrolleyShape(spacesMm = listOf(100, 100))
+        assertEquals(listOf(2), planTrips(books(2, 49), shape).single().bundles.map { it.size })
+        assertEquals(listOf(1, 1), planTrips(books(2, 50), shape).single().bundles.map { it.size })
     }
 
     @Test

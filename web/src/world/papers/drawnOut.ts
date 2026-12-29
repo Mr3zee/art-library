@@ -27,6 +27,8 @@ export interface Drawn {
   over: number
   /** The lower front edge of the thing that hangs over the way, with some air. */
   under: { y: number; z: number }
+  /** A board stands right behind the sheet, up to `over`. So the lower part can't swing back, and the sheet tilts only when all of it is above the board. */
+  hasBack?: boolean
   /** The sheet goes to the side only in front of this depth, where nothing stands beside its way. */
   free: number
 }
@@ -46,14 +48,14 @@ const UPRIGHT = 0.7
  *
  * @param value the part of the way, from 0 behind the things to 1 in front of the reader
  */
-export function drawnOut({ height, from, to, over, under, free }: Drawn, value: number): SheetPose {
+export function drawnOut({ height, from, to, over, under, free, hasBack = false }: Drawn, value: number): SheetPose {
   if (value >= 1) return { ...to, tilt: 0 }
   const most = Math.min(MOST_TILT, Math.atan2(under.z - from.z, Math.max(0.001, under.y - over)))
   /** The length of the sheet above the line: below 0, all of it is behind the things. */
   const first = from.y + height / 2 - over
   const last = height + (under.z - from.z) / Math.sin(most)
   const slide = (length: number): SheetPose => {
-    const tilt = most * smooth(TILTS.from * height, TILTS.to * height, length)
+    const tilt = most * (hasBack ? smooth(height, last, length) : smooth(TILTS.from * height, TILTS.to * height, length))
     const middle = length - height / 2
     return { x: from.x, y: over + middle * Math.cos(tilt), z: from.z + middle * Math.sin(tilt), tilt }
   }

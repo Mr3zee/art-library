@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { smooth } from '../../books/pose.ts'
 import { FILM } from './friendsSetForms.ts'
-import type { PartPiece, PartsMesh } from './PartsMesh.ts'
+import type { PartPiece, PartsMesh } from '../../objects/PartsMesh.ts'
 
 /** The film of a cartridge, in millimeters. */
 const DRAWN = { all: 210, first: { beside: 34, below: 112 } } as const

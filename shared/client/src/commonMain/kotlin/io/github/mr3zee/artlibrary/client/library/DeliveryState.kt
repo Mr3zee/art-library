@@ -38,7 +38,9 @@ data class DeliverySearch(val deliveryId: String, val done: Int, val total: Int)
 data class DeliveryCard(val books: Int, val linesWithoutBook: Int, val lists: Int)
 
 /**
- * @property trips the loads of the trolley, for the books that wait now
+ * @property trips the loads of the trolley, for the books that wait now. While the user unpacks, the first one is the load in the room. It keeps its
+ *   bundles until its last book has a place, so a bundle can be empty.
+ * @property tripsDone the loads that got their places since the user called the trolley
  * @property hereAlready the books that the library has already
  * @property twice the lines with the same book as another line
  * @property linesWithoutBook the user can correct them, look for them again, write their cards by hand, or strike them out
@@ -47,6 +49,7 @@ data class DeliveryCard(val books: Int, val linesWithoutBook: Int, val lists: In
 data class PackingSlip(
     val deliveryId: String,
     val trips: List<Trip>,
+    val tripsDone: Int,
     val hereAlready: Int,
     val twice: Int,
     val linesWithoutBook: List<LineWithoutBook>,

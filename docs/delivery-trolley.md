@@ -1,6 +1,6 @@
 # The porter's trolley for a list of new books
 
-Status: a plan. The stakeholder answered its questions on 28 December, see [section 8](#8-the-answers-of-the-stakeholder). It follows P-239 to P-241 and P-266 to P-271: a list of new books comes into the room on a porter's trolley, and the reader gives each book its place. It
+Status: steps 1 and 2 are done, so the book room has its trolley. Step 3, the film room, waits for the first import of films. The stakeholder answered the questions on 28 December, see [section 8](#8-the-answers-of-the-stakeholder). It follows P-239 to P-241 and P-266 to P-271: a list of new books comes into the room on a porter's trolley, and the reader gives each book its place. It
 replaces the "delivery crate" of P-072 and P-095.
 
 - Section 1 is for the stakeholder.
@@ -41,7 +41,7 @@ The sketches are `B-books-rest.png`, `B-books-motion.png`, `B-loads.png`, and `B
 
 ### The packing slip
 
-A press on the printed label of the trolley ("20 books, 1 of 2") brings the slip up behind the books.
+A press on the printed label of the trolley ("20 books, 1 of 2") brings the slip out of its slot at the back of the deck. On it, each line without a book is a button. It opens a page of the slip with the text of the line and the words of the table.
 
 | On the slip | What it does |
 |---|---|
@@ -49,7 +49,7 @@ A press on the printed label of the trolley ("20 books, 1 of 2") brings the slip
 | Each line without a book | The reader corrects the number and presses "Look again", writes the card by hand, or strikes the line out |
 | "All to the wheel" | Sends the whole list to the wishlist |
 | "All to one shelf" | Asks for the shelf, and sends the whole list there |
-| "Bring them back" | After "All to …", until the trolley leaves the room for good: the books come back to the delivery. A book that the reader changed since then stays (P-269). Not for a book in "Give away" (P-283). |
+| "Bring them back" | After "All to …", until the trolley leaves the room for good: the books come back to the delivery. A book that the reader changed since then stays (P-269). Not for a book in "Give away" (P-283). The books of the last trip go back to the deck one by one. With a book of another trip, or one behind the trolley, all of them leave the shelves, and the trolley brings the first load again. |
 | "Later" | The trolley rolls out. The card stays, and the next list comes first (P-267). |
 | "Send it back" | Gives up the rest of the list, in two presses |
 
@@ -64,7 +64,22 @@ while the counter on the slip runs down. "All to one shelf" is the same with a s
 | Free | Drawers R–U and V–Z, the lift, the upper left row, the right bay, the levers, "Give away", the wheel | The lift, both rows of the right bay, the upper left row, the levers, "Give away", the wheel |
 
 - It covers them only while the reader unpacks. "Later" or the empty deck ends it.
-- When the reader puts a book on the covered board, or wants a covered drawer with the keyboard, the trolley rolls out by itself (P-268). After a book, it comes back. For a drawer, it waits for a press on the card.
+- When the reader puts a book on the covered board, or wants a drawer, the trolley rolls out by itself (P-268). After a book, it comes back. For a drawer, it waits for a press on the card. All drawers count and not only the covered ones, because the index
+  card comes out at a depth where the trolley stands.
+
+**How the reader gets a book of the covered shelf:**
+
+| Way | What happens |
+|---|---|
+| A press on a part of the book above the high back, or Enter on the book with the keyboard | The trolley rolls out, the book opens, and the trolley comes back after the book is on its shelf again |
+| "Later" on the slip, or Escape | The trolley rolls out and stays away until the next press on the card |
+| A turn of the shelves | The covered shelf goes up to the free row |
+
+A pointer on the deck, the high back, the wheels, or the books of the trolley finds nothing behind them.
+
+A book from the deck can go to the covered shelf, with the hand and with the menu "Where does it go?". The trolley rolls out, the book goes to its place, and the trolley comes back.
+
+The label of the covered shelf hangs behind the deck, so only the keyboard gets it. Enter on it sends the trolley out, and the trolley comes back after the label is on its shelf again. When the shelves change their order, the trolley also makes way for each label that moves behind it.
 
 ### Special cases
 
@@ -95,17 +110,23 @@ while the counter on the slip runs down. "All to one shelf" is the same with a s
 
 | Part | Size | Source |
 |---|---|---|
-| Deck | 424 × 194, its top at Y 86, 32 thick | Sketch |
-| Place in the book room | X 74 to 498, Z 26 to 220 | Sketch, moved 6 to the front |
+| Deck | 424 × 194, its top at Y 76, 28 thick | `TROLLEY` in `trolleyPlan.ts` |
+| Place in the book room | X 56 to 480 from the left end of the bookcase, Z 26 to 220 | The same |
 | Place in the film room | X 58 to 482, Z 26 to 220 | The same |
-| Handle at the left end | Up to Y 372 | Sketch |
+| Handle at the left end | 262 above the deck | The same |
 | Dividers | 60 to 86 high, one in the middle, one at each end | Sketch |
-| Four wheels | 26 in diameter | Sketch |
+| High back | From 14 to 418 along the deck, 226 above it, 4 thick, with a steel tube around it | `TROLLEY.sheet` |
+| Four wheels | 40 in diameter | The same |
 | Space for one bundle | 178 and 206 wide | Sketch |
 | Delivery card | 100 × 46 in the book room, 124 × 46 in the film room, X from 168 | Sketch |
 
+- **The look (P-303, P-304).** The first trolley of oak looked like one more board of the bookcase. This one is of steel with blue-green paint, and its high back hides the shelf behind the load.
+  The paint is worn down to the ground coat and the metal where something touches it: at the front edge below the two bundles, at the top of the back where hands take it, and at the
+  corners. The grip is of ash without varnish in its middle. The wheels are of brass, and the word "Delivery" is a cream stencil. The bookcase and the floor get a strong shade.
+- **One picture has all of it:** the paint, the metal, the grip, the label, the slip, and the card (`TrolleyPicture`). Bare metal has an opacity below `BARE_ALPHA`, and the solid shader
+  makes it smoother and more metallic there. So the look needs no shader and no texture of its own.
 - **The deck stands 6 more to the front than in the sketch.** The reading chair beside the book room comes to Z 21 (counted). The sketch has the back of the deck at Z 20, so in a very wide window the trolley would go through the chair.
-- **The largest book** is 262 high and 183 deep. It stands on the deck up to Y 348. The upper row of the book room begins at Y 377 (counted), so its books stay free.
+- **The largest book** is 262 high and 183 deep. It stands on the deck up to Y 338. The upper row of the book room begins at Y 377 (counted), so its books stay free.
 - **A load** is two bundles. A bundle has at most 7 books and at most the width of its space. So thick books make more trips. `planTrips` computes this from the sizes, and the label and the slip use its result.
 - In windows that are filled by their height, the floor below Z = 0 is the lower edge of the view (counted). Then the lower half of the wheels is out of the view. In 1440 × 900 they are visible.
 
@@ -154,7 +175,7 @@ A book with a place never goes to the trolley. This is the rule of `import-sync.
 ### The slip and the pace
 
 - The slip stands in a pocket at the back of the deck, comes up behind the books by 160, and goes back.
-- `speedFor` in `books/ItemField.ts` makes the same motion faster for many books (read). The trolley uses it for P-240.
+- `Porter` gives the books of "All to …" to the room one by one. Each book is faster than the one before it, up to three times (`deckPace` in `books/ItemField.ts`). After two loads, the rest goes to boards out of the view (P-240).
 - The list of "All to …" goes to the server in one call **before** the first book moves. After a failure, no book moved and none must go back.
 - The rest after two loads goes to its places while the trolley is out of the view: the trays that nobody sees, or the boards that aren't in the view. **A visible board gets its books one by one**, because no book may appear. So "All to one shelf" shows
   more than two loads when the shelf is in the view. The pace makes this short.
@@ -242,7 +263,7 @@ Each room of the export gets `deliveries`: the lines with their text, state, and
 
 ## 4. How a list leaves the drawer of today
 
-The lift takes the single things. `lift.md` keeps the old way out of the drawer for lists only (P-233). **Step 2 of this plan removes it completely.**
+**Done with step 2.** The lift takes the single things. Before step 2, the books of a list came out of the drawer (P-233).
 
 | What | Where | Then |
 |---|---|---|
@@ -250,11 +271,11 @@ The lift takes the single things. `lift.md` keeps the old way out of the drawer 
 | `uDrawer`, and the number `DRAWER` in `traits.w` | `materials/bookMaterial.ts`, `materials/itemMaterials.ts`, `books/ItemInstances.ts` | Removed. One cut less in a shader, and no new shader. |
 | `spaceOf`, `isOut`, `restOf` for things | `objects/CatalogDrawers.ts` | Removed. The cards keep their own use. |
 | `expectList`, `listDrawer`, `hasBooksInDrawer`, `hadBooksInDrawer`, `onDrawerFree` | `books/ItemField.ts`, `Engine.ts`, `World.tsx` | Removed |
-| `speedFor`, `CALM_BOOKS`, `MOST_SPEED` | `books/ItemField.ts` | They stay, for the trolley |
+| `speedFor`, `CALM_BOOKS`, `MOST_SPEED` | `books/ItemField.ts` | Removed. The porter has its own pace. |
 | `listDrawer`, `isInUse`, `listTarget`, `startList(rowId)`, `Arrival.isList` | `useCatalog.ts` | Removed. `startList()` has no place. |
 | The place of the card beside the target of a list | `listTarget` in `placeCard` | Removed |
 | "On the wishlist cart" and "On a shelf" of `NewList`; `EndedList` | `papers/ListSide.tsx` | One word, "Order them". The lines without a book go to the slip. `RunningList` stays. |
-| `IsbnList.place`, `addFound`, `addEdition`, `lookAgain`, `correctLine`, `forgetList` | `CardCatalogViewModel.kt` | The search stays here. The rest goes to the new view model. |
+| `IsbnList.place`, `addFound`, `addEdition`, `lookAgain`, `correctLine`, `forgetList` | `CardCatalogViewModel.kt` | Moved to `DeliveryViewModel`, together with the search. The card catalog keeps the text of the list, and `writeLineByHand`. |
 | `catalog.list.added.spoken`, `catalog.list.added.cart.spoken` | `shared/messages/en-US.json` | Removed |
 
 This also closes the debts D-WP5B3-3 and D-WB7-1.
@@ -268,9 +289,10 @@ This also closes the debts D-WP5B3-3 and D-WB7-1.
 | `shared/client/.../library/DeliveryViewModel.kt`, `DeliveryState.kt` | The waiting lists, the present load, the slip, "take", "all", "bring them back", "later", "stop here", the correction of a line |
 | `shared/client/.../library/Trips.kt` | `planTrips`: which books are on which trip, from their sizes. Tested in Kotlin. |
 | `web/src/world/objects/TrolleyObject.ts`, `trolleyPlan.ts` | The trolley, its wheels, strings, and label; the places and ways, without three.js |
-| `web/src/world/objects/DeliveryCard.ts` | The folded card, its way from the drawer and onto the deck |
+| `web/src/world/objects/Porter.ts` | What rolls when: the loads, the pace of "All to …", and the way out for a thing behind the trolley |
+| `web/src/world/objects/DeliveryCard.ts`, `cardWay.ts` | The folded card, and its ways: from the drawer, from the front, and onto the deck. It comes with the script of the trolley and has its place in the picture of the trolley. |
 | `web/src/world/papers/PackingSlip.tsx` | The slip, also as the page without WebGL |
-| `web/src/world/useDelivery.ts` | What rolls when: the things that must be free first, the trips, the focus |
+| `web/src/world/useDelivery.ts` | The state of the page: the present page of the slip, the focus, and the sentences for a screen reader |
 
 ### Changed
 
@@ -300,7 +322,7 @@ This also closes the debts D-WP5B3-3 and D-WB7-1.
 | Arrows, Home, End | From book to book on the deck |
 | Enter on a book | The menu "Where does it go?": each shelf by name, "Wishlist wheel", "Give away" |
 | Space on a book | Takes it into the hand, and the arrows move it, as on a shelf today |
-| Escape | One step back: the hand, the slip, then "Later" |
+| Escape | One step back: the hand, the slip, then "Later". The focus goes to the book, to the label of the trolley, and to the card. |
 
 - The keyboard needs no pull on a bow. Enter on a book in a bundle opens the string first.
 - A screen reader hears "A delivery is ready" one time, without a number, after a list that this page started. On another device, nothing is announced, as with letters (P-048).
@@ -317,35 +339,22 @@ This also closes the debts D-WP5B3-3 and D-WB7-1.
 | `books-trolley-slip` | All found, three lines without a book, 40 lines without a book | Up, down, the counter |
 | `books-trolley-unpack` | – | To a shelf, to the covered board, to the wheel, to "Give away", back, "All to the wheel" |
 
-`docs/visual-audit.md` gets a row for each. The stakeholder reviews them.
+`docs/visual-audit.md` has a row for each. The stakeholder reviews them.
 
 ## 6. Costs against the limits
 
 ### Draw calls
 
-| Part | While a list waits | While the trolley stands | In each shadow picture |
+The room with 2,000 books and the trolley, measured in WebKit by "the porter's trolley keeps the budgets of its room" in `web/scale/budgets.spec.ts`:
+
+| Moment | Draw calls | Limit | Triangles, of 860,000 |
 |---|---|---|---|
-| Delivery card | 1 | 1 | 1. Try 0: the card is small, and a shade on the wood can do it. |
-| Trolley: deck, handle, dividers, in one painted material | – | 1 | 1, as plain boxes |
-| Four wheels, instanced | – | 1 | 0, the deck covers them |
-| Label, stencil, and slip in its pocket, one picture | – | 1 | 0 |
-| Two strings, instanced | – | 1 | 0 |
-| Books | – | 0. They use the instances of the books on the shelves. | 0 |
-| **Sum** | **1** | **5** | **1 or 2** |
+| At rest, with a full trolley and the picture of the shadows | 135 | 150 | 533,000 |
+| The lamp swings over the trolley | 175 | 210 | 700,000 |
+| "All to one shelf", and "Bring them back" | 137 | 210 | 605,000 |
+| Each other motion of the trolley, the card, the slip, and a string | 71 at most | 210 | 361,000 |
 
-| Limit | Before | With the card | With the trolley |
-|---|---|---|---|
-| Book room at rest: below 150 | 148 with the lift, about 147 with the wheel | 149, or about 148 | About 152: **above the limit** |
-| Book room in motion: 210 | Not found | +1 or 2 | +6 to 9 with two shadow pictures |
-| Film room at rest: 160 | 159, with the lift and the wheel about 161 | **No space** | **No space** |
-| Film room in motion: 215 | 214 | **No space** | **Needs 6 to 9 calls** |
-
-The numbers 144, 148, 159, and 214 are from the coordinator and from `lift.md`.
-
-**The trolley needs two answers from the builders of the budgets:**
-
-1. A room with the trolley isn't "at rest" in the sense of the limit of 150. The reader called it, and it leaves. This plan counts it against the limit for motion, 210. The test `places` stays as it is, with and without the card.
-2. The film room must first free 1 call for the card and 6 to 9 for the frame of the lamp. A swing of the lamp and a trolley are possible at the same time.
+The trolley has one drawing with its wheels, strings, papers, and the card, and one with its painted shades. `PartsMesh` moves the parts.
 
 ### Other limits
 
@@ -355,8 +364,8 @@ The numbers 144, 148, 159, and 214 are from the coordinator and from `lift.md`.
 | Triangles, film room: 800,000 | About 789,000 today, so about 11,000 are free. The trolley with ten cans must fit in them. |
 | Shaders: 40 of 40 | 0 new. The part `uDrawer` goes away from two of them. |
 | Pictures of texts: 70 MB | 14 more backs and covers. They load while the trolley is out of the view, 8 in a frame at most, as behind the door (`COVERS_IN_A_FRAME`). |
-| Upload in one frame: 750,000 bytes | The matrices of 14 books and 4 wheels: no change |
-| Scripts | `World` 425.2 kB and `things` 305.1 kB (limits). About +10 kB in a late script for the trolley and the slip, and about −4 kB in `World`. The card alone is in the first script. |
+| Upload in one frame: 750,000 bytes of forms, 4,200,000 of pictures | The picture of the trolley and its papers has 11 MB, and the forms of a load have 1.6 MB. `TrolleyLoader.ts` sends both in parts, one in each frame, before the card or the trolley comes. New words send only their own place of the picture. |
+| Scripts | The card, the trolley, and the slip are one late script, `trolleyRoom`, with 42.3 kB (15.3 kB with gzip). `bookRoom` keeps its limit. |
 
 ### Times
 
@@ -375,7 +384,7 @@ Order: both steps of the lift, then steps 1 and 2 of the reading wheels, then th
 
 ### Step 1: Deliveries on the server
 
-**Done.** Section 3 with the view model and `planTrips`. The wrapper of the view model for the web app belongs to step 2. The app looks and works as before, because the card catalog doesn't use a delivery yet. Nothing of this step is thrown away.
+**Done.** Section 3 with the view model and `planTrips`. The web app gets the view model with `createDeliveryViewModel`. The app looks and works as before, because the card catalog doesn't use a delivery yet. Nothing of this step is thrown away.
 
 - **Service tests:** each call with another account, another wing, a wrong ID, the same key, two devices at the same time, and the limit; a book into the crate and back to a shelf; `AddItem` with a waiting record; the deletion of an account.
 - **Privacy tests:** the answers for a friend and the sharing counter before and after each call.
@@ -385,7 +394,7 @@ Order: both steps of the lift, then steps 1 and 2 of the reading wheels, then th
 
 ### Step 2: The trolley of the book room
 
-The card, the trolley, the slip, one book, both words for the whole list, several lists, the keyboard, and the page without WebGL. Lists use it from this step, and [the old way](#4-how-a-list-leaves-the-drawer-of-today) goes away in the
+**Done.** The card, the trolley, the slip, one book, both words for the whole list, several lists, the keyboard, and the page without WebGL. Lists use it from this step, and [the old way](#4-how-a-list-leaves-the-drawer-of-today) goes away in the
 same merge. The step can't be smaller: without "All to …", the reader of a list of 200 books would lose what the app does today.
 
 - **Unit tests:** `trolleyPlan` (it is completely out of the view at its start for each window of `framing.test.ts`, with and without a room at the left; nothing touches the chair, the column, the lift, the crate, or the wheel; the largest books don't touch each other), the way over the handle.
@@ -431,10 +440,7 @@ Three more answers came after step 1:
 
 | Point | What to do |
 |---|---|
-| The room with the trolley is above 150 draw calls | Agree on the rule in section 6 before step 2, or merge more parts |
 | The film room has no free call for the card | Free it in the film room before step 3. The set of `film-friends-set.md` gives back at most 1. |
-| Nobody has the draw calls of the book room in the frame of the lamp | Run `budgets.spec.ts` with `BUDGET_LOG=1` before step 2 |
-| The way of a book over the handle, which is 372 high | Look at it in strips. The reader takes books from the front, so the handle can also be lower. |
 | The books of a bundle without a string lean | The rule for books that lean on a shelf exists. Check it with a gap in the middle of a bundle. |
 | The import wants dividers with the names of the shelves (P-072 and `import-sync.md`) | Design them with the import. A bundle for each shelf is one way. |
 | A page that nobody opens doesn't search | It is the price of a client that searches. A worker can come with the import, which needs one. |

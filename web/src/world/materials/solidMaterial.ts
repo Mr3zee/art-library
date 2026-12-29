@@ -47,7 +47,10 @@ interface SolidOptions {
   ink?: InkUniforms
   /** A paper that the user reads, or a thing that belongs to it, such as the cover of the address book. It never gets much brighter than its color, see `MOST_BY_DAY`. */
   night?: NightUniforms
-  /** Only the opaque parts of the color texture are paper, and only they get the light of `night`. The other parts have the color of a paint. */
+  /**
+   * Only the opaque parts of the color texture are paper, and only they get the light of `night`. The other parts have the color of a paint, and the ones with
+   * an opacity below `BARE_ALPHA` are bare metal.
+   */
   isPaperOpaque?: boolean
   /** The light of the desk falls on it, see `uOwnLight` in `eye.ts`. */
   isOnDesk?: boolean
@@ -69,12 +72,15 @@ interface SolidOptions {
   dirt?: number
   /** A sheet with folds: how much of the light changes with the angle of its creases, from 0 to 1. `lightOnPage` makes the light on a page even, also there. */
   folds?: number
-  /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
+  /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. Below 0, they are deeper: metal below its paint. */
   raised?: number
 }
 
 /** The height for the clip of the opening. A thing in front of the furniture is never cut, see `IN_FRONT_MM`, so it has the height of the middle. */
 const heightInOpening = 'inFront > 0.5 ? 0.5 * (uRange.x + uRange.y)'
+
+/** The opacity of bare metal in a picture that has paint, paper, and metal, see `isPaperOpaque`. */
+export const BARE_ALPHA = 0.7
 
 const place = /* glsl */ `
   vec4 inShelf = vec4(position, 1.0);
@@ -262,7 +268,9 @@ const roughness = /* glsl */ `
   if (uHasRoots) roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));
   // Cut fibers drink the varnish, so they shine less.
   if (uHasRoots) roughnessFactor = mix(roughnessFactor, 1.0, 0.75 * cut);
-  if (uIsMetal) roughnessFactor *= 1.0 - 0.3 * worn;`
+  if (uIsMetal) roughnessFactor *= 1.0 - 0.3 * worn;
+  float isBare = uIsPaperOpaque ? smoothstep(${BARE_ALPHA.toFixed(2)}, ${(BARE_ALPHA - 0.1).toFixed(2)}, sampledDiffuseColor.a) : 0.0;
+  roughnessFactor = mix(roughnessFactor, 0.42, isBare);`
 
 const relief = /* glsl */ `
   if (uHasRelief) {
@@ -270,7 +278,8 @@ const relief = /* glsl */ `
     mapN.xy *= normalScale * (1.0 - bareCut);
     normal = normalize(tbn * mapN);
   }
-  if (uRaised > 0.0) {
+  if (uIsPaperOpaque) metalnessFactor = mix(metalnessFactor, 0.3, isBare);
+  if (uRaised != 0.0 && !(uIsPaperOpaque && sampledDiffuseColor.a > 0.85)) {
     // The slope of the picture, as three.js computes it for a bump map.
     float toneHere = dot(sampledDiffuseColor.rgb, vec3(0.3333));
     vec2 slope = uRaised * (vec2(dot(texture2D(map, vMapUv + dFdx(vMapUv)).rgb, vec3(0.3333)), dot(texture2D(map, vMapUv + dFdy(vMapUv)).rgb, vec3(0.3333))) - toneHere);

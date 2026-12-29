@@ -91,14 +91,14 @@ data class BookLocation(val itemId: String, val place: ItemPlace, val board: Int
 data class PlacedBook(val face: BookFace, val slot: BookSlot)
 
 /**
- * @property origin the place where the user took the book
+ * @property origin the place where the user took the book, or `null` for a book from the trolley.
  * @property target the place where the book lands, or `null` when the book goes back to [origin]
  * @property position the user turned the book in the hand to this position. `null`: the book keeps its position, or goes on the stack below it.
  * @property isRefused the hand is over the cart, but a book with a line on its card can't be on the cart: a read or an opinion
  */
 data class HeldBook(
     val face: BookFace,
-    val origin: ItemTarget,
+    val origin: ItemTarget?,
     val target: ItemTarget?,
     val isRefused: Boolean = false,
     val position: ItemPosition? = null,

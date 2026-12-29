@@ -1,4 +1,4 @@
-import type { CardCatalogView, CardCatalogViewModel, ShelvesView } from 'art-library-client'
+import type { CardCatalogView, CardCatalogViewModel, DeliveryView, DeliveryViewModel, ShelvesView } from 'art-library-client'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
@@ -12,7 +12,8 @@ import { FindSide, FoundSide, ShelfSide } from './FindSide.tsx'
 import { GuideCards } from './GuideCards.tsx'
 import { HandSide } from './HandSide.tsx'
 import { IndexCard } from './IndexCard.tsx'
-import { ListWork, NewList } from './ListSide.tsx'
+import { ListProblem, NewList, RunningList } from './ListSide.tsx'
+import { hasListWork, sumOf } from './listWork.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import { ResultCards } from './ResultCards.tsx'
 import { stripsOf, useResultPage } from './resultPages.ts'
@@ -35,17 +36,25 @@ export interface CatalogCardsProps<View, Model> {
   onShow: (itemId: string) => void
 }
 
+/** The lists of new books that wait for a place, with their search. */
+export interface ListDelivery {
+  view: DeliveryView
+  model: DeliveryViewModel
+}
+
 /** The index cards of an open drawer. The user finds a book on the first one, writes one by hand, or adds a list. */
-export function CatalogCard({ engine, catalog, state, view, model, shelves, place, count, onShow }: CatalogCardsProps<CardCatalogView, CardCatalogViewModel>) {
+export function CatalogCard({ engine, catalog, state, view, model, shelves, place, count, delivery, onShow }: CatalogCardsProps<CardCatalogView, CardCatalogViewModel> & { delivery: ListDelivery }) {
   const { isCardOut, kind, isTurned, drawer } = catalog
   const shelfNames = shelves.labels.map(({ shelfId, name }) => ({ id: shelfId, name }))
   const letters = engine ? lettersOf(drawer, count) : lettersOf(0, 1)
   const common = { catalog, model, names: shelfNames, letters }
   const isOut = (each: CardKind) => isCardOut && kind === each
   const card = { engine, drawer, place, onEscape: () => { catalog.back(true) }, onGone: catalog.onCardGone }
-  const { list } = view
+  const { searches } = delivery.view
+  const isSearching = searches.length > 0
   const { hand } = state
   const both = useMemo(() => ({ view, state }), [view, state])
+  const list = useMemo(() => ({ text: view.listText, delivery: delivery.view }), [view.listText, delivery.view])
   const hasResults = isOut('find') && !hand && state.cards.length > 0
   const [page, setPage] = useResultPage(state.cards)
   const names: Record<CardKind, string> = { find: t(hand ? 'catalog.tab.other' : 'catalog.tab.one'), hand: t('catalog.tab.hand'), list: t('catalog.tab.list') }
@@ -79,18 +88,27 @@ export function CatalogCard({ engine, catalog, state, view, model, shelves, plac
       <IndexCard {...card} view={view} isOut={isOut('hand')} face={isTurned ? 'back' : 'front'} z={DEPTH.hand}>
         {(shown, face) => shown.manual && <HandSide {...common} card={shown.manual} isBack={face === 'back'} />}
       </IndexCard>
-      <IndexCard {...card} view={view} isOut={isOut('list')} face={list ? 'work' : isTurned ? 'shelves' : 'new'} z={DEPTH.list}>
+      <IndexCard {...card} view={list} isOut={isOut('list')} face={isSearching ? 'running' : hasListWork(delivery.view) ? 'problem' : 'new'} z={DEPTH.list}>
         {(shown, face) =>
-          face === 'work' && shown.list ? (
-            <ListWork key={shown.list.isRunning ? 'running' : 'ended'} {...common} list={shown.list} />
-          ) : face === 'shelves' ? (
-            <ShelfSide {...common} title={t('catalog.which-shelf')} label="Shelves for the books" leaveText="Back to the list" onChoose={(id) => { catalog.startList(id) }} />
+          face === 'running' ? (
+            <RunningList letters={letters} searches={shown.delivery.searches} onStop={() => { for (const { deliveryId } of searches) delivery.model.stop(deliveryId) }} />
+          ) : face === 'problem' ? (
+            <ListProblem letters={letters} view={shown.delivery} model={delivery.model} />
           ) : (
-            <NewList {...common} text={shown.listText} />
+            <NewList
+              letters={letters}
+              text={shown.text}
+              onType={(text) => { model.typeList(text) }}
+              onOrder={() => {
+                delivery.model.order(view.listText)
+                model.typeList('')
+                catalog.close(true)
+              }}
+            />
           )
         }
       </IndexCard>
-      {engine && <Pile engine={engine} isOpen={isOut('list') && !!list?.isRunning} view={view} place={place} drawer={drawer} />}
+      {engine && <Pile engine={engine} isOpen={isOut('list') && isSearching} searches={searches} place={place} drawer={drawer} />}
     </>
   )
 }
@@ -98,13 +116,13 @@ export function CatalogCard({ engine, catalog, state, view, model, shelves, plac
 interface PileProps {
   engine: Engine
   isOpen: boolean
-  view: CardCatalogView
+  searches: DeliveryView['searches']
   place: CardPlace
   drawer: number
 }
 
-/** The pile of cards on the list: it grows with each book that is in the library. */
-function Pile({ engine, isOpen, view, place, drawer }: PileProps) {
+/** The pile of cards on the list: it grows with each line that has a result. */
+function Pile({ engine, isOpen, searches, place, drawer }: PileProps) {
   const { tilt } = place
   const { rect, z, home, drift } = placePile(engine, drawer, place)
   const { width, height } = rect
@@ -117,9 +135,7 @@ function Pile({ engine, isOpen, view, place, drawer }: PileProps) {
     },
     [engine, tilt, width, height],
   )
-  const lines = view.list?.lines ?? []
-  const count = lines.filter(({ state }) => state === 'ADDED').length
-  const total = lines.length
+  const { done: count, total } = sumOf(searches)
   const wasOpen = useRef(false)
   useEffect(() => {
     if (isOpen) pile.current?.fill(count, total, !wasOpen.current)

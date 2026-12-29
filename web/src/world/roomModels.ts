@@ -1,15 +1,17 @@
-import { createBookcaseViewModel, createCrateViewModel, createOldShelvesViewModel, createShelvesViewModel } from 'art-library-client'
+import { createBookcaseViewModel, createCrateViewModel, createDeliveryViewModel, createOldShelvesViewModel, createShelvesViewModel } from 'art-library-client'
 import { shelfGatewayOf } from '../gateway.ts'
 import { formats } from '../texts/texts.ts'
 
-/** The view models of the things that belong to one room: its shelves, its crate, its labels, and its ring with old labels. */
+/** The view models of the things that belong to one room: its shelves, its crate, its waiting lists, its labels, and its ring with old labels. */
 export type RoomModels = ReturnType<typeof createModels>
 
 function createModels(wing: string) {
   const gateway = shelfGatewayOf(wing)
+  // A list has only books. The other rooms have a model without a list.
   const models = {
     bookcase: createBookcaseViewModel(gateway, formats().compare),
     crate: createCrateViewModel(gateway),
+    delivery: createDeliveryViewModel(gateway),
     shelves: createShelvesViewModel(gateway),
     oldShelves: createOldShelvesViewModel(gateway),
   }

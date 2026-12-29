@@ -43,3 +43,15 @@ void test('the strip goes to the side only when all of it is in front of the whe
     if (pointsOf(pose, drawn.height).some(([, z]) => z < drawn.free - drawn.height)) assert.equal(pose.x, drawn.from.x, `At ${String(value)}`)
   })
 })
+
+void test('a sheet in front of a board never swings back into it', () => {
+  const [height, z] = [200, 29.5]
+  // The board ends 6 mm behind the sheet, 3 mm below the line that the sheet goes through.
+  const drawn: Drawn = { height, from: { x: 0, y: 150, z }, to: { x: 40, y: 380, z: 700 }, over: 310, under: { y: 370, z: z + 60 }, free: 400, hasBack: true }
+  each(drawn, ({ y, z: middle, tilt }, value) => {
+    for (const along of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      const point = { y: y + along * height * Math.cos(tilt), z: middle + along * height * Math.sin(tilt) }
+      assert.ok(point.y >= drawn.over - 0.01 || point.z >= z - 0.01, `At ${String(value)}, the sheet is ${(z - point.z).toFixed(1)} mm behind its slot.`)
+    }
+  })
+})

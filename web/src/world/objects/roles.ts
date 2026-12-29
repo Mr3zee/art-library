@@ -2,6 +2,7 @@ import type { AddressBook } from './AddressBook.ts'
 import type { BellObject } from './BellObject.ts'
 import type { CatalogDrawers } from './CatalogDrawers.ts'
 import type { CrateObject } from './CrateObject.ts'
+import type { DeliveryCard } from './DeliveryCard.ts'
 import type { DeskBell } from './DeskBell.ts'
 import type { DeskObject } from './DeskObject.ts'
 import type { DusterObject } from './DusterObject.ts'
@@ -15,6 +16,7 @@ import type { PinnedNote } from './PaperSigns.ts'
 import type { Body, Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
+import type { TrolleyObject } from './TrolleyObject.ts'
 import type { WaySigns } from './WaySigns.ts'
 import type { WheelObject } from './WheelObject.ts'
 import type { WheelSign } from './WheelSign.ts'
@@ -56,9 +58,18 @@ interface RoleBodies {
   waySign: Public<WaySigns>
 }
 
-export type Role = keyof RoleBodies | keyof FriendsBodies
+/** The objects with their own scripts. A room stands before they come, and it gets them later, see `StandingRoom.addLate`. */
+export interface LateBodies {
+  /** The card that says how many new books wait. Only a room for new books gets it and the trolley, see `hasDeliveries`. */
+  delivery?: Public<DeliveryCard>
+  /** The porter's trolley that brings a list of new books. */
+  trolley?: Public<TrolleyObject>
+}
+
+export type LateRole = keyof LateBodies
+export type Role = keyof RoleBodies | keyof FriendsBodies | LateRole
 export type ObjectsOf<Parts extends { [Name in keyof Parts]?: Body }> = { readonly [Name in keyof Parts]: RoomObject<NonNullable<Parts[Name]>> }
 export type RoomObjects = ObjectsOf<RoleBodies>
 
 /** The 3D parts of a room, and the desk of the reader. */
-export type Bodies = RoleBodies & FriendsBodies & { desk: DeskObject }
+export type Bodies = RoleBodies & FriendsBodies & LateBodies & { desk: DeskObject }

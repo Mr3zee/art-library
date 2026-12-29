@@ -65,6 +65,8 @@ On the numbers of the rating stamp:
 | Ribbons, and old labels on the ring | Up, Down | To the next one |
 | Tags of the duster | Left, Right | To the next tag |
 | Tags of the duster | Up, Down | Hold the duster over the next shelf |
+| Book on the porter's trolley | Enter | Ask for its place. The string around the bundle opens first. |
+| Book on the porter's trolley | Space | Lift it |
 | Address book | Left, Right, Page Up, Page Down | Turn the page |
 | Address book | Home, End | To the first or the last page |
 | Address book | A letter | To the first friend with this letter |

@@ -1,12 +1,12 @@
 import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Texture, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type Object3D, type WebGLRenderer } from 'three'
 import { tokens } from '../design/design.ts'
 import type { HasNewLetter } from './hasNewLetter.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import { unitOf } from './books/positions.ts'
-import type { Area, DrawerSpace, Place } from './books/Actor.ts'
+import type { Area, Place } from './books/Actor.ts'
 import { crateFront, type PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { crossedTrayIn, newTrayIn, withNewTray } from './books/newTray.ts'
@@ -26,6 +26,10 @@ import { joinGeometries } from './objects/joinGeometries.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import type { FriendsForm } from './objects/FriendsForm.ts'
 import type { Bodies } from './objects/roles.ts'
+import type { TrolleyScript } from './objects/trolleyScript.ts'
+import type { Porter } from './objects/Porter.ts'
+import { DELIVERY_CARD, hasDeliveries, TROLLEY_PAINT } from './objects/deliveryCardPlan.ts'
+import { TROLLEY, trolleyRegion } from './objects/trolleyPlan.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize, lowestInHand } from './objects/labelForm.ts'
 import { besideHook, planNearView, riseOver, viewOn } from './objects/ringPlan.ts'
@@ -117,22 +121,15 @@ export interface EngineListeners {
   onReturned: (itemId: string) => void
   onLanded: (itemId: string) => void
   onShown: () => void
-  /** The last new book left its drawer. */
-  onDrawerFree: () => void
   /** The room waits for the shelves of the last reader, or not anymore. See `Engine.isSwitching`. */
   onSwitch: (isSwitching: boolean) => void
-}
-
-/** Where new books come from. */
-interface Source {
-  list: DrawerSpace | null
-  book: { book: BookView; drawer: DrawerSpace } | null
 }
 
 /** A change of the library that waits for the motions before it. */
 interface Change {
   view: BookcaseView
-  source: Source
+  /** The book of an index card that comes with the lift. */
+  expected: BookView | null
   /** The books in the crate, from the oldest to the newest one. */
   crate: readonly PlacedInCrate[]
 }
@@ -151,6 +148,9 @@ const NEAR_TEXT = 2.2
 const FOCUS_MARGIN = 5
 /** The side of a closed thing that casts its shadow is the one that the light doesn't reach. */
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
+/** More than the width of a room. */
+const FAR_MM = 10_000
+const NONE: ReadonlySet<string> = new Set()
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
 /** The camera goes this part of a walk along the desk. The desk slides the rest of the way. */
@@ -225,11 +225,13 @@ export class Engine {
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
   /** The number of the last dropped or turned book in the state that the room shows. */
   private placedNumber = 0
-  private readonly source: Source = { list: null, book: null }
+  private expected: BookView | null = null
   /** The motions play faster while a state of the library waits for them. */
   private pace = 1
   /** The reader wants this book. It waits until its board has its last state. */
   private wanted: BookView | null = null
+  /** A press on a label that the trolley hides. The label comes when the trolley is out of its way. */
+  private wantedLabel: { shelfId: string; bring: () => void } | null = null
   private items: readonly Item[] = []
   private hovered: Item | null = null
   private focusedItem: string | null = null
@@ -249,8 +251,6 @@ export class Engine {
   onStill: () => void = () => undefined
   /** The user or a list moved the shelves while a book was on its way to them. They show its board, and then they go on to `back`. */
   private readonly detours = new Map<Area, { back: number; at: number }>()
-  /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
-  private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
@@ -279,6 +279,11 @@ export class Engine {
   private readonly oldPrints = new Set<Printed>()
   private renewedAt = -1
   private quality: Quality | null = null
+  private cardListener: () => void = () => undefined
+  private trolleyListener: () => void = () => undefined
+  /** `null` before the script of the trolley is there. */
+  private trolleyScript: Pick<TrolleyScript, 'deliveryCard' | 'trolley' | 'Porter'> | null = null
+  private porter: Porter | null = null
   private shelfListener: () => void = () => undefined
   private listeners: EngineListeners | null = null
   /** Another room is on its way, see `enterRoom` and `goTo`. */
@@ -461,7 +466,7 @@ export class Engine {
     const { box: { left, right, top, bottom }, z } = crateFront(this.room)
     this.papers.uncover([
       ...this.field.carried.map(outlineInRoom),
-      ...(this.papers.hasWordsBehind ? [...this.field.inCrate, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
+      ...(this.papers.hasWordsBehind ? [...this.field.inCrate, ...this.field.deckCorners, [left, right].flatMap((x) => [top, bottom - this.room.floor].map((y) => ({ x, y, z })))].map(outlineInRoom) : []),
       ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
     ])
   }
@@ -511,6 +516,7 @@ export class Engine {
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area) || (area === 'cart' && this.pulled.progress > READ_FROM)
+    this.connectTrolley()
     this.friends.connect({
       view: () => this.rig.view,
       project: (x, y, z) => this.project(x, y, z),
@@ -526,7 +532,9 @@ export class Engine {
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
     }
-    this.field.onEmerge = (place, isMany) => this.showNew(place, isMany)
+    this.field.onEmerge = (place) => {
+      this.showNew(place)
+    }
     this.field.onAcross = (place) => {
       const { left, right } = this.field.spaceOf(place)
       this.rig.reveal(left, right)
@@ -550,7 +558,6 @@ export class Engine {
       this.changeShadows()
       this.field.followLift()
     }
-    this.field.isOut = (drawer) => this.objects.drawers.isOut(drawer)
     this.field.onHidden = (place) => {
       const { area } = place
       const travel = this.travels[area]
@@ -562,6 +569,161 @@ export class Engine {
     this.field.isHeld = (area) => this.travels[area].isWaiting
     this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !!this.cover?.isMoving || (this.isWaitingForShutter && this.desk.edge !== null) || !(this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.applyScroll(area)
+  }
+
+  /** @param listener the delivery card left its drawer */
+  listenToCard(listener: () => void) {
+    this.cardListener = listener
+  }
+
+  private connectCard() {
+    const { delivery, drawers } = this.objects
+    if (!delivery) return
+    delivery.onOut = () => { this.cardListener() }
+    delivery.gates = {
+      canCome: () => this.objects.trolley?.isAway !== false && this.isRoomQuiet && this.field.isFreeForTrolley(this.cardRegion) && this.objects.trolley?.prepareCard() !== false,
+      areHandsEmpty: () => this.areHandsEmpty,
+      spaceOf: (drawer) => (drawers.restOf(drawer) < 1 ? drawers.spaceOf(drawer) : null),
+      deck: () => {
+        const { trolley } = this.objects
+        if (!trolley?.isHere) return null
+        // A list that goes back leaves with its books.
+        return trolley.cardSpot ?? (this.field.isDeckTouched || this.porter?.isCalled ? 'wait' : null)
+      },
+      view: () => ({ ...this.rig.view, floor: this.room.floor }),
+    }
+    drawers.canOpen = () => this.objects.trolley?.isAway !== false && !delivery.isOnWay
+    delivery.onStay = () => { this.moveTrolley() }
+  }
+
+  /** The part of the front where the delivery card goes up to its place. */
+  private get cardRegion() {
+    const { bookcase, floor, drawers } = this.room
+    const middle = bookcase.left + DELIVERY_CARD.x
+    const across = drawers.map(({ x, width }) => x + width / 2)
+    const half = DELIVERY_CARD.width / 2 + 10
+    return { left: Math.min(middle, ...across) - half, right: Math.max(middle, ...across) + half, bottom: floor, top: bookcase.top + 2 * DELIVERY_CARD.height }
+  }
+
+  /**
+   * No door turns, and nobody holds a label or the duster. A thing in the hand is at the depth where the delivery card and the trolley pass. Once one of
+   * them is on its way, a new thing in the hand passes in front of it, see `moveTrolley`.
+   */
+  private get areHandsEmpty(): boolean {
+    const { doors, labels, oldLabels, duster } = this.objects
+    return !doors.isInWay && !labels.isInWay && !labels.isWithReader && !oldLabels.isInWay && duster.isHome
+  }
+
+  /** The reader does nothing in front of the shelves, and no paper is there. */
+  private get isRoomQuiet(): boolean {
+    return !this.isPreparing && !this.isChanging && !this.guest.isFriend && this.deskView === 'library' && this.absence.value === 0 && !this.wanted && this.pulled.awayId === null && !this.papers.hasCard && this.friends.isHome
+  }
+
+  /**
+   * The delivery card and the trolley come into each room for new books, also into the ones that the reader goes to later.
+   *
+   * @param isCovered the shutter still hides the room, so a card that waits stands there at once
+   */
+  addTrolley(script: Pick<TrolleyScript, 'deliveryCard' | 'trolley' | 'Porter'>, isCovered: boolean): Porter {
+    if (this.porter) return this.porter
+    this.trolleyScript = script
+    const porter = new script.Porter(this)
+    porter.onChange = this.trolleyListener
+    this.porter = porter
+    this.connectTrolley()
+    if (!isCovered) this.objects.delivery?.joinOpenRoom()
+    if (this.density > 0) this.objects.trolley?.print(this.density)
+    return porter
+  }
+
+  private connectTrolley() {
+    const { trolleyScript, standing } = this
+    if (!trolleyScript || !hasDeliveries(standing.description)) return
+    standing.addLate('delivery', trolleyScript.deliveryCard)
+    standing.addLate('trolley', trolleyScript.trolley)
+    this.connectCard()
+    const { delivery, trolley } = this.objects
+    if (!delivery || !trolley) return
+    trolley.connect(this.renderer, () => this.scene ?? this.root)
+    if (delivery.text) trolley.writeCard(delivery.text)
+    delivery.onWords = (words) => {
+      trolley.writeCard(words)
+    }
+    trolley.onCard = (rect) => {
+      delivery.dress(rect)
+    }
+    delivery.onPlace = (matrix, isOnDeck) => {
+      trolley.setCard(matrix, isOnDeck)
+    }
+    trolley.onAppear = (isThere) => {
+      delivery.letTrolleyDraw(isThere)
+    }
+    delivery.draw()
+    trolley.views = () => {
+      const { width, distance, x } = this.rig.view
+      return [x, ...this.rig.stops].map((middle) => ({ x: middle, width, distance }))
+    }
+    trolley.onRoll = (shift) => {
+      this.field.rollDeck(shift)
+    }
+    trolley.isDeckFree = () => this.field.waiting.length === 0
+    trolley.onMove = this.changeShadows
+    trolley.onChange = () => {
+      this.moveTrolley()
+      this.trolleyListener()
+    }
+    const { porter, field, objects: { doors } } = this
+    if (!porter) return
+    field.isTrolleyAside = (region) => porter.makeWay(region)
+    this.objects.labels.isTrolleyAside = (region) => porter.makeWay(region)
+    field.isTrolleyHere = () => trolley.isHere
+    field.canLeaveDeck = (itemId) => porter.opens(itemId)
+    field.isLoose = (itemId) => porter.isLoose(itemId)
+    const { canTurn } = doors
+    doors.canTurn = (isOpening) => canTurn(isOpening) && doors.waitingBays.every((bay) => porter.makeWay({ left: this.room.bays[bay]?.left ?? 0, right: this.room.bays[bay]?.right ?? 0, bottom: this.room.opening.bottom, top: this.room.opening.top }))
+  }
+
+  /** The things in front of the shelves pass the trolley as they pass the counter of the lift. While it rolls, its whole way to the left counts. */
+  private moveTrolley() {
+    const { trolley, delivery } = this.objects
+    if (delivery?.front && trolley?.isAway !== false) {
+      this.field.setTrolley({ ...this.cardRegion, front: delivery.front })
+      return
+    }
+    if (!trolley) {
+      this.field.setTrolley(null)
+      return
+    }
+    const { left, right, top } = trolleyRegion(trolley.place, Math.max(0, this.field.deckTop - trolley.place.top))
+    this.field.setTrolley(trolley.isAway ? null : { left: trolley.isHere ? left : -FAR_MM, right, top, front: TROLLEY.reach })
+  }
+
+  /** Shows the library again, because the porter gives other books to the room. */
+  arrangeAgain() {
+    if (this.whole) this.arrange(this.whole)
+  }
+
+  /** The objects whose scripts came after the room. */
+  get lateObjects() {
+    return this.standing.late
+  }
+
+  /** The reader sees the board of this book, or a travel brings it into the view. */
+  isBoardWanted(itemId: string): boolean {
+    const board = this.wantedBoardOf(itemId)
+    if (board === undefined || !this.view) return false
+    const area = this.view.cart.books.some(({ book }) => book.itemId === itemId) ? 'cart' : 'bookcase'
+    const { shelf } = this.travels[area]
+    const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
+    return this.field.isBoardInView({ area, board }) || (board >= shelf && board < shelf + rows)
+  }
+
+  /** Nothing is on the way of the trolley or in front of it. */
+  get isFrontFreeForTrolley(): boolean {
+    const { trolley, drawers, labels } = this.objects
+    if (!trolley || this.isPreparing || this.isChanging || this.guest.isFriend || this.deskView !== 'library' || this.absence.value > 0) return false
+    if (this.wanted || this.pulled.awayId !== null || this.papers.hasCard || !this.areHandsEmpty || this.wantedLabel || labels.isWaiting || !drawers.isShut || !this.friends.isHome) return false
+    return this.field.isFreeForTrolley({ ...trolleyRegion(trolley.place, 0), left: -FAR_MM })
   }
 
   readonly changeShadows = () => {
@@ -650,6 +812,14 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padInk, padSteel, padTin, padWet, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
+    // The delivery card and the trolley come with their script, and then they give this paint its picture.
+    const trolley = materials.paints[TROLLEY_PAINT]
+    if (trolley instanceof MeshStandardMaterial) {
+      trolley.map ??= new Texture()
+      add(new Mesh(this.focusLine.geometry, trolley))
+      const shadow = new MeshDepthMaterial({ side: trolley.shadowSide ?? SHADOW_SIDES[trolley.side], map: trolley.map })
+      compiler.add(this.focusLine, camera, { material: () => shadow, scene, target })
+    }
     return target
   }
 
@@ -724,7 +894,11 @@ export class Engine {
     this.objects.labels.check()
     this.papers.check()
     this.objects.duster.check()
+    this.objects.drawers.check()
     if (this.next.length > 0) this.takeNext()
+    this.objects.delivery?.follow()
+    this.porter?.step()
+    if (this.wantedLabel) this.bringWantedLabel(this.wantedLabel)
     if (this.wanted && this.canPullOut(this.wanted)) this.pullOut(this.wanted)
   }
 
@@ -781,7 +955,7 @@ export class Engine {
 
   /** Sets the listeners for the ends of the motions. */
   listen(listeners: EngineListeners) {
-    const { onRead, onReturned, onLanded, onShown, onDrawerFree, onSwitch } = listeners
+    const { onRead, onReturned, onLanded, onShown, onSwitch } = listeners
     this.listeners = listeners
     this.onSwitch = onSwitch
     this.onShown = onShown
@@ -793,10 +967,6 @@ export class Engine {
       onReturned(itemId)
     }
     this.field.onLanded = onLanded
-    this.field.onDrawerFree = () => {
-      // A change that waits can still need the drawer.
-      if (!this.hasBooksInDrawer && !this.source.book) onDrawerFree()
-    }
   }
 
   /** Calls the listener for each new stop of the shelves. */
@@ -1105,6 +1275,18 @@ export class Engine {
     this.printNear(times)
   }
 
+  /**
+   * The next room has another trolley, and it gets the same listeners.
+   *
+   * @param listener the trolley has other buttons
+   * @param onLeave the trolley must go while the slip can still be in front of the reader
+   */
+  listenToTrolley(listener: () => void, onLeave: () => void) {
+    this.trolleyListener = listener
+    if (this.porter) Object.assign(this.porter, { onChange: listener, onLeave })
+    this.moveTrolley()
+  }
+
   /** Puts a thing into the room. Returns the function that takes it out. */
   addExtra(name: string, extra: RoomExtra): () => void {
     this.extras.set(name, extra)
@@ -1146,7 +1328,7 @@ export class Engine {
 
   /** Nothing is in front of the room, no change waits, and the floor below the crate is shut, so another room can come. */
   get canLeaveRoom(): boolean {
-    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && (this.areShelvesHome || this.areShelvesAway)
+    return !this.isPreparing && !this.isChanging && this.porter?.isAway !== false && this.objects.delivery?.isAtRest !== false && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && (this.areShelvesHome || this.areShelvesAway)
   }
 
   private get areShelvesHome(): boolean {
@@ -1544,8 +1726,8 @@ export class Engine {
     veil.geometry.dispose()
     veil.geometry = createVeil(next.room)
     this.detours.clear()
-    this.followed = null
     this.wanted = null
+    this.wantedLabel = null
     this.connect()
     if (this.scene) this.objects.lamp.attach(this.scene)
     if (this.listeners) this.listen(this.listeners)
@@ -1587,8 +1769,8 @@ export class Engine {
     // A change of the last library that still waits belongs to nobody now.
     this.next.length = 0
     this.wanted = null
+    this.wantedLabel = null
     this.detours.clear()
-    this.followed = null
     this.waitingId = null
     this.focusedItem = null
     this.field.changeLibrary(isGrowing)
@@ -1632,10 +1814,8 @@ export class Engine {
     const last = this.next.at(-1)
     // Only the last place of a book in the hand counts. Each other action has its own motion.
     const isSameHand = last !== undefined && last.view.heldItemId === view.heldItemId
-    const source = { ...this.source }
-    // The books of a list that can't start yet come together, but not with a book that the user dropped or turned: each of them needs the view.
-    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && last.view.lastPlaced?.number === view.lastPlaced?.number))) this.next.pop()
-    this.next.push({ view, source, crate })
+    if (isSameHand && hasSameBooks(last.crate, crate) && view.heldItemId && idsOf(last.view).size === idsOf(view).size) this.next.pop()
+    this.next.push({ view, expected: this.expected, crate })
     this.takeNext()
   }
 
@@ -1654,11 +1834,6 @@ export class Engine {
   /** A change of the library waits for the motions before it. */
   get hasWaitingChange(): boolean {
     return this.next.length > 0
-  }
-
-  /** New books are in the drawer, or a change that waits brings some. */
-  get hasBooksInDrawer(): boolean {
-    return this.field.hasBooksInDrawer || this.next.some(({ view, source }) => (source.list ?? source.book) !== null && [...idsOf(view)].some((itemId) => !this.field.placeOf(itemId)))
   }
 
   /**
@@ -1694,12 +1869,14 @@ export class Engine {
    * @param isNewTray the change is only an empty tray that nobody sees yet
    * @returns `false` when the state must wait
    */
-  private show({ view, crate, source: { list, book } }: Change, isNewTray = false): boolean {
+  private show({ view, crate, expected }: Change, isNewTray = false): boolean {
     if (this.shown && !isNewTray && !this.addTray(this.shown, view)) return false
     const { room } = this
     const plan = planShelving(view, room)
+    const porting = this.porter?.arrange(view, new Set(crate.map(({ book }) => book.itemId)))
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
     const put = (place: Place) => {
+      if (porting?.waiting.has(place.book.itemId)) return
       ;(boards[place.area][place.board] ??= []).push(place)
     }
     for (const { row, bay, start } of plan.sections) {
@@ -1710,8 +1887,7 @@ export class Engine {
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
     this.limitTravels(plan, planCart(view.cart.boards, room))
-    this.field.expectBook(book)
-    this.field.expectList(list)
+    this.field.expectBook(expected)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     let kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
     // The open book from the crate goes back between the books that it left.
@@ -1751,6 +1927,7 @@ export class Engine {
         heldId,
         kept,
         dustedAt: this.objects.duster.passesAt,
+        unseen: porting?.unseen ?? NONE,
       },
       this.density,
     )
@@ -1758,7 +1935,7 @@ export class Engine {
     if (this.waitingId !== null) this.holdInFront(this.waitingId)
     // The pointer went on while its book was still in the row.
     this.onShift()
-    this.shown = { view, crate, source: { list: null, book: null } }
+    this.shown = { view, crate, expected: null }
     this.travels.cart.showFirst()
     return later.size === 0
   }
@@ -1837,16 +2014,9 @@ export class Engine {
     this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
   }
 
-  /** The books of a list come out of this drawer, or `null` when none come. The view follows them until the user moves it. */
-  expectList(drawer: number | null) {
-    // The last books leave the drawer after the end of the list. The user can still be at other shelves then.
-    if (drawer !== null) this.followed = null
-    this.source.list = drawer === null ? null : this.objects.drawers.spaceOf(drawer)
-  }
-
   /** This new book comes up with the lift, or `null` when it doesn't come. */
   expectBook(book: BookView | null) {
-    this.source.book = book && { book, drawer: this.objects.lift.space }
+    this.expected = book
   }
 
   /** Moves the camera to an open drawer. */
@@ -1854,31 +2024,11 @@ export class Engine {
     this.rig.goTo(this.objects.drawers.spaceOf(drawer).x)
   }
 
-  private showNew(place: Place, isMany: boolean): boolean {
-    const { area, board } = place
-    const { left, right } = this.field.spaceOf(place)
-    const travel = this.travels[area]
-    const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
-    const { followed } = this
-    const detour = this.detours.get(area)
-    const shelf = detour?.back ?? travel.shelf
-    // The user moved the shelves or the camera away from the last book of the list.
-    if (isMany && followed && (followed.target !== shelf * this.room.row || followed.x !== this.rig.targetX)) {
-      return board >= shelf && board < shelf + rows
-    }
-    if (isMany && detour) {
-      // The shelves show the place of an earlier book of the list first, and then this one.
-      detour.back = Math.max(board - rows + 1, Math.min(board, shelf))
-      this.rig.reveal(left, right)
-      this.followed = { target: detour.back * this.room.row, x: this.rig.targetX }
-      return true
-    }
-    travel.reveal(board, rows)
-    // In a narrow window, the reader sees the thing come up first, and then its place.
-    const region = isMany ? undefined : this.objects.lift.region
-    this.rig.reveal(region?.left ?? left, region?.right ?? right)
-    this.followed = { target: travel.target, x: this.rig.targetX }
-    return true
+  /** In a narrow window, the reader sees the thing come up first, and then its place. */
+  private showNew({ area, board }: Place) {
+    this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
+    const { left, right } = this.objects.lift.region
+    this.rig.reveal(left, right)
   }
 
   /** The book nearest to another one on the visible boards at the end of the travel, or `null` when that one is visible. */
@@ -1951,6 +2101,7 @@ export class Engine {
 
   private pullOut(book: BookView) {
     this.wanted = null
+    this.wantedLabel = null
     // The spine has its text only under the object that is on the board.
     this.pulled.open(this.field.bookOf(book.itemId) ?? book, !this.guest.isFriend)
   }
@@ -1959,6 +2110,7 @@ export class Engine {
   close() {
     const { wanted } = this
     this.wanted = null
+    this.wantedLabel = null
     if (wanted) this.pulled.onReturned(wanted.itemId)
     else this.pulled.close()
   }
@@ -1984,15 +2136,17 @@ export class Engine {
     const ray = this.aim(x, y)
     let found: Item | null = null
     let order = -1
+    const covers = (this.objects.trolley?.covers ?? []).filter((box) => ray.intersectsBox(box))
     for (const item of this.items) {
       // The ray finds a book itself.
       const hotspot = item.role === 'button' && item.bookId !== undefined ? null : item.hotspot()
-      if (!hotspot || hotspot.order < order || !ray.intersectBox(hotspot.box, this.touchPoint)) continue
+      if (!hotspot || hotspot.order < order || covers.some((box) => hotspot.box.max.z < box.max.z) || !ray.intersectBox(hotspot.box, this.touchPoint)) continue
       found = item
       ;({ order } = hotspot)
     }
     if (found) return { kind: 'item', item: found }
     const hit = this.field.pick(ray)
+    if (covers.length > 0 && !(hit && this.field.isOnDeck(hit.book.itemId))) return null
     // Each case of a long series is the same item.
     const place = hit && (this.field.placeOf(hit.book.ownerId) ?? hit)
     return place && { kind: 'book', place }
@@ -2078,6 +2232,20 @@ export class Engine {
     const { opening } = this.room
     const place = this.objects.labels.placeOf(shelfId, opening.top - top, opening.bottom - top)
     return place && { x: place.x, y: place.y + top }
+  }
+
+  /** The label of a shelf goes to the reader. When the trolley is in front of it, the trolley rolls out first. */
+  bringLabelNear(shelfId: string, bring: () => void) {
+    this.wantedLabel = null
+    this.bringWantedLabel({ shelfId, bring })
+  }
+
+  private bringWantedLabel(wanted: { shelfId: string; bring: () => void }) {
+    const place = this.labelPlace(wanted.shelfId)
+    const { width, height } = labelSize()
+    const isFree = !place || !this.porter || this.porter.makeWay({ left: place.x - width / 2, right: place.x + width / 2, bottom: place.y - height / 2, top: place.y + height / 2 })
+    this.wantedLabel = isFree ? null : wanted
+    if (isFree) wanted.bring()
   }
 
   /** The place where the pointer finds a label, or `null` when the boards hide it. */

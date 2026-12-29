@@ -22,7 +22,7 @@ void test('the catalog of the repository is correct', () => {
 const LONG: Record<string, string[]> = {
   problem: ['changed-elsewhere', 'unconfirmed', 'not-sent'],
   book: ['line-removed', 'has-lines'],
-  catalog: ['book.isbn-not-found', 'book.sources-skipped', 'book.finish-card-first'],
+  catalog: ['book.isbn-not-found', 'book.finish-card-first'],
   friends: ['no-address-book', 'lock-changed', 'friend-limit', 'unconfirmed', 'invite-used', 'wrong-domain', 'wrong-user-name'],
   visit: ['changing', 'incompatible'],
   refusal: ['has-lines', 'has-episodes', 'not-new', 'crate-full', 'ring-changed', 'card-full'],

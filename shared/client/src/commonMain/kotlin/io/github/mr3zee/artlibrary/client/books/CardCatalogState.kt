@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.books
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.RecordCover
+import io.github.mr3zee.artlibrary.api.library.DeliveryLineState
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.ClientMessages
@@ -21,7 +22,7 @@ import io.github.mr3zee.artlibrary.domain.CatalogText
  * @property manual the card that the user writes by hand, or `null`
  * @property inHand the book that came out of the drawer, or `null`
  * @property lastPlaced the last book that the user put into the room, or `null`
- * @property list the list of ISBNs that the user adds, or `null`
+ * @property listText the ISBNs that the user wrote and didn't order yet
  */
 data class CardCatalogState(
     val text: String = "",
@@ -33,12 +34,14 @@ data class CardCatalogState(
     val manual: ManualCard? = null,
     val inHand: BookInHand? = null,
     val lastPlaced: NewItem? = null,
-    val list: IsbnList? = null,
     val listText: String = "",
 )
 
-/** @property owned the place of the book when the library has the same ISBN, or `null` */
-data class ResultCard(val candidate: BookCandidate, val owned: OwnedBook?)
+/**
+ * @property owned the place of the book when the library has the same ISBN, or `null`
+ * @property isInDelivery the book waits for a place in a list of new books. A place on this card takes it from there.
+ */
+data class ResultCard(val candidate: BookCandidate, val owned: OwnedBook?, val isInDelivery: Boolean = false)
 
 /** @property text the place in words */
 data class OwnedBook(val itemId: String, val place: ItemPlace, val message: Message)
@@ -46,12 +49,14 @@ data class OwnedBook(val itemId: String, val place: ItemPlace, val message: Mess
 /**
  * @property face the book. Its `itemId` is the ID of the edition, because the book isn't an item yet.
  * @property owned the library has this book already, so the user can't add it
+ * @property isInDelivery see [ResultCard.isInDelivery]
  * @property problem the reason why the book isn't in the library yet
  */
 data class BookInHand(
     val edition: BookEdition,
     val face: BookFace,
     val owned: OwnedBook? = null,
+    val isInDelivery: Boolean = false,
     val isPlacing: Boolean = false,
     val problem: Problem? = null,
 )
@@ -103,40 +108,13 @@ sealed interface CoverState {
     data class Failed(val message: Message, val canRetry: Boolean) : CoverState
 }
 
-/**
- * A list of ISBNs. The server looks for all of them, and the books come one at a time.
- *
- * @property problem the reason why the list stopped before its end. The user can continue it.
- */
-data class IsbnList(
-    val lines: List<ListLine>,
-    val place: ItemPlace,
-    val isRunning: Boolean,
-    val problem: Problem? = null,
-)
-
-/**
- * @property title the title of the new book, or `null`
- * @property note the reason why the line has no new book, or `null`
- * @property itemId the new book of an added line
- * @property correction what the user wrote over a failed line, or `null`
- */
-data class ListLine(
-    val text: String,
-    val state: LineState = LineState.WAITING,
-    val title: String? = null,
-    val note: Message? = null,
-    val itemId: String? = null,
-    val correction: String? = null,
-)
-
-/** `RUNNING`: the server looks for the book, or the book goes to its place. `TWICE`: an earlier line has the same ISBN. */
-enum class LineState { WAITING, RUNNING, ADDED, OWNED, TWICE, FAILED }
-
 internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {
     val editionIds = editions.filter(isSame).map { it.id }.toSet()
     return owned { it in editionIds }
 }
+
+internal fun Library.isInDelivery(isEdition: (String) -> Boolean): Boolean =
+    deliveries.any { delivery -> delivery.lines.any { line -> line.state == DeliveryLineState.FOUND && line.recordId?.let(isEdition) == true } }
 
 internal fun Library.owned(isEdition: (String) -> Boolean): OwnedBook? {
     val item = (items + crate.map { it.item }).find { isEdition(it.recordId) } ?: return null

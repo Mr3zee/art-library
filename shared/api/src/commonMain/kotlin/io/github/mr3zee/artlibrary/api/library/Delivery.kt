@@ -23,7 +23,7 @@ enum class DeliverySource {
  * @property text what the user wrote
  * @property kind present for [DeliveryLineState.FOUND], [DeliveryLineState.TWICE], and [DeliveryLineState.TAKEN], as [recordId]
  * @property recordId the ID of an edition in [Library.editions], or of a record in [Library.records]
- * @property itemId only for [DeliveryLineState.TAKEN]: the new item in the library
+ * @property itemId only for [DeliveryLineState.TAKEN]: the new item in the library. It has the ID of the line.
  */
 @Serializable
 data class DeliveryLine(
@@ -98,7 +98,7 @@ data class LineResult(val text: String, val state: DeliveryLineState, val record
 /**
  * The body of `POST /api/v1/library/deliveries/{deliveryId}/take`.
  *
- * @property lineIds the new items get this order
+ * @property lineIds the new items get this order. Each item has the ID of its line, so a client can show it before the answer.
  * @property target without a pose. Only one line can have [ItemTarget.tray]. For [ItemPlace.Crate], the index has no effect.
  * @property trays only for several lines that go behind the last thing of the wishlist: the tray of each line. [ItemTarget.index] is the length of the
  *   wishlist that the client knows, and with another one the request fails with `WISHLIST_CHANGED`. Empty: all lines go to one tray.

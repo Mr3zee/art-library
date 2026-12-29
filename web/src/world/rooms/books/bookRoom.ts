@@ -1,4 +1,4 @@
-import { Vector2 } from 'three'
+import { BackSide, DoubleSide, Vector2 } from 'three'
 import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
@@ -62,6 +62,13 @@ export const room: RoomDescription = {
       nails: ({ recipes }) => Object.assign(recipes.brass(), { roughness: 0.55 }),
       cover: ({ surfaces: { cloth } }) => createSolidMaterial({ color: colors.cover, roughness: 0.85, normalMap: cloth.normal, normalScale: new Vector2(0.7, 0.7) }, cloth),
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
+      // One picture has the paint and the steel of the trolley and its papers. Only the papers get the light of a page, and the steel lies below the paint.
+      // All parts are closed forms, so their shadow needs no shader for both sides.
+      trolley: ({ surfaces: { paper }, night }) =>
+        createSolidMaterial(
+          { color: 'white', roughness: 0.5, side: DoubleSide, shadowSide: BackSide, normalMap: paper.normal, normalScale: new Vector2(0.15, 0.15) },
+          { hasPictures: true, isPaperOpaque: true, raised: -0.35, tile: paper.tile, night },
+        ),
     },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     light: WARM_LIGHT,
@@ -92,6 +99,7 @@ export const room: RoomDescription = {
     spareLabel: 'wall',
     oldLabels: 'wall',
     crate: 'opening',
+    delivery: 'cabinet',
     doors: 'boards',
     deskBell: 'cabinet',
     friendsRack: 'cabinet',
@@ -102,7 +110,7 @@ export const room: RoomDescription = {
   sounds: { row: 'ratchet', stop: 'stop' },
   visit: {
     colors: { wall: tokens['color.wall.friend'], lowerWall: tokens['color.wall.friend-dark'] },
-    hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
+    hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'trolley', 'delivery', 'note', 'waySign'],
     usable: ['lever', 'crank', 'lamp', 'bell'],
   },
   extensions: { left: readingChair, right: readingChair },

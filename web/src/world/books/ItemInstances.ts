@@ -13,9 +13,8 @@ import { smooth, writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 const CAPACITY = 1024
-/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, 2 is free space, and 3 is the drawer. The other two are added to it. */
+/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, and 2 is free space. The other two are added to it. */
 const FREE = 2
-const DRAWER = 3
 const FOCUS = 4
 const CUT = 8
 
@@ -158,7 +157,7 @@ export class ItemInstances {
     // The furniture cuts only the items on its boards, and the ones that come from a hidden board or go there.
     const isCut = actor.mode === 'flight' && actor.isCut
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
-    const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
+    const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
       if (rules.isCloth) traits.setXYZW(index, ...ribbonTraits(look.traits[0], actor.cloth.value, actor.overhang.value, actor.aboveBoard, rules.around ? frontShown(actor.pose) : 0), number)
       else traits.setXYZW(index, ...look.traits, number + (rules.hasPictures && actor.hasFocus ? FOCUS : 0))
@@ -331,7 +330,7 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
     },
     rangeOf: (_, index) => {
       // A book that flies to a hidden board, or through the room, isn't cut at its own height.
-      const area = traits.getW(index) & (CUT + DRAWER)
+      const area = traits.getW(index) & ~FOCUS
       const { value: clip } = uClip
       return area === 0 ? [clip[0], clip[1]] : area === 1 ? [clip[2], clip[3]] : null
     },
