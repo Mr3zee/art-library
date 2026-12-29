@@ -25,6 +25,7 @@ const NO_ELEMENT: Readonly<Record<string, string>> = {
   'world/objects/TrolleyLoader.ts': 'It sends the picture and the forms of the trolley to the graphics card, and draws nothing.',
   'world/objects/PaintedSheet.ts': 'It is an empty picture for the words on the trolley and on the delivery card.',
   'world/papers/Papers.ts': 'It moves the papers. Each paper is an element.',
+  'world/papers/finePaper.ts': 'It bends the papers that two hands tear. The letter and the old label are elements.',
   'world/papers/PaperLayer.tsx': 'It is the empty sheet of each paper.',
   'world/figures/PaintedBuilder.ts': 'It collects the painted parts of a figure.',
 }

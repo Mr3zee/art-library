@@ -249,7 +249,7 @@ void test('the ring never comes through a label on its way to it: the label is a
   }
 })
 
-void test('the ring waits for the label before it goes up for the next one', () => {
+void test('the next new case waits until the label before it is in its case', () => {
   const { ring, motor, spare } = hangLabels(2)
   const [first, second] = [sendLabel(ring), sendLabel(ring)]
   ring.setLabels([{ id: 'b', name: 'B' }, { id: 'a', name: 'A' }, ...names.slice(0, 2)], spare, false, null)

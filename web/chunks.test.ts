@@ -17,9 +17,9 @@ const FIRST: Limits = {
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [446.3, 158.9],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
-  parts: [231.6, 89.1],
+  parts: [234.6, 90.5],
   /** The objects that more than one room has. */
-  things: [324, 108.4],
+  things: [324.2, 109],
   /** The room that the reader sees first. */
   bookRoom: [45.1, 17.8],
   client: [2082, 560],
@@ -41,11 +41,11 @@ const LATE: Limits = {
   /** The words of the cartridges at the television set. Only a reader who goes near to the set loads them. */
   SetPapers: [28.4, 10.7],
   /** The papers that `BookPages` and `SetPapers` share. */
-  friendPapers: [40.6, 13.5],
+  friendPapers: [40.6, 13.7],
   /** The order of the names, for the film room and for `BookPages`. */
   friendParts: [4.1, 2],
   /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
-  Envelope3D: [10.3, 4.6],
+  Envelope3D: [10.5, 4.6],
   /** Only a reader with films loads it. 31 kB of it is the table with the sizes of the letters on the cans. */
   filmRoom: [209.9, 78.3],
   /** What the film room shares with its papers and with its small figure on the desk, for example the forms of the projector, see `scripts/sharedParts.ts`. */

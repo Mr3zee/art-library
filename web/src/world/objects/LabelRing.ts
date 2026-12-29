@@ -669,8 +669,9 @@ export class LabelRing implements Body {
     this.allBrass.visible = isWhole
     this.ringMesh.visible = !isWhole
     this.allPapers.visible = !this.isApart
-    for (const { mesh, twine, strip, isHung } of this.cases) {
-      mesh.visible = twine.visible = this.isApart && isHung
+    for (const { mesh, twine, strip, isHung, comes } of this.cases) {
+      // A new case that waits above the room isn't there yet.
+      mesh.visible = twine.visible = this.isApart && isHung && comes.value > 0
       strip.visible &&= this.isApart
     }
     this.placeShades()

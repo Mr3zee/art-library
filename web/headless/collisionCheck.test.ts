@@ -53,6 +53,9 @@ void test('a round wheel is round: a book goes past it to the reader from each t
   await room.close()
 })
 
+/** The ring comes so many times faster in the test of the samples. */
+const FAST = 3
+
 void test('the ring of old labels never comes down through a waiting label unseen', async () => {
   const room = await createHeadlessRoom(0)
   const { engine } = room
@@ -66,7 +69,9 @@ void test('the ring of old labels never comes down through a waiting label unsee
   for (let step = 0; step < 20; step++) {
     const label = addSheet(room, 'label', 93, 14.4, [x, y, z + 1 + step * 3])
     const check = room.watch()
-    const there = Reflect.get(ring, 'there') as { jump: (value: number) => void; aim: (value: number) => void }
+    const there = Reflect.get(ring, 'there') as { jump: (value: number) => void; aim: (value: number) => void; pace: number }
+    // The ring itself is slow enough for the samples. A faster one goes from the front of the label to its back in one sample.
+    there.pace = FAST
     there.jump(0)
     there.aim(1)
     engine.motor.start(Reflect.get(ring, 'step') as (seconds: number) => boolean)
