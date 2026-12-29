@@ -1120,6 +1120,7 @@ right to read the repository, uses no secrets, and publishes nothing.
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
 | `services/federation` | Kotlin JVM | The `federation` service |
+| `services/sync` | Kotlin JVM | The core of an import: the files of other book services, their mapping, the runs, and the entries. It isn't a running service yet, and no image has it. See [Import and sync](import-sync.md#architecture). |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |

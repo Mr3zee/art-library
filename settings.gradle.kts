@@ -23,5 +23,6 @@ include(
     ":services:library",
     ":services:catalog",
     ":services:federation",
+    ":services:sync",
     ":services:all-in-one",
 )
