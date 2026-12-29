@@ -117,6 +117,27 @@ test('without WebGL, the library is a list that opens its books', { tag: NIGHTLY
   await expect(book).toHaveCount(0)
 })
 
+for (const [width, columns] of [[1150, 2], [390, 1]] as const) {
+  test(`without WebGL, the things of the room are on cards of the same width as the shelves, ${String(width)} pixels`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => {
+      const original = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+      Object.assign(HTMLCanvasElement.prototype, { getContext(this: HTMLCanvasElement, ...values: unknown[]) { return values[0] === 'webgl2' ? null : original.apply(this, values) } })
+    })
+    await page.goto('/')
+    await expect(page.locator('.mirror-visible [data-object="lamp"]')).toBeVisible()
+    const { cards, loose, cut } = await page.locator('.mirror-visible').evaluate((lists) => ({
+      cards: [...lists.querySelectorAll('section')].map((card) => card.getBoundingClientRect()).map(({ left, width }) => ({ left: Math.round(left), width: Math.round(width) })),
+      loose: [...lists.querySelectorAll<HTMLElement>('[data-object]')].filter((thing) => !thing.closest('section li')).map(({ dataset }) => dataset['object']),
+      cut: lists.scrollWidth - lists.clientWidth,
+    }))
+    expect(loose, 'These things are on no card.').toEqual([])
+    expect(new Set(cards.map(({ width }) => width)).size, 'All cards have the same width.').toBe(1)
+    expect(new Set(cards.map(({ left }) => left)).size, 'The cards are in columns.').toBe(columns)
+    expect(cut).toBe(0)
+  })
+}
+
 test('without WebGL, no letter of a title is cut off', { tag: NIGHTLY }, async ({ page }) => {
   await openWithoutScene(page)
   for (const title of ['The Fellowship of the Ring', "The Hitchhiker's Guide to the Galaxy", 'Hyperion']) {

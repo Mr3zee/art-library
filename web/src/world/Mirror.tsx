@@ -120,24 +120,55 @@ export function Mirror(props: MirrorProps) {
         {owner ? t('room.help.guest.spoken') : t('room.help.spoken')}
       </p>
       {!view.isLoaded && !view.failure && !props.isClosed && <p role="status">The library is loading.</p>}
-      <div inert={props.isAtDesk}>
-        {rows.map((row) => (
-          <Row
-            key={row.id}
-            row={row}
-            label={props.describeRow(row === view.cart ? null : row.name, itemsOf(row).length)}
-            tabStop={tabStops[row.id] ?? null}
-            awayId={props.awayId}
-            ownerName={owner?.name ?? null}
-            describe={props.describe}
-            actions={actions}
-          />
-        ))}
+      <div className="mirror-cards">
+        <div inert={props.isAtDesk}>
+          {rows.map((row) => (
+            <Row
+              key={row.id}
+              row={row}
+              label={props.describeRow(row === view.cart ? null : row.name, itemsOf(row).length)}
+              tabStop={tabStops[row.id] ?? null}
+              awayId={props.awayId}
+              ownerName={owner?.name ?? null}
+              describe={props.describe}
+              actions={actions}
+            />
+          ))}
+        </div>
+        {isVisible ? <Cards items={props.items} onFocusItem={onFocusItem} /> : props.items.map((item) => <RoomElement key={item.name} item={item} onFocusItem={onFocusItem} />)}
       </div>
-      {props.items.map((item) =>
-        item.role === 'menu' ? <Menu key={item.name} menu={item} onFocusItem={onFocusItem} /> : item.role === 'group' ? <Group key={item.name} group={item} onFocusItem={onFocusItem} /> : <ItemElement key={item.name} item={item} onFocusItem={onFocusItem} />,
-      )}
     </div>
+  )
+}
+
+function RoomElement({ item, onFocusItem }: ItemProps<RoomItem>) {
+  if (item.role === 'menu') return <Menu menu={item} onFocusItem={onFocusItem} />
+  if (item.role === 'group') return <Group group={item} onFocusItem={onFocusItem} />
+  return <ItemElement item={item} onFocusItem={onFocusItem} />
+}
+
+/** The label of a shelf, a new shelf, and the duster change the shelves. */
+const isOfShelves = ({ name }: Item) => name.startsWith('label ') || name === 'spare' || name === 'duster'
+
+/** The things of the room on the visible page: cards with lists, like the ones of the shelves. A slider moves only the view of the room, so it isn't here. */
+function Cards({ items, onFocusItem }: { items: readonly RoomItem[]; onFocusItem: (name: string | null) => void }) {
+  const things = items.filter((item) => item.role === 'button' || item.role === 'switch')
+  const cards = [
+    { title: t('room.lists.shelves'), items: things.filter(isOfShelves) },
+    { title: t('room.lists.things'), items: things.filter((item) => !isOfShelves(item)) },
+  ]
+  return (
+    <>
+      {cards.map(({ title, items }) => items.length > 0 && (
+        <section key={title} aria-label={title}>
+          <h2>{title}</h2>
+          <ul>
+            {items.map((item) => <li key={item.name}><ItemElement item={item} onFocusItem={onFocusItem} /></li>)}
+          </ul>
+        </section>
+      ))}
+      {items.map((item) => (item.role === 'menu' || item.role === 'group') && <RoomElement key={item.name} item={item} onFocusItem={onFocusItem} />)}
+    </>
   )
 }
 

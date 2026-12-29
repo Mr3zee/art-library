@@ -411,6 +411,8 @@
   "room.turn.too-deep.spoken": "Spoken only. {title} is a series with many seasons. Its case is wider than the board is deep, so it can only stand with its edge to the reader.",
   "room.help.spoken": "Spoken only. The keys for an item on a shelf. An item is a book, a film, or another thing of the library.",
   "room.help.guest.spoken": "Spoken only. The keys for an item in the library of a friend. \"Goes home\" means back to the own library.",
+  "room.lists.things": "The title of a card on the page without the 3D room. The card has the things of the room as a list, for example the lamp and the address book.",
+  "room.lists.shelves": "The title of a card on the page without the 3D room. The card has the actions for the shelves as a list: the label of each shelf, a new shelf, and the duster that tidies up a shelf.",
   "catalog.added.spoken": "Spoken only. A new book from the card catalog has its place. {shelf} is the shelf, and {title} is the book.",
   "catalog.added.cart.spoken": "Spoken only. A new book from the card catalog is on the wheel. {title} is the book.",
   "catalog.card.spoken": "Only for a screen reader: the name of the index card that comes out of a drawer of the card catalog, in all rooms.",

@@ -411,6 +411,8 @@
   "room.turn.too-deep.spoken": "{title} can’t show its front. The case is too deep for the board.",
   "room.help.spoken": "Enter opens the item. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away. R turns it: it stands, lies, or shows its front.",
   "room.help.guest.spoken": "Enter opens the item. Space lifts it, and Space or Escape puts it back. Escape without an item goes home.",
+  "room.lists.things": "Things in the room",
+  "room.lists.shelves": "Shelves",
   "catalog.added.spoken": "On the shelf {shelf}: {title}",
   "catalog.added.cart.spoken": "On the wishlist wheel: {title}",
   "catalog.card.spoken": "Index card",
