@@ -110,7 +110,7 @@ export const PAPERS: readonly WorldElement[] = [
       { name: 'The reader goes near', how: 'Press the ring.', before: removeShelf('Ideas'), play: (page) => press(page, 'old-labels') },
       { name: 'Another label is chosen', how: 'Press the name of the first label.', url: '/?books=300', before: inTurn(removeShelves(3), pressed('old-labels')), play: (page) => page.locator('button.old-label').first().click() },
       { name: 'Torn', atNight: true, how: 'Press "Throw it away", and then "Tear it up".', url: '/?books=300', before: inTurn(removeShelves(3), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') },
-      { name: 'Hung up again', how: 'Press "Hang it up again".', before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
+      { name: 'Hung up again', how: 'Press "Hang it up again".', parts: ['objects.oldLabels', 'objects.labels', 'piece:bookcase', 'piece:bookcase boards'], before: inTurn(removeShelf('Ideas'), pressed('old-labels')), play: word('Hang it up again') },
     ],
   },
   {

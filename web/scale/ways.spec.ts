@@ -115,6 +115,58 @@ test('an old label goes away for good in two steps, and the first one can be tak
   await expectStill(page)
 })
 
+/** A label moves up to 7 mm in a frame of a screen, and a frame of the test can have three of them. Into its case it is 80 mm. */
+const LONGEST_MM = 25
+
+test('each label slides into its case, and for the second one the ring stays on its hook and a new case comes down to it', async ({ page }) => {
+  await open(page, 0)
+  await page.evaluate(() => {
+    const body = window.room.engine.objects.oldLabels
+    const { onMove } = body
+    interface Case { strip: typeof body.group; isHung: boolean; out: { value: number }; comes: { value: number } }
+    const moments: { ring: number; coming: number; sliding: number; places: number[][] }[] = []
+    Object.assign(window, { moments })
+    body.onMove = () => {
+      const cases = Reflect.get(body, 'cases') as Case[]
+      const place = (thing: typeof body.group) => {
+        thing.updateWorldMatrix(true, false)
+        return thing.matrixWorld.elements.slice(12, 15)
+      }
+      const moving = cases.filter(({ strip, out }) => strip.visible && out.value > 0 && out.value < 1)
+      moments.push({
+        ring: place(Reflect.get(body, 'ringMesh') as typeof body.group)[1] ?? 0,
+        coming: cases.filter(({ isHung, comes }) => isHung && comes.value < 1).length,
+        sliding: moving.length,
+        places: moving.map(({ strip }) => place(strip)),
+      })
+      onMove()
+    }
+  })
+  const take = () => page.evaluate(() => (window as unknown as { moments: { ring: number; coming: number; sliding: number; places: number[][] }[] }).moments.splice(0))
+  /** The longest step of a label on its way into its case, in millimeters. */
+  const longest = (moments: Awaited<ReturnType<typeof take>>) => Math.max(...moments.slice(1).map(({ places: [now] }, index) => {
+    const last = moments[index]?.places[0]
+    return now && last ? Math.hypot(...now.map((value, axis) => value - (last[axis] ?? 0))) : 0
+  }))
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await rest(page)
+  const first = await take()
+  // A label that is suddenly in its case has no such moment.
+  expect(first.filter(({ sliding }) => sliding === 1).length).toBeGreaterThan(20)
+  expect(longest(first)).toBeLessThan(LONGEST_MM)
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await rest(page)
+  const second = await take()
+  expect(second.filter(({ sliding }) => sliding === 1).length).toBeGreaterThan(20)
+  expect(longest(second)).toBeLessThan(LONGEST_MM)
+  expect(second.filter(({ coming }) => coming === 1).length).toBeGreaterThan(20)
+  // The case hangs on the ring before its label goes in.
+  expect(second.filter(({ coming, sliding }) => coming > 0 && sliding > 0)).toEqual([])
+  const heights = second.map(({ ring }) => ring)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(3)
+  expect(await page.evaluate(() => window.room.engine.objects.oldLabels.order.length)).toBe(2)
+})
+
 test('a torn part never goes up again', async ({ page }) => {
   await open(page, 0)
   await removeShelf(page, 'Ideas', 'Other worlds')

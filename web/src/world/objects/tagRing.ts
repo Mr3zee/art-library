@@ -142,6 +142,9 @@ function hang(from: Vector3, to: Vector3, length: number): Vector3[] {
   return pointsFor(least)
 }
 
+/** The end of a twine that isn't tied yet hangs so far behind its bow. */
+const LOOSE_END_MM = 5
+
 /** The length of the twine from the wire to the hole of a case that hangs still. */
 export const twineLength = (on: number, to: LoopEnd) => Math.hypot(to.x - on, to.y - wireAt(on))
 
@@ -152,10 +155,11 @@ const wireAt = (on: number) => RING_MIDDLE - Math.sqrt(RING.radius ** 2 - on ** 
  * The twine of a case: both sides of the loop go around the wire of the ring, a hitch holds them at the edge of the case, and one turn goes through its hole.
  *
  * @param on the place on the wire, from the middle @param length see `twineLength` @param rect the strands in the picture
+ * @param off the bow is so far away from the wire, while the case comes to the ring or leaves it. Then the side behind the wire isn't tied yet, and only its end hangs over the bow
  */
-export function buildTwine(on: number, to: LoopEnd, length: number, rect: readonly [number, number, number, number]): BufferGeometry {
+export function buildTwine(on: number, to: LoopEnd, length: number, rect: readonly [number, number, number, number], off: { y: number; z: number } | null = null): BufferGeometry {
   const twine = new CordBuilder()
-  const wire = new Vector3(on, wireAt(on), 0)
+  const wire = new Vector3(on, wireAt(on) + (off?.y ?? 0), off?.z ?? 0)
   const way = new Vector3(wire.x - to.x, wire.y - to.y, 0).normalize()
   // The direction of the twine, as the case has it.
   const [sin, cos] = [Math.sin(to.turn), Math.cos(to.turn)]
@@ -169,8 +173,10 @@ export function buildTwine(on: number, to: LoopEnd, length: number, rect: readon
   // One side goes up in front, over the wire, and down behind.
   const up = hang(knot.clone().add(aside), wire.clone().add(new Vector3(0, 0, around)), free)
   const down = hang(knot.clone().sub(aside), wire.clone().sub(new Vector3(0, 0, around)), free).reverse()
-  const over = [0.25, 0.5, 0.75].map((share) => new Vector3(on, wire.y + Math.sin(Math.PI * share) * around, Math.cos(Math.PI * share) * around))
-  twine.add([...up, ...over, ...down, at(edge, back), at(0.6, back), at(0, to.z - CASE_DEPTH / 2), at(0.6, front), at(edge, front)], true)
+  const over = [0.25, 0.5, 0.75].map((share) => new Vector3(on, wire.y + Math.sin(Math.PI * share) * around, wire.z + Math.cos(Math.PI * share) * around))
+  const hole = [at(edge, back), at(0.6, back), at(0, to.z - CASE_DEPTH / 2), at(0.6, front), at(edge, front)]
+  if (off) twine.add([...hole, ...up, ...over, wire.clone().add(new Vector3(0, -LOOSE_END_MM, -around))], false)
+  else twine.add([...up, ...over, ...down, ...hole], true)
   // The hitch: one thick turn around both sides, and two short ends.
   const side = new Vector3(way.y, -way.x, 0)
   const turnAround = Array.from({ length: 6 }, (_, step) => {

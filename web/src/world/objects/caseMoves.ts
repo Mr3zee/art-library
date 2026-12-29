@@ -80,12 +80,15 @@ export function cardPose(rest: Pose, front: number, shown: number): Pose & { isO
 /** The part of the opened card that the front leaf doesn't cover, from its upper edge. @param open from 0 to 1 */
 export const uncovered = (open: number) => (1 - Math.cos(Math.PI * open)) / 2
 
+/** The steps of a label that leaves its case: it slides out of the open end, comes to the reader, and turns level. Each one has time enough for the eye. */
+const LABEL_COURSE = { slide: [0, 0.52], near: [0.52, 0.64], turn: [0.6, 1] } as const satisfies Record<string, Step>
+
 /** The label on its way out of the open end of an upright case. The words of a label are level while `turn` is 0. @param out from 0 in the case to 1 for `LOOSE` */
 export function labelPose(pose: Pose, out: number, length: number): Pose {
   const way = WINDOW.y + length / 2 - CASE_END + AIR
-  const inCase = alongCase(pose, WINDOW.y - way * smooth(0, 0.58, out), LABEL_Z)
+  const inCase = alongCase(pose, WINDOW.y - way * smooth(...LABEL_COURSE.slide, out), LABEL_Z)
   // Below the case it comes to the reader, and then it turns in front of the case.
-  return { ...mixPose({ ...inCase, turn: inCase.turn - Math.PI / 2 }, LOOSE, smooth(0.66, 1, out)), z: mix(inCase.z, LOOSE.z, smooth(0.58, 0.72, out)) }
+  return { ...mixPose({ ...inCase, turn: inCase.turn - Math.PI / 2 }, LOOSE, smooth(...LABEL_COURSE.turn, out)), z: mix(inCase.z, LOOSE.z, smooth(...LABEL_COURSE.near, out)) }
 }
 
 /** A label below its open case is so far above the floor. */
@@ -100,5 +103,18 @@ export function raiseOf(out: number, length: number, floor: number): number {
   const lowest = RING_LOW - FRONT.twine + CASE_END - AIR - length
   return Math.max(0, floor + FLOOR_AIR - lowest) * smooth(0, 0.4, out) * (1 - smooth(0.8, 1, out))
 }
+
+/**
+ * A new case comes down on its twine in front of the hook. The bow of the twine is above the wire then. It goes back over the wire, and the case sinks into its place
+ * by its weight. The ring takes the same way with its first case.
+ */
+const COMES = { over: 0.62, drops: 0.86, lift: 12 } as const
+
+/** @param value from 0 above the room to 1 at the place @returns what is left of the way: the share of the height, the share of the depth, and the millimeters of the lift */
+export const comingFrom = (value: number) => ({
+  above: 1 - smooth(0, COMES.over, value),
+  front: 1 - smooth(COMES.over, COMES.drops, value),
+  lift: COMES.lift * (1 - smooth(COMES.drops, 1, value)),
+})
 
 export const restOf = ({ x, y, z, turn }: CasePlace): Pose => ({ x, y, z, turn })

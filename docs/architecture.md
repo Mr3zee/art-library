@@ -2005,8 +2005,9 @@ Papers in front of the reader:
   words follow the papers. The names on the wall get more pixels before the camera starts, and give them back after it. A low window shows a part of the ring,
   and the camera goes to the label with the focus. A tear goes through a case and its label below the hole. The large part turns and falls
   (`tornTag.ts`), and the stub stays on its twine. The empty ring then leaves up with its stubs. An empty case waits on the ring for the next label. Without
-  one, the ring goes up and comes back with one more case. It comes back through the place where a label waits in front of the hook, so the label stays with the
-  reader until the ring comes down (`LabelRing.expect`). The books of the shelf start in this time, and the label then waits for them too. Only one label comes to the ring at a time.
+  one, a new case comes down from above the room, goes back over the wire, and hangs itself on the ring (`comingFrom` in `caseMoves.ts`). The other cases make space
+  only when the new one goes between them. The label starts when its case hangs (`LabelRing.expect`), so one thing moves at a time. The books of the shelf start in
+  this time, and the label then waits for them too. `Glide` (`springs.ts`) gives these ways a fixed time. Only one label comes to the ring at a time.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.

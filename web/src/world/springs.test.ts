@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Motor, SoftSpring, Spring } from './springs.ts'
+import { Glide, Motor, SoftSpring, Spring } from './springs.ts'
 
 // The tests run without a browser.
 Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false }) } })
@@ -169,4 +169,22 @@ void test('a slow frame ends with the step where a motion needs a picture, and t
   // The next frame has all its steps again.
   motor.tick(0.1)
   assert.ok(Math.abs(ways.follower - 1 / 24 - 0.1) < 1e-9, String(ways.follower))
+})
+
+void test('a glide is at its target after its time, in both directions, and it can turn around on its way', () => {
+  const framesTo = (glide: Glide, target: number) => {
+    glide.aim(target)
+    let frames = 0
+    while (glide.step(1 / 60)) frames++
+    assert.equal(glide.value, target)
+    return frames
+  }
+  const glide = new Glide(0, 1)
+  assert.ok(Math.abs(framesTo(glide, 1) - 60) <= 1)
+  assert.ok(Math.abs(framesTo(glide, 0) - 60) <= 1)
+  glide.aim(1)
+  for (let frame = 0; frame < 30; frame++) glide.step(1 / 60)
+  assert.ok(Math.abs(framesTo(glide, 0) - 30) <= 1)
+  glide.pace = 2
+  assert.ok(Math.abs(framesTo(glide, 1) - 30) <= 1)
 })

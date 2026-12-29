@@ -4,10 +4,10 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solidMarks.ts'
 import { HAND_Z, type Room } from '../room.ts'
-import { SoftSpring, Spring, type Motor } from '../springs.ts'
+import { Glide, SoftSpring, Spring, type Motor } from '../springs.ts'
 import { BESIDE_MM, stopBeside } from './besideWheel.ts'
 import { BODY_MIDDLE, buildBodyShade, buildCardShade, buildCase, buildCaseShade, buildCaseShadow, buildLeafShadow, CARD, CASE, CASE_DEPTH, CASE_END, tearAt, WINDOW, type Rect } from './caseForm.ts'
-import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
+import { cardPose, casePose, comingFrom, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { CRATE, crateFront } from './crateForm.ts'
 import { joinGeometries } from './joinGeometries.ts'
 import { labelPaper, labelSize, lowestInHand } from './labelForm.ts'
@@ -27,12 +27,17 @@ const FREE_Z = CRATE.back + CRATE.depth + 6
 const CLEAR_MM = 1
 const NEAR_MM = 1
 /**
- * The ring comes from above the room, between the back of the crate and the things on the wall. So the things in the crate can have any height. Then it goes
- * over the end of the hook, and drops into it.
+ * The ring and each new case come from above the room, between the back of the crate and the things on the wall. So the things in the crate can have any height.
+ * See `comingFrom`. In seconds, the time is the one of the complete way.
  */
-const COMES = { above: 40, over: 0.72, drops: 0.9, lift: 12, z: CRATE.back - 28 }
+const COMES = { above: 40, z: CRATE.back - 28, seconds: 1.2 }
+/** A label comes out of its case in this time, or goes in, in seconds. The hand waits for it, so it is faster for the hand by `HAND_PACE`. */
+const OUT_SECONDS = 1.15
+const HAND_PACE = 1.5
+/** The label in the hand is back when it is so near to its place in front of the case, in millimeters. Its way into the case takes the rest away. */
+const BACK_MM = 3
 /** The empty ring hangs still for this time before it leaves, in seconds. */
-const EMPTY_SECONDS = 0.35
+const EMPTY_SECONDS = 0.45
 /** A torn case is behind the crate at this height below the hook. */
 const GONE_MM = 300
 /**
@@ -88,18 +93,24 @@ interface RingCase {
   label: OldLabel | null
   /** A label is on its way to this case. */
   isExpected: boolean
+  /** The way of a new case from above the room to the ring, see `comingFrom`. */
+  comes: Glide
+  /** The other cases keep their places until this new case goes between them. */
+  isNew: boolean
   /** The label can start on its way to this case. */
   onReady: (() => void) | null
   onFree: (() => void) | null
   torn: TornPart | null
   /** Its place in the fan. */
   rest: Record<keyof Pose, Spring>
+  /** The place of its loop on the wire of the ring. */
+  on: Spring
   sway: Spring
   /** See `casePose`. */
   front: SoftSpring
   shown: SoftSpring
   /** See `labelPose`. */
-  out: SoftSpring
+  out: Glide
   mesh: Mesh
   strip: Mesh
   twine: Mesh
@@ -132,7 +143,7 @@ export class LabelRing implements Body {
   private readonly swinging = new Group()
   private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
   /** From 0 for a ring above the room to 1 for a ring on its hook. */
-  private readonly there = new Spring(0, 0.002, { ...tokens['motion.settle'], bounce: 0 })
+  private readonly there = new Glide(0, COMES.seconds)
   private readonly x = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly y = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly z = new Spring(0, 0.1, { ...tokens['motion.settle'], bounce: 0 })
@@ -163,8 +174,6 @@ export class LabelRing implements Body {
   private readonly cart: Room['cart']
   /** The time that the ring is without a label, in seconds. */
   private emptySeconds = 0
-  /** No case on the ring is free, so the ring goes up and comes back with one more case for the next label. */
-  private isChanging = false
   /** A label on its way to a shelf. The ring shows it until it is in front of the furniture, because the labels of the shelves have the light of the bookcase. */
   private leaving: (OldLabel & { place: Vector3 }) | null = null
   private readonly leavingPaper: Mesh
@@ -237,12 +246,13 @@ export class LabelRing implements Body {
     const soft = (value: number) => new SoftSpring(value, 0.003, tokens['motion.tuck'], tokens['motion.take'])
     const createMesh = () => new Mesh(nothingYet(), this.materials.oldLabel)
     return {
-      seed, isHung: false, isStub: false, label: null, isExpected: false, onReady: null, onFree: null, torn: null, printed: '', tied: '',
+      seed, isHung: false, isStub: false, label: null, isExpected: false, isNew: false, comes: new Glide(1, COMES.seconds), onReady: null, onFree: null, torn: null, printed: '', tied: '',
       rest: { x: new Spring(0, 0.05, tokens['motion.settle']), y: new Spring(0, 0.05, tokens['motion.settle']), z: new Spring(0, 0.05, still), turn: new Spring(0, 0.002, still) },
+      on: new Spring(0, 0.02, still),
       sway: new Spring(0, 0.002, tokens['motion.swing']),
       front: new SoftSpring(0, 0.004, still, tokens['motion.take'] / 2),
       shown: soft(0),
-      out: soft(0),
+      out: new Glide(0, OUT_SECONDS),
       mesh: this.createPaper(), strip: createMesh(), twine: createMesh(),
     }
   }
@@ -371,10 +381,11 @@ export class LabelRing implements Body {
   /** The case stays on the ring for the next label. */
   private empty(one: RingCase) {
     Object.assign(one, { label: null, onFree: null })
-    one.out.jump(0)
+    // The server gives a label that is on its way its own ID, and this label still has to go in.
+    if (!one.isExpected) one.out.jump(0)
   }
 
-  /** An empty case on the ring, or a new one. The upper end of a torn case stays above the room when the ring goes up. */
+  /** An empty case on the ring, or a new one. If all others are in use, a new case takes the place of the upper end of a torn one. */
   private get freeCase(): RingCase | null {
     const free = this.cases.filter(({ label, isExpected, torn }) => !label && !isExpected && !torn)
     return free.find(({ isStub }) => !isStub) ?? free[0] ?? null
@@ -388,8 +399,7 @@ export class LabelRing implements Body {
   /**
    * A label will come to the ring.
    *
-   * @param onReady the label can start. A ring without a free case goes up for a new one, and it comes back through the place in front of the hook. So the label
-   * starts when the ring comes down, and the ring is at the wall before the label is
+   * @param onReady the label can start: its case hangs on the ring. So only one thing moves at a time
    * @returns call it when the label is there
    */
   expect(onReady: () => void): () => void {
@@ -399,7 +409,7 @@ export class LabelRing implements Body {
       one.out.jump(1)
       this.hangUp(one)
     }
-    if (one && !one.isHung) one.onReady = onReady
+    if (one && !this.isOnRing(one)) one.onReady = onReady
     else onReady()
     this.build()
     return () => {
@@ -411,18 +421,42 @@ export class LabelRing implements Body {
     }
   }
 
-  /** A new case comes with the ring. If the ring is there already, it goes up first. */
+  /** A new case comes with the ring. If the ring is there already, the case comes down alone and hangs itself on it. The ring never leaves the wall for it. */
   private hangUp(one: RingCase) {
     if (one.isHung && !one.isStub) return
     const isRingThere = !this.isFirst && (this.there.value > 0 || this.there.target === 1)
-    if (isRingThere) {
-      this.isChanging = true
-      return
-    }
-    one.isHung = true
-    one.front.jump(one.isExpected ? 1 : 0)
+    // The upper end of a torn case goes up first, see `aimWay`.
+    if (one.isStub && isRingThere) return
+    Object.assign(one, { isHung: true, isStub: false, isNew: isRingThere })
+    one.comes.jump(isRingThere ? 0 : 1)
+    one.front.jump(one.isExpected || isRingThere ? 1 : 0)
     this.aimRest()
     settleRest(one)
+  }
+
+  private isOnRing({ isHung, isStub, comes }: RingCase): boolean {
+    return isHung && !isStub && comes.value === 1 && this.there.isAtRest && this.there.value === 1
+  }
+
+  /** No other case is in front of the other ones, or on its way there. A new case above the room is in nobody's way. */
+  private isFrontFree(one: RingCase): boolean {
+    return this.cases.every((other) => other === one || (other.comes.value === 0 && other.comes.target === 0) || (other.front.value < ALMOST && other.front.target === 0 && other.comes.isAtRest))
+  }
+
+  /** The way of a case between the ring and the place above the room. */
+  private aimWay(one: RingCase) {
+    const { comes, isStub, isHung, label, isExpected, torn } = one
+    if (!isHung || this.there.value < 1) return
+    if (isStub && (label !== null || isExpected) && torn === null) {
+      comes.aim(0)
+      if (comes.value > 0) return
+      Object.assign(one, { isStub: false, isNew: true })
+      one.sway.jump(0)
+      one.front.jump(1)
+      this.aimRest()
+      settleRest(one)
+    }
+    if (comes.value > 0 || this.isFrontFree(one)) comes.aim(1)
   }
 
   /** The label comes out of its case. @param onFree it is in front of the case now */
@@ -530,15 +564,19 @@ export class LabelRing implements Body {
   }
 
   private aimRest() {
-    const { places } = this.plan
-    this.hung.forEach((one, index) => {
-      const place = places[index]
-      if (place) for (const [name, value] of Object.entries(restOf(place))) one.rest[name as keyof Pose].aim(value as number)
-    })
+    const { hung } = this
+    const settled = hung.filter(({ isNew }) => !isNew)
+    const plans = { new: this.plan.places, settled: planCases(settled.length, this.free).places }
+    for (const [index, one] of hung.entries()) {
+      const place = one.isNew ? plans.new[index] : plans.settled[settled.indexOf(one)]
+      if (!place) continue
+      for (const [name, value] of Object.entries(restOf(place))) one.rest[name as keyof Pose].aim(value as number)
+      one.on.aim(place.on)
+    }
   }
 
   private build() {
-    this.there.aim(!this.isChanging && (this.labels.length > 0 || this.isBusy) ? 1 : this.there.target)
+    this.there.aim(this.labels.length > 0 || this.isBusy ? 1 : this.there.target)
     this.aimRest()
     // The ring that was there before the reader came doesn't come while the reader looks.
     if (this.isFirst && this.there.target === 1) {
@@ -553,34 +591,25 @@ export class LabelRing implements Body {
 
   /** The ring is above the room. It leaves its stubs and its empty cases there. */
   private renew() {
-    this.isChanging = false
-    // Only one label comes to the ring at a time. For the next one, the ring goes up again.
-    const [first, ...later] = this.cases.filter(({ onReady }) => onReady !== null)
     this.emptySeconds = 0
     for (const one of this.cases) {
-      one.isStub = false
-      one.isHung = !later.includes(one) && (one.label !== null || one.isExpected)
-      for (const [spring, value] of [[one.sway, 0], [one.shown, 0], [one.front, one.isExpected || one.out.value > 0 ? 1 : 0]] as const) spring.jump(value)
+      Object.assign(one, { isStub: false, isHung: false, isNew: false })
+      for (const [spring, value] of [[one.sway, 0], [one.shown, 0], [one.front, 0], [one.comes, 1]] as const) spring.jump(value)
     }
-    this.cases = [...this.cases].sort((a, b) => Number(b.isHung) - Number(a.isHung))
     this.printAll()
     this.build()
     this.cases.forEach(settleRest)
-    this.isChanging = later.length > 0
-    if (!first) return
-    const { onReady } = first
-    first.onReady = null
-    onReady?.()
   }
 
   /** Something moves one case alone. */
   private get mustPart(): boolean {
-    return this.hand !== null || [this.x, this.y, this.z].some((spring) => !spring.isAtRest) || this.cases.some((one) => one.torn !== null || one.onFree !== null || one.isExpected || one.out.value !== 0 || springsOf(one).some((spring) => !spring.isAtRest))
+    return this.hand !== null || [this.x, this.y, this.z].some((spring) => !spring.isAtRest) || this.cases.some((one) => one.torn !== null || one.onFree !== null || one.isExpected || one.comes.value !== 1 || one.out.value !== 0 || springsOf(one).some((spring) => !spring.isAtRest))
   }
 
   private poseOf(one: RingCase): Pose {
     const pose = casePose(this.restNow(one), one.front.value, one.shown.value)
-    return { ...pose, y: pose.y + raiseOf(one.out.value, labelPaper().width, this.floor) }
+    const { y, z } = this.offOf(one.comes.value, this.plan.bottom)
+    return { ...pose, y: pose.y + raiseOf(one.out.value, labelPaper().width, this.floor) + y, z: pose.z + z }
   }
 
   /** The place in its fan, with the swing of the case. */
@@ -591,30 +620,23 @@ export class LabelRing implements Body {
     return { x: rest.x.value * cos - long * sin, y: RING_LOW + rest.x.value * sin + long * cos, z: rest.z.value, turn: rest.turn.value + swing }
   }
 
-  /** The way from above the room to the ring. @param value from 0 to 1 */
-  private comingFrom(value: number) {
-    return {
-      // The lowest case is above the room at the start.
-      above: (this.top + COMES.above - this.plan.bottom) * (1 - MathUtils.smoothstep(value, 0, COMES.over)),
-      front: (COMES.z - this.hook.z) * (1 - MathUtils.smoothstep(value, COMES.over, COMES.drops)),
-    }
+  /** The way from above the room to the hook. @param value from 0 to 1 @param lowest the lower end of the thing at its place. It is above the room at the start */
+  private offOf(value: number, lowest: number): { y: number; z: number } {
+    const { above, front, lift } = comingFrom(value)
+    return { y: (this.top + COMES.above - lowest) * above + lift, z: (COMES.z - this.hook.z) * front }
   }
 
   private placeAll() {
     const { swinging, there, card } = this
     const isHanging = there.isAtRest && there.value === 1 && this.swing.isAtRest
-    swinging.visible = there.value > 0.004 || this.cases.some(({ label, out }) => label !== null && out.value === 1)
-    const { above, front } = this.comingFrom(there.value)
-    swinging.position.set(0, above + COMES.lift * (1 - MathUtils.smoothstep(there.value, COMES.drops, 1)), front)
+    swinging.visible = there.value > 0 || this.cases.some(({ label, out }) => label !== null && out.value === 1)
+    const { y, z } = this.offOf(there.value, this.plan.bottom)
+    swinging.position.set(0, y, z)
     // The ring turns around the wire of the hook.
     swinging.rotation.z = this.swing.value * 0.4
     const isApart = this.mustPart
-    const { places } = this.plan
     const owner = this.cases.find(({ shown, isStub }) => shown.value > 0 && !isStub) ?? null
-    this.hung.forEach((one, index) => {
-      const place = places[index]
-      if (place) this.placeCase(one, restOf(place), place.on)
-    })
+    for (const one of this.hung) this.placeCase(one)
     for (const one of this.cases) {
       if (one.isHung || !one.label) continue
       this.printCase(one)
@@ -638,27 +660,32 @@ export class LabelRing implements Body {
     this.onPose()
   }
 
-  private placeCase(one: RingCase, rest: Pose, on: number) {
-    const { mesh, twine, strip, out, torn } = one
+  private placeCase(one: RingCase) {
+    const { mesh, twine, strip, out, torn, comes, rest } = one
+    const on = one.on.value
     this.printCase(one)
     const pose = this.poseOf(one)
     mesh.position.set(pose.x, pose.y, pose.z)
     mesh.rotation.z = pose.turn
-    const tied = [on, pose.x, pose.y, pose.z, pose.turn * 20].map((value) => Math.round(value * 50)).join()
+    const long = twineLength(on, { x: rest.x.value, y: rest.y.value, z: 0, turn: 0 })
+    const tied = [on, pose.x, pose.y, pose.z, pose.turn * 20, long, comes.value].map((value) => Math.round(value * 50)).join()
     if (tied !== one.tied && this.spare) {
       one.tied = tied
-      replace(twine, buildTwine(on, pose, twineLength(on, rest), this.spare.patch('strands') ?? NOWHERE))
+      replace(twine, buildTwine(on, pose, long, this.spare.patch('strands') ?? NOWHERE, comes.value === 1 ? null : this.offOf(comes.value, this.plan.bottom)))
     }
     if (torn) this.placeTorn(one)
     if (!strip.visible) return
     this.placeStrip(one, labelPose(pose, out.value, labelPaper().width))
   }
 
-  private placeStrip({ strip, out }: RingCase, { x, y, z, turn }: Pose) {
+  private placeStrip(one: RingCase, { x, y, z, turn }: Pose) {
+    const { strip, out } = one
     // A label that came before its case waits at its place in the room.
     const { x: aside, y: high, z: near } = this.swinging.position
-    const isWaiting = out.value === 1
-    strip.position.set(x + (isWaiting ? this.x.value - aside : 0), y + (isWaiting ? this.y.value + this.over - high : 0), z + (isWaiting ? this.z.value - near : 0))
+    const waits = out.value === 1 ? 1 : 0
+    // The label from the hand goes in before it is exactly at its place, so nobody sees it wait.
+    const held = one === this.newest ? 1 : 0
+    strip.position.set(x - aside * waits + this.x.value * held, y - high * waits + (this.y.value + this.over) * held, z - near * waits + this.z.value * held)
     strip.rotation.z = turn
   }
 
@@ -674,7 +701,7 @@ export class LabelRing implements Body {
     if (torn) {
       const { group: { position: { x, y, z }, rotation }, body } = torn
       layShade(caseShade, { x, y, z, turn: rotation.z + (body.parent?.rotation.z ?? 0) }, CASE_DEPTH, close)
-    } else if (one) layShade(caseShade, this.poseOf(one), CASE_DEPTH, MathUtils.smoothstep(one.front.value, 0.3, 1))
+    } else if (one) layShade(caseShade, this.poseOf(one), CASE_DEPTH, MathUtils.smoothstep(one.front.value, 0.3, 1) * (1 - comingFrom(one.comes.value).lift / comingFrom(0).lift))
     cardShade.visible = card.visible
     if (!card.visible) return
     const place = matrixIn(swinging, card)
@@ -732,6 +759,11 @@ export class LabelRing implements Body {
   touchTag(id: string) {
     this.caseOf(id)?.sway.push(0.35)
     this.motor.start(this.step, true)
+  }
+
+  /** The newest label is in the hand, or not yet back in front of its case. */
+  private get isHeld(): boolean {
+    return this.hand !== null || Math.hypot(this.x.value, this.y.value, this.z.value) > BACK_MM
   }
 
   /** The newest label is in the hand, or on its way back to its case. */
@@ -837,7 +869,9 @@ export class LabelRing implements Body {
     let isMoving = this.stepHand(seconds)
     for (const one of this.cases) this.aim(one)
     for (const one of this.cases) {
+      const before = one.comes.value
       for (const spring of springsOf(one)) spring.step(seconds)
+      this.arrive(one, before)
       isMoving = this.stepTorn(one, seconds) || isMoving
       if (one.onFree && one.out.isAtRest && one.out.value === 1) {
         const { onFree } = one
@@ -848,16 +882,14 @@ export class LabelRing implements Body {
     // The end of one step starts the next one.
     for (const one of this.cases) this.aim(one)
     isMoving = this.cases.some((one) => springsOf(one).some((spring) => !spring.isAtRest)) || isMoving
-    const isEmptyNow = this.labels.length === 0 && !this.isBusy && this.there.target === 1 && !this.isChanging
+    const isEmptyNow = this.labels.length === 0 && !this.isBusy && this.there.target === 1 && this.leaving === null
     if (isEmptyNow) {
       this.emptySeconds += seconds
       isMoving = true
       if (this.emptySeconds > EMPTY_SECONDS && this.cases.every(({ front }) => front.value === 0)) this.there.aim(0)
     } else this.emptySeconds = 0
-    // A label on its way to a case, or in front of it, comes in first.
-    if (this.isChanging && !this.hung.some(({ isExpected, out }) => isExpected || out.value > 0)) this.there.aim(0)
     for (const spring of [this.swing, this.there]) isMoving = spring.step(seconds) || isMoving
-    if (this.there.target === 0 && this.there.isAtRest && this.there.value === 0 && (this.isChanging || this.hung.some(({ label, isExpected }) => !label && !isExpected))) this.renew()
+    if (this.there.target === 0 && this.there.isAtRest && this.there.value === 0 && this.hung.some(({ label, isExpected }) => !label && !isExpected)) this.renew()
     this.placeAll()
     this.onMove()
     return isMoving
@@ -925,23 +957,39 @@ export class LabelRing implements Body {
 
   /** Where the case and its things go next. Only one case is in front of the other ones, and only one thing moves in it at a time. */
   private aim(one: RingCase) {
-    const { front, shown, out, label, isExpected, onFree, torn, isHung, isStub } = one
-    const isReady = isHung && (!this.isChanging || out.value > 0) && this.there.isAtRest && this.there.value === 1
-    const isInHand = one === this.newest && this.isInWay
+    this.aimWay(one)
+    const { front, shown, out, label, isExpected, onFree, torn, isHung, isStub, comes } = one
+    const isReady = this.isOnRing(one)
+    const isInHand = one === this.newest && this.isHeld
     const mustLeave = label !== null && !isExpected && (isInHand || onFree !== null)
     const isChosen = label !== null && !isExpected && label.id === this.chosenId
     // The hand holds the case until the tear is through.
     const isHeld = torn !== null && torn.seconds < RIP_SECONDS
-    const isWanted = isHeld || shown.value > ALMOST || (!isStub && (isExpected || mustLeave || isChosen || out.value > 0))
-    const isFrontFree = this.cases.every((other) => other === one || (other.front.value < ALMOST && other.front.target === 0))
-    front.aim(isWanted && (front.value > 0 || (isReady && isFrontFree)) ? 1 : 0)
+    const isWanted = isHeld || (isHung && !isStub && comes.value < 1) || shown.value > ALMOST || (!isStub && (isExpected || mustLeave || isChosen || out.value > 0))
+    front.aim(isWanted && (front.value > 0 || (isReady && this.isFrontFree(one))) ? 1 : 0)
+    if (one.isNew && front.target === 0) {
+      // It goes between the other ones now, and they make space for it.
+      one.isNew = false
+      this.aimRest()
+    }
+    out.pace = isInHand ? HAND_PACE : 1
     const isInFront = front.target === 1 && front.value > 1 - ALMOST
     const isCardFree = this.cases.every((other) => other === one || (!other.torn?.card && (other.isStub || other.shown.value === 0)))
     if (!isHeld) shown.aim(isChosen && !mustLeave && out.value === 0 && isInFront && isCardFree ? 1 : 0)
     if (label === null || isExpected) return
     if (mustLeave) {
-      if (isInFront && shown.value === 0) out.aim(1)
+      // The card is in the case and only its last millimeter is on the way, so nobody waits for it.
+      if (isInFront && shown.value < ALMOST) out.aim(1)
     } else if (isReady && isInFront) out.aim(0)
+  }
+
+  /** A new case comes to the ring. The ring feels its weight, and then the label can start. */
+  private arrive(one: RingCase, before: number) {
+    if (before < 1 && one.comes.value === 1) this.swing.push(0.5)
+    if (!one.onReady || !this.isOnRing(one)) return
+    const { onReady } = one
+    one.onReady = null
+    onReady()
   }
 
   /** The part falls. @returns `true` while it does */
@@ -1024,10 +1072,10 @@ function layShade(shade: Mesh, { x, y, z, turn }: Pose, depth: number, share: nu
   shade.scale.set(1 - (2 * CLOSE_SHADE.hidden * small) / CASE.width, 1 - (2 * CLOSE_SHADE.hidden * small) / CASE.height, 1)
 }
 
-const springsOf = ({ rest, sway, front, shown, out }: RingCase): readonly Spring[] => [rest.x, rest.y, rest.z, rest.turn, sway, front, shown, out]
+const springsOf = ({ rest, on, sway, front, shown, out, comes }: RingCase): readonly Spring[] => [rest.x, rest.y, rest.z, rest.turn, on, sway, front, shown, out, comes]
 
-function settleRest({ rest }: RingCase) {
-  for (const spring of Object.values(rest)) spring.jump(spring.target)
+function settleRest({ rest, on }: RingCase) {
+  for (const spring of [...Object.values(rest), on]) spring.jump(spring.target)
 }
 
 /** A place on the middle line of a case, from its hole. */

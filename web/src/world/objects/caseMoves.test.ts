@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
 import { SoftSpring } from '../springs.ts'
 import { CARD, CASE, CASE_END } from './caseForm.ts'
-import { cardPose, casePose, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
+import { cardPose, casePose, comingFrom, labelPose, LOOSE, raiseOf, restOf, uncovered, type Pose } from './caseMoves.ts'
 import { planCases, RING_CASES, RING_LOW } from './ringPlan.ts'
 import { createRoom } from '../room.ts'
 import { layOutFilmRoom } from '../rooms/films/layout.ts'
@@ -143,5 +143,16 @@ void test('a label comes out of the open end of its case and ends level in front
     const { z, turn } = labelPose(pose, step / 100, LABEL_MM)
     // It turns only in front of the case.
     if (turn > -Math.PI / 2 + 1e-6) assert.ok(z > pose.z, String(step))
+  }
+})
+
+void test('a new case comes down in front of the hook, goes back over the wire, and only then sinks into its place', () => {
+  assert.deepEqual(comingFrom(0), { above: 1, front: 1, lift: 12 })
+  assert.deepEqual(comingFrom(1), { above: 0, front: 0, lift: 0 })
+  for (let step = 0; step <= 100; step++) {
+    const { above, front, lift } = comingFrom(step / 100)
+    if (front < 1) assert.equal(above, 0)
+    // The bow of the twine is above the wire until it is over it.
+    if (lift < 12) assert.equal(front, 0)
   }
 })

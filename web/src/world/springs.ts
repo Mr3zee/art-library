@@ -125,6 +125,31 @@ export class SoftSpring extends Spring {
   }
 }
 
+/**
+ * A value that goes to its target at one speed, and is there at a known time. The steps of a longer motion share this time, and each step has its own soft
+ * start and end. A spring would go through the steps in the middle too fast, and wait long at the end.
+ */
+export class Glide extends Spring {
+  private readonly seconds: number
+  /** A motion that a hand waits for is faster by this. */
+  pace = 1
+
+  /** @param seconds the time from 0 to 1 */
+  constructor(value: number, seconds: number) {
+    super(value, 0, { duration: seconds, bounce: 0 })
+    this.seconds = seconds
+  }
+
+  override step(seconds: number): boolean {
+    if (this.isAtRest) return false
+    const way = this.target - this.value
+    const most = (seconds * this.pace) / this.seconds
+    if (prefersReducedMotion() || Math.abs(way) <= most) this.jump(this.target)
+    else this.value += Math.sign(way) * most
+    return true
+  }
+}
+
 /** Moves an object for one frame. Returns `false` when the object is at rest. */
 export type Motion = (seconds: number) => boolean
 
