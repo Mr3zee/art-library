@@ -297,9 +297,6 @@ export const tokenSchema = {
   'motion.travel': spring,
   'motion.follow': spring,
   'motion.camera': spring,
-  /** The camera goes near to a thing on the wall, and back. Its target goes there in the time of `near-take`. */
-  'motion.near': spring,
-  'motion.near-take': number('ms', 200, 2000),
   /** The way from one room to the next one. */
   'motion.way': number('ms', 800, 4000),
   /** The heavy sliding door to the room of a friend, and the same way after a fast load. */
@@ -315,8 +312,6 @@ export const tokenSchema = {
   /** The time in which the target of a paper goes to its place, and the same for a paper that a hand draws out from behind other things. */
   'motion.paper-take': number('ms', 200, 1500),
   'motion.drawn-take': number('ms', 200, 2000),
-  /** A card goes up or down in the slot of the desk. A push of the reader must win against it. */
-  'motion.desk-card': spring,
   /** A hand takes a paper before it moves: the time until the full force. */
   'motion.take': number('ms', 80, 500),
   /** An old label goes into its case, and the card with the question comes out of it. */
