@@ -605,6 +605,11 @@ export class ItemField {
     return [...this.actors.values()].some(({ isBetweenCrated }) => isBetweenCrated)
   }
 
+  /** A book is on its way into the crate or out of it, so no paper can come from behind the books. A book that falls through the floor waits for the paper. */
+  get isCrateInUse(): boolean {
+    return [...this.actors.values()].some((actor) => !actor.isGoingDown && (actor.isBetweenCrated || actor.isLeavingCrate || (actor.isGiven && actor.mode !== 'crate')))
+  }
+
   /** The user opened a gap, and the books that can fall are at rest in it. */
   get isGapOpen(): boolean {
     const actors = [...this.actors.values()].filter((actor) => actor.mode === 'crate' && actor.isKept)

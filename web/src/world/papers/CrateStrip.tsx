@@ -31,6 +31,9 @@ interface CrateStripProps {
 /** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device or one that failed. */
 type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } | { kind: 'floor'; count: number; things: string } | { kind: 'news'; text: string }
 
+/** The book whose change failed goes back first, and then the strip comes. */
+const isClear = ({ field }: Engine) => !field.isCrateInUse
+
 const UNIT = tokens['size.slip-grain']
 
 /** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
@@ -59,7 +62,7 @@ export function CrateStrip({ engine, crate, rect, depth, booksTop, onClose, onSt
   // The strip goes back behind the book that it came from. That book can be gone already, and then the strip still goes to its place.
   const itemId = kept?.kind === 'book' ? kept.crated.book.itemId : null
   return (
-    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={depth} home={(room) => behindBooks(room, itemId, rect, depth, booksTop)} build={build} onStill={onStill}>
+    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={depth} home={(room) => behindBooks(room, itemId, rect, depth, booksTop)} canCome={isClear} build={build} onStill={onStill}>
       {kept && (
         <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
           <StripText note={kept} words={crate.words} />

@@ -311,10 +311,10 @@ test('a failed removal brings the book back, and the strip at the crate says it'
   expect(await rowOf(page, book.itemId)).toEqual(row)
   expect(await idsOf(page)).toEqual([])
   // The reader looks at the crate then, and not at the wall over the bookcase.
-  const [paper, crate] = [await strip(page).boundingBox(), await page.locator('[data-object="crate-ring"]').boundingBox()]
-  if (!paper || !crate) throw new Error('There is no strip or no crate.')
+  const [paper, crate] = [await strip(page).boundingBox(), await objectOf(page, 'crate')]
+  if (!paper) throw new Error('There is no strip.')
   expect(paper.y + paper.height).toBeLessThan(crate.y)
-  expect(Math.abs(paper.x + paper.width / 2 - crate.x - crate.width / 2)).toBeLessThan(paper.width)
+  expect(Math.abs(paper.x + paper.width / 2 - crate.x)).toBeLessThan(paper.width / 2)
   await expect(page.locator('[data-object="note"]')).toHaveCount(0)
 })
 

@@ -63,6 +63,8 @@ export interface PaperSpec {
     /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
     drift: () => { x: number; y: number }
   }
+  /** Nothing is in the way at the home of the paper. Until then, the paper waits there. */
+  canCome?: () => boolean
   /** How far the paper is on its way across the window and in the depth, for a home between the furniture. Without it, both go together. */
   route?: (value: number) => { across: number; deep: number }
   /** Something stands on it, so it doesn't lean back on its way. */
@@ -358,7 +360,7 @@ export class Paper {
   }
 
   private readonly step = (seconds: number): boolean => {
-    if (this.isWaiting || (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false)) {
+    if (this.isWaiting || (this.way.target === 1 && this.way.value === 0 && (this.spec.stands?.canRise() === false || this.spec.canCome?.() === false))) {
       this.place()
       return true
     }
