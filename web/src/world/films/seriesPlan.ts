@@ -1,6 +1,7 @@
 import type { Rect } from '../papers/rect.ts'
 import type { Disc } from './canPlan.ts'
 import { SLOT_MM } from './canForm.ts'
+import { seasonNumber } from './canShader.ts'
 import { CASE_WALL_MM, FRONT_WALL_MM } from './travelCaseForm.ts'
 
 /** The can of a season. Its place in the case is a little wider, see `SLOT_MM`. */
@@ -15,6 +16,22 @@ export const wholeWidth = (cans: number) => Math.round(Math.max(LEAST_WIDTH_MM, 
 
 /** The left side of a can in the case. The cans are in the middle of the case. */
 export const slotOf = (index: number, cans: number) => (wholeWidth(cans) - SLOT_MM * cans) / 2 + index * SLOT_MM + (SLOT_MM - SEASON_CAN.thickness) / 2
+
+/** Up to so many cans show one poster. More of them show it again, in groups of this usual size. */
+const ONE_POSTER = 7
+const POSTER_GROUP = 6
+
+/**
+ * The second number of the look of a can: which part of the poster its rim has, see `canShader.ts`. A season has no poster of its own, so the cans show the
+ * one of the series. In a long case, it stands there more than once. The groups are equally wide, or one can wider at the left, and none has fewer
+ * than four cans: a narrower one would show only a cut piece of the poster.
+ */
+export function posterOnRim(index: number, count: number): number {
+  const groups = count <= ONE_POSTER ? 1 : Math.ceil(count / POSTER_GROUP)
+  const [least, wider] = [Math.floor(count / groups), count % groups]
+  const inWider = wider * (least + 1)
+  return index < inWider ? seasonNumber(index % (least + 1), least + 1) : seasonNumber((index - inWider) % least, least)
+}
 
 /** A longer series has more cases (P-176). */
 export const CANS_OF_CASE = 20
