@@ -1,4 +1,5 @@
 import { formats, t, type MessageName } from '../../../texts/texts.ts'
+import { letterButton } from '../../friends/letterButton.ts'
 import { lettersOn } from '../../friends/rackPlan.ts'
 import { defineObject, type Public } from '../../objects/RoomObject.ts'
 import { FriendsSet } from './FriendsSet.ts'
@@ -48,7 +49,7 @@ export const friendsSet = defineObject({
     // The door hides the reel now, and a reel that turns draws frames.
     if (visit.isInside) body.turnReel(false)
   },
-  describe: (body, { friends, letters }) => [
+  describe: (body, { friends, letters, hasScene }) => [
     {
       role: 'button',
       name: 'friends',
@@ -57,5 +58,7 @@ export const friendsSet = defineObject({
       hotspot: () => body?.hotspot ?? null,
       use: friends.open,
     },
+    // The near view has the letters in its row. The lists have no near view.
+    ...(hasScene ? [] : letterButton(letters, () => null)),
   ],
 })

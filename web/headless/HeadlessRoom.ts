@@ -171,7 +171,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     if (isOut || isElsewhere) return
     const view = model.getSnapshot()
     state = {
-      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
+      engine, hasScene: true, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
       catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
       desk: {

@@ -144,7 +144,7 @@ export class FoldedSheet {
   }
 
   private readonly step = (seconds: number): boolean => {
-    const share = seconds / (prefersReducedMotion() ? UNFOLD_SECONDS.calm : UNFOLD_SECONDS.full)
+    const share = prefersReducedMotion() ? 1 : seconds / UNFOLD_SECONDS
     this.open = this.isWanted ? Math.min(1, this.open + share) : Math.max(0, this.open - share)
     this.pose()
     this.placeWords()

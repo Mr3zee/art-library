@@ -309,7 +309,9 @@ for (const [name, viewport] of Object.entries({ 'a wide window': { width: 1280, 
       const expectFolds = (frames: { away: number; turn: number }[]) => {
         const folded = Math.PI - 1e-6
         expect(frames.filter(({ away, turn }) => away > 8 && turn < folded), 'The sheet is folded while it is on its way.').toEqual([])
-        expect(frames.filter(({ turn }) => turn > 0.1 && turn < 3).length, 'The sheet unfolds or folds in several pictures.').toBeGreaterThan(2)
+        const between = frames.filter(({ turn }) => turn > 0.1 && turn < 3).length
+        if (isCalm) expect(between, 'With calm motion, the sheet is flat or folded at once.').toBe(0)
+        else expect(between, 'The sheet unfolds or folds in several pictures.').toBeGreaterThan(2)
       }
       await take(page, 'Letter: A new lock')
       const out = await seenSheet(page)

@@ -55,20 +55,22 @@ test('the television in the film room knows which letters another device opened'
   await enter(page)
   const television = object(page, 'friends')
   await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
-  // The lists show no letter in the film room (D-CIBRANCHES-1), so only the name of the television tells about them there.
-  if (!isPlain) {
+  // The lists have a button for the letters, and the near view of the television has them in its row.
+  const row = page.locator('.friends-set[data-open="true"] [data-card][aria-label^="Letter: "]')
+  const openFirst = async (name: string) => {
+    if (isPlain) return expectInFront(page, name)
     await press(television)
-    const row = page.locator('.friends-set[data-open="true"] [data-card][aria-label^="Letter: "]')
-    await expect(row.first()).toHaveAccessibleName(/Robin the first/)
+    await expect(row.first()).toHaveAccessibleName(new RegExp(name))
     await press(row.first())
-    await expect.poll(() => openedLetters(device)).toHaveLength(1)
-
-    await page.reload()
-    await expectOpen(page)
-    await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
-    await press(television)
-    await expect(row.first()).toHaveAccessibleName(/Robin the second/)
   }
+  await openFirst('Robin the first')
+  await expect.poll(() => openedLetters(device)).toHaveLength(1)
+
+  await page.reload()
+  await expectOpen(page)
+  await expect(television).toHaveAccessibleName('Television: your friends. A letter waits.')
+  await openFirst('Robin the second')
+  await expect.poll(() => openedLetters(device)).toHaveLength(2)
 
   const { letters } = await device.send<{ letters: { id: string }[] }>('GET', 'friends')
   await device.send('POST', 'auth/opened-letters', { opened: letters.map(({ id }) => id) })

@@ -467,7 +467,7 @@ export default function World() {
     },
   }
   const state: RoomState = {
-    engine, view, model, reload: () => { roomModel.reload() }, settings, settingsModel, shelves, labelActions: catalogLabelActions,
+    engine, hasScene, view, model, reload: () => { roomModel.reload() }, settings, settingsModel, shelves, labelActions: catalogLabelActions,
     oldLabels: {
       ...oldLabels,
       open: () => {

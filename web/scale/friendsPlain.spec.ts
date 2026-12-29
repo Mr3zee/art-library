@@ -8,6 +8,8 @@ const rack = (page: Page) => page.locator('[data-object="friends"]')
 const book = (page: Page) => page.locator('.address-book')
 const cardOn = (page: Page, address: string) => book(page).locator('.book-card[data-card]:not([data-empty])').filter({ hasText: address })
 const inHand = (page: Page) => page.locator('.friend-card:not([inert])')
+const letter = (page: Page) => page.locator('.letter-text:not([inert])')
+const answer = (page: Page, name: string) => letter(page).getByRole('button', { name, exact: true })
 const word = (page: Page, name: string) => inHand(page).getByRole('button', { name, exact: true })
 
 async function openBook(page: Page, room: string, query = 'friends=1&hidden=2') {
@@ -21,6 +23,34 @@ async function take(page: Page, address: string) {
   await page.keyboard.press(address.charAt(0))
   await cardOn(page, address).click()
   await expect(inHand(page)).toBeVisible()
+}
+
+/** Opens the letters one after the other, and puts each back, until one is about this. */
+async function openLetterOf(page: Page, text: string) {
+  const button = page.locator('[data-object="letters"]')
+  await expect(button).toHaveAccessibleName('Letters: a letter waits')
+  for (let count = 0; count < 15; count++) {
+    await button.click()
+    await expect(letter(page)).toHaveCount(1)
+    if ((await letter(page).innerText()).includes(text)) return
+    await answer(page, 'Put it back').click()
+    await expect(page.locator('.letter')).toHaveCount(0)
+    await expect(button).toBeFocused()
+  }
+  throw new Error(`No letter is about ${text}.`)
+}
+
+/** Opens each letter once. @returns the first lines */
+async function titlesOf(page: Page): Promise<string[]> {
+  const titles: string[] = []
+  for (;;) {
+    await page.locator('[data-object="letters"]').click()
+    const title = await letter(page).locator('.friend-name').innerText()
+    await answer(page, 'Put it back').click()
+    await expect(page.locator('.letter')).toHaveCount(0)
+    if (titles.includes(title)) return titles
+    titles.push(title)
+  }
 }
 
 for (const room of ROOMS) {
@@ -112,6 +142,39 @@ for (const room of ROOMS) {
       const label = (await show.first().getAttribute('aria-label')) ?? ''
       await show.first().click()
       await expect(book(page).getByRole('button', { name: label })).toHaveCount(0)
+    })
+
+    test('the reader accepts a request, and the friend is in the book', async ({ page }) => {
+      await openWithoutScene(page, `/?room=${room}&friends=1`)
+      await openLetterOf(page, 'Oskar Lind asks')
+      await answer(page, 'Accept').click()
+      await expect(page.locator('.letter')).toHaveCount(0)
+      await expect(cardOn(page, 'Oskar Lind')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(book(page)).toHaveCount(0)
+      expect(await titlesOf(page)).not.toContain('Oskar Lind asks to be your friend')
+    })
+
+    test('two presses decline a request, and one press doesn\'t', async ({ page }) => {
+      await openWithoutScene(page, `/?room=${room}&friends=1`)
+      await openLetterOf(page, 'Oskar Lind asks')
+      await answer(page, 'Decline').click()
+      await expect(letter(page).getByRole('alert')).toContainText('Oskar Lind')
+      await answer(page, 'Tear the letter').click()
+      await expect(page.locator('.letter')).toHaveCount(0)
+      const titles = await titlesOf(page)
+      expect(titles).not.toContain('Oskar Lind asks to be your friend')
+      expect(titles).toContain('Finn asks to be your friend')
+    })
+
+    test('a letter that is put away is gone, and the others wait', async ({ page }) => {
+      await openWithoutScene(page, `/?room=${room}&friends=1`)
+      await openLetterOf(page, 'You can have friends now')
+      await answer(page, 'Put away').click()
+      await expect(page.locator('.letter')).toHaveCount(0)
+      const titles = await titlesOf(page)
+      expect(titles).not.toContain('You can have friends now')
+      expect(titles).toContain('A new password')
     })
 
     test('a visit starts from a friend, and the reader comes home', async ({ page }) => {

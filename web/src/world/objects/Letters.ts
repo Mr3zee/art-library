@@ -2,7 +2,6 @@ import { Box3, Group, Mesh, PlaneGeometry, Vector3, type BufferAttribute, type B
 import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
-import { t } from '../../texts/texts.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { AJAR, bodyOf, faceReader, flapOf, openingOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
 import { planRack } from './FriendsRack.ts'
@@ -10,6 +9,7 @@ import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
 import { at } from './parts.ts'
 import { ENVELOPE } from './plans.ts'
+import { letterButton } from '../friends/letterButton.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { GRAIN_TILE, SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 
@@ -408,17 +408,5 @@ export const letters = defineObject({
   update: (body, { letters }) => {
     body.setLetters(letters.waiting)
   },
-  describe: (body, { letters }) =>
-    letters.waiting.length === 0
-      ? []
-      : [
-          {
-            role: 'button',
-            name: 'letters',
-            label: t('friends.letters.spoken'),
-            isExpanded: letters.isOpen,
-            hotspot: () => body?.hotspot ?? null,
-            use: letters.open,
-          },
-        ],
+  describe: (body, { letters }) => letterButton(letters, () => body?.hotspot ?? null),
 })

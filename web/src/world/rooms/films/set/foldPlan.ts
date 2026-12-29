@@ -13,8 +13,7 @@ export const LEAVES = [0.36, 0.33, 0.31] as const
 export const LEAF_STEP = 1.3
 /** The sheet unfolds when its folded leaves are clear of the case. The last hair of its way takes the longest time. */
 export const CLEAR = 0.99
-/** With calm motion, the sheet unfolds too, only faster. */
-export const UNFOLD_SECONDS = { full: 0.6, calm: 0.2 } as const
+export const UNFOLD_SECONDS = 0.6
 
 /** Where a leaf is: along the way out of the case, toward the reader, and its turn in radians. */
 export interface LeafPose {

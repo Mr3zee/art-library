@@ -1996,7 +1996,8 @@ Friends in a room:
 
 - The logic of the friends doesn't know how a room shows them. `RoomDescription.friends` (`FriendsDescription.ts`) has the form: its 3D objects, the papers in front of
   the reader, and their late script. The book room has the address book with the letters (`friends/book.ts`), and the film room has the television set
-  (`rooms/films/friends.ts`). Without WebGL, both rooms show the plain pages of the book (`plainFriends`).
+  (`rooms/films/friends.ts`). Without WebGL, both rooms show the plain pages of the book (`plainFriends`) and a
+  button for the letters (`letterButton`).
 - `FriendsForm` is everything that the engine knows about a form: how near it is, if it is at home, and what covers its words. `bookForm.ts` is the one of the
   address book. No other code of the engine names the book, the rack, or the letters.
 - `useFriends` has the view models and the way of the object: `none`, `open`, and `leaving`. The steps are pure functions in `flow.ts`. The visit of a card waits

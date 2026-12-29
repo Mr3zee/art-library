@@ -952,7 +952,7 @@
   "friends.calling.tear.text": "On the calling card after the first press on \"Tear it up\".",
   "friends.calling.tear": "The second press after \"Tear it up\". It is final.",
   "friends.note.leave": "A word beside a pencil note about a problem in the address book.",
-  "friends.letters.spoken": "The rack beside the address book, for a screen reader, while one or more letters wait. It has no number on purpose.",
+  "friends.letters.spoken": "The rack beside the address book, for a screen reader, while one or more letters wait. Without the 3D scene, the lists of the film room have this button too. It has no number on purpose.",
   "friends.letters.came.spoken": "A screen reader says it when a new letter came. It has no number on purpose.",
   "friends.letter.spoken": "An open letter, for a screen reader. {name} is the name of the sender.",
   "friends.letter.plain.spoken": "An open letter without a sender, for a screen reader.",

@@ -94,6 +94,8 @@ export interface WayControls {
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
   engine: Engine | null
+  /** `false` when the lists stand in place of the room. */
+  hasScene: boolean
   view: BookcaseView
   model: ReturnType<typeof createBookcaseViewModel>
   /** Asks for the newest version of the library in the room. */
