@@ -57,6 +57,7 @@ class ExportCompletenessTest {
         "library.account.id" to "it has a meaning only on this instance",
         "library.account.password_hash" to "a secret",
         "library.account.role" to "the administrator of this instance isn't one of another instance",
+        "library.account.accounts_seen_at" to "the time of the administrator's last look into the ledger of this instance. It isn't their content",
         "library.account.created_at" to "a fact of the instance. The reader didn't enter it",
         "library.account.sharing_reviewed" to "on another instance the reader looks at the switches again",
         "library.account.friends_letter" to "a hint of the app",
