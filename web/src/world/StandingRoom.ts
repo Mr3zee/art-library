@@ -40,6 +40,29 @@ interface Parts {
   createTravel: (area: Area, way: WheelWay | null) => Travel
   /** The room that leaves. The light goes on as it was there. */
   before: StandingRoom | null
+  /** The rooms beside this one, as far as the engine knows them. */
+  ways: Ways
+}
+
+/** What the parts of the work before the constructor made. */
+interface Made {
+  description: RoomDescription
+  shape: Shape
+  room: Room
+  materials: Materials
+  items: ItemsOnBoards
+  way: WheelWay
+  travels: Record<Area, Travel>
+  parts: BodyParts
+  own: readonly (readonly [name: string, body: Body])[]
+  desk: DeskObject
+  cabinet: readonly Piece[]
+  sets: readonly MaterialSet[]
+}
+
+interface MaterialSet {
+  finish?: () => void
+  dispose: () => void
 }
 
 /**
@@ -84,38 +107,78 @@ export class StandingRoom {
   private readonly parts: BodyParts
   /** The objects whose scripts came after the room. */
   readonly late = new Map<LateRole, RoomObject>()
-  private readonly sets: { finish?: () => void; dispose: () => void }[]
+  private readonly sets: readonly MaterialSet[]
+  /** The density of the texts that an object got before the reader came into the room. */
+  private readonly printed = new Map<Body, number>()
   private boards: { mesh: Mesh; rows: number } | null = null
   private visible: VisibleRows | null = null
 
-  constructor(description: RoomDescription, shape: Shape, { renderer, shared, motor, rig, compiler, desk, createTravel, before }: Parts) {
+  /**
+   * Builds a room and stops after each part of the work, so the page can answer an input between them. `return` of the generator releases what is there.
+   *
+   * @returns the work in parts, with the room at its end
+   */
+  static *inParts(description: RoomDescription, shape: Shape, { renderer, shared, motor, rig, compiler, desk, createTravel, before, ways }: Parts): Generator<undefined, StandingRoom> {
+    const made: { dispose: () => void }[] = []
+    let standing: StandingRoom | null = null
+    let isComplete = false
+    try {
+      const room = description.layout(shape, tokens)
+      const furniture = createFurnitureMaterials(renderer, tokens, description.look, shared, compiler)
+      made.push(furniture)
+      yield
+      const itemMaterials = description.items.createMaterials(shared, tokens)
+      made.push(itemMaterials)
+      const materials: Materials = { ...shared, ...furniture.materials, ...itemMaterials.materials }
+      yield
+      const items = description.items.create({ renderer, materials, motor, rig, room })
+      made.push(items.covers, items.atlas, items.field, items.pulled)
+      yield
+      const way = new WheelWay(room.wheel)
+      const travels = { bookcase: createTravel('bookcase', null), cart: createTravel('cart', way) }
+      made.push(...Object.values(travels))
+      const parts: BodyParts = { materials, room, crateWords: description.crateWords, look: description.look, sizeOf: description.items.sizeOf, cart: planCart(1, room), motor, travels, lampBefore: before?.objects.lamp ?? null }
+      const own: [string, Body][] = []
+      for (const [name, object] of Object.entries<RoomObject>(roomObjectsOf(description))) {
+        const body = object.create(parts)
+        made.push(body)
+        own.push([name, body])
+        yield
+      }
+      const cabinet = description.furniture.cabinet(room, materials, tokens)
+      yield
+      standing = new StandingRoom({ description, shape, room, materials, items, way, travels, parts, own, desk, cabinet, sets: [furniture, itemMaterials] })
+      yield* standing.furnish(ways)
+      isComplete = true
+      return standing
+    } finally {
+      if (!isComplete) for (const each of standing ? [standing] : made.reverse()) each.dispose()
+    }
+  }
+
+  private constructor({ description, shape, room, materials, items, way, travels, parts, own, desk, cabinet, sets }: Made) {
     this.description = description
     this.shape = shape
-    const room = description.layout(shape, tokens)
     this.room = room
-    const furniture = createFurnitureMaterials(renderer, tokens, description.look, shared, compiler)
-    const items = description.items.createMaterials(shared, tokens)
-    this.sets = [furniture, items]
-    const materials: Materials = { ...shared, ...furniture.materials, ...items.materials }
+    this.sets = sets
     this.materials = materials
-    this.items = description.items.create({ renderer, materials, motor, rig, room })
-    this.cart = planCart(1, room)
-    this.way = new WheelWay(room.wheel)
-    this.travels = { bookcase: createTravel('bookcase', null), cart: createTravel('cart', this.way) }
-    const parts: BodyParts = { materials, room, crateWords: description.crateWords, look: description.look, sizeOf: description.items.sizeOf, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
+    this.items = items
+    this.cart = parts.cart
+    this.way = way
+    this.travels = travels
     this.parts = parts
-    const own = Object.entries(roomObjectsOf(description)).map(([name, object]) => [name, object.create(parts)] as const)
     this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
     this.friends = description.friends.formOf(this.objects)
-    for (const [name, body] of own as unknown as [string, Body][]) {
+    // The object for friends can carry the words of the bell, so both need each other before their first print.
+    this.objects.deskBell.neighbor = this.friends.neighbor
+    this.objects.deskBell.host = this.friends.host
+    for (const [name, body] of own) {
       body.group.name = name
       ;(body.isOnBoards ? this.shelves : this.group).add(body.group)
     }
     materials.shelves.uRow.value = [room.row, room.plank]
     materials.shelves.uRange.value = [room.opening.bottom, room.opening.top]
-    this.cabinet = description.furniture.cabinet(room, materials, tokens)
-    this.buildFurniture()
-    this.group.add(this.shelves, this.items.field.group, this.items.pulled.group)
+    this.cabinet = cabinet
   }
 
   /** The objects without the desk. */
@@ -181,11 +244,21 @@ export class StandingRoom {
     return meshes
   }
 
-  private buildFurniture() {
+  private *furnish(ways: Ways): Generator<undefined, void> {
     const { room, description: { furniture } } = this
-    for (const meshes of this.surround(room, NO_WAYS, this.group)) this.surroundings.push(...meshes)
-    this.drawShades()
+    if (hasSameWays(ways, NO_WAYS)) {
+      for (const meshes of this.surround(room, NO_WAYS, this.group)) {
+        this.surroundings.push(...meshes)
+        yield
+      }
+      this.drawShades()
+    }
     this.addSpares(furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
+    this.group.add(this.shelves, this.items.field.group, this.items.pulled.group)
+    yield
+    if (hasSameWays(ways, NO_WAYS)) return
+    for (const work = this.prepareWays(ways); !work.next().done; ) yield
+    this.setWays(ways)
   }
 
   /**
@@ -271,6 +344,8 @@ export class StandingRoom {
     this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
     this.showNext()
     objects.waySign.setWays(room, ways, viewTop)
+    // Its signs are new.
+    this.printed.delete(objects.waySign)
     objects.lamp.reachTo(room)
     return true
   }
@@ -358,6 +433,26 @@ export class StandingRoom {
       else this.group.add(group)
     }
     this.drawShades()
+  }
+
+  /**
+   * Draws the texts of the objects while nobody sees the room. It stops after each object. An object whose script comes later prints when the room has its reader.
+   *
+   * @param density pixels for one millimeter
+   */
+  *printAhead(density: number): Generator<undefined, void> {
+    for (const name of Object.keys(roomObjectsOf(this.description)) as Role[]) {
+      const body: Body | undefined = this.objects[name]
+      if (!body?.print || this.isPrinted(body, density)) continue
+      body.print(density)
+      this.printed.set(body, density)
+      yield
+    }
+  }
+
+  /** The object got its texts from `printAhead`, and they are still right for this density. */
+  isPrinted(body: Body, density: number): boolean {
+    return this.printed.get(body) === density
   }
 
   /** Draws the pictures of the materials. The shaders must be ready. */

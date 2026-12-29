@@ -1540,7 +1540,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `World.tsx` and its hooks | Give the state of the view models to the engine, and the inputs of the user to the view models |
 | `Engine.ts` | Owns the 3D scene and what goes from room to room: the camera, the papers, the desk, and the shared materials. It finds the item under the pointer. |
 | `rooms/` | The type of a room (`RoomDescription.ts`), the list of the rooms (`rooms.ts`), and one folder for each room |
-| `StandingRoom.ts` | One room, built from its description. It releases everything that only this room has. |
+| `StandingRoom.ts` | One room, built from its description. `inParts` builds it in parts, and the first room does all parts at once. It releases everything that only this room has. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of a room. `roles.ts` says what each object can do, whatever it looks like. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
 | `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip about a problem, the cards of the front desk, and the printed card in the desk drawer |
@@ -1664,6 +1664,10 @@ The app calls it when the account doesn't have the room in the view: behind the 
 1. `prepareRoom` builds the next room and compiles its shaders. It starts when the hand or the focus is on a sign, or with the press. The arrow of the sign
    has a lamp, and it is on when the room is ready.
    On a laptop or a desktop (`canPrepareAhead`), it also starts without an input, 3 seconds after the room came to rest, and its parts wait while the reader does something (`RestGate`).
+   The script does the work in parts too, so an input never waits for the whole room (`Engine.raise`). The materials, the open item, each object, the cabinet, and
+   each part of the walls have a task for themselves. Then `StandingRoom.printAhead` draws the texts of the objects, one object in a task. `replaceRoom` draws only
+   the texts that are old by then, for example after a change of the pixel density, and the ones of the trolley, whose script comes later. A new object of a room is
+   a part without more code. Keep its `create` short: it is one task.
 2. The motions of the current room come to rest. Then the next room takes the place of the current one (`replaceRoom`), and React gives it the
    view models of its wing in the same frame.
 3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.

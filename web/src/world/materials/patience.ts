@@ -8,7 +8,7 @@ const PAUSE = 6
 const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE))
 
 /** Lets the page answer an input. A timer would wait for 4 ms each time. */
-const nextTask = () => new Promise<void>((resolve) => {
+export const nextTask = () => new Promise<void>((resolve) => {
   const { port1, port2 } = new MessageChannel()
   port1.onmessage = () => {
     port1.close()

@@ -19,7 +19,7 @@ import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { isMovingWithKeyboard } from './keyboard.ts'
 import { createSharedMaterials, type Materials } from './materials/materials.ts'
-import { graphicsDone, PatientCompiler } from './materials/patience.ts'
+import { graphicsDone, nextTask, PatientCompiler } from './materials/patience.ts'
 import { RestGate } from './roomAhead.ts'
 import { NO_END } from './materials/solidMaterial.ts'
 import { DeskObject } from './objects/DeskObject.ts'
@@ -49,7 +49,7 @@ import type { Room, Shape } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
 import { StandingRoom } from './StandingRoom.ts'
-import { hasSameWays, SIDES, stepTo, waysOf, type Side, type Ways } from './ways.ts'
+import { hasSameWays, NO_WAYS, SIDES, stepTo, waysOf, type Side, type Ways } from './ways.ts'
 import { Travel } from './Travel.ts'
 import { VEIL_Z } from './depths.ts'
 
@@ -133,6 +133,25 @@ interface Change {
   expected: BookView | null
   /** The books in the crate, from the oldest to the newest one. */
   crate: readonly PlacedInCrate[]
+}
+
+/** The room that the reader enters next, or the parts of it that are there. */
+interface Ahead {
+  id: string
+  description: RoomDescription
+  /** `null` until all parts of it are built. */
+  room: StandingRoom | null
+  isReady: boolean
+  whenReady: Promise<StandingRoom | null>
+  gate: RestGate
+}
+
+/** Does all parts of a work at once. */
+function complete<Result>(work: Generator<undefined, Result>): Result {
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
+  }
 }
 
 const hasSameBooks = (before: readonly PlacedInCrate[], after: readonly PlacedInCrate[]) => before.length === after.length && before.every(({ book }, index) => book.itemId === after[index]?.book.itemId)
@@ -295,8 +314,8 @@ export class Engine {
   private readonly sentForms: SentForms = new WeakMap()
   /** The IDs of the rooms of the reader, from the left to the right. */
   private row: readonly string[] = []
-  /** The room that the reader enters next. It is complete, and it isn't in the scene. */
-  private ahead: { id: string; room: StandingRoom; isReady: boolean; whenReady: Promise<StandingRoom | null>; gate: RestGate } | null = null
+  /** The room that the reader enters next. It isn't in the scene. */
+  private ahead: Ahead | null = null
   private onAhead: () => void = () => undefined
   /** When the reader came to this room. */
   private arrivedAt = -Infinity
@@ -349,7 +368,8 @@ export class Engine {
     this.desk.onWalk = (x) => {
       this.rig.stepAside(x * ASIDE_SHARE)
     }
-    this.standing = this.build(description, shape, compiler, null)
+    // The reader waits for the first room, and nothing else needs the page. So all parts of it are one task.
+    this.standing = complete(this.build(description, shape, compiler, null, NO_WAYS))
     this.focusLine = new Mesh(new PlaneGeometry(1, 1), shared.focus)
     this.focusLine.renderOrder = 5
     this.veil = new Mesh(createVeil(this.room), shared.veil)
@@ -417,9 +437,10 @@ export class Engine {
     return this.prints + this.standing.builds
   }
 
-  private build(description: RoomDescription, shape: Shape, compiler: PatientCompiler, before: StandingRoom | null): StandingRoom {
+  /** @returns the work in parts, with the room at its end */
+  private build(description: RoomDescription, shape: Shape, compiler: PatientCompiler, before: StandingRoom | null, ways: Ways): Generator<undefined, StandingRoom> {
     const { renderer, shared, motor, rig, desk } = this
-    return new StandingRoom(description, shape, { renderer, shared, motor, rig, compiler, desk, before, createTravel: (area, way) => this.createTravel(area, description, way) })
+    return StandingRoom.inParts(description, shape, { renderer, shared, motor, rig, compiler, desk, before, ways, createTravel: (area, way) => this.createTravel(area, description, way) })
   }
 
   /** What the reader moves the boards with. */
@@ -527,8 +548,6 @@ export class Engine {
       // After a sign-out, the letters go also while the reader is at the desk.
       isCalm: () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest)),
     })
-    this.objects.deskBell.neighbor = this.friends.neighbor
-    this.objects.deskBell.host = this.friends.host
     for (const body of this.standing.bodies) body.onMove = this.changeShadows
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
@@ -1276,6 +1295,20 @@ export class Engine {
     this.printNear(times)
   }
 
+  /** Draws the texts of the new room that `printAhead` didn't draw, or that are old already. The desk goes from room to room and keeps its own. */
+  private printRest(old: StandingRoom) {
+    const { standing, oldPrints, nearTimes: times } = this
+    for (const body of old.bodies) oldPrints.delete(body)
+    this.nearTimes = 1
+    for (const body of standing.bodies) {
+      const isOld = oldPrints.delete(body)
+      if (!isOld && standing.isPrinted(body, this.density)) continue
+      body.print?.(this.density)
+      this.prints++
+    }
+    this.printNear(times)
+  }
+
   /**
    * The next room has another trolley, and it gets the same listeners.
    *
@@ -1478,9 +1511,12 @@ export class Engine {
   }
 
   private forgetAhead() {
-    this.ahead?.gate.close()
-    this.ahead?.room.dispose()
+    const { ahead } = this
+    if (!ahead) return
     this.ahead = null
+    ahead.gate.close()
+    for (const body of ahead.room?.bodies ?? []) this.oldPrints.delete(body)
+    ahead.room?.dispose()
   }
 
   /** The next room is complete, so the reader can go there at once. */
@@ -1505,7 +1541,7 @@ export class Engine {
     if (this.isDisposed) return null
     const known = this.ahead
     known?.gate.hurry()
-    if (known?.room.description === description) return known.whenReady
+    if (known?.description === description) return known.whenReady
     // A room that isn't ready yet can't go away in the middle of the work.
     if (known) {
       await known.whenReady
@@ -1544,16 +1580,49 @@ export class Engine {
   }
 
   private async startAhead(description: RoomDescription, gate: RestGate): Promise<StandingRoom | null> {
-    const compiler = new PatientCompiler(this.renderer)
-    const room = this.build(description, this.standing.shape, compiler, this.standing)
-    // Later, the new walls would go to the graphics card while the camera moves.
-    room.setWays(waysOf(this.row, description.id))
-    const ahead = { id: description.id, room, isReady: false, whenReady: this.finishRoom(room, compiler, gate), gate }
+    const ahead: Ahead = { id: description.id, description, room: null, isReady: false, whenReady: Promise.resolve(null), gate }
     this.ahead = ahead
-    const result = await ahead.whenReady
-    ahead.isReady = result !== null
+    ahead.whenReady = this.raise(ahead)
+    try {
+      ahead.isReady = (await ahead.whenReady) !== null
+    } catch (error) {
+      // The next try starts again.
+      if (this.ahead === ahead) this.forgetAhead()
+      throw error
+    }
     this.onAhead()
-    return result
+    return ahead.isReady ? ahead.room : null
+  }
+
+  /** Before each part of the work for a room beside the current one: the page answers the inputs first. @returns `false` when nobody needs the work */
+  private async nextPart(gate: RestGate): Promise<boolean> {
+    await (gate.isPatient || this.motor.isMoving ? nextFrame() : nextTask())
+    return (await gate.pass()) && !this.isDisposed
+  }
+
+  /** Builds the next room, prints the texts of its objects, and gives it to the graphics card. Each object is a part for itself. */
+  private async raise(ahead: Ahead): Promise<StandingRoom | null> {
+    const { gate, description, id } = ahead
+    const compiler = new PatientCompiler(this.renderer)
+    // It gets its walls now. Later, they would go to the graphics card while the camera moves.
+    const work = this.build(description, this.standing.shape, compiler, this.standing, waysOf(this.row, id))
+    let room: StandingRoom | null = null
+    while (!room) {
+      if (!(await this.nextPart(gate))) {
+        // It releases the parts that are there.
+        work.return(undefined as never)
+        return null
+      }
+      const { done, value } = work.next()
+      if (done) ahead.room = room = value
+    }
+    if (this.density > 0) {
+      for (const prints = room.printAhead(this.density); !prints.next().done; ) {
+        this.prints++
+        if (!(await this.nextPart(gate))) return null
+      }
+    }
+    return this.finishRoom(room, compiler, gate)
   }
 
   private async finishRoom(room: StandingRoom, compiler: PatientCompiler, gate: RestGate): Promise<StandingRoom | null> {
@@ -1583,10 +1652,10 @@ export class Engine {
     let hasShaders = false
     void shaders.then(() => { hasShaders = true })
     await new FormLoader(this.renderer, scene, this.sentForms).load(() => formsOf([things, ...items.pulled.later]), shaders, async () => {
-      if (gate?.isPatient) await nextFrame()
-      else if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
+      if (gate) return this.nextPart(gate)
+      if (!this.isPreparing) await (this.motor.isMoving ? nextFrame() : nextTask())
       else if (!hasShaders) await nextTask()
-      return (gate === undefined || (await gate.pass())) && !this.isDisposed
+      return !this.isDisposed
     })
     return !this.isDisposed
   }
@@ -1772,7 +1841,7 @@ export class Engine {
     this.listenToShelves(this.shelfListener)
     this.lightWell()
     // The other things have their prints already. React replaces some of them in `onRoom`, and each new one prints when it comes.
-    if (this.density > 0) this.printBodies()
+    if (this.density > 0) this.printRest(old)
     this.field.changeLibrary(false)
     // The next room has another part of the library. React gives it in the same call.
     this.view = this.whole = this.shown = null
@@ -2367,7 +2436,9 @@ export class Engine {
     this.covers.lettersChanged(hasNew)
     this.pulled.lettersChanged(hasNew)
     this.stamp.lettersChanged(hasNew)
-    const things: readonly Printed[] = [...this.standing.bodies, this.desk, ...this.extras.values()]
+    const { standing, ahead, density } = this
+    const next = (ahead?.room?.bodies ?? []).filter((body) => ahead?.room?.isPrinted(body, density))
+    const things: readonly Printed[] = [...standing.bodies, ...next, this.desk, ...this.extras.values()]
     // Without a density, the things have no print yet.
     if (this.density > 0) for (const thing of things) if (thing.print && hasNew(...(thing.texts ?? []))) this.oldPrints.add(thing)
     this.motor.start(this.renew)
@@ -2397,7 +2468,7 @@ export class Engine {
     this.isDisposed = true
     this.ahead?.gate.close()
     this.linesAhead.stop()
-    for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, ...(this.ahead ? [this.ahead.room] : []), this.desk, this.shared]) each.dispose()
+    for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, ...(this.ahead?.room ? [this.ahead.room] : []), this.desk, this.shared]) each.dispose()
     for (const { geometry } of [this.focusLine, this.veil]) geometry.dispose()
     this.picture.dispose()
     this.motor.dispose()
@@ -2422,7 +2493,6 @@ const LONGEST_REST_MS = 4000
 const LONGEST_SEND_MS = 800
 
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
-const nextTask = () => new Promise((resolve) => { setTimeout(resolve) })
 
 /** While the next state of the library waits, the motions before it play this much faster. */
 const HURRY = 2

@@ -61,7 +61,7 @@ const LATE: Limits = {
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [168, 58.2],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */
-  figuresRoom: [35.8, 13.8],
+  figuresRoom: [36.5, 14.1],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']
