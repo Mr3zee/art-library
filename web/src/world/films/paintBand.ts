@@ -5,6 +5,7 @@ import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.
 import { inkOfText, widthOfText, writeText, type Letters } from '../letters.ts'
 import { colorsOfBook, paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { breakLines, directionOf, remember } from '../books/textFit.ts'
+import { sizeFromFont, type TextSize } from './bandLetters.ts'
 import { BAND, LIP_MM } from './canForm.ts'
 import { toCapitals } from '../../texts/Formats.ts'
 
@@ -66,8 +67,11 @@ const NARROW_STYLE = { token: 'font.spine.condensed', narrow: 0.85 } as const
 
 const lettersOf = (font: FontFamily): Letters => ({ family: `"${font}", ${fontFamilies[font]}`, weight: 700 })
 
+/** The size of a text, in parts of the size of its letters. It comes from the font files, so a title has the same lines on every system. */
+const sizeOf = (font: FontFamily, text: string): TextSize => sizeFromFont(font, text) ?? { width: widthOfText(lettersOf(font), text), ...inkOfText(lettersOf(font), text) }
+
 /** The width of a text, in parts of the size of its letters. */
-export const widthOf = (font: FontFamily, text: string) => widthOfText(lettersOf(font), text)
+export const widthOf = (font: FontFamily, text: string) => sizeOf(font, text).width
 
 /** The width of the paper between the lips that the letters can use. */
 export const innerWidth = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => thicknessMm - 2 * (LIP_MM + AIR_MM)
@@ -92,12 +96,12 @@ export interface TitleRoom {
 const isWhole = (title: string, lines: readonly string[]) => lines.join('').replace(/\s/g, '') === title.replace(/\s/g, '')
 
 /** The middle of the capital letters above their baseline, in parts of the size. */
-const middleOf = (font: FontFamily) => inkOfText(lettersOf(font), 'H').up / 2
+const middleOf = (font: FontFamily) => sizeOf(font, 'H').up / 2
 
 /** How far the ink of a line goes up and down from the middle of its capital letters, in parts of the size. An accent, a comma, and a "Q" count. */
 function inkOf(font: FontFamily, line: string): { up: number; down: number } {
   const half = middleOf(font)
-  const { up, down } = inkOfText(lettersOf(font), line)
+  const { up, down } = sizeOf(font, line)
   return { up: Math.max(half, up - half), down: Math.max(half, down + half) }
 }
 
@@ -219,7 +223,9 @@ export function paintBand(context: CanvasRenderingContext2D, film: BookView) {
   lines.forEach((line, index) => {
     // The first line is at the right, because the text is turned.
     const x = width / 2 - (places[index] ?? 0)
-    write(context, font, line, [size * narrow, size], x, middle + (isRightToLeft ? BAND.title.to : BAND.title.from), Math.PI / 2, isRightToLeft ? 'right' : 'left')
+    // Some browsers draw the letters a little wider than the font file says.
+    const wide = Math.min(size * narrow, (BAND.title.to - BAND.title.from) / widthOfText(lettersOf(font), line))
+    write(context, font, line, [wide, size], x, middle + (isRightToLeft ? BAND.title.to : BAND.title.from), Math.PI / 2, isRightToLeft ? 'right' : 'left')
   })
   context.fillRect(width * 0.2, middle + BAND.rule, width * 0.6, 0.35)
   if (film.year !== null && film.year !== undefined) writeYear(context, film, String(film.year), middle + BAND.year)

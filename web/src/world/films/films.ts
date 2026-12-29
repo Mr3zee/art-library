@@ -17,6 +17,8 @@ import { createShelfCan, createStand, STAND_TRIANGLES } from './canGeometry.ts'
 import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
 import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
+import table from './bandLetters.json' with { type: 'json' }
+import { setBandLetters } from './bandLetters.ts'
 import { createFilmMaterial } from './filmMaterial.ts'
 import { edgeSize, filmMarks, filmSticker } from './filmMarks.ts'
 import { filmStatus } from './filmText.ts'
@@ -24,6 +26,8 @@ import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
 import { caseBoxes, frontTrait, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
 import { CASE_ORDER, createTravelCase } from './travelCaseGeometry.ts'
+
+setBandLetters(table)
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
   if (!can) throw new Error('This room has no materials for film cans.')

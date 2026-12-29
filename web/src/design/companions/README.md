@@ -26,3 +26,7 @@ The files of TT2020 are changed, so the letters look like the ones of Special El
 The font has no reserved name, so a changed file can keep it.
 
 To make the files again from `dist/TT2020StyleE-Regular.ttf`, install HarfBuzz and run `node make/companion.mjs TT2020StyleE-Regular.ttf`.
+
+## The table of the letters on the film cans
+
+`make/bandLetters.mjs` writes `src/world/films/bandLetters.json` from the font files of the cans: the width of each bold letter, the distance of each pair, and how far the ink goes above and below the line. The browsers round these sizes in different ways, and a title has only fractions of a millimeter to spare. After an update of a font package, install HarfBuzz and run `node src/design/companions/make/bandLetters.mjs` in `web/`. `bandLetters.test.ts` fails until then.

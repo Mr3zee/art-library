@@ -359,7 +359,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
 test('the ink of a title is complete on its band, and no line touches another one', async ({ page }) => {
   await openFilms(page)
   // The Cyrillic letters have a font of their own, and it comes with the first text that needs it.
-  const bands = await page.evaluate(async () => {
+  const bands = await page.evaluate(async (LIP_MM) => {
     const { engine } = window.room
     const { kind } = engine.field
     const { shelves, cart } = Reflect.get(engine, 'whole') as BookcaseView
@@ -373,29 +373,63 @@ test('the ink of a title is complete on its band, and no line touches another on
     await document.fonts.load('700 100px "Raleway Variable"', 'Й')
     const context = document.createElement('canvas').getContext('2d')
     if (!context) throw new Error('There is no canvas.')
-    let drawn: { text: string; top: number; bottom: number; pixels: number }[] = []
+    interface Line { text: string; top: number; bottom: number; pixels: number }
+    let drawn: Line[] = []
+    const isWrong = ({ width, lines }: { width: number; lines: readonly Line[] }) => lines.length === 0 || lines.some(({ top, bottom, pixels }, index) =>
+      // The paper is between the two lips.
+      top > width - LIP_MM || bottom < LIP_MM || pixels < 10.95 || (index > 0 && top > (lines[index - 1]?.bottom ?? 0) - 0.9))
+    // Chromium on Linux says that the letters are up to a pixel higher than it draws them. So a band that looks wrong is measured again by its pixels.
+    let isByPixels = false
+    const FINE = 4
+    const paper = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const inkOf = (text: string): { up: number; down: number } => {
+      if (!paper) throw new Error('There is no canvas.')
+      const { canvas } = paper
+      const baseline = 160 * FINE
+      canvas.width = Math.ceil((context.measureText(text).width + 40) * FINE)
+      canvas.height = 220 * FINE
+      paper.scale(FINE, FINE)
+      paper.font = context.font
+      paper.fillText(text, 20, baseline / FINE)
+      const { data } = paper.getImageData(0, 0, canvas.width, canvas.height)
+      let [first, last] = [canvas.height, 0]
+      for (let at = 3; at < data.length; at += 4) {
+        if ((data[at] ?? 0) < 128) continue
+        const row = Math.floor(at / 4 / canvas.width)
+        first = Math.min(first, row)
+        last = row + 1
+      }
+      return { up: (baseline - first) / FINE, down: (last - baseline) / FINE }
+    }
     const write = context.fillText.bind(context)
     context.fillText = (text, x, y) => {
       const { a, c, d, e } = context.getTransform()
       const high = Math.hypot(c, d)
-      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = context.measureText(text)
+      const box = context.measureText(text)
+      const { up, down } = isByPixels ? inkOf(text) : { up: box.actualBoundingBoxAscent, down: box.actualBoundingBoxDescent }
       // Only a title is turned. The top of its letters is at the right.
       if (Math.abs(a) < 0.001) drawn.push({ text, top: e + (up - y) * high, bottom: e - (y + down) * high, pixels: high * 100 * engine.project(0, 0, 0).scale })
       write(text, x, y)
     }
-    const bandOf = (film: typeof thinnest) => {
+    const paint = (film: typeof thinnest) => {
       drawn = []
       kind.edge.paint(context, film)
       return { title: film.title, width: film.thicknessMm, lines: drawn }
     }
+    const bandOf = (film: typeof thinnest) => {
+      let band = paint(film)
+      if (isWrong(band)) {
+        isByPixels = true
+        band = paint(film)
+        isByPixels = false
+      }
+      return { ...band, isWrong: isWrong(band) }
+    }
     return { all: films.map(bandOf), chosen: Object.fromEntries(Object.entries(chosen).map(([name, film]) => [name, bandOf(film)])) }
-  })
-  const isWrong = ({ width, lines }: (typeof bands.all)[number]) => lines.length === 0 || lines.some(({ top, bottom, pixels }, index) =>
-    // The paper is between the two lips.
-    top > width - LIP_MM || bottom < LIP_MM || pixels < 10.95 || (index > 0 && top > (lines[index - 1]?.bottom ?? 0) - 0.9))
+  }, LIP_MM)
   expect(bands.all.length).toBeGreaterThan(1900)
   expect(bands.all.filter(({ lines }) => lines.length === 2).length).toBeGreaterThan(900)
-  expect([...bands.all, ...Object.values(bands.chosen)].filter(isWrong).slice(0, 5)).toEqual([])
+  expect([...bands.all, ...Object.values(bands.chosen)].filter(({ isWrong }) => isWrong).slice(0, 5)).toEqual([])
   const textOf = (name: string) => bands.chosen[name]?.lines.map(({ text }) => text)
   expect(textOf('accentAbove')).toEqual(['СТЕКЛЯННЫЙ', 'ТРАМВАЙ'])
   expect(textOf('commaAbove')).toEqual(['GOODNIGHT,', 'VELVET TRACTOR'])
