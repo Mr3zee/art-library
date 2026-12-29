@@ -448,6 +448,18 @@ for (const room of ROOMS) test(`lying items make a stack, and the largest stack 
   await expectWhole(page)
 })
 
+test('a thin book leaves the stack below two others and goes in front of its shelf to the next board, and it touches nothing', async ({ page }) => {
+  await openRoom(page, 'books', 'books=300&turned=1')
+  const lying = (await itemsOf(page)).filter(({ position }) => position === 'lying')
+  const [bottom] = lying
+  const stack = lying.filter(({ stack }) => stack === bottom?.stack).toSorted((a, b) => a.below - b.below)
+  expect(stack).toHaveLength(4)
+  const thin = stack[1]
+  if (!thin) throw new Error('The stack has no second book.')
+  await expectSolid(page, 'the book leaves the stack', () => turn(page, thin.itemId))
+  expect((await itemsOf(page)).filter(({ stack }) => stack === bottom?.stack)).toHaveLength(3)
+})
+
 for (const room of ROOMS) test(`turned items stay right in all that the room does: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, room, 'books=2000&turned=1')
   await expectWhole(page)
