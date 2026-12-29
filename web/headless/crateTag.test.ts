@@ -105,13 +105,13 @@ void test('the tag of the crate waits until the strip of paper is home', async (
   strip.open()
   await room.rest()
   const words = crate.tagWords
-  let isHome = false
+  const way = { isHome: false }
   strip.close(() => {
-    isHome = true
+    way.isHome = true
     engine.papers.remove(strip)
   })
   crate.refuse({ case: null })
-  while (!isHome) {
+  while (!way.isHome) {
     assert.equal(crate.tagWords, words)
     await room.run(1 / 60)
   }
