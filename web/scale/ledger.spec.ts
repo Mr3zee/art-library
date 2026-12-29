@@ -143,18 +143,26 @@ for (const [width, height] of [[1150, 650], [844, 390], [667, 375], [390, 844]] 
     await page.setViewportSize({ width, height })
     await openLedger(page, 'readers=6&longNames=1&invites=2')
     const faults: string[] = []
-    const papers = await page.locator('.ledger-side:not([inert]) .ledger-strip').all()
-    expect(papers).toHaveLength(10)
-    for (const paper of papers) {
-      const [box] = await paper.evaluateAll(boxesOf)
-      const isSlip = (await paper.getAttribute('aria-label'))?.startsWith('Open invite') === true
-      const words = await paper.locator('> *').evaluateAll(inksOf)
-      for (const [index, word] of words.entries()) {
-        if (isSlip && word.isCut) faults.push(`${word.text} is cut`)
-        if (!box || !isIn(word, box)) faults.push(`${word.text} leaves its strip`)
-        for (const other of words.slice(index + 1)) if (meet(word, other)) faults.push(`${word.text} meets ${other.text}`)
+    let count = 0
+    // The slips are on the second page, and a narrow window shows one page.
+    for (;;) {
+      const papers = await page.locator('.ledger-side:not([inert]) .ledger-strip').all()
+      count += papers.length
+      for (const paper of papers) {
+        const [box] = await paper.evaluateAll(boxesOf)
+        const isSlip = (await paper.getAttribute('aria-label'))?.startsWith('Open invite') === true
+        const words = await paper.locator('> *').evaluateAll(inksOf)
+        for (const [index, word] of words.entries()) {
+          if (isSlip && word.isCut) faults.push(`${word.text} is cut`)
+          if (!box || !isIn(word, box)) faults.push(`${word.text} leaves its strip`)
+          for (const other of words.slice(index + 1)) if (meet(word, other)) faults.push(`${word.text} meets ${other.text}`)
+        }
       }
+      if (await page.getByRole('button', { name: 'Next page' }).count() === 0) break
+      await page.keyboard.press('PageDown')
+      await rest(page)
     }
+    expect(count).toBe(10)
     expect(faults).toEqual([])
   })
 }
@@ -542,7 +550,7 @@ const cutWords = (page: Page) => page.evaluate(() => {
 for (const [width, height] of [[1440, 860], [820, 600], [844, 390], [667, 375], [420, 760]] as const) {
   test(`the sheet with the link cuts no word of the strip in half at ${String(width)}x${String(height)}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    await openLedger(page, 'readers=20')
+    await openLedger(page, 'readers=9')
     await writeLink(page, 'reader3')
     await rest(page)
     expect(await cutWords(page)).toEqual([])
@@ -707,6 +715,50 @@ test('without the 3D scene, the tabs are buttons at the edge of the page', async
   await expect(strip(page, 'paula')).toBeFocused()
   await tab(page, 'Invites').click()
   await expect(slips(page).first()).toBeFocused()
+})
+
+const newWord = (page: Page) => page.locator('.ledger-side:not([inert])').getByRole('button', { name: / new$/ })
+
+test('a reader who came after the last look is new during one complete look, and not at the next one', async ({ page }) => {
+  await openLedger(page, 'names=1')
+  await expect(newWord(page)).toHaveText('8 new')
+  await expect(strip(page, 'beatrice')).toHaveAttribute('aria-label', /, New$/)
+  await expect(strip(page, 'ada')).not.toContainText('New')
+  await newWord(page).click()
+  await rest(page)
+  await expect(strip(page, 'beatrice')).toBeFocused()
+  await newWord(page).click()
+  await rest(page)
+  await expect(strip(page, 'edith')).toBeFocused()
+  // A change during the look doesn't end it.
+  await takeOut(page, 'edith')
+  await word(page, 'Turn off').click()
+  await word(page, 'Turn edith off').click()
+  await expect(card(page)).toHaveCount(0)
+  await rest(page)
+  await expect(strip(page, 'edith')).toHaveAttribute('aria-label', /, New, Off$/)
+  await page.keyboard.press('Escape')
+  await expect(ledger(page)).toHaveCount(0)
+  await rest(page)
+  await page.locator('[data-object="keeper-ledger"]').press('Enter')
+  await expect(ledger(page)).toHaveAttribute('data-open', 'true')
+  await rest(page)
+  await expect(newWord(page)).toHaveCount(0)
+  await expect(strip(page, 'beatrice')).not.toContainText('New')
+})
+
+test('without the 3D scene, a reader is new during one look too', async ({ page }) => {
+  await openWithoutScene(page, '/?names=1')
+  for (const name of ['desk-call', 'keeper-key', 'keeper-ledger']) {
+    await page.locator(`[data-object="${name}"]`).focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(newWord(page)).toHaveText('8 new')
+  await page.keyboard.press('Escape')
+  await expect(ledger(page)).toHaveCount(0)
+  await page.locator('[data-object="keeper-ledger"]').press('Enter')
+  await expect(strip(page, 'beatrice')).toBeVisible()
+  await expect(newWord(page)).toHaveCount(0)
 })
 
 /** The slips of the open invites, on the pages after the readers. */

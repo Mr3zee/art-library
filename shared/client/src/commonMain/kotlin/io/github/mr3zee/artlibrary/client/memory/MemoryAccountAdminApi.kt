@@ -41,6 +41,11 @@ internal class MemoryAccountAdminApi(
         list()
     }
 
+    override suspend fun markSeen(): ManagedAccountList = administrator { own ->
+        own.accountsSeenAt = state.clock.now()
+        list()
+    }
+
     override suspend fun setState(accountId: String, state: AccountState): ManagedAccountList {
         if (state == AccountState.UNKNOWN) return administrator { badRequest("The state is unknown.") }
         return change(accountId) {
@@ -112,6 +117,8 @@ internal class MemoryAccountAdminApi(
     }
 
     private fun list(): ManagedAccountList {
+        val own = state.session()
+        val seenAt = own.accountsSeenAt
         val now = state.clock.now()
         return ManagedAccountList(
             state.accounts.values.map {
@@ -123,6 +130,7 @@ internal class MemoryAccountAdminApi(
                     state = if (it.isOff) AccountState.OFF else AccountState.ACTIVE,
                     createdAt = it.createdAt,
                     passwordLinkExpiresAt = it.passwordLink?.second?.takeIf { end -> now < end },
+                    isNew = it != own && (seenAt == null || it.createdAt > seenAt),
                 )
             },
         )

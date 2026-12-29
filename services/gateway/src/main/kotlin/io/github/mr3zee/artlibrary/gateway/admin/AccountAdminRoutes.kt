@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -40,6 +41,10 @@ internal fun Route.accountAdminRoutes(administration: AccountAdministrationServi
     route("/admin/accounts") {
         withAdministrator {
             get { call.respondAccounts(administration) }
+            put("/seen") {
+                grpcCall { administration.markAccountsSeen(MarkAccountsSeenRequest { administratorId = call.accountId }) }
+                call.respondAccounts(administration)
+            }
             put("/{accountId}/state") {
                 val isOff = when (call.receiveJson<SetAccountStateRequest>().state) {
                     AccountState.ACTIVE -> false
@@ -115,4 +120,5 @@ private fun ProtoManagedAccount.toApi() = ManagedAccount(
     },
     createdAt = createdAt.toInstant(),
     passwordLinkExpiresAt = if (presence.hasPasswordLinkExpiresAt) passwordLinkExpiresAt.toInstant() else null,
+    isNew = new,
 )

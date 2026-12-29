@@ -199,6 +199,8 @@ import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenRequest
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
@@ -407,6 +409,12 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 accounts = list.accounts.map { it.toProto() }
                 unfinishedDeletions = list.unfinishedDeletions
             }
+        }
+
+        override suspend fun markAccountsSeen(message: MarkAccountsSeenRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.markSeen()
+            MarkAccountsSeenResponse {}
         }
 
         override suspend fun setAccountOff(message: SetAccountOffRequest) = call {
@@ -855,6 +863,7 @@ private fun ApiManagedAccount.toProto(): ManagedAccount {
         state = AccountState.entries.single { it.toString() == api.state.name }
         createdAt = api.createdAt.toTimestamp()
         api.passwordLinkExpiresAt?.let { passwordLinkExpiresAt = it.toTimestamp() }
+        new = api.isNew
     }
 }
 

@@ -1,5 +1,5 @@
 import { createOpenInvitesViewModel, createPasswordLinkViewModel, createReadersViewModel, type OpenInvitesView, type OpenInvitesViewModel, type PasswordLinkView, type PasswordLinkViewModel, type ReadersView, type ReadersViewModel } from 'art-library-client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { gateway } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
@@ -48,8 +48,14 @@ export function useLedger({ isAtKeeper, canOpen, hasScene, giveBack }: { isAtKee
   if (!isWanted && phase === 'open') setPhase(hasScene ? 'leaving' : 'none')
   const latest = useLatest({ giveBack })
   const isHome = phase === 'none'
+  /** The ledger was open, and the server doesn't know yet that this look is over. */
+  const isLooking = useRef(false)
   useEffect(() => {
+    if (!isHome) isLooking.current = true
     if (isWanted || !isHome) return
+    // The marks of the new readers stay until the ledger is shut and nobody sees its pages.
+    if (isLooking.current) model.markSeen()
+    isLooking.current = false
     model.goBack()
     invitesModel.goBack()
     linkModel.goBack()

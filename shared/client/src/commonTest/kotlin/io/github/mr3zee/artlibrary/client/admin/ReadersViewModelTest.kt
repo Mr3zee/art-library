@@ -27,6 +27,24 @@ class ReadersViewModelTest {
     }
 
     @Test
+    fun theStripsAreInTheOrderOfTheUserNames() = keeperTest { room ->
+        for (name in listOf("zoe", "_low", "4th", "-dash", "ben")) room.server.state.createAccount(name, "password", name)
+        assertEquals(listOf("-dash", "4th", "_low", "ann", "ben", "bob", "cat", "zoe"), room.readers().names())
+    }
+
+    @Test
+    fun aReaderIsNewUntilTheLedgerIsShut() = keeperTest { room ->
+        val model = room.readers()
+        fun new() = model.state.value.strips.filter { it.isNew }.map { it.userName }
+        assertEquals(listOf("bob", "cat"), new())
+        model.refresh()
+        assertEquals(listOf("bob", "cat"), new())
+        model.markSeen()
+        assertEquals(1, room.api.count("markSeen"))
+        assertEquals(emptyList(), new())
+    }
+
+    @Test
     fun theOwnAccountHasNoActions() = keeperTest { room ->
         val model = room.readers()
         assertEquals(emptySet(), model.strip("ann").actions)

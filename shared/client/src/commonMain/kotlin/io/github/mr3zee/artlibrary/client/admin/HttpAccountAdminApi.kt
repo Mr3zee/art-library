@@ -15,6 +15,8 @@ import io.github.mr3zee.artlibrary.client.pathPart
 internal class HttpAccountAdminApi(private val http: GatewayHttp) : AccountAdminApi {
     override suspend fun getAccounts(): ManagedAccountList = http.get(PATH)
 
+    override suspend fun markSeen(): ManagedAccountList = http.put("$PATH/seen")
+
     override suspend fun setState(accountId: String, state: AccountState): ManagedAccountList =
         http.put("${path(accountId)}/state") { jsonBody(SetAccountStateRequest(state)) }
 

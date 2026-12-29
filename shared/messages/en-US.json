@@ -100,6 +100,7 @@
   "keeper.ledger.unfinished": "{count, plural, one {# deletion isn’t finished yet.} other {# deletions aren’t finished yet.}}",
   "keeper.strip.off": "Off",
   "keeper.strip.new": "New",
+  "keeper.strip.new.state": "New, {state}",
   "keeper.strip.unknown": "?",
   "keeper.strip.link": "link until {time}",
   "keeper.strip.old-link.spoken": "link is too old",

@@ -24,6 +24,8 @@ data class ManagedAccount(
     val createdAt: Instant,
     /** The end of the open password link, or `null` without one. */
     val passwordLinkExpiresAt: Instant? = null,
+    /** The account came after the last `PUT /api/v1/admin/accounts/seen` of the administrator who asks. The own account is never new. */
+    val isNew: Boolean = false,
 )
 
 @Serializable

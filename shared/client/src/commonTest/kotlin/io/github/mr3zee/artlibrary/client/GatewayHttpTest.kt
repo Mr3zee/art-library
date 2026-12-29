@@ -410,6 +410,7 @@ class GatewayHttpTest {
         val gateway = GatewayClient("http://gateway", engine)
         gateway.accounts.run {
             getAccounts()
+            markSeen()
             setState("a/b", AccountState.OFF)
             delete("a/b")
             createPasswordLink("a/b")
@@ -423,7 +424,7 @@ class GatewayHttpTest {
         gateway.auth.changeOpenedLetters(ChangeOpenedLettersRequest(listOf("b"), listOf("a")))
         assertEquals(
             listOf(
-                "GET admin/accounts ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
+                "GET admin/accounts ", "PUT admin/accounts/seen ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
                 "POST admin/accounts/a%2Fb/password-link ", "DELETE admin/accounts/a%2Fb/password-link ",
                 "GET admin/invites ", "DELETE admin/invites/a%2Fb ",
                 """POST auth/password-link {"code":"c","newPassword":"p"}""", "DELETE auth/password-letter ",

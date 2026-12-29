@@ -63,6 +63,7 @@ internal object AccountTable : Table("account") {
     val isOff = bool("is_off").databaseGenerated()
     val passwordLinkUsedAt = timestampWithTimeZone("password_link_used_at").nullable()
     val lastPasswordLinkUseAt = timestampWithTimeZone("last_password_link_use_at").nullable()
+    val accountsSeenAt = timestampWithTimeZone("accounts_seen_at").nullable()
 }
 
 /** One row, see [io.github.mr3zee.artlibrary.library.account.storeFirstRegistrationMode]. */

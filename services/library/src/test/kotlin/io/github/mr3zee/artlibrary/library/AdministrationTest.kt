@@ -28,6 +28,7 @@ import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesRequest
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
 import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
@@ -88,6 +89,12 @@ class AdministrationTest {
 
     private suspend fun TestServer.list(administrator: String) =
         administration.listManagedAccounts(ListManagedAccountsRequest { administratorId = administrator })
+
+    private suspend fun TestServer.markSeen(administrator: String) {
+        administration.markAccountsSeen(MarkAccountsSeenRequest { administratorId = administrator })
+    }
+
+    private suspend fun TestServer.newFor(administrator: String) = list(administrator).accounts.filter { it.new }.map { it.userName }
 
     private suspend fun TestServer.setOff(administrator: String, account: String, value: Boolean = true) {
         administration.setAccountOff(SetAccountOffRequest {
@@ -158,13 +165,14 @@ class AdministrationTest {
         makeAdministrator("cat")
         setOff(ann, cat)
         val calls = listOf<suspend (String) -> Unit>(
-            { list(it) }, { setOff(it, bob) }, { setOff(it, bob, false) }, { delete(it, bob) }, { link(it, bob) }, { cancelLink(it, bob) },
+            { list(it) }, { markSeen(it) }, { setOff(it, bob) }, { setOff(it, bob, false) }, { delete(it, bob) }, { link(it, bob) }, { cancelLink(it, bob) },
         )
         for (call in calls) for (wrong in listOf(bob, cat, "", "x", Uuid.random().toString())) {
             assertStatus(GrpcStatusCode.PERMISSION_DENIED) { call(wrong) }
         }
         assertEquals(3, count("account"))
         assertEquals(0, count("password_link"))
+        assertEquals(listOf("bob", "cat"), newFor(ann))
         signIn("bob")
     }
 
@@ -190,6 +198,28 @@ class AdministrationTest {
         setOff(ann, bob)
         assertEquals(AccountState.OFF, list(ann).accounts.last().state)
         assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
+    }
+
+    @Test
+    fun aReaderIsNewSinceTheAdministratorLastLooked() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        makeAdministrator("bob")
+        assertEquals(listOf("bob"), newFor(ann))
+        clock.advance(1.hours)
+        markSeen(ann)
+        assertEquals(emptyList(), newFor(ann))
+        // Each administrator has their own time, and the own account is never new.
+        assertEquals(listOf("ann"), newFor(bob))
+
+        clock.advance(1.hours)
+        val cat = register("cat").account.id
+        repeat(2) { assertEquals(listOf("cat"), newFor(ann)) }
+        setOff(ann, cat)
+        assertEquals(listOf("cat"), newFor(ann))
+        markSeen(ann)
+        assertEquals(emptyList(), newFor(ann))
+        assertEquals(listOf("ann", "cat"), newFor(bob))
     }
 
     @Test
@@ -774,6 +804,7 @@ class AdministrationTest {
                     val bob = register("canary-user").account.id
                     secrets += mapOf("administrator" to ann, "account" to bob, "administrator name" to "canary-admin")
                     list(ann)
+                    markSeen(ann)
                     repeat(2) { setOff(ann, bob) }
                     repeat(2) { setOff(ann, bob, value = false) }
                     secrets["canceled link"] = link(ann, bob).code

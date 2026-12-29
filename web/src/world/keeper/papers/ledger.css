@@ -29,7 +29,7 @@
   text-align: center;
 }
 
-/* The readers of the last days. Each press shows the strip of the next one. */
+/* The readers who came after the last look. Each press shows the strip of the next one. */
 .ledger-new {
   position: absolute;
   inset: calc(var(--mm) * 9) calc(var(--mm) * 14) auto auto;

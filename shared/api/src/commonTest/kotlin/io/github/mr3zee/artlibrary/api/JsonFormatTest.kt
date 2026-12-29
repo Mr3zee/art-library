@@ -245,7 +245,7 @@ class JsonFormatTest {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
         assertEquals(setOf("accounts", "unfinishedDeletions"), names(ManagedAccountList.serializer()))
         assertEquals(
-            setOf("id", "userName", "displayName", "role", "state", "createdAt", "passwordLinkExpiresAt"),
+            setOf("id", "userName", "displayName", "role", "state", "createdAt", "passwordLinkExpiresAt", "isNew"),
             names(ManagedAccount.serializer()),
         )
     }

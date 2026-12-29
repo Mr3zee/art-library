@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
@@ -95,12 +96,22 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     }
 
     @Test
+    fun aReaderIsNewUntilTheAdministratorLooked() = test {
+        fun ManagedAccountList.new() = accounts.filter { it.isNew }.map { it.userName }
+        assertEquals(listOf("bob", "cat"), accounts.getAccounts().new())
+        assertEquals(listOf("bob", "cat"), accounts.setState(id("bob"), AccountState.OFF).new())
+        assertEquals(emptyList(), accounts.markSeen().new())
+        assertEquals(emptyList(), accounts.getAccounts().new())
+    }
+
+    @Test
     fun onlyAdministratorHasAccess() = test {
         val before = accounts.getAccounts()
         val cat = id("cat")
         signIn("bob")
         val calls = listOf<suspend () -> Unit>(
             { accounts.getAccounts() },
+            { accounts.markSeen() },
             { accounts.setState(cat, AccountState.OFF) },
             { accounts.delete(cat) },
             { accounts.createPasswordLink(cat) },

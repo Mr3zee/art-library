@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
 /** @property needsTwoSteps the first motion shows what will happen. The other actions are easy to take back, so they need one motion. */
@@ -23,6 +24,7 @@ data class ReaderStep(val readerId: String, val action: ReaderAction)
  * One account in the ledger.
  *
  * @property isOwn the account of the reader. It has no actions.
+ * @property isNew the account came after the administrator last looked into the ledger
  * @property linkExpiresAt the end of the open password link, or `null` without one
  * @property hasOtherLibraries `null`: the instance has no domain, or `federation` doesn't answer
  * @property actions what is possible now
@@ -35,6 +37,7 @@ data class ReaderStrip(
     val createdAt: Instant,
     val state: AccountState,
     val isOwn: Boolean,
+    val isNew: Boolean,
     val linkExpiresAt: Instant?,
     val hasOtherLibraries: Boolean?,
     val actions: Set<ReaderAction>,
@@ -75,6 +78,11 @@ class ReadersViewModel(
     /** The way back from the first motion. It also puts the problem away. */
     fun goBack() = steps.goBack()
 
+    /** The administrator shut the ledger, so nobody in it is new at the next look. After an error, the marks stay. */
+    fun markSeen() {
+        scope.launch { val _ = store.accounts.change { accounts.markSeen() } }
+    }
+
     private fun isPossible(step: ReaderStep): Boolean =
         state.value.strips.any { it.id == step.readerId && step.action in it.actions }
 
@@ -109,6 +117,7 @@ class ReadersViewModel(
             createdAt = account.createdAt,
             state = account.state,
             isOwn = isOwn,
+            isNew = account.isNew,
             linkExpiresAt = account.passwordLinkExpiresAt,
             hasOtherLibraries = hasOtherLibraries,
             actions = if (isOwn) emptySet() else actionsOf(account.state, hasOtherLibraries),

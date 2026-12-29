@@ -27,6 +27,13 @@ service AccountAdministrationService {
   // - PERMISSION_DENIED
   rpc ListManagedAccounts(ListManagedAccountsRequest) returns (ListManagedAccountsResponse);
 
+  // The administrator looked at all accounts. From now on, `new` is true only for the accounts that come later. It has an effect only on the lists of this
+  // administrator, so it writes no log line.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  rpc MarkAccountsSeen(MarkAccountsSeenRequest) returns (MarkAccountsSeenResponse);
+
   // Turns an account off or on. A second call with the same value changes nothing.
   //
   // Off, from the commit on:
@@ -122,6 +129,8 @@ message ManagedAccount {
   google.protobuf.Timestamp created_at = 6;
   // The end of the open password link. Absent: no link is open.
   optional google.protobuf.Timestamp password_link_expires_at = 7;
+  // The account came after the last MarkAccountsSeen of the administrator who asks, or this administrator never called it. False for the own account.
+  bool new = 8;
 }
 
 message ListManagedAccountsRequest {
@@ -133,6 +142,12 @@ message ListManagedAccountsResponse {
   // The accounts that are gone, and whose data in the other services isn't.
   int32 unfinished_deletions = 2;
 }
+
+message MarkAccountsSeenRequest {
+  string administrator_id = 1;
+}
+
+message MarkAccountsSeenResponse {}
 
 message SetAccountOffRequest {
   string administrator_id = 1;

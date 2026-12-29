@@ -86,18 +86,23 @@ For a new domain, a strip shows the four steps in their safe order: keep a copy 
 
 ### The ledger with all readers
 
-Press the ledger to open it. Each reader has one paper strip, and the oldest account is first. A strip shows:
+Press the ledger to open it. Each reader has one paper strip, in the order of the user names. A strip shows:
 
 - the user name, and the display name below it
 - the day of the registration
 - "Keeps the keys" on your own strip
 - "Off" on a gray strip: this reader can't sign in
+- "New" for a reader who came after you last looked into the ledger
+
+With new readers, the first page has words such as "3 new" beside the title. Press them to go from one new reader to the next. The marks are gone the next time that you open the ledger.
+
+The tabs at the edge of the pages have the first letters of the user names. Press one to go to its first reader. The tab "#" is for names that start with a digit or a sign, and the lowest tab, "Invites", opens the page with the [open invites](#cancel-an-invite).
 
 | Key | What it does |
 |---|---|
 | Arrow up, Arrow down | Goes to the next strip |
 | Arrow left, Arrow right | Turns a page |
-| Home, End | Goes to the first or to the last reader |
+| Home, End | Goes to the first or to the last strip |
 | A letter | Goes to the next user name with this first letter |
 | Enter | Takes the strip out of the ledger |
 | Escape | Puts the strip back, or closes the ledger |
@@ -117,7 +122,7 @@ Press a strip to take it out. It unfolds and shows what you can do:
 
 ### Cancel an invite
 
-After the strips of the readers, the ledger has a shorter slip for each open invite. It shows the last day of the invite and who made it, but not the code.
+The ledger has a shorter slip for each open invite, on a page of their own after the readers. The tab "Invites" opens this page. It shows the last day of the invite and who made it, but not the code.
 
 1. Press the slip. It comes out of the ledger.
 2. Press **Cancel this invite**. The slip tears, and from now on nobody can use its code.

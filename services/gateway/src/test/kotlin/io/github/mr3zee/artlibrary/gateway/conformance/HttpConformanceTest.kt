@@ -189,6 +189,7 @@ class HttpConformanceTest {
         same { auth.register(RegisterRequest("ann", password, "Ann")) }
         val bob = same { auth.register(RegisterRequest("bob", password, "Bob")) }.id
         sameError(403, ApiErrorCode.FORBIDDEN) { accounts.getAccounts() }
+        sameError(403, ApiErrorCode.FORBIDDEN) { accounts.markSeen() }
         same { auth.login(LoginRequest("ann", password)) }
 
         assertEquals(2, same { accounts.getAccounts() }.accounts.size)

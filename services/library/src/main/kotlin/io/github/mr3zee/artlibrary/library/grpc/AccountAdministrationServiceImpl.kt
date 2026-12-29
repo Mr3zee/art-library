@@ -26,6 +26,8 @@ import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesRequest
 import io.github.mr3zee.artlibrary.library.v1.ListOpenInvitesResponse
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenRequest
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
@@ -42,6 +44,11 @@ internal class AccountAdministrationServiceImpl(private val administration: Admi
             accounts = all.accounts.map { it.toProto() }
             unfinishedDeletions = all.unfinishedDeletions
         }
+    }
+
+    override suspend fun markAccountsSeen(message: MarkAccountsSeenRequest): MarkAccountsSeenResponse = answer {
+        administration.markSeen(message.administratorId)
+        MarkAccountsSeenResponse {}
     }
 
     override suspend fun setAccountOff(message: SetAccountOffRequest): SetAccountOffResponse = answer {
@@ -130,4 +137,5 @@ private fun ManagedAccount.toProto() = ProtoManagedAccount {
     state = if (account.isOff) AccountState.OFF else AccountState.ACTIVE
     createdAt = account.createdAt.toProto()
     account.passwordLinkExpiresAt?.let { passwordLinkExpiresAt = it.toProto() }
+    new = account.isNew
 }

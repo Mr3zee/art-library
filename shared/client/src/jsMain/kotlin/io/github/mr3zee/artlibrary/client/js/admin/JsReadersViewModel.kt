@@ -29,6 +29,8 @@ class JsReadersViewModel internal constructor(private val model: ReadersViewMode
     fun confirm() = model.confirm()
 
     fun goBack() = model.goBack()
+
+    fun markSeen() = model.markSeen()
 }
 
 /** See `ReadersState` in `shared/client`. */
@@ -62,6 +64,7 @@ class ReaderStripView internal constructor(strip: ReaderStrip) {
     val createdAtMillis: Double = strip.createdAt.toMillis()
     val state: String = strip.state.name
     val isOwn: Boolean = strip.isOwn
+    val isNew: Boolean = strip.isNew
     val linkExpiresAtMillis: Double? = strip.linkExpiresAt?.toMillis()
     val hasOtherLibraries: Boolean? = strip.hasOtherLibraries
     val actions: Array<String> = strip.actions.map { it.name }.toTypedArray()

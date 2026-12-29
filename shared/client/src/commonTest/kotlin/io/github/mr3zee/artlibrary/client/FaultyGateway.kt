@@ -301,6 +301,7 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
     override val accounts = object : AccountAdminApi {
         private val api = this@FaultyGateway.api.accounts
         override suspend fun getAccounts() = call("getAccounts") { api.getAccounts() }
+        override suspend fun markSeen() = call("markSeen") { api.markSeen() }
         override suspend fun setState(accountId: String, state: AccountState) = call("setState") { api.setState(accountId, state) }
         override suspend fun delete(accountId: String) = call("delete") { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = call("createPasswordLink") { api.createPasswordLink(accountId) }

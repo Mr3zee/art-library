@@ -58,6 +58,9 @@ const onBoxSlip = (word: string): Drive => (page) => page.click(`.box-slip butto
 const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
 /** A word at the foot of the pages. */
 const inFoot = (word: string): Drive => (page) => page.click(`.ledger-side:not([inert]) .ledger-foot button:text-is("${word}")`)
+/** Readers with many first letters, and three open invites. */
+const NAMED = '/?names=1&invites=3'
+const onTab = (name: string): Drive => (page) => page.getByRole('button', { name, exact: true }).click()
 const inHand: Drive = (page) => page.waitForSelector('.ledger-card-words:not([inert])')
 /** Calls the strip of a reader. The film of a motion holds the clock, so it can't wait for the end of the way. */
 const callStrip = (user: string): Drive => (page) => page.click(`.ledger-side:not([inert]) [aria-label^="${user}, "]`)
@@ -74,7 +77,7 @@ const onSheet = (word: string): Drive => (page) => page.click(`.envelope-sheet:n
 const keepClipboard: Drive = (page) => page.evaluate(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } })
 })
-const blankEnvelope = inTurn(openLedger, takeStrip('reader3'), onStrip('New password'))
+const blankEnvelope = inTurn(openLedger, takeStrip('reader18'), onStrip('New password'))
 const copiedLink = inTurn(blankEnvelope, keepClipboard, onSheet('Write the link'), onSheet('Copy'))
 const sealedEnvelope = inTurn(copiedLink, onSheet('Seal it'))
 const askedToTear = inTurn(sealedEnvelope, onStrip('Cancel the link'))
@@ -213,22 +216,27 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
-    ...DESK, id: 'desk-ledger-pages', isWide: true, name: 'Pages of the open ledger with the paper strips', files: ['world/keeper/papers/LedgerPages.tsx', 'world/keeper/papers/ledgerFaces.ts'], url: '/?readers=34', ...IN_HAND,
-    states: [{ name: 'Two pages', go: openLedger }, { name: 'One reader', url: '/?readers=1', go: openLedger }],
-    motions: [{ name: 'A leaf turns', how: 'Press "Next page".', before: openLedger, play: inFoot('Next page') }],
+    ...DESK, id: 'desk-ledger-pages', isWide: true, name: 'Pages of the open ledger with the paper strips', files: ['world/keeper/papers/LedgerPages.tsx', 'world/keeper/papers/ledgerFaces.ts', 'world/keeper/ledgerTabs.ts'], url: '/?readers=34', ...IN_HAND,
+    states: [
+      { name: 'Two pages', go: openLedger },
+      { name: 'One reader', url: '/?readers=1', go: openLedger },
+      { name: 'Index tabs at both edges, and new readers', url: NAMED, go: inTurn(openLedger, onTab('Readers with L')) },
+      { name: 'The page of the open invites', url: NAMED, go: inTurn(openLedger, onTab('Invites')) },
+    ],
+    motions: [{ name: 'A leaf turns', how: 'Press "Next page".', before: openLedger, play: inFoot('Next page') }, { name: 'The index tabs go over with their leaf', how: 'Press the tab "L".', url: NAMED, before: openLedger, play: onTab('Readers with L'), atNight: true }],
   },
   {
     ...DESK, id: 'desk-ledger-strip', isWide: true, name: 'Paper strip of a reader in the hand', files: STRIP_FILES, url: '/?readers=34&domain=1', parts: ['extras.keeper.ledger', 'paper:.ledger-card'], papers: ['.ledger', '.ledger-card'],
     states: [
-      { name: 'White, unfolded', go: inTurn(openLedger, takeStrip('reader3')) },
-      { name: 'After "Turn off": the corner is up', go: inTurn(openLedger, takeStrip('reader3'), onStrip('Turn off')) },
-      { name: 'Gray, unfolded', go: inTurn(openLedger, takeStrip('reader5')) },
-      { name: 'After "Delete": the first tear', go: inTurn(openLedger, takeStrip('reader5'), onStrip('Delete')) },
+      { name: 'White, unfolded', go: inTurn(openLedger, takeStrip('reader18')) },
+      { name: 'After "Turn off": the corner is up', go: inTurn(openLedger, takeStrip('reader18'), onStrip('Turn off')) },
+      { name: 'Gray, unfolded', go: inTurn(openLedger, takeStrip('reader15')) },
+      { name: 'After "Delete": the first tear', go: inTurn(openLedger, takeStrip('reader15'), onStrip('Delete')) },
     ],
     motions: [
-      { name: 'Comes out of its slits and unfolds', how: 'Press the strip.', before: openLedger, play: callStrip('reader3'), atNight: true },
-      { name: 'Turns over and goes back', how: 'Press "Turn reader3 off".', before: inTurn(openLedger, takeStrip('reader3'), onStrip('Turn off')), play: onStrip('Turn reader3 off') },
-      { name: 'Tears, and the strips below move up', how: 'Press "Delete reader5 for good".', before: inTurn(openLedger, takeStrip('reader5'), onStrip('Delete')), play: onStrip('Delete reader5 for good') },
+      { name: 'Comes out of its slits and unfolds', how: 'Press the strip.', before: openLedger, play: callStrip('reader18'), atNight: true },
+      { name: 'Turns over and goes back', how: 'Press "Turn reader18 off".', before: inTurn(openLedger, takeStrip('reader18'), onStrip('Turn off')), play: onStrip('Turn reader18 off') },
+      { name: 'Tears, and the strips below move up', how: 'Press "Delete reader15 for good".', before: inTurn(openLedger, takeStrip('reader15'), onStrip('Delete')), play: onStrip('Delete reader15 for good') },
     ],
   },
   {
@@ -249,11 +257,11 @@ export const KEEPER: readonly WorldElement[] = [
       { name: 'Its end beside the strip', near: [0.02, 0.39], go: openLedger },
     ],
     motions: [
-      { name: 'Comes to the reader and opens', how: 'Press "New password" on the strip.', before: inTurn(openLedger, takeStrip('reader3')), play: onStrip('New password'), atNight: true },
+      { name: 'Comes to the reader and opens', how: 'Press "New password" on the strip.', before: inTurn(openLedger, takeStrip('reader18')), play: onStrip('New password'), atNight: true },
       { name: 'Closes, and the stamp presses the wax', how: 'Press "Seal it".', before: copiedLink, play: onSheet('Seal it'), atNight: true },
       { name: 'Comes out from behind the strip', how: 'Press "Cancel the link" on the strip.', before: sealedEnvelope, play: onStrip('Cancel the link') },
       { name: 'Slides out beside its strip', how: 'Press "Put back" on the strip.', before: sealedEnvelope, play: onStrip('Put back') },
-      { name: 'Slides behind its strip, and the strip comes out', how: 'Press the strip.', before: openLedger, play: callStrip('reader4') },
+      { name: 'Slides behind its strip, and the strip comes out', how: 'Press the strip.', before: openLedger, play: callStrip('reader12') },
       { name: 'The link is too old: the seal breaks, the envelope goes, and the pen strikes the time', how: 'Wait until the hour of the link is over.', before: openLedger, play: passHour, atNight: true },
       { name: 'Tears through its seal and falls', how: 'Press "Tear the envelope".', before: askedToTear, play: onStrip('Tear the envelope') },
     ],

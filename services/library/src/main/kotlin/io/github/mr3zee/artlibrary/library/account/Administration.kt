@@ -39,7 +39,10 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.slf4j.LoggerFactory
 
-/** @property passwordLinkExpiresAt `null` without an open link */
+/**
+ * @property passwordLinkExpiresAt `null` without an open link
+ * @property isNew the account is newer than the last [Administration.markSeen] of the administrator who asks. Their own account is never new.
+ */
 class ManagedAccount(
     val id: Uuid,
     val userName: String,
@@ -48,6 +51,7 @@ class ManagedAccount(
     val isOff: Boolean,
     val createdAt: Instant,
     val passwordLinkExpiresAt: Instant?,
+    val isNew: Boolean,
 )
 
 /** @property unfinishedDeletions the deleted accounts whose data in the other services isn't gone yet */
@@ -77,24 +81,35 @@ class Administration(
     private val clock: Clock,
 ) {
     suspend fun list(administratorId: String): ManagedAccounts = database.query {
-        requireAdministrator(administratorId)
+        val administrator = requireAdministrator(administratorId)
+        val seenAt = administrator[AccountTable.accountsSeenAt]?.toKotlin()
         val links = PasswordLinkTable.selectAll().where { PasswordLinkTable.expiresAt greater clock.now().toSql() }
             .associate { it[PasswordLinkTable.accountId] to it[PasswordLinkTable.expiresAt].toKotlin() }
         val columns = listOf(
             AccountTable.id, AccountTable.userName, AccountTable.displayName, AccountTable.role, AccountTable.isOff, AccountTable.createdAt,
         )
         val accounts = AccountTable.select(columns).orderBy(AccountTable.createdAt).orderBy(AccountTable.id).map {
+            val createdAt = it[AccountTable.createdAt].toKotlin()
             ManagedAccount(
                 id = it[AccountTable.id],
                 userName = it[AccountTable.userName],
                 displayName = it[AccountTable.displayName],
                 role = it[AccountTable.role],
                 isOff = it[AccountTable.isOff],
-                createdAt = it[AccountTable.createdAt].toKotlin(),
+                createdAt = createdAt,
                 passwordLinkExpiresAt = links[it[AccountTable.id]],
+                isNew = it[AccountTable.id] != administrator[AccountTable.id] && (seenAt == null || createdAt > seenAt),
             )
         }
         ManagedAccounts(accounts, AccountDeletionTable.selectAll().count().toInt())
+    }
+
+    /** From now on, only the accounts that come later are new for this administrator. It changes nothing for the others, so it writes no log line. */
+    suspend fun markSeen(administratorId: String) {
+        administer(administratorId) { administrator ->
+            val id = administrator[AccountTable.id]
+            val _ = AccountTable.update({ AccountTable.id eq id }) { it[accountsSeenAt] = clock.now().toSql() }
+        }
     }
 
     suspend fun setOff(administratorId: String, accountId: String, isOff: Boolean) {

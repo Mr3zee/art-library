@@ -42,6 +42,9 @@ internal class MemoryAccount(private val state: MemoryState, var account: Accoun
     /** The code of the open password link and its end. */
     var passwordLink: Pair<String, Instant>? = null
 
+    /** This administrator shut the ledger at this time. */
+    var accountsSeenAt: Instant? = null
+
     /** The IDs of the letters that the reader opened, the oldest one first. */
     val openedLetters = mutableSetOf<String>()
 

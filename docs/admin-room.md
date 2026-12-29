@@ -64,6 +64,7 @@ and the invite code.
 | Function | Route | Client API | In-memory gateway | View model |
 |---|---|---|---|---|
 | List of accounts: names, role, state, day of registration, end of the open password link | `GET /admin/accounts` | `AccountAdminApi.getAccounts` | Yes | `ReadersViewModel` |
+| End a look into the ledger: the accounts of the list aren't new any more | `PUT /admin/accounts/seen` | `markSeen` | Yes | `ReadersViewModel` |
 | Turn an account off or on | `PUT /admin/accounts/{id}/state` | `setState` | Yes | `ReadersViewModel` |
 | Delete an account | `DELETE /admin/accounts/{id}` | `delete` | Yes | `ReadersViewModel` |
 | Make or cancel a password link | `POST`, `DELETE /admin/accounts/{id}/password-link` | `createPasswordLink`, `cancelPasswordLink` | Yes | `PasswordLinkViewModel` |
@@ -193,7 +194,7 @@ name in the first line, the display name in the second line, and the day of the 
 | Number of readers | Behavior |
 |---|---|
 | 1 | One strip, the own one, glued to the page. Below it, in pencil: "Invite a reader on your own card." |
-| Up to 20 | One pair of pages, about 10 strips on each page |
+| Up to 20 | One pair of pages, at most 10 strips on each page |
 | 200 | 10 pairs of pages. A typed letter jumps to the next user name with this letter. |
 | Thousands | One answer has all accounts (D-A1-1). It works, but nobody made it for this number. |
 
@@ -213,7 +214,8 @@ window below 700 px, one page is visible at a time.
 | Which letters have a tab? | Only the letters that have a reader. All names that start with a digit or a sign have one tab, "#". |
 | What does a press do? | The ledger opens at the page with the first strip of the letter, and this strip gets the focus. It is one turn of one leaf, also over many pages. |
 | Where is a tab? | On the leaf of its first strip. The tabs of the pages before this one are at the left edge, and the others are at the right edge. A tab goes over with its leaf. |
-| Where are the open invites? | Their slips are together after the last reader. Their own tab is the lowest one, from brown paper, with the word "Invites". It isn't there without an open invite. |
+| And with one page? | In a narrow window, the turned pages are outside of the view. So all tabs are at the edge of the page that lies, also those of the turned pages (P-314). The leaf turns without them. |
+| Where are the open invites? | Their slips start on a page of their own after the last reader (P-313). While the ledger is open, they stay on this page, also when a reader is deleted. Their own tab is the lowest one, from brown paper, with the word "Invites". It isn't there without an open invite. |
 | What if the edge is too short? | In a low window, a tab stands for the letters up to the next one, as at the address book. No tab is lower than its letter. |
 | What do the tabs do while a strip is in the hand? | They stay where they are and take no press, as the other strips. First, the strip goes back. |
 | What if the list changes while the ledger is open? | The tabs follow the strips. |
@@ -222,9 +224,15 @@ window below 700 px, one page is visible at a time.
 | The keyboard | A typed letter goes to the next name with this letter, as before. The Tab key reaches the tabs after the strips of the page. |
 | Without the 3D scene | The tabs are buttons at the edge of the plain page, with the same places. |
 
-**Who is new?** A reader is new in the first 7 days after the registration. The strip then says "New" below its day, at the place of the word "Off". The
-first page has the words "3 new" beside the title, and each press shows the next one of them. The ledger stores nothing for it: a mark "since you last looked"
-would need a stored time for each administrator on the server, or it would be different on each device. It would also go away with the first look.
+**Who is new?** A reader is new when the account came after this administrator last looked into the ledger (P-312).
+
+- The strip says "New" below its day, at the place of the word "Off". With both, it says "New, Off". Only the line that the pen strikes through has no "New".
+- The first page has the words "3 new" beside the title. Each press goes to the next new reader, and after the last one to the first one again.
+- The marks stay during one complete look, also after a change of an account. When the ledger is shut and back on its stand, the app calls
+  `PUT /admin/accounts/seen`. The next look has no old marks. When the call fails, the marks are there one more time.
+- `library` stores the time of this call for each administrator, in `account.accounts_seen_at`. So two administrators have their own marks, and all devices of
+  one administrator have the same ones. Before the first look, all other accounts are new.
+- Limit: a reader who registers while the ledger is open isn't in its list, and the mark is gone at the next look. The strip is there.
 
 **States of a strip:**
 

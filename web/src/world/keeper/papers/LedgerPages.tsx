@@ -18,7 +18,7 @@ import type { KeeperSide } from '../KeeperSide.ts'
 import { INVITES, tabSides, tabsOf } from '../ledgerTabs.ts'
 import { countPages, LEDGER, listOf, PAGE, placeStrip, planLedger, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
 import type { LedgerState } from '../useLedger.ts'
-import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, invitesTab, isNew, ledgerTitle, newReaders, speakTab, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
+import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, invitesTab, ledgerTitle, newReaders, speakTab, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
 import { facesOfLedger, leavingStrip, ledgerSides, moveOf, widthOf, type Rise, type StripLook } from './ledgerFaces.ts'
 import { InviteInHand } from './InviteInHand.tsx'
 import type { EnvelopeHandle } from './EnvelopeInHand.tsx'
@@ -94,6 +94,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const [low, high] = [Math.min(from, to), Math.max(from, to)]
   const [hasOpened, setHasOpened] = useState(!engine)
   const [lastFound, setLastFound] = useState<string | null>(null)
+  /** The new reader whom the words "3 new" showed last. */
+  const [lastNew, setLastNew] = useState<string | null>(null)
   const isNight = useNight(engine)
   const book = side?.ledger ?? null
   const overlap = useMemo(() => new Overlap(side), [side])
@@ -106,7 +108,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const looks = strips.map(lookOf).join(' ')
   const names = strips.flatMap(({ reader }) => reader?.userName ?? []).join(' ')
   const tabs = useMemo(() => tabsOf(names === '' ? [] : names.split(' '), list, unit), [names, list, unit])
-  const fresh = strips.flatMap(({ reader }, index) => (reader && !reader.isOwn && isNew(reader) ? [index] : []))
+  const fresh = strips.flatMap(({ reader }, index) => (reader?.isNew ? [index] : []))
   const hidden = next ?? (out < 0 ? null : out)
   /** The readers whose envelopes are out of the slits. */
   const senders = strips.flatMap(({ id, reader }, index) => (reader?.linkExpiresAtMillis != null && index !== hidden ? [id] : [])).join(' ')
@@ -228,6 +230,14 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     goTo(spreadOfPage(placeStrip(index, list).page, hasTwoPages), entry.id)
     if (spreadOfPage(placeStrip(index, list).page, hasTwoPages) === spread) root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entry.id)}"]`)?.focus({ preventScroll: true })
   }
+  /** Each press goes to the next new reader, and after the last one to the first one again. */
+  const showNew = () => {
+    const before = strips.findIndex(({ id }) => id === lastNew)
+    const index = fresh.find((at) => at > before) ?? fresh[0]
+    if (index === undefined) return
+    setLastNew(strips[index]?.id ?? null)
+    showStrip(index)
+  }
   /** One strip is in the hand at a time. The strip of the administrator is glued. */
   const take = (index: number) => {
     const entry = strips[index]
@@ -309,7 +319,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
       >
         {index === 0 && <h2>{ledgerTitle()}</h2>}
         {index === 0 && fresh.length > 0 && (
-          <button type="button" className="paper-word ledger-new" data-quiet onClick={() => { showStrip(fresh.find((at) => strips[at]?.id !== lastFound && at > strips.findIndex(({ id }) => id === lastFound)) ?? fresh[0] ?? 0) }}>
+          <button type="button" className="paper-word ledger-new" data-quiet onClick={showNew}>
             {newReaders(fresh.length)}
           </button>
         )}

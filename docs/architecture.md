@@ -433,6 +433,7 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
 | `GET /admin/accounts` | | `ManagedAccountList` | |
+| `PUT /admin/accounts/seen` | | `ManagedAccountList` | |
 | `PUT /admin/accounts/{accountId}/state` | `SetAccountStateRequest` | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
 | `DELETE /admin/accounts/{accountId}` | | `ManagedAccountList` | 404 `NOT_FOUND` (also when it is deleted already), 409 `CONFLICT` (the own account, or the account is on) |
 | `POST /admin/accounts/{accountId}/password-link` | | 201 `NewPasswordLink` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account, or the account is off) |
@@ -442,6 +443,9 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 | `DELETE /admin/invites/{inviteId}` | | `OpenInviteList` | 404 `NOT_FOUND` (used, expired, or canceled already) |
 
 No answer has the books or the friends of an account, or a number of them.
+
+`ManagedAccount.isNew` is true for an account that came after the last `PUT /admin/accounts/seen` of the administrator who asks (P-312). `library`
+has this time for each administrator, in `account.accounts_seen_at`. Without such a call, all other accounts are new.
 
 **The open invites (P-249):** the list has the end of each invite and the name of its maker, and never the code. A canceled invite is
 deleted, so its code gets the answer of an unknown code, after the same query. A registration at the same time comes completely before

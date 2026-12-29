@@ -15,6 +15,9 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 interface AccountAdminApi {
     suspend fun getAccounts(): ManagedAccountList
 
+    /** The administrator looked at all accounts. From now on, only the accounts that come later are new for them. */
+    suspend fun markSeen(): ManagedAccountList
+
     /** Off ends all sessions of the account and closes its room for the friends. Active opens everything again, except the sessions. */
     suspend fun setState(accountId: String, state: AccountState): ManagedAccountList
 

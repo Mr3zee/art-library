@@ -37,25 +37,32 @@ export function dayOf(millis: number): string {
   return writeDate([date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-'), 'short')
 }
 
-/** The word on a strip that isn't the usual one. @param end the end of its password link, also of a link that is too old */
-export function stateWord({ isOwn, state, linkExpiresAtMillis, createdAtMillis }: Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis'> & Partial<Pick<ReaderStripView, 'createdAtMillis'>>, end = linkExpiresAtMillis): string | null {
+type Marked = Pick<ReaderStripView, 'isOwn' | 'state' | 'linkExpiresAtMillis' | 'isNew'>
+
+/** The words on a strip that aren't the usual ones. @param oldEnd the end of a link that is too old. The pen strikes this line through, so it has only the link. */
+export function stateWord(strip: Marked, oldEnd?: number): string | null {
+  const word = accountWord(strip, oldEnd ?? strip.linkExpiresAtMillis)
+  return strip.isNew && oldEnd === undefined ? withNew(word) : word
+}
+
+function accountWord({ isOwn, state }: Marked, end: number | null | undefined): string | null {
   if (isOwn) return t('desk.card.stamp.keeper')
   if (state !== 'ACTIVE') return state === 'OFF' ? t('keeper.strip.off') : t('keeper.strip.unknown')
   // The server cancels the link of an account that is off.
-  if (end != null) return t('keeper.strip.link', { time: timeOf(end) })
-  return createdAtMillis !== undefined && isNew({ createdAtMillis }) ? t('keeper.strip.new') : null
+  return end == null ? null : t('keeper.strip.link', { time: timeOf(end) })
 }
+
+const withNew = (word: string | null) => (word === null ? t('keeper.strip.new') : t('keeper.strip.new.state', { state: word }))
 
 /** A strip for a screen reader: `ann, Ann Lee, since May 3, 2026, Off`. @param hasOldLink the pen struck the end of a link through */
 export function speakStrip(reader: ReaderStripView, hasOldLink = false): string {
   const parts = { user: reader.userName, name: reader.displayName, day: dayOf(reader.createdAtMillis) }
-  const state = hasOldLink ? t('keeper.strip.old-link.spoken') : stateWord(reader)
+  const old = t('keeper.strip.old-link.spoken')
+  const state = !hasOldLink ? stateWord(reader) : reader.isNew ? withNew(old) : old
   return state === null ? t('keeper.strip.spoken', parts) : t('keeper.strip.state.spoken', { ...parts, state })
 }
 
-/** A reader is new for so many days after the registration. */
-const NEW_DAYS = 7
-export const isNew = ({ createdAtMillis }: Pick<ReaderStripView, 'createdAtMillis'>): boolean => Date.now() - createdAtMillis < NEW_DAYS * 24 * 60 * 60 * 1000
+/** The number of readers who came after the administrator last looked into the ledger. */
 export const newReaders = (count: number): string => t('keeper.ledger.new', { count: formats().number(count) })
 export const speakTab = (letter: string): string => t('keeper.ledger.tab.spoken', { letter })
 export const invitesTab = (): string => t('keeper.ledger.tab.invites')

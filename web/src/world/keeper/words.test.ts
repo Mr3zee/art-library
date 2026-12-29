@@ -15,7 +15,13 @@ void test('a reader who is on again has other words than a server that is in tro
 })
 
 void test('a strip says when its link ends, and an account that is off says only that', () => {
-  assert.match(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: 0 }) ?? '', /^link until \S/)
-  assert.equal(stateWord({ isOwn: false, state: 'OFF', linkExpiresAtMillis: 0 }), 'Off')
-  assert.equal(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: null }), null)
+  assert.match(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: 0, isNew: false }) ?? '', /^link until \S/)
+  assert.equal(stateWord({ isOwn: false, state: 'OFF', linkExpiresAtMillis: 0, isNew: false }), 'Off')
+  assert.equal(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: null, isNew: false }), null)
+})
+
+void test('the strip of a new reader says it, also beside another word, but not in the line that the pen strikes through', () => {
+  assert.equal(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: null, isNew: true }), 'New')
+  assert.equal(stateWord({ isOwn: false, state: 'OFF', linkExpiresAtMillis: null, isNew: true }), 'New, Off')
+  assert.match(stateWord({ isOwn: false, state: 'ACTIVE', linkExpiresAtMillis: null, isNew: true }, 0) ?? '', /^link until \S/)
 })

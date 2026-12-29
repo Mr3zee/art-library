@@ -31,6 +31,8 @@ import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenRequest
+import io.github.mr3zee.artlibrary.library.v1.MarkAccountsSeenResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -81,11 +83,15 @@ class AccountAdminRoutesTest {
                         state = ProtoAccountState.OFF
                         createdAt = time.toTimestamp()
                         passwordLinkExpiresAt = time.toTimestamp()
+                        new = true
                     },
                 )
                 unfinishedDeletions = 2
             },
         )
+
+        override suspend fun markAccountsSeen(message: MarkAccountsSeenRequest) =
+            answer(message.administratorId, listOf("seen"), MarkAccountsSeenResponse {})
 
         override suspend fun setAccountOff(message: SetAccountOffRequest) =
             answer(message.administratorId, listOf("off", message.accountId, message.off), SetAccountOffResponse {})
@@ -107,7 +113,7 @@ class AccountAdminRoutesTest {
     }
 
     private val list = ManagedAccountList(
-        listOf(ManagedAccount("b", "bob", "Bob", state = AccountState.OFF, createdAt = time, passwordLinkExpiresAt = time)),
+        listOf(ManagedAccount("b", "bob", "Bob", state = AccountState.OFF, createdAt = time, passwordLinkExpiresAt = time, isNew = true)),
         unfinishedDeletions = 2,
     )
 
@@ -121,7 +127,7 @@ class AccountAdminRoutesTest {
     @Test
     fun onlyAdministratorsHaveAccess() = testGateway(accounts = FakeSessions(), accountAdministration = unused()) {
         val routes = gatewayRoutes("x").filter { PATH in it }
-        assertEquals(5, routes.size)
+        assertEquals(6, routes.size)
         for (route in routes) for (body in listOf(null, "{", """{"state":"OFF"}""")) {
             val (method, path) = route.split(' ')
             client.send(method, path.removePrefix(PATH), body)
@@ -135,6 +141,7 @@ class AccountAdminRoutesTest {
         testGateway(accounts = Administrator(), accountAdministration = service) {
             assertEquals(list, client.send("GET", "").read())
             val changes = mapOf(
+                listOf("seen") to client.send("PUT", "/seen"),
                 listOf("off", "b", true) to client.send("PUT", "/b/state", """{"state":"OFF"}"""),
                 listOf("off", "b", false) to client.send("PUT", "/b/state", """{"state":"ACTIVE"}"""),
                 listOf("delete", "b") to client.send("DELETE", "/b"),
@@ -174,7 +181,7 @@ class AccountAdminRoutesTest {
             GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND),
         )
         testGateway(accounts = Administrator(), accountAdministration = service) {
-            for ((method, path) in listOf("GET" to "", "DELETE" to "/b", "POST" to "/b/password-link", "DELETE" to "/b/password-link")) {
+            for ((method, path) in listOf("GET" to "", "PUT" to "/seen", "DELETE" to "/b", "POST" to "/b/password-link", "DELETE" to "/b/password-link")) {
                 assertErrors(errors, { service.failure = it }) { client.send(method, path) }
             }
         }

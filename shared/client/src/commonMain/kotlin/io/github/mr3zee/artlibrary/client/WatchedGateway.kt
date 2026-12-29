@@ -278,9 +278,10 @@ internal class WatchedGateway(
         override suspend fun runSelfTest() = watch { api.runSelfTest() }
     }
 
-    /** The gateway checks the role, and an administrator can't change the own account here. So another account of the cookie changes nothing wrong. */
+    /** The gateway checks the role, and an administrator can't change the own account here. So another account of the cookie changes nothing wrong. Only [markSeen] is about the own account. */
     private inner class WatchedAccounts(private val api: AccountAdminApi) : AccountAdminApi {
         override suspend fun getAccounts() = watch { api.getAccounts() }
+        override suspend fun markSeen() = watchVerified { api.markSeen() }
         override suspend fun setState(accountId: String, state: AccountState) = watch { api.setState(accountId, state) }
         override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }
