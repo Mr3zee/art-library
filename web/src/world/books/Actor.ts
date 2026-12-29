@@ -186,6 +186,8 @@ const DECK_RISE_MM = 7
 /** Above the upper edge of each window. */
 const ABOVE_ROOM_MM = 1300
 const LIFT_SECONDS = 0.26
+/** A fast hand is far away when the item comes out of its row. The item follows it with this speed at most, in millimeters in a second, until it is so near. */
+const CATCH_UP = { most: 2600, faster: 11_000, near: 30 }
 /** An item goes back over the crate, and then it sinks into it. The eye must be able to follow both. */
 const OVER_CRATE_SECONDS = 0.45
 const INTO_CRATE_SECONDS = 0.45
@@ -202,6 +204,8 @@ export class Actor {
   readonly pull: Spring
   readonly lean: Spring
   readonly x: Spring
+  /** How fast the item can follow the hand after it came out of its row, or `null` when it has reached the hand. */
+  private catchUp: number | null = null
   readonly handX: Spring
   readonly handY: Spring
   readonly handZ: Spring
@@ -481,6 +485,7 @@ export class Actor {
     this.mode = 'hand'
     this.flight = null
     this.ride = null
+    this.catchUp = 0
     this.handX.jump(pose.x)
     this.handY.jump(pose.y)
     this.handZ.jump(pose.z)
@@ -1124,6 +1129,20 @@ export class Actor {
     this.readShelf()
   }
 
+  /** The item goes to the hand across the room. */
+  private followHand(seconds: number): boolean {
+    const { handX, handY } = this
+    const [x, y] = [handX.value, handY.value]
+    const isMoving = [handX.step(seconds), handY.step(seconds)].includes(true)
+    if (this.catchUp === null || prefersReducedMotion()) return isMoving
+    this.catchUp = Math.min(CATCH_UP.most, this.catchUp + CATCH_UP.faster * seconds)
+    const way = Math.hypot(handX.value - x, handY.value - y)
+    const share = way > this.catchUp * seconds ? (this.catchUp * seconds) / way : 1
+    if (share < 1) for (const [spring, from] of [[handX, x], [handY, y]] as const) spring.hold(from + (spring.value - from) * share, spring.velocity * share)
+    if (Math.hypot(handX.target - handX.value, handY.target - handY.value) < CATCH_UP.near) this.catchUp = null
+    return isMoving || share < 1
+  }
+
   private stepHand(seconds: number, isOpen: IsOpen): boolean {
     const { pose } = this
     if (this.isRising) {
@@ -1161,7 +1180,7 @@ export class Actor {
         for (const spring of [this.handX, this.handY]) spring.hold(spring.value, 0)
         isMoving = true
       } else {
-        for (const spring of [this.handX, this.handY]) isMoving = spring.step(seconds) || isMoving
+        isMoving = this.followHand(seconds) || isMoving
         // Over a low counter, the hand can't go down, and beside it, the hand can't go over it.
         if (this.handY.value < pose.y && this.isStoppedAt(pose.x, this.handY.value)) {
           this.handY.hold(pose.y, 0)
