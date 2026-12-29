@@ -5,7 +5,8 @@ import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.
 import { inkOfText, widthOfText, writeText, type Letters } from '../letters.ts'
 import { colorsOfBook, paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { breakLines, directionOf, remember } from '../books/textFit.ts'
-import { sizeFromFont, type TextSize } from './bandLetters.ts'
+import type { TextSize } from '../letterTable.ts'
+import { sizeFromFont } from './bandLetters.ts'
 import { BAND, LIP_MM } from './canForm.ts'
 import { toCapitals } from '../../texts/Formats.ts'
 

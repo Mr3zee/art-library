@@ -9,6 +9,7 @@ import { chooseRegion } from '../texts/region.ts'
 import { formats, say, t, writeDate } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { useView, useViewModel } from '../useViewModel.ts'
+import { loadBookLetters } from './books/bookLetters.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
@@ -96,7 +97,7 @@ const NO_SEASONS: readonly CratedSeasonView[] = []
 const NO_BOOKS: readonly PlacedInCrate[] = []
 
 /** The fonts load at the same time as the first picture of the room. */
-const fonts = loadFonts()
+const fonts = loadFonts(loadBookLetters())
 
 chooseRegion()
 

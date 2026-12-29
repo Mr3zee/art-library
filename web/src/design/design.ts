@@ -54,7 +54,9 @@ export async function loadLetters(letters: string, ...more: Promise<unknown>[]):
 /**
  * Loads the fonts for the texts in the pictures. A slow font doesn't stop the app: the texts are drawn again when it
  * arrives.
+ *
+ * @param more other files that the texts wait for
  */
-export async function loadFonts(): Promise<void> {
-  await Promise.race([loadLetters(SAMPLE_TEXT), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
+export async function loadFonts(...more: Promise<unknown>[]): Promise<void> {
+  await Promise.race([loadLetters(SAMPLE_TEXT, ...more), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }

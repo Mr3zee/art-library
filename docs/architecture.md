@@ -1720,8 +1720,12 @@ Frames:
       each new size, and that needs up to 4 ms for one word on a fast computer.
     - Labels and signs keep a font of their real size (`writeLabel`): the browser makes the typewriter letters bold itself, and at 100 px their strokes
       would be thinner.
-    - The titles of the cans and the cases have only fractions of a millimeter to spare, and Chromium on Linux makes a letter up to 1% of its size higher
-      than a Mac, also at 100 px. So their sizes come from the font files, with the table `films/bandLetters.json`.
+    - Also at 100 px, Chromium on Linux makes a line up to 0.4% narrower or wider than a Mac, and a letter up to 1% of its size higher. A title that just
+      fits then breaks in another way. So the sizes of the letters on the books, the cans, and the cases come from the font files, with two tables. The
+      film room's script has `films/bandLetters.json`. `books/bookLetters.json` is a file beside the fonts, and it loads with them. Without it, the browser
+      measures.
+    - A known limit: the system gives the letters that our fonts don't have, for example emoji and the letters of Chinese, Japanese, Hebrew, and Arabic. The
+      systems have different fonts, so these titles can break in other places. In a test library, that was the case for 78 of 641 books, 144 of 607 cans, and 6 of 28 cases.
     - The words that the browser sets on a page keep their real size: the layout of the address book and `inkPainter.ts` must count as the page does.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.

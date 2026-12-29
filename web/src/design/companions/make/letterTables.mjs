@@ -1,4 +1,4 @@
-// Makes the table of the letters on the film cans from the font files: `node src/design/companions/make/bandLetters.mjs`. It needs HarfBuzz (`hb-shape`, `hb-subset`).
+// Makes the tables with the sizes of the letters from the font files: `node src/design/companions/make/letterTables.mjs`. It needs HarfBuzz (`hb-shape`, `hb-subset`).
 /* global console, process, URL */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -10,37 +10,42 @@ import { fromWoff2 } from './fromWoff2.mjs'
 import { hasOutline, readGlyphs, readOutline, readTables, writeTables } from './sfnt.mjs'
 
 const WEB = new URL('../../../../', import.meta.url)
-const TABLE = new URL('src/world/films/bandLetters.json', WEB)
-/** The font files that the table comes from. The app doesn't load this list: only the test compares it. */
-const SOURCES = new URL('src/world/films/bandLetters.sources.json', WEB)
-
-/** The titles on the cans have this weight, see `lettersOf` in `paintBand.ts`. */
-const WEIGHT = 700
+/** The font files that the tables come from. The app doesn't load this list: only the test compares it. */
+const SOURCES = new URL('letterTables.sources.json', import.meta.url)
 
 const LATIN = [[0x20, 0x7e], [0xa0, 0xff], [0x131, 0x131], [0x152, 0x153], [0x2010, 0x2026], [0x2039, 0x203a], [0x20ac, 0x20ac], [0x2122, 0x2122]]
 const LATIN_EXT = [[0x100, 0x130], [0x132, 0x151], [0x154, 0x17f], [0x218, 0x21b], [0x1e80, 0x1e85], [0x1e9e, 0x1e9e], [0x1ef2, 0x1ef3]]
 const CYRILLIC = [[0x400, 0x45f], [0x490, 0x491], [0x4b0, 0x4b1], [0x2116, 0x2116]]
 const GREEK = [[0x384, 0x38a], [0x38c, 0x38c], [0x38e, 0x3a1], [0x3a3, 0x3ce]]
 
+const PACKAGES = '@fontsource-variable'
+const latin = (name) => [
+  { file: `${PACKAGES}/${name}/files/${name}-latin-wght-normal.woff2`, script: 'latn', ranges: LATIN },
+  { file: `${PACKAGES}/${name}/files/${name}-latin-ext-wght-normal.woff2`, script: 'latn', ranges: LATIN_EXT },
+]
+const cyrillic = (name) => ({ file: `${PACKAGES}/${name}/files/${name}-cyrillic-wght-normal.woff2`, script: 'cyrl', ranges: CYRILLIC })
+const greek = (name) => ({ file: `${PACKAGES}/${name}/files/${name}-greek-wght-normal.woff2`, script: 'grek', ranges: GREEK })
+
 /** The files of each family, as in the style sheets of the packages and in `companions.css`. The letters are inside the `unicode-range` of the file. */
-const FONTS = {
-  'Oswald Variable': [
-    { file: 'oswald/files/oswald-latin-wght-normal.woff2', script: 'latn', ranges: LATIN },
-    { file: 'oswald/files/oswald-latin-ext-wght-normal.woff2', script: 'latn', ranges: LATIN_EXT },
-    { file: 'oswald/files/oswald-cyrillic-wght-normal.woff2', script: 'cyrl', ranges: CYRILLIC },
-    { file: 'roboto-condensed/files/roboto-condensed-greek-wght-normal.woff2', script: 'grek', ranges: GREEK },
-  ],
-  'Josefin Sans Variable': [
-    { file: 'josefin-sans/files/josefin-sans-latin-wght-normal.woff2', script: 'latn', ranges: LATIN },
-    { file: 'josefin-sans/files/josefin-sans-latin-ext-wght-normal.woff2', script: 'latn', ranges: LATIN_EXT },
-    { file: 'raleway/files/raleway-cyrillic-wght-normal.woff2', script: 'cyrl', ranges: CYRILLIC },
-    { file: 'commissioner/files/commissioner-greek-wght-normal.woff2', script: 'grek', ranges: GREEK },
-  ],
-}
-const readFont = (file) => readFileSync(new URL(`node_modules/@fontsource-variable/${file}`, WEB))
+const OSWALD = [...latin('oswald'), cyrillic('oswald'), greek('roboto-condensed')]
+const JOSEFIN = [...latin('josefin-sans'), cyrillic('raleway'), greek('commissioner')]
+
+/** The weight is the one of the drawn text. Only the lines on the cans and the cases need the heights of the letters. */
+const TABLES = [
+  { path: 'src/world/films/bandLetters.json', weight: 700, hasHeights: true, fonts: { 'Oswald Variable': OSWALD, 'Josefin Sans Variable': JOSEFIN } },
+  {
+    path: 'src/world/books/bookLetters.json', weight: 600, hasHeights: false, fonts: {
+      'EB Garamond Variable': [...latin('eb-garamond'), cyrillic('eb-garamond'), greek('eb-garamond')],
+      'Playfair Display Variable': [...latin('playfair-display'), cyrillic('playfair-display'), { file: '@fontsource/gfs-didot/files/gfs-didot-greek-400-normal.woff2', script: 'grek', ranges: GREEK }],
+      'Oswald Variable': OSWALD,
+      'Josefin Sans Variable': JOSEFIN,
+    },
+  },
+]
+const readFont = (file) => readFileSync(new URL(`node_modules/${file}`, WEB))
 
 /** @returns the font files with their hashes */
-export const sourcesOf = () => Object.fromEntries(Object.values(FONTS).flat().map(({ file }) => [file, createHash('sha256').update(readFont(file)).digest('hex')]))
+export const sourcesOf = () => Object.fromEntries(TABLES.flatMap(({ fonts }) => Object.values(fonts).flat()).map(({ file }) => [file, createHash('sha256').update(readFont(file)).digest('hex')]))
 
 const sum = (values) => values.reduce((total, value) => total + value, 0)
 
@@ -117,17 +122,25 @@ function pack(values) {
   return runs.map(({ value, count }) => (count > 1 ? `${value}*${count}` : String(value))).join(' ')
 }
 
-function measureFile(scratch, { file, script, ranges }) {
+function heightsOf(glyphs, found) {
+  const reaches = found.map(({ own }) => own.flatMap(({ index }) => reachOf(glyphs, index)))
+  return {
+    up: pack(reaches.map((heights) => Math.round(Math.max(0, ...heights)))),
+    down: pack(reaches.map((heights) => Math.round(Math.max(0, ...heights.map((height) => -height))))),
+  }
+}
+
+function measureFile(scratch, { file, script, ranges }, { weight, hasHeights }) {
   const [whole, bold] = ['whole.ttf', 'bold.ttf'].map((name) => join(scratch, name))
   writeFileSync(whole, writeTables(fromWoff2(readFont(file))))
-  execFileSync('hb-subset', [whole, '--unicodes=*', `--instance=wght=${WEIGHT}`, '--no-hinting', '-o', bold])
+  // A font with one weight has no axis.
+  const instance = readTables(readFileSync(whole)).has('fvar') ? [`--instance=wght=${weight}`] : []
+  execFileSync('hb-subset', [whole, '--unicodes=*', ...instance, '--no-hinting', '-o', bold])
   const tables = readTables(readFileSync(bold))
-  const glyphs = readGlyphs(tables)
   const wanted = ranges.flatMap(([first, last]) => Array.from({ length: last - first + 1 }, (_, index) => String.fromCodePoint(first + index)))
   const found = shape(scratch, bold, script, wanted).map((own, index) => ({ letter: wanted[index], own })).filter(({ own }) => own.every(({ index }) => index !== 0))
   const letters = found.map(({ letter }) => letter)
   const widths = found.map(({ own }) => sum(own.map(({ advance }) => advance)))
-  const reaches = found.map(({ own }) => own.flatMap(({ index }) => reachOf(glyphs, index)))
   // The two letters of a pair can be nearer to each other than their widths say.
   const pairs = shape(scratch, bold, script, letters.flatMap((first) => letters.map((second) => first + second)))
   const nearer = letters.map((_, first) => letters.map((_, second) => sum(pairs[first * letters.length + second].map(({ advance }) => advance)) - widths[first] - widths[second]))
@@ -137,23 +150,26 @@ function measureFile(scratch, { file, script, ranges }) {
     em: tables.get('head').readUInt16BE(18),
     letters: letters.join(''),
     widths: pack(widths),
-    up: pack(reaches.map((heights) => Math.round(Math.max(0, ...heights)))),
-    down: pack(reaches.map((heights) => Math.round(Math.max(0, ...heights.map((height) => -height))))),
+    ...(hasHeights ? heightsOf(readGlyphs(tables), found) : {}),
     first: pack(first.groups),
     second: pack(second.groups),
     pairs: first.rows.map((_, row) => pack(second.rows.map((column) => column[row]))),
   }
 }
 
-/** @returns the text of the table */
-export function makeTable() {
-  const scratch = mkdtempSync(join(tmpdir(), 'band-letters-'))
-  return `${JSON.stringify(Object.fromEntries(Object.entries(FONTS).map(([family, files]) => [family, files.map((file) => measureFile(scratch, file))])), null, 1)}\n`
+/** @returns the text of each table, by its path in `web/` */
+export function makeTables() {
+  const scratch = mkdtempSync(join(tmpdir(), 'letter-tables-'))
+  return Object.fromEntries(TABLES.map((table) => {
+    const fonts = Object.entries(table.fonts).map(([family, files]) => [family, files.map((file) => measureFile(scratch, file, table))])
+    return [table.path, `${JSON.stringify(Object.fromEntries(fonts), null, 1)}\n`]
+  }))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const table = makeTable()
-  writeFileSync(TABLE, table)
+  for (const [path, table] of Object.entries(makeTables())) {
+    writeFileSync(new URL(path, WEB), table)
+    console.log(path, table.length)
+  }
   writeFileSync(SOURCES, `${JSON.stringify(sourcesOf(), null, 2)}\n`)
-  console.log('bandLetters.json', table.length)
 }

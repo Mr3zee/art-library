@@ -1,3 +1,5 @@
+import { readSizes, type LetterTable } from './letterTable.ts'
+
 /**
  * The size of the letters that a layout measures, in pixels. `writeText` also draws them with it, and the canvas scales them.
  *
@@ -18,6 +20,13 @@ export interface Letters {
   isThickened?: boolean
 }
 
+/** The widths of the letters on the books, from the font files. Before they are there, the browser measures. */
+let sizes: ReturnType<typeof readSizes> | null = null
+/** The weight of the letters in that table. */
+const BOOK_WEIGHT = 600
+
+export const setSizes = (table: LetterTable) => { sizes = readSizes(table) }
+
 let own: CanvasRenderingContext2D | null = null
 
 function setFont(context: CanvasRenderingContext2D, { family, weight, spacing = 0 }: Letters, size = FONT_PX) {
@@ -35,7 +44,11 @@ function measure(letters: Letters, text: string, size?: number, baseline: Canvas
 }
 
 /** The width of a text, in parts of the size of its letters. */
-export const widthOfText = (letters: Letters, text: string): number => measure(letters, text).width / FONT_PX
+export function widthOfText(letters: Letters, text: string): number {
+  const [, family = ''] = letters.family.split('"')
+  const known = letters.weight === BOOK_WEIGHT ? sizes?.(family, text) : null
+  return known ? known.width + (letters.spacing ?? 0) * Array.from(text.normalize('NFC')).length : measure(letters, text).width / FONT_PX
+}
 
 /** How far the ink of a text goes above and below its baseline, in parts of the size of its letters. */
 export function inkOfText(letters: Letters, text: string, baseline?: CanvasTextBaseline): { up: number; down: number } {
