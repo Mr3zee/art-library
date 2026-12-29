@@ -2236,7 +2236,8 @@ The complete check doesn't have the part `budgets`, because its part `room` has 
 The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves (D-FIRSTCAN-4).
 
-`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
+`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. The gzip is `pako`, zlib in
+JavaScript, because `node:zlib` finds other sizes on macOS than on Linux. The test has two lists:
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the

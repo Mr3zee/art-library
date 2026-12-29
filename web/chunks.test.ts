@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { gzipSync } from 'node:zlib'
+import { gzip as compress } from 'pako'
 import { build } from 'vite'
 
 type Limits = Record<string, [raw: number, gzip: number]>
 
 /**
  * The most that each script of the first view has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip,
- * as the gateway sends it. The bounds are at most 2 percent above the size of today, and the ones of the smallest scripts are round numbers.
+ * as the gateway sends it. `pako` is zlib in JavaScript, so it finds the same size on each computer. `node:zlib` doesn't: Node can use the zlib of the
+ * system, and the one of macOS makes most scripts up to 0.4 percent smaller than the one of the runners. The bounds are at most 2 percent above the size of today, and the ones of the smallest scripts are round numbers.
  */
 const FIRST: Limits = {
   /** Also the code that takes the secret of a password link out of the address bar. It must run before all other code. */
@@ -79,7 +80,7 @@ void test('each script of the app keeps its limit, and its name changes with its
     const [raw, gzip] = LIMITS[name] ?? [0, 0]
     const bytes = Buffer.from(code)
     assert.ok(bytes.length <= raw * 1000, `"${name}" has ${(bytes.length / 1000).toFixed(1)} kB, and its limit is ${String(raw)}. ${RAISE}`)
-    const sent = gzipSync(bytes).length
+    const sent = compress(bytes, { level: 6 }).length
     assert.ok(sent <= gzip * 1000, `"${name}" has ${(sent / 1000).toFixed(1)} kB with gzip, and its limit is ${String(gzip)}. ${RAISE}`)
   }
   assert.deepEqual(scripts.filter(({ moduleIds }) => moduleIds.some((id) => id.endsWith('keeperEnglish.gen.ts'))).map(({ name }) => name), ['keeperRoom'], 'Each reader loads the texts of the keeper\'s side.')

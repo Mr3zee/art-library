@@ -70,6 +70,8 @@ test('a form on another site can\'t sign the reader out', { tag: ENGINE }, async
   await page.getByRole('button', { name: 'Win a book' }).click()
   expect((await answer).status()).toBe(403)
   expect((await page.context().request.get(`${origin}/api/v1/auth/me`)).status()).toBe(200)
+  // The answer comes before the browser shows its page. WebKit refuses to leave a page that isn't there yet.
+  await page.waitForURL(`${origin}/api/v1/auth/logout`)
   await page.goto('about:blank')
 })
 
