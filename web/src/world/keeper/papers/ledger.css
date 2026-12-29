@@ -135,6 +135,15 @@ button.ledger-strip {
   background: var(--color-paper-dark);
 }
 
+.ledger-side[data-plain='true'] .ledger-tab {
+  border: thin solid var(--color-paper-rule);
+  background: var(--color-paper-light);
+}
+
+.ledger-side[data-plain='true'] .ledger-tab[data-invites='true'] {
+  background: var(--color-paper-dark);
+}
+
 /* A long name ends at its column. The lower parts of the letters may go past the line. */
 .ledger-strip > * {
   min-width: 0;

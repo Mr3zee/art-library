@@ -48,14 +48,14 @@ async function linkFromLedger(page: Page, userName: string): Promise<string> {
   for (const name of ['keeper-key', 'keeper-ledger']) await object(page, name).press('Enter')
   const strips = page.locator('.ledger[data-open="true"]')
   await expect(strips).toBeVisible()
-  // The newest readers are at the end. The readers and the open invites of the stories that run at the same time can come after this one.
+  // The strips are in the order of the user names. A typed letter goes to the first reader with it, and the others with this letter come after that one.
   const strip = strips.locator(`[aria-label^="${userName}, "]`)
   const turning = strips.locator('.ledger-side[inert]')
-  await page.keyboard.press('End')
+  await page.keyboard.press(userName.charAt(0))
   await expect(turning).toHaveCount(0)
   while (await strip.count() === 0) {
-    expect(await strips.getByRole('button', { name: 'Page before', exact: true }).count(), `The ledger has no strip of ${userName}`).toBe(1)
-    await page.keyboard.press('PageUp')
+    expect(await strips.getByRole('button', { name: 'Next page', exact: true }).count(), `The ledger has no strip of ${userName}`).toBe(1)
+    await page.keyboard.press('PageDown')
     await expect(turning).toHaveCount(0)
   }
   await strip.click()

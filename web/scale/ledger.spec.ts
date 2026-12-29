@@ -36,7 +36,8 @@ for (const [readers, shown] of [[1, 1], [20, 20], [200, 20]] as const) {
     await expect(strip(page, 'reader')).toBeFocused()
     await page.keyboard.press('End')
     await rest(page)
-    await expect(strip(page, readers === 1 ? 'reader' : `reader${String(readers)}`)).toBeFocused()
+    // The strips are in the order of the user names, so `reader99` is after `reader200`.
+    await expect(strip(page, { 1: 'reader', 20: 'reader9', 200: 'reader99' }[readers])).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(ledger(page)).toHaveCount(0)
     await rest(page)
@@ -51,10 +52,10 @@ test('a letter goes to the next reader with it, also on another page, and Delete
     await page.keyboard.press('r')
     await rest(page)
   }
-  await expect(strip(page, 'reader21')).toBeFocused()
+  await expect(strip(page, 'reader28')).toBeFocused()
   await page.keyboard.press('Delete')
   await rest(page)
-  await expect(strip(page, 'reader21')).toBeFocused()
+  await expect(strip(page, 'reader28')).toBeFocused()
   await expect(strips(page)).toHaveCount(14)
 })
 
@@ -641,7 +642,74 @@ test('without the 3D scene, the time of a link that is too old is struck at once
   await expect(strip(page, 'reader4')).toHaveAttribute('aria-label', /, link is too old$/)
 })
 
-/** The slips of the open invites, after the strips of the readers. */
+const tab = (page: Page, name: string) => page.locator('.ledger-side:not([inert])').getByRole('button', { name: name === 'Invites' ? name : `Readers with ${name}`, exact: true })
+
+test('the strips are in the order of the user names, and a thumb tab goes to the first one with its letter in one turn', async ({ page }) => {
+  await openLedger(page, 'names=1&invites=3')
+  expect((await strips(page).evaluateAll((all) => all.map((each) => each.getAttribute('aria-label')?.split(', ')[0]))).slice(0, 4)).toEqual(['4th_floor', 'ada', 'agnes', 'alma'])
+  await tab(page, 'P').click()
+  await rest(page)
+  await expect(strip(page, 'paula')).toBeFocused()
+  // The tab went over with its leaf, and the first tab is at the other edge now.
+  await tab(page, '#').click()
+  await rest(page)
+  await expect(strip(page, '4th_floor')).toBeFocused()
+  await expect(tab(page, 'Q')).toHaveCount(0)
+})
+
+test('the tab "Invites" opens the page of the slips, and no reader is on it', async ({ page }) => {
+  await openLedger(page, 'names=1&invites=3')
+  await tab(page, 'Invites').focus()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(slips(page).first()).toBeFocused()
+  const side = page.locator('.ledger-side:not([inert])').filter({ hasText: 'Open invite' })
+  await expect(side).toHaveCount(1)
+  await expect(side.locator('.ledger-strip')).toHaveCount(3)
+})
+
+test('where the ledger shows one page, all tabs stay at its edge, also those of the turned pages', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 })
+  await openLedger(page, 'names=1&invites=3')
+  const names = () => page.locator('.ledger-side:not([inert]) .ledger-tab').evaluateAll((tabs) => tabs.map(({ textContent }) => textContent))
+  const first = await names()
+  expect(first).toEqual(expect.arrayContaining(['#', 'Invites']))
+  await tab(page, 'Invites').click()
+  await rest(page)
+  await expect(slips(page).first()).toBeFocused()
+  expect(await names()).toEqual(first)
+  for (const box of await page.locator('.ledger-side:not([inert]) .ledger-tab').evaluateAll(boxesOf)) expect(box.right).toBeLessThanOrEqual(667)
+  await tab(page, '#').click()
+  await rest(page)
+  await expect(strip(page, '4th_floor')).toBeFocused()
+})
+
+test('while a strip is in the hand, a press on a tab turns no page', async ({ page }) => {
+  await openLedger(page, 'names=1&invites=3')
+  const [box] = await tab(page, 'W').evaluateAll(boxesOf)
+  if (!box) throw new Error('The tab has no place.')
+  await takeOut(page, 'bruno')
+  await expect(tab(page, 'W')).toHaveCount(0)
+  await expect(page.locator('.ledger-tab').filter({ hasText: 'W' })).toBeVisible()
+  await page.mouse.click((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+  await rest(page)
+  await expect(page.locator('.ledger-strip[aria-label^="bruno, "]')).toHaveCount(1)
+  await expect(page.locator('.ledger-strip[aria-label^="walter, "]')).toHaveCount(0)
+})
+
+test('without the 3D scene, the tabs are buttons at the edge of the page', async ({ page }) => {
+  await openWithoutScene(page, '/?names=1&invites=3')
+  for (const name of ['desk-call', 'keeper-key', 'keeper-ledger']) {
+    await page.locator(`[data-object="${name}"]`).focus()
+    await page.keyboard.press('Enter')
+  }
+  await tab(page, 'P').click()
+  await expect(strip(page, 'paula')).toBeFocused()
+  await tab(page, 'Invites').click()
+  await expect(slips(page).first()).toBeFocused()
+})
+
+/** The slips of the open invites, on the pages after the readers. */
 const slips = (page: Page) => strips(page).filter({ hasText: 'Open invite' })
 
 test('a slip of an open invite says its end and its maker, and it can go back without a change', async ({ page }) => {
@@ -661,6 +729,7 @@ test('a slip of an open invite says its end and its maker, and it can go back wi
 
 test('two motions cancel an invite: the slip comes out and tears, and the next one moves up', async ({ page }) => {
   await openLedger(page, 'readers=9&invites=3')
+  await expect(strips(page)).toHaveCount(12)
   await slips(page).first().click()
   await expect(word(page, 'Cancel this invite')).toBeFocused()
   await rest(page)
