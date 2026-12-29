@@ -73,19 +73,24 @@ export interface View {
   distance: number
 }
 
+/** The shade on the bookcase is so much wider than the deck at each side, and so much higher than the books. It is near the bookcase, because the
+ * slip leans back on its way and its foot must stay in front of the shade. */
+export const BACK_SHADE = { around: 56, over: 52, z: 8 } as const
+
 /** The shade on the floor is wider than the deck by this, and a turn of the lens must not show it either. */
 export const HIDDEN_MM = 10
 
 /**
  * How far the trolley goes to the left until nobody sees any of it.
  *
- * The reader sees less of a nearer plane, so the high back leaves the view last.
+ * The reader sees less of a nearer plane. So the shade on the bookcase leaves the view last: it is wider than the trolley and behind it.
  *
  * @param views each place where the camera can stand while the trolley is out. The camera of a narrow window goes from bay to bay.
  */
 export function outOfView({ x }: Pick<TrolleyPlace, 'x'>, views: readonly View[]): number {
-  const edge = Math.min(...views.map((view) => view.x - (view.width / 2) * (1 - TROLLEY.sheet.z / view.distance)))
-  return Math.min(0, edge - HIDDEN_MM - (x + TROLLEY.width))
+  const edgeAt = (z: number) => Math.min(...views.map((view) => view.x - (view.width / 2) * (1 - z / view.distance)))
+  const edge = Math.min(edgeAt(TROLLEY.sheet.z) - HIDDEN_MM, edgeAt(BACK_SHADE.z) - BACK_SHADE.around)
+  return Math.min(0, edge - (x + TROLLEY.width))
 }
 
 /** The time for a way of the trolley, in seconds: a loaded trolley starts and stops slowly, and a long way is faster than a short one. */

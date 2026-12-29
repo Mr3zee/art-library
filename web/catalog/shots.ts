@@ -460,7 +460,7 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   }
   if (all.left === Infinity) throw new Error(`${motion.name}: the element isn't there.`)
   const hasPapers = (motion.papers ?? element.papers).length > 0
-  const isInWindow = element.isWide === true && hasPapers
+  const isInWindow = (element.isWide === true && hasPapers) || motion.leavesWindow === true
   const seen = inWindow(all, isInWindow ? 0 : undefined)
   const wanted = frame(seen.right > seen.left && seen.bottom > seen.top ? seen : all, MOTION.width, MOTION.heights)
   const view = isInWindow ? stayInWindow(wanted) : wanted

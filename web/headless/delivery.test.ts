@@ -6,7 +6,7 @@ import type { HeadlessRoom } from './HeadlessRoom.ts'
 
 const { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial } = await import('three')
 const { SOLID } = await import('../src/world/solidMarks.ts')
-const { outOfView, TROLLEY } = await import('../src/world/objects/trolleyPlan.ts')
+const { BACK_SHADE, outOfView, TROLLEY } = await import('../src/world/objects/trolleyPlan.ts')
 const { PART } = await import('../src/world/objects/trolleyForm.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 
@@ -482,4 +482,12 @@ void test('the label of the trolley says what is on the deck, also after "All to
   await comesToRest(room)
   assert.equal(trolley.label, '4 books, all here')
   await room.close()
+})
+
+void test('the trolley leaves the view with its shade on the bookcase, in each window', () => {
+  for (const view of [{ x: 600, width: 1500, distance: 1900 }, { x: 200, width: 390, distance: 1800 }, { x: 900, width: 2600, distance: 2100 }]) {
+    const end = 100 + TROLLEY.width + BACK_SHADE.around + outOfView({ x: 100 }, [view])
+    const edge = view.x - (view.width / 2) * (1 - BACK_SHADE.z / view.distance)
+    assert.ok(end <= edge + 1e-6, `${(end - edge).toFixed(1)} mm of the shade are in the view, and it vanishes there.`)
+  }
 })

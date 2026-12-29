@@ -44,3 +44,10 @@ void test('a thing that only a motion or the frame adds is around the element, a
   assert.equal(ownOf(book, {}), undefined)
   assert.deepEqual(ownOf(book, { parts: ['pulled', 'objects.crate', 'piece:cart'] }), { parts: ['pulled'], hasItems: true }, 'The open book is the element, and the crate and the cart are not.')
 })
+
+void test('a thing that leaves the window is not in the picture any more when it is gone', async () => {
+  const { ELEMENTS } = await import('./elements.ts')
+  const motions = ELEMENTS.flatMap(({ id, motions }) => motions.filter(({ parts, name }) => name.startsWith('It rolls') || (parts?.includes('objects.trolley') && name === 'It falls onto the empty trolley')).map((motion) => ({ id, motion })))
+  assert.ok(motions.length >= 3)
+  assert.deepEqual(motions.filter(({ motion }) => motion.leavesWindow !== true).map(({ id, motion }) => `${id}: ${motion.name}`), [])
+})

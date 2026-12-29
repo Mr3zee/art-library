@@ -7,7 +7,7 @@ import { joinGeometries } from './joinGeometries.ts'
 import { at } from './parts.ts'
 import { slab, tube } from './shapes.ts'
 import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
-import { stringWay, TROLLEY, type DeckBook, type StringPoint } from './trolleyPlan.ts'
+import { BACK_SHADE, stringWay, TROLLEY, type DeckBook, type StringPoint } from './trolleyPlan.ts'
 import { turned } from './turned.ts'
 
 const { width: WIDTH, back: BACK, front: FRONT, high: HIGH, thick: THICK, wheel: WHEEL, handle: HANDLE, dividers: DIVIDERS, dividerThick: DIVIDER, dividerDepth: DIVIDER_DEPTH, sheet: SHEET } = TROLLEY
@@ -50,10 +50,6 @@ export const PART = { body: 0, slip: 1, card: 2, wheels: 3, strings: 7 } as cons
 
 /** The numbers of the shades, see `buildShades`. */
 export const SHADE = { floor: 0, back: 1, slip: 2 } as const
-/** The shade on the bookcase is so much wider than the deck at each side, and so much higher than the books. It is near the bookcase, because the
- * slip leans back on its way and its foot must stay in front of the shade. */
-const BACK_SHADE = { around: 56, over: 52, z: 8 } as const
-
 /**
  * The soft shades of the trolley, one drawing for all: on the floor below the deck, on the bookcase behind the load, and under the packing slip while a hand
  * has it. The one on the bookcase is 1 high, and the caller gives it the height of the load.

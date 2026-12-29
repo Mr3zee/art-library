@@ -315,15 +315,15 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: '20 books', near: [0.5, 0.5] }, { name: '1 book', url: '/?books=300&delivery=1' }, { name: 'Nothing found', url: '/?books=300&missing=3' }],
     motions: [
       { name: 'It comes out of its drawer', how: 'Write a list on the card "A list", and press "Order them".', url: '/?books=300&delivery=2', parts: ['objects.delivery', 'objects.drawers'], ground: 'air', before: inTurn(sentBack, pressed('drawer-2'), word('A list'), filled('ISBNs, one on each line', LIST_OF_TWO, '.catalog-card')), play: ordered },
-      { name: 'It falls onto the empty trolley', how: 'Send all books to the wheel, press the label of the trolley, and then "Later".', url: '/?books=300&delivery=2', parts: ['objects.delivery', 'objects.trolley', 'paper:.packing-slip'], itemsOf: ['deck'], papers: ['.packing-slip'], ground: 'air', before: inTurn(pressed('delivery-card', 'trolley-label'), word('All to the wheel', '.packing-slip'), unpacked, pressed('trolley-label')), play: word('Later', '.packing-slip') },
+      { name: 'It falls onto the empty trolley', how: 'Send all books to the wheel, press the label of the trolley, and then "Later".', leavesWindow: true, url: '/?books=300&delivery=2', parts: ['objects.delivery', 'objects.trolley', 'paper:.packing-slip'], itemsOf: ['deck'], papers: ['.packing-slip'], ground: 'air', before: inTurn(pressed('delivery-card', 'trolley-label'), word('All to the wheel', '.packing-slip'), unpacked, pressed('trolley-label')), play: word('Later', '.packing-slip') },
     ],
   },
   {
     ...NO_WORDS, id: 'books-trolley', name: "Porter's trolley", room: 'books', zone: 'Floor', files: ['world/objects/TrolleyObject.ts', 'world/objects/TrolleyPicture.ts', 'world/objects/trolleyForm.ts', 'world/objects/trolleyPlan.ts'], url: DELIVERY, ...TROLLEY, context: 'The delivery card, because the trolley draws it while it is in the room.', ground: 'floor',
     states: [{ name: 'With a load', near: [0.2, 0.9], go: pressed('delivery-card') }, { name: 'Handle and high back', near: [0.2, 0.15], go: pressed('delivery-card') }, { name: 'One bundle', near: [0.2, 0.6], url: '/?books=300&delivery=2', go: pressed('delivery-card') }, { name: 'Only the slip', url: '/?books=300&missing=3', go: pressed('delivery-card') }],
     motions: [
-      { name: 'It rolls in', how: 'Press the delivery card.', play: (page) => press(page, 'delivery-card') },
-      { name: 'It rolls out', how: 'Press the label of the trolley, and then "Later" on the packing slip.', parts: [...TROLLEY.parts, 'paper:.packing-slip'], papers: ['.packing-slip'], before: inTurn(pressed('delivery-card'), pressed('trolley-label')), play: word('Later', '.packing-slip') },
+      { name: 'It rolls in', how: 'Press the delivery card.', leavesWindow: true, play: (page) => press(page, 'delivery-card') },
+      { name: 'It rolls out', how: 'Press the label of the trolley, and then "Later" on the packing slip.', leavesWindow: true, parts: [...TROLLEY.parts, 'paper:.packing-slip'], papers: ['.packing-slip'], before: inTurn(pressed('delivery-card'), pressed('trolley-label')), play: word('Later', '.packing-slip') },
     ],
   },
   {
