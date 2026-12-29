@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DESK } from '../deskPlan.ts'
 import { LIP, STAND } from './ledgerForm.ts'
-import { LEDGER, planLedger } from './ledgerPlan.ts'
+import { COVER, LEDGER, planLedger } from './ledgerPlan.ts'
 import { poseInHand, poseOnStand, poseOnWay, type LedgerPose } from './ledgerWay.ts'
 
 /** The camera and the desk at the keeper's side, as the room has them in these windows. */
@@ -34,7 +34,7 @@ void test('the ledger in the hand has the place and the size of the plan', () =>
     const front = hand.z + (LEDGER.thickness - LEDGER.board) * hand.size
     const pixels = ((window.height / view.height) * view.distance) / (view.distance - front)
     const top = window.height / 2 - (hand.y + LEDGER.height * hand.size - view.y) * pixels
-    const middle = window.width / 2 + (hand.x + (LEDGER.width / 2) * hand.size - view.x) * pixels
+    const middle = window.width / 2 + (hand.x + (COVER / 2) * hand.size - view.x) * pixels
     assert.ok(Math.abs(top - plan.top) < 0.01, `${String(window.width)}: the upper edge is at ${String(top)}, and the plan has ${String(plan.top)}.`)
     assert.ok(Math.abs(middle - plan.fold) < 0.01)
     assert.ok(hand.size > 0.85 && hand.size < 1.0001, `${String(window.width)}: the size is ${String(hand.size)}.`)

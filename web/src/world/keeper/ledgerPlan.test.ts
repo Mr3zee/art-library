@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countPages, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn } from './ledgerPlan.ts'
+import { countPages, COVER, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn } from './ledgerPlan.ts'
 
 const WINDOWS = [[1150, 650], [820, 600], [390, 844], [320, 568], [1920, 1080], [3440, 1440]] as const
 
@@ -30,7 +30,7 @@ void test('the open ledger is in the window with its cover, and a strip has the 
   for (const [width, height] of WINDOWS) {
     const name = `${String(width)}x${String(height)}`
     const { unit, hasTwoPages, fold, top } = planLedger(width, height)
-    const cover = (LEDGER.width + LEDGER.over) * unit
+    const cover = COVER * unit
     assert.ok(fold + cover <= width && (!hasTwoPages || fold - cover >= 0), `${name}: the cover is outside of the window at a side.`)
     assert.ok(top - LEDGER.over * unit >= 0 && top + (LEDGER.height + LEDGER.over) * unit <= height, `${name}: the cover is outside of the window above or below.`)
     assert.ok(STRIP.height * unit >= 26, `${name}: a strip has only ${String(STRIP.height * unit)} px.`)
