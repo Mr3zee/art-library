@@ -64,6 +64,17 @@ class PrivateNotesContractTest {
         assertEquals(listOf("external_keys", "manual"), inCatalog.map { it.substringAfterLast('.') }.sorted())
     }
 
+    /** An import has the reviews and the private notes of books that aren't in the room yet. Only `gateway` gives it to the owner. */
+    @Test
+    fun noOtherContractUsesATypeOfAnImport() {
+        val imports = files.filter { it.`package` == "artlibrary.sync.v1" }
+        assertEquals(listOf("artlibrary/sync/v1/imports.proto"), imports.map { it.name })
+        assertEquals(emptyList(), (files - imports.toSet()).filter { file -> file.dependencyList.any { it.startsWith("artlibrary/sync/") } }.map { it.name })
+        // The names of the fields say what is private, as in the messages of the library.
+        val found = privateFields(messagesOf("artlibrary/sync/v1/imports.proto"), Regex("private_notes")).toSet()
+        assertEquals(setOf(".artlibrary.sync.v1.BookFacts.private_notes"), found)
+    }
+
     /** Without this, a wrong walk finds nothing and the test above passes. */
     @Test
     fun findsTheFieldInTheMessagesOfTheOwner() {
