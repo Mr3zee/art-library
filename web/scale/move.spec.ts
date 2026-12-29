@@ -476,6 +476,21 @@ test('the reader answers the slip about a failed save before the way, and each r
   expect(await namesOf(page), 'The second try in the films changes no shelf of the books.').toEqual(saved)
 })
 
+test('the keeper\'s side of the desk goes from room to room, and no room builds a new one', async ({ page }) => {
+  await openRoom(page)
+  await page.waitForFunction(() => window.room.engine.extras.has('keeper'), null, { timeout: START_LIMIT })
+  const side = await page.evaluateHandle(() => window.room.engine.extras.get('keeper'))
+  const isSame = () => page.evaluate((side) => {
+    const now = window.room.engine.extras.get('keeper')
+    return now === side && now?.group.parent === window.room.engine.root
+  }, side)
+  for (const [sign, id] of [['way-right', 'films'], ['way-left', 'books']] as const) {
+    await press(page, sign)
+    await arrive(page, id)
+    expect(await isSame(), id).toBe(true)
+  }
+})
+
 test.describe('with a clock that skips the wait', () => {
   test.use({ clock: 'counted' })
   test('each room at rest draws no frame in ten minutes', { tag: NIGHTLY }, async ({ page }) => {

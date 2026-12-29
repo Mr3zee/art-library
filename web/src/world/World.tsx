@@ -139,6 +139,10 @@ export default function World() {
   const onEngine = useCallback((next: Engine | null) => {
     setEngine(next)
     if (!next) return
+    next.libraryOf = ({ wing }) => {
+      const library = modelsOf(wing).bookcase.getSnapshot()
+      return library.isLoaded ? library : null
+    }
     next.onRoom = () => {
       // Each effect connects itself with the things of the new room.
       flushSync(() => { setEngine(null) })
@@ -505,7 +509,7 @@ export default function World() {
   }
   const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
-  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, framing, screen, giveBack: focus.giveBack, announce })
+  const keeper = useKeeper({ engine, hasScene, desk, framing, screen, giveBack: focus.giveBack, announce })
   const figures = useFigures({
     engine, hasScene, desk, framing, rooms: ownRooms, first,
     onAsk: () => { announce(`${t('rooms.first.question')} ${t('rooms.first.later')}`) },

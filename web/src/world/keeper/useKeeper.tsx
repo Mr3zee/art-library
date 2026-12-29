@@ -10,6 +10,7 @@ import type { Framing } from '../framing.ts'
 import { useLateScript } from '../lateScript.ts'
 import type { RoomItem } from '../objects/RoomObject.ts'
 import type { DeskControls } from '../useDesk.ts'
+import { useLastingEngine } from '../useLastingEngine.ts'
 import { keeperStops, keyAway } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
 import type { KeyTag } from './keyTag.ts'
@@ -41,9 +42,10 @@ const createKey = () => createBrassKeyViewModel(gateway)
  * The keeper's side of the desk. Without the role `ADMINISTRATOR`, it loads nothing, builds nothing, and has no items. The view model
  * asks the server only with this role, and an answer 403 takes the role away.
  */
-export function useKeeper({ engine, desk, framing, screen, giveBack, announce }: {
-  /** `null` without the 3D scene */
+export function useKeeper({ engine: engineNow, hasScene, desk, framing, screen, giveBack, announce }: {
+  /** The keeper's side stays while another room comes, see `useLastingEngine`. */
   engine: Engine | null
+  hasScene: boolean
   desk: DeskControls
   framing: Framing
   screen: { width: number; height: number }
@@ -51,6 +53,7 @@ export function useKeeper({ engine, desk, framing, screen, giveBack, announce }:
   giveBack: (item: string) => void
   announce: (text: string) => void
 }): KeeperControls {
+  const engine = useLastingEngine(engineNow, hasScene)
   const { isKeeper, isAtKeeper, view } = desk
   const [key, model] = useViewModel(createKey)
   const tag = key.tag as KeyTag

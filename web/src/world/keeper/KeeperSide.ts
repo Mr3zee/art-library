@@ -105,14 +105,16 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   constructor(engine: Engine) {
     this.engine = engine
+    // They go from room to room, and so does the keeper's side.
+    const { shared } = engine
     this.sending = new PictureParts(engine.renderer)
-    this.key = new BrassKey(engine.materials)
+    this.key = new BrassKey(shared)
     this.group.name = 'keeper'
-    this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), engine.materials)
-    this.sign = new NewReadersSign(engine.materials, this.sending)
-    this.card = new LibraryCard(engine.materials)
-    this.box = new SignalBox(engine.materials, this.sending)
-    this.cabinet = new KeyCabinet(engine.materials, this.key.form, this.sending)
+    this.ledger = new Ledger((x, y, z) => engine.project(x, y, z), shared)
+    this.sign = new NewReadersSign(shared, this.sending)
+    this.card = new LibraryCard(shared)
+    this.box = new SignalBox(shared, this.sending)
+    this.cabinet = new KeyCabinet(shared, this.key.form, this.sending)
     this.group.add(this.key.group, this.ledger.group, this.sign.group, this.card.mesh, this.box.group, this.cabinet.group)
   }
 

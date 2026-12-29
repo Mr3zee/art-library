@@ -186,7 +186,7 @@ export class Engine {
   /** What the canvas shows. Each frame draws only the parts of it that change. */
   readonly picture: Picture
   /** The materials that go from room to room. */
-  private readonly shared
+  readonly shared
   readonly rig = new CameraRig(this.motor)
   /** The current room. */
   private standing: StandingRoom
@@ -323,6 +323,8 @@ export class Engine {
   private readonly leftAt = new Map<string, { shelves: Record<Area, number>; x: number }>()
   /** The user got another room, so everything that depends on the engine must read it again. */
   onRoom: () => void = () => undefined
+  /** The own library that a room will show, or `null` while it isn't there. The preparation of the room uses it. */
+  libraryOf: (description: RoomDescription) => BookcaseView | null = () => null
 
   /**
    * @param shape the measures of the library, which are the same in all rooms
@@ -1616,6 +1618,17 @@ export class Engine {
       const { done, value } = work.next()
       if (done) ahead.room = room = value
     }
+    if (this.trolleyScript && hasDeliveries(description)) {
+      // They print at the change, because their picture needs the scene of the room.
+      room.addLate('delivery', this.trolleyScript.deliveryCard)
+      room.addLate('trolley', this.trolleyScript.trolley)
+      if (!(await this.nextPart(gate))) return null
+    }
+    const library = this.libraryOf(description)
+    if (library) {
+      room.fitAhead(library)
+      if (!(await this.nextPart(gate))) return null
+    }
     if (this.density > 0) {
       for (const prints = room.printAhead(this.density); !prints.next().done; ) {
         this.prints++
@@ -1993,7 +2006,7 @@ export class Engine {
     for (const placed of view.cart.books) put({ ...unitOf(placed), placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
-    this.limitTravels(plan, planCart(view.cart.boards, room))
+    this.standing.limitTravels(plan, planCart(view.cart.boards, room))
     this.field.expectBook(expected)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     let kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
@@ -2175,12 +2188,6 @@ export class Engine {
     const isIn = (point: { x: number; y: number }, { left, right }: { left: number; right: number }, top: number) => point.x >= left && point.x <= right && point.y >= floor && point.y <= top
     if (isIn(front, bookcase, bookcase.top) || isIn(this.pointAt(x, y, this.depthOf('cart')), cart, this.cart.top)) return false
     return this.guest.isFriend || this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) === null
-  }
-
-  private limitTravels(plan = this.plan, cart = this.cart) {
-    const { room } = this
-    this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
-    this.travels.cart.setLimit(room.row, cart.boards - this.cart.rows)
   }
 
   open(book: BookView) {

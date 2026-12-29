@@ -1452,6 +1452,11 @@ export class ItemField {
   private async paintInParts(needsPrint: (actor: Actor) => boolean = () => true) {
     if (this.isInParts) return
     this.isInParts = true
+    if (this.comesInParts) {
+      // The library comes in the task that changes the room. The next frame has the new elements of the page, and the texts start after it.
+      await nextFrame()
+      await nextTask()
+    }
     while (!this.isDisposed && this.paintPart(needsPrint)) {
       // The camera waits, and two parts stay below the budget of a frame.
       if (this.comesInParts && this.paintPart(needsPrint)) await nextFrame()

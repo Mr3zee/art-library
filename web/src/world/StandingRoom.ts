@@ -1,3 +1,4 @@
+import type { BookcaseView } from 'art-library-client'
 import { Group, Mesh, type BufferGeometry, type Object3D, type WebGLRenderer } from 'three'
 import { tokens } from '../design/design.ts'
 import type { Area } from './books/Actor.ts'
@@ -20,7 +21,7 @@ import type { Body, BodyParts, RoomObject } from './objects/RoomObject.ts'
 import { VisibleRows } from './objects/VisibleRows.ts'
 import type { Piece, RoomDescription, ShadedThing } from './rooms/RoomDescription.ts'
 import type { Room, Shape } from './room.ts'
-import type { Shelving } from './sections.ts'
+import { planShelving, type Shelving } from './sections.ts'
 import type { Motor } from './springs.ts'
 import type { Travel } from './Travel.ts'
 import { hasSameWays, middleOf, NO_WAYS, SIDES, withWays, type Ways } from './ways.ts'
@@ -378,15 +379,34 @@ export class StandingRoom {
   }
 
   /** The boards depend only on their number. */
-  buildBoards() {
-    const { room, plan, description: { furniture } } = this
-    const rows = Math.ceil(plan.rows / BOARDS_STEP) * BOARDS_STEP
+  buildBoards(shelves = this.plan.rows) {
+    const { room, description: { furniture } } = this
+    const rows = Math.ceil(shelves / BOARDS_STEP) * BOARDS_STEP
     if (rows > (this.boards?.rows ?? 0)) {
       this.remove(this.boards?.mesh)
       this.boards = { rows, mesh: this.addBoards(furniture.boards(room, rows, tokens), 'bookcase boards', DRAW_ORDER.bookcase) }
       this.visible = new VisibleRows(this.boards.mesh.geometry, room.row)
       this.showRows()
     }
+  }
+
+  /** The travels end at the last board of the library. */
+  limitTravels(plan: Shelving, cart: CartPlan) {
+    const { travels, room } = this
+    travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
+    travels.cart.setLimit(room.row, cart.boards - this.cart.rows)
+  }
+
+  /**
+   * Builds the boards for a library that comes later, while nobody sees the room. The numbers of the lever and of the wheel depend on the boards too, so
+   * `printAhead` comes after it. When the library changes until then, the room gets what is missing with the library.
+   */
+  fitAhead(library: BookcaseView) {
+    const { room, description } = this
+    const view = description.library(library)
+    const plan = planShelving(view, room)
+    this.limitTravels(plan, planCart(view.cart.boards, room))
+    this.buildBoards(plan.rows)
   }
 
   /** Moves the shelves, or turns the wheel. @param position their way, in millimeters */

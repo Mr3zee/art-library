@@ -8,6 +8,7 @@ import { useLateScript } from '../lateScript.ts'
 import type { RoomItem } from '../objects/RoomObject.ts'
 import type { DeskControls } from '../useDesk.ts'
 import type { FirstRoom } from '../useFirstRoom.ts'
+import { useLastingEngine } from '../useLastingEngine.ts'
 import type { RoomsOnDesk } from './describeRooms.ts'
 import { FIGURE_PLACE, type FigureName, figureStops, isSignAbove, placeOutside } from './figurePlan.ts'
 import { figuresScript } from './figuresScript.ts'
@@ -25,7 +26,7 @@ export interface FiguresControls {
 
 /** The figures of the rooms on the front desk. With only one room to choose, it loads nothing, builds nothing, and has no items. */
 export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, first, onAsk }: {
-  /** It is `null` for a moment while another room comes. The desk and its figures stay then. */
+  /** The figures stay while another room comes, see `useLastingEngine`. */
   engine: Engine | null
   hasScene: boolean
   desk: DeskControls
@@ -35,9 +36,7 @@ export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, 
   /** The figures ask for the first room. */
   onAsk: () => void
 }): FiguresControls {
-  const [kept, setKept] = useState(engineNow)
-  if (engineNow !== null && engineNow !== kept) setKept(engineNow)
-  const engine = hasScene ? (engineNow ?? kept) : null
+  const engine = useLastingEngine(engineNow, hasScene)
   const { isAtRooms, view, isPasswordSet } = desk
   // After a sign-out, nobody has rooms. The figures and the sign stay until the next reader, so nothing disappears in front of the reader.
   const [order, setOrder] = useState(rooms.order)

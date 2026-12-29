@@ -1672,10 +1672,13 @@ The app calls it when the account doesn't have the room in the view: behind the 
    On a laptop or a desktop (`canPrepareAhead`), it also starts without an input, 3 seconds after the room came to rest, and its parts wait while the reader does something (`RestGate`).
    The script does the work in parts too, so an input never waits for the whole room (`Engine.raise`). The materials, the open item, each object, the cabinet, and
    each part of the walls have a task for themselves. Then `StandingRoom.printAhead` draws the texts of the objects, one object in a task. `replaceRoom` draws only
-   the texts that are old by then, for example after a change of the pixel density, and the ones of the trolley, whose script comes later. A new object of a room is
+   the texts that are old by then, for example after a change of the pixel density, the picture of the trolley, and the labels of the shelves. A new object of a room is
    a part without more code. Keep its `create` short: it is one task.
+   The boards and the numbers of the lever and of the wheel depend on the library. `Engine.libraryOf` gives it to `StandingRoom.fitAhead` before the prints. The trolley and
+   the delivery card are built in this step too, when their script is there.
 2. The motions of the current room come to rest. Then the next room takes the place of the current one (`replaceRoom`), and React gives it the
-   view models of its wing in the same frame.
+   view models of its wing in the same frame. This is one task of the script, so keep it short. The keeper's side and the figures of the rooms go from room to room
+   with the desk (`useLastingEngine`). They use only `Engine.shared`, the materials that no room releases. The first texts of the books start after the next frame.
 3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.
 4. `sendRoom` gives the new room to the graphics card, in parts of a frame each: the texts and the covers of the books (`ItemField.comeInParts`), the
    forms, and the words on the things. Until all of it is there, the canvas keeps its picture, and no text comes in slowly later. It waits for covers from the

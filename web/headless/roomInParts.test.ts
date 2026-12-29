@@ -3,10 +3,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Body, RoomObject } from '../src/world/objects/RoomObject.ts'
 import type { RoomDescription } from '../src/world/rooms/RoomDescription.ts'
+import type { StandingRoom } from '../src/world/StandingRoom.ts'
 
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 const { allLetters } = await import('../src/world/hasNewLetter.ts')
 const { roomObjectsOf } = await import('../src/world/objects/index.ts')
+const { deliveryCard } = await import('../src/world/objects/DeliveryCard.ts')
+const { Porter } = await import('../src/world/objects/Porter.ts')
+const { trolley } = await import('../src/world/objects/TrolleyObject.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
 const FRAME_MS = 1000 / 60
@@ -141,4 +145,66 @@ void test('a room that nobody needs anymore releases the parts that are there', 
   const built = log.built.map(({ name }) => name).filter(isObject)
   assert.equal(built.length, 5)
   assert.deepEqual([...log.released].sort(), [...built].sort())
+})
+
+/** What the room beside this one holds, also after the reader is there. */
+const partOf = (owner: object | undefined | null, name: string): unknown => {
+  assert.ok(owner)
+  const part: unknown = Reflect.get(owner, name)
+  assert.ok(part, name)
+  return part
+}
+const roomAhead = (engine: object) => partOf(partOf(engine, 'ahead') as object, 'room') as StandingRoom
+
+void test('the boards and the numbers for the shelves of the next room are there before the change', async () => {
+  const { room, engine, films: { description }, pass } = await createBeside()
+  const library = room.model.getSnapshot()
+  engine.libraryOf = () => library
+  await pass(() => engine.isRoomReady('films'))
+  const next = roomAhead(engine)
+  const { lever, wheel } = next.objects
+  const before = [partOf(next, 'boards'), partOf(lever, 'sheet'), partOf(wheel, 'sheet')]
+  engine.onRoom = () => { engine.arrange(library, []) }
+  await engine.enterRoom(description)
+  assert.ok(engine.plan.rows > 0, 'The library didn\'t come with the room.')
+  const after = [partOf(Reflect.get(engine, 'standing') as object, 'boards'), partOf(engine.objects.lever, 'sheet'), partOf(engine.objects.wheel, 'sheet')]
+  after.forEach((part, index) => { assert.ok(part === before[index], `Part ${String(index)} is new.`) })
+})
+
+void test('the first texts of the items start after the task that changes the room', async () => {
+  const { room, engine, films: { description }, pass } = await createBeside()
+  const books = engine.description
+  await pass(() => engine.isRoomReady('films'))
+  await engine.enterRoom(description)
+  void engine.prepareRoom(books)
+  await pass(() => engine.isRoomReady('books'))
+  const { items: { field, atlas } } = roomAhead(engine)
+  let paints = 0
+  const paint = atlas.paint.bind(atlas)
+  atlas.paint = (seconds) => { paints++; return paint(seconds) }
+  field.comeInParts()
+  let change = { paints: -1, isWithoutTexts: false }
+  engine.onRoom = () => {
+    engine.arrange(room.model.getSnapshot(), [])
+    change = { paints, isWithoutTexts: field.isWithoutTexts }
+  }
+  await engine.enterRoom(books)
+  // The way of the camera waits for the texts.
+  assert.deepEqual(change, { paints: 0, isWithoutTexts: true })
+  await pass(() => !field.isWithoutTexts)
+  assert.ok(paints > 0)
+  assert.ok(!field.isWithoutTexts)
+})
+
+void test('the trolley of the next room is built before the change', async () => {
+  const { engine, films: { description }, pass } = await createBeside()
+  const books = engine.description
+  engine.addTrolley({ deliveryCard, trolley, Porter }, true)
+  await pass(() => engine.isRoomReady('films'))
+  await engine.enterRoom(description)
+  void engine.prepareRoom(books)
+  await pass(() => engine.isRoomReady('books'))
+  const next = partOf(roomAhead(engine).objects, 'trolley')
+  await engine.enterRoom(books)
+  assert.ok(engine.objects.trolley === next)
 })
