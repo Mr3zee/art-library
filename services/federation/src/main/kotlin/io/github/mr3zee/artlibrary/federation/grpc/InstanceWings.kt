@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.grpc
 
+import io.github.mr3zee.artlibrary.common.callBackend
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest

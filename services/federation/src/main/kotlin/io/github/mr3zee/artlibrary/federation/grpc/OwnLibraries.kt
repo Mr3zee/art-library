@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.common.callBackend
 import io.github.mr3zee.artlibrary.federation.remote.AskedWing
 import io.github.mr3zee.artlibrary.federation.remote.wingOf
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
