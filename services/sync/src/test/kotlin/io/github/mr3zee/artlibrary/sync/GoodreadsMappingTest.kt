@@ -70,6 +70,20 @@ class GoodreadsMappingTest {
 
     // Ratings. `StarsTest` has the table.
 
+    /** An export without the average rating, and with a rating that isn't a whole number of stars. */
+    @Test
+    fun takesADecimalRatingOfAFile() {
+        val header = "Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Publisher,Binding,Number of Pages,Year Published," +
+            "Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes," +
+            "Read Count,Owned Copies"
+        val line = "7,Stone Rain,Ida Fenn,\"Fenn, Ida\",,=\"\",=\"\",3.7,Plum Press,Paperback,120,2001,2001,2020/10/25,2020/01/02,,,read,,,,1,0"
+        val file = assertIs<GoodreadsFile.Books>(readGoodreadsFile("$header\n$line\n".encodeToByteArray()))
+        assertEquals(emptyList(), file.skipped)
+        val facts = file.rows.single().toFacts()
+        assertEquals("7.5" to "3.7", facts.reads.single().rating?.text to facts.original.stars)
+        assertEquals(emptySet(), facts.marks)
+    }
+
     @Test
     fun marksARatingOutsideTheScale() {
         val facts = row.copy(rating = "7").toFacts()

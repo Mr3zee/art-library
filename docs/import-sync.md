@@ -83,7 +83,7 @@ works as a manual sync for Goodreads and StoryGraph.
 | Full data request | [A request for all data][gr-full]. The download link works for 90 days. Users report a zip with JSON files. |
 | Terms | The license excludes ["any use of data mining, robots, or similar data gathering and extraction tools"][gr-terms] (revision of 2021-04-28). `robots.txt` also disallows `/review/list`. |
 | Fields | Book ID, title, authors, ISBN, ISBN-13, own rating, publisher, binding, pages, years, date read, date added, shelves with positions, exclusive shelf, review, spoiler, private notes, read count, owned copies |
-| Rating | 0 to 5, whole stars. 0 means no rating. |
+| Rating | 0 to 5. The site has whole stars, but a file can have a decimal number, for example `4.5`. 0 means no rating. |
 | Missing | Covers, start dates, progress, dates of earlier reads |
 
 Details of the file:
@@ -370,7 +370,7 @@ goes up to the next step (P-070).
 | 4.75 | 9.5 |
 | 5 | 10 |
 
-- The stars of Goodreads (whole), Hardcover and LibraryThing (half), and StoryGraph (quarter) convert without a loss. One
+- Whole stars of Goodreads, and the stars of Hardcover and LibraryThing (half), and StoryGraph (quarter) convert without a loss. One
   exception: 0.25 stars are 0.5, which is below the lowest rating, so they become 1.
 - Only a source with finer steps needs the rule for values between two steps.
 - The rating of NeoDB has the scale 1 to 10 already, so the import doesn't double it.
