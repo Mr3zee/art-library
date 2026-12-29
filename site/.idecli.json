@@ -1,0 +1,20 @@
+{
+  "lsp-servers": {
+    "intellij-server": {
+      "languages": {
+        "javascript": [
+          "*.js",
+          "*.jsx",
+          "*.mjs",
+          "*.cjs"
+        ],
+        "typescript": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ]
+      }
+    }
+  }
+}

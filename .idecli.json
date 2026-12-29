@@ -1,0 +1,31 @@
+{
+  "lsp-servers": {
+    "intellij-server": {
+      "languages": {
+        "javascript": [
+          "*.js",
+          "*.jsx",
+          "*.mjs",
+          "*.cjs"
+        ],
+        "typescript": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ],
+        "kotlin": [
+          "*.kt",
+          "*.kts"
+        ],
+        "java": [
+          "*.java"
+        ]
+      }
+    }
+  },
+  "includes": [
+    "web",
+    "site"
+  ]
+}
