@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LEDGER, SLIP, STRIP } from '../ledgerPlan.ts'
+import { LEDGER, SLIP, STRIP, TAB } from '../ledgerPlan.ts'
 import { LETTER, SEALED } from './letterCorner.ts'
 import { buildLedgerFace, buildLedgerWax, faceOfPage, facesOfLedger, leafOfLedger, ledgerSides, type StripLook } from './ledgerFaces.ts'
 
@@ -26,20 +26,21 @@ void test('all strips and slits of a page are on the paper, and no strip is over
 })
 
 void test('a strip that is out leaves its slits on the page, and the other strips stay', () => {
-  const face = faceOfPage(0, looks(3), false, 1)
+  const face = faceOfPage(0, looks(3), false, { out: 1 })
   assert.ok(face)
   assert.deepEqual(face.strips.map(({ isOut }) => isOut), [false, true, false])
   const alone = sizeOf({ strips: face.strips.filter(({ isOut }) => isOut) })
   assert.ok(alone.max.z < 0.1, 'The slits are as high as a strip.')
 })
 
-void test('the slip of an open invite is shorter, and it begins below the strips of the readers', () => {
+void test('the slip of an open invite is shorter, and the slips have a page of their own', () => {
+  const papers: StripLook[] = ['GLUED', 'WHITE', 'SLIP']
   for (const isLeftHand of [true, false]) {
-    const face = faceOfPage(0, ['GLUED', 'WHITE', 'SLIP'], isLeftHand)
-    assert.ok(face)
-    const [x, width] = [face.strips.map(({ sheet }) => sheet.x), face.strips.map(({ sheet }) => sheet.width)]
-    assert.equal(new Set(x).size, 1)
-    assert.deepEqual(width, [STRIP.width, STRIP.width, SLIP.width])
+    const [readers, slips] = [faceOfPage(0, papers, isLeftHand), faceOfPage(1, papers, isLeftHand)]
+    assert.ok(readers && slips)
+    assert.deepEqual(readers.strips.map(({ sheet }) => sheet.width), [STRIP.width, STRIP.width])
+    assert.deepEqual(slips.strips.map(({ sheet }) => sheet.width), [SLIP.width])
+    assert.deepEqual([slips.strips[0]?.sheet.x, slips.strips[0]?.sheet.y], [readers.strips[0]?.sheet.x, readers.strips[0]?.sheet.y])
   }
 })
 
@@ -68,16 +69,26 @@ void test('a leaf comes to rest on the strips below it, and on the bare page whe
 })
 
 void test('after a deletion, the strips below move up, the first one of a page goes through its slit, and one comes in at the end of the page before', () => {
-  const rise = { from: 2, value: 0 }
-  const [left, right] = [faceOfPage(0, looks(20), true, null, rise), faceOfPage(1, looks(20), false, null, rise)]
+  const rise = { from: 2, end: 20, value: 0 }
+  const [left, right] = [faceOfPage(0, looks(20), true, { rise }), faceOfPage(1, looks(20), false, { rise })]
   assert.deepEqual(left?.strips.map(({ move }) => move?.kind), [undefined, undefined, 'UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'IN'])
   assert.deepEqual(right?.strips.map(({ move }) => move?.kind), ['UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'UP', 'IN', 'OUT'])
-  assert.deepEqual(faceOfPage(1, looks(10), false, null, rise)?.strips.map(({ move }) => move?.kind), ['OUT'])
-  assert.deepEqual(faceOfPage(1, looks(10), false, null, { from: 10, value: 0 })?.strips, [])
+  assert.deepEqual(faceOfPage(1, looks(10), false, { rise: { ...rise, end: 10 }, slipPage: 2 })?.strips.map(({ move }) => move?.kind), ['OUT'])
+  assert.deepEqual(faceOfPage(1, looks(10), false, { rise: { from: 10, end: 10, value: 0 } })?.strips, [])
+})
+
+void test('the slips stay while the strips of the readers move up, and the other way round', () => {
+  const papers = [...looks(12), 'SLIP', 'SLIP'] as StripLook[]
+  const kinds = (page: number, rise: { from: number; end: number; value: number }) => faceOfPage(page, papers, true, { rise })?.strips.map(({ move }) => move?.kind)
+  assert.deepEqual(kinds(1, { from: 10, end: 12, value: 0 }), ['UP', 'UP'])
+  assert.deepEqual(kinds(2, { from: 10, end: 12, value: 0 }), [undefined, undefined])
+  assert.deepEqual(kinds(2, { from: 12, end: 12, value: 0 }), [undefined, undefined], 'The last reader is gone.')
+  assert.deepEqual(kinds(1, { from: 12, end: 14, value: 0 }), [undefined, undefined])
+  assert.deepEqual(kinds(2, { from: 12, end: 14, value: 0 }), ['UP', 'UP'])
 })
 
 void test('at the end of the way, each strip has the place of a ledger where nothing moved', () => {
-  const [moved, still] = [faceOfPage(0, looks(9), true, null, { from: 2, value: 1 }), faceOfPage(0, looks(9), true)]
+  const [moved, still] = [faceOfPage(0, looks(9), true, { rise: { from: 2, end: 10, value: 1 } }), faceOfPage(0, looks(9), true)]
   assert.ok(moved && still)
   const points = (face: typeof still) => [...(buildLedgerFace(face)?.geometry.getAttribute('position').array ?? [])]
   const [a, b] = [points(moved), points(still)]
@@ -96,7 +107,7 @@ const wide = (face: ReturnType<typeof faceOfPage>, build = buildLedgerWax) => {
 
 void test('the sealed envelope sticks out at the outer edge of the page, and it stays on the paper', () => {
   for (const isLeftHand of [true, false]) {
-    const face = faceOfPage(0, looks(3), isLeftHand, null, null, [undefined, undefined, SEALED])
+    const face = faceOfPage(0, looks(3), isLeftHand, { letters: [undefined, undefined, SEALED] })
     const slit = STRIP.x + STRIP.width
     const [paper, seal] = [wide(face, buildLedgerFace), wide(face)]
     const outer = (box: typeof paper) => (isLeftHand ? -box.min.x : box.max.x)
@@ -106,16 +117,16 @@ void test('the sealed envelope sticks out at the outer edge of the page, and it 
 })
 
 void test('an envelope behind its strip shows nothing, and a strip in the hand leaves none on the page', () => {
-  const behind = wide(faceOfPage(0, looks(2), false, null, null, [undefined, { ...SEALED, out: 0 }]))
+  const behind = wide(faceOfPage(0, looks(2), false, { letters: [undefined, { ...SEALED, out: 0 }] }))
   assert.ok(behind.max.x - behind.min.x < 0.01)
-  const out = faceOfPage(0, looks(2), false, 1, null, [undefined, SEALED])
+  const out = faceOfPage(0, looks(2), false, { out: 1, letters: [undefined, SEALED] })
   assert.equal(out && buildLedgerWax(out), null)
 })
 
 void test('an envelope with an open flap goes completely into its slit, and it stays over the page before that', () => {
   for (const isLeftHand of [true, false]) {
     const now = { ...SEALED, crack: 1, open: 1 }
-    const face = faceOfPage(0, looks(2), isLeftHand, null, null, [undefined, now])
+    const face = faceOfPage(0, looks(2), isLeftHand, { letters: [undefined, now] })
     const slit = STRIP.x + STRIP.width
     const [paper, seal] = [wide(face, buildLedgerFace), wide(face)]
     const outer = isLeftHand ? -paper.min.x : paper.max.x
@@ -130,13 +141,22 @@ void test('an envelope with an open flap goes completely into its slit, and it s
 })
 
 void test('while the strips move up, an envelope goes with its strip, and one at a slit of the page comes out last', () => {
-  const rise = { from: 0, value: 0 }
+  const rise = { from: 0, end: 20, value: 0 }
   const letters = Array.from({ length: 10 }, () => SEALED)
-  const top = () => wide(faceOfPage(0, looks(2), false, null, rise, letters)).max.y
+  const top = () => wide(faceOfPage(0, looks(2), false, { rise, letters })).max.y
   const before = top()
   rise.value = 1
   assert.ok(Math.abs(top() - before - STRIP.step) < 1e-3)
   rise.value = 0.5
-  const last = faceOfPage(0, looks(10), false, null, { from: 9, value: 0.5 }, letters.map((letter, index) => (index === 9 ? letter : undefined)))
+  const last = faceOfPage(0, looks(10), false, { rise: { from: 9, end: 10, value: 0.5 }, letters: letters.map((letter, index) => (index === 9 ? letter : undefined)) })
   assert.ok(wide(last).max.x - wide(last).min.x < 0.01)
+})
+
+void test('the tabs are in the paper of their page, and they stand out of its edge', () => {
+  const tabs = [{ name: 'A', index: 0, page: 0, top: 4, height: 9 }, { name: 'B', index: 5, page: 0, top: 13, height: 9 }, { name: 'C', index: 12, page: 1, top: 22, height: 9 }]
+  const { left, right } = facesOfLedger(looks(14), 0, 0, true, { tabs })
+  assert.ok(left && right)
+  assert.deepEqual([left.tabs?.map(({ name }) => name), right.tabs?.map(({ name }) => name)], [['A', 'B'], ['C']])
+  assert.ok(Math.abs(wide(left, buildLedgerFace).min.x + LEDGER.width + TAB.out) < 1e-3)
+  assert.ok(Math.abs(wide(right, buildLedgerFace).max.x - LEDGER.width - TAB.out) < 1e-3)
 })

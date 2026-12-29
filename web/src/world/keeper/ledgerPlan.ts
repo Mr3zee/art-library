@@ -6,7 +6,7 @@ export const TAB = { out: 8, most: 9.2, gap: 0.6, inset: 4 } as const
 export const COVER = LEDGER.width + TAB.out + LEDGER.over
 /** The paper strip of one reader. `x` is from the fold to its nearer end, and `step` is from strip to strip. */
 export const STRIP = { x: 14, width: 176, height: 19, step: 22 } as const
-/** The slip of an open invite is a shorter strip after the last reader. In the lowest windows, it is as long as its words. */
+/** The slip of an open invite is a shorter strip on the pages after the last reader. In the lowest windows, it is as long as its words. */
 export const SLIP = { width: 152 } as const
 /** The title is above the strips, and the number of the page is below them. */
 export const PAGE = { head: 26, foot: 12, strips: 10 } as const
@@ -34,17 +34,30 @@ export function planLedger(width: number, height: number): LedgerPlan {
   return { unit, hasTwoPages, fold: hasTwoPages ? width / 2 : (width - COVER * unit) / 2, top: (height - LEDGER.height * unit) / 2 }
 }
 
-/** The ledger always has its two first pages, also with one reader. */
-export const countPages = (readers: number): number => Math.max(2, Math.ceil(readers / PAGE.strips))
+/** What is in the ledger: first the strips of the readers, and then the slips of the open invites. */
+export interface LedgerList {
+  readers: number
+  slips: number
+  /** The first page of the slips. No reader is on it. */
+  slipPage: number
+}
 
-/** The strips on a page, as the places of their readers in the list of the server: from the first one to the one before `end`. */
-export const stripsOn = (page: number, readers: number): { start: number; end: number } => ({
-  start: Math.min(readers, page * PAGE.strips),
-  end: Math.min(readers, (page + 1) * PAGE.strips),
-})
+/** @param slipPage the page where the slips begin at least. An open ledger keeps it, so the slips stay when the last strip of a page is gone. */
+export const listOf = (readers: number, slips = 0, slipPage = 0): LedgerList => ({ readers, slips, slipPage: Math.max(slipPage, Math.ceil(readers / PAGE.strips)) })
 
-/** The page of a reader, and the upper edge of the strip in millimeters below the upper edge of the page. */
-export const placeStrip = (index: number): { page: number; top: number } => ({
-  page: Math.floor(index / PAGE.strips),
-  top: PAGE.head + (index % PAGE.strips) * STRIP.step,
-})
+/** The ledger always has its two first pages, also with one reader. @param hasNote a line stands at the place of the first slip */
+export const countPages = ({ readers, slips, slipPage }: LedgerList, hasNote = false): number =>
+  Math.max(2, Math.ceil(readers / PAGE.strips), slips > 0 || hasNote ? slipPage + Math.max(1, Math.ceil(slips / PAGE.strips)) : 0)
+
+/** The strips on a page, as their places in the list: from the first one to the one before `end`. */
+export function stripsOn(page: number, { readers, slips, slipPage }: LedgerList): { start: number; end: number } {
+  const [first, count, row] = page < slipPage ? [0, readers, page * PAGE.strips] : [readers, slips, (page - slipPage) * PAGE.strips]
+  return { start: first + Math.min(count, row), end: first + Math.min(count, row + PAGE.strips) }
+}
+
+/** The page of a strip, its row there, and its upper edge in millimeters below the upper edge of the page. */
+export function placeStrip(index: number, { readers, slipPage }: LedgerList): { page: number; row: number; top: number } {
+  const [first, place] = index < readers ? [0, index] : [slipPage, index - readers]
+  const row = place % PAGE.strips
+  return { page: first + Math.floor(place / PAGE.strips), row, top: PAGE.head + row * STRIP.step }
+}

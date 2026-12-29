@@ -15,9 +15,8 @@ import { hideBelowRubber } from '../../papers/rubberMask.ts'
 import { useNight } from '../../useNight.ts'
 import type { Engine } from '../../Engine.ts'
 import type { KeeperSide } from '../KeeperSide.ts'
-import { sidesOf } from '../../friends/bookFaces.ts'
-import { INVITES, tabsOf } from '../ledgerTabs.ts'
-import { countPages, LEDGER, PAGE, placeStrip, planLedger, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
+import { INVITES, tabSides, tabsOf } from '../ledgerTabs.ts'
+import { countPages, LEDGER, listOf, PAGE, placeStrip, planLedger, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
 import type { LedgerState } from '../useLedger.ts'
 import { closeWord, dayOf, invitesFailed, inviteMaker, inviteUntil, inviteWord, invitesTab, isNew, ledgerTitle, newReaders, speakTab, nextWord, oldLinkText, onlyReader, pageNumber, previousWord, speakInvite, speakInvites, speakReaders, speakStrip, stateWord, unfinishedText } from '../words.ts'
 import { facesOfLedger, leavingStrip, ledgerSides, moveOf, widthOf, type Rise, type StripLook } from './ledgerFaces.ts'
@@ -80,8 +79,12 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const { unit, hasTwoPages } = plan
   const [width, height] = [LEDGER.width * unit, LEDGER.height * unit]
   // An open book keeps its pages, also when the last strip of a page is gone.
-  const [pages, setPages] = useState(countPages(strips.length + Number(hasNoSlips)))
-  if (countPages(strips.length + Number(hasNoSlips)) > pages) setPages(countPages(strips.length + Number(hasNoSlips)))
+  const slips = strips.filter(({ slip }) => slip).length
+  const [slipPage, setSlipPage] = useState(0)
+  const list = useMemo(() => listOf(strips.length - slips, slips, slipPage), [strips.length, slips, slipPage])
+  if (list.slipPage > slipPage) setSlipPage(list.slipPage)
+  const [pages, setPages] = useState(2)
+  if (countPages(list, hasNoSlips) > pages) setPages(countPages(list, hasNoSlips))
   const last = lastSpread(pages, hasTwoPages)
   const [page, setPage] = useState(0)
   const spread = Math.min(last, spreadOfPage(page, hasTwoPages))
@@ -101,7 +104,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const wantsFocus = useRef<string | null>('')
 
   const looks = strips.map(lookOf).join(' ')
-  const tabs = useMemo(() => tabsOf(readers.strips.map(({ userName }) => userName), invites.slips?.length ?? 0, unit), [readers.strips, invites.slips, unit])
+  const names = strips.flatMap(({ reader }) => reader?.userName ?? []).join(' ')
+  const tabs = useMemo(() => tabsOf(names === '' ? [] : names.split(' '), list, unit), [names, list, unit])
   const fresh = strips.flatMap(({ reader }, index) => (reader && !reader.isOwn && isNew(reader) ? [index] : []))
   const hidden = next ?? (out < 0 ? null : out)
   /** The readers whose envelopes are out of the slits. */
@@ -120,7 +124,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   const shownIds = SIDES.flatMap((each) => {
     const index = ledgerSides(low, high, hasTwoPages)[each]
     if (index === null || !hasOpened) return []
-    const { start, end } = stripsOn(index, strips.length)
+    const { start, end } = stripsOn(index, list)
     return strips.slice(start, end).map(({ id }) => id)
   }).join(' ')
   const { strike } = useLatest({
@@ -146,9 +150,9 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   }, [book, side, senders, old, shownIds, next, takeNext, strike])
   const ids = strips.map(({ id }) => id).join(' ')
   useLayoutEffect(() => {
-    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, out < 0 ? null : out, rise, ids.split(' ').map((id) => book.letters.of(id)), tabs), to / Math.max(1, last))
+    book?.setPages(facesOfLedger(looks.split(' ') as StripLook[], low, high, hasTwoPages, { out: out < 0 ? null : out, rise, letters: ids.split(' ').map((id) => book.letters.of(id)), slipPage, tabs }), to / Math.max(1, last))
     side?.ledgerChanged()
-  }, [book, side, looks, ids, senders, low, high, to, last, hasTwoPages, out, rise, tabs])
+  }, [book, side, looks, ids, senders, low, high, to, last, hasTwoPages, out, rise, slipPage, tabs])
   useLayoutEffect(() => {
     if (!book || !rise) return
     book.rise(rise, (value) => { root.current?.style.setProperty('--rise', value.toFixed(4)) }, () => {
@@ -221,8 +225,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     const entry = strips[index]
     if (!entry) return
     setLastFound(entry.id)
-    goTo(spreadOfPage(placeStrip(index).page, hasTwoPages), entry.id)
-    if (spreadOfPage(placeStrip(index).page, hasTwoPages) === spread) root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entry.id)}"]`)?.focus({ preventScroll: true })
+    goTo(spreadOfPage(placeStrip(index, list).page, hasTwoPages), entry.id)
+    if (spreadOfPage(placeStrip(index, list).page, hasTwoPages) === spread) root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entry.id)}"]`)?.focus({ preventScroll: true })
   }
   /** One strip is in the hand at a time. The strip of the administrator is glued. */
   const take = (index: number) => {
@@ -271,7 +275,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     },
   }))
 
-  const rectOf = (index: number, isLeftHand: boolean) => ({ left: (isLeftHand ? LEDGER.width - STRIP.x - STRIP.width : STRIP.x) * unit, top: placeStrip(index).top * unit, width: (strips[index] ? widthOf(lookOf(strips[index])) : STRIP.width) * unit, height: STRIP.height * unit })
+  const rectOf = (index: number, isLeftHand: boolean) => ({ left: (isLeftHand ? LEDGER.width - STRIP.x - STRIP.width : STRIP.x) * unit, top: placeStrip(index, list).top * unit, width: (strips[index] ? widthOf(lookOf(strips[index])) : STRIP.width) * unit, height: STRIP.height * unit })
   /** The end of a link that is too old. The pen struck it through after its envelope was gone. */
   const oldLinkOf = (id: string): OldLink | null => {
     const until = old.get(id)
@@ -280,16 +284,16 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
     return { until, isStruck, isDry: dry.get(id) === until, onDry: () => { setDry((before) => new Map([...before, [id, until]])) } }
   }
   const sides = ledgerSides(low, high, hasTwoPages)
-  const { hasTab } = sidesOf(low, high, hasTwoPages)
+  const hasTab = tabSides(low, high, hasTwoPages)
   const sideOf = (each: Side) => {
     const index = sides[each]
     if (index === null) return null
     const isLeftHand = each === 'left' || each === 'back'
-    const { start, end } = stripsOn(index, strips.length)
-    const left = leavingStrip(index, strips.length, rise)
+    const { start, end } = stripsOn(index, list)
+    const left = leavingStrip(index, list, rise)
     const leaving = left === null ? undefined : strips[left]
     const shown = strips.slice(start, end).map((entry, row) => ({ entry, at: start + row }))
-    const free = placeStrip(strips.length)
+    const free = placeStrip(list.readers, list)
     const [hasBack, hasNext] = [(isLeftHand || !hasTwoPages) && index > 0, (!isLeftHand || !hasTwoPages) && index < pages - 1]
     return (
       <div
@@ -313,12 +317,12 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
           const own = shown.filter(({ entry }) => entry[kind])
           return own.length > 0 && (
             <ul key={kind} aria-label={name}>
-              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, rise)} isBelow={rise !== null && at > rise.from} isOut={at === out} oldLink={oldLinkOf(entry.id)} outer={isLeftHand ? 'left' : 'right'} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
+              {own.map(({ entry, at }) => <Strip key={entry.id} entry={entry} move={moveOf(at, list, rise)} isBelow={rise !== null && at > rise.from && at < rise.end} isOut={at === out} oldLink={oldLinkOf(entry.id)} outer={isLeftHand ? 'left' : 'right'} style={rectOf(at, isLeftHand)} onTake={() => { take(at) }} />)}
             </ul>
           )
         })}
         {leaving && left !== null && <ul aria-hidden><Strip entry={leaving} move="OUT" isBelow={end > start} isOut={false} oldLink={oldLinkOf(leaving.id)} outer={isLeftHand ? 'left' : 'right'} style={{ ...rectOf(left, isLeftHand), top: PAGE.head * unit }} onTake={() => undefined} /></ul>}
-        {index === 0 && strips.length === 1 && !hasNoSlips && <p className="ledger-pencil" style={{ top: placeStrip(1).top * unit }}>{onlyReader()}</p>}
+        {index === 0 && strips.length === 1 && !hasNoSlips && <p className="ledger-pencil" style={{ top: placeStrip(1, listOf(2)).top * unit }}>{onlyReader()}</p>}
         {hasNoSlips && index === free.page && <p className="ledger-pencil" style={{ top: free.top * unit }}>{invitesFailed()}</p>}
         {index === pages - 1 && readers.unfinishedDeletions > 0 && <p className="ledger-pencil" data-low>{unfinishedText(readers.unfinishedDeletions)}</p>}
         {tabs.map(({ name, index: first, page: at, top, height: high }) => hasTab(each, at) && (
@@ -347,8 +351,8 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
   }
   const inHand = {
     engine, side, plan, screen, announce, isListThere, overlap,
-    page: placeStrip(Math.max(0, out)).page,
-    slot: rectOf(Math.max(0, out), hasTwoPages && placeStrip(Math.max(0, out)).page % 2 === 0),
+    page: placeStrip(Math.max(0, out), list).page,
+    slot: rectOf(Math.max(0, out), hasTwoPages && placeStrip(Math.max(0, out), list).page % 2 === 0),
     isWanted: taken?.isWanted === true && isOpen,
     onPutBack: putBack,
     onGone: (isTorn: boolean) => {
@@ -359,7 +363,7 @@ export function LedgerPages({ ref, engine, side, ledger, screen, announce }: Led
       wantsFocus.current = after?.id ?? ''
       root.current?.style.setProperty('--rise', '0')
       setTaken(null)
-      if (isTorn && engine) setRise({ from: out, value: 0 })
+      if (isTorn && engine) setRise({ from: out, end: (taken?.entry.slip ? strips.length : list.readers) - 1, value: 0 })
     },
   }
   return (

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Rect } from '../../papers/rect.ts'
-import { LEDGER, PAGE, planLedger, placeStrip, STRIP as IN_SLITS } from '../ledgerPlan.ts'
+import { LEDGER, listOf, PAGE, planLedger, placeStrip, STRIP as IN_SLITS } from '../ledgerPlan.ts'
 import { hiddenScale, placeSealed, placeSheet, wayBehind, type BehindStrip } from './envelopeWay.ts'
 import { READER_SHEET } from './stripForm.ts'
 import { placeInHand } from './stripPlace.ts'
@@ -56,7 +56,7 @@ void test('the sheet with the link is beside its strip, or it covers the complet
     const { unit, fold, top, hasTwoPages } = plan
     for (const index of [1, 5, 9, 11, 15, 19]) {
       const name = `${String(width)}x${String(height)}, strip ${String(index)}`
-      const { page, top: slot } = placeStrip(index)
+      const { page, top: slot } = placeStrip(index, listOf(20))
       const isLeftHand = hasTwoPages && page % 2 === 0
       const first = placeInHand(plan, READER_SHEET, { left: 0, top: slot * unit, width: IN_SLITS.width * unit, height: IN_SLITS.height * unit }, isLeftHand, { width, height })
       const strip = { ...first, height: first.height * READER_SHEET.panels }

@@ -1,4 +1,6 @@
-import { LEDGER, placeStrip, TAB } from './ledgerPlan.ts'
+import { sidesOf } from '../friends/bookFaces.ts'
+import type { Side } from '../friends/bookPlan.ts'
+import { LEDGER, placeStrip, TAB, type LedgerList } from './ledgerPlan.ts'
 
 /** The name of the tab for the slips of the open invites. */
 export const INVITES = 'invites'
@@ -27,15 +29,24 @@ export const letterOf = (userName: string): string => (/^[a-z]/.test(userName) ?
  * The tabs of an open ledger, from the upper edge of the page to the lower one. Only a letter with a reader has a tab. In a low window with many letters, a
  * tab stands for the letters up to the next one.
  *
- * @param names the user names in the order of the strips. @param slips the open invites after them. @param unit CSS pixels for one millimeter
+ * @param names the user names in the order of the strips. @param unit CSS pixels for one millimeter
  */
-export function tabsOf(names: readonly string[], slips: number, unit: number): LedgerTab[] {
+export function tabsOf(names: readonly string[], list: LedgerList, unit: number): LedgerTab[] {
   const letters = names.flatMap((name, index) => (index > 0 && letterOf(names[index - 1] ?? '') === letterOf(name) ? [] : [{ name: letterOf(name), index }]))
-  const low = slips > 0 ? Math.max(INVITES_MM, LEAST_PX.invites / unit) : 0
+  const low = list.slips > 0 ? Math.max(INVITES_MM, LEAST_PX.invites / unit) : 0
   const space = LEDGER.height - 2 * TAB.inset - low
   const each = Math.ceil(letters.length / Math.floor(space / (LEAST_PX.letter / unit)))
   const shown = letters.filter((_, at) => at % each === 0)
   const step = Math.min(Math.max(TAB.most, LEAST_PX.letter / unit), space / Math.max(1, shown.length))
-  const placed = shown.map(({ name, index }, at) => ({ name, index, page: placeStrip(index).page, top: TAB.inset + at * step, height: step - TAB.gap }))
-  return low === 0 ? placed : [...placed, { name: INVITES, index: names.length, page: placeStrip(names.length).page, top: LEDGER.height - TAB.inset - low, height: low }]
+  const placed = shown.map(({ name, index }, at) => ({ name, index, page: placeStrip(index, list).page, top: TAB.inset + at * step, height: step - TAB.gap }))
+  return low === 0 ? placed : [...placed, { name: INVITES, index: list.readers, page: list.slipPage, top: LEDGER.height - TAB.inset - low, height: low }]
+}
+
+/**
+ * The sides where the tab of a page is, while a leaf turns between two pairs of pages or lies. Where the ledger shows one page, the turned pages are outside of
+ * the window. So all tabs are at the edge of the page that lies, and the leaf turns without them.
+ */
+export function tabSides(low: number, high: number, hasTwoPages: boolean): (side: Side, page: number) => boolean {
+  const { hasTab } = sidesOf(low, high, hasTwoPages)
+  return hasTwoPages ? hasTab : (side) => side === 'right'
 }

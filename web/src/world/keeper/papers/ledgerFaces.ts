@@ -1,5 +1,4 @@
 import { pagesOfSpread } from '../../friends/addressPages.ts'
-import { sidesOf } from '../../friends/bookFaces.ts'
 import type { Side } from '../../friends/bookPlan.ts'
 import { shade } from '../../friends/paperShade.ts'
 import { slab, tintOfTab, type Sheet } from '../../friends/paperSlab.ts'
@@ -9,8 +8,8 @@ import { GUTTER, pageTint, PAPER_FINENESS } from '../../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../../objects/LiveForm.ts'
 import { hash } from '../../../design/noise.ts'
 import { letterAt, SEALED, type Letter } from './letterCorner.ts'
-import { LEDGER, PAGE, placeStrip, SLIP, STRIP, stripsOn, TAB } from '../ledgerPlan.ts'
-import { INVITES, type LedgerTab } from '../ledgerTabs.ts'
+import { LEDGER, PAGE, listOf, placeStrip, SLIP, STRIP, stripsOn, TAB, type LedgerList } from '../ledgerPlan.ts'
+import { INVITES, tabSides, type LedgerTab } from '../ledgerTabs.ts'
 
 /** How the strip of a reader looks: white, on its gray side, or glued to the page. `SLIP` is the shorter one of an open invite. */
 export type StripLook = 'WHITE' | 'GRAY' | 'GLUED' | 'SLIP'
@@ -28,6 +27,8 @@ export interface LedgerFace {
 /** The strips after a deleted one move up by one place. `from` is the place that is free, and `value` goes from 0 to 1. */
 export interface Rise {
   from: number
+  /** The place after the last strip that moves. The slips stay when a reader is gone. */
+  end: number
   value: number
 }
 
@@ -149,28 +150,44 @@ export function ledgerSides(low: number, high: number, hasTwoPages: boolean) {
 }
 
 /** How the strip at a place comes there while the strips move up, or `null` when it stays. */
-export const moveOf = (index: number, rise: Rise | null): 'UP' | 'IN' | null => (!rise || index < rise.from ? null : index % PAGE.strips === PAGE.strips - 1 ? 'IN' : 'UP')
+export const moveOf = (index: number, list: LedgerList, rise: Rise | null): 'UP' | 'IN' | null =>
+  (!rise || index < rise.from || index >= rise.end ? null : placeStrip(index, list).row === PAGE.strips - 1 ? 'IN' : 'UP')
 
 /** The strip that goes from the top of this page to the page before, as its new place in the list. */
-export const leavingStrip = (page: number, readers: number, rise: Rise | null): number | null => {
-  const index = page * PAGE.strips - 1
-  return rise && index >= rise.from && index < readers ? index : null
+export function leavingStrip(page: number, list: LedgerList, rise: Rise | null): number | null {
+  // The page before the first slips has readers.
+  if (!rise || page === 0 || page === list.slipPage) return null
+  const index = (page < list.slipPage ? page * PAGE.strips : list.readers + (page - list.slipPage) * PAGE.strips) - 1
+  return index >= rise.from && index < rise.end ? index : null
 }
 
-/** The strips of a page in their places. @param out the place in the list of the reader whose strip is out of its slits */
-export function faceOfPage(page: number | null, looks: readonly StripLook[], isLeftHand: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = []): LedgerFace | null {
+/** What is different from an open ledger at rest. */
+export interface Changes {
+  /** The place in the list of the strip that is out of its slits. */
+  out?: number | null
+  rise?: Rise | null
+  letters?: Letters
+  /** Where the slips begin. Without it, they begin on the first page after the readers. */
+  slipPage?: number
+  tabs?: readonly LedgerTab[]
+}
+
+/** The strips of a page in their places. */
+export function faceOfPage(page: number | null, looks: readonly StripLook[], isLeftHand: boolean, { out = null, rise = null, letters = [], slipPage = 0 }: Changes = {}): LedgerFace | null {
   if (page === null) return null
-  const { start, end } = stripsOn(page, looks.length)
+  const slips = looks.filter((look) => look === 'SLIP').length
+  const list = listOf(looks.length - slips, slips, slipPage)
+  const { start, end } = stripsOn(page, list)
   const x = isLeftHand ? -STRIP.x - STRIP.width : STRIP.x
-  const sheetOf = (index: number, look: StripLook): Sheet => ({ x, y: LEDGER.height - placeStrip(index).top - STRIP.height, width: widthOf(look), height: STRIP.height })
+  const sheetOf = (row: number, look: StripLook): Sheet => ({ x, y: LEDGER.height - PAGE.head - row * STRIP.step - STRIP.height, width: widthOf(look), height: STRIP.height })
   const letterOf = (index: number) => (letters[index] && index !== out ? { letter: letters[index] } : {})
   const strips = looks.slice(start, end).map((look, row) => {
-    const kind = moveOf(start + row, rise)
-    return { look, isOut: start + row === out, sheet: sheetOf(start + row, look), ...letterOf(start + row), ...(rise && kind ? { move: { kind, rise } } : {}) }
+    const kind = moveOf(start + row, list, rise)
+    return { look, isOut: start + row === out, sheet: sheetOf(row, look), ...letterOf(start + row), ...(rise && kind ? { move: { kind, rise } } : {}) }
   })
-  const leaving = leavingStrip(page, looks.length, rise)
+  const leaving = leavingStrip(page, list, rise)
   const look = leaving === null ? undefined : looks[leaving]
-  return { strips: rise && look && leaving !== null ? [...strips, { look, isOut: false, ...letterOf(leaving), sheet: sheetOf(page * PAGE.strips, look), move: { kind: 'OUT', rise } }] : strips }
+  return { strips: rise && look && leaving !== null ? [...strips, { look, isOut: false, ...letterOf(leaving), sheet: sheetOf(0, look), move: { kind: 'OUT', rise } }] : strips }
 }
 
 /** The strips and the envelopes on a page that lies. */
@@ -189,13 +206,14 @@ function build(patchesFor: (building: Building) => Patch[]): LiveForm | null {
 }
 
 /** The strips on all sides. @param low the number of the left pair of pages, and `high` of the right one: they differ while a leaf turns between them */
-export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, out: number | null = null, rise: Rise | null = null, letters: Letters = [], tabs: readonly LedgerTab[] = []): LedgerFaces {
-  const { hasTab } = sidesOf(low, high, hasTwoPages)
-  const withTabs = (side: Side, face: LedgerFace | null) => face && { ...face, tabs: tabs.filter(({ page }) => hasTab(side, page)), isLeftHand: side === 'left' || side === 'back' }
+export function facesOfLedger(looks: readonly StripLook[], low: number, high: number, hasTwoPages: boolean, changes: Changes = {}): LedgerFaces {
+  const hasTab = tabSides(low, high, hasTwoPages)
+  const withTabs = (side: Side, face: LedgerFace | null) => face && { ...face, tabs: (changes.tabs ?? []).filter(({ page }) => hasTab(side, page)), isLeftHand: side === 'left' || side === 'back' }
   const { left, right, front, back } = ledgerSides(low, high, hasTwoPages)
+  const onLeaf = { ...changes, rise: null }
   return {
-    left: withTabs('left', faceOfPage(left, looks, true, out, rise, letters)), right: withTabs('right', faceOfPage(right, looks, false, out, rise, letters)),
-    front: withTabs('front', faceOfPage(front, looks, false, out, null, letters)), back: withTabs('back', faceOfPage(back, looks, true, out, null, letters)),
+    left: withTabs('left', faceOfPage(left, looks, true, changes)), right: withTabs('right', faceOfPage(right, looks, false, changes)),
+    front: withTabs('front', faceOfPage(front, looks, false, onLeaf)), back: withTabs('back', faceOfPage(back, looks, true, onLeaf)),
   }
 }
 
