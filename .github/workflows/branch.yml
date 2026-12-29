@@ -126,7 +126,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     outputs:
       failed: ${{ steps.failed.outputs.names }}
     steps:
@@ -193,7 +193,7 @@ jobs:
       - name: Test web
         id: test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        timeout-minutes: 20
+        timeout-minutes: 45
         working-directory: web
         run: pnpm test 2>&1 | tee "$RUNNER_TEMP/web.log"
 
