@@ -20,6 +20,9 @@ export interface CanPrint {
 }
 
 const MOST_CANS = 20
+/** The orange sticker with the number on the lid. The print has one for each can, below each other at the right side of the rims. */
+export const NUMBER_MM = 22
+const NUMBERS_IN_COLUMN = Math.floor(SEASON_CAN.height / NUMBER_MM)
 /** The places on the rim, in millimeters below its upper end. */
 const RIM = { rule: 101.5, sticker: 114, dot: 131, rating: 147, end: 165 } as const
 const STICKER_RADIUS = 7.4
@@ -50,9 +53,25 @@ export class SeasonCans {
     this.attributes = attributes
   }
 
+  /** The width of the print in millimeters. */
+  private get across(): number {
+    return this.count * SEASON_CAN.thickness + Math.ceil(this.count / NUMBERS_IN_COLUMN) * NUMBER_MM
+  }
+
   /** The place of the print of one can in the texture, as `atlasRect`. */
   rectOf(index: number): readonly [number, number, number, number] {
-    return [index / this.count, 1, 1 / this.count, -1]
+    const { thickness } = SEASON_CAN
+    return [(index * thickness) / this.across, 0, thickness / this.across, 1]
+  }
+
+  private numberAt(index: number): { x: number; y: number } {
+    return { x: this.count * SEASON_CAN.thickness + Math.floor(index / NUMBERS_IN_COLUMN) * NUMBER_MM, y: (index % NUMBERS_IN_COLUMN) * NUMBER_MM }
+  }
+
+  /** The place of the number of one can in the texture. */
+  numberOf(index: number): readonly [number, number, number, number] {
+    const { x, y } = this.numberAt(index)
+    return [x / this.across, y / SEASON_CAN.height, NUMBER_MM / this.across, NUMBER_MM / SEASON_CAN.height]
   }
 
   /** @param pixels for one millimeter */
@@ -60,11 +79,13 @@ export class SeasonCans {
     this.count = Math.min(MOST_CANS, cans.length)
     this.mesh.count = this.count
     const { thickness, height, depth } = SEASON_CAN
-    this.canvas.width = Math.ceil(this.count * thickness * pixels)
+    this.canvas.width = Math.ceil(this.across * pixels)
     this.canvas.height = Math.ceil(height * pixels)
     this.texture?.dispose()
     this.texture = new CanvasTexture(this.canvas)
     this.texture.premultiplyAlpha = true
+    // The first line is the upper end, as in the atlas. `prepareCell` can't read a cell that goes up.
+    this.texture.flipY = false
     this.print.value = this.texture
     this.key = ''
     const paper = new Color(bandColors(series).paper)
@@ -79,6 +100,13 @@ export class SeasonCans {
     for (const each of [...Object.values(this.attributes), this.mesh.instanceColor]) if (each) each.needsUpdate = true
     this.paint(series, cans)
     this.hide(null)
+  }
+
+  /** The rims show this part of the poster together, see `rectOfPart`. */
+  setPart(rect: readonly [number, number, number, number]) {
+    const { coverRect } = this.attributes
+    for (let index = 0; index < this.count; index++) coverRect.setXYZW(index, ...rect)
+    coverRect.needsUpdate = true
   }
 
   setPicture(hasPicture: boolean) {
@@ -107,9 +135,13 @@ export class SeasonCans {
     context.setTransform(1, 0, 0, 1, 0, 0)
     context.clearRect(0, 0, this.canvas.width, this.canvas.height)
     const pixels = this.canvas.height / height
+    const wide = this.canvas.width / this.across
     cans.slice(0, this.count).forEach((can, index) => {
-      context.setTransform(pixels, 0, 0, pixels, (index * this.canvas.width) / this.count, 0)
+      context.setTransform(pixels, 0, 0, pixels, index * thickness * wide, 0)
       paintRim(context, can, thickness / 2, ink)
+      const { x, y } = this.numberAt(index)
+      context.setTransform(pixels, 0, 0, pixels, x * wide, y * pixels)
+      if (can.label) paintNumber(context, can.label)
     })
     if (this.texture) this.texture.needsUpdate = true
     return true
@@ -165,19 +197,11 @@ function paintRim(context: CanvasRenderingContext2D, { label, state, rating }: C
   paintRating(context, rating, { x: middle, y: RIM.rating }, 8.1, STICKER_RADIUS - 1.2)
 }
 
-/** The orange sticker with the number on the poster of a season. */
-export function drawSeasonSticker(label: string) {
-  return (context: CanvasRenderingContext2D, width: number) => {
-    if (!label) return
-    const radius = width * 0.13
-    context.save()
-    context.translate(radius * 1.25, radius * 1.25)
-    context.beginPath()
-    context.fillStyle = colors.strip.next
-    context.arc(0, 0, radius, 0, 2 * Math.PI)
-    context.fill()
-    context.fillStyle = tokens['color.paper.light']
-    writeFit(context, label, familyOf('font.spine.geometric'), { x: 0, y: radius * 0.04, size: radius * 1.35, least: radius * 0.5, width: radius * 1.5, weight: 700 })
-    context.restore()
-  }
+/** The number of the season on orange paper. The sticker is round, and its material cuts it, so the paper fills the square. */
+function paintNumber(context: CanvasRenderingContext2D, label: string) {
+  const middle = NUMBER_MM / 2
+  context.fillStyle = colors.strip.next
+  context.fillRect(0, 0, NUMBER_MM, NUMBER_MM)
+  context.fillStyle = tokens['color.paper.light']
+  writeFit(context, label, familyOf('font.spine.geometric'), { x: middle, y: middle * 1.04, size: middle * 1.35, least: middle * 0.5, width: middle * 1.5, weight: 700 })
 }

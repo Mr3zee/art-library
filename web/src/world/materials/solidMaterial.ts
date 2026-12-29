@@ -53,6 +53,8 @@ interface SolidOptions {
   isOnDesk?: boolean
   /** Each instance shows its own part of the color texture (`pictureRect`). The coordinates go from 0 to 1. */
   hasPictures?: boolean
+  /** The color texture is a picture of an item. Its colors are the ones of the screen, because the shader of the items reads it too. */
+  hasScreenColors?: boolean
   /** The geometry has a brightness for each piece. */
   isTinted?: boolean
   /** In front of this depth of the room, the material isn't visible. */
@@ -182,6 +184,7 @@ const fragmentPars = /* glsl */ `
   uniform float uWear;
   uniform bool uIsMetal;
   uniform bool uIsPaperOpaque;
+  uniform bool uHasScreenColors;
   uniform float uGlowEnd;
   uniform float uNap;
   uniform float uDirt;
@@ -218,6 +221,7 @@ const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x 
  */
 const color = /* glsl */ `
   vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+  if (uHasScreenColors) sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb / 12.92, pow((sampledDiffuseColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, sampledDiffuseColor.rgb));
   vec4 detail = uHasDetail ? texture2D(uDetail, vNormalMapUv) : vec4(0.5, 1.0, 0.0, 0.0);
   diffuseColor.rgb *= sampledDiffuseColor.rgb * (uHasRoots ? sampledDiffuseColor.rgb : vec3(1.0));
   ownTint = vTint;
@@ -386,7 +390,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, isPaperOpaque = false, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0, folds = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, hasScreenColors = false, isOnDesk = false, isTinted = true, isPaperOpaque = false, end, isMetal = false, glowEnd = 0, nap = 0, dirt = 0, raised = 0, folds = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -404,6 +408,7 @@ export function createSolidMaterial(
     uWear: { value: wear },
     uIsMetal: { value: isMetal },
     uIsPaperOpaque: { value: isPaperOpaque },
+    uHasScreenColors: { value: hasScreenColors },
     uGlowEnd: { value: glowEnd },
     uNap: { value: nap },
     uDirt: { value: dirt },

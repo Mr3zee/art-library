@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
+import io.github.mr3zee.artlibrary.client.js.library.PicturePartView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int8Array
@@ -96,6 +97,8 @@ class LightTableView internal constructor(table: LightTable) {
  * @property url `null` for the file of the user that isn't on the server yet
  * @property x the middle of the window. [y] is the same for the height.
  * @property size the share of the largest window. It is at least [least].
+ * @property poster the part on the lid now, also while the other side is open. `null` is the part that the room chooses.
+ * @property front the same for the front of a standing case
  */
 @JsExport
 class TablePictureView internal constructor(picture: TablePicture) {
@@ -110,5 +113,7 @@ class TablePictureView internal constructor(picture: TablePicture) {
     val top: Double = picture.part.top
     val partWidth: Double = picture.part.width
     val partHeight: Double = picture.part.height
+    val poster: PicturePartView? = picture.poster?.let(::PicturePartView)
+    val front: PicturePartView? = picture.front?.let(::PicturePartView)
     val isChosen: Boolean = picture.isChosen
 }

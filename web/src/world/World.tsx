@@ -841,6 +841,7 @@ export default function World() {
           model={openBook.seriesModel}
           papers={openBook.seriesPapers}
           onCorrect={correct}
+          lightTable={description.lightTable}
         />
       )}
       {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && !openBook.shown.isSeries && (
@@ -852,6 +853,7 @@ export default function World() {
           model={openBook.filmModel}
           papers={openBook.filmPapers}
           onCorrect={correct}
+          lightTable={description.lightTable}
         />
       )}
       {isFilm && filmPapers.phase === 'ready' && cratedBook.shown?.kind === 'SERIES' && !openBook.shown && (

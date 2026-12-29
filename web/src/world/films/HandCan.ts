@@ -2,9 +2,9 @@ import type { BookView } from 'art-library-client'
 import { Group, Matrix4, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
 import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
-import { CoverPicture } from '../books/coverPicture.ts'
+import { loadImage } from '../books/loadImage.ts'
 import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
-import type { FrontFace, ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
+import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
 import { setPlainShadow } from '../objects/plainShadow.ts'
 import { PageText } from '../books/PageText.ts'
 import { smooth } from '../books/pose.ts'
@@ -14,9 +14,11 @@ import type { Rect } from '../papers/rect.ts'
 import { canBoxes, LID, SEAM_MM, WALL_MM } from './canForm.ts'
 import { createLid, createOpenCan } from './canGeometry.ts'
 import { createCard } from './cardGeometry.ts'
-import { HandSticker } from './handSticker.ts'
+import { HandSticker, NumberSticker } from './handSticker.ts'
 import type { OpenCanPose } from './openCanPose.ts'
+import { drawLabel } from './paintBand.ts'
 import { createPaperClip } from './paperClip.ts'
+import { PosterPicture, rectOfPart, type PicturePart } from './posterPicture.ts'
 import { createReel, createReelShadow, createWoundFilm, FILM_BEHIND, REEL_DEPTH } from './reelGeometry.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 
@@ -44,7 +46,6 @@ export interface CardSize { width: number; height: number }
 export interface HandCanLook {
   size: ItemSize
   card: CardSize
-  poster: FrontFace
   /** Pixels for one millimeter of the poster. */
   pixels: number
   /** The material of the tin, with the print of the rim. */
@@ -66,6 +67,8 @@ export class HandCan {
   readonly plate: Bookplate3D
   /** The rating on the lid of a film can. The can of a season has none. */
   readonly sticker: HandSticker
+  /** The number on the lid of a season. The can of a film has none. */
+  readonly number: NumberSticker
   readonly text: PageText
   readonly later: readonly Mesh[]
   private readonly materials: CanMaterials
@@ -79,7 +82,14 @@ export class HandCan {
   private readonly clip: Mesh
   /** The places of the note for this size of the window. */
   private notePlaces = ''
-  private picture: CoverPicture | null = null
+  /** The picture on the lid. The light table shows it too. */
+  picture: PosterPicture | null = null
+  /** The picture changed, or a sharper one came. */
+  onPicture: () => void = () => undefined
+  /** The picture of the item, while the light table shows another one. `undefined` while the item shows its own one. */
+  private own: HTMLImageElement | null | undefined
+  /** The owner of the can must write its look again, see `coversChanged`. */
+  private isOther = false
   private item: BookView | null = null
   private cardSize: CardSize = { width: 10, height: 10 }
   size: ItemSize = { thickness: 0, height: 0, depth: 0 }
@@ -97,7 +107,8 @@ export class HandCan {
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
     this.sticker = new HandSticker(parts)
-    this.lidHolder.add(this.lid.mesh, this.sticker.mesh)
+    this.number = new NumberSticker(own.seasonNumber, parts)
+    this.lidHolder.add(this.lid.mesh, this.sticker.mesh, this.number.mesh)
     const [film, reel] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createReel(CAN_RADIUS), own.reel)]
     setPlainShadow(reel, createReelShadow(CAN_RADIUS))
     film.position.z = -FILM_BEHIND
@@ -109,7 +120,7 @@ export class HandCan {
     this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'
-    this.later = [this.base.mesh, this.lid.mesh, this.sticker.mesh, film, reel, this.sheet, this.shade, this.clip]
+    this.later = [this.base.mesh, this.lid.mesh, this.sticker.mesh, this.number.mesh, film, reel, this.sheet, this.shade, this.clip]
   }
 
   /** The picture on the lid, for the frames of the film. */
@@ -122,14 +133,15 @@ export class HandCan {
     return this.picture?.image ?? null
   }
 
-  build(item: BookView, { size, card, poster, pixels, material }: HandCanLook) {
+  build(item: BookView, { size, card, pixels, material }: HandCanLook) {
     this.item = item
     this.size = size
-    this.sticker.mesh.visible = false
+    this.sticker.mesh.visible = this.number.mesh.visible = false
     const { thickness, height, depth } = size
     this.base.mesh.material = this.lid.mesh.material = material
-    this.picture = new CoverPicture(item, pixels, this.covers.imageOf(item), poster)
+    this.picture = new PosterPicture(item, pixels, this.covers.imageOf(item), drawLabel, item.posterPart ?? null)
     this.materials.poster.value = this.picture.texture
+    this.showPart()
     this.text.setSize(card)
     const front = thickness - SEAM_MM - (thickness < 25 ? LOW_REEL_MM : REEL_MM)
     // A thin can has a reel for narrower film, so the rear flange stays above the floor.
@@ -137,6 +149,45 @@ export class HandCan {
     this.reel.rotation.z = 0
     this.reel.position.set(front, height / 2, -depth / 2)
     this.setCard(card)
+  }
+
+  /** The lid shows another part of the picture. @param part `null` for the middle */
+  choosePart(part: PicturePart | null) {
+    this.picture?.choose(part)
+    this.showPart()
+  }
+
+  /** The light table comes: the picture gets the pixels for its glass, and the large image as soon as it is there. */
+  sharpen(glassHeight: number) {
+    const { item, picture, parts: { motor } } = this
+    if (!item?.coverUrl || !picture) return
+    picture.sharpen(glassHeight)
+    loadImage(item.coverUrl, (image) => {
+      if (!image || this.picture !== picture) return
+      if (this.own !== undefined) this.own = image
+      else if (!picture.image || image.naturalWidth > picture.image.naturalWidth) {
+        picture.paint(image)
+        this.onPicture()
+        motor.redraw()
+      }
+    })
+  }
+
+  /** The reader gave the item another picture at the light table. `null` brings the own one back. */
+  showPicture(image: HTMLImageElement | null) {
+    const { picture } = this
+    if (!picture || (image === null && this.own === undefined)) return
+    const next = image ?? this.own ?? null
+    this.own = image === null ? undefined : this.own === undefined ? picture.image : this.own
+    if (next) picture.paint(next)
+    else picture.removeImage()
+    this.isOther = true
+    this.showPart()
+    this.onPicture()
+  }
+
+  private showPart() {
+    if (this.picture) this.lid.setPicture(rectOfPart(this.picture.part))
   }
 
   /** @param traits the look and the tape, see `traits` in `bookMaterial.ts` @param text the place of the print of the rim in its texture */
@@ -155,9 +206,14 @@ export class HandCan {
     this.shade.geometry = new PlaneGeometry(card.width + 8, card.height + 8).translate(1, -1.6, -0.5)
   }
 
-  /** @param aside the way of the lid to its place beside the can, in millimeters of the can. A positive number is the left side of the reader. */
-  placeLid({ lift, aside: way, down }: OpenCanPose, aside: number) {
-    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM - LID.skirt), 0, way * aside)
+  /** @param aside the way of the lid to its place beside the can, in millimeters of the can. A positive number is the left side of the reader. @param up the way of the lid up from the can */
+  placeLid({ lift, aside: way, down }: OpenCanPose, aside: number, up = 0) {
+    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM - LID.skirt), up, way * aside)
+  }
+
+  /** The can is out of the window while only its lid is there. */
+  showCan(isShown: boolean) {
+    this.base.mesh.visible = isShown
   }
 
   /** The point of the reel where the card lies, in the room. */
@@ -228,11 +284,19 @@ export class HandCan {
 
   /** A sharper image replaces the picture at once. An item without a picture keeps its label until the reader takes it again (P-119). */
   coversChanged(): boolean {
-    const { item, picture, parts: { motor } } = this
-    if (!item || !picture || (!picture.image && !motor.isHurried)) return false
+    const { item, picture, isOther, parts: { motor } } = this
+    this.isOther = false
+    if (isOther) {
+      motor.redraw()
+      return true
+    }
+    if (!item || !picture || this.own !== undefined || (!picture.image && !motor.isHurried)) return false
     const image = this.covers.imageOf(item)
-    if (!image || image === picture.image) return false
+    // The light table has a larger image of the same picture.
+    if (!image || (picture.image && image.naturalWidth <= picture.image.naturalWidth)) return false
     picture.paint(image)
+    this.showPart()
+    this.onPicture()
     motor.redraw()
     return true
   }
@@ -243,6 +307,8 @@ export class HandCan {
 
   clear() {
     this.item = null
+    this.own = undefined
+    this.isOther = false
     this.note.clear()
     this.plate.clear()
     this.notePlaces = ''
@@ -255,7 +321,7 @@ export class HandCan {
     this.clear()
     this.text.forget()
     for (const mesh of this.later) mesh.geometry.dispose()
-    for (const { mesh } of [this.base, this.lid, this.sticker]) mesh.dispose()
+    for (const { mesh } of [this.base, this.lid, this.sticker, this.number]) mesh.dispose()
   }
 }
 

@@ -1,11 +1,11 @@
 import type { BookView, LightTableView, LightTableViewModel, TablePictureView } from 'art-library-client'
-import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
-import { playSound } from '../../sound/player.ts'
-import { say, t } from '../../texts/texts.ts'
-import { PICTURE_TYPES, readOwnPicture } from '../papers/ownPicture.ts'
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react'
+import { t } from '../../texts/texts.ts'
+import { PICTURE_TYPES } from '../papers/ownPicture.ts'
 import { pinchWindow, pullWindow, stepWindow, stretchWindow, type LightWindow, type Point } from './lightWindow.ts'
 import type { SeriesCardHandle } from './SeriesTable.tsx'
 import { frontRatioOf } from './travelCaseForm.ts'
+import { newsOf, useOwnPicture } from './useOwnPicture.ts'
 import type { CardRef } from './WithLightTable.tsx'
 import './lightTable.css'
 
@@ -39,19 +39,12 @@ interface LightTableProps {
 
 /** The light table as a plain page: the picture on the glass, the window over it, and the words that keep it. */
 function LightTable({ ref, table, model }: LightTableProps) {
-  const { picture, isSaving, isUploading } = table
+  const { picture, isSaving } = table
   const root = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLInputElement>(null)
-  /** The file of the reader, for the time when the server doesn't have it. */
-  const [ownUrl, setOwnUrl] = useState<string | null>(null)
-  const [isReading, setIsReading] = useState(false)
-  const isThere = useRef(true)
-  useEffect(() => () => { if (ownUrl) URL.revokeObjectURL(ownUrl) }, [ownUrl])
+  const own = useOwnPicture(table, model)
   useEffect(() => {
-    isThere.current = true
     const first = root.current?.querySelector<HTMLElement>('.light-window') ?? root.current?.querySelector<HTMLElement>('button')
     first?.focus({ preventScroll: true })
-    return () => { isThere.current = false }
   }, [])
   const leave = () => {
     model.leave()
@@ -59,22 +52,6 @@ function LightTable({ ref, table, model }: LightTableProps) {
   }
   useImperativeHandle(ref as Ref<SeriesCardHandle>, () => ({ dismiss: leave, leave, paint: () => undefined }))
 
-  const add = async (file: File | undefined) => {
-    if (!file || isSaving || isReading || !table.canReplace) return
-    setIsReading(true)
-    try {
-      const own = await readOwnPicture(file)
-      if (!isThere.current) return
-      setOwnUrl(own.size ? URL.createObjectURL(new Blob([own.content], { type: own.type })) : null)
-      playSound('paper')
-      model.addPicture(own.content, own.type, own.size?.width ?? null, own.size?.height ?? null)
-    } catch {
-      // The file is gone, or the browser can't read it. An empty picture shows the reason on the table.
-      if (isThere.current) model.addPicture(new ArrayBuffer(0), file.type, null, null)
-    } finally {
-      setIsReading(false)
-    }
-  }
   /** The focus stays on the table. The card has its own listener on the window, so the key ends here. */
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Tab') return
@@ -85,8 +62,6 @@ function LightTable({ ref, table, model }: LightTableProps) {
     const next = current < 0 ? 0 : current + (event.shiftKey ? -1 : 1)
     stops.at(next % stops.length)?.focus({ preventScroll: true })
   }
-  const news = say(table.problem?.message) || say(table.pictureProblem) || (isSaving ? t('film.table.saving') : isUploading || isReading ? t('film.table.uploading') : '')
-  const pictureWord = picture ? t('film.table.another') : t('film.table.add')
   return (
     <div
       ref={root}
@@ -99,51 +74,79 @@ function LightTable({ ref, table, model }: LightTableProps) {
       onDragOver={(event) => { event.preventDefault() }}
       onDrop={(event) => {
         event.preventDefault()
-        void add(event.dataTransfer.files[0])
+        void own.add(event.dataTransfer.files[0])
       }}
     >
       <h2 dir="auto">{table.title}</h2>
-      {table.hasSides && (
-        <div className="light-sides" role="group" aria-label={t('film.table.sides.spoken')}>
-          {([['POSTER', t('film.table.poster')], ['FRONT', t('film.table.front')]] as const).map(([side, name]) => (
-            <button key={side} type="button" className="paper-word" aria-pressed={table.side === side} disabled={isSaving} onClick={() => { model.turnTo(side) }}>{name}</button>
-          ))}
-        </div>
-      )}
+      <TableSides table={table} model={model} />
       {picture ? (
-        <Glass picture={picture} url={picture.url ?? ownUrl} isStill={isSaving} model={model} />
+        <Glass className="light-glass" picture={picture} style={{ ['--ratio' as string]: picture.width / picture.height }} isStill={isSaving} model={model} onHand={() => undefined}>
+          <TableImage url={picture.url ?? own.ownUrl} />
+        </Glass>
       ) : (
         <p className="light-empty">{t('film.table.empty')}</p>
       )}
       {picture && <p className="light-hint">{t('film.table.hint')}</p>}
-      <p className="light-news" role="status">{news}</p>
-      <div className="light-words">
-        {picture && <button type="button" className="paper-word" disabled={isSaving || !picture.isChosen} onClick={() => { model.reset() }}>{t('film.table.as-it-was')}</button>}
-        {table.canReplace && <button type="button" className="paper-word" disabled={isSaving || isReading} onClick={() => { input.current?.click() }}>{pictureWord}</button>}
-        {table.canSendAgain && <button type="button" className="paper-word" disabled={isSaving} onClick={() => { model.sendAgain() }}>{t('film.table.again')}</button>}
-        <button type="button" className="paper-word" disabled={isSaving} onClick={leave}>{t('film.table.leave')}</button>
-        <button type="button" className="paper-word" disabled={isSaving || isReading} onClick={() => { model.keep() }}>{t('film.table.keep')}</button>
-      </div>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept={PICTURE_TYPES.join(',')}
-        onChange={(event) => {
-          void add(event.target.files?.[0])
-          // The same file can come again.
-          event.target.value = ''
-        }}
-      />
+      <p className="light-news" role="status">{newsOf(table, own.isReading)}</p>
+      <TableWords table={table} model={model} own={own} />
     </div>
   )
 }
 
+const TableImage = ({ url }: { url: string | null }) => url && <img src={url} alt="" draggable={false} />
+
+/** The switch of a series: which part the window moves. */
+export function TableSides({ table, model }: { table: LightTableView; model: LightTableViewModel }) {
+  return table.hasSides && (
+    <div className="light-sides" role="group" aria-label={t('film.table.sides.spoken')}>
+      {([['POSTER', t('film.table.poster')], ['FRONT', t('film.table.front')]] as const).map(([side, name]) => (
+        <button key={side} type="button" className="paper-word" aria-pressed={table.side === side} disabled={table.isSaving} onClick={() => { model.turnTo(side) }}>{name}</button>
+      ))}
+    </div>
+  )
+}
+
+/** The words that change the picture, and that end the work at the table. */
+export function TableWords({ table, model, own: { isReading, add } }: { table: LightTableView; model: LightTableViewModel; own: ReturnType<typeof useOwnPicture> }) {
+  const { picture, isSaving } = table
+  const input = useRef<HTMLInputElement>(null)
+  const pictureWord = picture ? t('film.table.another') : t('film.table.add')
+  return (
+    <>
+      <div className="light-words">
+        {picture && <button type="button" className="paper-word" disabled={isSaving || !picture.isChosen} onClick={() => { model.reset() }}>{t('film.table.as-it-was')}</button>}
+        {table.canReplace && <button type="button" className="paper-word" disabled={isSaving || isReading} onClick={() => { input.current?.click() }}>{pictureWord}</button>}
+        {table.canSendAgain && <button type="button" className="paper-word" disabled={isSaving} onClick={() => { model.sendAgain() }}>{t('film.table.again')}</button>}
+        <button type="button" className="paper-word" disabled={isSaving} onClick={() => { model.leave() }}>{t('film.table.leave')}</button>
+        <button type="button" className="paper-word" disabled={isSaving || isReading} onClick={() => { model.keep() }}>{t('film.table.keep')}</button>
+      </div>
+      {table.canReplace && (
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept={PICTURE_TYPES.join(',')}
+          onChange={(event) => {
+            void add(event.target.files?.[0])
+            // The same file can come again.
+            event.target.value = ''
+          }}
+        />
+      )}
+    </>
+  )
+}
+
 interface GlassProps {
+  className: string
   picture: TablePictureView
-  url: string | null
+  style: CSSProperties
   isStill: boolean
   model: LightTableViewModel
+  /** The hand of the reader moves the window from now on. */
+  onHand: () => void
+  /** The picture, where the page shows it. */
+  children?: ReactNode
 }
 
 /** What the fingers do since the last one came or went. */
@@ -157,12 +160,12 @@ const percent = (share: number) => Math.round(share * 100)
 const isOne = (points: readonly Point[]): points is [Point] => points.length === 1
 const isTwo = (points: readonly Point[]): points is [Point, Point] => points.length === 2
 
-/** The picture and the window over it. */
-function Glass({ picture, url, isStill, model }: GlassProps) {
+/** The place of the picture and the window over it, for the pointer, the fingers, and the keys. */
+export function Glass({ className, picture, style, isStill, model, onHand, children }: GlassProps) {
   const glass = useRef<HTMLDivElement>(null)
   const fingers = useRef(new Map<number, Point>())
   const pull = useRef<Pull | null>(null)
-  const { x, y, size, left, top, partWidth, partHeight, width, height } = picture
+  const { x, y, size, left, top, partWidth, partHeight } = picture
   const start = (isCorner: boolean) => {
     pull.current = fingers.current.size === 0 ? null : { start: { x, y, size }, from: new Map(fingers.current), isCorner }
   }
@@ -188,7 +191,10 @@ function Glass({ picture, url, isStill, model }: GlassProps) {
   const onPointerEnd = (event: PointerEvent) => {
     if (fingers.current.delete(event.pointerId)) start(false)
   }
-  const place = (to: LightWindow) => { model.place(to.x, to.y, to.size) }
+  const place = (to: LightWindow) => {
+    onHand()
+    model.place(to.x, to.y, to.size)
+  }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     const next = stepWindow({ x, y, size }, event.key, event.shiftKey)
@@ -202,14 +208,14 @@ function Glass({ picture, url, isStill, model }: GlassProps) {
   return (
     <div
       ref={glass}
-      className="light-glass"
-      style={{ ['--ratio' as string]: width / height }}
+      className={className}
+      style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
     >
-      {url && <img src={url} alt="" draggable={false} />}
+      {children}
       <div
         className="light-window"
         role="slider"

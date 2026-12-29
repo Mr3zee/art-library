@@ -104,3 +104,75 @@
 .light-news {
   min-height: 1.5em;
 }
+
+/* The light table in the room. The table is in the scene, so only its tag has something to read here. */
+.paper.light-room {
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+
+.light-place {
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+}
+
+.light-body {
+  position: absolute;
+}
+
+.light-place .light-window {
+  border: none;
+  box-shadow: none;
+}
+
+/* The orange ball below the window and the ivory ball at its corner are larger than the bars, and a finger is larger than both. */
+.light-place .light-window::after {
+  position: absolute;
+  inset: 100% auto auto 50%;
+  width: 3.25rem;
+  aspect-ratio: 1;
+  transform: translate(-50%, -12%);
+  content: '';
+}
+
+.light-place .light-corner {
+  inset: 0 0 auto auto;
+  width: 2.5rem;
+  background: none;
+  cursor: nesw-resize;
+  transform: translate(50%, -50%);
+}
+
+.light-tag-text {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  padding: 0.75rem 0.875rem;
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  text-align: center;
+}
+
+.light-tag-text p {
+  margin: 0;
+}
+
+.light-tag-text .light-news {
+  min-height: 0;
+}
+
+/* It stays on the page for a screen reader, and it takes no space between the other words. */
+.light-tag-text .light-news:empty {
+  position: absolute;
+}
+
+.light-tag-text .paper-word:disabled {
+  color: var(--color-ink-pencil);
+  cursor: default;
+}

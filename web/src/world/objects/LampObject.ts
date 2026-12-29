@@ -173,6 +173,7 @@ export class LampObject implements Body {
   private eye = 1
   /** The time until the cord moves the switch. */
   private untilClick = 0
+  private isHeld = false
   private lightEvery = 1
   private lightFrames = 0
   private isOn = false
@@ -355,6 +356,22 @@ export class LampObject implements Body {
     this.motor.start(this.step)
   }
 
+  /**
+   * The light stays as it is while the light table is out, because a change of the light costs a frame almost as much as the table does. A change that
+   * comes in this time waits until the table is home.
+   */
+  hold(isHeld: boolean) {
+    if (this.isHeld === isHeld) return
+    this.isHeld = isHeld
+    this.motor.start(this.step)
+  }
+
+  /** The light doesn't change, and no change waits. */
+  get isSteady(): boolean {
+    const { isOn, filament, eye, untilClick } = this
+    return untilClick === 0 && filament.isOn === isOn && filament.heat === Number(isOn) && eye === Number(!isOn)
+  }
+
   /** The pointer touches the chain. */
   private readonly answer = (isHovered: boolean) => {
     if (!isHovered || prefersReducedMotion()) return
@@ -385,6 +402,7 @@ export class LampObject implements Body {
   }
 
   private changeLight(seconds: number): boolean {
+    if (this.isHeld) return false
     this.filament.isOn = this.isOn
     const night = Number(!this.isOn)
     if (prefersReducedMotion()) {

@@ -41,7 +41,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'It measures the contrast and the size of the words.',
     tests: [
-      'all words of the film room are readable', 'all words of the open can are readable', 'all words of the open case are readable', 'the words on the front of a case are readable', 'the titles on the cans are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
+      'all words of the film room are readable', 'all words of the open can are readable', 'all words of the open case are readable', 'all words of the light table are readable', 'the words on the front of a case are readable', 'the titles on the cans are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
       'the address book stands in its rack, and its word is readable', 'all words of the address book are readable', 'all words of the letters are readable',
       'all words of the empty card and of the calling cards are readable', 'all words of three rooms and of a refused tick are readable', 'the rating on a front is readable', 'the print of the bookplate is readable', 'the print of the label of a film is readable', 'the words on the cards of the films are easy to read',
     ],
@@ -52,7 +52,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It checks the budgets of the picture. The lowest level of quality has other ones: the first frame of a motion draws all shadows again.',
-    tests: ['the scene stays in its budgets', 'the open can keeps the budgets', 'the drawers of the films keep the budgets', 'the open case keeps the budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture', 'a large library with stacks and fronts keeps the budgets'],
+    tests: ['the scene stays in its budgets', 'the open can keeps the budgets', 'the drawers of the films keep the budgets', 'the open case keeps the budgets', 'the light table keeps the budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture', 'a large library with stacks and fronts keeps the budgets'],
   },
   {
     reason: 'It compares two pictures of the room, or it counts the pixels that a motion draws. The picture without a graphics card has other pixels.',

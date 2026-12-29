@@ -1,6 +1,9 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CoverCrops
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.toDomain
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -38,6 +41,16 @@ class FilmFaceTest {
         val series = library.bookFace(library.items.first { it.kind == ItemKind.SERIES }, shape)
         assertEquals(null, series.runtimeMinutes)
         assertTrue(series.title.isNotEmpty() && series.authors.isNotEmpty())
+    }
+
+    @Test
+    fun aFilmShowsTheChosenPartOnlyOfItsOwnPicture() = runTest {
+        val library = films()
+        val film = library.items.first { it.recordId == "film-4" }
+        val crops = CoverCrops(checkNotNull(library.records.first { it.id == film.recordId }.cover).key, poster = CoverCrop(1_000, 2_000, 5_000))
+        assertNull(library.bookFace(film, shape).crops)
+        assertEquals(crops.toDomain(), library.bookFace(film.copy(coverCrops = crops), shape).crops)
+        assertNull(library.bookFace(film.copy(coverCrops = crops.copy(coverKey = "old")), shape).crops)
     }
 
     @Test

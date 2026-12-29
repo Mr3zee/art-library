@@ -126,11 +126,11 @@ const openTableAgain = (page: Page) => filmPage(page).getByRole('button', { name
 test('without WebGL, the page of a film says that the table did not load, and the next press brings it', async ({ page }) => {
   await start(page)
   await openFilm(page, PRINTED)
-  await page.route('**/LightTable*', (route) => route.abort())
+  await page.route('**/lightPapers*', (route) => route.abort())
   await openTableAgain(page)
   await expect(filmPage(page).getByText('The table doesn’t open now.')).toBeVisible()
   await expect(table(page)).toHaveCount(0)
-  await page.unroute('**/LightTable*')
+  await page.unroute('**/lightPapers*')
   await openTableAgain(page)
   await expect(part(page)).toBeFocused()
 })

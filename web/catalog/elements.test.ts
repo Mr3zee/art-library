@@ -8,15 +8,15 @@ import { ROOMS } from './types.ts'
 const SOURCES = new URL('../src/', import.meta.url)
 const WORLD = new URL('world/', SOURCES)
 /** The folders with the things, the items, and the papers of the world. */
-const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'keeper', 'figures', 'rooms/books', 'rooms/films', 'rooms/films/set', 'rooms/games']
+const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'keeper', 'figures', 'rooms/books', 'rooms/films', 'rooms/films/set', 'rooms/films/table', 'rooms/games']
 
 /** These have a class or words, but the reader never sees them as a thing of their own. */
 const NO_ELEMENT: Readonly<Record<string, string>> = {
   'world/books/LinesAhead.ts': 'It prepares pictures before the reader needs them.',
   'world/books/InkPicture.ts': 'It draws the words on the pages, and the open book has them.',
   'world/books/noItems.ts': 'It is the empty hand.',
-  'world/films/LightTable.tsx': 'It is a plain page for a browser without WebGL. The catalog shows the things of the rooms.',
-  'world/films/WithLightTable.tsx': 'It has the word that opens this plain page.',
+  'world/films/GlassPicture.ts': 'It brings another picture onto the glass of the light table.',
+  'world/films/posterPicture.ts': 'It has the picture for the lid, for the cans, and for the light table. Each of them shows it.',
   'world/objects/LiveForm.ts': 'It is a surface that bends. The address book and the envelope have such surfaces.',
   'world/objects/bookForms.ts': 'It has the shapes of the pages and of the spine for the address book.',
   'world/objects/VisibleRows.ts': 'It chooses the triangles of the boards that the graphics card gets.',

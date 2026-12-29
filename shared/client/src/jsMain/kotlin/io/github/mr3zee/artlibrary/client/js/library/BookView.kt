@@ -3,6 +3,7 @@
 package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
@@ -17,7 +18,11 @@ import io.github.mr3zee.artlibrary.client.library.Ribbon
 import io.github.mr3zee.artlibrary.client.library.depthMm
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
 import io.github.mr3zee.artlibrary.client.library.rating
+import io.github.mr3zee.artlibrary.domain.CoverPart
+import io.github.mr3zee.artlibrary.domain.LID_LABEL_RATIO
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.frontOn
+import io.github.mr3zee.artlibrary.domain.partFor
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
@@ -34,6 +39,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property runtimeMinutes the length of a film, or `null`
  * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
  * are `null` for a book without a cover.
+ * @property posterPart the part of the cover on the lid of a can, or `null` for the part that the room chooses
  * @property binding `CLOTH`, `PAPER`, or `LEATHER`
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
@@ -71,6 +77,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val coverUrl: String? = face.cover?.coverUrl
     val smallCoverUrl: String? = face.cover?.smallUrl
     val mediumCoverUrl: String? = face.cover?.mediumUrl
+    val posterPart: PicturePartView? = face.cover?.let { cover -> face.crops?.poster?.partFor(cover.ratio, LID_LABEL_RATIO)?.let(::PicturePartView) }
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm
@@ -93,7 +100,26 @@ class BookView internal constructor(internal val face: BookFace) {
     val isHidden: Boolean = face.isHidden
     val isManual: Boolean = face.edition?.source == BookSource.MANUAL || face.record?.manual == true
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
+
+    /**
+     * The part of the cover on the front of a standing case, or `null` for the part that the room chooses.
+     *
+     * @param frontRatio the width of the picture on the front divided by its height
+     */
+    fun frontPart(frontRatio: Double): PicturePartView? =
+        face.cover?.let { cover -> face.crops?.frontOn(cover.ratio)?.partFor(cover.ratio, frontRatio)?.let(::PicturePartView) }
 }
+
+/** A rectangle of a picture. All numbers are shares of the picture, and [top] counts from its upper edge. */
+@JsExport
+class PicturePartView internal constructor(part: CoverPart) {
+    val left: Double = part.left
+    val top: Double = part.top
+    val width: Double = part.width
+    val height: Double = part.height
+}
+
+private val RecordCover.ratio: Double get() = width.toDouble() / height
 
 /** The first case has the ID of the item. */
 internal val BookFace.viewId: String get() = if (caseNumber == 0) itemId else "$itemId/${caseNumber + 1}"

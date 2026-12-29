@@ -1547,6 +1547,8 @@ export class ItemField {
     // A book that turns away from its front keeps the print of its front: the reader still sees the cover, and nothing on it may change.
     const isFront = isShown || this.covers.isLarge(picture)
     const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
+    // The reader gave the item in the hand another picture. Until it is there, the item keeps the old one.
+    if (actor.isAway && book.smallCoverUrl && this.covers.isPicture(picture) && !this.covers.isPicture(next)) return
     // The sharper picture of a front that the reader sees can come at rest.
     if (isShown && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
     actor.picture = next
@@ -1927,7 +1929,7 @@ export class ItemField {
     const { counterLift: lift } = this
     if (!lift) return { isCrossed: false, hasNext: false }
     const { load, winch } = lift.run
-    if (load !== null && !this.actors.get(load)?.isOnLift) lift.run.leave(load)
+    if (load !== null && !lift.run.isGuest && !this.actors.get(load)?.isOnLift) lift.run.leave(load)
     // A change of the library goes before the next thing, and it can wait for the shut flaps: the reader takes a book from behind them.
     const hasNext = !this.isBlocked && !this.isPaused() && [...this.queue.values()].some(({ drawer }) => drawer.platform)
     return {

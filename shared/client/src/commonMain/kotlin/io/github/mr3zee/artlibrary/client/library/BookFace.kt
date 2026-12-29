@@ -11,6 +11,8 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.cropsOf
+import io.github.mr3zee.artlibrary.api.library.toDomain
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.items.SeasonCan
@@ -20,6 +22,7 @@ import io.github.mr3zee.artlibrary.client.items.media
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.CoverCrops
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
@@ -44,6 +47,7 @@ import kotlin.time.Instant
  * @property stackId see [LibraryItem.stackId]
  * @property cases the travel cases of a series, at least one. Empty for everything else.
  * @property caseNumber the case that this face shows, from 0. The [look] is the one of this case.
+ * @property crops the parts of the [cover] that the user chose, or `null`
  * @property isFolded this one case has all cans of the series, and its leather is folded to a smaller width, see [folded]
  */
 data class BookFace(
@@ -64,6 +68,7 @@ data class BookFace(
     val cases: List<SeriesCase> = emptyList(),
     val caseNumber: Int = 0,
     val isFolded: Boolean = false,
+    val crops: CoverCrops? = null,
 ) {
     /** The other cases of a long series. They stand after this one on a shelf. */
     val furtherCases: List<BookFace> by lazy {
@@ -196,6 +201,7 @@ private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, stat
     position = position.takeIf { it.isPossibleFor(cases) } ?: ItemPosition.STANDING,
     stackId = stackId.takeIf { cases.isEmpty() },
     cases = cases,
+    crops = cropsOf(record?.cover)?.toDomain(),
 )
 
 internal val LibraryItem.position: ItemPosition

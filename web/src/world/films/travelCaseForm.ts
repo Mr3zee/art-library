@@ -68,10 +68,13 @@ export function pictureOf(width: number, cans: number): { top: number; width: nu
 }
 
 /** The width of the picture on the front of a case divided by its height. `null` for a film, and for a case whose front shows the complete poster. */
-export function frontRatioOf({ case: look, thicknessMm }: Pick<BookView, 'case' | 'thicknessMm'>): number | null {
-  const panel = panelSize(thicknessMm)
-  if (!look || (canFold(look.cans.length) && panel.width < PICTURE.folded.below)) return null
-  const { width, height } = pictureOf(panel.width, look.cans.length)
+export const frontRatioOf = ({ case: look, thicknessMm }: Pick<BookView, 'case' | 'thicknessMm'>): number | null => (look ? frontRatioAt(thicknessMm, look.cans.length) : null)
+
+/** The same for a case of this width. */
+export function frontRatioAt(thickness: number, cans: number): number | null {
+  const panel = panelSize(thickness)
+  if (canFold(cans) && panel.width < PICTURE.folded.below) return null
+  const { width, height } = pictureOf(panel.width, cans)
   return width / height
 }
 

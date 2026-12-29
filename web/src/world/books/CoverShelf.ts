@@ -1,6 +1,8 @@
 import type { BookView } from 'art-library-client'
 import { countDrawing } from '../picture/reach.ts'
+import type { PicturePart } from '../films/posterPicture.ts'
 import type { FrontFace } from './itemKind.ts'
+import { loadImage } from './loadImage.ts'
 import { INSET_PX, limitVersions, WHOLE_PX } from './smallVersions.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
@@ -14,6 +16,8 @@ interface Entry extends CoverCell {
   key: string
   /** The address of the picture. It is empty for a drawn title. */
   url: string
+  /** The part of the picture that its reader chose, or `null` for the middle. */
+  part: PicturePart | null
   /** The book of a drawn title, or `null` for the picture of an edition. */
   title: BookView | null
   /** The number of its cell, or `NO_CELL`. The large cells have their own numbers. */
@@ -33,8 +37,6 @@ const LARGE = 2
 /** A view has space for about 12 of these items, and the boards beside the view need some too. */
 const LARGE_ROWS = 2
 const MAX_REQUESTS = 6
-/** Open Library sends an image of one pixel for a missing cover. */
-const MIN_IMAGE_PX = 20
 
 /**
  * The covers of the books near the view. The small images are in one texture for the sides of the books on the boards, and
@@ -63,6 +65,8 @@ export class CoverShelf {
   private isWaiting = false
   private clock = 0
   private isDisposed = false
+  /** The end of the keys of an item whose reader chose a part of the picture. Two items can show different parts of one picture. */
+  private readonly partKeys = new WeakMap<BookView, string>()
   /** Called when an image arrives: a small one for the texture, or the medium one for the hand. */
   onReady: () => void = () => undefined
 
@@ -104,22 +108,35 @@ export class CoverShelf {
    * @param isFront the reader sees the front of the book on its board, so it needs a sharper picture too
    */
   request(book: BookView, isAwaited = false, isFront = false) {
-    const pictures = [[book.smallCoverUrl, false], ...(isFront ? [[book.mediumCoverUrl, true] as const] : [])] as const
-    for (const [url, isLarge] of pictures) {
-      if (!url) continue
-      const key = isLarge ? frontOf(url) : url
+    const { small, large } = this.keysOf(book)
+    const pictures = [[book.smallCoverUrl, small, false], ...(isFront ? [[book.mediumCoverUrl, large, true] as const] : [])] as const
+    for (const [url, key, isLarge] of pictures) {
+      if (!url || !key) continue
       if (!this.entries.has(key)) {
-        const entry = this.create(key, url, null, isLarge)
+        const entry = this.create(key, url, null, isLarge, this.face.partOf?.(book) ?? null)
         if (entry) this.queue.add(entry)
       }
       const own = this.entries.get(key)
       if (own && isAwaited) own.isAwaited = true
       if (own && this.queue.has(own)) this.load()
     }
-    for (const key of keysOf(book)) {
+    for (const key of [small, titleKey(book), frontOf(titleKey(book)), large]) {
       const known = key ? this.entries.get(key) : undefined
       if (known) known.usedAt = this.clock
     }
+  }
+
+  /** The keys of the pictures of an item. */
+  private keysOf(book: BookView): { small: string | null; large: string | null } {
+    const { smallCoverUrl: small, mediumCoverUrl: medium } = book
+    if (!small && !medium) return { small: null, large: null }
+    let end = this.partKeys.get(book)
+    if (end === undefined) {
+      const part = this.face.partOf?.(book)
+      end = part ? ` ${[part.left, part.top, part.width, part.height].map((share) => share.toFixed(4)).join(' ')}` : ''
+      this.partKeys.set(book, end)
+    }
+    return { small: small ? small + end : null, large: medium ? frontOf(medium) + end : null }
   }
 
   /** The cell that is in the texture, or `null`. */
@@ -130,8 +147,8 @@ export class CoverShelf {
 
   /** The best cover in the texture for a side of the book: the picture, the drawn title, or `null` for the plain cloth. */
   coverOf(book: BookView, isFront = false): string | null {
-    const { smallCoverUrl: small, mediumCoverUrl: medium } = book
-    if (isFront && medium && this.cell(frontOf(medium))) return frontOf(medium)
+    const { small, large } = this.keysOf(book)
+    if (isFront && large && this.cell(large)) return large
     return small && this.cell(small) ? small : this.titleOf(book, isFront)
   }
 
@@ -175,8 +192,9 @@ export class CoverShelf {
     return this.picturesOf(book, isFront).some((entry) => !entry.image && (entry.state === 'waiting' || entry.state === 'loading'))
   }
 
-  private picturesOf({ smallCoverUrl: small, mediumCoverUrl: medium }: BookView, isFront: boolean): Entry[] {
-    return [small, isFront && medium ? frontOf(medium) : null].flatMap((key) => (key ? (this.entries.get(key) ?? []) : []))
+  private picturesOf(book: BookView, isFront: boolean): Entry[] {
+    const { small, large } = this.keysOf(book)
+    return [small, isFront ? large : null].flatMap((key) => (key ? (this.entries.get(key) ?? []) : []))
   }
 
   /** Draws the picture of this book now, when its image arrived and it isn't in the texture yet. */
@@ -189,13 +207,14 @@ export class CoverShelf {
     }
   }
 
-  private create(key: string, url: string, title: BookView | null, isLarge = false): Entry | null {
+  private create(key: string, url: string, title: BookView | null, isLarge = false, part: PicturePart | null = null): Entry | null {
     const index = this.cellOfMissing(title, isLarge) ?? this.free[isLarge ? 'large' : 'small'].pop() ?? this.removeOldest(isLarge)
     if (index === null) return null
     const { x, y, width, height } = this.placeOf({ index, isLarge })
     const entry: Entry = {
       key,
       url,
+      part,
       title,
       index,
       isLarge,
@@ -211,8 +230,8 @@ export class CoverShelf {
 
   /** The title takes the cell of the missing picture of its book. So the order in which the answers arrive changes no place in the texture. */
   private cellOfMissing(title: BookView | null, isLarge: boolean): number | null {
-    const url = isLarge ? title?.mediumCoverUrl : title?.smallCoverUrl
-    const missing = url ? this.entries.get(isLarge ? frontOf(url) : url) : undefined
+    const key = title && this.keysOf(title)[isLarge ? 'large' : 'small']
+    const missing = key ? this.entries.get(key) : undefined
     if (missing?.state !== 'missing' || missing.index === NO_CELL) return null
     const { index } = missing
     missing.index = NO_CELL
@@ -253,8 +272,8 @@ export class CoverShelf {
    * Drops the pictures of a friend's books after the visit, and all drawn titles. A drawn title of an own book comes back when the reader sees it.
    */
   drop(urls: Iterable<string>) {
-    const titles = [...this.entries.values()].filter(({ title }) => title !== null).map(({ key }) => key)
-    const dropped = [...new Set([...Array.from(urls).flatMap((url) => [url, frontOf(url)]), ...titles])].flatMap((url) => this.entries.get(url) ?? [])
+    const old = new Set(urls)
+    const dropped = [...this.entries.values()].filter(({ url, title }) => title !== null || old.has(url))
     const painted: Entry[] = []
     dropped.forEach((entry) => {
       this.entries.delete(entry.key)
@@ -369,7 +388,8 @@ export class CoverShelf {
     if (!context) return
     const { x, y, width, height } = this.placeOf(entry)
     context.clearRect(0, 0, width, height)
-    if (entry.image) drawCover(context, entry.image, width, height)
+    if (entry.image && entry.part) drawPart(context, entry.image, entry.part, width, height)
+    else if (entry.image) drawCover(context, entry.image, width, height)
     else if (entry.title) this.face.drawTitle(context, entry.title, width, height)
     this.place.set(x, y)
     this.target.texture.generateMipmaps = hasMipmaps
@@ -407,20 +427,12 @@ function createBrush(width: number, height: number): Brush {
 const titleKey = (book: BookView) => `title ${book.itemId}`
 /** The key of the large picture. */
 const frontOf = (key: string) => `front ${key}`
-const keysOf = (book: BookView) => [book.smallCoverUrl, titleKey(book), frontOf(titleKey(book)), book.mediumCoverUrl && frontOf(book.mediumCoverUrl)]
 
-/** Calls `onEnd` with the image, or with `null` when there is no cover. */
-function loadImage(url: string, onEnd: (image: HTMLImageElement | null) => void) {
-  const image = new Image()
-  // Without the permission of the server, the image can't be a texture. The book then keeps its cloth cover.
-  image.crossOrigin = 'anonymous'
-  image.onload = () => {
-    onEnd(image.naturalWidth > MIN_IMAGE_PX ? image : null)
-  }
-  image.onerror = () => {
-    onEnd(null)
-  }
-  image.src = url
+/** The part of the image fills the area. */
+function drawPart(context: CanvasRenderingContext2D, image: HTMLImageElement, { left, top, width: wide, height: high }: PicturePart, width: number, height: number) {
+  const [w, h] = [width / wide, height / high]
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, -left * w, -top * h, w, h)
 }
 
 /** The image fills the area. Its longer side loses a little at both ends. */

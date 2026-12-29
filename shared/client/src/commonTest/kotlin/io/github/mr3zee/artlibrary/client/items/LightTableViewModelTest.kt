@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -139,6 +140,7 @@ class LightTableViewModelTest {
         val table = table(ItemKind.SERIES)
         table.glue(png)
         table.open()
+        assertEquals(null to null, table.picture.run { poster to front }, "The room chooses both parts.")
         table.model.turnTo(TableSide.FRONT)
         val before = table.picture.window
         assertTrue(before.y < 0.5, "Without a chosen part, the front shows an upper part (P-252).")
@@ -152,6 +154,8 @@ class LightTableViewModelTest {
         table.model.place(PictureWindow(0.5, 0.25, 0.5))
         table.model.turnTo(TableSide.FRONT)
         assertEquals(0.4, table.picture.window.y, 1e-3)
+        // The can and the case beside the table each show their own part, whichever side is open.
+        assertEquals(listOf(0.25, 0.4), listOfNotNull(table.picture.poster, table.picture.front).map { (it.top + it.height / 2).let { y -> (y * 1_000).roundToInt() / 1_000.0 } })
         table.model.keep()
         assertEquals(FrontCrop(5_000, 4_000, 5_000), table.room.saved().coverCrops?.front)
     }

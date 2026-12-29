@@ -18,7 +18,7 @@ import { useRubbing } from '../papers/useRubbing.ts'
 import { usePages, type PageHandle } from '../usePages.ts'
 import { CopyStamps } from './FilmHead.tsx'
 import { atSeries, seriesLayer } from './filmLayer.ts'
-import { CARD_EPISODES, SERIES_FOOT, SERIES_NOTE } from './filmSheets.ts'
+import { CARD_EPISODES, SERIES_FOOT, SERIES_NOTE, SERIES_TABLE_WORD } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
 import { SERIES_CARD } from './seriesPlan.ts'
 import { Dial, Rings } from './SeriesStrip.tsx'
@@ -168,6 +168,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
                 }
               />
             </div>
+            {!row && hasScene && !isWriting && !isUnderNote && tableWord && <div className="light-on-card" style={atSeries(SERIES_TABLE_WORD)}>{tableWord}</div>}
           </div>
         </div>
         <PrivateNote
@@ -188,7 +189,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
           isCovered={isCovered}
           onState={setNoteState}
         />
-        {!row && tableWord && <span inert={isInert}>{tableWord}</span>}
+        {!row && !hasScene && tableWord && <span inert={isInert}>{tableWord}</span>}
         {/* A press beside the card does the same, so only the keyboard and a screen reader need the button (P-081). */}
         <button type="button" className="page-back" inert={isInert} onClick={() => { onClose() }}>{t('series.card.away')}</button>
       </div>

@@ -26,10 +26,14 @@ export interface CanMaterials {
   /** The cans of the seasons in an open travel case, and the one of them that is out. Their rims have an own print. */
   season: MeshPhysicalMaterial
   seasonHand: MeshPhysicalMaterial
+  /** The paper of the number on the lid of a season. */
+  seasonNumber: MeshPhysicalMaterial
   seasonPrint: IUniform<Texture | null>
   /** The travel case in front of the reader. Its texts can be in another texture than the ones on the boards. */
   caseHand: MeshPhysicalMaterial
   casePrint: IUniform<Texture | null>
+  /** The picture on the front of the case in the hand: the covers of all items, or the poster in the hand while the light table is there. */
+  casePicture: IUniform<Texture | null>
   /** The strip with the episodes, and its back. */
   strip: SolidMaterial
   stripBack: SolidMaterial

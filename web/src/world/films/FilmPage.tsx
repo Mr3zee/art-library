@@ -1,5 +1,5 @@
 import type { OpenFilmView, OpenFilmViewModel } from 'art-library-client'
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type Ref } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
@@ -20,9 +20,11 @@ import { CARD, planCan } from './canPlan.ts'
 import { CopyStamps, FilmHead } from './FilmHead.tsx'
 import { FILM_PRINT } from './filmLabel.ts'
 import { at, filmLayer } from './filmLayer.ts'
-import { FILM_FOOT, filmNote, LABEL_PLACE } from './filmSheets.ts'
+import { FILM_FOOT, FILM_TABLE_WORD, filmNote, LABEL_PLACE } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
-import { WithLightTable } from './WithLightTable.tsx'
+import { POSTER } from './canForm.ts'
+import type { TableScript } from './roomTable.ts'
+import { WithLightTable, type CardOfTable } from './WithLightTable.tsx'
 import '../page.css'
 import './film.css'
 
@@ -41,26 +43,27 @@ interface FilmPageProps {
   isClosing: boolean
   onClose: () => void
   onCorrect: (itemId: string) => void
+  /** The light table of the room, or `null`. */
+  lightTable: TableScript | null
 }
 
-interface FilmCardPageProps extends FilmPageProps {
-  /** The word that brings the light table, or `null`. */
-  tableWord: ReactNode
+interface FilmCardPageProps extends Omit<FilmPageProps, 'lightTable'> {
+  table: Pick<CardOfTable, 'word' | 'open'>
 }
 
 /** The papers of the open can, or the light table with the poster. */
-export function FilmPage({ ref, ...film }: FilmPageProps) {
+export function FilmPage({ ref, lightTable, ...film }: FilmPageProps) {
   return (
-    <WithLightTable ref={ref} item={film.card.item} hasScene={film.hasScene}>
-      {(tableWord) => <FilmCardPage ref={ref} {...film} tableWord={tableWord} />}
+    <WithLightTable ref={ref} item={film.card.item} engine={film.hasScene ? film.engine : null} roomTable={lightTable} isClosing={film.isClosing}>
+      {({ ref, isAway, ...table }) => <FilmCardPage {...film} ref={ref} isClosing={film.isClosing || isAway} table={table} />}
     </WithLightTable>
   )
 }
 
 /** The papers of the open can: the inspection card with its lines and its label for friends, the private note, and the leader with the status. */
-function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect, tableWord }: FilmCardPageProps) {
+function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect, table }: FilmCardPageProps) {
   const plan = planCan(screen.width, screen.height)
-  const { card: place, unit, leader } = plan
+  const { card: place, unit, leader, lid } = plan
   const { item: film, shelfOnlyReason } = state
   const label = useRef<PlateHandle>(null)
   const [isLabelTurning, setIsLabelTurning] = useState(false)
@@ -89,6 +92,8 @@ function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene,
     setIsChoosing(true)
   }
   const status = filmStatus(film)
+  const mm = (2 * lid.radius) / film.heightMm
+  const poster = { width: POSTER.width * mm, height: POSTER.height * mm }
   /** In a high window, the open note lies on the card. */
   const isUnderNote = noteState !== 'in' && sheets.open.left >= 0
   const venue = state.entry?.venue ?? null
@@ -170,6 +175,7 @@ function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene,
                 }
               />
             </div>
+            {hasScene && !isWriting && table.word && <div className="light-on-card" style={at(FILM_TABLE_WORD)}>{table.word}</div>}
           </div>
         </div>
         <Bookplate
@@ -219,7 +225,19 @@ function FilmCardPage({ ref, engine, view, card: state, model, papers, hasScene,
         >
           {!hasScene && (status || t('film.card.no-status.spoken'))}
         </button>
-        {tableWord && <span inert={isInert}>{tableWord}</span>}
+        {!hasScene && table.word && <span inert={isInert}>{table.word}</span>}
+        {/* The word on the card does the same, so only the pointer needs the poster on the lid. */}
+        {hasScene && table.open && (
+          <button
+            type="button"
+            className="film-poster"
+            tabIndex={-1}
+            aria-hidden
+            inert={isInert}
+            style={{ left: lid.x - poster.width / 2 - place.left + CARD.width * unit, top: lid.y - poster.height / 2 - place.top, ...poster }}
+            onClick={table.open}
+          />
+        )}
         {/* A press beside the can does the same, so only the keyboard and a screen reader need the button (P-081). */}
         <button type="button" className="page-back" inert={isInert} onClick={() => { note.current?.putBack(); onClose() }}>
           {t('page.put-back')}

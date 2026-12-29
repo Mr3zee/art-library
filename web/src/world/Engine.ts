@@ -664,7 +664,8 @@ export class Engine {
     const nearness = Math.max(this.pulled.progress, this.friends.nearness)
     this.objects.lamp.comeNear(nearness)
     const { night } = this.objects.lamp
-    const behindThing = nearness ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * night)
+    const { progress, brightness = 0 } = this.pulled
+    const behindThing = Math.max(progress * (1 - brightness), this.friends.nearness) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * night)
     // One veil for all, so a thing that opens at the desk doesn't make the room dark twice.
     const dim = Math.max(behindThing, this.deskDimAt(night), this.noRoom.value * tokens['light.no-room'])
     this.materials.veil.opacity = dim
@@ -1101,6 +1102,17 @@ export class Engine {
       extra.dispose()
       this.changeShadows()
     }
+  }
+
+  /** Gives a large thing to the graphics card before the reader sees it: its shaders, and then its forms in parts. */
+  async loadThing(object: Object3D) {
+    await this.prepareShaders(object)
+    const { stage } = this
+    if (!stage || this.isDisposed) return
+    await new FormLoader(this.renderer, stage, this.sentForms).load(() => formsOf([object]), Promise.resolve(), async () => {
+      await nextFrame()
+      return !this.isDisposed && object.parent !== null
+    })
   }
 
   /** Compiles the shaders of a thing that comes after the start of the room. Otherwise its first motion would wait for them. */

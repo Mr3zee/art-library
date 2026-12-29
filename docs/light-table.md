@@ -1,6 +1,6 @@
 # The light table for posters
 
-Status: the stakeholder chose concept A (P-258 to P-261). The upload, the storage of the parts, and the table for a browser without WebGL are built. The table in the room isn't there yet, and [section 7](#7-steps) says what it waits for. A reader gives a film or a series a picture of their own and chooses which part of it shows.
+Status: the stakeholder chose concept A (P-258 to P-261). The table is built, in the film room and as a plain page for a browser without WebGL. A reader gives a film or a series a picture of their own and chooses which part of it shows.
 
 - Sections 1 and 2 are for the stakeholder, with the [answers](#8-answers-of-the-stakeholder).
 - Sections 3 to 7 are for the builders.
@@ -46,7 +46,8 @@ only as the reason.
 
 ### The way of concept A
 
-1. The can is open. The reader presses the poster on the lid, or "Move the picture" on the card.
+1. The can is open. The reader presses the poster on the lid, or "Move the picture" on the card. For a series, the words are on the card of the whole series.
+   A press on its can opens the card of the season, as before.
 2. The card goes back onto the reel, and the can goes out over the lower edge of the window. Only its lid stays (P-290).
 3. The room behind the lid gets light again. The crank turns, the flaps of the lift open, and the table comes up on its long side with its handle folded.
 4. It comes to the reader and makes a quarter turn, until it stands upright beside the lid. The flaps shut, and the room behind it gets dark again.
@@ -72,14 +73,14 @@ only as the reason.
 
 | Case | What happens |
 |---|---|
-| Another picture | A press on "Another picture" on the paper tag opens the file chooser of the device. A file can also be dropped on the glass. The old picture slides out of the slot, and the new one slides in. The lid shows the new one too (P-291). |
+| Another picture | A press on "Another picture" on the paper tag opens the file chooser of the device. The reader can also drop a file on the window of the browser. The old picture slides out of the slot, and the new one slides in. The lid shows the new one too (P-291). |
 | The picture is too large | The browser makes it smaller before it sends it. The reader sees nothing of this. |
-| The file isn't a picture | The slot pushes the paper out again, with one sentence on it. The old picture stays. |
+| The file isn't a picture | The tag says it in one sentence, and the old picture stays. When only the server finds the fault, the old picture slides back onto the glass. |
 | The server is slow | The new picture is on the glass and on the lid at once, and the reader can already move the window (P-291). |
 | The reader leaves without "Keep it" | The old picture and the old part come back on the lid (P-291) |
 | "As it was" | The window goes back to the part that the library chose, and the reader sees it go. |
-| No picture yet | The glass is empty and lit. The slot has a paper tab "Add a picture". |
-| A series | A switch on the table says "Poster" or "Front" (P-259), see [the front of a standing case](#the-front-of-a-standing-case) |
+| No picture yet | The glass is empty and lit. The tag says "Add a picture". |
+| A series | A switch on the tag says "Poster" or "Front" (P-259), see [the front of a standing case](#the-front-of-a-standing-case) |
 | A record that the reader can't correct | The part can move, and "Another picture" isn't on the tag. Today, each film and each series is a record by hand of its reader. |
 | A new film on its index card | "Glue a picture" on the card stays as it is. The part is chosen later, at the open can. A new picture for a film that the reader already has goes in at the table or on the index card (P-261). |
 | A phone | The table is above, and the lid is below it. A finger pulls the window, and two fingers change its size. When the lift isn't in the view, the table comes from the edge of the window, as a case does when its board isn't in the view. |
@@ -93,16 +94,15 @@ only as the reason.
 
 | Size | A | B | C |
 |---|---|---|---|
-| The thing | 200 × 260 × 35, handle 14 | Glass 96 × 144, frame 104 × 154 × 12 | 120 × 70 × 60 with its lens, chimney folded |
+| The thing | 200 × 260 × 27, 47 with its brass and the orange ball, handle 14 | Glass 96 × 144, frame 104 × 154 × 12 | 120 × 70 × 60 with its lens, chimney folded |
 | Its place at rest | Below the floor, in the shaft of the lift | In the orange drawer (107 × 46 at its front) | In the orange drawer |
-| Its way in | On its long side: 260 wide in the opening of 412 × 192. It is 214 high with its handle, and the platform goes 220 down. So 6 are free. | The drawer must come out about 150. `OPEN_MM` is 86 for all drawers today. | The same as B |
+| Its way in | On its long side: 260 wide in the opening of 412 × 192. It is 211 high with its feet and the folded handle, and the platform goes 220 down. So 9 are free. | The drawer must come out about 150. `OPEN_MM` is 86 for all drawers today. | The same as B |
 | Largest picture on the glass | 126 × 186 | 96 × 144 | The lid: a circle of 162 |
 
 What the code of the lift says about A:
 
-- **The groove** in the felt is 48 wide and 3 deep, and the table is 35 thick. So the table needs two feet across the groove. They are a part of its body.
-- **The handle folds.** With it, the table is 214 high, and only 6 are free below the top of the counter, where the flaps need 5. With the folded handle it is
-  200 high, as a travel case, and 20 are free.
+- **The groove** in the felt is 48 wide and 3 deep. The table stands on two rubber feet, one at each side of the groove. They are at its right side and go around the edge, and they are 60 long, so the table doesn't tip.
+- **The handle folds** to the back around its two pins. With the open handle, the table would touch the flaps, which need 5.
 - **Nothing of the table can be one mesh with the platform,** because the platform stays when the table leaves.
 - **One user at a time.** `LiftRun.take` gives the platform to the table. Today `needsOfLift` in `ItemField.ts` takes it away from everything that isn't an item, so it must
   know the table. The table waits until the platform is free, and a new thing waits until the table is home.
@@ -112,7 +112,7 @@ What the code of the lift says about A:
 
 ## 4. The part as numbers
 
-**Built:** the storage, the way to the friends, the export, and the function for the rectangle. Nothing shows a part yet.
+**Built:** the storage, the way to the friends, the export, and the function for the rectangle. The lid, the cans of a series, the front of a case, and all of them on the boards show the part.
 
 An item has up to four parts of its picture: `standing_crop` and `lying_crop` for the spine, `poster_crop` for the lid of a can, and `front_crop` for
 [the front of a standing case](#the-front-of-a-standing-case). Each of the first three has `left`, `top`, and `height` in
@@ -196,25 +196,25 @@ Measured on 2026-12-28 in WebKit in a window of 1150 × 650, with the lift and t
 **The look comes first.** The stakeholder said about a limit: "don't sacrifice quality for numbers". So the table gets its glass, its lamp, its feet, and a real shadow as they should look. Step 4 measures
 what they cost in the deciding frames. If a number goes over a limit, the stakeholder decides about the limit, and the table doesn't get plainer to fit.
 
-What the table costs is an estimate:
+**Measured with the table** on 2026-12-29, in WebKit with 2,000 items, posters of 1,000 × 1,500 pixels, the wheel, and a visit to the desk before. Each number is the highest one of a frame.
+`lightTableRoom.spec.ts` checks all of them against the budgets.
 
-| | Draw calls | Textures, film | Textures, series |
-|---|---|---|---|
-| The most with an open can or series | 172 when a can opens | 48 | 48 |
-| The can and the card leave | About −12 | −4: the leader, and the words of the card, of the note, and of the label | −4: the strip and the same words |
-| The lift is open | Up to +12 | 0 | 0 |
-| The table: 7 parts and 1 shadow | +8 | +1 for its words | Up to +3: its words, and up to 2 for the case |
-| **With the table** | **About 180** | **45** | **Up to 47** |
+| | Draw calls (215) | Triangles (800,000) | Bytes of forms (750,000) | Bytes of textures (4,200,000) | Textures (48) |
+|---|---|---|---|---|---|
+| The table comes to a film | 164 | 652,946 | 739,868 | 2,670,128 | 47 |
+| The table comes to a series | 172 | 579,166 | 341,444 | 1,894,720 | 47 |
+| The table comes to a series in two cases | 174 | 585,201 | 341,444 | 1,916,928 | 48 |
+| The window moves | 163 | 578,006 | 68,480 | 0 | 48 |
+| The table goes home | 174 | 652,946 | 408,080 | 1,307,184 | 48 |
 
-- **Triangles:** less than 5,000 for the table, so about 765,000 without the wheel.
-- **Shaders:** 0. The glass is a bright material that the room has.
-- **At rest, the table costs nothing.** The room builds it when it is used, and takes it apart after its way back.
-- **The table throws a real shadow:** its fixed parts share one form for it from the start, as the projector and the trolley do. The form has the outline of the table with its feet and its handle, so the shadow looks the same as one of the parts themselves.
-- **The moving brass parts are one mesh:** the bars, the window, and its corner, with `PartsMesh`, as in the television.
-- **Measure again** when the wheel is on main, before step 4, and with the table in the room.
-- **Numbers of the branch of the film wheel**, with the shared shadows, before its landing: at rest 136 draw calls, 502,972 triangles, and 42 textures. A line is written with 171 and
-  719,978. The deciding frame is a can that opens while the lamp changes: 197 and 794,030, so 5,970 triangles are left. A long series with the lamp has 211 draw calls of 215.
-- **The lamp** that changes while a thing opens has almost no space below the limits: a can has 797,627 of 800,000 triangles, without the table. So the table and a change of the lamp never come together.
+- **Triangles:** the table has 16,421, of which 9,028 are brass, and the picture of one light has them again for the shadow.
+- **Shaders:** the table compiles none in a frame. The glass is a bright material that the room has.
+- **The forms** go to the graphics card in parts, one in a frame, while the table is below the floor. It comes when all of them are there.
+- **At rest, the table costs nothing.** The room builds it when it is used, and takes it apart after its way back. Its code is in scripts of its own, which load with the first use.
+- **The table throws a real shadow:** each of its four paints throws the shadow of its own form, so the bars and the balls have theirs on the body. This is four draw calls more for each light with a shadow.
+- **Each paint is one mesh** with its fixed and its moving parts, with `PartsMesh`, as in the television: cream, black, brass, and orange.
+- **The lamp waits.** With a change of the light at the same time, a film had 209 draw calls and 791,292 triangles, and a series had 219. So the table waits until the light is steady, and a change
+  that comes later waits until the table is home (`LampObject.hold`).
 
 ### The shared texture
 
@@ -229,17 +229,15 @@ The room has it already while a can is open.
 | What a move of the window sends | A new drawing of the picture | Four numbers, and no pixels |
 
 - An open can has the whole picture in its texture from its start. So nothing is drawn again when the table comes.
-- A small part needs more pixels: a third of the medium image (768 pixels) is only 256 pixels on the lid. The table loads the large image (at most 2,000 pixels) when it
-  comes, and draws it into the same texture one time. Measure the bytes of this frame.
-- **Words, tag, and switch** are text of the page over the scene while the table is at rest, as on the other papers. On its way, the table shows one picture of them, in the
-  place of the words of the card.
+- A small part needs more pixels: a third of the medium image (768 pixels) is only 256 pixels on the lid. So the can loads the large image and draws it into the same texture one time.
+- **The words and the switch** are on a paper tag below the lid. It is a paper of the scene, as the slip about a problem.
 - **Another picture** needs no second texture: the old one slides out, the texture gets the new one, and the new one slides in. The same happens with the old picture when
   the reader leaves without "Keep it".
 - **The smoked film, the bars, and the balls** are plain colors.
 
-Three places need work, because they don't read this texture today:
+Three places didn't read this texture before the table:
 
-| Place | Today | Plan |
+| Place | Before | Now |
 |---|---|---|
 | The sticker of a season | `drawSeasonSticker` draws it into the poster in the hand, so it would lie on the glass too | The sticker goes into the print of the season cans (`SeasonCans`), and a small mesh like `HandSticker` shows it on the lid |
 | The cans in the case | Their rims show the same poster together, all of it | They get the four numbers of the chosen part too |
@@ -251,25 +249,19 @@ Each step lands by itself. Steps 1 and 2 are the same for each concept.
 
 1. **The upload.** The limits for each account, and the smaller picture in the browser.
    Tests: the module tests of `gateway` and `catalog`, `:services:common:test`, and the client suites.
-2. **The part.** Built: the storage with the key of the picture, the friends' contract, the export, and the function for the rectangle. Open: the lid, the side and the front of a case, the cans
+2. **The part.** Built: the storage with the key of the picture, the friends' contract, the export, and the function for the rectangle. The lid, the front of a case, the cans
    of the seasons, and the page without WebGL show the stored part.
-   Tests of the open part: `filmCard`, `series`, and `objects` in three engines.
 3. **The table without WebGL.** Built: the page with the picture, the window, the words, and the keys. It has the complete function, so it isn't an interim state.
    - `LightTableViewModel` in `shared/client` has all rules: the window that stays in the picture, the least size, the front that follows the poster, the upload, and the save. The table in the room uses it too.
    - `web/src/world/films/LightTable.tsx` is the page. It has the place of the card while it is open. A browser loads it only with the first press on the word, see `filmScript.ts`. `lightWindow.ts` changes keys, a pull, and two fingers into a place of the window.
    - The word "Move the picture" is on the page of a film and on the card of a series. Without a picture, the word is "Add a picture".
    - Nothing changes in the library before "Keep it". A new picture that the reader doesn't keep has no owner, and the server deletes it after a day.
    Tests: keyboard, screen reader texts, a phone, a file that isn't a picture, a server that fails.
-4. **The table and its way in and out.** Start when the reading wheel of the film room is on main. The television's repair, its guard, and step 3 of the lift are there.
-   Then measure the states of section 6 again.
-   - The table with its feet and its folded handle, the way of the can out of the window, the veil, and the lift with one user at a time.
-   - Pictures of the real table go to the stakeholder before step 5.
+4. **The table and its way in and out.** Built: `rooms/films/table/` has the table. `lightTableHost.ts` says what it needs from the open can or case, and `roomTable.ts` says what its page needs from it.
    Tests: `collisions` at many places along the way, the budgets with the table on its way and at rest, a new thing that waits for the table, `headless/stress.test.ts`, and the
    element `films-light-table` in the catalog with each state and motion.
-5. **The picture and the window.** The shared texture, the slot, the window, its size, the lid, the front, and the cans that follow, the sticker, and the words.
-   Tests: pointer, finger, and keys in three engines, a phone, night, another picture that the reader doesn't keep, and a poster and a front with different parts.
-
-Documents that change: `docs/media-rooms.md` (the light table), `docs/media-model.md` (the parts), `docs/media-facts.md` (MF11 and MF27), `docs/architecture.md`, and a page of the site.
+5. **The picture and the window.** Built: `RoomTablePage.tsx` has the window for the pointer and the keys, and the tag. `GlassPicture.ts` brings another picture onto the glass.
+   Tests: `lightTableRoom.spec.ts`, and `lightTable.spec.ts` for the plain page.
 
 ## 8. Answers of the stakeholder
 
@@ -284,13 +276,8 @@ Documents that change: `docs/media-rooms.md` (the light table), `docs/media-mode
 | Where is the can while the table is out? | It leaves the window, and only its lid stays. For a series, the shut case and one can stay (P-290). |
 | When does a new picture show on the lid? | At once. The old one comes back when the reader leaves without "Keep it" (P-291). |
 
-## 9. Risks, and what this plan couldn't find out
+## 9. Open points
 
 | Point | What to do |
 |---|---|
-| The sketches are drawings, not the room. They show a flat table, no real light, and no television on the cabinet. The frames with the lift leave out the open can. | Pictures of the real table go to the stakeholder before step 5 |
-| The costs of the table are estimates, and the numbers of the open can are without the wheel | Measure at the start of step 4, and again with the table. When a number goes over a limit, the stakeholder gets the number and decides about the limit. |
-| The film room has 48 of 48 textures in some states of the open can and of the open series (D-F7-1) | The can and its papers leave before the table comes, and the glass and the lid share [one texture](#the-shared-texture). |
-| The large image is drawn one time when the table comes | Measure the bytes. The opening of a can already sends 2.6 MB of textures in one frame. |
-| The poster on a board comes from the shared picture of all covers, which has the middle part of 2:3 | Step 2 draws the stored part into it. A can on a board changes only when nobody looks at it or when the reader puts it back (P-119). |
-| HEIC photos | Not tested. The file chooser asks only for JPEG, PNG, and WebP. Test on a real phone in step 3. |
+| HEIC photos | Not tested. The file chooser asks only for JPEG, PNG, and WebP. Test on a real phone. |

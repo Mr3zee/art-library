@@ -1,6 +1,6 @@
 import { clicked, drag, failing, filled, fromElsewhere, giveAway, glide, hovered, hoveredItem, inTurn, labelOf, openCan, openCase, overCrate, pastCounter, placeOf, pointOf, press, pressed, pressedBeside, pressedInCrate, pressedItem, pull, removeShelf, stopsOnLift, turned, turnedTimes, wheeled, word } from '../drives.ts'
 import { inCrate, neighbors, oneWith, stackOf, titled, type Pick } from '../pick.ts'
-import type { Drive, WorldElement } from '../types.ts'
+import type { Drive, Motion, WorldElement } from '../types.ts'
 
 const ROOM = '/?room=films'
 const NO_WORDS = { items: [], papers: [] } as const
@@ -65,6 +65,21 @@ const waitsOnLift = (seasons: number, place: Drive): Drive => inTurn(written(sea
 const NEW_ONE: Pick = (items) => items.filter(({ title }) => title === NEW_FILM)
 /** The cabinet, because the counter of the lift is a part of it. */
 const LIFT = ['piece:bookcase', 'piece:bookcase boards', 'objects.lift', 'objects.drawers'] as const
+const MOVE_PICTURE = word('Move the picture')
+/** The light table stands beside the lid of this film. */
+const tableOut = inTurn(openCan('Pigeon Ambassador'), MOVE_PICTURE)
+/** A film without a picture, that the reader wrote by hand. */
+const emptyTable = inTurn(written(), toWheel, (page) => openCan(NEW_FILM)(page), word('Add a picture', '.film-page'))
+const seriesCard = inTurn(openCase(SERIES), clicked('.strip-head'))
+const TABLE = 'extras.light-table'
+const TAG_PAPER = 'paper:.light-tag'
+/** Pulls the orange ball, or the ivory ball at the corner of the window. */
+const pullWindow = (part: '.light-window' | '.light-corner', x: number, y: number): Motion['play'] => async (page, step) => {
+  const box = await page.locator(part).boundingBox()
+  if (!box) throw new Error('The light table has no window.')
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await drag(page, step, from, { x: from.x + x, y: from.y + y }, 40)
+}
 /** The papers of an open can. */
 const CAN_PAPERS = ['.film-page', '.plate-layer', '.note-layer'] as const
 
@@ -265,6 +280,26 @@ export const FILM_ROOM: readonly WorldElement[] = [
     id: 'case-folded', name: 'Folded travel case on the wheel', room: 'films', zone: 'Travel case', files: ['world/films/travelCaseForm.ts', 'world/films/paintCase.ts'], url: ROOM, parts: [], papers: [], ground: 'floor',
     items: oneWith('folded travel case', ({ isFolded }) => isFolded), states: [{ name: 'On the wheel, without the wheel', near: [0.5, 0.4] }],
     motions: [{ name: 'Comes out, gets wide, and opens', how: 'Press the case.', items: titled(WHEEL_CASE), parts: ['pulled'], papers: ['.series-page'], play: pressedItem(WHEEL_CASE) }],
+  },
+  {
+    id: 'films-light-table', name: 'Light table for the part of a poster', room: 'films', zone: 'Light table', files: ['world/rooms/films/table/TableObject.ts', 'world/rooms/films/table/tableForm.ts', 'world/rooms/films/table/tablePlan.ts', 'world/rooms/films/table/roomLightTable.ts'], url: ROOM, parts: [TABLE], items: [], papers: [], ground: 'air',
+    states: [
+      { name: 'With the poster of a film', turn: [24, 16], near: [0.75, 0.2], go: tableOut },
+      { name: 'With a small window', turn: [24, 16], near: [0.5, 0.5], go: inTurn(tableOut, (page) => pullWindow('.light-corner', -40, 60)(page, () => Promise.resolve())) },
+      { name: 'Without a picture', near: [0.5, 0.95], go: emptyTable },
+      { name: 'With the part for the front of a case', near: [0.5, 0.5], go: inTurn(seriesCard, MOVE_PICTURE, word('Front', '.light-tag')) },
+    ],
+    motions: [
+      { name: 'Comes up through the lift', how: 'Press "Move the picture" on the card of an open can.', parts: [TABLE, 'pulled', TAG_PAPER, ...LIFT], fit: ['objects.lift', 'pulled'], papers: ['.film-page', '.light-tag'], atNight: true, before: openCan('Pigeon Ambassador'), play: MOVE_PICTURE },
+      { name: 'Comes to a series', how: 'Press "Move the picture" on the card of the whole series.', parts: [TABLE, 'pulled', TAG_PAPER, ...LIFT], fit: ['objects.lift', 'pulled'], papers: ['.series-page', '.series-card-page', '.light-tag'], before: seriesCard, play: MOVE_PICTURE },
+      { name: 'The window gets smaller', how: 'Pull the ivory ball at the corner of the window.', parts: [TABLE, 'pulled', TAG_PAPER], papers: ['.light-tag'], before: tableOut, play: pullWindow('.light-corner', -40, 60) },
+      { name: 'The window goes to the part of the front', how: 'Press "Front" on the paper tag.', parts: [TABLE, 'pulled', TAG_PAPER], papers: ['.light-tag'], before: inTurn(seriesCard, MOVE_PICTURE), play: word('Front', '.light-tag') },
+      { name: 'Goes home', how: 'Press "Keep it" on the paper tag.', parts: [TABLE, 'pulled', TAG_PAPER, ...LIFT], fit: ['objects.lift', 'pulled'], papers: ['.film-page', '.light-tag'], before: tableOut, play: word('Keep it', '.light-tag') },
+    ],
+  },
+  {
+    id: 'light-table-tag', name: 'Paper tag with the words of the light table', room: 'films', zone: 'Light table', files: ['world/films/RoomTablePage.tsx', 'world/films/LightTable.tsx', 'world/films/WithLightTable.tsx'], url: ROOM, parts: [TAG_PAPER], items: [], papers: ['.light-tag'], ground: 'air', turn: null,
+    states: [{ name: 'A film', near: [0.5, 0.6], go: tableOut }, { name: 'A film without a picture', near: [0.5, 0.6], go: emptyTable }, { name: 'A series', near: [0.5, 0.3], go: inTurn(seriesCard, MOVE_PICTURE) }], motions: [],
   },
   {
     id: 'case-open', name: 'Open travel case with the cans of the seasons', room: 'films', zone: 'Travel case', files: ['world/films/OpenFilmItem.ts', 'world/films/OpenCase.ts', 'world/films/HandCan.ts', 'world/films/handSticker.ts', 'world/films/seasonCans.ts', 'world/films/caseTags.ts', 'world/films/SeriesPage.tsx'], url: ROOM, parts: ['pulled'], items: [], papers: ['.series-page'], ground: 'air',

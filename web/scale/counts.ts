@@ -15,6 +15,7 @@ export const COUNTS = [
   'the wheel keeps the budgets of a frame',
   'the open can keeps the budgets of its room',
   'the open case keeps the budgets of its room',
+  'the light table keeps the budgets of its room',
   'the lamp that changes while',
   'the desk leaves no picture behind',
   'the figures of the rooms keep the budgets of a frame',

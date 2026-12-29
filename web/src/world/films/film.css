@@ -240,11 +240,47 @@ button.film-stamp {
   font-size: max(calc(var(--size-page-type) * 1.15), var(--least));
 }
 
+/* The poster on the lid takes the press, and the reader sees only the poster of the scene. */
+.film-poster {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.film-page[data-ready='true'] .film-poster {
+  pointer-events: auto;
+}
+
 /* The word on the plain sheet of a film or a series, beside "Put back". */
 .page .light-word {
   margin: calc(var(--mm) * 3);
   font-family: var(--font-typewriter);
   font-size: calc(var(--size-page-type) * 1.15);
+}
+
+/* The word on the card in the room. */
+.page .light-on-card {
+  position: absolute;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.page .light-on-card .light-word {
+  margin: 0;
+  padding: 0;
+  font-size: max(var(--size-page-type), var(--least));
+}
+
+.series-card-page .light-on-card {
+  flex-direction: row;
+}
+
+.page[data-ready='true'] .light-on-card .light-word {
+  pointer-events: auto;
 }
 
 .page .light-lost {

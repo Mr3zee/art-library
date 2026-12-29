@@ -74,6 +74,8 @@ data class LightTable(
  * The picture on the glass, with the window of the open side.
  *
  * @property url the large picture, or `null` for the file of the user that isn't on the server yet
+ * @property poster the part on the lid now, also while the other side is open. `null` is the part that the room chooses.
+ * @property front the same for the front of a standing case
  * @property least the least [PictureWindow.size]
  * @property isChosen the user chose this part. Otherwise the window has the part that the library shows by itself.
  */
@@ -83,6 +85,8 @@ data class TablePicture(
     val height: Int,
     val window: PictureWindow,
     val part: CoverPart,
+    val poster: CoverPart?,
+    val front: CoverPart?,
     val least: Double,
     val isChosen: Boolean,
 )
@@ -342,19 +346,20 @@ class LightTableViewModel(
     private fun pictureOf(work: Work, glass: Glass): TablePicture {
         val shape = work.shape(glass)
         val isPoster = work.side == TableSide.POSTER
-        val window = if (isPoster) {
-            glass.poster?.let { shape.windowOf(it.toDomain().partFor(glass.ratio, LID_LABEL_RATIO)) } ?: shape.middle
-        } else {
-            // The front follows the poster until the user moves it (P-259).
-            CoverCrops(coverKey = "", poster = glass.poster, front = glass.front).toDomain().frontOn(glass.ratio)
-                ?.let { shape.windowOf(it.partFor(glass.ratio, checkNotNull(work.frontRatio))) } ?: shape.upperPart
+        val poster = glass.poster?.toDomain()?.partFor(glass.ratio, LID_LABEL_RATIO)
+        // The front follows the poster until the user moves it (P-259).
+        val front = work.frontRatio?.let { frontRatio ->
+            CoverCrops(coverKey = "", poster = glass.poster, front = glass.front).toDomain().frontOn(glass.ratio)?.partFor(glass.ratio, frontRatio)
         }
+        val window = if (isPoster) poster?.let(shape::windowOf) ?: shape.middle else front?.let(shape::windowOf) ?: shape.upperPart
         return TablePicture(
             url = glass.cover?.coverUrl,
             width = glass.width,
             height = glass.height,
             window = window,
             part = shape.partOf(window),
+            poster = poster,
+            front = front,
             least = if (isPoster) shape.leastPoster else shape.leastFront,
             isChosen = if (isPoster) glass.poster != null else glass.front != null,
         )

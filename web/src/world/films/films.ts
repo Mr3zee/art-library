@@ -8,7 +8,7 @@ import { frontMarksOf } from '../books/frontMarks.ts'
 import type { ItemBox, ItemKind, PartOfKind, PositionsOfKind } from '../books/itemKind.ts'
 import { clearSpine } from '../books/paintSpine.ts'
 import { ratingText } from '../books/text.ts'
-import { createCanMaterial, createTravelCaseMaterial } from '../materials/bookMaterial.ts'
+import { createCanMaterial, createCoverMaterial, createTravelCaseMaterial } from '../materials/bookMaterial.ts'
 import { disposeMaterials } from '../materials/furnitureMaterials.ts'
 import { createSolidMaterial } from '../materials/solidMaterial.ts'
 import { createItemMaterials, type CanMaterials, type ItemMaterials } from '../materials/itemMaterials.ts'
@@ -24,7 +24,8 @@ import { edgeSize, filmMarks, filmSticker } from './filmMarks.ts'
 import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
-import { caseBoxes, frontTrait, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
+import { beforeCut, type PicturePart } from './posterPicture.ts'
+import { caseBoxes, frontRatioOf, frontTrait, isCaseSize, PANEL, strapBox } from './travelCaseForm.ts'
 import { CASE_ORDER, createTravelCase } from './travelCaseGeometry.ts'
 
 setBandLetters(table)
@@ -90,6 +91,13 @@ const casePositions: PositionsOfKind = {
   'face-out': { widthOf: ({ depth }) => depth, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
 }
 
+/** The part of the picture that the reader chose at the light table: on the lid of a can, or on the front of a case. */
+function partOf(item: BookView): PicturePart | null {
+  const frontRatio = frontRatioOf(item)
+  const front = frontRatio === null ? null : item.frontPart(frontRatio)
+  return frontRatio === null ? item.posterPart ?? null : front ? beforeCut(front, frontRatio) : null
+}
+
 /**
  * The film cans: one diameter, and three thicknesses for short, usual, and long films. A series is a travel case, as wide as its seasons need. The client gives
  * the sizes (`CanLook.kt` in `shared/client`).
@@ -141,7 +149,7 @@ export const films: ItemKind = {
       forgetCases()
     },
   },
-  front: { width: 112, height: 168, drawTitle: drawLabel },
+  front: { width: 112, height: 168, drawTitle: drawLabel, partOf },
   // Tin on wood gets its own sounds later. Until then, a can sounds like a thin book.
   sounds: { lift: 'lift', land: 'thud', plunge: 'plunge' },
   describe: (item) => (item.case ? describeSeries(item) : describeFilm(item)),
@@ -153,16 +161,18 @@ export const films: ItemKind = {
     const seasonPrint: IUniform<Texture | null> = { value: null }
     const ofSeasons = { ...materials.book, uAtlas: seasonPrint }
     const casePrint: IUniform<Texture | null> = { value: null }
-    const createCase = (uniforms = materials.book) => createTravelCaseMaterial(shared.surfaces.leather, uniforms, colors.case, materials.covers)
+    const createCase = (uniforms = materials.book, picture = materials.covers) => createTravelCaseMaterial(shared.surfaces.leather, uniforms, colors.case, picture)
+    const casePicture: IUniform<Texture | null> = { value: null }
     const { paper, leather, cloth } = shared.surfaces
     // The things in the can share the shader of all solid things, so an opening compiles nothing.
     const own = {
       shelf: create(materials.covers),
       hand: create(poster),
       case: createCase(),
-      caseHand: createCase({ ...materials.book, uAtlas: casePrint }),
+      caseHand: createCase({ ...materials.book, uAtlas: casePrint }, casePicture),
       season: create(poster, ofSeasons),
       seasonHand: create(poster, ofSeasons),
+      seasonNumber: createCoverMaterial('PAPER', paper, ofSeasons, tokens, seasonPrint),
       strip: createSolidMaterial({ roughness: design['material.paper.roughness'], normalMap: paper.normal, side: FrontSide }, { detail: paper.detail, tile: paper.tile, isTinted: false, hasPictures: true, night: shared.night }),
       stripBack: createSolidMaterial({ color: colors.strip.fold, roughness: 0.95, side: BackSide }, { isTinted: false }),
       tag: createSolidMaterial({ roughness: design['material.paper.roughness'] }, { isTinted: false, hasPictures: true, night: shared.night }),
@@ -177,7 +187,7 @@ export const films: ItemKind = {
       clip: createSolidMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'], shadowSide: null }, { isTinted: false, isMetal: true }),
     }
     return {
-      materials: { ...materials, can: { ...own, poster, seasonPrint, casePrint } },
+      materials: { ...materials, can: { ...own, poster, seasonPrint, casePrint, casePicture } },
       dispose: () => {
         dispose()
         disposeMaterials(own)

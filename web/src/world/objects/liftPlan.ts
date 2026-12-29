@@ -176,6 +176,10 @@ export class LiftRun {
   readonly winch: Winch
   /** The thing on the platform. */
   load: string | null = null
+  /** The thing on the platform isn't an item, for example the light table. It says itself when it leaves. */
+  isGuest = false
+  /** The guest goes down with the platform. */
+  isSinking = false
 
   constructor(seconds: number) {
     this.winch = new Winch(seconds)
@@ -192,22 +196,26 @@ export class LiftRun {
   }
 
   /** @returns `false` while the platform isn't free */
-  take(id: string): boolean {
+  take(id: string, isGuest = false): boolean {
     if (!this.isFree) return false
     this.load = id
+    this.isGuest = isGuest
     return true
   }
 
   /** The thing is in front of the counter, or it isn't in the room any more. */
   leave(id: string) {
-    if (this.load === id) this.load = null
+    if (this.load !== id) return
+    this.load = null
+    this.isGuest = this.isSinking = false
   }
 
   /** @returns `false` at rest */
   step(seconds: number, { isCrossed, hasNext }: LiftNeeds): boolean {
     const { winch } = this
     // A thing that is on its way up goes on. Before that, the lift lets the other things cross first: one of them can wait behind the flaps.
-    if (this.load !== null && (!winch.isDown || !isCrossed)) winch.goal = 'up'
+    if (this.isSinking) winch.goal = 'shut'
+    else if (this.load !== null && (!winch.isDown || !isCrossed)) winch.goal = 'up'
     else winch.goal = hasNext && !isCrossed ? 'open' : 'shut'
     return winch.step(seconds)
   }

@@ -730,31 +730,25 @@ The wall has a warm cream paper with large, soft squares, tone on tone. A wool r
 
 ### The light table
 
-- **Where it is:** in the film room it lies behind the sliding door of the cabinet. In the games room it is behind the door "Light table".
-- **How it starts:** open an item, and press the band or the spine on it. The keyboard has the button "Move the picture" on the card.
-- **What it is made of:** two bars go up and down, and a gate goes left and right between them. Blinds of smoked film connect the bars and the gate with rollers at the edges. So the complete cover
+- **Where it is:** in the film room it comes up through the lift (P-258). In the games room it is behind the door "Light table". The book room has none (P-272).
+- **How it starts:** open a film, and press the poster on the lid. The card of a film and the card of a series have the button "Move the picture".
+- **What it is made of:** two bars go up and down, and a gate goes left and right between them. Smoked film connects the bars and the gate with rollers at the edges. So the complete picture
   stays visible, but darker.
-- **One grip** moves the gate in all directions. **One switch** changes between the standing and the lying item, and the gate takes the other size.
-- **The same table serves all kinds.** Only the size of the gate changes: wide for a can, narrow for a game. A book with a cover on its spine could use it too. In the games room the table is silver and clear blue.
+- **Two grips:** the orange ball moves the window in all directions, and the ivory ball at its corner changes its size (P-260).
+- **For a series, one switch** says "Poster" or "Front" (P-259).
 
-| Step | Opening | Closing |
-|---|---|---|
-| 1 | The door opens | The gate stops, and the item keeps the new picture |
-| 2 | The table comes out by its handle and turns to the reader | The lamp goes off |
-| 3 | The lamp goes on | The cover slides off the glass |
-| 4 | The cover slides onto the glass | The table turns and goes into the cabinet |
-| 5 | The bars and the gate go to the current place | The door closes |
+[The light table for posters](light-table.md) has its way in and out, its cases, and its numbers.
 
 | Key | What it does |
 |---|---|
-| Arrow keys | Move the gate by 1% of the cover |
+| Arrow keys | Move the window by 1% of the picture |
 | Shift and an arrow key | Move it by 10% |
-| R | Change between standing and lying |
+| Plus and minus | Change its size |
 | Home | Go back to the place that the library found |
 | Enter | Keep the new place and close |
 | Escape | Close without a change |
 
-A screen reader says the place after each move, for example "Picture: 34% from the left, 20% from the top".
+A screen reader says the place after each move.
 
 ### The way from room to room
 

@@ -1617,6 +1617,9 @@ The travel case of a series (`films/`):
 - The strip is one mesh with folds (`stripGeometry.ts`) and one texture (`paintStrip.ts`). The rows run by the coordinates of the texture. The cans of the seasons are one mesh.
 - `SeriesOnTable` connects the case with the DOM: `show` says what is on the table, and `listen` says which part is at rest. `SeriesTable.tsx` has the state of the papers: the can that is out, and the card.
 - The buttons lie over the strip in the DOM. `stripPlan.ts` gives the places for them and for the painter.
+- The light table for the picture of a film or a series is `rooms/films/table/TableObject.ts`. `RoomDescription.lightTable` brings its script with the first use. The table knows the open can or case only as
+  `films/lightTableHost.ts`, and `films/RoomTablePage.tsx` knows the table only as `films/roomTable.ts`. `films/WithLightTable.tsx` starts both from the card. See [The light table](light-table.md).
+- `CoverShelf` draws the chosen part of a picture into its cell (`FrontFace.partOf`). Two items can show different parts of one picture, so the key of a cell has the part.
 - `papers/cardKind.ts` makes the same `CardState` for the card of a season as for the one of a film.
 
 The papers of the kinds:
@@ -1695,6 +1698,8 @@ Scripts:
 | `friendParts` | The order of the names, for the film room and for `BookPages` | Together with `filmRoom` or `BookPages` |
 | `filmParts` | What the film room shares only with its late scripts: the plans of the can, the case, the strip, and the television set | Together with `filmRoom` |
 | `filmPapers` | The papers of an open film can and of an open series, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
+| `lightPapers` | The window and the words of the light table, also as a plain page without WebGL | With the first press on "Move the picture" |
+| `roomLightTable` | The light table as a thing of the film room | Together with `lightPapers`, only with a graphics card |
 | `keeperRoom` | The objects and the words of the keeper's side of the front desk (`world/keeper/`) | At rest after the lift, only for an account with the role `ADMINISTRATOR`. Another reader never loads it. |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 

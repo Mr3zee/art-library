@@ -5,6 +5,7 @@ import type { SoundName } from '../../sound/recipes.ts'
 import type { ShutterLook } from '../first/looks.ts'
 import type { FriendsDescription } from '../friends/FriendsDescription.ts'
 import type { ItemKind } from '../books/itemKind.ts'
+import type { TableScript } from '../films/roomTable.ts'
 import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
@@ -56,6 +57,8 @@ export interface RoomDescription {
   /** The objects that the user can use, in the order of the Tab key. The desk of the reader comes after them: it is the same in all rooms. */
   readonly objects: RoomObjects
   readonly friends: FriendsDescription
+  /** The table on which the reader moves the picture of an item. It loads with its first use. `null` in a room without one. */
+  readonly lightTable: TableScript | null
   /** What holds each object. Nothing hangs in the air. */
   readonly fixings: Readonly<Partial<Record<Role, Fixing>>>
   readonly sounds: RoomSounds

@@ -27,6 +27,7 @@ import { phone } from './PhoneObject.ts'
 import { projector } from './projector.ts'
 import { speaker } from './SpeakerObject.ts'
 import { arches, plaster } from './surfaces.ts'
+import { tableScript } from './table/tableScript.ts'
 import { buildTapeHolder, crate, drawers, duster, lamp } from './things.ts'
 
 /** The room of the films and the series, of about 1970: a sand wall with large arches, walnut, brass, and orange for the hand. */
@@ -67,6 +68,7 @@ export const room: RoomDescription = {
   furniture,
   objects: { lever, wheel: wheelOf(FILM_WHEEL, { addBoard: addTrayBoard, grip: 'orange' }), lamp, bell: speaker, duster, drawers, lift, note, sign: wheelSignOf(FILM_WHEEL, 'wheel.film.refusal'), labels, spareLabel, oldLabels, crate, doors, deskBell: phone, waySign },
   friends: setAndCartridges,
+  lightTable: tableScript,
   fixings: {
     lever: 'cabinet',
     wheel: 'floor',

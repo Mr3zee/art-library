@@ -47,13 +47,15 @@ const LATE: Limits = {
   /** What only the address book and the ledger of the keeper's side share, for example the envelope. The papers that the television needs too are in `friendPapers`. */
   Envelope3D: [10.1, 4.6],
   /** Only a reader with films loads it. 31 kB of it is the table with the sizes of the letters on the cans. */
-  filmRoom: [202.2, 75.9],
+  filmRoom: [209.9, 78.3],
   /** What the film room shares with its papers and with its small figure on the desk, for example the forms of the projector, see `scripts/sharedParts.ts`. */
-  filmParts: [59.5, 24.3],
+  filmParts: [63.4, 25.7],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
-  filmPapers: [41, 13.3],
-  /** The light table as a plain page. Only a browser without a graphics card loads it, with the first press on "Move the picture". */
-  LightTable: [6.3, 2.8],
+  filmPapers: [42.6, 14],
+  /** The words and the window of the light table, also as a plain page. They load with the first press on "Move the picture". */
+  lightPapers: [10.7, 4.1],
+  /** The light table itself, only for a browser with a graphics card. It loads at the same time. */
+  roomLightTable: [15.4, 6],
   /** The objects and the texts of the keeper's side of the desk. Only an administrator loads them. */
   keeperRoom: [168, 58.2],
   /** The figures of the rooms on the desk, their sign, and the shutter. Only a reader who can open a room or has more than one room loads them. */

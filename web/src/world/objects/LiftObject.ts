@@ -26,6 +26,8 @@ export class LiftObject implements Body, Platform {
   /** The field of the things sets it. */
   needs: () => LiftNeeds = () => ({ isCrossed: false, hasNext: false })
   onMove: () => void = () => undefined
+  /** A guest on the platform moves in the same frame as the platform, also when its own step was before this one. */
+  onRide: () => void = () => undefined
   private readonly motor: Motor
   /** The left flap and the right one, each with its wood and its brass. */
   private readonly flaps: readonly [Group, Group]
@@ -104,7 +106,7 @@ export class LiftObject implements Body, Platform {
     const { winch } = this.run
     if (prefersReducedMotion()) {
       // A new thing is at its place at once, so the lift has no work.
-      this.run.load = null
+      if (this.run.load !== null) this.run.leave(this.run.load)
       if (!winch.isShut) this.jump('shut')
       return false
     }
@@ -146,6 +148,7 @@ export class LiftObject implements Body, Platform {
     const long = cordTop(place) - this.level
     this.cords.visible = long > 0
     this.cords.scale.y = Math.max(long, 1e-3)
+    this.onRide()
   }
 
   dispose() {

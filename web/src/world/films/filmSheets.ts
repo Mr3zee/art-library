@@ -28,6 +28,9 @@ export const LABEL_PLACE: PlatePlace = { shape: 'tall', sheet: { left: 94.8, top
 /** The place of the ink pad and of the rubber, right of the folded note. */
 export const FILM_FOOT: Rect = { left: 0, top: CARD.height - CARD_FOOT, width: CARD.width, height: CARD_FOOT }
 
+/** The word that brings the light table is at the lower edge of the card, right of the folded note. The ink pad takes this place while the reader writes. */
+export const FILM_TABLE_WORD: Rect = { left: FOLDED.left + PANEL.width + 3, top: CARD.height - 13, width: CARD.width - FOLDED.left * 2 - PANEL.width - 3, height: 8 }
+
 /** The folded note at the lower right corner of the wide card of a season and of a series. */
 const LOW_PANEL = { width: 48, height: 26 }
 const EDGE = 5
@@ -40,5 +43,7 @@ export const SERIES_NOTE: { folded: Rect; open: Rect } = {
 
 /** The lines of the wide card end here. The folded note and the offers are below them. */
 export const SERIES_FOOT: Rect = { left: 0, top: SERIES_CARD.height - LOW_PANEL.height - 2, width: SERIES_CARD.width, height: LOW_PANEL.height + 2 }
+/** The word that brings the light table on the card of a series. */
+export const SERIES_TABLE_WORD: Rect = { left: EDGE + 1, top: SERIES_CARD.height - 12, width: 70, height: 8 }
 /** The rings of a season on its card. */
 export const CARD_EPISODES = { left: 32, top: 15.5, width: SERIES_CARD.width - 32 - 6, height: 12 } as const
