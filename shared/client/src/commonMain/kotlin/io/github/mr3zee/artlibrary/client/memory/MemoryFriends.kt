@@ -30,7 +30,6 @@ import io.github.mr3zee.artlibrary.domain.isInviteCode
 import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import kotlin.random.Random
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -121,10 +120,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     var ownKeyNumber = 1
         private set
-
-    /** The first key is older than each letter. */
-    var ownKeySince = state.clock.now() - 1.days
-        private set
+    var ownKeySince = state.clock.now()
 
     fun changeOwnKey() {
         ownKeyNumber++

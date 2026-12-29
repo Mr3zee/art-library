@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { READING_Z } from '../src/world/depths.ts'
 import { planCan } from '../src/world/films/canPlan.ts'
 import { readWords } from './contrast.ts'
+import { openLetter, openLetterOf } from './letters.ts'
 import { announced, failMove, holdObjects, item, labelOf, open, openBook, pass, press, rest, START_LIMIT, test } from './room.ts'
 import { openHome } from './visits.ts'
 
@@ -489,11 +490,6 @@ const openFirst = async (page: Page) => {
   await page.keyboard.press('Enter')
   await rest(page)
 }
-const openLetter = async (page: Page) => {
-  await press(page, 'letters')
-  await expect(page.locator('.letter-text:not([inert])')).toHaveCount(1)
-  await rest(page)
-}
 const clickWord = (page: Page, name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
 
 /** A light that rests almost at its place changes the whole room a little, and the reader sees a jump. */
@@ -505,8 +501,8 @@ test.describe('with the same time for each frame', () => {
     ['a film', 'films', openFirst],
     ['the address book', 'books', async (page: Page) => { await press(page, 'friends'); await page.waitForFunction(() => window.room.addressBook.isStill); await rest(page) }],
     ['a letter that goes back', 'books', openLetter],
-    ['a letter that tears', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
-    ['a letter that becomes a card', 'books', async (page: Page) => { await openLetter(page); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],
+    ['a letter that tears', 'books', async (page: Page) => { await openLetterOf(page, 'oskar@a.example'); await clickWord(page, 'Decline'); await rest(page); await clickWord(page, 'Tear the letter'); await expect(page.locator('.letter')).toHaveCount(0); await rest(page) }],
+    ['a letter that becomes a card', 'books', async (page: Page) => { await openLetterOf(page, 'oskar@a.example'); await clickWord(page, 'Accept'); await expect(page.locator('.book-side:not([inert]) .book-card').first()).toBeVisible(); await rest(page) }],
   ] as const) {
     test(`after ${thing}, the lights are exactly at their places again`, async ({ page }) => {
       // The letters are in the hall of the reader.

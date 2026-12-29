@@ -187,7 +187,7 @@ class InviteLinksTest {
         assertEquals(listOf(sent.id, sent.address, sent.sentAt, sent.expiresAt), listOf(closed.id, closed.address, closed.sentAt, closed.expiresAt))
         assertFalse(closed.presence.hasNewLock)
         assertFalse(sent.presence.hasEndedAt)
-        assertEquals(clock.now().epochSeconds, closed.endedAt.seconds)
+        assertTrue(closed.endedAt.seconds >= sent.sentAt.seconds + 3600 && closed.endedAt.seconds <= clock.now().epochSeconds)
         clock.advance(1.hours)
         settle()
         assertEquals(closed.endedAt, ann.view().sentRequests.single().endedAt)

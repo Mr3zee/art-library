@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Mesh } from 'three'
 import type { DeskProbe } from '../src/world/deskHook.ts'
+import { openLetter, openLetterOf } from './letters.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { announced, expectStill, lift, objectOf, pointOf, press, rest, slip, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
@@ -12,7 +13,7 @@ declare global {
   }
 }
 
-/** The first letter of the demo is a request of a reader of the same library. */
+/** The request of a reader of the same library. In the demo, it is the first letter after the one that friends exist. */
 const OSKAR = 'oskar@a.example'
 /** The rack shows so many letters, and one more waits in the chute. */
 const SHOWN = 9
@@ -35,24 +36,6 @@ async function openAt(page: Page, query: string) {
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
-}
-
-/** Takes the front letter. */
-async function openLetter(page: Page) {
-  await press(page, 'letters')
-  await expect(letter(page)).toHaveCount(1)
-  await rest(page)
-}
-
-/** Puts letters behind the others until the front one is about this. */
-async function openLetterOf(page: Page, text: string) {
-  for (let count = 0; count < 15; count++) {
-    await openLetter(page)
-    if ((await letter(page).innerText()).includes(text)) return
-    await page.keyboard.press('Escape')
-    await rest(page)
-  }
-  throw new Error(`No letter is about ${text}.`)
 }
 
 /** People up to this number ask, and the room learns it. */
@@ -178,7 +161,7 @@ test('a letter waits for the end of a motion and for a closed paper', async ({ p
 
 test('an accepted request becomes a card, and the card goes into the address book', async ({ page }) => {
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   await expect(letter(page)).toContainText(OSKAR)
   await expect(letter(page).getByRole('switch')).toHaveCount(5)
   expect(await friends(page)).not.toContain(OSKAR)
@@ -198,8 +181,8 @@ test('an accepted request becomes a card, and the card goes into the address boo
 test('only the second pull declines a request', async ({ page }) => {
   await openHome(page)
   const before = await known(page)
-  const first = (await rack(page))[0]?.id
-  await openLetter(page)
+  const request = (await rack(page))[1]?.id
+  await openLetterOf(page, OSKAR)
   await word(page, 'Decline').click()
   await rest(page)
   await expect(letter(page).getByRole('alert')).toHaveText('This letter goes away for good. Oskar Lind isn’t told.')
@@ -216,7 +199,7 @@ test('only the second pull declines a request', async ({ page }) => {
   await expect(letter(page)).toHaveCount(0)
   expect(await focused(page)).toBe('letters')
   await rest(page)
-  expect((await rack(page)).map(({ id }) => id)).not.toContain(first)
+  expect((await rack(page)).map(({ id }) => id)).not.toContain(request)
   expect(await friends(page)).not.toContain(OSKAR)
   expect(await known(page)).toEqual(before)
 })
@@ -225,7 +208,7 @@ test('the sender sees the same after a wait, a decline, and a block', async ({ p
   const seen: Record<string, string[]> = {}
   for (const way of ['wait', 'Decline', 'Block this address']) {
     await openHome(page)
-    await openLetter(page)
+    await openLetterOf(page, OSKAR)
     if (way === 'wait') await page.keyboard.press('Escape')
     else {
       await word(page, way).click()
@@ -240,7 +223,7 @@ test('the sender sees the same after a wait, a decline, and a block', async ({ p
   expect(seen['Block this address']).toEqual(seen['wait'])
   // The comparison sees the one answer that the sender learns.
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   await word(page, 'Accept').click()
   await rest(page)
   expect(await known(page)).not.toEqual(seen['wait'])
@@ -266,7 +249,7 @@ test('a block from a letter is on the last page of the address book', async ({ p
 
 test('the own library is no choice for a block', async ({ page }) => {
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   await word(page, 'Block this address').click()
   await expect(letter(page).getByRole('button', { name: /^All of/ })).toHaveCount(0)
 })
@@ -378,7 +361,7 @@ test('each kind of letter has its words, and only some of them can be put away',
 
 test('the letter leads to the card "What friends see"', async ({ page }) => {
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   await word(page, 'See the whole card').click()
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
@@ -388,7 +371,7 @@ test('the letter leads to the card "What friends see"', async ({ page }) => {
 
 test('a refused tick on a letter goes back, and the slip in front of the letter says why', async ({ page }) => {
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   const progress = letter(page).getByRole('switch', { name: 'Your progress: episodes seen' })
   await page.evaluate(() => { window.room.failNextChange() })
   await progress.click()
@@ -463,6 +446,10 @@ test('without contact to other libraries, a letter of a reader of this library s
 
 test('the keyboard opens a letter, steps back one thing at a time, and comes back to the rack', async ({ page, browserName }) => {
   await openHome(page)
+  // The next one is a request.
+  await openLetter(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
   await page.locator('[data-object="letters"]').focus()
   await page.keyboard.press('Enter')
   await expect(letter(page)).toBeFocused()
@@ -517,7 +504,7 @@ test('the film room has its letters at the television set, and only the book roo
 
 test('nothing of a letter stays after the end of the session', async ({ page }) => {
   await openHome(page)
-  await openLetter(page)
+  await openLetterOf(page, OSKAR)
   await page.evaluate(() => {
     window.desk.endSession()
     document.dispatchEvent(new Event('visibilitychange'))
@@ -537,7 +524,7 @@ for (const light of ['day', 'night'] as const) {
       const name = await letter(page).locator('.friend-name').innerText()
       expect.soft((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
       expect.soft(await findPaleWords(page, name)).toEqual([])
-      if (count === 0) {
+      if (name.includes('Oskar Lind')) {
         await word(page, 'Decline').click()
         await rest(page)
         expect.soft(await findPaleWords(page, 'the first pull')).toEqual([])

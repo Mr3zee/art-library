@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { findPaleWords } from './contrast.ts'
+import { openLetterOf } from './letters.ts'
 import { announced, expectStill, press, rest, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 import { expectSolid } from './watch.ts'
@@ -124,8 +125,9 @@ test('a letter that the reader opened goes back behind the unopened ones', async
   const before = await row(page)
   await take(page, 'Letter: Oskar Lind')
   await putBack(page)
-  const [first = '', ...others] = before
-  expect(await row(page)).toEqual([...others, first])
+  // The first letter is the one that friends exist.
+  const [oldest = '', oskar = '', ...others] = before
+  expect(await row(page)).toEqual([oldest, ...others, oskar])
   expect(await focused(page)).toMatch(/^Letter: /)
   expect(await friends(page)).not.toContain(OSKAR)
 })
@@ -391,9 +393,7 @@ test.describe('with calm motion', () => {
 
 test('the letters are the same after the reader answers one in the other room', async ({ page }) => {
   await openHome(page, 'room=books')
-  await press(page, 'letters')
-  await expect(page.locator('.letter-text:not([inert])')).toContainText(OSKAR)
-  await rest(page)
+  await openLetterOf(page, OSKAR)
   await page.locator('.letter-text:not([inert])').getByRole('button', { name: 'Decline', exact: true }).click()
   await page.locator('.letter-text:not([inert])').getByRole('button', { name: 'Tear the letter', exact: true }).click()
   await expect(page.locator('.letter')).toHaveCount(0)

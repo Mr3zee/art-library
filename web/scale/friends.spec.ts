@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
+import { openLetterOf } from './letters.ts'
 import { announced, expectStill, lift, logDifference, MOST_DIFFERENT, objectOf, pointOf, press, rest, slip, test } from './room.ts'
 import { goOn, stopRubberOver } from './rubber.ts'
 import { doorAt, heading, isHome, openHome, openWithHeldAnswers, refused, releaseAnswer } from './visits.ts'
@@ -1607,7 +1608,7 @@ for (const [wings, count, seen] of [['BOOKS', 4, 'your books'], ['BOOKS,VIDEO', 
     await page.waitForFunction(() => 'room' in window)
     await page.evaluate(() => document.fonts.ready)
     await rest(page)
-    await press(page, 'letters')
+    await openLetterOf(page, 'oskar@a.example')
     await expect(page.locator('.letter-text:not([inert]) [role="switch"]')).toHaveCount(count)
     const letter = await readBoxes(page, '.letter-text')
     await expect(page.locator('.letter-text')).toContainText(`sees ${seen}, and what has a tick here for all your friends:`)

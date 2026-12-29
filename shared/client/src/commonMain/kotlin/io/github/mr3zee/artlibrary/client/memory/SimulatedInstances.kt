@@ -5,7 +5,6 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Validation
-import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -143,11 +142,11 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         user(address).second.isTooLarge = isTooLarge
     }
 
-    /** The key changes without proof. @param age the time since the change */
-    fun changeLock(domain: String, age: Duration = Duration.ZERO) {
+    /** The key changes without proof. */
+    fun changeLock(domain: String) {
         instance(domain).run {
             keyNumber++
-            keyChangedAt = state.clock.now() - age
+            keyChangedAt = state.clock.now()
         }
     }
 

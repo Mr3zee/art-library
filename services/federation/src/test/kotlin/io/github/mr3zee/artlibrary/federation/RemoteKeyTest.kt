@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation
 
+import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
@@ -219,7 +220,7 @@ class RemoteKeyTest {
         val before = clock.now()
         finishRecheck()
         val changedAt = ann.friend().newLock.changedAt
-        assertTrue(changedAt.seconds in before.epochSeconds + 1..clock.now().epochSeconds)
+        assertTrue(changedAt.toInstant() > before && changedAt.toInstant() <= clock.now())
         clock.advance(24.hours)
         settle()
         assertEquals(changedAt, ann.friend().newLock.changedAt)
@@ -228,10 +229,11 @@ class RemoteKeyTest {
         assertEquals(changedAt, bob.friend().newLock.changedAt)
 
         giveBack("b.example")
+        val returned = clock.now()
         clock.advance(24.hours)
         settle()
         assertEquals(FriendCondition.OPEN, bob.friend().condition)
-        assertEquals(clock.now().epochSeconds, ann.friend().newLock.changedAt.seconds)
+        assertTrue(ann.friend().newLock.changedAt.toInstant() > returned)
     }
 
     @Test

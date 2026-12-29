@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { turnLampOff } from './contrast.ts'
+import { openLetterOf } from './letters.ts'
 import { item, labelOf, objectOf, openBook, press, rest } from './room.ts'
 import { launch, prepare } from './silent.ts'
 import { visit } from './visits.ts'
@@ -254,8 +255,7 @@ const SHOTS: Record<string, Shot> = {
   'friend-request': {
     url: '/?friends=1',
     take: async (page) => {
-      await press(page, 'letters')
-      await rest(page)
+      await openLetterOf(page, 'oskar@a.example')
       return around(await boxOf(page.locator('.letter-text:not([inert])')), 90, 50)
     },
   },

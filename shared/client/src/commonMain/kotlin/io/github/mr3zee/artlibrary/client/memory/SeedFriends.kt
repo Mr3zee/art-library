@@ -127,8 +127,6 @@ fun InMemoryGateway.addDemoFriends() {
     befriend("lee@offline.example", "Lee")
     otherInstances.setOnline("offline.example", isOnline = false)
     befriend("noor@newlock.example", "Noor")
-    // Older than the other letters. With the same millisecond for two of them, the speed of the computer decides the order.
-    otherInstances.changeLock("newlock.example", age = 1.hours)
     befriend("sam@gone.example", "Sam")
     otherInstances.forget("sam@gone.example", demo.userName)
     befriend("bea@large.example", "Bea", largeRoom("Bea", LARGE_LIBRARY))
@@ -170,6 +168,8 @@ fun InMemoryGateway.addDemoFriends() {
     memoryFriends.addBlock(olga.account.id, BlockTarget.Address(demo.userName))
     send("olga")
     send("nobody@b.example")
+    // The letters come in the order in which the app has them for equal times. So the order doesn't depend on the speed of the computer.
+    otherInstances.changeLock("newlock.example")
     send("eve@b.example", wrongTicket)
     memoryFriends.endInvalidInvite(demo.id, "eve@b.example")
     memoryFriends.addBlock(demo.id, BlockTarget.Address("rude@b.example"))
@@ -178,6 +178,7 @@ fun InMemoryGateway.addDemoFriends() {
     memoryFriends.friendsLetters += demo.id
     val account = state.accounts.getValue(demo.userName)
     account.account = demo.copy(passwordLinkUsedAt = state.clock.now(), lastPasswordLinkUseAt = state.clock.now())
+    memoryFriends.ownKeySince = state.clock.now()
 }
 
 /**
