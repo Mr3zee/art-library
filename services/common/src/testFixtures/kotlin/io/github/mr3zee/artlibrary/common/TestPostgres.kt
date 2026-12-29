@@ -46,6 +46,8 @@ abstract class PostgresServer internal constructor(configure: PostgreSQLContaine
         val settings = listOf(
             "fsync=off", "full_page_writes=off", "wal_level=minimal", "max_wal_senders=0", "min_wal_size=32MB", "max_wal_size=64MB",
             "shared_buffers=64MB",
+            // All instances of a test class share the server. One instance has 4 services with 10 connections each, and a test can start more than two.
+            "max_connections=300",
         )
         setCommand("postgres", *settings.flatMap { listOf("-c", it) }.toTypedArray())
         configure()
