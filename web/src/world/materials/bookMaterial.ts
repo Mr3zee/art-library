@@ -367,6 +367,7 @@ ${caseVertex}
       vNormalMapUv.y = free * silkDrop / 10.0;
     } else if (!isOpen) {
       if (bookSize.x < 1.0) vCan.x = 0.0;
+      inBook.y -= free * drop;
       inBook.x += traits.y * pow(free, 2.4) * min(drop, 60.0);
       inBook.z += cardSilk(free * drop, drop, vCan.w);
       silkNormal = normalize(vec3(0.0, 5.0 * (cardSilk(free * drop + 0.1, drop, vCan.w) - cardSilk(free * drop - 0.1, drop, vCan.w)), 1.0));
