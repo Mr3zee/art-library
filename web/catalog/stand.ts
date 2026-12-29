@@ -93,6 +93,8 @@ const STRONG_LIGHT = 30
 const SHADED_PIECES: Readonly<Record<string, ShadedThing>> = {
   'piece:bookcase': 'cabinet', 'piece:chair': 'chair', 'piece:projector': 'projector',
 }
+/** So many points of a thing show its motion. */
+const MOST_POINTS = 24
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 
 /**
@@ -367,6 +369,36 @@ export class Stand {
     const { rects } = this
     if (rects.length === 0) return null
     return { left: Math.min(...rects.map(({ left }) => left)), top: Math.min(...rects.map(({ top }) => top)), right: Math.max(...rects.map(({ right }) => right)), bottom: Math.max(...rects.map(({ bottom }) => bottom)) }
+  }
+
+  /**
+   * Some points of each thing of the element on the window, in CSS pixels, under a name that stays for the whole motion. A thing is a mesh, an item, or a paper.
+   * Points beside the window are missing, because nobody sees them.
+   */
+  get trail(): Record<string, (readonly [x: number, y: number] | null)[]> {
+    const { engine: { rig: { camera }, pulled }, parts } = this
+    const { innerWidth, innerHeight } = window
+    camera.updateMatrixWorld()
+    const things: Record<string, (readonly [number, number] | null)[]> = {}
+    const add = (name: string, corners: readonly Vector3[]) => {
+      const every = Math.max(1, Math.floor(corners.length / MOST_POINTS))
+      things[name] = corners.filter((_, at) => at % every === 0).map((corner) => {
+        const { x, y, z } = corner.clone().project(camera)
+        return z < 1 && Math.abs(x) <= 1 && Math.abs(y) <= 1 ? [((x + 1) / 2) * innerWidth, ((1 - y) / 2) * innerHeight] : null
+      })
+    }
+    const book = parts.filter(({ object }) => object === pulled.group)
+    if (book.length > 0) for (const [at, corners] of this.boxesOf(book).entries()) add(`book ${String(at)}`, corners)
+    for (const { mesh, index, piece, without } of this.meshesOf(parts.filter((part) => !book.includes(part)))) {
+      const corners = this.boxesOf([{ object: mesh, index, piece, without }]).flat()
+      if (corners.length > 0) add(`${mesh.name} ${mesh.uuid} ${String(index)} ${piece}`, corners)
+    }
+    for (const place of this.itemPlaces) add(`item ${place.place.book.itemId}`, boxFrom(place.matrix, place.size).corners)
+    for (const [at, element] of this.papers.entries()) {
+      const { left, top, right, bottom } = element.getBoundingClientRect()
+      things[`paper ${String(at)}`] = [[left, top], [right, top], [left, bottom], [right, bottom]]
+    }
+    return things
   }
 
   /** How much of a part of the window the boxes around the parts of the element cover, from 0 to 1. The empty space between two parts doesn't count. */

@@ -29,6 +29,7 @@
     "test:e2e": "../tools/slots.sh run --slots ${E2E_WORKERS:-4} --name 'user stories' -- playwright test --config e2e/playwright.config.ts",
     "site:shoot": "node scale/shootSite.ts",
     "catalog:shoot": "../tools/slots.sh run --slots 4 --name 'catalog of elements' -- node catalog/shoot.ts",
+    "catalog:pace": "../tools/slots.sh run --slots 4 --name 'pace of the motions' -- node catalog/pace.ts",
     "catalog:page": "../tools/slots.sh run --name 'catalog page' -- node catalog/page.ts",
     "build": "node scripts/messages.ts && tsc -b && vite build",
     "preview": "vite preview"

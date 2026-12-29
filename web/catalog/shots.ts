@@ -49,7 +49,7 @@ const LONGEST_FRAMES = 60 * 17
 /** The longest time without a step in the action of a motion. It is longer than the waits of Playwright, which have better words. */
 const LONGEST_WAIT_MS = 45_000
 /** Nothing moves for so long at the end, so no late motion is missing. */
-const STILL_FRAMES = 18
+export const STILL_FRAMES = 18
 /** The page waits at its end before it starts again. */
 const PAUSE_MS = 1400
 
@@ -410,7 +410,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
 const isAnythingMoving = () => window.room.isMoving || !window.room.isSettled || document.getAnimations().some(({ playState, effect }) => (playState === 'running' || playState === 'paused') && Number.isFinite(Number(effect?.getComputedTiming().endTime)))
 
 /** Plays a motion with the held clock. @param onFrames runs after each step, with the number of the frames since the start */
-async function play(page: Page, motion: Motion, onFrames: (count: number) => Promise<void>, every: number): Promise<number> {
+export async function play(page: Page, motion: Motion, onFrames: (count: number) => Promise<void>, every: number): Promise<number> {
   let count = 0
   let lastStep = Date.now()
   const step = async (frames: number) => {
@@ -448,7 +448,7 @@ async function play(page: Page, motion: Motion, onFrames: (count: number) => Pro
   return count
 }
 
-async function startMotion(browser: Browser, server: string, element: WorldElement, motion: Motion, light: 'day' | 'night'): Promise<Page> {
+export async function startMotion(browser: Browser, server: string, element: WorldElement, motion: Motion, light: 'day' | 'night'): Promise<Page> {
   const page = await openStand(browser, server, { url: motion.url ?? element.url, isPage: element.isPage, prepare: motion.prepare })
   if (element.isPage) {
     await motion.before?.(page)
