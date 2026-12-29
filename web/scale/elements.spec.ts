@@ -300,6 +300,20 @@ test('the box of an element has no space for doors that the cabinet hides, or fo
   }
 })
 
+test("the picture of the porter's trolley has its books, and no space for the card on the bookcase", async ({ page }) => {
+  const trolley = find('books-trolley')
+  const [state] = trolley.states
+  await open(page, trolley)
+  await state?.go?.(page)
+  await rest(page)
+  await select(page, trolley, {})
+  expect(await page.evaluate(() => window.stand.chosenItems.length), 'The books stand on the deck.').toBeGreaterThan(0)
+  const height = async () => { const rect = await rectOf(page); return rect ? rect.bottom - rect.top : 0 }
+  const own = await height()
+  await select(page, trolley, { fit: ['objects.trolley'] })
+  expect(await height(), 'The card is far above the trolley.').toBeGreaterThan(own * 1.5)
+})
+
 test('the weaker light on the trays is only in a picture with the wheel', async ({ page }) => {
   const [label, wheel] = [find('books-spare-label'), find('books-wheel')]
   await open(page, label)

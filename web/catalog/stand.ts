@@ -42,12 +42,13 @@ export interface Selection {
   /**
    * The 3D parts, each one as the path from the engine: `objects.lever`, or `objects.desk.parts.cap`. `piece:bookcase` is a piece of the furniture
    * with this name, `walls` the walls and the floor of the room with all their boards, and `paper:.slip` the sheet of a paper by its CSS selector. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
+   * `objects.trolley!delivery card` is the trolley without the part of this owner, see `SolidPart`. Only a frame can leave a part out.
    */
   parts: readonly string[]
   /** The items that stay, by their IDs. */
   items: readonly string[]
-  /** All items on this furniture stay too, also the ones that come into the view later. */
-  itemsOf?: readonly Area[] | undefined
+  /** All items on this furniture stay too, also the ones that come into the view later. `deck` is the one of the porter's trolley. */
+  itemsOf?: readonly (Area | 'deck')[] | undefined
   /** The picture is as large as the items need, or as these parts need. The other parts are around them and go over its edge.
    * With these parts, the papers don't count either. */
   fit?: 'items' | readonly string[] | undefined
@@ -69,6 +70,8 @@ interface Part {
   index: number | null
   /** Only the piece with this name. The room draws some pieces together, see `joinPieces`. */
   piece?: string
+  /** Without the part of this owner in a geometry of parts that move. */
+  without?: string | undefined
 }
 
 /** Only the things on this layer are in the picture and give a shadow. */
@@ -158,7 +161,7 @@ export class Stand {
   private get itemIds(): ReadonlySet<string> {
     const { ids, isAlone, selection: { itemsOf, own }, engine: { field } } = this
     if (isAlone && own?.hasItems === false) return new Set()
-    if (itemsOf) for (const { place: { area, book }, mode } of field.visible) if (itemsOf.includes(area) && mode !== 'crate') ids.add(book.itemId)
+    if (itemsOf) for (const { place: { area, book }, mode } of field.visible) if (mode !== 'crate' && itemsOf.includes(mode === 'deck' ? 'deck' : area)) ids.add(book.itemId)
     return ids
   }
 
@@ -169,7 +172,7 @@ export class Stand {
   }
 
   private find(path: string): Part[] {
-    const [, name = '', number] = /^(.*?)(?:\[(\d+)\])?$/.exec(path) ?? []
+    const [, name = '', number, without] = /^(.*?)(?:\[(\d+)\])?(?:!(.+))?$/.exec(path) ?? []
     const index = number === undefined ? null : Number(number)
     if (name === 'walls' || name.startsWith('piece:')) {
       const found: Part[] = []
@@ -198,7 +201,7 @@ export class Stand {
     const objects = (Array.isArray(value) ? (value as unknown[]) : [value]).map((each) => (each instanceof Object3D ? each : typeof each === 'object' && each !== null ? (Reflect.get(each, 'group') ?? Reflect.get(each, 'mesh')) as unknown : null))
     return objects.map((object) => {
       if (!(object instanceof Object3D)) throw new Error(`The engine has no 3D part "${path}".`)
-      return { object, index }
+      return { object, index, without }
     })
   }
 
@@ -207,14 +210,14 @@ export class Stand {
     return this.meshesOf(this.parts)
   }
 
-  private meshesOf(parts: readonly Part[]): { mesh: Mesh; index: number | null; piece: string }[] {
-    const found: { mesh: Mesh; index: number | null; piece: string }[] = []
-    const add = (object: Object3D, index: number | null, piece: string) => {
+  private meshesOf(parts: readonly Part[]): { mesh: Mesh; index: number | null; piece: string; without: string | undefined }[] {
+    const found: { mesh: Mesh; index: number | null; piece: string; without: string | undefined }[] = []
+    const add = (object: Object3D, index: number | null, piece: string, without: string | undefined) => {
       if (!object.visible) return
-      if (object instanceof Mesh) found.push({ mesh: object as Mesh, index, piece })
-      for (const child of object.children) add(child, index, piece)
+      if (object instanceof Mesh) found.push({ mesh: object as Mesh, index, piece, without })
+      for (const child of object.children) add(child, index, piece, without)
     }
-    for (const { object, index, piece = '' } of parts) if (isShown(object)) add(object, index, piece)
+    for (const { object, index, piece = '', without } of parts) if (isShown(object)) add(object, index, piece, without)
     return found
   }
 
@@ -231,10 +234,10 @@ export class Stand {
     const halfOf = (x: number) => room.bays.findIndex(({ left, right }) => x >= left - 1 && x <= right) + 1
     const orderOf = ({ mode, place: { area, board } }: (typeof field.visible)[number]) => (mode === 'crate' ? 2e6 : area === 'cart' ? 1e6 : 0) + board
     return field.visible
-      .filter(({ isAway, mode, place: { area }, front }) => isAway || mode === 'crate' || (front.top > openings[area].bottom && front.bottom < openings[area].top))
+      .filter(({ isAway, mode, place: { area }, front }) => isAway || mode === 'crate' || mode === 'deck' || (front.top > openings[area].bottom && front.bottom < openings[area].top))
       .sort((a, b) => orderOf(a) - orderOf(b) || a.front.left - b.front.left)
       .map(({ place: { book, area, board, x }, mode, position, front, marks }) => ({
-        id: book.itemId, title: book.title, kind: book.kind as ShownItem['kind'], binding: book.binding, board: mode === 'crate' ? 'crate' : `${area} ${String(board + 1)}${area === 'cart' ? '' : `, part ${String(halfOf(x))}`}`, position,
+        id: book.itemId, title: book.title, kind: book.kind as ShownItem['kind'], binding: book.binding, board: mode === 'crate' || mode === 'deck' ? mode : `${area} ${String(board + 1)}${area === 'cart' ? '' : `, part ${String(halfOf(x))}`}`, position,
         left: front.left, right: front.right, bottom: front.bottom, top: front.top, thickness: field.sizeOf(book).thickness,
         hasRating: marks.rating !== null, hasRibbon: marks.status !== null, seasons: book.case?.seasons ?? 0, isFolded: book.case?.isFolded === true,
       }))
@@ -283,12 +286,12 @@ export class Stand {
     }
     const books = this.engine.pulled.group
     const hasBook = parts.some(({ object }) => object === books)
-    for (const { mesh, index, piece } of this.meshesOf(parts)) {
+    for (const { mesh, index, piece, without } of this.meshesOf(parts)) {
       // A shade and a halo of light are no edge of the element.
       if (mesh.material instanceof ShaderMaterial || (hasBook && isBelow(mesh, books))) continue
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
       if (hasMovingParts(mesh.geometry)) {
-        boxes.push(pointsOfParts(mesh))
+        boxes.push(pointsOfParts(mesh, without))
         continue
       }
       if (!(mesh instanceof InstancedMesh)) {
@@ -801,9 +804,11 @@ const hasMovingParts = ({ userData }: BufferGeometry): boolean =>
   ((userData['parts'] as readonly SolidPart[] | undefined) ?? []).some(({ moving }) => moving !== undefined)
 
 /** The points of the parts that are there, in millimeters of the room. All points of a part that isn't there are at the origin of the mesh. */
-function pointsOfParts({ geometry, matrixWorld }: Mesh): Vector3[] {
+function pointsOfParts({ geometry, matrixWorld }: Mesh, without?: string): Vector3[] {
   const points = geometry.getAttribute('position')
-  return Array.from({ length: points.count }, (_, at) => new Vector3().fromBufferAttribute(points, at)).filter((point) => point.lengthSq() > 0).map((point) => point.applyMatrix4(matrixWorld))
+  const left = without === undefined ? [] : (geometry.userData['parts'] as readonly SolidPart[]).filter(({ owner }) => owner === without)
+  const isLeft = (at: number) => left.some(({ start, end }) => at >= start && at < end)
+  return Array.from({ length: points.count }, (_, at) => new Vector3().fromBufferAttribute(points, at)).filter((point, at) => point.lengthSq() > 0 && !isLeft(at)).map((point) => point.applyMatrix4(matrixWorld))
 }
 
 function boxOfPiece(geometry: BufferGeometry, name: string): Box3 {
