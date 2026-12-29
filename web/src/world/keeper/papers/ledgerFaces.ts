@@ -8,7 +8,7 @@ import { GUTTER, pageTint, PAPER_FINENESS } from '../../objects/bookForms.ts'
 import { LiveForm, type Patch } from '../../objects/LiveForm.ts'
 import { hash } from '../../../design/noise.ts'
 import { letterAt, SEALED, type Letter } from './letterCorner.ts'
-import { LEDGER, PAGE, listOf, placeStrip, SLIP, STRIP, stripsOn, TAB, type LedgerList } from '../ledgerPlan.ts'
+import { LEDGER, listOf, PAGE, placeStrip, SLIP, STRIP, stripsOn, TAB, type LedgerList } from '../ledgerPlan.ts'
 import { INVITES, tabSides, type LedgerTab } from '../ledgerTabs.ts'
 
 /** How the strip of a reader looks: white, on its gray side, or glued to the page. `SLIP` is the shorter one of an open invite. */

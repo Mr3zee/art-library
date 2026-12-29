@@ -733,6 +733,8 @@ test('a reader who came after the last look is new during one complete look, and
   // A change during the look doesn't end it.
   await takeOut(page, 'edith')
   await word(page, 'Turn off').click()
+  // The second motion starts only after the first one ends.
+  await rest(page)
   await word(page, 'Turn edith off').click()
   await expect(card(page)).toHaveCount(0)
   await rest(page)
