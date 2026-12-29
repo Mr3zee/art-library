@@ -37,6 +37,7 @@ You don't need an account with the project. The instance never calls the project
 | `library` | Accounts, shelves, books, and reviews | 8482 |
 | `catalog` | Looks for books in the outside catalogs, and keeps the covers | 8481 |
 | `federation` | The contact with other instances. It is off until you turn it on. | 8483, and 8484 for other instances |
+| `sync` | Keeps the imports from other book services. The web app has no page for an import yet. | 8485 |
 | `postgres` | The databases | 5432 |
 
-`library`, `catalog`, and `federation` trust each caller. So their ports are never open outside of Docker, and they must stay closed.
+`library`, `catalog`, `federation`, and `sync` trust each caller. So their ports are never open outside of Docker, and they must stay closed.

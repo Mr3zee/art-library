@@ -17,7 +17,7 @@ compose() {
   (cd "$deploy" && docker compose "$@")
 }
 case ${2:-} in
-  '') services='catalog library federation gateway' covers=catalog keys=federation ;;
+  '') services='catalog library federation sync gateway' covers=catalog keys=federation ;;
   all-in-one) services=all-in-one covers=all-in-one keys=all-in-one ;;
   *) echo "Unknown service: $2" >&2; exit 2 ;;
 esac
@@ -78,9 +78,14 @@ query() {
   compose exec -T postgres psql --username postgres --dbname "$1" --tuples-only --no-align --command "$2"
 }
 has_federation=$(query postgres "SELECT count(*) FROM pg_database WHERE datname = 'federation'")
-for database in catalog library federation; do
+has_sync=$(query postgres "SELECT count(*) FROM pg_database WHERE datname = 'sync'")
+for database in catalog library federation sync; do
   if [ "$database" = federation ] && [ "$has_federation" = 0 ]; then
     echo 'This instance has no database for federation yet. That is correct for the version without friends.'
+    continue
+  fi
+  if [ "$database" = sync ] && [ "$has_sync" = 0 ]; then
+    echo 'This instance has no database for sync yet. That is correct for the version without imports.'
     continue
   fi
   compose exec -T postgres pg_dump --username postgres --format custom "$database" > "$target/$database.dump"

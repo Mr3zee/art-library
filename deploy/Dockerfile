@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# One image per service. Select it with --target: catalog, library, federation, gateway, or all-in-one.
+# One image per service. Select it with --target: catalog, library, federation, sync, gateway, or all-in-one.
 # The services listen on 127.0.0.1 by default, so each image sets the address for its public ports.
 
 # Each layer that depends on the code is small, because the build cache of Docker keeps a copy of it for each change of the code:
@@ -36,10 +36,11 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
       :services:catalog:installDist \
       :services:library:installDist \
       :services:federation:installDist \
+      :services:sync:installDist \
       :services:gateway:installDist \
       :services:all-in-one:installDist; \
     mkdir -p /out/app /out/libraries; \
-    for service in all-in-one catalog library federation gateway; do \
+    for service in all-in-one catalog library federation sync gateway; do \
       mv "services/$service/build/install/$service" /out/app/; \
       mkdir "/out/libraries/$service"; \
       for jar in "/out/app/$service"/lib/*.jar; do \
@@ -90,7 +91,7 @@ USER app
 # After a lack of memory, a new process is better than one with missing threads. The Compose file starts it again.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
 
-# The health checks of catalog, library, and federation call the gRPC health service with this tool.
+# The health checks of catalog, library, federation, and sync call the gRPC health service with this tool.
 FROM runtime AS grpc-runtime
 COPY --from=ghcr.io/grpc-ecosystem/grpc-health-probe:v0.4.65 /ko-app/grpc-health-probe /usr/local/bin/
 
@@ -117,6 +118,13 @@ COPY --from=build /out/libraries/federation /app/lib
 COPY --from=build /out/app/federation /app
 EXPOSE 8483 8484
 ENTRYPOINT ["/app/bin/federation"]
+
+FROM grpc-runtime AS sync
+ENV SYNC_GRPC_HOST=0.0.0.0
+COPY --from=build /out/libraries/sync /app/lib
+COPY --from=build /out/app/sync /app
+EXPOSE 8485
+ENTRYPOINT ["/app/bin/sync"]
 
 FROM runtime AS gateway
 ENV GATEWAY_HTTP_HOST=0.0.0.0

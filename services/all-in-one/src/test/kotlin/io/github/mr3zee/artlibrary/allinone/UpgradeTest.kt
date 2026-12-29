@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
+import io.github.mr3zee.artlibrary.sync.SyncConfig
 import io.opentelemetry.api.OpenTelemetry
 import java.sql.Connection
 import java.sql.DriverManager
@@ -65,6 +66,8 @@ class UpgradeTest {
             CatalogConfig(grpc(catalog), directory.resolve("covers")), LibraryConfig(grpc(libraryDatabase)),
             FederationConfig(grpc(federationDatabase), domain = domain, keyFile = keyFile, externalPort = 0)
                 .let { if (firstMode == null) it else it.copy(firstMode = firstMode) },
+            // An instance of an older version has no imports.
+            SyncConfig(grpc(TestPostgres.createDatabase())),
             GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
         )
         return AllInOne.start(config, OpenTelemetry.noop()).use { app ->

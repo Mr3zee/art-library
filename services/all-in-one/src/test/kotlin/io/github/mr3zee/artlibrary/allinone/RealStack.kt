@@ -23,6 +23,9 @@ import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
+import io.github.mr3zee.artlibrary.sync.SyncConfig
+import io.github.mr3zee.artlibrary.sync.SyncServer
+import io.github.mr3zee.artlibrary.sync.startSync
 import io.opentelemetry.api.OpenTelemetry
 import java.io.File
 import java.net.InetAddress
@@ -44,7 +47,7 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRegistrationMode
 
 /**
- * The four real services in one process, with their own databases and cover directory. Only the sources of books are
+ * The five real services in one process, with their own databases and cover directory. Only the sources of books are
  * fake. The databases and the covers stay after [stop], so a second [start] is a restart.
  */
 class RealStack(
@@ -65,12 +68,14 @@ class RealStack(
     private val catalogDatabase = postgres.createDatabase("catalog")
     private val libraryDatabase = postgres.createDatabase("library")
     private val federationDatabase = postgres.createDatabase("federation")
+    private val syncDatabase = postgres.createDatabase("sync")
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(
             grpc(libraryDatabase), firstRegistrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits, instanceWings = wings,
         ),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
+        sync = SyncConfig(grpc(syncDatabase)),
         gateway = GatewayConfig(
             LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", webDir = webDir, trustedProxies = trustedProxies,
         ),
@@ -81,6 +86,8 @@ class RealStack(
     private lateinit var catalogConfig: CatalogConfig
     private lateinit var library: GrpcService
     private lateinit var libraryConfig: LibraryConfig
+    private lateinit var sync: SyncServer
+    private lateinit var syncConfig: SyncConfig
     private lateinit var federation: Federation
     private lateinit var federationConfig: FederationConfig
 
@@ -90,6 +97,9 @@ class RealStack(
 
     /** The port of `federation` for other instances. */
     val externalPort: Int get() = checkNotNull(federation.externalPort)
+
+    /** The gRPC port of `sync`. A test can call it as the gateway does. */
+    val syncPort: Int get() = sync.port
     val port: Int get() = app.port
     val url get() = "http://$LOOPBACK:${app.port}"
 
@@ -105,6 +115,7 @@ class RealStack(
             telemetry,
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
+            { config, _ -> runSync(config) },
             { config, _ -> runFederation(config) },
             { config, _ -> Gateway.start(config, telemetry, ClockTime(clock)) },
         )
@@ -121,6 +132,12 @@ class RealStack(
         library = startLibrary(config, telemetry, clock, time = ClockTime(clock))
         libraryConfig = config.copy(grpc = config.grpc.copy(port = library.port))
         return library
+    }
+
+    private fun runSync(config: SyncConfig): SyncServer {
+        sync = startSync(config, telemetry, clock)
+        syncConfig = config.copy(grpc = config.grpc.copy(port = sync.port))
+        return sync
     }
 
     private fun runFederation(config: FederationConfig): Federation {
@@ -145,6 +162,14 @@ class RealStack(
     /** Starts the library again on its old port. */
     fun startLibrary() {
         runLibrary(libraryConfig)
+    }
+
+    /** Stops only the service of the imports. */
+    fun stopSync() = sync.close()
+
+    /** Starts the service of the imports again on its old port. */
+    fun startSync() {
+        runSync(syncConfig)
     }
 
     /** Stops only the federation service. */
@@ -194,9 +219,9 @@ class RealStack(
     fun storedCovers(): Set<String> =
         Files.walk(coverDir).use { files -> files.filter(Files::isRegularFile).map { it.toString() }.toList().toSet() }
 
-    /** Returns all rows of all tables in the three databases. */
+    /** Returns all rows of all tables in the four databases. */
     fun storedData(): Map<String, List<String>> =
-        mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase)
+        mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase, "sync" to syncDatabase)
             .flatMap { (name, database) -> database.connect { it.readTables() }.map { (table, rows) -> "$name.$table" to rows } }
             .toMap()
 
@@ -241,7 +266,7 @@ class RealStack(
 
     @OptIn(ExperimentalPathApi::class)
     override fun close() {
-        closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, federation, app) + clients)
+        closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, sync, federation, app) + clients)
     }
 }
 

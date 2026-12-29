@@ -35,11 +35,12 @@ COMPOSE_FILE=compose.yaml:compose.server.yaml:home.yaml
 PUBLIC_HOST=library.example
 WEB_APP_ADDRESS=192.168.1.10
 
-# Four different passwords, each one from: openssl rand -hex 24
+# Five different passwords, each one from: openssl rand -hex 24
 POSTGRES_PASSWORD=
 CATALOG_DB_PASSWORD=
 LIBRARY_DB_PASSWORD=
 FEDERATION_DB_PASSWORD=
+SYNC_DB_PASSWORD=
 ```
 
 Leave `FEDERATION_DOMAIN` out. Without it, there is no contact with other instances.

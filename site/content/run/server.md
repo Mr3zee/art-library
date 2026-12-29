@@ -32,11 +32,12 @@ Set these lines in `.env`:
 COMPOSE_FILE=compose.yaml:compose.server.yaml
 FEDERATION_DOMAIN=library.example
 
-# Four different passwords, each one from: openssl rand -hex 24
+# Five different passwords, each one from: openssl rand -hex 24
 POSTGRES_PASSWORD=
 CATALOG_DB_PASSWORD=
 LIBRARY_DB_PASSWORD=
 FEDERATION_DB_PASSWORD=
+SYNC_DB_PASSWORD=
 
 # The address of this server in your home network or in your VPN.
 WEB_APP_ADDRESS=192.168.1.10
@@ -152,7 +153,7 @@ library.example. CAA 0 issue "letsencrypt.org;accounturi=https://acme-v02.api.le
 
 ## One container for a small server
 
-One container can run all four services. It needs about half of the memory. Name it in each command, together with the proxy:
+One container can run all five services. It needs about half of the memory. Name it in each command, together with the proxy:
 
 | Task | Command |
 |---|---|
@@ -162,7 +163,7 @@ One container can run all four services. It needs about half of the memory. Name
 | Stop | `docker compose --profile all-in-one down` |
 
 > [!WARNING]
-> Never run both setups at the same time. A command without names starts the four services. And `docker compose down` without `--profile all-in-one` removes the database container and leaves this one running.
+> Never run both setups at the same time. A command without names starts the five services. And `docker compose down` without `--profile all-in-one` removes the database container and leaves this one running.
 
 ## The web app on the internet
 

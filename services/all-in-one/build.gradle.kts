@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.services.catalog)
     implementation(projects.services.library)
     implementation(projects.services.federation)
+    implementation(projects.services.sync)
     implementation(projects.services.gateway)
 
     testImplementation(testFixtures(projects.services.common))
@@ -25,6 +26,7 @@ dependencies {
 
 tasks.named<JavaExec>("run") {
     environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
+    environment("SYNC_DB_PASSWORD", providers.environmentVariable("SYNC_DB_PASSWORD").getOrElse("sync"))
 }
 
 // Tests of the rules of `federation` with many accounts, requests, or books. `services/federation` has the same tests, and

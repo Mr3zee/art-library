@@ -611,7 +611,8 @@ flowchart LR
 
 ### Data
 
-`sync` database:
+[Architecture](architecture.md) has the tables that exist: `source`, `run`, `entry`, `entry_read`, `entry_shelf`, and three more for the details of a run and
+of an entry. The complete `sync` database:
 
 | Table | Holds |
 |---|---|

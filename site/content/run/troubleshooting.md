@@ -39,7 +39,7 @@ Another Docker network has the addresses of the proxy. Set `PROXY_SUBNET`, `PROX
 
 ### Another process already uses the database
 
-Both setups run: the four services and `all-in-one`. Stop everything, and start only one:
+Both setups run: the five services and `all-in-one`. Stop everything, and start only one:
 
 ```sh
 docker compose --profile all-in-one down

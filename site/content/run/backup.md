@@ -27,7 +27,7 @@ The script `backup.sh` saves the first three at one moment. **Save `.env` yourse
 - The last line says if the backup is complete. **Never keep one that isn't.**
 - For [one container](server.md#one-container-for-a-small-server), add `all-in-one` at the end.
 
-The directory then has `library.dump`, `catalog.dump`, `federation.dump`, `covers.tar`, and the directory `keys` if the instance has a key.
+The directory then has `library.dump`, `catalog.dump`, `federation.dump`, `sync.dump`, `covers.tar`, and the directory `keys` if the instance has a key.
 
 > [!WARNING]
 > Keep a backup secret. It has the private notes of all readers as readable text. With the key files, a person can act as your instance.

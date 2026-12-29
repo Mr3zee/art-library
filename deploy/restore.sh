@@ -36,6 +36,11 @@ elif [ -d "$source/keys" ]; then
 else
   echo 'The backup has no federation.dump. That is correct for the version without friends.'
 fi
+if [ -f "$source/sync.dump" ]; then
+  databases="$databases sync"
+else
+  echo 'The backup has no sync.dump. That is correct for the version without imports.'
+fi
 
 compose up --detach --wait postgres
 for database in $databases; do
@@ -43,7 +48,7 @@ for database in $databases; do
     { echo "The file $database.dump is damaged. Nothing changed." >&2; exit 1; }
 done
 tar -tf "$source/covers.tar" > /dev/null || { echo 'The file covers.tar is damaged. Nothing changed.' >&2; exit 1; }
-for database in catalog library federation; do
+for database in catalog library federation sync; do
   count=$(compose exec -T postgres psql --username postgres --dbname "$database" --tuples-only --no-align \
     --command "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
   if [ "$count" != 0 ]; then

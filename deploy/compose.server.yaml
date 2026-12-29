@@ -2,7 +2,7 @@
 #
 # In deploy/.env: COMPOSE_FILE=compose.yaml:compose.server.yaml
 # Then, in the directory deploy/:
-#   docker compose up --build --detach --wait                     the four services
+#   docker compose up --build --detach --wait                     the five services
 #   docker compose up --build --detach --wait all-in-one proxy    one container for all services, for a small server
 #
 # The proxy is Caddy. For nginx or Traefik, add proxies/nginx.yaml or proxies/traefik.yaml to COMPOSE_FILE.
@@ -23,6 +23,7 @@ x-passwords: &passwords
   CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-}
   LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-}
   FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-}
+  SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:-}
 
 services:
   # It runs before Postgres, and ends with an error when a password is empty or a known one of development. Then nothing
@@ -49,6 +50,9 @@ services:
     <<: *server
 
   library:
+    <<: *server
+
+  sync:
     <<: *server
 
   # Port 8483 trusts each caller, so it listens only on the address in the default network. `federation-internal` is a name only there. The

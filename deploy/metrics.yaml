@@ -11,6 +11,7 @@ services:
   catalog: *metrics
   library: *metrics
   federation: *metrics
+  sync: *metrics
   gateway: *metrics
   all-in-one: *metrics
 

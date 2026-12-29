@@ -5,7 +5,7 @@ shelves and every control is an object in the room. You host your own instance, 
 connect to each other, and friends visit each other's libraries.
 
 Status: early development. Milestone 1 (books on one local instance) is in progress. The room in the browser works on the
-four services: accounts, books, shelves, and library cards.
+five services: accounts, books, shelves, and library cards.
 
 ## Documentation
 
@@ -57,7 +57,7 @@ for a new password start with this address.
 | Check two instances that talk through their reverse proxies, and remove them | `deploy/two-instances-test.sh`, which needs `openssl`. `--proxy` selects Caddy, nginx, or Traefik. |
 | Check a running instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
-Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
+Postgres creates the databases only for a new data volume. When the volume has no database for `federation` or for `sync`, create it:
 
 ```sh
 docker compose -f deploy/compose.yaml up --detach --wait postgres
@@ -88,7 +88,7 @@ commands for tests. The Gradle build cache in your home directory is common to a
 | Build and test all Kotlin modules | `./gradlew build`. The tests share the machine with other test runs, see `tools/slots.sh --help`. |
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
-| Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `gateway`) |
+| Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `sync`, `gateway`) |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
 | Run the slow tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest :services:federation:slowTest` |
@@ -135,21 +135,25 @@ The services read environment variables:
 | `GATEWAY_RECORD_REQUESTS_PER_SECOND`: the books, films, series, and games that one user can write or change by hand in a second, after 60 at once | `2` | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
-| `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
+| `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation, sync |
 | `FEDERATION_ADDRESS`. Without this service, the own library works, and the friends don't. | `127.0.0.1:8483` | gateway |
-| `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST`, `FEDERATION_GRPC_HOST` | `127.0.0.1` | catalog, library, federation |
+| `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST`, `FEDERATION_GRPC_HOST`, `SYNC_GRPC_HOST` | `127.0.0.1` | catalog, library, federation, sync |
 | `CATALOG_GRPC_PORT` | `8481` | catalog |
 | `LIBRARY_GRPC_PORT` | `8482` | library |
 | `FEDERATION_GRPC_PORT` | `8483` | federation |
+| `SYNC_GRPC_PORT` | `8485` | sync |
 | `CATALOG_DB_URL` | `jdbc:postgresql://localhost:15432/catalog` | catalog, all-in-one |
 | `LIBRARY_DB_URL` | `jdbc:postgresql://localhost:15432/library` | library, all-in-one |
 | `FEDERATION_DB_URL` | `jdbc:postgresql://localhost:15432/federation` | federation, all-in-one |
+| `SYNC_DB_URL` | `jdbc:postgresql://localhost:15432/sync` | sync, all-in-one |
 | `CATALOG_DB_USER` | `catalog` | catalog, all-in-one |
 | `LIBRARY_DB_USER` | `library` | library, all-in-one |
 | `FEDERATION_DB_USER` | `federation` | federation, all-in-one |
+| `SYNC_DB_USER` | `sync` | sync, all-in-one |
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
 | `FEDERATION_DB_PASSWORD` | None, required | federation, all-in-one |
+| `SYNC_DB_PASSWORD` | None, required | sync, all-in-one |
 | `FEDERATION_DOMAIN`: the domain of this instance. Don't set it on a public server before the security reviews are complete. The database keeps the first value. | None, federation is off | federation, all-in-one |
 | `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. Later, the administrator changes the mode in the settings. | `off` | federation, all-in-one |
 | `FEDERATION_KEY_FILE`: the private key of the instance. The first start with a domain creates it. Save it with each backup: without it, `federation` doesn't start. | `./data/federation/instance.key` | federation, all-in-one |
@@ -181,7 +185,7 @@ With an own Postgres in place of the one in the Compose file, set `log_error_ver
 `log_min_error_statement=panic` there. Otherwise its log has values of rows, for example user names. When a migration fails, the
 log of the service has the SQL state, and the log of Postgres has the text of the error.
 
-The Compose file limits the memory of each container. The sum of the default services is 3.3 GB, for a server with 4 GB:
+The Compose file limits the memory of each container. The sum of the default services is 3.8 GB, for a server with 4 GB:
 
 | Variable of Compose | Default |
 |---|---|
@@ -189,8 +193,9 @@ The Compose file limits the memory of each container. The sum of the default ser
 | `CATALOG_MEMORY` | `768m` |
 | `LIBRARY_MEMORY` | `640m` |
 | `FEDERATION_MEMORY` | `768m` |
+| `SYNC_MEMORY` | `512m` |
 | `GATEWAY_MEMORY` | `640m` |
-| `ALL_IN_ONE_MEMORY`, in place of the four services | `1536m` |
+| `ALL_IN_ONE_MEMORY`, in place of the five services | `1536m` |
 | `OBSERVABILITY_MEMORY`, only with the profile | `1536m` |
 
 To raise a limit, set the variable in `deploy/.env` and run `docker compose up -d` again. Each JVM uses 60% of its limit as the

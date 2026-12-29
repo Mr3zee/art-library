@@ -218,13 +218,13 @@ When a static web server has your document, publish the new one from the setting
 
 ## Upgrade an instance without friends
 
-An instance of the first version has no database, no image, and no key for `federation`.
+An instance of the first version has no database, no image, and no key for `federation`, and no database and no image for `sync`.
 
-1. Get the files of the new version, and don't build the images yet. Set `FEDERATION_DB_PASSWORD` in `deploy/.env`. Don't set
-   `FEDERATION_DOMAIN`.
-2. Make a backup with `./backup.sh`. It uses the images of the old version. It says that the instance has no database for `federation`,
-   which is correct. Continue only when the last line says that the backup is complete.
-3. Create the missing database. The script changes no existing data, and it can run again:
+1. Get the files of the new version, and don't build the images yet. Set `FEDERATION_DB_PASSWORD` and `SYNC_DB_PASSWORD` in
+   `deploy/.env`. Don't set `FEDERATION_DOMAIN`.
+2. Make a backup with `./backup.sh`. It uses the images of the old version. It says that the instance has no database for `federation` and
+   for `sync`, which is correct. Continue only when the last line says that the backup is complete.
+3. Create the missing databases. The script changes no existing data, and it can run again:
 
    ```sh
    docker compose up --detach --wait postgres

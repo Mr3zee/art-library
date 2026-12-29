@@ -1829,7 +1829,7 @@ has the implementation.
 | `catalog` | `ImportEdition` has its own error for a source that the instance doesn't have. `GetEditions`, `ReadCover`, and `UploadCover` have no change. |
 | `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
 | `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
-| `services/all-in-one` | It starts four services. |
+| `services/all-in-one` | It starts five services. |
 | `shared/api`, `shared/client` | The types for friends and the visited library, view models for friends and for a visit |
 | `web` | The room of a friend, the object for friends, the switches |
 | `deploy` | The image, the database role, the files for a server and for three proxies, the test with two instances |

@@ -78,7 +78,7 @@ finish() {
   done
   # The backups have a private key and hashes of passwords.
   for backup in old stopped backup; do
-    for file in catalog.dump library.dump federation.dump covers.tar keys/instance.key keys/instance.key.next; do
+    for file in catalog.dump library.dump federation.dump sync.dump covers.tar keys/instance.key keys/instance.key.next; do
       rm -f "$directory/$backup/$file"
     done
     for part in "$directory/$backup/keys" "$directory/$backup"; do [ ! -d "$part" ] || rmdir "$part" || code=1; done
@@ -137,9 +137,10 @@ echo "Projects $project and $restored, gateways on the ports $first_port and $se
 use_first
 
 if [ -z "$mode" ]; then
-  echo 'An instance of the version without friends: no image and no database for federation.'
+  echo 'An instance of the version without friends: no image and no database for federation and for sync.'
   compose up --build --detach --wait --wait-timeout 180 --no-deps postgres catalog library gateway
-  compose exec -T postgres psql --quiet --username postgres --command 'DROP DATABASE federation' --command 'DROP ROLE federation'
+  compose exec -T postgres psql --quiet --username postgres --command 'DROP DATABASE federation' --command 'DROP ROLE federation' \
+    --command 'DROP DATABASE sync' --command 'DROP ROLE sync'
   expect_status 0 backup "$directory/old"
   expect_text 'The backup is complete'
   is_running || { echo 'The backup did not start the services again.' >&2; exit 1; }
@@ -148,6 +149,9 @@ if [ -z "$mode" ]; then
   for _ in 1 2; do compose exec -T postgres sh /docker-entrypoint-initdb.d/init-databases.sh; done
   rights=$(compose exec -T postgres psql --username postgres --tuples-only --no-align \
     --command "SELECT has_database_privilege('library', 'federation', 'CONNECT')")
+  expect "$rights" f
+  rights=$(compose exec -T postgres psql --username postgres --tuples-only --no-align \
+    --command "SELECT has_database_privilege('library', 'sync', 'CONNECT')")
   expect "$rights" f
 fi
 
@@ -185,6 +189,7 @@ compose exec -T postgres psql --quiet --username postgres --dbname library --set
   "INSERT INTO password_link SELECT id, sha256(id::text::bytea), now() + interval '1 day' FROM account"
 expect_status 0 backup "$directory/backup"
 expect_text 'The backup is complete'
+[ -s "$directory/backup/sync.dump" ] || { echo 'The backup has no imports.' >&2; exit 1; }
 [ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key.' >&2; exit 1; }
 compose up --detach --wait --no-build "$service"
 before=$(state)

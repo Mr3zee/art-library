@@ -34,8 +34,9 @@ An empty value is the same as no value. The tables show what you get then.
 | `CATALOG_DB_PASSWORD` | `catalog` | The service `catalog` |
 | `LIBRARY_DB_PASSWORD` | `library` | The service `library` |
 | `FEDERATION_DB_PASSWORD` | `federation` | The service `federation` |
+| `SYNC_DB_PASSWORD` | `sync` | The service `sync` |
 
-The defaults are only for a try on your own computer. With `compose.server.yaml`, there are no defaults, and the instance refuses to start with these four words.
+The defaults are only for a try on your own computer. With `compose.server.yaml`, there are no defaults, and the instance refuses to start with these five words.
 
 The database reads a password only when it creates its data. For a later change, see [Troubleshooting](troubleshooting.md#password-authentication-failed).
 
@@ -104,8 +105,9 @@ These settings are for `compose.server.yaml`. See [On a server](server.md) and [
 | `CATALOG_MEMORY` | `768m` | `catalog` |
 | `LIBRARY_MEMORY` | `640m` | `library` |
 | `FEDERATION_MEMORY` | `768m` | `federation` |
+| `SYNC_MEMORY` | `512m` | `sync` |
 | `GATEWAY_MEMORY` | `640m` | `gateway` |
-| `ALL_IN_ONE_MEMORY` | `1536m` | `all-in-one`, in place of the four services |
+| `ALL_IN_ONE_MEMORY` | `1536m` | `all-in-one`, in place of the five services |
 | `PROXY_MEMORY` | `128m` | `proxy` |
 | `PROMETHEUS_MEMORY` | `512m` | `prometheus` |
 | `OBSERVABILITY_MEMORY` | `1536m` | `observability` |

@@ -11,9 +11,13 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
                           │               │
                           │               └──HTTPS──▶ Open Library, Google Books
                           │
-                          └────gRPC──▶ federation ──▶ Postgres (federation)
+                          ├────gRPC──▶ federation ──▶ Postgres (federation)
+                          │               │
+                          │               └──gRPC──▶ library, catalog, sync
+                          │
+                          └────gRPC──▶ sync ──▶ Postgres (sync)
                                           │
-                                          └──gRPC──▶ library, catalog
+                                          └──gRPC──▶ library
 ```
 
 | Service | Owns | Interface |
@@ -22,6 +26,7 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
 | `catalog` | Editions, works, films, series, games, cover files, lookup providers | gRPC (T-001) |
 | `federation` | Friendships, blocks, invite links, the keys and the rules for other instances | gRPC (T-001) |
+| `sync` | The imports from other book services: their runs and entries | gRPC (T-001) |
 
 `federation` is the only service that other instances call (T-017). It has two ports (T-087). Port 8484 is open only with a
 domain:
@@ -34,7 +39,10 @@ domain:
 The gateway calls `federation`. `federation` calls `library` for the accounts and the visible library, and `catalog` for the
 editions and the covers. `library` and `catalog` never call `federation`.
 
-The all-in-one launcher starts the four services in one process (T-007).
+`sync` listens on the port 8485. It calls only `library`: each call asks if the account can add a book, and the books of an import become
+deliveries for the porter's trolley. See [Import and sync](import-sync.md#architecture).
+
+The all-in-one launcher starts the five services in one process (T-007).
 
 A service listens only on `127.0.0.1` by default. The Docker images set `0.0.0.0` for their public
 ports.
@@ -268,7 +276,7 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 
 ### Health
 
-| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`, `federation`) | Meaning |
+| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`, `federation`, `sync`) | Meaning |
 |---|---|---|---|
 | Liveness | `/api/v1/health` | Empty | The process runs |
 | Readiness | `/api/v1/ready` | `readiness` | A service reaches its database. The gateway reaches `catalog` and `library`, and they are ready. |
@@ -1120,7 +1128,7 @@ right to read the repository, uses no secrets, and publishes nothing.
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
 | `services/federation` | Kotlin JVM | The `federation` service |
-| `services/sync` | Kotlin JVM | The core of an import: the files of other book services, their mapping, the runs, and the entries. It isn't a running service yet, and no image has it. See [Import and sync](import-sync.md#architecture). |
+| `services/sync` | Kotlin JVM | The `sync` service: the files of other book services, their mapping, the runs, and the entries. No route of the gateway starts an import yet. See [Import and sync](import-sync.md#architecture). |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
@@ -1445,6 +1453,21 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - A message is in the transaction of the change that it tells. So a stop of the service loses none.
 - The service keeps a copy of the keys and the rules in memory, because each call of another instance needs them. So one database has one
   `federation` process.
+
+`sync` database:
+
+| Table | Holds |
+|---|---|
+| `source` | One service of one account, for example its files from Goodreads |
+| `run` | The journal, one row for each file: number, times, SHA-256 of the file, result. The service doesn't keep the file. |
+| `run_entry` | Run, entry, and what the run says about it: new, changed, equal |
+| `run_skipped_row` | The rows of the file that the service can't read, with the reason |
+| `entry` | One book at the source: its ID there, state, and its line in a delivery of `library`. An account has one row for each source and ID. |
+| `entry_facts` | All values of the source for the entry, with the private notes. A book in the room can have a second row with newer values that the user didn't answer yet. |
+| `entry_read`, `entry_shelf` | The reads with their reviews, and the shelves, for a row in `entry_facts` |
+
+- All of it is private data of one account. No friend, no other instance, and no log gets it.
+- A change of a source locks its row, so one source has one run at a time.
 
 ## Designs
 

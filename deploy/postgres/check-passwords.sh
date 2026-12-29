@@ -4,10 +4,10 @@
 set -eu
 
 wrong=
-for name in POSTGRES_PASSWORD CATALOG_DB_PASSWORD LIBRARY_DB_PASSWORD FEDERATION_DB_PASSWORD; do
+for name in POSTGRES_PASSWORD CATALOG_DB_PASSWORD LIBRARY_DB_PASSWORD FEDERATION_DB_PASSWORD SYNC_DB_PASSWORD; do
   eval "value=\${$name:-}"
   case $value in
-    '' | postgres | catalog | library | federation) wrong="$wrong $name" ;;
+    '' | postgres | catalog | library | federation | sync) wrong="$wrong $name" ;;
   esac
 done
 if [ -n "$wrong" ]; then

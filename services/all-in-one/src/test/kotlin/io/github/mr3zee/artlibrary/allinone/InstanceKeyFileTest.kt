@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
+import io.github.mr3zee.artlibrary.sync.SyncConfig
 import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -39,6 +40,7 @@ class InstanceKeyFileTest {
         library = LibraryConfig(grpc()),
         // The name has no address, so the instance can't contact another one.
         federation = FederationConfig(grpc(), domain = "a.invalid", keyFile = keyFile, externalPort = 0),
+        sync = SyncConfig(grpc()),
         gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
     )
 

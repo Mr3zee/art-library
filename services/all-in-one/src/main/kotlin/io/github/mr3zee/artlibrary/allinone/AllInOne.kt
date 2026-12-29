@@ -16,6 +16,9 @@ import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
+import io.github.mr3zee.artlibrary.sync.SyncConfig
+import io.github.mr3zee.artlibrary.sync.SyncServer
+import io.github.mr3zee.artlibrary.sync.startSync
 import io.opentelemetry.api.OpenTelemetry
 import org.slf4j.LoggerFactory
 
@@ -26,6 +29,7 @@ data class AllInOneConfig(
     val catalog: CatalogConfig,
     val library: LibraryConfig,
     val federation: FederationConfig,
+    val sync: SyncConfig,
     val gateway: GatewayConfig,
 ) {
     companion object {
@@ -33,6 +37,7 @@ data class AllInOneConfig(
             catalog = CatalogConfig.fromEnvironment(environment),
             library = LibraryConfig.fromEnvironment(environment),
             federation = FederationConfig.fromEnvironment(environment),
+            sync = SyncConfig.fromEnvironment(environment),
             gateway = GatewayConfig.fromEnvironment(environment),
         )
     }
@@ -55,6 +60,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
         /**
          * @param runCatalog a test replaces it to use other sources of books
          * @param runLibrary a test replaces it to use another clock
+         * @param runSync a test replaces it to use another clock
          * @param runFederation a test replaces it to use another clock
          * @param runGateway a test replaces it to use another clock
          */
@@ -63,6 +69,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
             telemetry: OpenTelemetry,
             runCatalog: (CatalogConfig, OpenTelemetry) -> CatalogServer = ::startCatalog,
             runLibrary: (LibraryConfig, OpenTelemetry) -> GrpcService = { library, tracing -> startLibrary(library, tracing) },
+            runSync: (SyncConfig, OpenTelemetry) -> SyncServer = { sync, tracing -> startSync(sync, tracing) },
             runFederation: (FederationConfig, OpenTelemetry) -> Federation =
                 { federation, tracing -> startFederation(federation, tracing, onLostDatabase = ::stopOnly) },
             runGateway: (GatewayConfig, OpenTelemetry) -> Gateway = { gateway, tracing -> Gateway.start(gateway, tracing) },
@@ -73,6 +80,8 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                     .also { started += it }
                 val library = runLibrary(config.library.copy(grpc = config.library.grpc.internal()), telemetry)
                     .also { started += it }
+                val syncConfig = config.sync.copy(grpc = config.sync.grpc.internal(), libraryAddress = "$LOOPBACK:${library.port}")
+                runSync(syncConfig, telemetry).also { started += it }
                 val federationConfig = config.federation.copy(
                     grpc = config.federation.grpc.internal(),
                     catalogAddress = "$LOOPBACK:${catalog.port}",

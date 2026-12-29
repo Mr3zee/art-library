@@ -14,7 +14,7 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
-# The memory limits of the default services are 3.3 GB together, for a server with 4 GB. Each JVM uses 60% of its limit as the
+# The memory limits of the default services are 3.8 GB together, for a server with 4 GB. Each JVM uses 60% of its limit as the
 # heap. README.md says how to raise a limit.
 services:
   postgres:
@@ -29,6 +29,7 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
       FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
+      SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:-sync}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
     volumes:
@@ -124,6 +125,28 @@ services:
       <<: *healthcheck
       test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8483", "-service=readiness"]
 
+  sync:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: sync
+    restart: on-failure
+    mem_limit: ${SYNC_MEMORY:-512m}
+    logging: *logging
+    environment:
+      SYNC_DB_URL: jdbc:postgresql://postgres:5432/sync
+      SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:-sync}
+      LIBRARY_ADDRESS: library:8482
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8485", "-service=readiness"]
+
   gateway:
     build:
       context: ..
@@ -149,14 +172,16 @@ services:
         condition: service_healthy
       library:
         condition: service_healthy
-      # The own library works without this service, so its health doesn't matter for the start.
+      # The own library works without these services, so their health doesn't matter for the start.
       federation:
+        condition: service_started
+      sync:
         condition: service_started
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/ready"]
 
-  # The four services in one container. It replaces catalog, library, federation, and gateway, so don't start them together.
+  # The five services in one container. It replaces catalog, library, federation, sync, and gateway, so don't start them together.
   all-in-one:
     profiles: [all-in-one]
     build:
@@ -189,6 +214,8 @@ services:
       FEDERATION_SOURCE_LIMITS: ${FEDERATION_SOURCE_LIMITS:-}
       FEDERATION_ALLOW_PRIVATE_ADDRESSES: ${FEDERATION_ALLOW_PRIVATE_ADDRESSES:-}
       WEB_APP_PUBLIC: ${WEB_APP_PUBLIC:-}
+      SYNC_DB_URL: jdbc:postgresql://postgres:5432/sync
+      SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:-sync}
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       GATEWAY_TRUSTED_PROXIES: ${GATEWAY_TRUSTED_PROXIES:-}
       GATEWAY_RECORD_REQUESTS_PER_SECOND: ${GATEWAY_RECORD_REQUESTS_PER_SECOND:-}

@@ -125,7 +125,7 @@ free_network && b_network=$network
 # The variables win over deploy/.env.
 export INTERNET_SUBNET=$internet_network.0/24 DNS_ADDRESS=$internet_network.250 A_ADDRESS=$internet_network.251 B_ADDRESS=$internet_network.252
 export TEST_INTERNET=${project}-net_default TEST_CA=$directory/ca.pem POSTGRES_PORT=0 PROXY_IPV6=false WEB_APP_ADDRESS=127.0.0.1
-export POSTGRES_PASSWORD=test CATALOG_DB_PASSWORD=test LIBRARY_DB_PASSWORD=test FEDERATION_DB_PASSWORD=test
+export POSTGRES_PASSWORD=test CATALOG_DB_PASSWORD=test LIBRARY_DB_PASSWORD=test FEDERATION_DB_PASSWORD=test SYNC_DB_PASSWORD=test
 export FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT='' FEDERATION_SOURCE_LIMITS='' OTEL_EXPORTER_OTLP_ENDPOINT='' PUBLIC_HOST='' GATEWAY_PUBLIC_URL=''
 export LOG_LEVEL='' LOG_FORMAT='' REGISTRATION_MODE='' LIBRARY_OPEN_WINGS=books,video,games CRATE_MAX_BOOKS='' CARD_MAX_CROSSED_OUT_LINES='' COMPOSE_PROFILES=''
 # The check adds 520 books by hand as fast as it can. It doesn't test these two limits; the tests of the gateway and the catalog do.
@@ -227,8 +227,8 @@ refuse_passwords() {
   grep -q "development: $names\." "$directory/output" || { cat "$directory/output" >&2; fail "No message names $names."; }
 }
 # Without the exported passwords, Compose reads only the example.
-refuse_passwords 'POSTGRES_PASSWORD CATALOG_DB_PASSWORD LIBRARY_DB_PASSWORD FEDERATION_DB_PASSWORD' \
-  env -u POSTGRES_PASSWORD -u CATALOG_DB_PASSWORD -u LIBRARY_DB_PASSWORD -u FEDERATION_DB_PASSWORD docker compose --env-file "$deploy/.env.example"
+refuse_passwords 'POSTGRES_PASSWORD CATALOG_DB_PASSWORD LIBRARY_DB_PASSWORD FEDERATION_DB_PASSWORD SYNC_DB_PASSWORD' \
+  env -u POSTGRES_PASSWORD -u CATALOG_DB_PASSWORD -u LIBRARY_DB_PASSWORD -u FEDERATION_DB_PASSWORD -u SYNC_DB_PASSWORD docker compose --env-file "$deploy/.env.example"
 refuse_passwords LIBRARY_DB_PASSWORD env LIBRARY_DB_PASSWORD=library docker compose
 
 internet up --detach

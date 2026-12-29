@@ -42,7 +42,7 @@ Change these lines in `.env`:
 |---|---|
 | `COMPOSE_FILE` | `compose.yaml:compose.server.yaml` |
 | `FEDERATION_DOMAIN` | Your domain |
-| `POSTGRES_PASSWORD`, `CATALOG_DB_PASSWORD`, `LIBRARY_DB_PASSWORD`, `FEDERATION_DB_PASSWORD` | Four different passwords, for example from `openssl rand -hex 24`. Postgres reads them only at the first start. An instance with an empty password or with a default one of development doesn't start. |
+| `POSTGRES_PASSWORD`, `CATALOG_DB_PASSWORD`, `LIBRARY_DB_PASSWORD`, `FEDERATION_DB_PASSWORD`, `SYNC_DB_PASSWORD` | Five different passwords, for example from `openssl rand -hex 24`. Postgres reads them only at the first start. An instance with an empty password or with a default one of development doesn't start. |
 | `WEB_APP_ADDRESS` | The address of the server in your home network or in your VPN. **Never use the public address:** then everybody on the internet reaches your sign-in page. Without a home network and a VPN, keep the default and use an SSH tunnel. |
 | `PROXY_IPV6` | `true` when your server has IPv6. Otherwise all friends with IPv6 share one limit. |
 
@@ -206,7 +206,7 @@ Your instance never asks for a new version, and it calls no service of the proje
 
 ## One container for a small server
 
-One container can run all four services. Name it in each `up`, together with the proxy:
+One container can run all five services. Name it in each `up`, together with the proxy:
 
 | Step | Command |
 |---|---|
@@ -215,7 +215,7 @@ One container can run all four services. Name it in each `up`, together with the
 | 5 | `./backup.sh /srv/backup/2026-12-24 all-in-one` |
 | Stop | `docker compose --profile all-in-one down`. Without the profile, this container stays, and it loses its database. |
 
-`docker compose up` without names starts the four services. Never run both at the same time, because only one process of `federation` can use the
+`docker compose up` without names starts the five services. Never run both at the same time, because only one process of `federation` can use the
 database:
 
 - The second one doesn't start. Docker starts it again and again, and each time its log has the message "Another process of `federation` already uses

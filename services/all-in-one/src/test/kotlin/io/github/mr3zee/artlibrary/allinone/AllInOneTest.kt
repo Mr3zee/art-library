@@ -10,6 +10,8 @@ import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
+import io.github.mr3zee.artlibrary.sync.SyncConfig
+import io.github.mr3zee.artlibrary.sync.startSync
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
@@ -39,6 +41,7 @@ class AllInOneTest {
 
         private lateinit var app: AllInOne
         private var federationPort = 0
+        private var syncPort = 0
 
         @BeforeAll
         @JvmStatic
@@ -48,9 +51,12 @@ class AllInOneTest {
                 catalog = CatalogConfig(grpc()),
                 library = LibraryConfig(grpc()),
                 federation = FederationConfig(grpc()),
+                sync = SyncConfig(grpc()),
                 gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
             )
-            app = AllInOne.start(config, telemetry.openTelemetry, runFederation = { federation, tracing ->
+            app = AllInOne.start(config, telemetry.openTelemetry, runSync = { sync, tracing ->
+                startSync(sync, tracing).also { syncPort = it.port }
+            }, runFederation = { federation, tracing ->
                 startFederation(federation, tracing).also { federationPort = it.port }
             })
         }
@@ -74,8 +80,13 @@ class AllInOneTest {
     }
 
     @Test
-    fun federationIsHealthyAndReady() = runBlocking {
-        val client = grpcClient("$LOOPBACK:$federationPort", OpenTelemetry.noop())
+    fun federationIsHealthyAndReady() = checkHealth(federationPort)
+
+    @Test
+    fun syncIsHealthyAndReady() = checkHealth(syncPort)
+
+    private fun checkHealth(port: Int) = runBlocking {
+        val client = grpcClient("$LOOPBACK:$port", OpenTelemetry.noop())
         try {
             val health = client.withService<Health>()
             for (name in listOf("", READINESS)) {
