@@ -186,6 +186,9 @@ const DECK_RISE_MM = 7
 /** Above the upper edge of each window. */
 const ABOVE_ROOM_MM = 1300
 const LIFT_SECONDS = 0.26
+/** An item goes back over the crate, and then it sinks into it. The eye must be able to follow both. */
+const OVER_CRATE_SECONDS = 0.45
+const INTO_CRATE_SECONDS = 0.45
 const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 
 /** An item near the view, with its motions. */
@@ -759,8 +762,8 @@ export class Actor {
     this.start('give', [
       ...(this.isOverCrateYet ? [] : [...this.toLane(), { name: 'over' as const, seconds: this.secondsTo(pose.x, top) }]),
       // A book that is still between the other ones goes back the way it came.
-      ...(this.isRising ? [] : [{ name: 'back' as const, seconds: 0.26, ...(this.isOverCrateYet ? {} : { gate: 'crate' as const }) }]),
-      { name: 'fall', seconds: 0.26 },
+      ...(this.isRising ? [] : [{ name: 'back' as const, seconds: OVER_CRATE_SECONDS, ...(this.isOverCrateYet ? {} : { gate: 'crate' as const }) }]),
+      { name: 'fall', seconds: INTO_CRATE_SECONDS },
     ])
   }
 
@@ -770,7 +773,7 @@ export class Actor {
     this.crateTop = top
     // Books that come together slide along each other.
     Object.assign(this.pose, pose, this.overCrate(ABOVE_ROOM_MM), { z: this.laneZ })
-    this.start('give', [{ name: 'over', seconds: 0.7 }, { name: 'back', seconds: 0.26, gate: 'crate' }, { name: 'fall', seconds: 0.26 }])
+    this.start('give', [{ name: 'over', seconds: 0.7 }, { name: 'back', seconds: OVER_CRATE_SECONDS, gate: 'crate' }, { name: 'fall', seconds: INTO_CRATE_SECONDS }])
   }
 
   /** The books in the crate stand closer together, or make room. Call it only when `canShift` is true. @param x the left end of the foot */
