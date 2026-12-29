@@ -245,6 +245,7 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
   return (
     <section aria-label={group.label} data-group={group.name}>
       <h2>{group.label}</h2>
+      {group.note !== undefined && <p>{group.note}</p>}
       <ul>
         {items.map((item, index) => (
           <li key={item.name}>

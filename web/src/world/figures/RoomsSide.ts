@@ -23,6 +23,8 @@ export interface RoomsState {
   opened: readonly FigureName[]
   /** `true` until the reader has the first room and sees it. The figures are in the middle then, with the question. */
   isFirst: boolean
+  /** A password link just set a password. */
+  isPasswordSet?: boolean
 }
 
 /** What the page wants to know about the figures. */
@@ -200,6 +202,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   update(state: RoomsState) {
     const before = this.state
     this.state = state
+    this.figures.sayPasswordSet(state.isPasswordSet ?? false)
     // The reader sees how the slip falls off.
     if (this.group.visible) for (const name of state.opened) if (!before.opened.includes(name)) this.figures.dropSlip(name)
     if (before.isFirst !== state.isFirst) this.changeFirst(state.isFirst)
@@ -449,7 +452,7 @@ export class RoomsSide implements RoomExtra, DeskGuest {
   /** For the tests: where the figures are on the desk. */
   probe() {
     const { order } = this.row
-    return { stops: this.stops, isHere: this.isHere, first: this.first, middle: this.way.x, order, places: order.map((name) => this.placeOf(name)), now: order.map((name) => this.row.placeOf(name)), isShutterDown: this.shutter.isShut, isShutterMoving: this.shutter.isMoving }
+    return { stops: this.stops, isHere: this.isHere, first: this.first, middle: this.way.x, order, places: order.map((name) => this.placeOf(name)), now: order.map((name) => this.row.placeOf(name)), isShutterDown: this.shutter.isShut, isShutterMoving: this.shutter.isMoving, strips: this.figures.stripTexts }
   }
 
   dispose() {

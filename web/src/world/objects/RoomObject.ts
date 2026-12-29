@@ -215,6 +215,8 @@ export interface GroupItem {
   role: 'group'
   name: string
   label: string
+  /** A sentence below the label. */
+  note?: string | undefined
   /** Each item is a stop of the Tab key, and the arrow keys are for the room. */
   hasTabStops?: boolean
   items: ButtonItem[]

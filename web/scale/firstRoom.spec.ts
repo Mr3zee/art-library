@@ -8,6 +8,8 @@ interface RoomsProbe {
   isHere: boolean
   isShutterDown: boolean
   isShutterMoving: boolean
+  /** The words on the strips with the question. */
+  strips: string[]
   order: string[]
   /** Where each figure is now, as in `order`. */
   now: { x: number; z: number }[]
@@ -135,6 +137,15 @@ test('a reader without a room comes with a password link, signs in with the new 
 test('a password link for another person comes before the question of a reader who is signed in', async ({ page }) => {
   await setPassword(page, `${QUESTION}&readers=4&newPassword=reader3`)
   await expectQuestion(page)
+  await expect(page.locator('[data-group="rooms"] p')).toHaveText('The new password is set.')
+  await expect.poll(async () => (await probeOf(page)).strips).toContain('The new password is set.')
+})
+
+test('without the 3D scene, the question of a signed-in reader without a room says that the password is set', async ({ page }) => {
+  await openWithoutScene(page, `${QUESTION}&readers=4&newPassword=reader3`)
+  await card(page).getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('The new password is set.', { exact: true }).and(page.locator('[data-group="rooms"] p'))).toBeVisible()
 })
 
 test('a refused room and a refused sign-out say so on a slip, and the reader tries again', async ({ page }) => {

@@ -8,7 +8,7 @@ import { createSolidMaterial, dropPicture } from '../materials/solidMaterial.ts'
 import { joinGeometries } from '../objects/joinGeometries.ts'
 import { SLIP_REST, slipPose } from './slipFall.ts'
 import { createPaper } from '../objects/paperSheet.ts'
-import { TextSheet } from '../objects/TextSheet.ts'
+import { TextSheet, type PaperText } from '../objects/TextSheet.ts'
 import { roomName } from '../objects/WaySigns.ts'
 import { buildFigure } from '../rooms/figures.ts'
 import { SOLID } from '../solidMarks.ts'
@@ -61,6 +61,8 @@ export class RoomFigures {
   /** The slips that fall off. */
   private readonly falling: { mesh: Mesh; x: number; time: number }[] = []
   private sheet: TextSheet | null = null
+  /** A password link just set a password, and the strip under the question says it. */
+  private isPasswordSet = false
   private isNarrow = false
 
   constructor({ deskWood, deskBrass, footShade, recipes }: Pick<SharedMaterials, 'deskWood' | 'deskBrass' | 'footShade' | 'recipes'>) {
@@ -254,12 +256,30 @@ export class RoomFigures {
     this.paint.needsUpdate = true
     this.sheet?.texture.dispose()
     this.sheet = new TextSheet([
-      { width: STRIP.width, height: STRIP.height, foot: STRIP.foot, text: t('rooms.first.question'), size: 10.6, font: 'font.label', lines: 1, below: { text: t('rooms.first.later'), size: 7.4, lines: 1 } },
+      this.wideStrip(),
       { width: SHORT_STRIP.width, height: SHORT_STRIP.height, foot: SHORT_STRIP.foot, text: t('rooms.first.question'), size: 8.6, font: 'font.label', lines: 2 },
     ], density * 2)
     this.paper.map = this.sheet.texture
     this.paper.needsUpdate = true
     this.buildStrip()
+  }
+
+  /** The strip of a narrow window has no line for this. */
+  sayPasswordSet(isPasswordSet: boolean) {
+    if (this.isPasswordSet === isPasswordSet) return
+    this.isPasswordSet = isPasswordSet
+    if (!this.sheet?.write(0, this.wideStrip())) return
+    this.sheet.texture.needsUpdate = true
+  }
+
+  /** For the tests: the words on the strips with the question. */
+  get stripTexts(): readonly string[] {
+    return this.sheet?.texts ?? []
+  }
+
+  private wideStrip(): PaperText {
+    const below = { text: this.isPasswordSet ? t('desk.link.set') : t('rooms.first.later'), size: 7.4, lines: 1 }
+    return { width: STRIP.width, height: STRIP.height, foot: STRIP.foot, text: t('rooms.first.question'), size: 10.6, font: 'font.label', lines: 1, below }
   }
 
   /** The desk is out of the view, so the graphics card needs none of these pictures. The next frame with the figures loads them again. */

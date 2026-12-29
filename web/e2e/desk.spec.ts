@@ -121,6 +121,30 @@ test('a reader without a room comes with a password link, and the question for t
   await expect(announced(page)).toHaveText('You are in the room Books.')
 })
 
+test('a signed-in reader without a room opens a password link for another person, and the desk says that the password is set', async ({ page, browser, troubles, extraHTTPHeaders }) => {
+  troubles.allowed = FAILED_REQUESTS
+  await keeper()
+  const [signedIn, other] = [newReader(), newReader()]
+  const api = await Api.create()
+  for (const reader of [signedIn, other]) await api.send('POST', 'auth/register', { ...reader, inviteCode: await invite() })
+  await api.context.dispose()
+  const desk = await openOther(browser, extraHTTPHeaders)
+  const { pathname, hash } = new URL(await linkFromLedger(desk, other.userName))
+  await desk.context().close()
+  await page.goto('/')
+  await expectOpen(page)
+  await expectAtDesk(page)
+  await handIn(page, signedIn)
+  await expectQuestion(page)
+  await page.goto(`${pathname}${hash}`)
+  await expectOpen(page)
+  const password = `${other.password} again`
+  noteSecret(password)
+  await line(page, 'Password').fill(password)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-group="rooms"] p')).toHaveText('The new password is set.')
+})
+
 test('a reader takes the card and leaves, and nothing of the library stays', { tag: ENGINE }, async ({ page, reader, api }) => {
   await api.addBook('A quiet garden', null)
   await enter(page)

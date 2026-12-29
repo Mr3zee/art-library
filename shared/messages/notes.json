@@ -55,7 +55,7 @@
   "desk.link.hint": "In pencil on the card for a new password.",
   "desk.link.print": "Printed at the foot of the card for a new password.",
   "desk.link.leave": "A word to press on the card for a new password. The card goes into the desk, and nothing changes.",
-  "desk.link.set": "On the reader’s card of another person who is signed in, after a link set a password. Also for a screen reader.",
+  "desk.link.set": "After a link set the password of another person than the signed-in one: on the reader’s card, or with the question for the first room, in pencil on the strip below the question. Also for a screen reader.",
   "desk.link.set.sign-in": "On the reader’s card, before the sign-in, after a link set a new password.",
   "desk.bell.tent": "Printed on the folded card beside the bell on the bookcase. The place for the reader's card and the settings, as in a library or a hotel. A long text gets a wider card.",
   "desk.bell.spoken": "Spoken only. The bell that brings the front desk.",

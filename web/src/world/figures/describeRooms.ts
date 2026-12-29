@@ -22,7 +22,7 @@ export interface RoomsOnDesk {
  * @param side `null` without the 3D scene. The items are in a plain list then
  * @param isAsking the figures ask for the first room. The desk has nothing else than the edge of the card to sign out (P-293)
  */
-export function describeRooms(side: RoomsSide | null, { view, isAtKeeper, isAtRooms, setAtRooms, takeCard }: Pick<DeskControls, 'view' | 'isAtKeeper' | 'isAtRooms' | 'setAtRooms' | 'takeCard'>, { order, opened, open, reorder }: RoomsOnDesk, isAsking = false): RoomItem[] {
+export function describeRooms(side: RoomsSide | null, { view, isAtKeeper, isAtRooms, setAtRooms, takeCard, isPasswordSet }: Pick<DeskControls, 'view' | 'isAtKeeper' | 'isAtRooms' | 'setAtRooms' | 'takeCard'> & Partial<Pick<DeskControls, 'isPasswordSet'>>, { order, opened, open, reorder }: RoomsOnDesk, isAsking = false): RoomItem[] {
   if (view !== 'desk' || isAtKeeper) return []
   const sign: ButtonItem = {
     role: 'button',
@@ -73,7 +73,7 @@ export function describeRooms(side: RoomsSide | null, { view, isAtKeeper, isAtRo
   const leave: ButtonItem = { role: 'button', name: 'desk-leave', label: t('rooms.first.leave'), hotspot: () => side?.cardSpot ?? null, use: takeCard }
   return [
     isAsking
-      ? { role: 'group', name: 'rooms', label: `${t('rooms.first.question')} ${t('rooms.first.later')}`, hasTabStops: true, items: figures }
+      ? { role: 'group', name: 'rooms', label: `${t('rooms.first.question')} ${t('rooms.first.later')}`, note: isPasswordSet ? t('desk.link.set') : undefined, hasTabStops: true, items: figures }
       : { role: 'group', name: 'rooms', label: t('rooms.sign'), hasTabStops: true, items: [...figures, sign] },
     ...(isAsking ? [leave] : []),
     // The arrow keys do the same.

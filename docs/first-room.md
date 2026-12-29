@@ -99,6 +99,8 @@ An opened room stays open. The server has no call that removes a room.
 - **In the library, the shutter waits for the reader (`Engine.canCover`, P-294).** It comes down when the room is at rest, and nothing is open, in the hand, or turned over. During its way, the room
   takes no press and keeps none, and the lift with new books waits. At the desk, it waits only until no book flies in front of the shelves, because the desk stays in front of it. A page that starts has its own shutter, so no second one comes.
 - **The card of a password link comes before the question** (the phase `waits` in `useFirstRoom`). The room behind it is dark already.
+  When the link was for another person, the card of the reader doesn't come before the question. So "The new password is set." stands in pencil on the strip below the question, in place of the line about the other room (P-317).
+  On the page without WebGL, it is below the heading of the list. The short strip of a narrow window has no line for it.
 - **A room from another device** comes when the reader looks at the page again, as the other changes do (`WingsStore.catchUp`). Without an answer, the reader keeps the rooms and sees no problem.
 
 ### 3.1 Draw calls

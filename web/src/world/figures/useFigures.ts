@@ -38,7 +38,7 @@ export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, 
   const [kept, setKept] = useState(engineNow)
   if (engineNow !== null && engineNow !== kept) setKept(engineNow)
   const engine = hasScene ? (engineNow ?? kept) : null
-  const { isAtRooms, view } = desk
+  const { isAtRooms, view, isPasswordSet } = desk
   // After a sign-out, nobody has rooms. The figures and the sign stay until the next reader, so nothing disappears in front of the reader.
   const [order, setOrder] = useState(rooms.order)
   if (rooms.opened !== null && rooms.order !== order) setOrder(rooms.order)
@@ -70,8 +70,8 @@ export function useFigures({ engine: engineNow, hasScene, desk, framing, rooms, 
   }, [engine, side, listener])
   // The figures first learn that they leave. Then the stops of their usual place don't take the reader along.
   useLayoutEffect(() => {
-    side?.update({ isAtRooms, order, opened, isFirst })
-  }, [side, isAtRooms, order, opened, isFirst])
+    side?.update({ isAtRooms, order, opened, isFirst, isPasswordSet })
+  }, [side, isAtRooms, order, opened, isFirst, isPasswordSet])
   const { width, height } = framing
   useLayoutEffect(() => {
     const window = { width, plan: planDesk(framing, tokens) }
