@@ -11,7 +11,7 @@ The note is still there? See [Troubleshooting](../run/troubleshooting.md#the-lib
 
 ## I see only lists
 
-Your browser can't draw 3D graphics at all, so the library shows your shelves as plain lists. You can still open the books and write on their cards. Update the browser, or try another one.
+Your browser can't draw 3D graphics at all, so the library shows your shelves as plain lists. The things of the room, for example the lamp and the address book, are lists below them. You can still open the books and write on their cards. Update the browser, or try another one.
 
 ## A book has no cover or the wrong one
 

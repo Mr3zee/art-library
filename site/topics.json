@@ -58,6 +58,7 @@
     "room.book": "use/keyboard#move-a-book",
     "room.help": "use/keyboard#move-a-book",
     "room.item": "use/shelves#turn-a-book",
+    "room.lists": "use/questions#i-see-only-lists",
     "room.place": "use/keyboard#move-a-book",
     "room.turn": "use/shelves#turn-a-book",
     "room.turn.too-deep": "use/shelves#turn-a-book",
