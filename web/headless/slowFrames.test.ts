@@ -53,6 +53,25 @@ function watchWheel({ engine }: HeadlessRoom) {
 for (const [id, create] of Object.entries(ROOMS)) for (const frame of SLOW_FRAMES) {
   const name = `${id}, with frames of ${String(frame * 1000)} ms`
 
+  void test(`${name}, the texts of the spines go to the graphics card one time in a frame`, async () => {
+    const room = await create(MANY)
+    const { engine } = room
+    await room.rest()
+    const { atlas } = engine
+    const paint = atlas.paint.bind(atlas)
+    const times = new Map<number, number>()
+    atlas.paint = (seconds) => {
+      times.set(engine.motor.frame, (times.get(engine.motor.frame) ?? 0) + 1)
+      return paint(seconds)
+    }
+    // All texts are missing, as after a far travel.
+    engine.fontsChanged()
+    await draw(room, frame, () => undefined)
+    assert.ok(times.size > 1, 'No frame draws a text.')
+    assert.equal(Math.max(...times.values()), 1)
+    assert.ok(!atlas.hasUrgentWork, 'A text is missing.')
+  })
+
   void test(`${name}, a picture shows the wheel at each tray where its things change`, async () => {
     const room = await create(MANY)
     const { cart } = room.engine.travels

@@ -1710,7 +1710,8 @@ Frames:
 - `Motor` in `springs.ts` has all motions. It asks for a frame while something moves, and a room at rest draws nothing.
 - A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
 - Only the books near the view have an actor. All books are five draw calls.
-- The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+- The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop. A late frame has several steps of the motions, but the texts go to the
+  graphics card one time in a frame.
   - A frame of a motion draws only texts that come into the view, for about 5 ms. The boards next to the view get their texts at rest
     (`LinesAhead`), without a new frame.
   - Each painted text goes through `world/letters.ts`: the layout measures the letters with a font size of 100 px. Some browsers round the width of each

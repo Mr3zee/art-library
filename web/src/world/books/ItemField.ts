@@ -1459,17 +1459,21 @@ export class ItemField {
     this.instances.uploadPictures()
   }
 
-  /** Behind the shut door, a frame has many steps. Each kind of picture goes to the graphics card one time in a frame, so no frame gets long. */
+  /**
+   * A late frame has several steps, and a frame behind the shut door has many. Each kind of picture goes to the graphics card one time in a frame,
+   * so no frame gets long. Only a hidden page without the door draws in each step.
+   */
   private isPaintedInFrame(motion: unknown): boolean {
-    if (!this.isCovered || !this.motor.isHurried) return false
+    if (this.motor.isHurried && !this.isCovered) return false
     const { frame } = this.motor
     if (this.paintedFrames.get(motion) === frame) return true
     this.paintedFrames.set(motion, frame)
     return false
   }
 
-  private readonly paintCovers = (): boolean => {
-    if (this.isPaintedInFrame(this.paintCovers)) return this.covers.hasWork
+  private readonly paintCovers = (): boolean => (this.isPaintedInFrame(this.paintCovers) ? this.covers.hasWork : this.paintSomeCovers())
+
+  private paintSomeCovers(): boolean {
     if (this.covers.paint(this.motor.isHurried ? COVERS_IN_A_FRAME : undefined)) this.dressAll()
     return this.covers.hasWork
   }
@@ -1481,7 +1485,7 @@ export class ItemField {
   private paintAtRest() {
     this.coverTimer ??= setTimeout(() => {
       this.coverTimer = undefined
-      if (this.motor.isMoving || this.paintCovers()) this.paintAtRest()
+      if (this.motor.isMoving || this.paintSomeCovers()) this.paintAtRest()
     }, COVER_PAINT_MS)
   }
 
