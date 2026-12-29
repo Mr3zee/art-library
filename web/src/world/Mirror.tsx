@@ -150,15 +150,18 @@ function RoomElement({ item, onFocusItem }: ItemProps<RoomItem>) {
 /** The label of a shelf, a new shelf, and the duster change the shelves. */
 const isOfShelves = ({ name }: Item) => name.startsWith('label ') || name === 'spare' || name === 'duster'
 
-/** The things of the room on the visible page: cards with lists, like the ones of the shelves. A slider moves only the view of the room, so it isn't here. */
+/** The things of the room on the visible page: cards with lists, like the ones of the shelves. A group before the first thing stays before it, for example the rooms of the first question. A slider moves only the view of the room, so it isn't here. */
 function Cards({ items, onFocusItem }: { items: readonly RoomItem[]; onFocusItem: (name: string | null) => void }) {
   const things = items.filter((item) => item.role === 'button' || item.role === 'switch')
   const cards = [
     { title: t('room.lists.shelves'), items: things.filter(isOfShelves) },
     { title: t('room.lists.things'), items: things.filter((item) => !isOfShelves(item)) },
   ]
+  const first = items.findIndex((item) => item.role === 'button' || item.role === 'switch')
+  const groups = (from: number, to?: number) => items.slice(from, to).map((item) => (item.role === 'menu' || item.role === 'group') && <RoomElement key={item.name} item={item} onFocusItem={onFocusItem} />)
   return (
     <>
+      {groups(0, Math.max(0, first))}
       {cards.map(({ title, items }) => items.length > 0 && (
         <section key={title} aria-label={title}>
           <h2>{title}</h2>
@@ -167,7 +170,7 @@ function Cards({ items, onFocusItem }: { items: readonly RoomItem[]; onFocusItem
           </ul>
         </section>
       ))}
-      {items.map((item) => (item.role === 'menu' || item.role === 'group') && <RoomElement key={item.name} item={item} onFocusItem={onFocusItem} />)}
+      {groups(Math.max(0, first))}
     </>
   )
 }
