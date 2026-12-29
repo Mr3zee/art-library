@@ -83,6 +83,7 @@ internal object PeerStore {
         this[PeerTable.olderKeys] = keys?.pin?.olderKeys.orEmpty().toBytes()
         this[PeerTable.offeredKey] = keys?.offered?.key?.toByteArray()
         this[PeerTable.offeredOlderKeys] = keys?.offered?.olderKeys?.toBytes()
+        this[PeerTable.currentKeyAt] = keys?.currentSince?.toSql()
         this[PeerTable.candidateKey] = keys?.candidate?.key?.toByteArray()
         this[PeerTable.candidateChecks] = keys?.candidate?.checks ?: 0
         this[PeerTable.candidateCheckAt] = keys?.candidate?.nextCheck?.toSql()
@@ -99,8 +100,9 @@ internal object PeerStore {
         this[PeerTable.callFailures] = peer.callFailures
         this[PeerTable.callAt] = peer.callAt?.toSql()
         this[PeerTable.isReachable] = peer.isReachable
-        this[PeerTable.lastError] = peer.lastError
-        this[PeerTable.lastErrorDay] = peer.lastErrorDay
+        this[PeerTable.lastError] = peer.lastError?.kind
+        this[PeerTable.lastErrorSince] = peer.lastError?.since
+        this[PeerTable.lastErrorDay] = peer.lastError?.day
     }
 
     /** Gives the first key to the records that have none, because the document arrived after them. */
@@ -205,7 +207,7 @@ internal object PeerStore {
         return Peer(
             domain = checkNotNull(FederationDomain.parse(this[PeerTable.domain])),
             loadAt = this[PeerTable.loadAt].toKotlin(),
-            keys = pin?.let { PeerKeys(it, offered, candidate) },
+            keys = pin?.let { PeerKeys(it, checkNotNull(this[PeerTable.currentKeyAt]).toKotlin(), offered, candidate) },
             pinEndpoints = this[PeerTable.endpoints].toEndpoints(this[PeerTable.endpointsVersion]),
             offeredEndpoints = this[PeerTable.offeredEndpoints].toEndpoints(this[PeerTable.offeredEndpointsVersion]),
             endpointChecks = this[PeerTable.endpointChecks],
@@ -216,8 +218,9 @@ internal object PeerStore {
             callFailures = this[PeerTable.callFailures],
             callAt = this[PeerTable.callAt]?.toKotlin(),
             isReachable = this[PeerTable.isReachable],
-            lastError = this[PeerTable.lastError],
-            lastErrorDay = this[PeerTable.lastErrorDay],
+            lastError = this[PeerTable.lastError]?.let {
+                LastError(it, checkNotNull(this[PeerTable.lastErrorSince]), checkNotNull(this[PeerTable.lastErrorDay]))
+            },
         )
     }
 }

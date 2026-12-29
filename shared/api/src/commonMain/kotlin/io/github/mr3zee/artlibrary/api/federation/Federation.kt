@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.api.federation
 
+import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 /**
@@ -21,14 +22,17 @@ data class FederationSettings(
     val endpoint: String? = null,
     /** The number of the [endpoint] in the document. It only rises. `null` without a domain. */
     val endpointsVersion: Long? = null,
+    /** The first day of [ownKeyRejected], for example `2026-12-23`, in UTC. `null` when it is false. */
+    val ownKeyRejectedSince: String? = null,
+    /** The reverse proxy in front of the web app, not the one for other instances. */
+    val proxy: ProxyState = ProxyState.UNKNOWN,
+) {
     /**
      * All [knownInstances] have the error [InstanceErrorKind.NO_VALID_SIGNATURE]. The own key can be one that this instance replaced already, for
      * example after the restore of an old backup.
      */
-    val ownKeyRejected: Boolean = false,
-    /** The reverse proxy in front of the web app, not the one for other instances. */
-    val proxy: ProxyState = ProxyState.UNKNOWN,
-)
+    val ownKeyRejected: Boolean get() = ownKeyRejectedSince != null
+}
 
 /** What the gateway saw in the last hour. A problem means that all users behind the proxy share one limit for passwords. */
 @Serializable
@@ -69,6 +73,8 @@ data class InstanceKey(
     val document: String,
     /** The new key while [rotationWaits]. The value for [FinishKeyRotationRequest]. */
     val nextKeyId: String? = null,
+    /** The time when the key with this [id] became the current one. */
+    val currentSince: Instant,
 )
 
 @Serializable

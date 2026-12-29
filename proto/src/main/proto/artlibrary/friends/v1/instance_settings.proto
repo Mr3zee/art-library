@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package artlibrary.friends.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option java_package = "io.github.mr3zee.artlibrary.friends.v1";
 
 // The rules and the key of this instance, for the administrator.
@@ -114,9 +116,10 @@ message InstanceSettings {
   optional string endpoint = 6;
   // The number of the endpoint in the document (T-100). It only rises. Absent without a domain.
   optional int64 endpoints_version = 7;
-  // Each known instance has the last error NO_VALID_SIGNATURE. The own key can be one that this instance replaced already, for example after
-  // the restore of an old backup. False without a known instance.
-  bool own_key_rejected = 8;
+  // Present: each known instance has the last error NO_VALID_SIGNATURE. The own key can be one that this instance replaced already, for
+  // example after the restore of an old backup. The value is the first day of this state: `2026-12-23`, in UTC. No time, as in InstanceError.
+  // Absent without a known instance.
+  optional string own_key_rejected_since = 8;
 }
 
 enum FederationMode {
@@ -138,6 +141,8 @@ message InstanceKey {
   string document = 4;
   // The new key of a rotation that waits. Otherwise absent.
   optional string next_key_id = 5;
+  // The time when the key with `id` became the current one. Its backup is missing since then, until `backup_confirmed`.
+  google.protobuf.Timestamp current_since = 6;
 }
 
 message InstanceRule {

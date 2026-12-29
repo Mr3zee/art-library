@@ -5,6 +5,8 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Validation
+import kotlin.time.Duration
+import kotlin.time.Instant
 
 /**
  * The other instances of an [InMemoryGateway], for the UI and for tests. The functions are the actions of the users and
@@ -15,6 +17,7 @@ import io.github.mr3zee.artlibrary.domain.Validation
 class SimulatedInstances internal constructor(private val state: MemoryState, private val friends: MemoryFriends) {
     private class Instance {
         var keyNumber = 1
+        var keyChangedAt = Instant.DISTANT_PAST
         var isOnline = true
         var isPaused = false
         var isCompatible = true
@@ -140,17 +143,25 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         user(address).second.isTooLarge = isTooLarge
     }
 
-    /** The key changes without proof. */
-    fun changeLock(domain: String) {
-        instance(domain).keyNumber++
+    /** The key changes without proof. @param age the time since the change */
+    fun changeLock(domain: String, age: Duration = Duration.ZERO) {
+        instance(domain).run {
+            keyNumber++
+            keyChangedAt = state.clock.now() - age
+        }
     }
 
     /** The first key returns. */
     fun restoreLock(domain: String) {
-        instance(domain).keyNumber = 1
+        instance(domain).run {
+            keyNumber = 1
+            keyChangedAt = state.clock.now()
+        }
     }
 
     internal fun keyId(domain: String): String = keyIdOf(domain, instance(domain).keyNumber)
+
+    internal fun keyChangedAt(domain: String): Instant = instance(domain).keyChangedAt
 
     internal fun isOnline(domain: String): Boolean = instance(domain).isOnline
 

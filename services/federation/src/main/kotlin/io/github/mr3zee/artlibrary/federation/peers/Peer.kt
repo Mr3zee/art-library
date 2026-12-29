@@ -28,10 +28,16 @@ internal val LEAST_LOAD_GAP = 5.minutes
  * The keys of another instance. See "Pinning a key" in `docs/federation.md`.
  *
  * @property pin the trusted key
+ * @property currentSince the time when this instance got [current]. It stays when a user accepts the key.
  * @property offered a new key without a proof. The recheck is over, and each user decides about it.
  * @property candidate a new key without a proof during the recheck. It gives no access and pauses nothing.
  */
-internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null, val candidate: Candidate? = null) {
+internal data class PeerKeys(
+    val pin: PinnedKey,
+    val currentSince: Instant,
+    val offered: PinnedKey? = null,
+    val candidate: Candidate? = null,
+) {
     /** @property checks the number of later documents with the same key */
     data class Candidate(val key: InstancePublicKey, val checks: Int, val nextCheck: Instant)
 
@@ -63,12 +69,12 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
 
     /** Returns `null` for old data. It counts as a failed load. */
     fun update(document: InstanceDocument, now: Instant): Update? = when (document.compareWith(pin)) {
-        KeyChange.NONE -> Update(PeerKeys(pin), emptySet())
-        KeyChange.PROVEN -> Update(PeerKeys(pin.replaceWith(document)), document.provenOlderKeys.toSet())
+        KeyChange.NONE -> Update(PeerKeys(pin, if (offered == null) currentSince else now), emptySet())
+        KeyChange.PROVEN -> Update(PeerKeys(pin.replaceWith(document), now), document.provenOlderKeys.toSet())
         KeyChange.OUTDATED -> null
         KeyChange.UNPROVEN -> when (offered?.let(document::compareWith)) {
             KeyChange.NONE -> Update(copy(candidate = null), emptySet())
-            KeyChange.PROVEN -> Update(PeerKeys(pin, offered.replaceWith(document)), document.provenOlderKeys.toSet())
+            KeyChange.PROVEN -> Update(PeerKeys(pin, now, offered.replaceWith(document)), document.provenOlderKeys.toSet())
             KeyChange.OUTDATED -> null
             KeyChange.UNPROVEN, null -> Update(recheck(document, now), emptySet())
         }
@@ -80,11 +86,11 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
         if (now < candidate.nextCheck) return this
         val checks = candidate.checks + 1
         if (checks < RECHECK_GAPS.size) return copy(candidate = Candidate(key, checks, now + RECHECK_GAPS[checks]))
-        return PeerKeys(pin, offered = pin.replaceWith(document))
+        return PeerKeys(pin, now, offered = pin.replaceWith(document))
     }
 
     companion object {
-        fun first(document: InstanceDocument) = PeerKeys(PinnedKey.first(document))
+        fun first(document: InstanceDocument, now: Instant) = PeerKeys(PinnedKey.first(document), now)
     }
 }
 
@@ -93,6 +99,17 @@ internal val PinnedKey.keyIds: Set<String> get() = (olderKeys + key).map { it.id
 
 /** What the administrator sees about a failed call. */
 internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, CLOCK_SKEW, NOT_ALLOWED, INCOMPATIBLE }
+
+/**
+ * Days without a time, so that the administrator doesn't learn when a user had contact (P-049).
+ *
+ * @property since the first day of the same error in a row
+ * @property day the last day
+ */
+internal data class LastError(val kind: PeerError, val since: LocalDate, val day: LocalDate) {
+    /** The administrator sees an error for 30 days. */
+    fun isRecent(now: Instant): Boolean = day >= now.toDay().minusDays(30)
+}
 
 /**
  * Another instance that an own user has contact with, or that sent a message in the last [ROW_LIFETIME].
@@ -122,8 +139,7 @@ internal data class Peer(
     val callFailures: Int = 0,
     val callAt: Instant? = null,
     val isReachable: Boolean? = null,
-    val lastError: PeerError? = null,
-    val lastErrorDay: LocalDate? = null,
+    val lastError: LastError? = null,
 ) {
     val isOffline: Boolean get() = callFailures >= FAILURES_OF_OFFLINE
 
@@ -140,7 +156,7 @@ internal data class Peer(
     fun acceptOffer(): Peer {
         val offered = keys?.offered ?: return this
         return copy(
-            keys = PeerKeys(offered, candidate = keys.candidate),
+            keys = PeerKeys(offered, keys.currentSince, candidate = keys.candidate),
             pinEndpoints = offeredEndpoints,
             offeredEndpoints = SignedEndpoints.NONE,
         )
@@ -167,7 +183,7 @@ internal class PeerUpdate(val peer: Peer, val replaced: Set<InstancePublicKey>)
 /** A failed load is never a change of a key. */
 internal fun Peer.withLoad(load: DocumentLoad, now: Instant): PeerUpdate {
     val document = (load as? DocumentLoad.Loaded)?.document
-    val update = document?.let { keys?.update(it, now) ?: if (keys == null) PeerKeys.Update(PeerKeys.first(it), emptySet()) else null }
+    val update = document?.let { keys?.update(it, now) ?: if (keys == null) PeerKeys.Update(PeerKeys.first(it, now), emptySet()) else null }
     if (document == null || update == null) {
         val delay = (FIRST_LOAD_RETRY * (1 shl loadFailures.coerceAtMost(10))).coerceAtMost(LAST_LOAD_RETRY)
         return PeerUpdate(copy(loadedAt = now, loadAt = now + delay, loadFailures = loadFailures + 1), emptySet())
@@ -194,21 +210,26 @@ private fun Peer.withEndpointsOf(document: InstanceDocument, now: Instant): Peer
     val isNew = version != null && (known.version == null || version > known.version)
     if (isNew || listed == known.list) {
         val signed = SignedEndpoints(listed, if (isNew) version else known.version)
-        val hadError = lastError == PeerError.NO_DOCUMENT
         return withCurrentEndpoints(signed).copy(
             endpointChecks = null,
-            lastError = lastError.takeIf { !hadError },
-            lastErrorDay = lastErrorDay.takeIf { !hadError },
+            lastError = lastError?.takeIf { it.kind != PeerError.NO_DOCUMENT },
         )
     }
     val checks = if (endpointChecks == null) 0 else endpointChecks + 1
     return copy(
         endpointChecks = checks,
         loadAt = now + (RECHECK_GAPS.getOrNull(checks) ?: LAST_LOAD_RETRY),
-        lastError = PeerError.NO_DOCUMENT,
-        lastErrorDay = now.toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate(),
-    )
+    ).withError(PeerError.NO_DOCUMENT, now)
 }
+
+/** The first day stays while the same error comes again. */
+internal fun Peer.withError(kind: PeerError, now: Instant): Peer {
+    val before = lastError?.takeIf { it.kind == kind && it.isRecent(now) }
+    val today = now.toDay()
+    return copy(lastError = LastError(kind, since = before?.since ?: today, day = today))
+}
+
+private fun Instant.toDay(): LocalDate = toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate()
 
 private fun Peer.withCurrentEndpoints(endpoints: SignedEndpoints) =
     if (keys?.offered != null) copy(offeredEndpoints = endpoints) else copy(pinEndpoints = endpoints)

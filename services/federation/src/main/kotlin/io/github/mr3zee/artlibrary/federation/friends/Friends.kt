@@ -627,5 +627,5 @@ internal fun newLock(records: Records, record: Friendship, keys: PeerKeys?): New
         record.isOpenRequest && keys.pin.key != current -> keys.pin.key
         else -> null
     }
-    return known?.let { NewLock(it.id, current.id) }
+    return known?.let { NewLock(it.id, current.id, keys.currentSince) }
 }

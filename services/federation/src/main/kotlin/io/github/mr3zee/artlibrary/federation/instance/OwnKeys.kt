@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceKeyTable
 import io.github.mr3zee.artlibrary.federation.InstanceTable
 import io.github.mr3zee.artlibrary.federation.fail
+import io.github.mr3zee.artlibrary.federation.toKotlin
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -23,6 +24,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.javatime.CurrentTimestampWithTimeZone
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.slf4j.LoggerFactory
@@ -33,10 +35,11 @@ data class PublicEndpoint(val host: FederationDomain, val port: Int)
 internal enum class OwnKeyState { OLD, CURRENT, NEXT }
 
 /**
+ * @property currentSince the time when the key became the current one
  * @property nextId the next key, when a rotation waits
  * @property document has the next key too, so that the administrator can upload it
  */
-internal class OwnKeyView(val id: String, val isSaved: Boolean, val nextId: String?, val document: String)
+internal class OwnKeyView(val id: String, val isSaved: Boolean, val currentSince: Instant, val nextId: String?, val document: String)
 
 /** @property isFromHere this service made the document for this load. So a change of the keys changes the published document at once. */
 internal class PublishedDocument(val load: DocumentLoad, val isFromHere: Boolean)
@@ -106,6 +109,7 @@ internal class OwnKeys private constructor(
         OwnKeyView(
             id = current[InstanceKeyTable.publicKey].toKey().id,
             isSaved = current[InstanceKeyTable.isSaved],
+            currentSince = current[InstanceKeyTable.currentAt].toKotlin(),
             nextId = next?.publicKey?.id,
             document = write(rows, next ?: this.current, marker = null),
         )
@@ -212,7 +216,10 @@ internal class OwnKeys private constructor(
             InstanceKeyTable.update({ InstanceKeyTable.state eq OwnKeyState.CURRENT }) { it[state] = OwnKeyState.OLD }
             val changed = InstanceKeyTable.update({
                 (InstanceKeyTable.state eq OwnKeyState.NEXT) and (InstanceKeyTable.publicKey eq key.publicKey.toByteArray())
-            }) { it[state] = OwnKeyState.CURRENT }
+            }) {
+                it[state] = OwnKeyState.CURRENT
+                it[currentAt] = CurrentTimestampWithTimeZone
+            }
             // Without this check, the instance has no current key, and it doesn't start again.
             check(changed == 1) { "The database doesn't have the next key." }
         }

@@ -127,7 +127,8 @@ fun InMemoryGateway.addDemoFriends() {
     befriend("lee@offline.example", "Lee")
     otherInstances.setOnline("offline.example", isOnline = false)
     befriend("noor@newlock.example", "Noor")
-    otherInstances.changeLock("newlock.example")
+    // Older than the other letters. With the same millisecond for two of them, the speed of the computer decides the order.
+    otherInstances.changeLock("newlock.example", age = 1.hours)
     befriend("sam@gone.example", "Sam")
     otherInstances.forget("sam@gone.example", demo.userName)
     befriend("bea@large.example", "Bea", largeRoom("Bea", LARGE_LIBRARY))

@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /** The public keys in the database. The oldest key is first. */
@@ -51,9 +52,9 @@ internal class StoredKeys(private val rows: List<Pair<SignedKey, OwnKeyState>>) 
     private fun find(state: OwnKeyState): SignedKey? = rows.lastOrNull { it.second == state }?.first
 
     companion object {
-        /** Needs a transaction. */
+        /** Needs a transaction. It names its columns, because `backup-keys` also reads a database without the last migrations. */
         fun read() = StoredKeys(
-            InstanceKeyTable.selectAll().orderBy(InstanceKeyTable.position, SortOrder.ASC).map {
+            InstanceKeyTable.select(InstanceKeyTable.publicKey, InstanceKeyTable.signature, InstanceKeyTable.state).orderBy(InstanceKeyTable.position, SortOrder.ASC).map {
                 SignedKey(it[InstanceKeyTable.publicKey].toKey(), it[InstanceKeyTable.signature]) to it[InstanceKeyTable.state]
             },
         )

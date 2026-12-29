@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway.admin
 
+import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.api.federation.InstanceError
@@ -37,7 +38,7 @@ internal fun InstanceSettings.toApi(proxy: ProxyState) = FederationSettings(
     knownInstances = knownInstances.map { it.toApi() },
     endpoint = endpoint.takeIf { presence.hasEndpoint },
     endpointsVersion = endpointsVersion.takeIf { presence.hasEndpointsVersion },
-    ownKeyRejected = ownKeyRejected,
+    ownKeyRejectedSince = ownKeyRejectedSince.takeIf { presence.hasOwnKeyRejectedSince },
     proxy = proxy,
 )
 
@@ -47,6 +48,7 @@ private fun ProtoInstanceKey.toApi() = InstanceKey(
     rotationWaits = rotationWaits,
     document = document,
     nextKeyId = nextKeyId.takeIf { presence.hasNextKeyId },
+    currentSince = currentSince.toInstant(),
 )
 
 private fun ProtoKnownInstance.toApi() = KnownInstance(

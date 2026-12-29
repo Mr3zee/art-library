@@ -227,6 +227,9 @@ message NewLock {
   string known_key_id = 1;
   // The key ID that the other instance has now. The value for the confirmation.
   string offered_key_id = 2;
+  // The time when this instance saw the offered key without proof for the first time after its rechecks. It is the same for all users of
+  // this instance, and it tells nothing about a user.
+  google.protobuf.Timestamp changed_at = 3;
 }
 
 // It has no display name and no condition, because the sender knows nothing about the recipient.
@@ -242,6 +245,8 @@ message SentRequest {
   // tells nothing about the recipient. Absent with the state INVITE_NOT_VALID.
   optional NewLock new_lock = 5;
   SentRequestState state = 6;
+  // The time when the service found that the invite isn't valid. Present only with the state INVITE_NOT_VALID.
+  optional google.protobuf.Timestamp ended_at = 7;
 }
 
 enum SentRequestState {

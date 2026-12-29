@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { orderLetters } from './letterOrder.ts'
+import { nextOrder, orderLetters } from './letterOrder.ts'
 
 const letters = (...ids: string[]) => ids.map((id) => ({ id, isRead: id.startsWith('read') }))
 
@@ -18,4 +18,16 @@ void test('an opened letter that the reader puts back is the last one, so the re
 
 void test('a letter that is gone leaves no place', () => {
   assert.deepEqual(orderLetters(['a', 'b'], letters('b')), ['b'])
+})
+
+void test('the first order is the same, whichever answer of the server is the first', () => {
+  const start = { ids: [], isSettled: false }
+  const all = letters('old', 'friend', 'lock')
+  const friendsFirst = nextOrder(nextOrder(start, letters('friend', 'lock'), false), all, true)
+  const accountFirst = nextOrder(nextOrder(start, letters('old'), false), all, true)
+  assert.deepEqual(friendsFirst.ids, ['old', 'friend', 'lock'])
+  assert.deepEqual(accountFirst, friendsFirst)
+  assert.deepEqual(nextOrder(friendsFirst, [], false), start)
+  // From now on, a letter keeps its place.
+  assert.deepEqual(nextOrder(friendsFirst, letters('new', 'old', 'friend', 'lock'), true).ids, ['old', 'friend', 'lock', 'new'])
 })

@@ -34,7 +34,7 @@ internal class StrangerKeys(private val maxEntries: Int = 10_000, private val ma
         val ofOwner = entries.keys.filter { it.registrable == domain.registrable }
         if (ofOwner.size >= maxOfOwner) entries.remove(ofOwner.first())
         if (entries.size >= maxEntries) entries.remove(entries.keys.first())
-        entries[domain] = Entry(peer.copy(keys = PeerKeys(keys.pin)), now + DOCUMENT_LIFETIME)
+        entries[domain] = Entry(peer.copy(keys = PeerKeys(keys.pin, keys.currentSince)), now + DOCUMENT_LIFETIME)
     }
 
     /** Returns the row for a domain that gets its first record. */

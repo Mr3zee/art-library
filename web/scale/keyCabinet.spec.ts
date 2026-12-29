@@ -31,13 +31,13 @@ async function goNear(page: Page) {
   }
 }
 
-interface Key { id: string; backupConfirmed: boolean; rotationWaits: boolean; nextKeyId: string | null; document: string }
+interface Key { id: string; backupConfirmed: boolean; rotationWaits: boolean; nextKeyId: string | null; document: string; currentSince: string }
 
 /** Another library with this key. `calls` has each call that changes something, and `refuse` refuses the next one with a reason. */
 async function serveKey(page: Page, start: Partial<Key> = {}, more: Record<string, unknown> = {}) {
   const forbid = { status: 403, json: { code: 'FORBIDDEN', message: 'No.' } }
   const server = { account: await serve(page), calls: [] as string[], refuse: null as string | null, isDown: false, answers: Promise.resolve() }
-  const key: Key = { id: OLD, backupConfirmed: false, rotationWaits: false, nextKeyId: null, document: '{"domain":"books.example"}', ...start }
+  const key: Key = { id: OLD, backupConfirmed: false, rotationWaits: false, nextKeyId: null, document: '{"domain":"books.example"}', currentSince: '2026-12-23T10:00:00Z', ...start }
   const settings = { domain: 'books.example', mode: 'OPEN', rules: [], knownInstances: [], endpoint: 'books.example:443', endpointsVersion: 1, proxy: 'NO_PROBLEM', key, ...more }
   const changes: Record<string, () => void> = {
     'key/backup': () => { key.backupConfirmed = true },
@@ -134,7 +134,7 @@ test('a refusal says its reason, and the key goes back to its hook', async ({ pa
 })
 
 test('a key that all known libraries refuse says so before a new one', async ({ page }) => {
-  await serveKey(page, {}, { ownKeyRejected: true })
+  await serveKey(page, {}, { ownKeyRejectedSince: '2026-12-23' })
   await part(page, 'IN_USE').click()
   await expect(slip(page)).toContainText('All known libraries refuse this key.')
   await expect(slip(page)).toContainText('Do this when somebody else can have your key.')

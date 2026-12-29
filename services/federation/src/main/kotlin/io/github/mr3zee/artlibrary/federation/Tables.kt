@@ -35,6 +35,7 @@ internal object InstanceKeyTable : Table("instance_key") {
     val signature = binary("signature").nullable()
     val state = enumerationByName<OwnKeyState>("state", 20)
     val isSaved = bool("is_saved").databaseGenerated()
+    val currentAt = timestampWithTimeZone("current_at").databaseGenerated()
 }
 
 /** The own keys that ended for good, also after `new-identity` and `accept-key`. */
@@ -48,6 +49,7 @@ internal object PeerTable : Table("peer") {
     val olderKeys = binary("older_keys")
     val offeredKey = binary("offered_key").nullable()
     val offeredOlderKeys = binary("offered_older_keys").nullable()
+    val currentKeyAt = timestampWithTimeZone("current_key_at").nullable()
     val candidateKey = binary("candidate_key").nullable()
     val candidateChecks = integer("candidate_checks")
     val candidateCheckAt = timestampWithTimeZone("candidate_check_at").nullable()
@@ -65,6 +67,7 @@ internal object PeerTable : Table("peer") {
     val callAt = timestampWithTimeZone("call_at").nullable()
     val isReachable = bool("is_reachable").nullable()
     val lastError = enumerationByName<PeerError>("last_error", 40).nullable()
+    val lastErrorSince = date("last_error_since").nullable()
     val lastErrorDay = date("last_error_day").nullable()
     val receivedAt = timestampWithTimeZone("received_at").nullable()
 

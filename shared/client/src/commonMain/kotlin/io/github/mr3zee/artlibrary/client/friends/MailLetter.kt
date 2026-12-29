@@ -16,7 +16,7 @@ sealed interface MailLetter {
     /** Different for each letter. A lock that changes again is a new letter. */
     val id: String
 
-    /** `null`: the server gives no time. */
+    /** The time of its cause, from the server. So the order of the letters is the same after each reload. `null` only for [FriendsExist]. */
     val receivedAt: Instant?
 
     /**
@@ -57,21 +57,23 @@ sealed interface MailLetter {
         val address: String,
         val displayName: String?,
         val lock: LockChange,
+        override val receivedAt: Instant,
     ) : MailLetter {
         override val id: String get() = "lock-$targetId-${lock.offeredKeyId}"
-        override val receivedAt: Instant? get() = null
         val isFriend: Boolean get() = displayName != null
     }
 
     /**
      * The key in an invite link was wrong in two checks, so nothing was sent (P-058, P-093). Only the server decides it.
      */
-    data class InviteNotValid(val requestId: String, val address: String) : MailLetter {
+    data class InviteNotValid(val requestId: String, val address: String, override val receivedAt: Instant) : MailLetter {
         override val id: String get() = "invite-$requestId"
-        override val receivedAt: Instant? get() = null
     }
 
-    /** The first letter about friends in an account from an older version. */
+    /**
+     * The first letter about friends in an account from an older version. The server has no time for it. It is always the oldest letter, because the
+     * account got it before it could have a friend.
+     */
     data object FriendsExist : MailLetter {
         override val id: String get() = "friends-exist"
         override val receivedAt: Instant? get() = null
@@ -83,9 +85,8 @@ sealed interface MailLetter {
     }
 
     /** The key of the instance needs the administrator. Only an administrator gets it, and it stays until the cause is gone. */
-    data class InstanceKey(val isBackupMissing: Boolean, val isRejected: Boolean) : MailLetter {
+    data class InstanceKey(val isBackupMissing: Boolean, val isRejected: Boolean, override val receivedAt: Instant) : MailLetter {
         override val id: String get() = "instance-key-$isBackupMissing-$isRejected"
-        override val receivedAt: Instant? get() = null
     }
 
     /** A kind from a newer server. The user can only put it away. */
@@ -105,14 +106,15 @@ internal fun Friends.requests(): List<MailLetter.Request> = letters.mapNotNull {
 
 /** All letters that come from the friends, without an order. */
 internal fun Friends.mail(): List<MailLetter> = letters.map(::toMail) +
-    friends.mapNotNull { friend -> friend.newLock?.let { MailLetter.NewLock(friend.id, friend.address, friend.displayName.ifBlank { friend.address }, it) } } +
+    friends.mapNotNull { friend -> friend.newLock?.let { MailLetter.NewLock(friend.id, friend.address, friend.displayName.ifBlank { friend.address }, it, it.changedAt) } } +
     sentRequests.mapNotNull(::mailAbout)
 
 private fun mailAbout(request: SentRequest): MailLetter? {
     val lock = request.newLock
     return when {
-        request.state == SentRequestState.INVITE_NOT_VALID -> MailLetter.InviteNotValid(request.id, request.address)
-        lock != null -> MailLetter.NewLock(request.id, request.address, displayName = null, lock)
+        request.state == SentRequestState.INVITE_NOT_VALID -> MailLetter.InviteNotValid(request.id, request.address, request.endedAt ?: request.sentAt)
+        // The key can be older than the request.
+        lock != null -> MailLetter.NewLock(request.id, request.address, displayName = null, lock, maxOf(lock.changedAt, request.sentAt))
         else -> null
     }
 }

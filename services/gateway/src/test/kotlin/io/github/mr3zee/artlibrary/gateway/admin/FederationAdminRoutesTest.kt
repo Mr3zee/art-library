@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.admin
 
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.invoke
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
@@ -68,6 +70,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.rpc.grpc.GrpcStatusCode
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
@@ -115,6 +118,7 @@ class FederationAdminRoutesTest {
                     rotationWaits = true
                     document = "{}"
                     nextKeyId = "new"
+                    currentSince = Timestamp { seconds = 60 }
                 }
                 rules = listOf(ProtoInstanceRule { id = "1"; list = ProtoRuleList.BLOCK; pattern = "*.b.example" })
                 knownInstances = listOf(
@@ -127,7 +131,7 @@ class FederationAdminRoutesTest {
                 )
                 endpoint = "books.a.example:443"
                 endpointsVersion = 7
-                ownKeyRejected = true
+                ownKeyRejectedSince = "2026-12-22"
             }
         }
 
@@ -170,14 +174,14 @@ class FederationAdminRoutesTest {
     private val settings = FederationSettings(
         domain = "a.example",
         mode = FederationMode.ALLOWLIST,
-        key = InstanceKey("old", backupConfirmed = true, rotationWaits = true, document = "{}", nextKeyId = "new"),
+        key = InstanceKey("old", backupConfirmed = true, rotationWaits = true, document = "{}", nextKeyId = "new", currentSince = Instant.fromEpochSeconds(60)),
         rules = listOf(InstanceRule("1", RuleList.BLOCK, "*.b.example")),
         knownInstances = listOf(
             KnownInstance("c.example", Reachability.NOT_REACHABLE, InstanceError(InstanceErrorKind.CLOCK_SKEW, "2026-12-23"), newLock = true),
         ),
         endpoint = "books.a.example:443",
         endpointsVersion = 7,
-        ownKeyRejected = true,
+        ownKeyRejectedSince = "2026-12-22",
         proxy = ProxyState.NO_PROBLEM,
     )
 

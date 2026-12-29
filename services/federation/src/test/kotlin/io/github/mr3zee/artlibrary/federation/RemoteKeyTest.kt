@@ -43,13 +43,11 @@ class RemoteKeyTest {
     private suspend fun assertLock(person: Person, known: InstanceKey, offered: InstanceKey) {
         val friend = person.friend()
         assertEquals(FriendCondition.NEW_LOCK, friend.condition)
-        assertEquals(lock(known, offered), friend.newLock)
+        assertEquals(lock(known, offered), friend.newLock.ids())
     }
 
-    private fun lock(known: InstanceKey, offered: InstanceKey) = NewLock {
-        knownKeyId = known.publicKey.id
-        offeredKeyId = offered.publicKey.id
-    }
+    private fun lock(known: InstanceKey, offered: InstanceKey) = known.publicKey.id to offered.publicKey.id
+    private fun NewLock.ids() = knownKeyId to offeredKeyId
 
     @Test
     fun nobodySeesAProvenRotation() = twoInstances {
@@ -146,9 +144,9 @@ class RemoteKeyTest {
             settle()
         }
         assertLock(ann, oldKey, newKey)
-        assertEquals(lock(oldKey, newKey), ann.view().sentRequests.single().newLock)
+        assertEquals(lock(oldKey, newKey), ann.view().sentRequests.single().newLock.ids())
         val letter = ann.view().letters.single()
-        assertEquals(lock(oldKey, newKey), letter.newLock)
+        assertEquals(lock(oldKey, newKey), letter.newLock.ids())
         assertTrue(a.settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.knownInstances.single().newLock)
 
         val states = a.states()
@@ -206,6 +204,34 @@ class RemoteKeyTest {
         bob.removeFriend("kim")
         assertNull(a.contact.peers.key(domain("b.example"), oldKey.publicKey.id))
         assertTrue(a.contact.peers.key(domain("b.example"), newKey.publicKey.id) != null)
+    }
+
+    /** The letter about a lock has its place by this time. */
+    @Test
+    fun theTimeOfALockChangesOnlyWithTheKey() = twoInstances {
+        befriend()
+        val bob = a.person("bob")
+        bob.send("kim@b.example")
+        settle()
+        kim.acceptFrom("bob")
+        settle()
+        takeOver("b.example", newKey)
+        val before = clock.now()
+        finishRecheck()
+        val changedAt = ann.friend().newLock.changedAt
+        assertTrue(changedAt.seconds in before.epochSeconds + 1..clock.now().epochSeconds)
+        clock.advance(24.hours)
+        settle()
+        assertEquals(changedAt, ann.friend().newLock.changedAt)
+        // Another user accepts the key. After that, it's the trusted one as soon as nobody has the old one.
+        ann.confirmLock(ann.friend().id, newKey.publicKey.id)
+        assertEquals(changedAt, bob.friend().newLock.changedAt)
+
+        giveBack("b.example")
+        clock.advance(24.hours)
+        settle()
+        assertEquals(FriendCondition.OPEN, bob.friend().condition)
+        assertEquals(clock.now().epochSeconds, ann.friend().newLock.changedAt.seconds)
     }
 
     @Test
@@ -296,7 +322,7 @@ class RemoteKeyTest {
 
         val letters = ann.view().letters
         assertEquals(listOf(LetterKind.ASKS_AGAIN, LetterKind.FRIEND_REQUEST), letters.map { it.kind })
-        for (letter in letters) assertEquals(lock(oldKey, newKey), letter.newLock)
+        for (letter in letters) assertEquals(lock(oldKey, newKey), letter.newLock.ids())
         // The sent request is no agreement, and the user must see the lock.
         assertEquals(1, ann.view().sentRequests.size)
         assertStatus(GrpcStatusCode.ABORTED) { ann.send("lee@b.example") }
@@ -326,7 +352,7 @@ class RemoteKeyTest {
         finishRecheck()
         val bob = a.person("bob")
         val sent = bob.send("max@b.example").sentRequests.single()
-        assertEquals(lock(oldKey, newKey), sent.newLock)
+        assertEquals(lock(oldKey, newKey), sent.newLock.ids())
         network.calls.clear()
         settle()
         assertEquals(0, network.calls.count { it.request != null })

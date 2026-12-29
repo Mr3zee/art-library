@@ -2484,6 +2484,7 @@ Rules of this implementation:
 - **`backup-keys` never changes the database.** It runs no migration, because the service of an older version can run.
 - **`FederationSettings.ownKeyRejected`** is true when the last error of each known instance is `NO_VALID_SIGNATURE`. Then the own key can be a
   replaced one, for example after the restore of an old backup. A successful call to one instance ends it.
+  The contract has the first day in `own_key_rejected_since`. It has no time, as the last error of an instance (P-049).
 - **A stop at any time loses nothing.** The order is: copies, `instance.key.next`, one transaction, then the move of the file. After a stop, the
   service starts, or the same command works again.
 - **After both commands, the first call to each friend is due at once.** So the other instances load the document at the start and not after

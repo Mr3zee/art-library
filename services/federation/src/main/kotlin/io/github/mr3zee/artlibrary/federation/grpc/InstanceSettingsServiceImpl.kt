@@ -54,6 +54,7 @@ import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationResponse
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
 import io.github.mr3zee.artlibrary.friends.v1.RuleList as ProtoRuleList
+import java.time.LocalDate
 
 /**
  * @param contact `null` for an instance without a domain
@@ -154,13 +155,14 @@ internal class InstanceSettingsServiceImpl(
                 key = InstanceKey {
                     id = it.id
                     backupConfirmed = it.isSaved
+                    currentSince = it.currentSince.toProto()
                     rotationWaits = it.nextId != null
                     it.nextId?.let { id -> nextKeyId = id }
                     document = it.document
                 }
             }
             knownInstances = known.map { it.toProto() }
-            ownKeyRejected = known.isNotEmpty() && known.all { it.lastError?.first == PeerError.NO_VALID_SIGNATURE }
+            rejectedSince(known)?.let { ownKeyRejectedSince = it.toString() }
             rules = state.rules.map { rule ->
                 InstanceRule {
                     id = rule.id.toString()
@@ -172,6 +174,10 @@ internal class InstanceSettingsServiceImpl(
     }
 }
 
+/** The first day on which each known instance rejects the own key, or `null` when one of them doesn't, or without a known instance. */
+private fun rejectedSince(known: List<KnownInstanceView>): LocalDate? =
+    if (known.all { it.lastError?.kind == PeerError.NO_VALID_SIGNATURE }) known.mapNotNull { it.lastError?.since }.maxOrNull() else null
+
 private fun KnownInstanceView.toProto() = KnownInstance {
     val view = this@toProto
     domain = view.domain
@@ -180,10 +186,10 @@ private fun KnownInstanceView.toProto() = KnownInstance {
         true -> InstanceReachability.REACHABLE
         false -> InstanceReachability.NOT_REACHABLE
     }
-    view.lastError?.let { (error, errorDay) ->
+    view.lastError?.let { error ->
         lastError = InstanceError {
-            kind = error.toProto()
-            day = errorDay.toString()
+            kind = error.kind.toProto()
+            day = error.day.toString()
         }
     }
     newLock = view.hasNewLock

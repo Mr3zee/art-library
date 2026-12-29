@@ -12,20 +12,16 @@ import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockDomain
 import io.github.mr3zee.artlibrary.federation.nowInMicros
 import io.github.mr3zee.artlibrary.federation.remote.Outbox
-import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
-import kotlin.time.toJavaInstant
 import org.slf4j.LoggerFactory
 
 /** What the administrator sees about another instance. It has no user, no number, and no time of a contact (P-049, P-052). */
 internal class KnownInstanceView(
     val domain: String,
     val isReachable: Boolean?,
-    val lastError: Pair<PeerError, LocalDate>?,
+    val lastError: LastError?,
     val hasNewLock: Boolean,
 )
 
@@ -99,10 +95,10 @@ internal class KnownPeers(
             lockDomain(domain.toString())
             val peer = PeerStore.get(domain) ?: return@write false
             val update = peer.withLoad(load, now)
-            val hasNewError = update.peer.lastError != null && update.peer.lastErrorDay != peer.lastErrorDay
+            val hasNewError = update.peer.lastError != null && update.peer.lastError.day != peer.lastError?.day
             PeerStore.save(
                 if (showsError || !hasNewError) update.peer
-                else update.peer.copy(lastError = peer.lastError, lastErrorDay = peer.lastErrorDay),
+                else update.peer.copy(lastError = peer.lastError),
             )
             val keys = update.peer.keys
             if (load is DocumentLoad.Loaded) checkLinks(update.peer, load.document, now)
@@ -178,11 +174,10 @@ internal class KnownPeers(
     /** The domains with an active friendship of some account, also a paused one. */
     suspend fun knownInstances(): List<KnownInstanceView> {
         val now = clock.nowInMicros()
-        val oldestDay = (now - ERROR_LIFETIME).toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate()
         return database.query {
             PeerStore.domainsWith(listOf(FriendshipState.ACTIVE), now).sorted().map { domain ->
                 val peer = PeerStore.get(domain)
-                val error = peer?.lastError?.let { it to checkNotNull(peer.lastErrorDay) }?.takeIf { it.second >= oldestDay }
+                val error = peer?.lastError?.takeIf { it.isRecent(now) }
                 KnownInstanceView(domain, peer?.isReachable, error, hasNewLock = peer?.keys?.offered != null)
             }
         }
@@ -199,7 +194,6 @@ internal class KnownPeers(
     }
 
     private companion object {
-        val ERROR_LIFETIME = 30.days
         val log = LoggerFactory.getLogger(KnownPeers::class.java)
     }
 }

@@ -10,7 +10,7 @@ import { formOf } from '../objects/envelopeForm.ts'
 import type { WaitingLetter } from '../objects/Letters.ts'
 import type { Rect } from '../papers/rect.ts'
 import { bookScript } from './bookScript.ts'
-import { orderLetters } from './letterOrder.ts'
+import { nextOrder, type RackOrder } from './letterOrder.ts'
 import type { FriendsState } from './FriendsState.ts'
 
 const createLetters = () => createLettersViewModel(gateway)
@@ -51,7 +51,8 @@ interface LetterParts {
 /** The letters of the room: their order in the rack, and the one in the hand. */
 export function useLetters({ engine, book, isAway, isItemOut, clearRoom, giveBack, announce }: LetterParts) {
   const [view, model] = useViewModel(createLetters)
-  const [order, setOrder] = useState<readonly string[]>([])
+  const [rack, setRack] = useState<RackOrder>({ ids: [], isSettled: false })
+  const order = rack.ids
   const [held, setHeld] = useState<HeldLetter | null>(null)
   const [isLost, setIsLost] = useState(false)
   const script = useLateScript(bookScript)
@@ -60,8 +61,8 @@ export function useLetters({ engine, book, isAway, isItemOut, clearRoom, giveBac
 
   // The rack changes only while no letter is in the hand.
   const ids = view.letters.map(({ id }) => id)
-  const wanted = held ? order : orderLetters(order, view.letters)
-  if (wanted.length !== order.length || wanted.some((id, index) => id !== order[index])) setOrder(wanted)
+  const wanted = held ? rack : nextOrder(rack, view.letters, view.isComplete)
+  if (wanted.isSettled !== rack.isSettled || wanted.ids.length !== order.length || wanted.ids.some((id, index) => id !== order[index])) setRack(wanted)
   const mark = JSON.stringify(order.map((id): WaitingLetter => {
     const letter = view.letters.find((each) => each.id === id)
     // A letter that the reader answered isn't in the list, but it is in the hand.
@@ -121,7 +122,7 @@ export function useLetters({ engine, book, isAway, isItemOut, clearRoom, giveBac
     const { id } = held.letter
     body?.makeSpace(id)
     // With more letters than the rack holds, this one goes up the chute, and the next one comes down.
-    setOrder([...order.filter((each) => each !== id), id])
+    setRack({ ids: [...order.filter((each) => each !== id), id], isSettled: true })
     setHeld({ ...held, phase: 'back' })
   }
   const canStay = !isAway
@@ -165,7 +166,7 @@ export function useLetters({ engine, book, isAway, isItemOut, clearRoom, giveBac
     openOne: (id: string) => {
       model.dismissProblem()
       model.read(id)
-      setOrder([...order.filter((each) => each !== id), id])
+      setRack({ ids: [...order.filter((each) => each !== id), id], isSettled: true })
     },
     putBack,
     /** Its script can need a long time, so the reader can leave it before it comes. */

@@ -13,11 +13,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
 import org.flywaydb.core.Flyway
 
-/** V3 on a database of the release before it, with friends on other instances. */
+/** V3 and V8 on a database of the release before V3, with friends on other instances. */
 class PeerMigrationTest {
     private val config = TestPostgres.createDatabase()
 
@@ -36,9 +37,9 @@ class PeerMigrationTest {
         val (pinned, offered) = List(2) { InstanceKey.generate().publicKey }
         migrateToV2(
             """
-            INSERT INTO peer (domain, pinned_key, endpoints, endpoint_checks, load_at) VALUES
-                ('b.example', ${pinned.sql()}, 'b.example:443 books.b.example:8443', 2, now()),
-                ('new.example', NULL, '', NULL, now());
+            INSERT INTO peer (domain, pinned_key, endpoints, endpoint_checks, load_at, loaded_at, last_error, last_error_day) VALUES
+                ('b.example', ${pinned.sql()}, 'b.example:443 books.b.example:8443', 2, now(), '2026-12-23T10:00:00Z', 'NO_DOCUMENT', '2026-12-22'),
+                ('new.example', NULL, '', NULL, now(), NULL, NULL, NULL);
             INSERT INTO peer (domain, pinned_key, offered_key, offered_older_keys, endpoints, load_at)
                 VALUES ('c.example', ${pinned.sql()}, ${offered.sql()}, '', 'c.example:443', now());
             """,
@@ -48,6 +49,8 @@ class PeerMigrationTest {
             assertEquals(listOf("b.example:443", "books.b.example:8443"), b.endpoints.map { "${it.host}:${it.port}" })
             assertEquals(pinned, b.keys?.current)
             assertNull(b.pinEndpoints.version)
+            assertEquals(Instant.parse("2026-12-23T10:00:00Z"), b.keys?.currentSince)
+            assertEquals("2026-12-22", b.lastError?.since.toString())
             // These endpoints belong to the offered key. So no call for the trusted key goes to them.
             assertEquals(emptyList(), c.pinEndpoints.list)
             assertEquals(listOf("c.example"), c.offeredEndpoints.list.map { "${it.host}" })

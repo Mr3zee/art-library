@@ -186,6 +186,11 @@ class InviteLinksTest {
         assertEquals(SentRequestState.INVITE_NOT_VALID, closed.state)
         assertEquals(listOf(sent.id, sent.address, sent.sentAt, sent.expiresAt), listOf(closed.id, closed.address, closed.sentAt, closed.expiresAt))
         assertFalse(closed.presence.hasNewLock)
+        assertFalse(sent.presence.hasEndedAt)
+        assertEquals(clock.now().epochSeconds, closed.endedAt.seconds)
+        clock.advance(1.hours)
+        settle()
+        assertEquals(closed.endedAt, ann.view().sentRequests.single().endedAt)
         assertEquals(emptyList(), a.outbox())
         assertEquals(0, network.calls.count { it.request != null })
         assertEquals(listOf(InviteState.OPEN), kim.states())
@@ -280,6 +285,9 @@ class InviteLinksTest {
         for (name in names) bob.send("$name@b.example", code(name), "c".repeat(26))
         checkTwice()
         assertEquals(List(names.size) { SentRequestState.INVITE_NOT_VALID }, bob.sentStates())
+        // The time comes from the document of the instance. So it is the same for each recipient, and a request without the notice has none.
+        assertEquals(1, bob.view().sentRequests.map { it.endedAt }.toSet().size)
+        assertTrue(ann.view().sentRequests.none { it.presence.hasEndedAt })
         assertEquals(calls, network.calls.count { it.request != null })
     }
 

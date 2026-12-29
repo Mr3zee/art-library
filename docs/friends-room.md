@@ -119,7 +119,20 @@ A rack of brass wire with two spaces. The chute is a flat brass channel on the w
 | Decline | The sheet goes back into the envelope, and the reader tears the envelope. Both halves sink out of the view. |
 | Escape, or a press beside the letter | The sheet and the envelope go the same way back into the rack. Nothing changes. |
 
-The letters come from four sources. The client puts them into one list, the oldest first:
+The letters come from four sources. The client puts them into one list, the oldest first. The time of a letter is the time of its cause, and it comes
+from the server. So each letter has the same place after a reload:
+
+| Letter | Time |
+|---|---|
+| A `Letter` of the API: a request, "asks again", "invite used" | `Letter.receivedAt` |
+| New lock | `NewLock.changedAt`: the time when the own instance got the new key. For a sent request, not before `SentRequest.sentAt`. |
+| Invite not valid | `SentRequest.endedAt`: the time of the second check |
+| Password link used | `Account.passwordLinkUsedAt` |
+| Key of the instance | The later one of its causes: `InstanceKey.currentSince` for a missing backup, and the start of the day `ownKeyRejectedSince` for a refused key. The server gives no time of the day here, because it could show when a user had contact (P-049). |
+| Friends exist now | None. It is always the oldest letter: the account got it before it could have a friend. |
+
+At the start, the answers of the server come one after the other. Until all of them are there, the rack takes its order from the times alone. After that,
+a letter keeps its place while the page is open, and a new one goes behind the others of its group.
 
 | Letter | Source | Words on the paper | Actions and calls |
 |---|---|---|---|

@@ -23,7 +23,7 @@ import kotlin.time.Instant
 
 /**
  * @property loading the state of the last request for the friends
- * @property letters the oldest first. It is empty until the app knows which ones are opened, or can't find out. A letter without a time counts from the moment when this app saw it.
+ * @property letters the oldest first. It is empty until the app knows which ones are opened, or can't find out. The times come from the server, so the order is the same after a reload.
  * @property readIds the letters that the user opened, on each device
  * @property busyIds the letters with an action that didn't end yet
  * @property isComplete the first request for all kinds of letters ended, so a letter that comes after it is new. The letters that waited before the
@@ -56,9 +56,6 @@ class LettersViewModel(
     private val settings = session.administration.settings
     private var opened = OpenedLetterList(session.api.auth)
     private var owner = friends.state.value.owner
-
-    /** The time when the app saw a letter without a time. */
-    private val firstSeen = mutableMapOf<String, Instant>()
 
     private var isVisible = true
     private var accountId: String? = null
@@ -248,7 +245,6 @@ class LettersViewModel(
         val stored = friends.state.value
         if (stored.owner != owner) {
             owner = stored.owner
-            firstSeen.clear()
             hasAsked = false
             mutableState.value = LettersState(stored.loading)
             return
@@ -260,11 +256,9 @@ class LettersViewModel(
             instanceKeyLetter()?.let(::add)
         }
         val ids = letters.mapTo(mutableSetOf()) { it.id }
-        firstSeen.keys.retainAll(ids)
-        val now = clock.now()
         mutableState.value = LettersState(
             loading = stored.loading,
-            letters = letters.sortedBy { letter -> letter.receivedAt ?: firstSeen.getOrPut(letter.id) { now } },
+            letters = letters.sortedBy { it.receivedAt },
             readIds = opened.ids intersect ids,
             busyIds = busyIds,
             isComplete = hasAsked && stored.friends != null,
@@ -274,8 +268,10 @@ class LettersViewModel(
 
     private fun instanceKeyLetter(): MailLetter.InstanceKey? {
         val settings = settings.state.value.value ?: return null
-        val isBackupMissing = settings.key?.backupConfirmed == false
-        return if (isBackupMissing || settings.ownKeyRejected) MailLetter.InstanceKey(isBackupMissing, settings.ownKeyRejected) else null
+        val missingSince = settings.key?.takeIf { !it.backupConfirmed }?.currentSince
+        val rejectedSince = settings.ownKeyRejectedSince?.let { Instant.parse("${it}T00:00:00Z") }
+        val receivedAt = listOfNotNull(missingSince, rejectedSince).maxOrNull() ?: return null
+        return MailLetter.InstanceKey(isBackupMissing = missingSince != null, isRejected = rejectedSince != null, receivedAt)
     }
 
     companion object {

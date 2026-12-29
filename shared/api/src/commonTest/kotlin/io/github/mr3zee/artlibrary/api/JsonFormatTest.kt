@@ -209,7 +209,7 @@ class JsonFormatTest {
                 """"sentRequests":[{"id":"s","address":"lee@b.example","sentAt":"2026-12-23T10:00:00Z",""" +
                 """"expiresAt":"2026-12-23T10:00:00Z","state":"SENT"}],""" +
                 """"letters":[{"id":"l","kind":"FRIEND_REQUEST","address":"bob@a.example","displayName":"Bob",""" +
-                """"receivedAt":"2026-12-23T10:00:00Z","newLock":{"knownKeyId":"x","offeredKeyId":"y"}}],""" +
+                """"receivedAt":"2026-12-23T10:00:00Z","newLock":{"knownKeyId":"x","offeredKeyId":"y","changedAt":"2026-12-23T10:00:00Z"}}],""" +
                 """"blocks":[{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}],""" +
                 """"invites":[{"id":"i","createdAt":"2026-12-23T10:00:00Z","expiresAt":"2026-12-23T10:00:00Z","hint":"wxyz","state":"OPEN"}]}""",
             Friends(
@@ -217,18 +217,21 @@ class JsonFormatTest {
                 otherInstancesAllowed = true,
                 friends = listOf(Friend("f", "kim@b.example", "Kim", FriendCondition.OPEN)),
                 sentRequests = listOf(SentRequest("s", "lee@b.example", time, time, state = SentRequestState.SENT)),
-                letters = listOf(Letter("l", LetterKind.FRIEND_REQUEST, "bob@a.example", "Bob", time, NewLock("x", "y"))),
+                letters = listOf(Letter("l", LetterKind.FRIEND_REQUEST, "bob@a.example", "Bob", time, NewLock("x", "y", time))),
                 blocks = listOf(FriendBlock("b", BlockTarget.Domain("c.example"))),
                 invites = listOf(OwnInvite("i", time, time, "wxyz", InviteState.OPEN)),
             ),
         )
     }
 
-    /** A new field or state here can show the reason why a request has no success (P-046). The key in a link isn't such a reason (P-058). */
+    /**
+     * A new field or state here can show the reason why a request has no success (P-046). The key in a link isn't such a reason (P-058). `endedAt` is
+     * only the time of `INVITE_NOT_VALID`: the own instance never sent such a request.
+     */
     @Test
     fun sentRequestHasOnlyTheKnownFields() {
         val names = SentRequest.serializer().descriptor.elementNames.toSet()
-        assertEquals(setOf("id", "address", "sentAt", "expiresAt", "newLock", "state"), names)
+        assertEquals(setOf("id", "address", "sentAt", "expiresAt", "newLock", "state", "endedAt"), names)
         assertEquals(listOf("UNKNOWN", "SENT", "INVITE_NOT_VALID"), SentRequestState.entries.map { it.name })
     }
 

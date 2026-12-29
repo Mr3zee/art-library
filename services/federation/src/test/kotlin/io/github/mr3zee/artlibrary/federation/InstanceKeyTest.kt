@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation
 
+import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.RefusalReason
@@ -143,9 +144,11 @@ class InstanceKeyTest {
             assertTrue(settings().key.backupConfirmed)
             // A static web server has the old document.
             network.documents["a.example"] = loaded(documentOf("a.example", old))
+            val before = settings().key
             repeat(2) { startRotation() }
             val waiting = settings().key
             assertTrue(waiting.rotationWaits)
+            assertEquals(before.currentSince, waiting.currentSince)
             assertEquals(old.publicKey.id, waiting.id)
             assertEquals(old.publicKey, key)
             // The other instances don't see the new key before the service signs with it.
@@ -164,12 +167,15 @@ class InstanceKeyTest {
         val new = run {
             contact.checkRotation()
             assertEquals(old, key)
+            val waitingSince = settings().key.currentSince.toInstant()
             val document = parse(settings().key.document)
             network.documents["a.example"] = loaded(document)
             contact.checkRotation()
             assertEquals(document.currentKey, key)
             val settings = settings().key
             assertEquals(key.id, settings.id)
+            // The letter about the missing backup is new.
+            assertTrue(settings.currentSince.toInstant() > waitingSince)
             // The old backup is useless.
             assertFalse(settings.rotationWaits || settings.backupConfirmed || settings.presence.hasNextKeyId)
             assertEquals(key, document().currentKey)

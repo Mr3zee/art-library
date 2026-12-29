@@ -227,7 +227,7 @@ class PeerKeysTest {
             assertEquals(listOf("b.example"), hosts())
             assertTrue(!peer.holdsMessages)
             assertEquals(now + next, peer.loadAt)
-            assertEquals(PeerError.NO_DOCUMENT, peer.lastError)
+            assertEquals(PeerError.NO_DOCUMENT, peer.lastError?.kind)
         }
         // A document with the known endpoints needs no proof for them.
         load("b.example", isSigned = false)
@@ -250,7 +250,7 @@ class PeerKeysTest {
         for (version in listOf(10L, 11L)) {
             load("old.example", version)
             assertEquals("new.example", host())
-            assertEquals(PeerError.NO_DOCUMENT, peer.lastError)
+            assertEquals(PeerError.NO_DOCUMENT, peer.lastError?.kind)
         }
         // An old document with the same endpoint is harmless, but the number doesn't fall.
         load("new.example", 5)

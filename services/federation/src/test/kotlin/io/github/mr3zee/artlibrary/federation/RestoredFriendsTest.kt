@@ -214,7 +214,8 @@ class RestoredFriendsTest {
             val known = settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.knownInstances.single()
             assertTrue(known.presence.hasLastError)
             assertEquals(InstanceErrorKind.NO_VALID_SIGNATURE, known.lastError.kind)
-            assertTrue(settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.ownKeyRejected)
+            val since = settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.ownKeyRejectedSince
+            assertTrue(since.isNotEmpty() && since < known.lastError.day, "The first day stays while the error comes again: $since")
             key
         }
         assertEquals(0, command("new-identity", "b.example", "--confirm", old.id))
@@ -229,7 +230,7 @@ class RestoredFriendsTest {
                 clock.advance(1.days)
                 settle()
             }
-            assertFalse(settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.ownKeyRejected)
+            assertFalse(settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.presence.hasOwnKeyRejectedSince)
         }
     }
 

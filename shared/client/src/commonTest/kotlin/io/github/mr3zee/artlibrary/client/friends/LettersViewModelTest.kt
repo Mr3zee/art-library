@@ -2,6 +2,10 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.auth.ChangeOpenedLettersRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.NewLock
+import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -16,8 +20,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LettersViewModelTest {
@@ -268,6 +274,60 @@ class LettersViewModelTest {
         room.signInAs()
         assertTrue(model.state.value.isComplete)
         assertEquals(waiting.map { it.id }.toSet(), model.state.value.letters.map { it.id }.toSet())
+    }
+
+    /** The first page saw each letter when it came, and the second page sees all of them at once. */
+    @Test
+    fun theOrderIsTheSameAfterAReload() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val page = room.letters()
+        room.others.addUser("tom@late.example", "Tom")
+        val changes = listOf<suspend () -> Unit>(
+            { room.others.changeLock("large.example") },
+            { room.others.sendRequest("tom@late.example", ME) },
+            { room.server.federation.run { rotateKey(assertNotNull(getSettings().key).id) } },
+            { room.others.changeLock("newkey.example") },
+        )
+        for (change in changes) {
+            advanceTimeBy(1.hours)
+            change()
+            advanceTimeBy(6.minutes)
+        }
+        page.read(page.find<MailLetter.NewLock>("bea").id)
+        page.read(page.state.value.letters.first().id)
+        val letters = page.state.value.letters
+        // Nothing but the letter about the friends comes without a time.
+        assertEquals(listOf<MailLetter>(MailLetter.FriendsExist), letters.filter { it.receivedAt == null })
+        assertEquals(MailLetter.FriendsExist, letters.first())
+        assertEquals(
+            listOf("NewLock bea@large.example", "InviteNotValid", "Request tom@late.example", "InstanceKey"),
+            letters.takeLast(4).map {
+                when (it) {
+                    is MailLetter.NewLock -> "NewLock ${it.address}"
+                    is MailLetter.Request -> "Request ${it.address}"
+                    else -> it::class.simpleName
+                }
+            },
+        )
+
+        advanceTimeBy(1.hours)
+        val reloaded = room.letters().state.value
+        assertEquals(letters, reloaded.letters)
+        assertEquals(page.state.value.readIds, reloaded.readIds)
+        assertEquals(2, reloaded.readIds.size)
+    }
+
+    /** The letter comes with the request, not with the key that the instance had before it. */
+    @Test
+    fun aRequestToAnInstanceWithANewLockGivesANewLetter() {
+        val old = Instant.parse("2026-12-20T10:00:00Z")
+        val sent = old + 48.hours
+        val request = SentRequest("s", KIM, sent, sent + 720.hours, NewLock("known", "offered", old), SentRequestState.SENT)
+        val friends = Friends(ownAddress = ME, otherInstancesAllowed = true, sentRequests = listOf(request))
+        assertEquals(sent, friends.mail().single().receivedAt)
+        val later = request.copy(newLock = NewLock("known", "other", sent + 1.hours))
+        assertEquals(sent + 1.hours, friends.copy(sentRequests = listOf(later)).mail().single().receivedAt)
+        val ended = request.copy(newLock = null, state = SentRequestState.INVITE_NOT_VALID, endedAt = sent + 2.hours)
+        assertEquals(sent + 2.hours, friends.copy(sentRequests = listOf(ended)).mail().single().receivedAt)
     }
 
     @Test

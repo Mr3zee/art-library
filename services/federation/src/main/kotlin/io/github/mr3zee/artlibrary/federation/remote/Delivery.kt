@@ -19,12 +19,12 @@ import io.github.mr3zee.artlibrary.federation.peers.LEAST_LOAD_GAP
 import io.github.mr3zee.artlibrary.federation.peers.Peer
 import io.github.mr3zee.artlibrary.federation.peers.PeerError
 import io.github.mr3zee.artlibrary.federation.peers.PeerStore
+import io.github.mr3zee.artlibrary.federation.peers.withError
 import io.github.mr3zee.artlibrary.federation.shareDomains
 import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
-import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -33,7 +33,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlin.time.toJavaInstant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -349,7 +348,6 @@ internal class Delivery(
             change(stored).copy(
                 callFailures = 0, callAt = null, isReachable = true,
                 lastError = stored.lastError.takeIf { hasFalseEndpoints },
-                lastErrorDay = stored.lastErrorDay.takeIf { hasFalseEndpoints },
             )
         }?.isOffline == true
         // The other messages waited only because of the failures of the instance.
@@ -370,13 +368,12 @@ internal class Delivery(
         val isReachable = failure.isSigned
         peers.change(peer.domain) { stored ->
             val failures = if (isReachable && error == null) 0 else stored.callFailures + 1
-            stored.copy(
+            val called = stored.copy(
                 callFailures = failures,
                 callAt = now + delayAfter(stored.callFailures, failure),
                 isReachable = isReachable,
-                lastError = error ?: stored.lastError,
-                lastErrorDay = if (error == null) stored.lastErrorDay else now.toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate(),
             )
+            if (error == null) called else called.withError(error, now)
         }
         log.info("A call to another instance failed: {}, {}, signed: {}", failure.code, failure.reason, failure.isSigned)
         if (!failure.isSigned) loadAfterFailure(peer.domain)

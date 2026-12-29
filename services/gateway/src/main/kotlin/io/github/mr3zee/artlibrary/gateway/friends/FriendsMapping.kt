@@ -70,7 +70,7 @@ private fun ProtoFriendCondition.toApi(): FriendCondition = when (this) {
     ProtoFriendCondition.UNSPECIFIED, is ProtoFriendCondition.UNRECOGNIZED -> error("The federation service returned the condition $this.")
 }
 
-private fun ProtoNewLock.toApi() = NewLock(knownKeyId, offeredKeyId)
+private fun ProtoNewLock.toApi() = NewLock(knownKeyId, offeredKeyId, changedAt.toInstant())
 
 private fun ProtoSentRequest.toApi() = SentRequest(
     id = id,
@@ -79,6 +79,7 @@ private fun ProtoSentRequest.toApi() = SentRequest(
     expiresAt = expiresAt.toInstant(),
     newLock = if (presence.hasNewLock) newLock.toApi() else null,
     state = state.toApi(),
+    endedAt = if (presence.hasEndedAt) endedAt.toInstant() else null,
 )
 
 private fun ProtoSentRequestState.toApi(): SentRequestState = when (this) {

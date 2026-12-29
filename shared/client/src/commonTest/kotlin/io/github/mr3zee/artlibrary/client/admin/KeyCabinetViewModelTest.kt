@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
@@ -17,6 +18,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class KeyCabinetViewModelTest {
     private val KeyCabinetViewModel.key get() = assertNotNull(state.value.key)
@@ -130,8 +132,25 @@ class KeyCabinetViewModelTest {
 
     @Test
     fun showsARefusedKey() = keeperTest { room ->
-        room.changeSettings = { it.copy(ownKeyRejected = true) }
+        room.changeSettings = { it.copy(ownKeyRejectedSince = "2026-12-23") }
         assertTrue(room.cabinet().state.value.isRefused)
+    }
+
+    /** Two causes make one letter. Its time is the one of the later cause. */
+    @Test
+    fun theLetterAboutTheKeyHasTheTimeOfItsCause() = keeperTest { room ->
+        fun letter(change: (FederationSettings) -> FederationSettings): MailLetter.InstanceKey {
+            room.changeSettings = change
+            val letters = with(room) { LettersViewModel(session, testDispatcher, clock).start() }
+            return letters.state.value.letters.filterIsInstance<MailLetter.InstanceKey>().single()
+        }
+        val current = Instant.parse("2026-12-20T10:00:00Z")
+        val rejected = Instant.parse("2026-12-23T00:00:00Z")
+        fun FederationSettings.with(isSaved: Boolean, since: String?) =
+            copy(key = key?.copy(backupConfirmed = isSaved, currentSince = current), ownKeyRejectedSince = since)
+        assertEquals(MailLetter.InstanceKey(true, false, current), letter { it.with(isSaved = false, since = null) })
+        assertEquals(MailLetter.InstanceKey(false, true, rejected), letter { it.with(isSaved = true, since = "2026-12-23") })
+        assertEquals(MailLetter.InstanceKey(true, true, rejected), letter { it.with(isSaved = false, since = "2026-12-23") })
     }
 
     @Test

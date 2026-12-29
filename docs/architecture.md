@@ -834,6 +834,7 @@ each body. The types are in `api.federation`.
   parameter for a target.
 - After the first start with a domain, the mode is `OFF` until the administrator changes it. The self-test works in this mode.
 - `FederationSettings.ownKeyRejected` is true when each known instance rejects the signatures of this one. The own key can be a replaced one.
+  `ownKeyRejectedSince` has the first day of this state, without a time.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
 - `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 

@@ -64,6 +64,8 @@ data class NewLock(
     val knownKeyId: String,
     /** The value for the confirmation. */
     val offeredKeyId: String,
+    /** The time when the own instance got the offered key. */
+    val changedAt: Instant,
 )
 
 /**
@@ -80,6 +82,8 @@ data class SentRequest(
     /** The key of the complete instance changed. It tells nothing about the user. */
     val newLock: NewLock? = null,
     val state: SentRequestState = SentRequestState.UNKNOWN,
+    /** The time when the server found that the invite isn't valid. `null` with another state. */
+    val endedAt: Instant? = null,
 )
 
 @Serializable

@@ -369,7 +369,7 @@ class SelfTestTest {
         runBlocking {
             both.befriend()
             assertEquals(OK, both.a.selfTest().toMap()[CLOCK])
-            fun error(day: String) = both.a.execute("UPDATE peer SET last_error = 'CLOCK_SKEW', last_error_day = $day WHERE domain = 'b.example'")
+            fun error(day: String) = both.a.execute("UPDATE peer SET last_error = 'CLOCK_SKEW', last_error_since = $day, last_error_day = $day WHERE domain = 'b.example'")
             val today = "DATE '${both.clock.now().toString().take(10)}'"
             error("$today - 1")
             assertEquals(failed(SelfTestReason.CLOCK_SKEW), both.a.selfTest().toMap()[CLOCK])

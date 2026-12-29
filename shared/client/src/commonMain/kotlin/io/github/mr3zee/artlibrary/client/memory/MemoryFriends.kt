@@ -30,6 +30,7 @@ import io.github.mr3zee.artlibrary.domain.isInviteCode
 import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -57,6 +58,9 @@ internal class FriendRecord(
     /** The sender canceled the declined request. */
     var isCanceled = false
     var isNotAvailable = false
+
+    /** Only for a request with an invite that isn't valid. */
+    var endedAt: Instant? = null
 
     /** The key ID of the invite link, until the request arrives at the other instance. */
     var inviteKeyId: String? = null
@@ -116,6 +120,17 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     val friendsLetters = mutableSetOf<String>()
 
     var ownKeyNumber = 1
+        private set
+
+    /** The first key is older than each letter. */
+    var ownKeySince = state.clock.now() - 1.days
+        private set
+
+    fun changeOwnKey() {
+        ownKeyNumber++
+        ownKeySince = state.clock.now()
+    }
+
     val ownKeyId: String? get() = ownDomain?.let { keyIdOf(it, ownKeyNumber) }
 
     fun account(accountId: String): MemoryAccount = state.accounts.values.first { it.account.id == accountId }
@@ -167,6 +182,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val missedAt = record.linkMissedAt ?: now.also { record.linkMissedAt = it }
         if (now < missedAt + 1.hours) return
         records.remove(record)
+        record.endedAt = now
         invalidInvites += record
     }
 
@@ -595,8 +611,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     private fun FriendRecord.newLock(): NewLock? {
         val known = keyId ?: return null
-        val offered = instances.keyId(checkNotNull(address.domain))
-        return if (known == offered) null else NewLock(known, offered)
+        val domain = checkNotNull(address.domain)
+        val offered = instances.keyId(domain)
+        return if (known == offered) null else NewLock(known, offered, instances.keyChangedAt(domain))
     }
 
     /** The first condition that applies, in the order of `FriendCondition` in `friends.proto`. */
@@ -621,6 +638,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             expiresAt = checkNotNull(expiresAt),
             newLock = if (isInvalid) null else newLock(),
             state = if (isInvalid) SentRequestState.INVITE_NOT_VALID else SentRequestState.SENT,
+            endedAt = if (isInvalid) endedAt else null,
         )
     }
 

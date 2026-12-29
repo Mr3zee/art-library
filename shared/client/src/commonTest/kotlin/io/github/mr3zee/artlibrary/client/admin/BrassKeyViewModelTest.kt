@@ -17,7 +17,7 @@ class BrassKeyViewModelTest {
 
         fun FederationSettings.withCopy() = copy(key = key?.copy(backupConfirmed = true))
         assertState(BrassKeyState(isKeyRefused = true, isCopyMissing = true, ProxyState.NOT_TRUSTED, KeeperTag.KEY_REFUSED)) {
-            it.copy(ownKeyRejected = true, proxy = ProxyState.NOT_TRUSTED)
+            it.copy(ownKeyRejectedSince = "2026-12-23", proxy = ProxyState.NOT_TRUSTED)
         }
         assertState(BrassKeyState(isCopyMissing = true, proxy = ProxyState.CLIENT_NOT_NAMED, tag = KeeperTag.NO_KEY_COPY)) {
             it.copy(proxy = ProxyState.CLIENT_NOT_NAMED)

@@ -101,8 +101,11 @@ internal fun List<Friendship>.toRecords(): Records {
     return if (main == null) Records(waiting?.copy(isWaiting = false)) else Records(main, waiting)
 }
 
-/** @property known the key ID of the friendship, or the one that this instance trusted before */
-internal class NewLock(val known: String, val offered: String)
+/**
+ * @property known the key ID of the friendship, or the one that this instance trusted before
+ * @property changedAt the time when this instance got the offered key
+ */
+internal class NewLock(val known: String, val offered: String, val changedAt: Instant)
 
 internal enum class LetterKind { FRIEND_REQUEST, ASKS_AGAIN, INVITE_USED }
 

@@ -11,3 +11,15 @@ export function orderLetters(order: readonly string[], letters: readonly { id: s
   const isRead = (id: string) => now.get(id)?.isRead === true
   return [...all.filter((id) => !isRead(id)), ...all.filter(isRead)]
 }
+
+/** @property isSettled each letter keeps its place: all letters that waited at the start are there, or the reader moved one. */
+export interface RackOrder { ids: readonly string[]; isSettled: boolean }
+
+/**
+ * Until all waiting letters are there, the order comes from their times alone. Otherwise, the first order depends on which answer of the server is the
+ * fastest, and a letter has another place after each reload. After that, a letter keeps its place, and a new one goes behind.
+ */
+export function nextOrder(order: RackOrder, letters: readonly { id: string; isRead: boolean }[], isComplete: boolean): RackOrder {
+  // Without a letter, for example after the end of the session, the next letters are the first ones again.
+  return { ids: orderLetters(order.isSettled ? order.ids : [], letters), isSettled: isComplete || (order.isSettled && letters.length > 0) }
+}

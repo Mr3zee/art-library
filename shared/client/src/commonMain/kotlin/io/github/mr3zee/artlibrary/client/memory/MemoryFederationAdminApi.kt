@@ -80,7 +80,7 @@ internal class MemoryFederationAdminApi(
         domain()
         if (friends.mode == FederationMode.OFF) refuse(ApiErrorReason.MODE_OFF, "In the mode \"off\", the key can't change.")
         if (keyId != friends.ownKeyId) refuse(ApiErrorReason.KEY_CHANGED, "This isn't the current key. Load the settings again.")
-        friends.ownKeyNumber++
+        friends.changeOwnKey()
         settings()
     }
 
@@ -146,7 +146,7 @@ internal class MemoryFederationAdminApi(
     private fun settings(): FederationSettings {
         val key = friends.ownKeyId?.let { id ->
             val document = """{"version":1,"domain":"${friends.ownDomain}","keys":[{"public_key":"demo"}]}"""
-            InstanceKey(id, backupConfirmed = id == savedKeyId, document = document)
+            InstanceKey(id, backupConfirmed = id == savedKeyId, document = document, currentSince = friends.ownKeySince)
         }
         val active = friends.records.filter { it.state == FriendshipState.ACTIVE }
         val known = active.mapNotNull { it.address.domain }.distinct().sorted().map { domain ->

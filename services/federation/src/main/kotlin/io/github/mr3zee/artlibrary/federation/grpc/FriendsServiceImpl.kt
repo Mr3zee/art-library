@@ -154,11 +154,13 @@ internal class FriendsServiceImpl(private val friends: Friends, private val ownD
         expiresAt = (request.record.startedAt + FriendLimits.REQUEST_LIFETIME).toProto()
         state = if (request.record.hasInvalidInvite) SentRequestState.INVITE_NOT_VALID else SentRequestState.SENT
         request.newLock?.let { newLock = it.toProto() }
+        if (request.record.hasInvalidInvite) endedAt = checkNotNull(request.record.endedAt).toProto()
     }
 
     private fun NewLock.toProto() = ProtoNewLock {
         knownKeyId = known
         offeredKeyId = offered
+        changedAt = this@toProto.changedAt.toProto()
     }
 
     private fun Letter.toProto() = ProtoLetter {

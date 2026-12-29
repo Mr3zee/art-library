@@ -278,7 +278,7 @@ internal class InstanceContact private constructor(
     val selfTest = SelfTest(
         keys, network.createProbes(domain, endpoint, signer, ownCalls), clock,
         mode = { instance.state().mode },
-        skewDays = { peers.knownInstances().mapNotNull { it.lastError }.filter { it.first == PeerError.CLOCK_SKEW }.map { it.second } },
+        skewDays = { peers.knownInstances().mapNotNull { it.lastError }.filter { it.kind == PeerError.CLOCK_SKEW }.map { it.day } },
         isWebAppPublic = config.isWebAppPublic,
     )
 

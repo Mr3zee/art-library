@@ -79,6 +79,7 @@ private fun time(second: Long) = Timestamp { seconds = second }
 private val lock = NewLock {
     knownKeyId = KEY
     offeredKeyId = CODE
+    changedAt = time(2)
 }
 
 private val conditions = listOf(
@@ -107,6 +108,7 @@ private val everything = Friends {
             expiresAt = time(60)
             state = if (value == null) SentRequestState.INVITE_NOT_VALID else SentRequestState.SENT
             value?.let { newLock = it }
+            if (value == null) endedAt = time(3)
         }
     }
     letters = letterKinds.map { type ->
@@ -136,7 +138,7 @@ private val everything = Friends {
     }
 }
 
-private val apiLock = """{"knownKeyId":"$KEY","offeredKeyId":"$CODE"}"""
+private val apiLock = """{"knownKeyId":"$KEY","offeredKeyId":"$CODE","changedAt":"1970-01-01T00:00:02Z"}"""
 
 private val everythingAsJson = """{"ownAddress":"ann","otherInstancesAllowed":true,"friends":[""" +
     conditions.joinToString(",") {
@@ -144,7 +146,8 @@ private val everythingAsJson = """{"ownAddress":"ann","otherInstancesAllowed":tr
         """{"id":"f-$it","address":"kim@b.example","displayName":"Kim","condition":"$it","newLock":$lock}"""
     } + """],"sentRequests":[""" +
     listOf("null" to "INVITE_NOT_VALID", apiLock to "SENT").joinToString(",") { (lock, state) ->
-        """{"id":"s","address":"kim","sentAt":"1970-01-01T00:00:00Z","expiresAt":"1970-01-01T00:01:00Z","newLock":$lock,"state":"$state"}"""
+        val endedAt = if (lock == "null") "\"1970-01-01T00:00:03Z\"" else "null"
+        """{"id":"s","address":"kim","sentAt":"1970-01-01T00:00:00Z","expiresAt":"1970-01-01T00:01:00Z","newLock":$lock,"state":"$state","endedAt":$endedAt}"""
     } + """],"letters":[""" +
     letterKinds.joinToString(",") {
         val lock = if (it == LetterKind.ASKS_AGAIN) apiLock else "null"
