@@ -4,7 +4,7 @@ import { addGrain, createPaper } from '../../objects/paperSheet.ts'
 import { addFrame, addScrew, at, facing } from '../../objects/parts.ts'
 import { tube } from '../../objects/shapes.ts'
 import { crownNormal, SolidBuilder } from '../../objects/SolidBuilder.ts'
-import { BOX, CRANK, FACE, LAMPS, LEVER, placeOfLamp, SLOT, WHEEL, WINDOW } from './boxPlan.ts'
+import { BOX, CRANK, FACE, LAMPS, LEVER, PAPERS, placeOfLamp, SLOT, SLOTS, WHEEL, WINDOW } from './boxPlan.ts'
 
 type Rect = readonly [left: number, low: number, right: number, high: number]
 
@@ -21,9 +21,12 @@ const windowOf = (index: number): Rect => {
   return [x - WINDOW.width / 2, y - WINDOW.top - WINDOW.height, x + WINDOW.width / 2, y - WINDOW.top]
 }
 const slotOfLever: Rect = [LEVER.x - LEVER.slot.width / 2, LEVER.slot.low, LEVER.x + LEVER.slot.width / 2, LEVER.slot.high]
-const slotOfStrip: Rect = [SLOT.x - SLOT.width / 2, SLOT.y - SLOT.height / 2, SLOT.x + SLOT.width / 2, SLOT.y + SLOT.height / 2]
+const paperSlots = PAPERS.map((name): Rect => {
+  const { x, width } = SLOTS[name]
+  return [x - width / 2, SLOT.y - SLOT.height / 2, x + width / 2, SLOT.y + SLOT.height / 2]
+})
 /** The openings of the brass face. */
-export const HOLES: readonly Rect[] = [slotOfLever, ...Array.from({ length: LAMP_COUNT }, (_, index) => windowOf(index)), slotOfStrip]
+export const HOLES: readonly Rect[] = [slotOfLever, ...Array.from({ length: LAMP_COUNT }, (_, index) => windowOf(index)), ...paperSlots]
 
 /** The base with a panel, the body with the bars around the face, and the boards inside of it. */
 export function buildBoxWood(): BufferGeometry {
@@ -40,7 +43,10 @@ export function buildBoxWood(): BufferGeometry {
   wood.block({ x: -HALF - 3, y: height - 7, z: -depth - 1, width: BOX.width + 6, height: 7, depth: depth + 8, bevel: 2.2, grain: 'x', seed: 1011 })
   wood.block({ x: BAR - HALF - 1, y: low, z: -depth, width: BOX.width - 2 * BAR + 2, height: height - low - 6, depth: 5, bevel: 0.6, grain: 'x', seed: 1012, tint: INSIDE })
   // Behind the windows of the flaps. The lever needs the space at the left of it.
-  wood.block({ x: LAMPS.first - 16, y: FACE.low - 1, z: -17, width: LAMPS.step * (LAMPS.columns - 1) + 32, height: FACE.high - FACE.low + 2, depth: 3, bevel: 0.4, grain: 'x', seed: 1013, tint: INSIDE })
+  const [ends, top] = [paperSlots.flatMap(([from, , to]) => [from, to]), SLOT.y + SLOT.height / 2 + 2]
+  wood.block({ x: LAMPS.first - 16, y: top, z: -17, width: LAMPS.step * (LAMPS.columns - 1) + 32, height: FACE.high - top + 1, depth: 3, bevel: 0.4, grain: 'x', seed: 1013, tint: INSIDE })
+  // One board behind all paper slots, so no slot shows a joint.
+  wood.block({ x: Math.min(...ends) - 4, y: FACE.low - 1, z: -17, width: Math.max(...ends) - Math.min(...ends) + 8, height: top - FACE.low + 1, depth: 3, bevel: 0.4, grain: 'x', seed: 1014, tint: INSIDE })
   return wood.build()
 }
 
@@ -59,7 +65,7 @@ export function buildBoxBrass(): BufferGeometry {
     frame(windowOf(index), 1)
   }
   frame(slotOfLever, 1.8)
-  frame(slotOfStrip, 1.4)
+  for (const slot of paperSlots) frame(slot, 1.4)
   brass.add(nearTurned(DISC, 1.5), facing(CRANK.x, CRANK.y, 0))
   brass.add(nearTurned(BEARING, 2), facing(WHEEL.x, WHEEL.y, 0))
   for (const [index, [x, y]] of ([[FACE.left + 4.5, FACE.low + 4.5], [FACE.right - 4.5, FACE.low + 4.5], [FACE.left + 4.5, FACE.high - 4.5], [FACE.right - 4.5, FACE.high - 4.5]] as const).entries()) addScrew(brass, x, y, 0, 2.5, 0.5 + index * 1.1)

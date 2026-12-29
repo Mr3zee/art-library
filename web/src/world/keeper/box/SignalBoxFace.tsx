@@ -2,17 +2,20 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type Pointer
 import type { Engine } from '../../Engine.ts'
 import type { KeeperSide } from '../KeeperSide.ts'
 import { onlyOnce } from '../papers/onlyOnce.ts'
-import { CRANK, FACE, knobAt, LAMPS, LETTER, LEVER_MODES, modeBeside, onFace, SLOT, unitFromNear, WHEEL, type LeverMode } from './boxPlan.ts'
+import { CRANK, FACE, knobAt, LAMPS, LETTER, LEVER_MODES, modeBeside, onFace, PAPERS, SLOT, SLOTS, unitFromNear, WHEEL, type BoxPaperName, type LeverMode } from './boxPlan.ts'
+import { BoxKnown } from './BoxKnown.tsx'
+import { BoxRules } from './BoxRules.tsx'
 import { BoxSlip } from './BoxSlip.tsx'
 import { BoxStrip } from './BoxStrip.tsx'
 import { askingText, boxLabel, lampsLabel, lampSpoken, leverLabel, leverSpoken, modeName, readStripWord, testStatus, testWord } from './boxWords.ts'
+import { knownLabel, rulesLabel, stepsStatus, stepsTitle } from './listWords.ts'
 import type { SignalBoxControls } from './useSignalBox.ts'
 import './box.css'
 
 /** The parts of the face that the reader uses, in millimeters. */
 const LEVER_AREA = { left: FACE.left, right: LAMPS.first - LAMPS.step / 2 - 1, low: knobAt(0) - 11, high: knobAt(2) + 11 }
 const CRANK_AREA = { left: CRANK.x - CRANK.disc - 3, right: FACE.right, low: CRANK.word - LETTER, high: WHEEL.y + WHEEL.radius + 2 }
-const STRIP_AREA = { left: SLOT.x - SLOT.width / 2, right: SLOT.x + SLOT.width / 2, low: SLOT.y - 24, high: SLOT.y + 3 }
+const areaOf = (name: BoxPaperName) => ({ left: SLOTS[name].x - SLOTS[name].width / 2, right: SLOTS[name].x + SLOTS[name].width / 2, low: SLOT.y - 24, high: SLOT.y + 3 })
 
 /** What the reader does with the signal box from near. The 3D scene draws the box, and these areas lie over its parts. Without the scene, they are a plain page. */
 export function SignalBoxFace({ engine, side, box, isStill, screen, announce }: { engine: Engine | null; side: KeeperSide | null; box: SignalBoxControls; isStill: boolean; screen: { width: number; height: number }; announce: (text: string) => void }) {
@@ -27,21 +30,23 @@ export function SignalBoxFace({ engine, side, box, isStill, screen, announce }: 
     latest.current = isNear ? spoken : null
   }, [spoken, isNear, announce])
   const lever = useRef<HTMLDivElement>(null)
-  const strip = useRef<HTMLButtonElement>(null)
-  const { isStripOpen, hasSlip } = box
-  const wasOpen = useRef({ isStripOpen, hasSlip })
+  const tongues = useRef<Partial<Record<BoxPaperName, HTMLButtonElement | null>>>({})
+  const { paper, hasSlip } = box
+  const wasOpen = useRef({ paper, hasSlip })
   useEffect(() => {
     // The paper that goes had the focus, so the part of the box that brought it gets it back.
-    if (wasOpen.current.isStripOpen && !isStripOpen) strip.current?.focus({ preventScroll: true })
+    if (wasOpen.current.paper !== null && paper === null) (tongues.current[wasOpen.current.paper] ?? lever.current)?.focus({ preventScroll: true })
     else if (wasOpen.current.hasSlip && !hasSlip && !document.activeElement?.closest('.signal-box')) lever.current?.focus({ preventScroll: true })
-    wasOpen.current = { isStripOpen, hasSlip }
-  }, [isStripOpen, hasSlip])
+    wasOpen.current = { paper, hasSlip }
+  }, [paper, hasSlip])
   const isUsable = isNear && !isCovered
   useEffect(() => {
     if (isUsable) lever.current?.focus({ preventScroll: true })
   }, [isUsable])
   if (!isNear) return null
   const place = (area: Parameters<typeof onFace>[0]): CSSProperties | undefined => (engine ? onFace(area, screen) : undefined)
+  const hasPaper = (name: BoxPaperName) => (name === 'STRIP' ? box.hasStrip : view.domain != null)
+  const nameOf = (name: BoxPaperName) => (name === 'RULES' ? rulesLabel() : name === 'KNOWN' ? knownLabel() : test.hasReport || !box.steps ? readStripWord() : `${stepsTitle()}: ${stepsStatus(box.steps)}`)
   const now = mode === null ? 0 : LEVER_MODES.indexOf(mode)
   const onKey = (event: KeyboardEvent) => {
     onlyOnce(event)
@@ -71,15 +76,17 @@ export function SignalBoxFace({ engine, side, box, isStill, screen, announce }: 
       <ul className={engine ? 'visually-hidden' : 'signal-box-lamps'} aria-label={lampsLabel()}>
         {test.lamps.map((lamp) => <li key={lamp.check} data-light={lamp.light}>{lampSpoken(lamp)}</li>)}
       </ul>
-      {test.hasReport && (
-        <button type="button" className="signal-box-strip" ref={strip} style={place(STRIP_AREA)} onKeyDown={onlyOnce} onClick={() => { box.setStripOpen(true) }}>
-          <span className={engine ? 'visually-hidden' : undefined}>{readStripWord()}</span>
+      {PAPERS.map((name) => hasPaper(name) && (
+        <button key={name} type="button" className="signal-box-paper" data-paper={name} ref={(element) => { tongues.current[name] = element }} style={place(areaOf(name))} onKeyDown={onlyOnce} onClick={() => { box.take(name) }}>
+          <span className={engine ? 'visually-hidden' : undefined}>{nameOf(name)}</span>
         </button>
-      )}
+      ))}
       </>}
       <p role="status" className={engine ? 'visually-hidden' : undefined}>{status}</p>
     </div>
       <BoxSlip engine={engine} side={side} box={box} screen={screen} />
+      <BoxRules engine={engine} side={side} box={box} screen={screen} announce={announce} />
+      <BoxKnown engine={engine} side={side} box={box} screen={screen} />
       <BoxStrip engine={engine} side={side} box={box} screen={screen} announce={announce} />
     </>
   )

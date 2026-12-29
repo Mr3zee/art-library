@@ -1,9 +1,10 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { addGrain } from '../../objects/paperSheet.ts'
-import { SLOT } from './boxPlan.ts'
+import { SLOT, type Slot } from './boxPlan.ts'
 
-/** The end of the printed strip that hangs out of the slot. */
-export const TONGUE = { width: SLOT.width - 6, long: 27 } as const
+/** The end of a paper that hangs out of its slot. */
+export const TONGUE = { long: 27, narrower: 6 } as const
+export const widthOfTongue = ({ width }: Slot): number => width - TONGUE.narrower
 const ROWS = 14
 /** The paper goes over the lip of the slot in this circle, and then it hangs down in front of the molding. */
 const BEND = 5.5
@@ -23,12 +24,12 @@ function onPath(on: number): { y: number; z: number; ny: number; nz: number } {
   return { y: SLOT.y - BEND - (on - flat - QUARTER), z: FRONT, ny: 0, nz: 1 }
 }
 
-/** The strip as a net. Its words are on the part that hangs. @param rect its picture */
-export function buildTongue(rect: readonly [number, number, number, number]): BufferGeometry {
+/** The end of a paper as a net. Its words are on the part that hangs. @param rect its picture */
+export function buildTongue(slot: Slot, rect: readonly [number, number, number, number]): BufferGeometry {
   const [positions, uvs, indices]: [number[], number[], number[]] = [[], [], []]
   for (let row = 0; row <= ROWS; row++) {
     for (const side of [0, 1]) {
-      positions.push(SLOT.x + (side - 0.5) * TONGUE.width, -(row / ROWS) * TONGUE.long, 0)
+      positions.push(slot.x + (side - 0.5) * widthOfTongue(slot), -(row / ROWS) * TONGUE.long, 0)
       uvs.push(side, 1 - row / ROWS)
     }
     if (row === ROWS) continue
@@ -42,5 +43,5 @@ export function buildTongue(rect: readonly [number, number, number, number]): Bu
   return addGrain(geometry.setIndex(indices))
 }
 
-/** @param out how much of the strip is out of the slot, from 0 to 1. @param down the way from its upper end to a point */
+/** @param out how much of the paper is out of the slot, from 0 to 1. @param down the way from its upper end to a point */
 export const placeOnTongue = (out: number, down: number) => onPath((out - 1) * TONGUE.long - Math.max(0, 1 - out) * BEHIND + down)

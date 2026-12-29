@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { gateway } from '../../../gateway.ts'
 import { useLatest } from '../../../useLatest.ts'
 import { useViewModel } from '../../../useViewModel.ts'
-import { LEVER_MODES, type LeverMode } from './boxPlan.ts'
+import { LEVER_MODES, type BoxPaperName, type LeverMode } from './boxPlan.ts'
+import type { ListName } from './listWords.ts'
+import { openSteps, type Steps } from './openSteps.ts'
 
 /** After so many seconds of a test, the box says that it can take longer. */
 const SLOW_SECONDS = 10
@@ -24,34 +26,42 @@ export interface SignalBoxControls {
   isNear: boolean
   /** The test takes long, so a strip in the slot says how long it can take. */
   isSlow: boolean
-  /** The printed strip is in the hand. */
-  isStripOpen: boolean
+  /** The steps for a new domain, or `null` when none is left. */
+  steps: Steps | null
+  /** The strip in the middle slot has words that the reader can take: the results of a test, or the steps. */
+  hasStrip: boolean
+  /** The paper in the hand. */
+  paper: BoxPaperName | null
   /** The last answer of the server is missing, so a cloth is over the box. */
   isCovered: boolean
   /** A slip with words is beside the lever. */
   hasSlip: boolean
   open: () => void
-  /** One step back: the strip, then the lever, and then the reader. @returns `false` when the reader isn't near the box */
+  /** One step back: the paper, then the lever, and then the reader. @returns `false` when the reader isn't near the box */
   close: () => boolean
   /** The first motion of the lever, or a press on a box that can't do it, which shows the reason. */
   offer: (mode: LeverMode) => void
   confirm: () => void
   test: () => void
   again: () => void
-  setStripOpen: (isOpen: boolean) => void
+  take: (paper: BoxPaperName) => void
+  putBack: () => void
+  addRule: (list: ListName, pattern: string) => void
+  removeRule: (id: string) => void
+  putListProblemAway: () => void
 }
 
 /** The signal box "Other libraries". The rules of the lever and of the test are in `SignalBoxViewModel` of `shared/client`. */
 export function useSignalBox({ isAtKeeper, giveBack }: { isAtKeeper: boolean; giveBack: (item: string) => void }): SignalBoxControls {
   const [view, model] = useViewModel(createBox)
   const [isNear, setIsNear] = useState(false)
-  const [isStripOpen, setIsStripOpen] = useState(false)
+  const [paper, setPaper] = useState<BoxPaperName | null>(null)
   /** The reader pressed the lever or the crank of a box without an address. */
   const [asked, setAsked] = useState(false)
   // The reader left the keeper's side, or isn't an administrator any more.
   if (!isAtKeeper && isNear) {
     setIsNear(false)
-    setIsStripOpen(false)
+    setPaper(null)
     setAsked(false)
   }
   const { lever, test } = view
@@ -68,11 +78,16 @@ export function useSignalBox({ isAtKeeper, giveBack }: { isAtKeeper: boolean; gi
   }, [test.isRunning])
   const offered = modeOf(lever.offered ?? lever.running)
   const isMoving = lever.running != null
-  if (isStripOpen && !test.hasReport) setIsStripOpen(false)
+  const steps = openSteps(view.domainSteps)
+  const hasStrip = test.hasReport || (steps !== null && !test.isRunning)
   const isLocked = view.isLoaded && view.domain == null
   const isCovered = view.problem != null
-  if (isCovered && isStripOpen) setIsStripOpen(false)
+  if (paper !== null && (isCovered || isLocked || (paper === 'STRIP' && !hasStrip))) setPaper(null)
   const hasSlip = isNear && (isCovered || offered !== null || lever.problem != null || (test.problem != null && !isProblemRead) || (isLocked && asked))
+  const putBack = () => {
+    setPaper(null)
+    model.putListProblemAway()
+  }
   const latest = useLatest({ leave: () => { model.leaveMode() } })
   useEffect(() => {
     if (!isNear) latest.leave()
@@ -84,7 +99,9 @@ export function useSignalBox({ isAtKeeper, giveBack }: { isAtKeeper: boolean; gi
     isMoving,
     isNear,
     isSlow,
-    isStripOpen,
+    steps,
+    hasStrip,
+    paper,
     isCovered,
     hasSlip,
     open: () => {
@@ -94,7 +111,7 @@ export function useSignalBox({ isAtKeeper, giveBack }: { isAtKeeper: boolean; gi
     },
     close: () => {
       if (!isNear) return false
-      if (isStripOpen) setIsStripOpen(false)
+      if (paper !== null) putBack()
       // While the server decides, nothing goes back.
       else if (isMoving) return true
       // Without an answer, the slip is all that the box has, so it goes with the reader.
@@ -119,6 +136,10 @@ export function useSignalBox({ isAtKeeper, giveBack }: { isAtKeeper: boolean; gi
       else model.runTest()
     },
     again: () => { model.refresh() },
-    setStripOpen: setIsStripOpen,
+    take: setPaper,
+    putBack,
+    addRule: (list, pattern) => { model.addRule(list, pattern) },
+    removeRule: (id) => { model.removeRule(id) },
+    putListProblemAway: () => { model.putListProblemAway() },
   }
 }

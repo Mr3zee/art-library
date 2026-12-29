@@ -2,6 +2,7 @@ import { t } from '../../../texts/keeperTexts.ts'
 import { CRANK, knobAt, LAMPS, LETTER, LEVER, LEVER_MODES, placeOfLamp, WORD_BELOW } from './boxPlan.ts'
 import type { FaceLine, FaceWord } from './facePicture.ts'
 import { checkName, CHECKS, modeName } from './boxWords.ts'
+import { knownTongue, rulesLabel } from './listWords.ts'
 
 /** The words on the brass face. */
 export function faceWords(): FaceWord[] {
@@ -17,4 +18,6 @@ export function faceWords(): FaceWord[] {
 export const faceLines = (): FaceLine[] => LEVER_MODES.map((_, index) => [LEVER.x + LEVER.slot.width / 2 + 3, LEVER.y + (index - 1) * 21, LEVER.words - 1.6, knobAt(index)])
 
 export const tagWords = (): string => t('keeper.box.tag')
+/** The words on the two papers that always hang out of the box. */
+export const listTongues = () => ({ RULES: rulesLabel(), KNOWN: knownTongue() })
 export const noticeWords = (): string => t('keeper.box.notice')

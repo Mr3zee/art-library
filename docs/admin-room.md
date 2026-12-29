@@ -290,8 +290,8 @@ strip. It says "Open invite", its last day, and who made it. It never has the co
 
 ### The signal box "Other libraries"
 
-A wooden box with a front of brass, as in a railway station. From the left: the lever, ten lamps in two rows, and the crank. At its lower edge is a slot for a
-paper strip.
+A wooden box with a front of brass, as in a railway station. From the left: the lever, ten lamps in two rows, and the crank. At its lower edge are three slots for
+papers.
 
 - The closed ledger lies in front of the box and hides everything below 87 mm. So the box stands on a base of oak, and its brass face is above the ledger. The box
   is 256 mm wide, 214 mm high, and 84 mm deep (`boxPlan.ts`).
@@ -355,29 +355,37 @@ A flap is a small paper in a window below its lamp. It falls down with the resul
 - The API has 28 reasons and `UNKNOWN`. The table in [Run an instance](run-an-instance.md#6-test-the-connection) has texts for the most common ones. The builder writes the others from the comments of `SelfTestReason`.
 - A lamp is a glass that shines (an emissive color). It isn't a light source, because another number of lights compiles all materials again.
 
-**The lists.** Two paper rolls hang at the left side of the box:
+**The lists.** The face has three slots at its lower edge. The ends of two papers always hang out of the outer ones. The middle slot is for the printed strip.
 
-| Roll | Content | Actions |
+| Paper | Content | Actions |
 |---|---|---|
-| "Known libraries" | One line for each known instance: the domain, "answers" or "doesn't answer", the last error with its day, "new lock" | "Block" writes the domain on the other roll |
-| "Block and allow" | Two columns: blocked, and allowed | A free line with a pen: `b.example`, or `*.b.example`. A stroke through a line removes it. Calls: `addRule`, `removeRule`. |
+| "Block and allow", at the left | Two columns: "Blocked" and "Allowed" | A free line with a pen: `b.example`, or `*.b.example`. A press on a line strikes it out, and the paper closes its place. Calls: `addRule`, `removeRule`. |
+| "Known libraries", at the right. Its end says "Known". | One line for each known instance: the domain, "Answers" or "Doesn't answer", the last error with its day, a new lock | "Block" writes the domain into the list "Blocked" |
 
+- A press on the end of a paper brings it in front of the reader, and its slot is empty for this time. "Put back" and Escape bring it back.
+- A long list scrolls on its paper.
+- A line that the server refuses keeps its text, and the reason stands below it: no domain, the own domain, or two full lists.
 - "Known libraries" has this sentence in small print: "On a small instance, this list is a hint for friendships." The list has no time and no number (P-049, P-052).
-- A new block says before the push: "Friendships with this library pause, and none ends." It is reversible, so it takes one motion.
-- The column "allowed" has the note "Only with the lever at Listed".
+- The list "Blocked" says what an entry does: "Friendships with a blocked library pause, and none ends." It is reversible, so it takes one motion.
+- The list "Allowed" has the note "This list counts only with the lever at Listed."
+- Without a domain, no list hangs out of the box. When the cloth comes down, all papers go into the box, and they come out when it is gone.
+- The papers are in the draw call of the flaps.
 
 **No domain.** A pin locks the guard of the lever, and a small tag on its ring says "No address yet". A press on the lever or on the crank brings the slip with all words:
 "This library has no address of its own, so no other library can reach it. To change that, set FEDERATION_DOMAIN on the server. The guide is Run an instance." The crank
 doesn't turn. This is the state of each instance today that stays at home (P-120), so it must look calm and not broken.
 
-**The order for a new domain.** A card hangs on the box until all four lines have their tick:
+**The order for a new domain.** Before the first test, a strip with the words "1 of 4 steps" hangs out of the middle slot. After a test, the steps are at the end of
+its strip:
 
 1. "Keep a copy of the key" (`backupConfirmed`)
 2. "Test the connection" (a report exists on this page, and no lamp is red)
 3. "Move the lever" (the mode isn't `OFF`)
 4. "Test again" (a report exists after the change, and no lamp is red)
 
-The next open line has a small arrow. The lever also works without the first ticks, because the server allows it.
+A step that is done has a tick, and the next open one has a small arrow. The lever also works without the first ticks, because the server allows it.
+
+The page forgets the tests when it closes. So an instance with a copy of its key and an open lever has no steps until a test on this page.
 
 ### The key cabinet
 

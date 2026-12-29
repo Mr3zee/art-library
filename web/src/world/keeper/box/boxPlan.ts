@@ -44,8 +44,13 @@ export function placeOfLamp(index: number): { x: number; y: number } {
 /** The crank, and the small wheel that turns while the server works. */
 export const CRANK = { x: 97, y: 134, disc: 17, arm: 12.5, word: 108 } as const
 export const WHEEL = { x: 97, y: 181, radius: 12.5 } as const
-/** The slot of the printed strip. */
-export const SLOT = { x: 4, y: 102.5, width: 62, height: 2.6 } as const
+/** The papers that hang out of the box, from the left to the right: "Block and allow", the printed strip, and "Known libraries". */
+export const PAPERS = ['RULES', 'STRIP', 'KNOWN'] as const
+export type BoxPaperName = (typeof PAPERS)[number]
+export type Slot = Readonly<Record<'x' | 'width', number>>
+/** Each paper has a slot in the lower band of the face. */
+export const SLOTS: Readonly<Record<BoxPaperName, Slot>> = { RULES: { x: -66.5, width: 62 }, STRIP: { x: 2, width: 62 }, KNOWN: { x: 57.5, width: 38 } }
+export const SLOT = { y: 102.5, height: 2.6 } as const
 
 const MARGIN_PX = 28
 /** The words on the face are engraved in this size. In the lowest window, it has 12 px from near. */

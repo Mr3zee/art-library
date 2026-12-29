@@ -126,7 +126,7 @@ curl --cookie "$cookies" --request PUT --json "{\"keyId\": \"$key\"}" $api/admin
 curl --cookie "$cookies" --request PUT --json '{"mode": "OPEN"}' $api/admin/federation/mode
 ```
 
-For your list of allowed instances, select `ALLOWLIST` in place of `OPEN`, and add the domains of your friends:
+For your list of allowed instances, select `ALLOWLIST` in place of `OPEN`, and add the domains of your friends. The paper "Block and allow" of the signal box does this too:
 
 ```sh
 curl --cookie "$cookies" --json '{"list": "ALLOW", "domain": "library.example.org"}' $api/admin/federation/rules

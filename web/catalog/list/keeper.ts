@@ -44,8 +44,15 @@ const nearBox = inTurn(atKeeper, pressed('keeper-signal-box'), (page) => page.wa
 const moveLever: Drive = (page) => page.click('.signal-box-lever')
 const turnCrank: Drive = (page) => page.click('.signal-box-crank')
 /** After the test, the box prints the strip. */
-const tested = inTurn(nearBox, turnCrank, (page) => page.waitForSelector('.signal-box-strip'))
-const readStrip: Drive = (page) => page.click('.signal-box-strip')
+const tested = inTurn(nearBox, turnCrank, (page) => page.waitForSelector('.signal-box-paper:has-text("Read the strip")'))
+/** Presses the end of a paper that hangs out of the box. */
+const takePaper = (name: 'RULES' | 'STRIP' | 'KNOWN'): Drive => (page) => page.click(`.signal-box-paper[data-paper="${name}"]`)
+const readStrip = takePaper('STRIP')
+const writeRule = (pattern: string): Drive => async (page) => {
+  await page.fill('.box-lists section:first-child input', pattern)
+  await page.click('.box-lists section:first-child button:text-is("Write")')
+}
+const ruleThere: Drive = (page) => page.waitForSelector('.box-rule button')
 const onBoxSlip = (word: string): Drive => (page) => page.click(`.box-slip button:text-is("${word}")`)
 
 const openLedger: Drive = inTurn(atKeeper, pressed('keeper-ledger'), (page) => page.waitForSelector('.ledger[data-open="true"]'))
@@ -186,17 +193,23 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
-    ...DESK, id: 'desk-signal-box-papers', isWide: true, name: 'Slip and printed strip of the signal box', files: ['world/keeper/box/BoxSlip.tsx', 'world/keeper/box/BoxStrip.tsx', 'world/keeper/box/boxPapersPlace.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.box', 'paper:.box-slip', 'paper:.box-strip'], fit: ['paper:.box-slip', 'paper:.box-strip'], papers: ['.box-slip', '.box-strip'],
+    ...DESK, id: 'desk-signal-box-papers', isWide: true, name: 'Slip, printed strip, and lists of the signal box', files: ['world/keeper/box/BoxSlip.tsx', 'world/keeper/box/BoxPaper.tsx', 'world/keeper/box/BoxStrip.tsx', 'world/keeper/box/BoxRules.tsx', 'world/keeper/box/BoxKnown.tsx', 'world/keeper/box/boxPapersPlace.ts'], url: '/?domain=1', parts: ['objects.desk.furniture', 'extras.keeper.ledger', 'extras.keeper.box', 'paper:.box-slip', 'paper:.box-strip'], fit: ['paper:.box-slip', 'paper:.box-strip'], papers: ['.box-slip', '.box-strip'],
     context: 'The signal box behind them.',
     states: [
       { name: 'Slip before "Listed"', go: inTurn(nearBox, moveLever) },
       { name: 'Slip without an address', url: '/', go: inTurn(nearBox, turnCrank) },
       { name: 'Strip in the hand', go: inTurn(tested, readStrip) },
+      { name: 'Strip with the four steps for a new address', go: inTurn(nearBox, readStrip) },
+      { name: 'Block and allow, with one blocked library', go: inTurn(nearBox, takePaper('RULES'), writeRule('*.b.example'), ruleThere) },
+      { name: 'Block and allow, after a word that is no domain', go: inTurn(nearBox, takePaper('RULES'), writeRule('no domain')) },
+      { name: 'Known libraries', url: '/?friends=6', go: inTurn(nearBox, takePaper('KNOWN')) },
       { name: 'Strip with ten faults', url: '/?domain=1&selfTest=FAILED', go: inTurn(tested, readStrip) },
     ],
     motions: [
       { name: 'The strip comes to the reader', how: 'Press the end of the strip.', before: tested, play: readStrip, atNight: true },
       { name: 'The strip goes back', how: 'Press "Put back".', before: inTurn(tested, readStrip), play: (page) => page.click('.box-strip button:text-is("Put back")') },
+      { name: 'The pen writes a line into a list', how: 'Write a domain, and press "Write".', before: inTurn(nearBox, takePaper('RULES'), (page) => page.fill('.box-lists section:first-child input', '*.b.example')), play: (page) => page.click('.box-lists section:first-child button:text-is("Write")') },
+      { name: 'The pen strikes a line out, and the paper closes', how: 'Press the line.', before: inTurn(nearBox, takePaper('RULES'), writeRule('*.b.example'), ruleThere), play: (page) => page.click('.box-rule button'), atNight: true },
     ],
   },
   {

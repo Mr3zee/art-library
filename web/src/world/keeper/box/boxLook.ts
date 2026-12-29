@@ -1,5 +1,5 @@
 import type { FlapForm } from './boxForm.ts'
-import type { LeverMode } from './boxPlan.ts'
+import type { BoxPaperName, LeverMode } from './boxPlan.ts'
 
 export const LIGHTS = ['DARK', 'GREEN', 'YELLOW', 'RED'] as const
 export type Light = (typeof LIGHTS)[number]
@@ -21,8 +21,10 @@ export interface BoxLook {
   lamps: readonly LampLook[]
   /** The first words of the printed strip, or `null` without one. */
   strip: string | null
-  /** The hand has the printed strip. */
-  isStripOpen: boolean
+  /** The lists of the other libraries hang out of the box. */
+  hasLists: boolean
+  /** The hand has this paper. */
+  inHand: BoxPaperName | null
   /** The contact service doesn't answer, so a cloth is over the box. */
   isCovered: boolean
 }

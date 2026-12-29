@@ -12,14 +12,14 @@ import { Spring } from '../../springs.ts'
 import type { PictureParts } from '../../PictureParts.ts'
 import type { BoxLook, LampLook } from './boxLook.ts'
 import { buildFace, buildFlap, buildLens, buildMoving, buildTag, FLAP, MOVING, poseOf, poseOfFlap, TAG, type MovingPart } from './boxForm.ts'
-import { BOX, goalOfLever, LETTER, placeOfLamp } from './boxPlan.ts'
+import { BOX, goalOfLever, LETTER, placeOfLamp, SLOTS, type BoxPaperName } from './boxPlan.ts'
 import { buildCloth, buildNotice, NOTICE } from './clothForm.ts'
 import { engraveFace } from './facePicture.ts'
 import { flapWords } from './boxWords.ts'
-import { faceLines, faceWords, noticeWords, tagWords } from './faceWords.ts'
+import { faceLines, faceWords, listTongues, noticeWords, tagWords } from './faceWords.ts'
 import { paintLenses, rectOfLight } from './lensPicture.ts'
 import { MovingParts } from './MovingParts.ts'
-import { buildTongue, placeOnTongue, TONGUE } from './tongueForm.ts'
+import { buildTongue, placeOnTongue, TONGUE, widthOfTongue } from './tongueForm.ts'
 
 const SECOND = tokens['motion.turn'] / 1000
 /** Brass against its stop, and a thing that hangs. */
@@ -39,13 +39,16 @@ const SHARPNESS = 3.2
 /** A lamp shines this much brighter than a white paper, and a dark one has this part of its light. */
 const [SHINE, DARK] = [1.25, 0.32]
 const LAMPS = 10
-/** The strip in the hand has gone so many lengths of its visible part. */
+/** The paper in the hand has gone so many lengths of its visible part. */
 const TAKEN = 2.6
 const TAG_PART = LAMPS
 const TONGUE_PART = LAMPS + 1
 const NOTICE_PART = LAMPS + 2
 const TYPED = { font: 'font.typewriter', isInkCentered: true, lines: 1 } as const
+const LISTS = ['RULES', 'KNOWN'] as const
 const COVER = { duration: SECOND * 1.35, bounce: 0 }
+
+const paperOfTongue = (name: BoxPaperName, text: string): PaperText => ({ font: 'font.typewriter', text, width: widthOfTongue(SLOTS[name]), height: TONGUE.long, size: LETTER, lines: 1, head: TONGUE.long * 0.45 })
 
 const isSame = (a: LampLook, b: LampLook) => a.light === b.light && a.flap?.word === b.flap?.word && a.flap?.form === b.flap?.form
 const NO_RESULT: LampLook = { light: 'DARK', flap: null }
@@ -87,6 +90,7 @@ export class SignalBox {
   private readonly hidden: readonly Mesh[]
   private readonly tag = new Spring(0, 0.002, SWING)
   private readonly printed = new Handled(0, 0.002, PRINT)
+  private readonly lists = { RULES: new Handled(0, 0.002, PRINT), KNOWN: new Handled(0, 0.002, PRINT) }
   private wheel = 0
   private readonly lamps = Array.from({ length: LAMPS }, () => new Lamp())
   /** The time since the lamps began to light up, in seconds. */
@@ -149,6 +153,7 @@ export class SignalBox {
       this.lever.jump(goalOfLever(look.mode, look.offered))
       this.guard.jump(Number(look.offered !== null))
       this.tag.jump(Number(look.isLocked))
+      for (const name of LISTS) this.lists[name].jump(this.goalOfList(name))
       this.apply()
       return true
     }
@@ -186,7 +191,8 @@ export class SignalBox {
     const isTestMoving = !crank.isAtRest || speed.value !== 0 || speed.target !== 0
     const areLampsMoving = this.hasOldLamps || lamps.some(({ look: { flap }, light, drop }) => [light, drop].some((spring) => !spring.isAtRest || spring.value !== Number(flap !== null)))
     const isStripMoving = this.stripText !== this.wantedStrip || !printed.isAtRest || printed.value !== this.goalOfStrip
-    return isLeverMoving || isTestMoving || areLampsMoving || isStripMoving || !tag.isAtRest || !this.cover.isAtRest
+    const areListsMoving = LISTS.some((name) => !this.lists[name].isAtRest || this.lists[name].value !== this.goalOfList(name))
+    return areListsMoving || isLeverMoving || isTestMoving || areLampsMoving || isStripMoving || !tag.isAtRest || !this.cover.isAtRest
   }
 
   step(seconds: number) {
@@ -206,6 +212,7 @@ export class SignalBox {
     this.cover.step(seconds)
     this.stepLamps(seconds)
     this.stepStrip(seconds)
+    for (const name of LISTS) this.stepPaper(this.lists[name], this.goalOfList(name), seconds)
     this.apply()
   }
 
@@ -243,8 +250,15 @@ export class SignalBox {
 
   /** How much of the strip is out of the slot. The hand pulls it down, out of the view. */
   private get goalOfStrip(): number {
-    const isReady = this.stripText !== null && this.stripText === this.wantedStrip && !this.hasOldLamps && this.since > LAMPS * EACH
-    return !isReady ? 0 : this.look?.isStripOpen ? TAKEN : 1
+    // The steps for a new domain come without a lamp, so they have nothing to wait for.
+    const wait = this.lamps.some(({ look: { flap } }) => flap !== null) ? LAMPS * EACH : 0
+    const isReady = this.cover.value === 0 && this.stripText !== null && this.stripText === this.wantedStrip && !this.hasOldLamps && this.since >= wait
+    return !isReady ? 0 : this.look?.inHand === 'STRIP' ? TAKEN : 1
+  }
+
+  private goalOfList(name: (typeof LISTS)[number]): number {
+    // The papers hang lower than the cloth, so they come out when it is gone.
+    return !this.look?.hasLists || this.cover.value !== 0 ? 0 : this.look.inHand === name ? TAKEN : 1
   }
 
   /** The strip comes after the last lamp. An old one goes back into the box first. */
@@ -255,7 +269,10 @@ export class SignalBox {
       this.writeStrip()
       return
     }
-    const goal = this.goalOfStrip
+    this.stepPaper(way, this.goalOfStrip, seconds)
+  }
+
+  private stepPaper(way: Handled, goal: number, seconds: number) {
     if (way.target !== goal) {
       way.aim(goal)
       playSound('paper', { weight: 0.3 })
@@ -269,12 +286,13 @@ export class SignalBox {
     for (const [index, { drop }] of this.lamps.entries()) this.parts?.move(index, poseOfFlap(index, drop.value))
     this.parts?.move(TAG_PART, poseOf('pin', this.tag.value))
     this.hang()
-    const out = this.printed.value
-    this.parts?.bend(TONGUE_PART, (point, normal) => {
-      const { y, z, ny, nz } = placeOnTongue(out, -point.y)
-      point.set(point.x, y, z)
-      normal.set(0, ny, nz)
-    })
+    for (const [index, { value: out }] of [this.printed, this.lists.RULES, this.lists.KNOWN].entries()) {
+      this.parts?.bend(index === 0 ? TONGUE_PART : NOTICE_PART + index, (point, normal) => {
+        const { y, z, ny, nz } = placeOnTongue(out, -point.y)
+        point.set(point.x, y, z)
+        normal.set(0, ny, nz)
+      })
+    }
     this.light()
   }
 
@@ -321,11 +339,13 @@ export class SignalBox {
     this.plate.needsUpdate = true
     this.sheet?.texture.dispose()
     this.words = flapWords()
+    const tongues = listTongues()
     this.sheet = new TextSheet([
       ...this.words.map((text): PaperText => ({ ...TYPED, text, width: FLAP.width, height: FLAP.height, size: LETTER })),
       { ...TYPED, text: tagWords(), width: TAG.width, height: TAG.height, size: LETTER, lines: 2, head: TAG.head },
       this.stripPaper,
       { ...TYPED, text: noticeWords(), width: NOTICE.width, height: NOTICE.height, size: NOTICE.text, lines: 2 },
+      ...LISTS.map((name) => paperOfTongue(name, tongues[name])),
     ], density * SHARPNESS)
     this.paper.map = this.sheet.texture
     this.paper.needsUpdate = true
@@ -333,7 +353,7 @@ export class SignalBox {
   }
 
   private get stripPaper(): PaperText {
-    return { font: 'font.typewriter', text: this.stripText ?? '', width: TONGUE.width, height: TONGUE.long, size: LETTER, lines: 1, head: TONGUE.long * 0.45 }
+    return paperOfTongue('STRIP', this.stripText ?? '')
   }
 
   /** Only the strip has words that nobody knows before a test, so the rest of the picture stays. */
@@ -349,7 +369,10 @@ export class SignalBox {
     this.parts?.dispose()
     this.parts = new MovingParts([
       ...this.lamps.map(({ look: { flap } }) => buildFlap(flap?.form ?? 'PAPER', sheet.rectOf(Math.max(0, words.indexOf(flap?.word ?? ''))))),
-      ...[buildTag, buildTongue, buildNotice].map((build, index) => build(sheet.rectOf(words.length + index))),
+      buildTag(sheet.rectOf(words.length)),
+      buildTongue(SLOTS.STRIP, sheet.rectOf(words.length + 1)),
+      buildNotice(sheet.rectOf(words.length + 2)),
+      ...LISTS.map((name, index) => buildTongue(SLOTS[name], sheet.rectOf(words.length + 3 + index))),
     ], new Sphere(new Vector3(0, BOX.height / 2, 0), BOX.width))
     this.papers.geometry = this.parts.geometry
     this.apply()
@@ -362,7 +385,7 @@ export class SignalBox {
 
   /** For the tests. */
   probe() {
-    return { lever: this.lever.value, guard: this.guard.value, isTurning: this.speed.value > 0, strip: this.printed.value, cover: this.cover.value, lamps: this.lamps.map(({ look, light, drop }) => ({ light: light.value > 0 ? look.light : 'DARK', shine: light.value, drop: drop.value })) }
+    return { lever: this.lever.value, guard: this.guard.value, isTurning: this.speed.value > 0, strip: this.printed.value, lists: LISTS.map((name) => this.lists[name].value), cover: this.cover.value, lamps: this.lamps.map(({ look, light, drop }) => ({ light: light.value > 0 ? look.light : 'DARK', shine: light.value, drop: drop.value })) }
   }
 
   dispose() {

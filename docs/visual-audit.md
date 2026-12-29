@@ -156,7 +156,7 @@ How to write a row:
 | `desk-library-card` | Card of the library in its block | Not checked | | | |
 | `desk-new-readers-slip` | Slip at the sign "New readers" | Not checked | | | |
 | `desk-signal-box` | Signal box "Other libraries" | Not checked | | | |
-| `desk-signal-box-papers` | Slip and printed strip of the signal box | Not checked | | | |
+| `desk-signal-box-papers` | Slip, printed strip, and lists of the signal box | Not checked | | | |
 | `desk-ledger-pages` | Pages of the open ledger with the paper strips | Not checked | | | |
 | `desk-ledger-strip` | Paper strip of a reader in the hand | Not checked | | | |
 | `desk-ledger-invite` | Slip of an open invite in the ledger | Not checked | | | |

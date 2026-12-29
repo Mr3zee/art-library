@@ -69,6 +69,17 @@ The box "Other libraries" behind the ledger decides which other libraries can re
 
 The crank tests the connection. This can take 30 seconds. Ten lamps show the results: green is good, yellow is worth a look, and red is a fault. A dark lamp with the word "Not seen" had no test. Then the box prints a strip. Press its end to read what to do. The strip also has a command for a computer in another network.
 
+Two more papers hang out of the box. Press the end of one to read it:
+
+| Paper | What you can do |
+|---|---|
+| Block and allow | Write a domain into the list "Blocked" or "Allowed", for example `b.example`. `*.b.example` is for all names under it too. Press a line to strike it out. The list "Allowed" counts only with the lever at "Listed". |
+| Known libraries | See the libraries that your readers have friends in, and if they answer. **Block** writes one into the list "Blocked". |
+
+Friendships with a blocked library pause, and none ends. They go on when you strike the line out.
+
+For a new domain, a strip shows the four steps in their safe order: keep a copy of the key, test the connection, move the lever, and test again.
+
 - The box forgets the results when you close the page or move the lever.
 - Without a domain, a pin locks the lever. The tag says "No address yet". See [Your own server](server.md).
 - A cloth over the box means that the contact service doesn't answer. Look at the [log](troubleshooting.md).

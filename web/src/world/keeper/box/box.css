@@ -44,7 +44,6 @@
   background: var(--color-paper-light);
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
-  font-size: max(var(--least), 1em);
   pointer-events: auto;
 }
 
@@ -106,7 +105,7 @@
 .box-strip-list dt {
   display: flex;
   justify-content: space-between;
-  border-bottom: calc(var(--least) / 12) solid var(--color-paper-rule);
+  border-bottom: 0.07em solid var(--color-paper-rule);
 }
 
 .box-strip-list dd {
@@ -123,4 +122,171 @@
 .box-strip-words .slip-actions {
   flex: none;
   padding-top: 0.6em;
+}
+
+.box-strip-list :is(h3, h4) {
+  margin: 0 0 0.4em;
+  font: inherit;
+  font-weight: 700;
+}
+
+.box-note {
+  color: var(--color-ink-pencil);
+}
+
+.box-note[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.box-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr));
+  gap: 0.8em 2em;
+}
+
+.box-lists ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.box-lists form {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  margin-bottom: 0.4em;
+}
+
+.box-lists input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.2em 0;
+  border: 0;
+  border-bottom: 0.07em solid var(--color-paper-rule);
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-pen);
+  font: inherit;
+}
+
+/* The paper opens and closes the place of a line. */
+.box-rule {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.box-rule > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.box-rule button {
+  position: relative;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.2em 0.1em;
+  border: 0;
+  background: none;
+  color: var(--color-ink-pen);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.box-rule[data-state='new'] {
+  animation: rule-opens var(--motion-write) ease-out;
+}
+
+.box-rule[data-state='new'] button {
+  animation: rule-written var(--motion-write) ease-out;
+}
+
+/* The stroke of the pen comes first, and then the paper closes. */
+.box-rule[data-state='leaving'] {
+  animation: rule-closes var(--motion-strike) ease-in-out calc(var(--motion-strike) * 0.7) forwards;
+}
+
+.box-rule .crossed-strokes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-pen);
+  stroke-linecap: round;
+  pointer-events: none;
+  animation: rule-written calc(var(--motion-strike) * 0.7) ease-out both;
+}
+
+/* The server refused the stroke. */
+.box-rule[data-struck='false'] .crossed-strokes {
+  animation: rule-lifts calc(var(--motion-strike) * 0.7) ease-in both;
+}
+
+@keyframes rule-opens {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes rule-closes {
+  to {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes rule-written {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes rule-lifts {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+.box-strip-list .box-known-way {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.box-blocked {
+  color: var(--color-ink-stamp);
+}
+
+.box-steps {
+  margin: 0 0 0.6em;
+  padding: 0;
+  list-style: none;
+}
+
+.box-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+
+.box-steps svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--color-ink-pen);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: translateY(0.15em);
 }
