@@ -30,7 +30,7 @@ const SHADOW_CELL = 1.5
 /** The tag has space for three lines below the loop of its string, and "2 cans and" fits on one of them. It ends before the ring. */
 const TAG = { width: 92, height: 55, x: -26, top: 19 }
 /** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
-const LETTERS = { name: 16, words: 14 }
+const LETTERS = { name: 16, words: 14.4 }
 /** The tag hangs from its nail: the nail above the upper edge of the tag, and the hole below that edge. All are in millimeters. */
 const HANG = { nail: 9.6, hole: 3.4, radius: 1.5, string: 0.6 } as const
 /** The nail is this far below the upper edge of the crate, and its middle is this far in front of the boards. */
