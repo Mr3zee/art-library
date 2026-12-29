@@ -18,6 +18,8 @@ export interface Library {
   }[]
   /** The books in the crate. The server leaves an empty list out. */
   crate?: { item: { id: string; recordId: string } }[]
+  /** The lists of new books that wait for their places. The server leaves an empty list out. */
+  deliveries?: { ready: boolean; lines: { state: string }[] }[]
   editions: { id: string; title: string; authors: string[]; isbn13: string | null; cover?: { coverUrl: string } | null }[]
   revision: number
   accountId: string
@@ -94,6 +96,11 @@ export class Api {
   async crate(): Promise<string[]> {
     const { crate = [], editions } = await this.library()
     return crate.map(({ item }) => editions.find(({ id }) => id === item.recordId)?.title ?? '?')
+  }
+
+  /** For each list that waits: is its search over, and the states of its lines. */
+  async deliveries() {
+    return ((await this.library()).deliveries ?? []).map(({ ready, lines }) => ({ ready, states: lines.map(({ state }) => state) }))
   }
 
   /** Puts a book into the crate, as another device does. The server wants the books that this device saw in the crate. */

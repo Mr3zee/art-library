@@ -170,6 +170,36 @@ export async function openDrawer(page: Page) {
 }
 export const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
 
+// A delivery: the card on the bookcase, the trolley, and the packing slip.
+export const deliveryCard = (page: Page) => object(page, 'delivery-card')
+export const packingSlip = (page: Page) => page.locator('.packing-slip:not([inert])')
+export const slipWord = (page: Page, name: string) => packingSlip(page).getByRole('button', { name, exact: true })
+/** Writes a list on its card and orders it. */
+export async function orderBooks(page: Page, isbns: readonly string[]) {
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await catalogCard(page).getByRole('textbox').fill(isbns.join('\n'))
+  await word(page, 'Order them').click()
+}
+/** The trolley brings the books. The lists have no trolley, so there the packing slip opens at once. */
+export async function callTrolley(page: Page) {
+  await press(deliveryCard(page))
+  if (isPlain) await expect(packingSlip(page)).toBeVisible()
+  else await expect(object(page, 'trolley-label')).toBeAttached()
+}
+/** Asks for the place of one book. */
+export async function askForPlace(page: Page, title: string) {
+  if (isPlain) await slipWord(page, title).click()
+  else await press(page.locator('[data-group="trolley-books"]').getByRole('button', { name: `${title}, on the trolley. Choose a place`, includeHidden: true }))
+  await expect(packingSlip(page)).toContainText('Where does it go?')
+}
+/** Takes the packing slip out of its slot. In the lists it is open already. */
+export async function openPackingSlip(page: Page) {
+  if (isPlain) return
+  await press(object(page, 'trolley-label'))
+  await expect(packingSlip(page)).toHaveAttribute('data-still', 'true')
+}
+
 // The open book.
 export async function openBook(page: Page, title: string) {
   await press(item(page, title))

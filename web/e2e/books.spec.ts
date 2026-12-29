@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, isPlain, item, object, ON_CART, ON_SHELF, openBook, openDrawer, press, slip, tab, test, word } from './story.ts'
+import { announced, askForPlace, callTrolley, catalogCard, deliveryCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, isPlain, item, object, ON_CART, ON_SHELF, openBook, openDrawer, openPackingSlip, orderBooks, press, slip, slipWord, tab, test, word } from './story.ts'
 
 /** A PNG of the given size with one color. */
 function picture(width: number, height: number): Buffer {
@@ -118,14 +118,37 @@ test('the card says when no source has the book and when the sources are down', 
   await expect(catalogCard(page)).toContainText('The book catalogs don\'t answer now.')
 })
 
-test('a list of ISBNs brings its books', async ({ page, api }) => {
+test('the books of a list wait on the server, and each one goes where the reader puts it', async ({ page, api }) => {
+  const shelf = (await api.library()).shelves[0]?.name ?? ''
   await enter(page)
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  await catalogCard(page).getByRole('textbox').fill(['9780142410370', '9780141439846', '9780140449112'].join('\n'))
-  await word(page, ON_CART).click()
-  await expect(catalogCard(page)).toContainText('3 books are in.', { timeout: 60_000 })
-  expect((await api.places())['cart']?.sort()).toEqual(['Dracula', 'Matilda', 'The Odyssey'])
+  await orderBooks(page, ['9780142410370', '9780141439846', '9780140449112'])
+  await expect(announced(page)).toHaveText('A delivery is ready.', { timeout: 60_000 })
+  // The books have no place yet.
+  await expect.poll(() => api.deliveries()).toEqual([{ ready: true, states: ['FOUND', 'FOUND', 'FOUND'] }])
+  expect(Object.values(await api.places()).flat()).toEqual([])
+
+  await page.reload()
+  await expectOpen(page)
+  await expect(deliveryCard(page)).toHaveAccessibleName('Delivery, 3 books. Unpack')
+  await callTrolley(page)
+  await askForPlace(page, 'Matilda')
+  await slipWord(page, shelf).click()
+  await expect.poll(async () => (await api.places())[shelf]).toEqual(['Matilda'])
+  await openPackingSlip(page)
+  await slipWord(page, 'All to the wheel').click()
+  await expect(announced(page)).toHaveText('2 books are on the wishlist wheel.')
+  await expect.poll(async () => (await api.places())['cart']?.sort()).toEqual(['Dracula', 'The Odyssey'])
+  // The trolley stays for "Bring them back" until the reader sends it away. Nothing waits anymore, so the card goes with it.
+  await openPackingSlip(page)
+  await expect(slipWord(page, 'Bring them back')).toBeVisible()
+  await slipWord(page, 'Later').click()
+  await expect(deliveryCard(page)).toHaveCount(0)
+
+  await page.reload()
+  await expectOpen(page)
+  for (const title of ['Matilda', 'Dracula', 'The Odyssey']) await expect(item(page, title)).toHaveCount(1)
+  await expect(deliveryCard(page)).toHaveCount(0)
+  expect((await api.places())[shelf]).toEqual(['Matilda'])
 })
 
 test('a book moves from the cart to a shelf and to another place, also after a reload', async ({ page, api }) => {
