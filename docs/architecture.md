@@ -2136,7 +2136,8 @@ Test hook:
   returns its report. The volumes are oriented boxes around the drawn parts. A part that doesn't fill its box, for example a round disc, also has
   the slanted sides of its form. A sheet that bends has one box for each strip (`BENT`). The check has 120 samples for one second of
   motion and a tolerance of 0.5 mm, or half of the thickness of a thinner thing. Between two samples it looks each 4 mm along a straight way, and it finds
-  a thing that goes completely through another one. A thing that turns goes on an arc, so the check allows it the distance between the arc and the straight way there. It ignores feathers, cords, and ribbons, the parts that the furniture hides, the
+  a thing that goes completely through another one. A thing that turns around a line goes on an arc, so the check allows it the distance between the arc
+  of its middle and the straight way. While something turns fast, or a paper goes fast, the check has up to 8 times as many samples. It ignores feathers, cords, and ribbons, the parts that the furniture hides, the
   parts outside of the window, and two parts of the same object, for example two labels. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
   `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.

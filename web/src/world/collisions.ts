@@ -6,7 +6,7 @@ import type { Body } from './objects/RoomObject.ts'
 import { ShelfInstances } from './objects/ShelfInstances.ts'
 import type { Picture } from './picture/Picture.ts'
 import { SOLID } from './solidMarks.ts'
-import { bendBetween, between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
+import { bendBetween, between, box, depthBetween, pairParts, passage, piecesOf, thicknessOf, turnBetween, wayBetween, type Bounds, type Piece, type Solid, type Triple } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -40,6 +40,11 @@ export interface CollisionReport {
 export const TOLERANCE_MM = 0.5
 /** The time between two samples. A fast thing moves 40 mm in it, so the check also looks between the samples, see `placesOf`. */
 const STEP = 1 / 120
+/** A thing that turns more than this between two samples gets more samples: the check knows only its places in the samples, and not how it turns between them. */
+const MOST_TURN = (12 * Math.PI) / 180
+const MOST_PARTS = 8
+/** A paper that goes farther than this between two samples gets more samples too: on a fast way, it can turn from 0 to 40 degrees at once, so its last angle tells nothing. */
+const PAPER_WAY_MM = 8
 /** The way of two things to each other between two looks. */
 const LOOK_MM = 4
 /** A longer way in one step is a jump and not a motion. */
@@ -108,7 +113,7 @@ function follow(old: readonly Volume[], volumes: readonly Volume[]) {
     const before = { center, axes, half, min, max, sides }
     if (wayBetween(before, volume) > JUMP_MM) continue
     volume.before = before
-    volume.way = sweep(before, volume)
+    volume.way = sweep(sweep(before, volume), between(before, volume, 0.5))
   }
 }
 
@@ -125,6 +130,8 @@ export class CollisionCheck {
   private readonly seen = new Map<string, number>()
   private samples = 0
   private time = 0
+  /** The next step has so many samples, see `needed`. */
+  private perStep = 1
   private cost = 0
   private picture: string | null = null
   private worst = 0
@@ -156,9 +163,14 @@ export class CollisionCheck {
       const count = Math.min(MAX_STEPS, Math.max(1, Math.ceil(seconds / STEP - 0.01)))
       const part = Math.min(STEP, seconds / count)
       for (let index = 0; index < count; index++) {
-        step(part)
-        this.time += part
-        this.sample()
+        const { perStep } = this
+        let needed = 1
+        for (let done = 0; done < perStep; done++) {
+          step(part / perStep)
+          this.time += part / perStep
+          needed = Math.max(needed, this.sample() * perStep)
+        }
+        this.perStep = Math.min(MOST_PARTS, Math.ceil(needed))
       }
     }
     this.sample()
@@ -175,7 +187,8 @@ export class CollisionCheck {
     }
   }
 
-  private sample() {
+  /** @returns how many samples the check needs in the time since the last one: a turn becomes faster from step to step, so the next one can be two times as large. */
+  private sample(): number {
     const start = performance.now()
     this.samples++
     const { engine } = this
@@ -212,6 +225,13 @@ export class CollisionCheck {
       this.worst = depth
       this.picture = this.draw()
     }
+    let needed = 0
+    for (const volume of [...fixed, ...movers]) {
+      const { kind, before } = volume
+      if (!hasMoved(volume) || !before) continue
+      needed = Math.max(needed, (2 * turnBetween(before, volume)) / MOST_TURN, kind === 'paper' ? wayBetween(before, volume) / PAPER_WAY_MM : 0)
+    }
+    return needed
   }
 
   private compare(a: Volume, b: Volume): Collision | null {

@@ -60,18 +60,35 @@ void test('the strip of the crate turns over the edge of a case without a touch,
     const { y, z, tilt } = drawnOut({ height, from: { x: 0, y: 54.8, z: -116.6 }, to: { x: 0, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357 }, value)
     return box(new Matrix4().makeRotationX(tilt).setPosition(0, y, z).elements, [-80, -height / 2, 0], [80, height / 2, 0.2])
   }
-  /** The deepest contact that the check sees between two samples. */
+  /** The deepest contact that the check sees between two samples. The strip turns by up to 12 degrees there. */
   const deepest = (top: number) => {
     const thing = box(place(0), [-55, 0, -116], [55, top, 70])
     let deep = -Infinity
     for (let value = 0.6; value > 0.06; value -= 0.005) {
-      const [from, to] = [strip(value), strip(value - 0.055)]
+      const [from, to] = [strip(value), strip(value - 0.009)]
       for (let look = 1; look < 20; look++) deep = Math.max(deep, depthBetween(thing, between(from, to, look / 20)) - bendBetween(from, to))
     }
     return deep
   }
   assert.ok(deepest(over - 3) <= 0.1, `the case has 3 mm of air: ${String(deepest(over - 3))}`)
-  assert.ok(deepest(over + 6) > 1, `the case is 6 mm too high: ${String(deepest(over + 6))}`)
+  assert.ok(deepest(over + 3) > 2, `the case is 3 mm too high: ${String(deepest(over + 3))}`)
+})
+
+/** A sheet that turns by so many degrees around a line, which is so far below its middle. */
+const turnedSheet = (degrees: number, below: number) => box(new Matrix4().makeRotationX((degrees * Math.PI) / 180).multiply(new Matrix4().makeTranslation(0, below, 0)).elements, [-80, -65, 0], [80, 65, 0.2])
+
+void test('the check allows a turning thing the arc of its middle, and nothing more', () => {
+  assert.ok(bendBetween(turnedSheet(-15, 0), turnedSheet(15, 0)) < 0.01, 'The middle stays at its place.')
+  // Half of the way between two places on an arc, and its height there.
+  const arc = 65 * (1 - Math.cos((6 * Math.PI) / 180))
+  assert.ok(Math.abs(bendBetween(turnedSheet(-6, 65), turnedSheet(6, 65)) - arc) < 0.01)
+})
+
+void test('between two samples, the edge of a turning sheet stands out of the upright boxes of both ends', () => {
+  const [from, to] = [turnedSheet(-20, 0), turnedSheet(20, 0)]
+  const middle = between(from, to, 0.5)
+  assert.ok(Math.max(from.max[1], to.max[1]) < 62)
+  assert.ok(Math.abs(middle.max[1] - 65) < 0.1)
 })
 
 void test('a part that fills its box has no more sides', () => {

@@ -209,7 +209,6 @@ export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Read
   const center: Triple = [matrix[12] ?? 0, matrix[13] ?? 0, matrix[14] ?? 0]
   const half: Triple = [0, 0, 0]
   const axes = Array.from({ length: 9 }, () => 0)
-  const reach: Triple = [0, 0, 0]
   for (let axis = 0; axis < 3; axis++) {
     const [x = 0, y = 0, z = 0] = [matrix[axis * 4], matrix[axis * 4 + 1], matrix[axis * 4 + 2]]
     const length = Math.hypot(x, y, z) || 1
@@ -219,17 +218,15 @@ export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Read
     for (const [at, value] of [x, y, z].entries()) {
       center[at as 0] += value * middle
       axes[axis * 3 + at] = value / length
-      reach[at as 0] += Math.abs(value / length) * size
     }
   }
-  return {
-    center,
-    axes,
-    half,
-    min: [center[0] - reach[0], center[1] - reach[1], center[2] - reach[2]],
-    max: [center[0] + reach[0], center[1] + reach[1], center[2] + reach[2]],
-    sides: sides.map((side) => sideIn(matrix, side)),
-  }
+  return { center, axes, half, ...uprightAround(center, axes, half), sides: sides.map((side) => sideIn(matrix, side)) }
+}
+
+/** The upright box around a turned one. */
+function uprightAround(center: Triple, axes: readonly number[], half: Triple): Pick<Solid, 'min' | 'max'> {
+  const reach = ([0, 1, 2] as const).map((at) => half.reduce((sum, size, axis) => sum + Math.abs(axes[axis * 3 + at] ?? 0) * size, 0)) as Triple
+  return { min: [center[0] - reach[0], center[1] - reach[1], center[2] - reach[2]], max: [center[0] + reach[0], center[1] + reach[1], center[2] + reach[2]] }
 }
 
 /** Brings a side from the space of its mesh into the room. The mesh can have another scale in each direction, so its slanted sides turn. */
@@ -260,7 +257,9 @@ export function between(from: Solid, to: Solid, share: number): Solid {
     const length = Math.hypot(...direction) || 1
     return { direction: [direction[0] / length, direction[1] / length, direction[2] / length], low: mix(old.low, side.low), high: mix(old.high, side.high) }
   })
-  return { center: mixAll(from.center, to.center), axes, half: mixAll(from.half, to.half), min: mixAll(from.min, to.min), max: mixAll(from.max, to.max), sides }
+  const [center, half] = [mixAll(from.center, to.center), mixAll(from.half, to.half)]
+  // In the middle of a turn, a corner can stand out farther than at both ends.
+  return { center, axes, half, ...uprightAround(center, axes, half), sides }
 }
 
 /** The longest way of a corner between two places, or a little more. */
@@ -268,16 +267,22 @@ export function wayBetween(from: Solid, to: Solid): number {
   return Math.max(...([0, 1, 2] as const).map((axis) => Math.max(Math.abs(to.min[axis] - from.min[axis]), Math.abs(to.max[axis] - from.max[axis])))) * Math.sqrt(3)
 }
 
-/** The way between two samples is straight in the check, but a thing on a turning wheel or board goes on an arc. No arc of such a large thing is smaller than this. */
+/** The angle between two places of a solid: the one of its axis that turned the most. */
+export function turnBetween(from: Solid, to: Solid): number {
+  const ends = [0, 3, 6].map((axis) => Math.hypot(...[0, 1, 2].map((at) => (to.axes[axis + at] ?? 0) - (from.axes[axis + at] ?? 0))))
+  return 2 * Math.asin(Math.min(1, Math.max(...ends) / 2))
+}
+
+/** A thing on a tray of a wheel goes on an arc and doesn't turn. No such arc is smaller than this. */
 const BEND_MM = 200
 
-/** The largest distance of a corner between its straight way from {@link between} and its real way. A thing that turns goes on an arc: the more it turns on the same way, the rounder is the arc. */
+/**
+ * The distance between the straight way of {@link between} and the real way. `between` turns a solid around its middle as the room does, so only the way of the
+ * middle is wrong: it goes on an arc when the thing turns around another line. The corners go farther, but they don't make the difference larger.
+ */
 export function bendBetween(from: Solid, to: Solid): number {
-  const way = wayBetween(from, to)
-  const turns = [0, 3, 6].map((axis) => Math.hypot(...[0, 1, 2].map((at) => (to.axes[axis + at] ?? 0) - (from.axes[axis + at] ?? 0))))
-  /** The angle between the two places of the axis that turned the most. The ends of an axis are so far from each other. */
-  const angle = 2 * Math.asin(Math.min(1, Math.max(...turns) / 2))
-  return Math.max(way ** 2 / (8 * BEND_MM), (way / 2) * Math.tan(angle / 4))
+  const way = Math.hypot(...([0, 1, 2] as const).map((axis) => to.center[axis] - from.center[axis]))
+  return Math.max(way ** 2 / (8 * BEND_MM), (way / 2) * Math.tan(turnBetween(from, to) / 4))
 }
 
 /** The least size of a solid. */
