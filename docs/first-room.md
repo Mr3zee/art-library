@@ -57,7 +57,7 @@ All sizes are millimeters of the front desk. X = 0 is the card slot, and a large
 | Another device opened a room | The tag is gone the next time that the reader comes to the figures. |
 | Friends | A friend sees a new room at once, but nothing before the reader confirmed the card "What friends see" (P-163, P-170). This is so on the server today. |
 | Without WebGL, and with the keyboard | The same question as a list with one button for each room, and a button after each open room that moves it to the left or to the right |
-| Calm motion | The figures and the shutter go the same way in 0.9 and 0.3 seconds. Each motion plays completely (P-103). |
+| Calm motion | The figures are at their places at once, also after a new order, and a slip "Not open yet" is gone at once. The shutter doesn't move: it fades in and out at its place in 0.16 seconds each. The wall still changes only while the shutter hides it completely (P-311). |
 
 An opened room stays open. The server has no call that removes a room.
 

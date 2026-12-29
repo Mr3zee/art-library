@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { BASE, FIGURE_PLACE, FIGURES, figureX, type FigureName } from './figurePlan.ts'
 import { FiguresWay, LONGEST_STEP } from './FiguresWay.ts'
 
@@ -31,6 +32,8 @@ const moved = (order: readonly FigureName[], name: FigureName, index: number): F
  * Invariant: no figure goes through another one. Only one figure at a time comes to the front, and it passes the others there. The others stay in
  * their row, and they move only while it is completely in front. It goes back when all figures are at their places. This is enough for two figures: with three,
  * a new order from outside can also need two figures of the row to pass each other.
+ *
+ * With the calm setting, no figure passes another one: all are at their places at once, and a figure in the hand is at the hand.
  */
 export class FigureRow {
   order: readonly FigureName[] = FIGURES
@@ -43,7 +46,7 @@ export class FigureRow {
 
   constructor() {
     for (const [index, name] of FIGURES.entries()) {
-      this.places.set(name, { x: new FiguresWay(this.slot(index), 'motion.shutter', 'motion.shutter-fast'), z: new FiguresWay(0, 'motion.shutter-fast', 'motion.shutter-fast') })
+      this.places.set(name, { x: new FiguresWay(this.slot(index), 'motion.shutter'), z: new FiguresWay(0, 'motion.shutter-fast') })
     }
   }
 
@@ -74,7 +77,7 @@ export class FigureRow {
     return z < FRONT_MM || Math.abs(this.goal(z) - x) > 0 || [...this.places.values()].some((place) => place.x.isMoving)
   }
 
-  /** Nobody sees the figures, so they are at their places at once. */
+  /** All figures are at their places at once: nobody sees them, or the reader has the calm setting. */
   jump(order: readonly FigureName[]) {
     this.order = order
     this.front = this.hand = null
@@ -132,6 +135,11 @@ export class FigureRow {
     const { front } = this
     const place = front === null ? undefined : this.places.get(front)
     if (front === null || !place) return
+    const isCalm = prefersReducedMotion()
+    if (isCalm && this.hand === null) {
+      this.jump(this.order)
+      return
+    }
     const { x, z } = place
     const isHome = (name: FigureName, way: FiguresWay) => !way.isMoving && way.x === this.slotOf(name)
     const isDone = this.hand === null && [...this.places].every(([name, each]) => isHome(name, each.x))
@@ -145,7 +153,7 @@ export class FigureRow {
     if (this.hand !== null) {
       const goal = this.goal(z.x)
       const next = goal + (x.x - goal) * Math.exp(-FOLLOW * Math.min(seconds, LONGEST_STEP))
-      x.jump(Math.abs(next - goal) < AT_HAND_MM ? goal : next)
+      x.jump(isCalm || Math.abs(next - goal) < AT_HAND_MM ? goal : next)
       if (isClear) this.follow(front, x.x, movable)
     }
     if (!isClear) return

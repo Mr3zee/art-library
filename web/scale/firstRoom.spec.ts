@@ -315,17 +315,74 @@ test('without the scene, the list of the rooms changes their order too', async (
 test.describe('with calm motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-  test('the shutter of the library goes its complete way too', async ({ page }) => {
+  /** One frame of the shutter and of the figures. */
+  interface CalmFrame {
+    end: number | null
+    /** How much the shutter hides, or `null` while it is not in the scene. */
+    hides: number | null
+    /** The lower edge of the shutter. */
+    low: number
+    /** The middle of the figures, and the place of each one in the row. */
+    figures: string
+  }
+
+  const watchCalm = (page: Page) => page.evaluate(() => {
+    const { engine } = window.room
+    const frames: CalmFrame[] = []
+    Object.assign(window, { calmFrames: frames })
+    const note = () => {
+      const { middle, now } = engine.extras.get('rooms')?.probe?.() as RoomsProbe & { middle: number }
+      const mesh = engine.extras.get('shutter')?.group.children[0] as unknown as { visible: boolean; material: { opacity: number }; geometry: { attributes: { position: { array: ArrayLike<number> } } } }
+      const heights = Array.from(mesh.geometry.attributes.position.array).filter((_, index) => index % 3 === 1)
+      frames.push({ end: engine.room.ends.right, hides: mesh.visible ? mesh.material.opacity : null, low: Math.min(...heights), figures: JSON.stringify([middle, now]) })
+      requestAnimationFrame(note)
+    }
+    note()
+  })
+  const calmFramesOf = (page: Page) => page.evaluate(() => Reflect.get(window, 'calmFrames') as CalmFrame[])
+
+  /** The shutter stands at its place, comes and goes with a fade, and hides everything when the wall changes. */
+  function expectFade(frames: readonly CalmFrame[]) {
+    const changes = frames.filter(({ end }, index) => index > 0 && end !== frames[index - 1]?.end)
+    expect(changes.map(({ hides }) => hides), 'The wall changes once, and only behind the complete shutter.').toEqual([1])
+    const seen = frames.filter(({ hides }) => hides !== null)
+    expect(new Set(seen.map(({ low }) => low)).size, 'The shutter moves.').toBe(1)
+    const full = seen.findIndex(({ hides }) => hides === 1)
+    const isPart = ({ hides }: CalmFrame) => hides !== null && hides > 0 && hides < 1
+    expect(seen.slice(0, full).some(isPart), 'The shutter is there without a fade.').toBe(true)
+    expect(seen.slice(full).some(isPart), 'The shutter is gone without a fade.').toBe(true)
+  }
+
+  test('the shutter of the library fades at its place, and the wall changes only behind it', async ({ page }) => {
     await openBooks(page)
-    await watchWall(page)
+    await watchCalm(page)
     await page.evaluate(() => window.room.openRoomElsewhere('VIDEO'))
     await waitForSign(page)
     await rest(page)
-    const frames = await framesOf(page)
-    expect(wallChanges(frames)).toEqual([true])
-    const isOnWay = ({ isMoving, isDown }: Frame) => isMoving && !isDown
-    const down = frames.findIndex(({ isDown }) => isDown)
-    expect(frames.slice(0, down).some(isOnWay), 'The shutter is there without its way down.').toBe(true)
-    expect(frames.slice(down).some(isOnWay), 'The shutter is gone without its way up.').toBe(true)
+    expectFade(await calmFramesOf(page))
+  })
+
+  test('a new order puts the figures at their places at once, and the shutter fades', async ({ page }) => {
+    await openFigures(page)
+    await watchCalm(page)
+    await thing(page, 'rooms-books-move').press('Enter')
+    await expect(announced(page)).toHaveText('The order of the rooms is now Films, Books.')
+    await expect.poll(() => signsOf(page)).toEqual([true, false])
+    await rest(page)
+    const frames = await calmFramesOf(page)
+    expect(new Set(frames.map(({ figures }) => figures)).size, 'A frame shows a figure between its places.').toBeLessThanOrEqual(2)
+    expect((await probeOf(page)).now).toEqual([{ x: -80, z: 0 }, { x: 80, z: 0 }])
+    const seen = frames.filter(({ hides }) => hides !== null)
+    expect(new Set(seen.map(({ low }) => low)).size, 'The shutter moves.').toBe(1)
+  })
+
+  test('after the first choice, the figures are at their place at once', async ({ page }) => {
+    await openQuestion(page)
+    await watchCalm(page)
+    await press(page, 'rooms-books')
+    await expect(announced(page)).toHaveText('You are in the room Books.')
+    await rest(page)
+    const frames = await calmFramesOf(page)
+    expect([...new Set(frames.map(({ figures }) => (JSON.parse(figures) as [number])[0]))]).toEqual([0, 760])
   })
 })

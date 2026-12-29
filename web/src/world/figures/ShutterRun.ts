@@ -10,10 +10,12 @@ const LONGEST_STEP = 1 / 24
  * The way of the shutter behind the desk: down, a short stop, and up. The room changes only while the shutter is completely down, and only after a frame has shown
  * it there. A change can take time, for example a room that loads. The shutter stays down until its end.
  *
- * With the calm setting, the way is the same and faster, because a motion of the room is always complete.
+ * With the calm setting, the shutter has the same phases, but it fades at its place (P-311): `moment` is then the part of the room that shows through it.
  */
 export class ShutterRun {
   private phase: 'up' | 'falls' | 'shut' | 'rises' = 'up'
+  /** This way is a fade. A setting that changes during the way counts for the next one, so the shutter never jumps. */
+  isFading = false
   /** The time in the current phase, in seconds. */
   private time = 0
   /** What changes behind the shutter. A second change while it is shut or on its way down goes along. */
@@ -33,7 +35,7 @@ export class ShutterRun {
   }
 
   private get seconds(): number {
-    return tokens[prefersReducedMotion() ? 'motion.shutter-fast' : 'motion.shutter'] / 1000
+    return tokens[this.isFading ? 'motion.fade' : 'motion.shutter'] / 1000
   }
 
   /** Nothing moves: the shutter is down, and it waits for a change. */
@@ -48,8 +50,10 @@ export class ShutterRun {
   start(change: () => void | Promise<void>, onUp: () => void) {
     this.changes.push(change)
     this.ends.push(onUp)
-    if (this.phase === 'up') this.enter('falls')
-    else if (this.phase === 'rises') {
+    if (this.phase === 'up') {
+      this.isFading = prefersReducedMotion()
+      this.enter('falls')
+    } else if (this.phase === 'rises') {
       // The shutter turns around at the same place.
       const left = Math.max(0, 1 - this.time / this.seconds)
       this.enter('falls')

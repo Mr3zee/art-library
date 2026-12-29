@@ -109,7 +109,7 @@ export class RoomFigures {
     this.foldSlips()
   }
 
-  /** The slip falls off the figure of a room that opens. Call it before `setOpen`. */
+  /** The slip falls off the figure of a room that opens. With the calm setting, it is gone at once. Call it before `setOpen`. */
   dropSlip(name: FigureName) {
     const form = this.forms.get(name)
     if (!form || this.isOpen(name)) return
@@ -128,7 +128,7 @@ export class RoomFigures {
 
   /** @returns `false` when no slip falls */
   stepSlips(seconds: number): boolean {
-    const whole = tokens[prefersReducedMotion() ? 'motion.shutter-fast' : 'motion.arrival'] / 1000
+    const whole = prefersReducedMotion() ? 0 : tokens['motion.arrival'] / 1000
     for (const slip of [...this.falling]) {
       slip.time += seconds
       if (slip.time >= whole) {

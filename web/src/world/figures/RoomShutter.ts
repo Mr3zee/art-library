@@ -1,4 +1,5 @@
 import { BufferAttribute, DataTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type PerspectiveCamera } from 'three'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { FOLDS, liftOf } from '../first/curtain.ts'
 import { shutterOf } from '../first/looks.ts'
@@ -22,14 +23,14 @@ export function shutterDepth({ wheel, lift }: Pick<Room, 'wheel' | 'lift'>): num
 
 /**
  * The shutter of the room behind the desk (P-285): the slats of the books, or the curtain of the films. It hides the complete room, and the desk with its things
- * stays in front of it. It is one draw call, and it is in the scene only while it moves.
+ * stays in front of it. It is one draw call, and it is in the scene only while it moves. With the calm setting, it fades in and out at its place.
  */
 export class RoomShutter {
   readonly group = new Group()
   private readonly run = new ShutterRun()
   /** With a picture all the time, the material has only one shader, and the room compiles it before the first way. */
   private readonly blank = createBlank()
-  private readonly material = new MeshBasicMaterial({ toneMapped: false, map: this.blank })
+  private readonly material = new MeshBasicMaterial({ toneMapped: false, map: this.blank, transparent: prefersReducedMotion() })
   private readonly mesh = new Mesh(new PlaneGeometry(1, 1, FOLDS, 1), this.material)
   private isCurtain = false
   /** The light of the room when the shutter came: from 0 for the lamp to 1 for the night. */
@@ -66,15 +67,17 @@ export class RoomShutter {
    * @param onUp runs when the reader sees the room again
    */
   cover(room: string, night: number, change: () => void | Promise<void>, onUp: () => void) {
-    if (!this.run.isMoving) {
+    const isNew = !this.run.isMoving
+    this.run.start(change, onUp)
+    if (isNew) {
       const look = shutterOf(room)
       this.isCurtain = look === 'curtain'
       this.night = night
       this.material.map = paintShutter(look, window.innerWidth, window.innerHeight, night)
+      this.material.transparent = this.run.isFading
       this.material.needsUpdate = true
       playSound('door', { weight: 0.4 })
     }
-    this.run.start(change, onUp)
   }
 
   /** @returns `false` when the shutter is out of the view, and while it is down and waits */
@@ -97,12 +100,17 @@ export class RoomShutter {
     const bottom = Math.max(low.y, room.floor)
     const [width, height] = [high.x - low.x, high.y - bottom]
     const unit = width / window.innerWidth
+    const { isFading, moment } = this.run
+    const lift = isFading ? 0 : moment
+    this.material.opacity = isFading ? 1 - moment : 1
+    // A fade is drawn after everything behind it, and three.js sorts by the place of the mesh.
+    this.mesh.position.z = z
     const points = this.mesh.geometry.getAttribute('position') as BufferAttribute
     for (let seam = 0; seam <= FOLDS; seam++) {
       // The slats are stiff, and the curtain makes a soft wave. It stands on the floor, so it can't go down a little before its way up, as the one of the start does.
-      const y = bottom + unit * Math.max(0, liftOf(seam, this.run.moment, height / unit, !this.isCurtain))
-      points.setXYZ(seam, low.x + (width * seam) / FOLDS, y + height, z)
-      points.setXYZ(seam + FOLDS + 1, low.x + (width * seam) / FOLDS, y, z)
+      const y = bottom + unit * Math.max(0, liftOf(seam, lift, height / unit, !this.isCurtain))
+      points.setXYZ(seam, low.x + (width * seam) / FOLDS, y + height, 0)
+      points.setXYZ(seam + FOLDS + 1, low.x + (width * seam) / FOLDS, y, 0)
     }
     points.needsUpdate = true
     this.material.color.setScalar(1 - dim)
