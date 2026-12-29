@@ -55,9 +55,9 @@ export class DeskCards {
   /** The dark air at the foot of the front card, and the shadow of the front card on the one behind it. */
   private readonly foot: Mesh
   private readonly between: Mesh
-  private readonly level = new SoftSpring(LEVEL.gone, 0.0006, tokens['motion.paper'], tokens['motion.take'])
+  private readonly level = new SoftSpring(LEVEL.gone, 0.0006, tokens['motion.desk-card'], tokens['motion.take'])
   /** 1: the other card stands behind the front one. */
-  private readonly other = new SoftSpring(0, 0.001, { ...tokens['motion.paper'], bounce: 0 }, tokens['motion.take'])
+  private readonly other = new SoftSpring(0, 0.001, { ...tokens['motion.desk-card'], bounce: 0 }, tokens['motion.take'])
   /** 0: the card of the reader is in front. 1: the blank card is. */
   private readonly order = new Exchange((tokens['motion.turn'] * 1.9) / 1000)
   /** The hand moves the card out of its place, in millimeters. */

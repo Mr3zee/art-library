@@ -4,7 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { createPose, type Pose } from '../books/pose.ts'
 import type { Room } from '../room.ts'
-import { Spring, type Motor } from '../springs.ts'
+import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
@@ -81,7 +81,7 @@ export class CrateObject implements Body {
   private paper: Mesh | null = null
   private readonly card = new Group()
   /** Half turns of the tag. */
-  private readonly turn = new Spring(0, 0.003, TAG_TURN)
+  private readonly turn = new SoftSpring(0, 0.003, TAG_TURN, tokens['motion.take'])
   private readonly crateWords: CrateWords
   private words = t('crate.tag')
   private shownWords = this.words
@@ -108,7 +108,7 @@ export class CrateObject implements Body {
   private wasOpen = false
   private ringGoal = 0
   private isReady = false
-  /** No book passes in front of the tag. */
+  /** No book passes in front of the tag, and the strip of the crate isn't on its way. The reader can follow only one paper. */
   canTurn: () => boolean = () => true
   /** The books in the gap are at rest. */
   isGapAtRest: () => boolean = () => true

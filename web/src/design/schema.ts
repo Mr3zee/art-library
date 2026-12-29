@@ -307,8 +307,13 @@ export const tokenSchema = {
   'motion.swing': spring,
   'motion.ribbon': spring,
   'motion.ribbon-fall': spring,
-  /** A paper that comes to the reader. */
+  /** A paper that comes to the reader. A short spring follows a target that moves for a long time, so the paper has nearly one speed and no slow end. */
   'motion.paper': spring,
+  /** The time in which the target of a paper goes to its place, and the same for a paper that a hand draws out from behind other things. */
+  'motion.paper-take': number('ms', 200, 1500),
+  'motion.drawn-take': number('ms', 200, 2000),
+  /** A card goes up or down in the slot of the desk. A push of the reader must win against it. */
+  'motion.desk-card': spring,
   /** A hand takes a paper before it moves: the time until the full force. */
   'motion.take': number('ms', 80, 500),
   /** An old label goes into its case, and the card with the question comes out of it. */

@@ -193,7 +193,7 @@ function Label({ engine, words, session, shelves, model, screen, onClosed, annou
     }
   }, [isOpen, shelfId, shelves, onClosed])
   useEffect(() => {
-    if (!isHere) playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
+    if (!isHere) playSound('label', { delay: tokens['motion.paper-take'] / 1000 })
   }, [isHere])
 
   const onBlur = ({ relatedTarget }: FocusEvent) => {

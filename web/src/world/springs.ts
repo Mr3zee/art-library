@@ -94,7 +94,7 @@ export class Spring {
  * would be at a half of its way after a few frames.
  */
 export class SoftSpring extends Spring {
-  private readonly takeSeconds: number
+  private takeSeconds: number
   private from: number
   private time = 0
 
@@ -111,6 +111,11 @@ export class SoftSpring extends Spring {
       this.time = 0
     }
     super.aim(target)
+  }
+
+  /** Another time until the full force, for the next ways. */
+  setTake(takeMs: number) {
+    this.takeSeconds = takeMs / 1000
   }
 
   /** The full force from now on, without the soft start. */

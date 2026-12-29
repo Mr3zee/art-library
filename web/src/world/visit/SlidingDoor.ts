@@ -69,7 +69,7 @@ export class SlidingDoor implements RoomExtra {
   private readonly mount = new Spring(1, STILL, tokens['motion.door-fast'])
   private readonly shot = new Spring(0, 0.004, { ...tokens['motion.settle'], bounce: 0 })
   private readonly shake = new Spring(0, 0.004, { ...tokens['motion.swing'], duration: tokens['motion.shake'] / 1000 })
-  private readonly pinned = new Spring(0, 0.002, { ...tokens['motion.paper'], bounce: 0 })
+  private readonly pinned = new Spring(0, 0.002, { ...tokens['motion.travel'], bounce: 0 })
   private plan: DoorPlan | null = null
   private goal: PassageGoal = { kind: 'away' }
   private reported: PassagePlace = 'away'

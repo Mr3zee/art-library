@@ -259,15 +259,15 @@ export class Paper {
   private readonly spec: PaperSpec
   private readonly stage: PaperStage
   private readonly row: CardRow
-  private readonly way = new SoftSpring(0, 0.0006, tokens['motion.paper'], tokens['motion.take'])
+  private readonly way = new SoftSpring(0, 0.0006, tokens['motion.paper'], tokens['motion.paper-take'])
   private onGone: (() => void) | null = null
   /** A half turn of the paper, from 0 to 1. The other side is in front from the middle on. */
   private readonly turn = new Spring(0, 0.002, TURN)
   private onSide: (() => void) | null = null
   private onTurned: (() => void) | null = null
   /** The distance to a new place in the same window, for example when the book beside the slip closes. */
-  private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
-  private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
+  private readonly shiftX = new SoftSpring(0, 0.1, tokens['motion.paper'], tokens['motion.paper-take'])
+  private readonly shiftY = new SoftSpring(0, 0.1, tokens['motion.paper'], tokens['motion.paper-take'])
   private edge: number | null = null
   private isStill = false
   private isInPocket = false
@@ -297,8 +297,14 @@ export class Paper {
     this.place()
   }
 
+  /** A paper from behind other things has a longer way: up over them, and then to the reader. */
+  private setPace() {
+    this.way.setTake(tokens[this.isFromBehind ? 'motion.drawn-take' : 'motion.paper-take'])
+  }
+
   open() {
     this.onGone = null
+    this.setPace()
     this.way.aim(1)
     this.stage.motor.start(this.step)
   }
@@ -306,6 +312,7 @@ export class Paper {
   /** @param onGone the paper is at its home, and the caller can remove it */
   close(onGone: () => void) {
     this.onGone = onGone
+    this.setPace()
     this.way.aim(0)
     if (this.spec.leavesAtOnce) this.way.takeAtOnce()
     this.stage.motor.start(this.step)

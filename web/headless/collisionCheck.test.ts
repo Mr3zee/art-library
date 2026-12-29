@@ -140,14 +140,14 @@ void test('the strip of the crate goes home over a case without a touch, and the
   const { engine } = room
   await room.rest()
   const [height, over, x] = [130, 309.7, 500]
-  const drawn = { height, from: { x, y: 54.8, z: -116.6 }, to: { x, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357 }
+  const drawn = { height, from: { x, y: 54.8, z: -116.6 }, to: { x, y: 396, z: 1189 }, over, under: { y: over + 90, z: -2 }, free: 357, eye: { x, z: 3000 } }
   const touches = (top: number, first: number) => {
     const strip = addSheet(room, 'strip', 160, height, [x, 0, 0])
     const thing = addSheet(room, 'case', 110, 200, [x, top - 100, -23])
     thing.group.scale.z = 186 / PAPER_MM
-    const way = new SoftSpring(1, 0.0006, tokens['motion.paper'], tokens['motion.take'])
+    const way = new SoftSpring(1, 0.0006, { duration: 0.55, bounce: 0.16 }, tokens['motion.take'])
     way.aim(0)
-    // Without its soft start, the strip turns even faster than in the room.
+    // Without its soft start, the strip turns much faster than in the room.
     way.takeAtOnce()
     const place = () => {
       const { y, z, tilt } = drawnOut(drawn, way.value)
