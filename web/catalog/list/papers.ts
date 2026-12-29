@@ -101,7 +101,7 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, isWide: true, id: 'paper-old-labels', name: 'Old labels from near', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/objects/LabelRing.ts', 'world/objects/caseForm.ts', 'world/objects/caseMoves.ts', 'world/objects/tagRing.ts', 'world/objects/tornTag.ts', 'world/objects/ringPlan.ts'], url: '/', parts: ['objects.oldLabels'], papers: ['.old-labels'], ground: 'wall',
     states: [
-      { name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) },
+      { name: 'One label', near: [0.45, 0.52], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) },
       { name: 'Five labels', url: '/?books=300', go: inTurn(removeShelves(5), pressed('old-labels')) },
       { name: 'Ten labels', url: '/?books=300', go: inTurn(removeShelves(10), pressed('old-labels')) },
       { name: 'The question before a tear', go: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')) },

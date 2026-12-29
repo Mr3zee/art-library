@@ -30,6 +30,8 @@ const NEAR = 4
 const NEAR_HEIGHT = 500
 /** With less of the element in the near picture, it shows only the wall. */
 const LEAST_NEAR = 0.05
+/** A near picture with fewer pixels of things than this part shows only the wall. The boxes of the element can't say it: they also have the air between its parts. */
+const LEAST_THINGS = 0.01
 /** The view from the side, in degrees. */
 const TURN = [34, 20] as const
 /** The page gets its frames so many times faster than a screen, while nobody records. */
@@ -223,6 +225,31 @@ type Bits = { width: number; height: number; planes: string } | null
 /** The mask of the last picture. */
 const takeMask = (page: Page, density: number): Promise<Bits> => page.evaluate((density) => window.stand.mask(density), density)
 
+/** The part of a picture with the element or with the things around it. */
+function thingsIn(mask: Bits): number {
+  if (!mask) return 1
+  let count = 0
+  for (const byte of Buffer.from(mask.planes, 'base64')) for (let bits = byte; bits > 0; bits >>= 1) count += bits & 1
+  return count / (mask.width * mask.height)
+}
+
+/** The brightness of a wall changes slowly, and by less than this over a near picture. */
+const PLAIN = 45
+
+/** If a picture shows only a wall with its light. */
+const isPlain = (desk: Page, file: Buffer): Promise<boolean> => desk.evaluate(async ({ url, limit }) => {
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  const [width, height] = [80, 50]
+  const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+  if (!context) throw new Error('No canvas')
+  context.drawImage(image, 0, 0, width, height)
+  const { data } = context.getImageData(0, 0, width, height)
+  const greens = Array.from({ length: width * height }, (_, at) => data[at * 4 + 1] ?? 0)
+  return Math.max(...greens) - Math.min(...greens) < limit
+}, { url: urlOf(file), limit: PLAIN })
+
 /** Keeps masks of one size in a file. A moment without the element has an empty mask. */
 function saveMasks(shots: Shots, name: string, masks: readonly Bits[]): MaskFile | null {
   const size = masks.find((mask) => mask !== null)
@@ -344,7 +371,10 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null, plain?: Buffer) => {
         const base = `${slug(state.name)}-${view}-${light}`
         const [name, look] = [`${base}.webp`, plain ? `${base}-plain.webp` : `${base}.webp`]
-        const mask = saveMasks(shots, `${base}.mask`, [await takeMask(page, 1)])
+        const bits = await takeMask(page, 1)
+        // The mask doesn't know a thing that the light goes through, so the picture itself must be plain too.
+        if (view === 'near' && thingsIn(bits) < LEAST_THINGS && await isPlain(desk, file)) throw new Error(`${state.name}: the near picture shows only the wall. Give the state another place in "near".`)
+        const mask = saveMasks(shots, `${base}.mask`, [bits])
         if (plain) shots.files.set(look, plain)
         const size = { width: width * DENSITY, height: height * DENSITY }
         shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY) : file)
