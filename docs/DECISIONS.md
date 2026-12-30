@@ -338,6 +338,8 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-327 | 2026-12-29 | Import: when a file is older than the last imported file of the same account, the run stops before it changes anything, shows what would go back to an old state, and the reader chooses. | The stakeholder chose "Ask me" over "Change nothing". |
 | P-328 | 2026-12-29 | Import: a read whose date can't be read counts as one read without a date. The packing slip marks it and shows the original text of the date. | The stakeholder: "A read without a date". |
 | P-329 | 2026-12-29 | The sentence "The new password is set." (P-317) is visible in every window: in a narrow window it has a place of its own at the desk, and in a wide window it stands beside the line about the other room, not in its place. | The stakeholder: "Make it visible everywhere". In a narrow window only a screen reader got it. |
+| P-330 | 2026-12-30 | The ribbon bookmark of a book is fixed to the book at the head of its spine, and its free end hangs out at the foot, on a shut book and in the open book. A ribbon that hangs over the front edge of a board can cover words of the shelf's label. | The stakeholder about his review: "I meant it is not attached to the book at the top, not that it should hang there. The hanging part is at the bottom", and "Let it cover the words". Until then the ribbon hung out at the top of the spine. |
+| P-331 | 2026-12-30 | The ribbon of every book hangs out in the same way. Only its colour says the reading status. | The stakeholder chose "Same length for all" over a short end for a book that isn't read. |
 
 ## Technical decisions
 
